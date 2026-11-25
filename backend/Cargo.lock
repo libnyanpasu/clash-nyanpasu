@@ -4325,15 +4325,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gxhash"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3ce1bab7aa741d4e7042b2aae415b78741f267a98a7271ea226cd5ba6c43d7d"
-dependencies = [
- "rustversion",
-]
-
-[[package]]
 name = "h2"
 version = "0.4.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7166,7 +7157,6 @@ dependencies = [
  "fs-err",
  "futures",
  "futures-util",
- "gxhash",
  "hex",
  "indexmap 2.14.2",
  "jiff 1.1.1",
@@ -7404,7 +7394,7 @@ name = "nyanpasu-logging"
 version = "0.1.6"
 dependencies = [
  "file-id",
- "gxhash",
+ "foldhash 0.2.0",
  "jiff 1.1.1",
  "lasso",
  "ractor",

@@ -6,6 +6,7 @@ use clash_api::{
     ProviderName, ProxyName,
 };
 use nyanpasu_config::application::NyanpasuAppConfig;
+use nyanpasu_contracts::net::{OutboundPolicy, is_forbidden_public_ip, validate_outbound_url};
 use nyanpasu_core_manager::CoreKind;
 
 use crate::clash::{
@@ -44,6 +45,33 @@ fn delay_query(
         Some(expected) => query.with_expected(ExpectedStatus::new(expected)?),
         None => query,
     })
+}
+
+/// Validates a delay-test target URL before dispatching it to Mihomo.
+///
+/// Under `OutboundPolicy::PublicOnly`, rejects non-public literal IPs/hostnames AND
+/// verifies every DNS-resolved address is public so Mihomo cannot be used as a LAN SSRF oracle.
+pub(crate) async fn validate_delay_url(url: &url::Url, policy: OutboundPolicy) -> Result<()> {
+    validate_outbound_url(url, policy)?;
+    if policy == OutboundPolicy::PublicOnly {
+        let host = url
+            .host_str()
+            .ok_or_else(|| anyhow::anyhow!("delay test URL missing host"))?;
+        let port = url.port_or_known_default().unwrap_or(80);
+        let addrs: Vec<_> = tokio::net::lookup_host((host, port)).await?.collect();
+        if addrs.is_empty() {
+            anyhow::bail!("delay test host `{host}` resolved to no addresses");
+        }
+        for addr in addrs {
+            if is_forbidden_public_ip(addr.ip()) {
+                anyhow::bail!(
+                    "delay test host `{host}` resolved to forbidden IP {}",
+                    addr.ip()
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 impl NyanpasuClient {
@@ -278,6 +306,7 @@ impl NyanpasuClient {
         expected: Option<String>,
     ) -> Result<Delay> {
         let query = delay_query(url, group_url, expected, &self.get_app_config().await?)?;
+        validate_delay_url(&query.url, self.inner.outbound_policy).await?;
         let provider = provider.map(ProviderName::new);
         let delay = self
             .inner
@@ -313,6 +342,7 @@ impl NyanpasuClient {
         expected: Option<String>,
     ) -> Result<IndexMap<ProxyName, u16>> {
         let query = delay_query(url, group_url, expected, &self.get_app_config().await?)?;
+        validate_delay_url(&query.url, self.inner.outbound_policy).await?;
         let delays = self
             .inner
             .core_api
@@ -512,6 +542,60 @@ mod tests {
                 .is_none()
         );
         assert!(super::delay_query(None, None, Some("not a status".into()), &app).is_err());
+    }
+
+    #[tokio::test]
+    async fn public_only_delay_url_validation_blocks_private_caller_group_and_app_urls() {
+        use nyanpasu_config::application::NyanpasuAppConfig;
+        use nyanpasu_contracts::net::OutboundPolicy;
+
+        let app = NyanpasuAppConfig {
+            default_latency_test: "http://192.168.1.1/".into(),
+            ..Default::default()
+        };
+
+        // Caller URL pointing to loopback is rejected.
+        let q_caller = super::delay_query(
+            Some("http://127.0.0.1:9090/version".into()),
+            None,
+            None,
+            &app,
+        )
+        .unwrap();
+        assert!(
+            super::validate_delay_url(&q_caller.url, OutboundPolicy::PublicOnly)
+                .await
+                .is_err()
+        );
+
+        // Group URL pointing to LAN metadata IP is rejected.
+        let q_group = super::delay_query(
+            None,
+            Some("http://169.254.169.254/latest/meta-data".into()),
+            None,
+            &app,
+        )
+        .unwrap();
+        assert!(
+            super::validate_delay_url(&q_group.url, OutboundPolicy::PublicOnly)
+                .await
+                .is_err()
+        );
+
+        // App default URL pointing to RFC1918 router IP is rejected.
+        let q_app = super::delay_query(None, None, None, &app).unwrap();
+        assert!(
+            super::validate_delay_url(&q_app.url, OutboundPolicy::PublicOnly)
+                .await
+                .is_err()
+        );
+
+        // Unrestricted desktop mode permits loopback URLs.
+        assert!(
+            super::validate_delay_url(&q_caller.url, OutboundPolicy::Unrestricted)
+                .await
+                .is_ok()
+        );
     }
 
     #[test]

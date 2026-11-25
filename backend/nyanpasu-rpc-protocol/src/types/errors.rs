@@ -389,6 +389,10 @@ pub enum RuntimeBuildError {
     UnsupportedConfigValues {
         values: Vec<UnsupportedConfigValue>,
     },
+    /// The final rendered config violated host security or storage policy.
+    PolicyViolation {
+        violations: Vec<nyanpasu_config::runtime::policy::FinalArtifactViolation>,
+    },
 }
 
 /// Serialized shape for the app's error channel: library sources are skipped and

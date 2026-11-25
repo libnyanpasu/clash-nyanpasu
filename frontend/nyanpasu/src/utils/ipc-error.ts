@@ -673,6 +673,7 @@ function publicRuntimeBuildMessage(source: PublicRuntimeBuildKind): string {
     case 'transforms_failed':
       return m.error_public_runtime_build_transforms_failed()
     case 'unsupported_config_values':
+    case 'policy_violation':
       return m.error_public_runtime_build_unsupported_config_value()
     case 'serialize_final_config':
     case 'config_not_mapping':
@@ -1274,6 +1275,8 @@ function buildRuntimeMessage(
           }),
         )
         .join('\n')
+    case 'policy_violation':
+      return m.error_public_runtime_build_unsupported_config_value()
   }
 }
 

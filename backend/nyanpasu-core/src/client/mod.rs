@@ -361,6 +361,7 @@ struct NyanpasuClientInner {
     direct_egress: Arc<dyn DirectEgressProbe>,
     icons: crate::service::icon::IconService,
     network_diagnostics: Arc<dyn NetworkDiagnostics>,
+    outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
     local_networks: Arc<dyn nyanpasu_contracts::local_networks::LocalNetworkSource>,
     local_source: Arc<traffic::LocalSourceCache>,
     /// Held for its actor, which stops with the last handle; the traffic pump only holds the
@@ -862,6 +863,7 @@ impl NyanpasuClient {
                 direct_egress,
                 icons,
                 network_diagnostics: host_adapters.network_diagnostics,
+                outbound_policy: host_adapters.outbound_policy,
                 local_networks: host_adapters.local_networks,
                 local_source,
                 geo_index,

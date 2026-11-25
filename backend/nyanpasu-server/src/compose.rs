@@ -284,6 +284,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     let runtime_paths = RuntimePaths::from_resolver(&paths);
     let storage_paths = paths.clone();
     let host_runtime_paths = runtime_paths.clone();
+    let executable_for_scripts = executable.clone();
     let (storage, script_storage, host_adapters, logging, traffic_store) =
         tokio::task::spawn_blocking(move || {
             let storage = Storage::try_new(storage_paths.storage_path().as_std_path())
@@ -299,6 +300,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 &host_runtime_paths,
                 bundle_metadata,
                 Some(script_storage.clone()),
+                executable_for_scripts,
             );
             let logging = logging(&storage_paths, service_ipc);
             let traffic = open_traffic_store(&storage_paths);
@@ -406,6 +408,7 @@ fn host_adapters(
     runtime_paths: &RuntimePaths,
     metadata: BundleMetadata,
     script_storage: Option<Arc<dyn nyanpasu_config::script_storage::ScriptStoragePort>>,
+    executable: PathBuf,
 ) -> ClientHostAdapters {
     let network = Arc::new(ReqwestNetworkAdapter::new(
         metadata,
@@ -432,6 +435,7 @@ fn host_adapters(
         local_socket: None,
         network_environment: None,
         local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
+        outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
         changelog_http: Arc::new(move |ports| {
             Arc::new(nyanpasu_net::changelog_http::ReqwestChangelogHttp::new(
                 ports,
@@ -453,12 +457,21 @@ fn host_adapters(
                         dirs.cache.clone(),
                         runtime.clone(),
                     )?;
+                    let mut extensions = crate::script_extensions::ServerScriptExtensions::new(
+                        Arc::new(source),
+                        script_storage.clone(),
+                    );
+                    if executable.file_name().and_then(|n| n.to_str()) == Some("nyanpasu-server") {
+                        extensions = extensions.with_js_subprocess_helper(
+                            nyanpasu_scripts::extensions::JsSubprocessHelper {
+                                executable: executable.clone(),
+                                args: vec!["--internal-js-sandbox".into()],
+                            },
+                        );
+                    }
                     Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
                         dirs.clone(),
-                        Arc::new(crate::script_extensions::ServerScriptExtensions::new(
-                            Arc::new(source),
-                            script_storage.clone(),
-                        )),
+                        Arc::new(extensions),
                     )?))
                 }),
             ),

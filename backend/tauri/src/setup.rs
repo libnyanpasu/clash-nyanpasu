@@ -393,6 +393,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                 nyanpasu_os::network_environment::NetdevNetworkEnvironment::new(),
             )),
             local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
+            outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
             http_server: Some({
                 let frontend = Some(http_server_frontend(&app_handle));
                 Arc::new(move || {

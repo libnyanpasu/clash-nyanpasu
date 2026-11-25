@@ -5,6 +5,7 @@ pub mod device_headers;
 pub mod direct_egress;
 mod key_value;
 pub mod net_adapters;
+pub mod outbound;
 pub mod policy;
 mod subscription;
 pub mod subscription_http;

@@ -515,6 +515,15 @@ cases!(
             vec![]
         },
     },
+    PolicyViolation {
+        violations: if present {
+            vec![sample(
+                json!({"kind": "forbidden_top_level_key", "key": "external-ui"}),
+            )]
+        } else {
+            vec![]
+        },
+    },
 );
 
 cases!(

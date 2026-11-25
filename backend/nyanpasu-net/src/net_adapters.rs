@@ -6,16 +6,23 @@ use anyhow::{Context as _, Result};
 use bytes::Bytes;
 use nyanpasu_contracts::{
     bundle_metadata::BundleMetadata,
-    net::{IconFetcher, NetworkDiagnostics, SystemProxySource},
+    net::{
+        IconFetcher, NetworkDiagnostics, OutboundPolicy, SystemProxySource, validate_outbound_url,
+    },
 };
 use url::Url;
 
-use crate::policy;
+use crate::{
+    outbound::{DEFAULT_MAX_ICON_BYTES, apply_outbound_policy, read_bounded_bytes},
+    policy::{self, NyanpasuReqwestProxyExt as _},
+};
 
 /// Builds a fresh policy-configured client for each operation, using its caller-supplied port.
 pub struct ReqwestNetworkAdapter {
     metadata: BundleMetadata,
     system_proxy: Arc<dyn SystemProxySource>,
+    outbound_policy: OutboundPolicy,
+    max_icon_bytes: usize,
 }
 
 impl ReqwestNetworkAdapter {
@@ -24,18 +31,50 @@ impl ReqwestNetworkAdapter {
         Self {
             metadata,
             system_proxy,
+            outbound_policy: OutboundPolicy::Unrestricted,
+            max_icon_bytes: DEFAULT_MAX_ICON_BYTES,
         }
+    }
+
+    #[must_use]
+    pub fn with_outbound_policy(mut self, policy: OutboundPolicy) -> Self {
+        self.outbound_policy = policy;
+        self
+    }
+
+    #[must_use]
+    pub fn with_max_icon_bytes(mut self, max_icon_bytes: usize) -> Self {
+        self.max_icon_bytes = max_icon_bytes;
+        self
+    }
+
+    fn build_client(&self, self_proxy_port: u16) -> Result<reqwest::Client> {
+        let mut builder = apply_outbound_policy(
+            reqwest::ClientBuilder::new()
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(30)),
+            self.outbound_policy,
+        );
+        if self_proxy_port != 0 {
+            builder = builder.swift_set_nyanpasu_proxy(self_proxy_port, self.system_proxy.as_ref());
+        } else {
+            builder = builder.no_proxy();
+        }
+        let app_version = self.metadata.app_version;
+        let client = builder
+            .user_agent(format!("clash-nyanpasu/{app_version}"))
+            .build()?;
+        Ok(client)
     }
 }
 
 #[async_trait::async_trait]
 impl IconFetcher for ReqwestNetworkAdapter {
     async fn fetch(&self, url: &Url, self_proxy_port: u16) -> Result<(String, Bytes)> {
-        let client = policy::get_reqwest_client(
-            self_proxy_port,
-            &self.metadata,
-            self.system_proxy.as_ref(),
-        )?;
+        let client = self.build_client(self_proxy_port)?;
+        if self.outbound_policy == OutboundPolicy::PublicOnly {
+            validate_outbound_url(url, self.outbound_policy)?;
+        }
         let response = client.get(url.clone()).send().await?.error_for_status()?;
         let mime = response
             .headers()
@@ -43,7 +82,8 @@ impl IconFetcher for ReqwestNetworkAdapter {
             .context("icon response has no content-type")?
             .to_str()?
             .to_owned();
-        Ok((mime, response.bytes().await?))
+        let bytes = read_bounded_bytes(response, self.max_icon_bytes).await?;
+        Ok((mime, bytes))
     }
 }
 
@@ -56,10 +96,10 @@ impl NetworkDiagnostics for ReqwestNetworkAdapter {
         expected_status: u16,
         self_proxy_port: u16,
     ) -> Option<u64> {
+        let parsed = Url::parse(url).ok()?;
+        validate_outbound_url(&parsed, self.outbound_policy).ok()?;
         // heat up
-        let client =
-            policy::get_reqwest_client(self_proxy_port, &self.metadata, self.system_proxy.as_ref())
-                .ok()?;
+        let client = self.build_client(self_proxy_port).ok()?;
         let _ = tokio::time::timeout(Duration::from_secs(10), client.get(url).send())
             .await
             .ok()?
@@ -116,5 +156,49 @@ mod tests {
             let error = adapter.fetch(&url, port).await.unwrap_err();
             assert!(error.is::<reqwest::Error>());
         }
+    }
+
+    #[tokio::test]
+    async fn public_only_blocks_private_icon_and_delay_targets_and_enforces_streaming_size_cap() {
+        use axum::{Router, response::Redirect, routing::get};
+        use nyanpasu_contracts::net::{NetworkDiagnostics as _, OutboundPolicy};
+        use tokio::net::TcpListener;
+
+        let app = Router::new()
+            .route(
+                "/big.png",
+                get(|| async { ([("content-type", "image/png")], vec![b'a'; 4096]) }),
+            )
+            .route("/redir", get(|| async { Redirect::temporary("/big.png") }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let mut source = MockSystemProxySource::new();
+        source.expect_system_proxy().returning(|| Ok(None));
+        let public_adapter = ReqwestNetworkAdapter::new(TEST_BUNDLE_METADATA, Arc::new(source))
+            .with_outbound_policy(OutboundPolicy::PublicOnly);
+
+        let local_icon = Url::parse(&format!("http://{addr}/big.png")).unwrap();
+        assert!(public_adapter.fetch(&local_icon, 0).await.is_err());
+        assert!(
+            public_adapter
+                .url_delay_test(&format!("http://{addr}/big.png"), 200, 0)
+                .await
+                .is_none()
+        );
+
+        // Even under unrestricted desktop mode, streaming byte cap aborts oversized icons.
+        let mut source2 = MockSystemProxySource::new();
+        source2.expect_system_proxy().returning(|| Ok(None));
+        let capped_adapter = ReqwestNetworkAdapter::new(TEST_BUNDLE_METADATA, Arc::new(source2))
+            .with_max_icon_bytes(1024);
+        let err = capped_adapter.fetch(&local_icon, 0).await.unwrap_err();
+        assert!(
+            err.to_string().contains("exceeded maximum allowed size"),
+            "unexpected error: {err:#}"
+        );
     }
 }

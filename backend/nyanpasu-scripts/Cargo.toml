@@ -18,7 +18,8 @@ javascript = [
   'dep:oxc_ast_visit',
   'dep:oxc_parser',
   'dep:oxc_span',
-  'dep:oxc_syntax'
+  'dep:oxc_syntax',
+  'dep:url'
 ]
 lua = ['dep:mlua']
 
@@ -50,13 +51,17 @@ oxc_ast_visit = { version = '0.162', optional = true }
 oxc_parser = { version = '0.162', optional = true }
 oxc_span = { version = '0.162', optional = true }
 oxc_syntax = { version = '0.162', optional = true }
+serde = { version = '1.0', features = ['derive'] }
 serde_json = { version = '1', features = ['preserve_order'] }
 yaml_serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ['full'] }
 tracing = { workspace = true }
+url = { version = '2', optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = '0.2'
 
 [dev-dependencies]
-url = '2'
 tempfile = '3'
 test-log = { workspace = true }

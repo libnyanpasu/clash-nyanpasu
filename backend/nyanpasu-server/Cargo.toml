@@ -42,6 +42,7 @@ nyanpasu-observers = { path = '../nyanpasu-observers', default-features = false 
 nyanpasu-updater = { path = '../nyanpasu-updater', default-features = false }
 nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-net = { path = '../nyanpasu-net', default-features = false }
+nyanpasu-openwrt = { path = '../nyanpasu-openwrt' }
 nyanpasu-os = { path = '../nyanpasu-os', default-features = false }
 nyanpasu-profile-io = { path = '../nyanpasu-profile-io', default-features = false }
 nyanpasu-persistence = { path = '../nyanpasu-persistence', default-features = false }

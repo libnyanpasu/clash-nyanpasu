@@ -421,6 +421,10 @@ async fn server_composes_without_presentation_capabilities() {
         outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
         service_management: nyanpasu_contracts::service::ServiceHostManagement::Installable,
         enable_os_proxy: true,
+        host_profile: super::HostProfile::Standard,
+        announced_host: None,
+        http_port: None,
+        scripts_enabled: true,
     })
     .await
     .unwrap();
@@ -523,4 +527,179 @@ fn server_logging_uses_redb_with_current_unavailable_fallback() {
     )
     .core;
     assert!(matches!(store.status(), Err(CoreLogError::Unavailable(_))));
+}
+
+#[test]
+fn openwrt_bootstrap_schema_revision_matches_application_migration() {
+    use nyanpasu_persistence::format::StampedDocument as _;
+    assert_eq!(
+        nyanpasu_openwrt::bootstrap::APPLICATION_SCHEMA_REVISION,
+        nyanpasu_migration::modules::application::ApplicationDocument::SCHEMA_REVISION,
+    );
+}
+
+#[test]
+fn disabled_script_runner_rejects_js_and_lua_operations() {
+    use nyanpasu_config::{
+        profile::ScriptRuntime,
+        runtime::{executor::ScriptRunner as _, value::ConfigValue},
+    };
+    let runner = super::DisabledScriptRunner;
+    let context = nyanpasu_config::runtime::executor::ScriptExecutionContext::builtin(None);
+    let mut logs = Vec::new();
+    assert!(
+        runner
+            .run(
+                ScriptRuntime::JavaScript,
+                "export default (c) => c",
+                &ConfigValue::Null,
+                &context,
+                &mut logs
+            )
+            .is_err()
+    );
+    assert!(
+        runner
+            .run(
+                ScriptRuntime::Lua,
+                "return config",
+                &ConfigValue::Null,
+                &context,
+                &mut logs
+            )
+            .is_err()
+    );
+    assert!(
+        runner
+            .eval_item_predicate("true", &ConfigValue::Null)
+            .is_err()
+    );
+    assert!(runner.eval_item_expr("1", &ConfigValue::Null).is_err());
+}
+
+#[tokio::test]
+async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = nyanpasu_paths::PathResolver::with_base_dirs(
+        dir.path().join("config").to_str().unwrap().into(),
+        dir.path().join("data").to_str().unwrap().into(),
+    );
+    let server = Server::try_new(ServerSetupArgs {
+        paths: paths.clone(),
+        bundle_metadata: nyanpasu_contracts::bundle_metadata::TEST_BUNDLE_METADATA,
+        executable: std::env::current_exe().unwrap(),
+        logger: Arc::new(MockLoggerRefresher::new()),
+        jobs_capture: nyanpasu_core::client::jobs::capture(),
+        frontend: None,
+        traffic_db: super::TrafficDbMode::Off,
+        min_tls_clock_unix_ms: Some(
+            nyanpasu_contracts::auth::RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS,
+        ),
+        transport_policy: nyanpasu_openwrt::http_policy::openwrt_transport_policy(),
+        allow_external_profiles: false,
+        outbound_policy: nyanpasu_openwrt::runtime_policy::openwrt_outbound_policy(),
+        service_management: nyanpasu_contracts::service::ServiceHostManagement::Absent,
+        enable_os_proxy: false,
+        host_profile: super::HostProfile::OpenWrt,
+        announced_host: Some("openwrt.lan".into()),
+        http_port: Some(7899),
+        scripts_enabled: false,
+    })
+    .await
+    .unwrap();
+
+    // Cold-boot seeder materialized rev-4 `application.yaml` with local socket always enabled.
+    assert!(paths.application_config_path().as_std_path().is_file());
+    let app = server.client().get_app_config().await.unwrap();
+    assert!(app.remote_access.local_socket.enabled);
+    assert_eq!(app.remote_access.http.port, Some(7899));
+    assert_eq!(
+        app.remote_access.http.tls,
+        nyanpasu_config::application::HttpTls::SelfSigned
+    );
+    assert_eq!(
+        app.remote_access.http.auth,
+        nyanpasu_config::application::HttpAuthentication::Required
+    );
+
+    // HTTP transport allowlist denies sensitive reads and host/system mutations even for Owner.
+    let http_desc = server.rpc().describe(
+        nyanpasu_rpc_protocol::RpcTarget::Http,
+        &nyanpasu_contracts::auth::AuthContext::new(
+            nyanpasu_contracts::auth::Principal::Session { id: "test".into() },
+            nyanpasu_contracts::auth::Grant::Role(nyanpasu_contracts::auth::Role::Owner),
+        ),
+    );
+    let http_allowed = |name: &str| {
+        http_desc
+            .commands
+            .iter()
+            .find(|c| c.name == name)
+            .is_some_and(|c| c.allowed)
+    };
+    assert!(http_allowed("get_proxies"));
+    assert!(http_allowed("get_app_settings"));
+    for denied in [
+        "get_app_config",
+        "get_clash_config",
+        "get_clash_info",
+        "clash_api_get_configs",
+        "clear_storage",
+        "clear_core_logs",
+        "restart_sidecar",
+        "report_frontend_events",
+    ] {
+        assert!(
+            !http_allowed(denied),
+            "expected {denied} to be denied over OpenWrt HTTP"
+        );
+    }
+
+    // Local Unix socket retains full administrative commands.
+    let local_desc = server.rpc().describe(
+        nyanpasu_rpc_protocol::RpcTarget::Local,
+        &nyanpasu_contracts::auth::AuthContext::local_socket("650"),
+    );
+    let local_allowed = |name: &str| {
+        local_desc
+            .commands
+            .iter()
+            .find(|c| c.name == name)
+            .is_some_and(|c| c.allowed)
+    };
+    assert!(local_allowed("stop_core"));
+    assert!(local_allowed("restart_sidecar"));
+    assert!(local_allowed("clear_core_logs"));
+    assert!(local_allowed("get_remote_access_authority_pem"));
+    assert!(local_allowed("issue_http_launch_code"));
+
+    server.shutdown().await;
+
+    // A second boot with a different `--http-port` must NOT overwrite the persisted config.
+    let rebooted = Server::try_new(ServerSetupArgs {
+        paths: paths.clone(),
+        bundle_metadata: nyanpasu_contracts::bundle_metadata::TEST_BUNDLE_METADATA,
+        executable: std::env::current_exe().unwrap(),
+        logger: Arc::new(MockLoggerRefresher::new()),
+        jobs_capture: nyanpasu_core::client::jobs::capture(),
+        frontend: None,
+        traffic_db: super::TrafficDbMode::Off,
+        min_tls_clock_unix_ms: Some(
+            nyanpasu_contracts::auth::RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS,
+        ),
+        transport_policy: nyanpasu_openwrt::http_policy::openwrt_transport_policy(),
+        allow_external_profiles: false,
+        outbound_policy: nyanpasu_openwrt::runtime_policy::openwrt_outbound_policy(),
+        service_management: nyanpasu_contracts::service::ServiceHostManagement::Absent,
+        enable_os_proxy: false,
+        host_profile: super::HostProfile::OpenWrt,
+        announced_host: Some("openwrt.lan".into()),
+        http_port: Some(8999),
+        scripts_enabled: false,
+    })
+    .await
+    .unwrap();
+    let rebooted_app = rebooted.client().get_app_config().await.unwrap();
+    assert_eq!(rebooted_app.remote_access.http.port, Some(7899));
+    rebooted.shutdown().await;
 }

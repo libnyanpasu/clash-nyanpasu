@@ -711,6 +711,10 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**
+     *  Full transparent proxy capture status including raw host diagnostics.
+     *  Exposed on the desktop and local socket only.
+     */
     getTransparentProxyStatus: (options?: InvokeOptions) =>
       __RPC_INVOKE<NetworkTransparentProxyStatus_Serialize>(
         'get_transparent_proxy_status',
@@ -728,8 +732,8 @@ export function createRpcClient(
         options,
       ),
     /**
-     *  Read-only Linux transparent proxy diagnostics. The value contains observed
-     *  host kernel objects, so it stays on the desktop and is marked sensitive.
+     *  Read-only Linux transparent proxy diagnostics. Contains observed host kernel objects, so it
+     *  stays off HTTP and is marked sensitive.
      */
     getTransparentProxyDiagnostics: (options?: InvokeOptions) =>
       __RPC_INVOKE<TransparentProxyDiagnostics_Serialize>(
@@ -2458,6 +2462,13 @@ export const HTTP_COMMANDS = [
     namespace: 'system.proxy',
     permission: { resource: 'system', access: 'write' },
     effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'get_transparent_proxy_status_summary',
+    namespace: 'system.proxy',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
     sensitive: false,
   },
   {
@@ -6351,10 +6362,12 @@ export type EffectFailureCode =
   | 'effect_owner_silent'
   | 'proxy_guard_waiting_dependency'
   | 'auto_launch_failed'
+  | 'auto_launch_unsupported'
   | 'pac_disable_failed'
   | 'pac_apply_failed'
   | 'pac_unsupported'
   | 'system_proxy_apply_failed'
+  | 'system_proxy_unsupported'
   | 'system_proxy_port_unresolved'
   | 'system_proxy_restore_failed'
   | 'system_proxy_shut_down'
@@ -8780,6 +8793,7 @@ export type OperatorTag_Serialize =
 export type OsProxyError =
   | { kind: 'read_os_proxy' }
   | { kind: 'write_os_proxy'; enable: boolean; host: string; port: number }
+  | { kind: 'unsupported' }
 
 export type OutcomeDto =
   | { kind: 'succeeded' }
@@ -11041,6 +11055,7 @@ export type PublicMutationOutcome_Serialize<T> =
 export type PublicOsProxyError =
   | { kind: 'read_os_proxy' }
   | { kind: 'write_os_proxy'; enable: boolean; port: number }
+  | { kind: 'unsupported' }
 
 /**  Safe public port resolution discriminant. */
 export type PublicPortResolveKind =
@@ -12626,6 +12641,8 @@ export type ServiceCommandError_Deserialize =
   | { kind: 'timed_out'; limit_ms: number }
   | { kind: 'still_running'; limit_ms: number }
   | { kind: 'task_cancelled' }
+  | { kind: 'host_absent'; command: ServiceCommand }
+  | { kind: 'externally_managed'; command: ServiceCommand }
 
 /**
  *  A failure of running or querying the system service, including the bounds
@@ -12658,6 +12675,8 @@ export type ServiceCommandError_Serialize =
   | { kind: 'timed_out'; limit_ms: number }
   | { kind: 'still_running'; limit_ms: number }
   | { kind: 'task_cancelled' }
+  | { kind: 'host_absent'; command: ServiceCommand }
+  | { kind: 'externally_managed'; command: ServiceCommand }
 
 export type ServiceCompat =
   /**  daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。 */

@@ -992,6 +992,7 @@ fn project_os_proxy_error(error: &OsProxyError) -> PublicOsProxyError {
             enable: *enable,
             port: *port,
         },
+        OsProxyError::Unsupported => PublicOsProxyError::Unsupported,
     }
 }
 

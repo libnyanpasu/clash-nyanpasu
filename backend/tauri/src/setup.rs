@@ -575,7 +575,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         )),
         direct_egress: Arc::new(NetworkDirectEgressProbe::default()),
         geo_index,
-        os_proxy: os_proxy.clone(),
+        os_proxy: Some(os_proxy.clone()),
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(
             elevation_consent,
         )),
@@ -957,7 +957,7 @@ fn build_application_effects(
         Arc::new(TauriTrayRefresher::<tauri::Wry>::new(app_handle.clone())),
     ));
     let executor = Arc::new(ApplicationEffectExecutor::new(
-        system_proxy,
+        Some(system_proxy),
         Arc::new(TracingLoggerRefresher::new(logger_reload)),
         Some(presentation),
     ));

@@ -899,6 +899,8 @@ function publicOsProxyErrorMessage(error: PublicOsProxyError): string {
       return m.error_system_proxy_read_os_proxy()
     case 'write_os_proxy':
       return m.error_public_system_proxy_write_os_proxy()
+    case 'unsupported':
+      return 'System proxy is not supported on this host'
   }
 }
 
@@ -911,6 +913,8 @@ function osProxyErrorMessage(error: OsProxyError): string {
         host: error.host,
         port: error.port,
       })
+    case 'unsupported':
+      return 'System proxy is not supported on this host'
   }
 }
 
@@ -1440,6 +1444,8 @@ export function effectFailureMessage(code: EffectFailureCode): string {
       return m.effect_failure_proxy_guard_waiting_dependency()
     case 'auto_launch_failed':
       return m.effect_failure_auto_launch_failed()
+    case 'auto_launch_unsupported':
+      return 'Auto-launch is not supported on this host'
     case 'pac_disable_failed':
       return m.effect_failure_pac_disable_failed()
     case 'pac_apply_failed':
@@ -1448,6 +1454,8 @@ export function effectFailureMessage(code: EffectFailureCode): string {
       return m.effect_failure_pac_unsupported()
     case 'system_proxy_apply_failed':
       return m.effect_failure_system_proxy_apply_failed()
+    case 'system_proxy_unsupported':
+      return 'System proxy is not supported on this host'
     case 'system_proxy_port_unresolved':
       return m.effect_failure_system_proxy_port_unresolved()
     case 'system_proxy_restore_failed':

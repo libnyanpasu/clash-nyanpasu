@@ -193,7 +193,7 @@ pub(crate) async fn executor_with_owners(
         widget,
         tray,
     ));
-    ApplicationEffectExecutor::new(system_proxy, logger, Some(presentation))
+    ApplicationEffectExecutor::new(Some(system_proxy), logger, Some(presentation))
 }
 
 pub(crate) fn spawn_refused(reason: &str) -> WidgetError {

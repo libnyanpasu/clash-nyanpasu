@@ -343,7 +343,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 52);
+        assert_eq!(local.len(), 55);
         assert_eq!(
             local,
             [
@@ -374,6 +374,9 @@ mod tests {
                 "get_storage_item",
                 "get_sys_proxy",
                 "get_traffic_summary",
+                "get_transparent_proxy_diagnostics",
+                "get_transparent_proxy_status",
+                "get_transparent_proxy_status_summary",
                 "import_profile",
                 "list_local_networks",
                 "list_log_files",

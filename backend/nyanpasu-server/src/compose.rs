@@ -280,7 +280,11 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("spawn system proxy owner")?;
-    let effects = Arc::new(ApplicationEffectExecutor::new(system_proxy, logger, None));
+    let effects = Arc::new(ApplicationEffectExecutor::new(
+        Some(system_proxy),
+        logger,
+        None,
+    ));
     let events = EventBus::new();
     let runtime_paths = RuntimePaths::from_resolver(&paths);
     let storage_paths = paths.clone();
@@ -351,7 +355,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             paths.geodata_dir().into_std_path_buf(),
             paths.cache_dir().join("geodata").into_std_path_buf(),
         )),
-        os_proxy,
+        os_proxy: Some(os_proxy),
         binary_installer: adapters.installer,
         core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
             Arc::new(ExecutableSource(executable)),

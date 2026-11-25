@@ -3,4 +3,4 @@ mod storage;
 #[cfg(test)]
 mod tests;
 
-pub use storage::TrafficFileStorage;
+pub use storage::{TrafficFileStorage, TrafficMemoryStorage};

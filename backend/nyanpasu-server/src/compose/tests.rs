@@ -413,9 +413,20 @@ async fn server_composes_without_presentation_capabilities() {
         executable: std::env::current_exe().unwrap(),
         logger: Arc::new(MockLoggerRefresher::new()),
         jobs_capture: nyanpasu_core::client::jobs::capture(),
+        frontend: None,
+        traffic_db: super::TrafficDbMode::Memory,
+        min_tls_clock_unix_ms: None,
+        transport_policy: nyanpasu_rpc_protocol::permission::HostTransportPolicy::default(),
+        allow_external_profiles: true,
+        outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
+        service_management: nyanpasu_contracts::service::ServiceHostManagement::Installable,
+        enable_os_proxy: true,
     })
     .await
     .unwrap();
+    // Managed HttpServerActor is wired in headless composition and reports status.
+    let http_status = server.client().http_server_status().await.unwrap();
+    assert!(!http_status.enabled);
     assert!(
         !server
             .client()

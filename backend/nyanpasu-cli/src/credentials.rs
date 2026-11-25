@@ -21,6 +21,7 @@ use std::{
 use crate::{config::TokenBackend, error::CliError};
 
 /// The keychain service name of all CLI tokens.
+#[cfg(feature = "keyring")]
 const KEYRING_SERVICE: &str = "nyanpasu-cli";
 
 /// One place a named secret can live.
@@ -34,9 +35,11 @@ pub trait SecretStore: Send + Sync {
 }
 
 /// The OS keychain through the `keyring` crate.
+#[cfg(feature = "keyring")]
 #[derive(Debug, Default)]
 pub struct KeyringStore;
 
+#[cfg(feature = "keyring")]
 impl KeyringStore {
     fn entry(name: &str) -> Result<keyring::Entry, CliError> {
         keyring::Entry::new(KEYRING_SERVICE, name)
@@ -44,6 +47,7 @@ impl KeyringStore {
     }
 }
 
+#[cfg(feature = "keyring")]
 impl SecretStore for KeyringStore {
     fn get(&self, name: &str) -> Result<Option<String>, CliError> {
         match Self::entry(name)?.get_password() {
@@ -896,9 +900,15 @@ impl TokenVault {
     /// The production vault: the OS keychain unless `use_keyring` is false, then a file
     /// under `token_dir`.
     pub fn new(token_dir: PathBuf, use_keyring: bool) -> Self {
+        #[cfg(feature = "keyring")]
         let keyring: Box<dyn SecretStore> = if use_keyring {
             Box::new(KeyringStore)
         } else {
+            Box::new(DisabledStore)
+        };
+        #[cfg(not(feature = "keyring"))]
+        let keyring: Box<dyn SecretStore> = {
+            let _ = use_keyring;
             Box::new(DisabledStore)
         };
         Self::with_stores(keyring, Box::new(FileStore::new(token_dir)))

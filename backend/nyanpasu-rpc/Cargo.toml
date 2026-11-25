@@ -28,6 +28,7 @@ http = [
   'dep:ractor',
   'dep:reqwest',
   'dep:rustls',
+  'dep:socket2',
   'dep:tokio-rustls',
   'dep:tokio-tungstenite',
   'dep:tokio-util',
@@ -112,6 +113,7 @@ rcgen = { optional = true, version = '0.14', default-features = false, features 
   'x509-parser'
 ] }
 rustls = { optional = true, version = '0.23' }
+socket2 = { optional = true, version = '0.6' }
 tokio-rustls = { optional = true, version = '0.26' }
 tokio-tungstenite = { version = '0.30', optional = true }
 tokio-util = { optional = true, version = '0.7', features = ['full'] }

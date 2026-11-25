@@ -7222,13 +7222,13 @@ export type LocalBinding_Serialize =
       mode: ExternalMode
     }
 
-/**  An IPv4 network this computer is attached to, offered as a LAN network to allow. */
+/**  An IPv4 or IPv6 network this computer is attached to, offered as a LAN network to allow. */
 export type LocalNetwork = {
   /**  The interface's name as the OS shows it, such as `Ethernet` or `Tailscale`. */
   interface: string
   /**  This computer's address on the network. */
   address: string
-  /**  The network in CIDR notation, `192.168.1.0/24`. */
+  /**  The network in CIDR notation, e.g. `192.168.1.0/24` or `fd00::/64`. */
   network: string
 }
 

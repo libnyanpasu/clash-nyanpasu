@@ -171,9 +171,13 @@ async fn run<C: Connector>(
     let call = match &cli.command {
         Command::Call(arguments) => Some((
             arguments.method.clone(),
-            match &arguments.params {
-                Some(text) => parse_json_object(text)?,
-                None => json!({}),
+            if arguments.params_stdin {
+                read_json_object_stdin(io.stdin)?
+            } else {
+                match &arguments.params {
+                    Some(text) => parse_json_object(text)?,
+                    None => json!({}),
+                }
             },
         )),
         _ => None,
@@ -208,6 +212,24 @@ async fn run<C: Connector>(
         Some(plan) => run_plan(&transport, &capabilities, &plan, &mut output).await,
         None => unreachable!("every connected subcommand has a plan, a call, `remote` or methods"),
     }
+}
+
+const MAX_PARAMS_STDIN_BYTES: u64 = 1024 * 1024;
+
+fn read_json_object_stdin(stdin: &mut dyn Read) -> Result<Value, CliError> {
+    let mut bytes = Vec::new();
+    stdin
+        .take(MAX_PARAMS_STDIN_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_PARAMS_STDIN_BYTES {
+        return Err(CliError::usage(format!(
+            "--params-stdin input exceeds {} bytes",
+            MAX_PARAMS_STDIN_BYTES
+        )));
+    }
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|error| CliError::usage(format!("--params-stdin input is not UTF-8: {error}")))?;
+    parse_json_object(text)
 }
 
 /// Calls `rpc_describe` and decodes it, refusing an incompatible protocol.
@@ -2080,5 +2102,44 @@ mod tests {
         assert_eq!(select_path(&value, "a.b.1.c"), Some(&json!(true)));
         assert_eq!(select_path(&value, "a.x"), None);
         assert_eq!(select_path(&value, ""), Some(&value));
+    }
+
+    #[tokio::test]
+    async fn call_params_stdin_reads_json_object_and_rejects_malformed_input() {
+        let transport = FakeTransport::new(vec![
+            describe_reply(
+                Permissions::NONE.with(Resource::Proxy, Access::Read),
+                &[(
+                    "get_core_status",
+                    Permission::new(Resource::Proxy, Access::Read),
+                )],
+            ),
+            Ok(json!({"ok": true})),
+        ]);
+        let h1 = harness(Ok(transport));
+        let run = invoke(
+            &h1,
+            &Environment::default(),
+            &["--json", "call", "get_core_status", "--params-stdin"],
+            r#"{"detail": true}"#,
+        )
+        .await;
+        assert_eq!(run.status, ExitStatus::Success, "{}", run.stderr);
+        assert_eq!(
+            h1.services.connector.calls()[1],
+            ("get_core_status".to_owned(), json!({"detail": true}))
+        );
+
+        // Malformed stdin JSON fails as usage error before connecting.
+        let h2 = harness(Err(CliError::failed("must not connect")));
+        let bad = invoke(
+            &h2,
+            &Environment::default(),
+            &["call", "get_core_status", "--params-stdin"],
+            "[1, 2, 3]",
+        )
+        .await;
+        assert_eq!(bad.status, ExitStatus::Usage);
+        assert!(h2.services.connector.targets.lock().unwrap().is_empty());
     }
 }

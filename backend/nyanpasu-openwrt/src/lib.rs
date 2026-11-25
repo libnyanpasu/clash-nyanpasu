@@ -14,3 +14,4 @@ pub mod http_policy;
 pub mod rpcd;
 pub mod runtime_policy;
 pub mod san;
+pub mod tproxy;

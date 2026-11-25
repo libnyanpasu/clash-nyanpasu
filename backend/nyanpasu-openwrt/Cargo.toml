@@ -15,6 +15,10 @@ path = 'src/lib.rs'
 name = 'nyanpasu-rpcd'
 path = 'src/bin/nyanpasu-rpcd.rs'
 
+[[bin]]
+name = 'nyanpasu-netd'
+path = 'src/bin/nyanpasu-netd.rs'
+
 [dependencies]
 nyanpasu-config = { path = '../nyanpasu-config', default-features = false, features = [
   'nesting'
@@ -25,7 +29,8 @@ nyanpasu-persistence = { path = '../nyanpasu-persistence', default-features = fa
 nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = false }
 getrandom = '0.4'
 hex = '0.4'
-ipnet = '2.12'
+ipnet = { version = '2.12', features = ['serde'] }
+serde = { version = '1', features = ['derive'] }
 serde_json = '1'
 sha2 = '0.11'
 snafu = { workspace = true }

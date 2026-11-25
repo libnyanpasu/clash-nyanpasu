@@ -421,6 +421,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
             revisions: revisions.clone(),
             notifications: notifications.clone(),
             application: application.snapshot_handle(),
+            intent_store: Arc::new(super::super::ports::NoopCoreRunIntentStore),
             clash: clash.snapshot_handle(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),

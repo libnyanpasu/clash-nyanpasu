@@ -1027,7 +1027,11 @@ pub fn test_adapters(
         local_socket: None,
         changelog_http: Arc::new(|_| Arc::new(UnconfiguredChangelogHttp)),
         network_environment: None,
-        local_networks: Arc::new(MockLocalNetworkSource::new()),
+        local_networks: Arc::new({
+            let mut source = MockLocalNetworkSource::new();
+            source.expect_networks().returning(Vec::new);
+            source
+        }),
         outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
         runtime_build,
         profile_files,

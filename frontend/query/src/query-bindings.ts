@@ -39,6 +39,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getRemoteAccessCertificate', ...args],
         queryFn: () => commands.getRemoteAccessCertificate(...args),
       }),
+    getRemoteAccessAuthorityPem: (
+      ...args: Parameters<typeof commands.getRemoteAccessAuthorityPem>
+    ) =>
+      queryOptions({
+        queryKey: ['getRemoteAccessAuthorityPem', ...args],
+        queryFn: () => commands.getRemoteAccessAuthorityPem(...args),
+      }),
     getConfigurationStatus: (
       ...args: Parameters<typeof commands.getConfigurationStatus>
     ) =>
@@ -696,6 +703,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getRemoteAccessCertificate: (
       ...args: Partial<Parameters<typeof commands.getRemoteAccessCertificate>>
     ) => ['getRemoteAccessCertificate', ...args],
+    getRemoteAccessAuthorityPem: (
+      ...args: Partial<Parameters<typeof commands.getRemoteAccessAuthorityPem>>
+    ) => ['getRemoteAccessAuthorityPem', ...args],
     getConfigurationStatus: (
       ...args: Partial<Parameters<typeof commands.getConfigurationStatus>>
     ) => ['getConfigurationStatus', ...args],
@@ -1295,6 +1305,11 @@ export function createQueryBindings(rpc: RpcClient) {
       mutationOptions({
         mutationKey: ['restartSidecar'],
         mutationFn: () => commands.restartSidecar(),
+      }),
+    stopCore: () =>
+      mutationOptions({
+        mutationKey: ['stopCore'],
+        mutationFn: () => commands.stopCore(),
       }),
     patchAppConfig: () =>
       mutationOptions({
@@ -1967,6 +1982,7 @@ export function createQueryBindings(rpc: RpcClient) {
     installCli: () => ['installCli'],
     installAgentSkill: () => ['installAgentSkill'],
     restartSidecar: () => ['restartSidecar'],
+    stopCore: () => ['stopCore'],
     patchAppConfig: () => ['patchAppConfig'],
     patchSystemSettings: () => ['patchSystemSettings'],
     patchClashConfig: () => ['patchClashConfig'],

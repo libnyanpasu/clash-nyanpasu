@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use camino::Utf8PathBuf;
 use nyanpasu_config::application::ClashCore;
+pub use nyanpasu_core_manager::CoreLifetime;
 use nyanpasu_core_manager::{
     ControlOptions, CoreControl, CoreKind, CoreManager, CoreSpec, LocalIpcPolicy, ManagerOptions,
     native_store::{FsNativeStore, StoreOwner},
@@ -29,12 +30,14 @@ pub async fn build(
     paths: &PathResolver,
     shutdown_helper: &std::path::Path,
     stop_strategy: Arc<AtomicStopStrategy>,
+    core_lifetime: CoreLifetime,
 ) -> Result<CoreControl, Error> {
     let runtime_root = paths.runtime_dir();
     let options = ManagerOptions {
         runtime_dir: Some(runtime_root.join("control")),
         local_ipc_policy: LocalIpcPolicy::Disable,
         windows_shutdown_helper: Some(shutdown_helper.to_owned()),
+        core_lifetime,
         ..ManagerOptions::default()
     };
     let working_dir = paths.core_working_dir();
@@ -111,6 +114,7 @@ mod tests {
             &paths,
             &root.path().join("helper.exe"),
             Arc::new(AtomicStopStrategy::new(StopStrategy::default())),
+            CoreLifetime::Independent,
         )
         .await
         .unwrap();
@@ -136,6 +140,7 @@ mod tests {
             &paths,
             &root.path().join("helper.exe"),
             Arc::new(AtomicStopStrategy::new(StopStrategy::default())),
+            CoreLifetime::Independent,
         )
         .await
         .unwrap();

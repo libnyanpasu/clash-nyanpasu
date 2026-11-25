@@ -237,6 +237,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         Arc::new(nyanpasu_utils::process::AtomicStopStrategy::new(
             Default::default(),
         )),
+        nyanpasu_core::actor_v2::local_host::CoreLifetime::BoundToHost,
     )
     .await
     .context("build core host")?;

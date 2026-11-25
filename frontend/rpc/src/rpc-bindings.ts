@@ -44,19 +44,29 @@ export function createRpcClient(
         options,
       ),
     /**
-     *  The host's IPv4 networks the LAN listen scope may allow, for the settings page. Only the
-     *  desktop offers it: the local socket allowlist is reviewed separately.
+     *  The host's local networks the LAN listen scope may allow, for the settings page and local
+     *  administration tools. Never exposed over HTTP.
      */
     listLocalNetworks: (options?: InvokeOptions) =>
       __RPC_INVOKE<LocalNetwork[]>('list_local_networks', undefined, options),
     /**
      *  The fields of the local root clients trust and of the certificate it issued to the listener,
      *  or `None` before HTTPS was first turned on. They are read without making either, so the
-     *  settings page shows them while nothing listens. Only the desktop settings page asks for them.
+     *  settings page and local administration tools show them while nothing listens.
      */
     getRemoteAccessCertificate: (options?: InvokeOptions) =>
       __RPC_INVOKE<RemoteAccessCertificates_Serialize | null>(
         'get_remote_access_certificate',
+        undefined,
+        options,
+      ),
+    /**
+     *  The public root CA certificate in PEM format (never any private key), or `None` before HTTPS
+     *  was first turned on. Exposed on the desktop and local socket only for client trust import.
+     */
+    getRemoteAccessAuthorityPem: (options?: InvokeOptions) =>
+      __RPC_INVOKE<string | null>(
+        'get_remote_access_authority_pem',
         undefined,
         options,
       ),
@@ -1002,6 +1012,12 @@ export function createRpcClient(
     /**  restart the sidecar */
     restartSidecar: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('restart_sidecar', undefined, options),
+    /**
+     *  Explicitly stops the proxy core and persists the stopped intent across restarts.
+     *  Local administration only; never exposed over HTTP.
+     */
+    stopCore: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('stop_core', undefined, options),
     /**  Patch the ordinary application preferences. */
     patchAppConfig: (
       patch: ApplicationPreferencesPatch_Deserialize,
@@ -3034,6 +3050,7 @@ export type ApplicationSettings_Deserialize = {
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
   core: ClashCore_Deserialize
+  core_run_intent: CoreRunIntent
   hotkeys: string[]
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
@@ -3102,6 +3119,7 @@ export type ApplicationSettings_Serialize = {
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
   core: ClashCore_Serialize
+  core_run_intent: CoreRunIntent
   hotkeys: string[]
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
@@ -5266,6 +5284,8 @@ export type CoreLogsSummaryChanged_Deserialize = {
 export type CoreLogsSummaryChanged_Serialize = {
   status: CoreLogStatusSummary_Serialize
 }
+
+export type CoreRunIntent = 'running' | 'stopped'
 
 /**  A failure of locating the binary a core is started from. */
 export type CoreSpecError = { kind: 'find_core_binary'; core: string }
@@ -8315,6 +8335,12 @@ export type NyanpasuAppConfig_Deserialize = {
   /**  clash core path */
   core: ClashCore_Deserialize
   /**
+   *  Durable desired lifecycle state of the proxy core (`running` or `stopped`).
+   *  Written only by dedicated core lifecycle operations, never by preference or
+   *  system-settings patches.
+   */
+  core_run_intent?: CoreRunIntent
+  /**
    *  Global shortcut bindings, stored in the application domain.
    *  RPC writes use only `set_hotkeys`: these host-bound bindings must never be
    *  writable over HTTP. Core domain patches remain supported.
@@ -8467,6 +8493,12 @@ export type NyanpasuAppConfig_Serialize = {
   theme_spec_version: ThemeSpecVersion
   /**  clash core path */
   core: ClashCore_Serialize
+  /**
+   *  Durable desired lifecycle state of the proxy core (`running` or `stopped`).
+   *  Written only by dedicated core lifecycle operations, never by preference or
+   *  system-settings patches.
+   */
+  core_run_intent: CoreRunIntent
   /**
    *  Global shortcut bindings, stored in the application domain.
    *  RPC writes use only `set_hotkeys`: these host-bound bindings must never be

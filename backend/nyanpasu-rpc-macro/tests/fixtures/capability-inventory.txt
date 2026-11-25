@@ -24,7 +24,7 @@ clash_api_healthcheck_proxy_provider | desktop,http | - | presentation | mutatio
 clash_api_query_dns | desktop,http | - | - | query | proxy:read
 clash_api_update_providers_rules | desktop,http | - | - | mutation | profile:write
 clear_clash_ws_history | desktop,http | - | - | mutation | traffic:write
-clear_core_logs | desktop,http | - | - | mutation | logs:write
+clear_core_logs | desktop,http,local | - | - | mutation | logs:write
 clear_proxy_fixed | desktop,http | - | presentation | mutation | proxy:write
 clear_script_storage | desktop,http | - | - | mutation | profile:write
 clear_storage | desktop,http | - | - | mutation | settings:write
@@ -95,7 +95,8 @@ get_profiles_listing | desktop,http,local | - | - | query | profile:read
 get_proxies | desktop,http,local | - | presentation | query | proxy:read
 get_proxy_group_icons | desktop,http | - | presentation | query | proxy:read
 get_release_channel | desktop | - | - | query | settings:read
-get_remote_access_certificate | desktop | - | - | query | remote:read
+get_remote_access_authority_pem | desktop,local | - | - | query | remote:read
+get_remote_access_certificate | desktop,local | - | - | query | remote:read
 get_runtime_config | desktop,http | - | - | query | profile:read
 get_runtime_exists | desktop,http | - | - | query | profile:read
 get_runtime_yaml | desktop,http | - | - | query | profile:read
@@ -131,7 +132,7 @@ is_portable | desktop,http | - | - | query | system:read
 is_tray_icon_set | desktop,http | - | - | query | system:read
 is_widget_icon_set | desktop,http | - | - | query | system:read
 list_config_backups | desktop | - | - | query | settings:read
-list_local_networks | desktop | - | - | query | remote:read
+list_local_networks | desktop,local | - | - | query | remote:read
 list_log_files | desktop,http,local | - | - | query | logs:read
 list_remote_access_tokens | desktop,local | - | - | query | remote:read
 list_remote_browser_sessions | desktop,local | - | - | query | remote:read
@@ -225,6 +226,7 @@ show_native_notification | desktop | notification | - | mutation | system:write
 simulate_crash | desktop | lifecycle | - | mutation | system:write
 start_service | desktop | elevation | presentation | mutation | system:write
 status_service | desktop,http | - | - | query | system:read
+stop_core | desktop,local | - | - | mutation | system:write
 stop_service | desktop | elevation | presentation | mutation | system:write
 subscribe_clash_connection_details | desktop | caller_webview | - | mutation | traffic:read
 sync_now | desktop | - | - | mutation | settings:write

@@ -123,3 +123,12 @@ pub async fn restart_sidecar(client: RpcState<'_, NyanpasuClient>) -> Result {
     client.reconcile_core().await?;
     Ok(())
 }
+
+/// Explicitly stops the proxy core and persists the stopped intent across restarts.
+/// Local administration only; never exposed over HTTP.
+#[nyanpasu_rpc::rpc(expose = [local])]
+#[specta::specta]
+pub async fn stop_core(client: RpcState<'_, NyanpasuClient>) -> Result {
+    client.stop_core().await?;
+    Ok(())
+}

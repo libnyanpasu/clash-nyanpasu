@@ -137,6 +137,14 @@ pub enum ThemeSpecVersion {
     V2021,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CoreRunIntent {
+    #[default]
+    Running,
+    Stopped,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ReleaseChannel {
@@ -250,6 +258,12 @@ pub struct NyanpasuAppConfig {
     /// clash core path
     #[patch(attribute(serde(alias = "clash_core")))]
     pub core: ClashCore,
+
+    /// Durable desired lifecycle state of the proxy core (`running` or `stopped`).
+    /// Written only by dedicated core lifecycle operations, never by preference or
+    /// system-settings patches.
+    #[serde(default)]
+    pub core_run_intent: CoreRunIntent,
 
     /// Global shortcut bindings, stored in the application domain.
     /// RPC writes use only `set_hotkeys`: these host-bound bindings must never be
@@ -441,6 +455,7 @@ impl Default for NyanpasuAppConfig {
             theme_contrast_level: 0.0,
             theme_spec_version: ThemeSpecVersion::default(),
             core: ClashCore::default(),
+            core_run_intent: CoreRunIntent::default(),
             hotkeys: Vec::new(),
             default_latency_test: "http://www.gstatic.com/generate_204".into(),
             default_latency_timeout_ms: default_latency_timeout_ms(),
@@ -502,6 +517,15 @@ mod patch_tests {
             TrayLeftClickAction::default()
         );
         assert_eq!(config.tray_normal_icon_tone, TrayNormalIconTone::Auto);
+    }
+
+    #[test]
+    fn core_run_intent_defaults_to_running_when_missing() {
+        let mut value = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
+        assert_eq!(value["core_run_intent"], "running");
+        value.as_object_mut().unwrap().remove("core_run_intent");
+        let config: NyanpasuAppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(config.core_run_intent, CoreRunIntent::Running);
     }
 
     /// The macOS icon preference is part of every platform's schema, so a file

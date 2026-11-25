@@ -22,7 +22,7 @@ command | clash_api_healthcheck_proxy_provider | proxy:write |  | mutation | des
 command | clash_api_query_dns | proxy:read |  | query | desktop,http |  |
 command | clash_api_update_providers_rules | profile:write |  | mutation | desktop,http |  |
 command | clear_clash_ws_history | traffic:write |  | mutation | desktop,http |  |
-command | clear_core_logs | logs:write |  | mutation | desktop,http |  |
+command | clear_core_logs | logs:write |  | mutation | desktop,http,local |  |
 command | clear_proxy_fixed | proxy:write |  | mutation | desktop,http |  | presentation
 command | clear_script_storage | profile:write |  | mutation | desktop,http |  |
 command | clear_storage | settings:write |  | mutation | desktop,http |  |
@@ -93,7 +93,8 @@ command | get_profiles_listing | profile:read |  | query | desktop,http,local | 
 command | get_proxies | proxy:read |  | query | desktop,http,local |  | presentation
 command | get_proxy_group_icons | proxy:read | sensitive | query | desktop,http |  | presentation
 command | get_release_channel | settings:read |  | query | desktop |  |
-command | get_remote_access_certificate | remote:read |  | query | desktop |  |
+command | get_remote_access_authority_pem | remote:read |  | query | desktop,local |  |
+command | get_remote_access_certificate | remote:read |  | query | desktop,local |  |
 command | get_runtime_config | profile:read | sensitive | query | desktop,http |  |
 command | get_runtime_exists | profile:read |  | query | desktop,http |  |
 command | get_runtime_yaml | profile:read | sensitive | query | desktop,http |  |
@@ -129,7 +130,7 @@ command | is_portable | system:read |  | query | desktop,http |  |
 command | is_tray_icon_set | system:read |  | query | desktop,http |  |
 command | is_widget_icon_set | system:read |  | query | desktop,http |  |
 command | list_config_backups | settings:read | sensitive | query | desktop |  |
-command | list_local_networks | remote:read |  | query | desktop |  |
+command | list_local_networks | remote:read |  | query | desktop,local |  |
 command | list_log_files | logs:read |  | query | desktop,http,local |  |
 command | list_remote_access_tokens | remote:read |  | query | desktop,local |  |
 command | list_remote_browser_sessions | remote:read |  | query | desktop,local |  |
@@ -223,6 +224,7 @@ command | show_native_notification | system:write |  | mutation | desktop | noti
 command | simulate_crash | system:write |  | mutation | desktop | lifecycle |
 command | start_service | system:write |  | mutation | desktop | elevation | presentation
 command | status_service | system:read | sensitive | query | desktop,http |  |
+command | stop_core | system:write |  | mutation | desktop,local |  |
 command | stop_service | system:write |  | mutation | desktop | elevation | presentation
 command | subscribe_clash_connection_details | traffic:read |  | mutation | desktop | caller_webview |
 command | sync_now | settings:write |  | mutation | desktop |  |

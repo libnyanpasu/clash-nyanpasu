@@ -102,3 +102,27 @@ pub(in crate::client) enum RuntimeCheckOutcome {
 pub(in crate::client) trait RuntimeValidatorPort: Send + Sync + 'static {
     async fn check(&self, request: RuntimeCheckRequest<'_>) -> RuntimeCheckOutcome;
 }
+
+/// Durable storage for the reconciler's explicit start/stop core lifecycle intent.
+#[async_trait]
+pub(in crate::client) trait CoreRunIntentStore: Send + Sync + 'static {
+    async fn persist(
+        &self,
+        intent: nyanpasu_config::application::CoreRunIntent,
+    ) -> Result<(), crate::state::config_error::ConfigError>;
+}
+
+/// In-memory no-op intent store for isolated reconciler tests without an application actor.
+#[cfg(test)]
+pub(in crate::client) struct NoopCoreRunIntentStore;
+
+#[cfg(test)]
+#[async_trait]
+impl CoreRunIntentStore for NoopCoreRunIntentStore {
+    async fn persist(
+        &self,
+        _intent: nyanpasu_config::application::CoreRunIntent,
+    ) -> Result<(), crate::state::config_error::ConfigError> {
+        Ok(())
+    }
+}

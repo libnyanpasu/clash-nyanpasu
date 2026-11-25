@@ -214,6 +214,7 @@ mod tests {
                 "create_remote_access_token",
                 "export_remote_access_authority",
                 "get_local_socket_status",
+                "get_remote_access_authority_pem",
                 "get_remote_access_certificate",
                 "list_local_networks",
                 "list_remote_access_tokens",
@@ -226,14 +227,17 @@ mod tests {
             ]
         );
         // The launch URL is a credential for a browser, so it stays with the desktop that opens it,
-        // and the network list, the certificate fields, its viewer and its export serve only the
-        // desktop settings page.
+        // and the certificate viewer and its export serve only the desktop settings page. The
+        // local socket also reads the certificate fields and the network list.
         assert_eq!(
             names(|command| command.permission.resource == Resource::Remote
                 && command.targets.contains(&RpcTarget::Local)),
             [
                 "create_remote_access_token",
                 "get_local_socket_status",
+                "get_remote_access_authority_pem",
+                "get_remote_access_certificate",
+                "list_local_networks",
                 "list_remote_access_tokens",
                 "list_remote_browser_sessions",
                 "reset_remote_access_tls",
@@ -339,7 +343,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 47);
+        assert_eq!(local.len(), 52);
         assert_eq!(
             local,
             [
@@ -349,6 +353,7 @@ mod tests {
                 "clash_api_get_group_delay",
                 "clash_api_get_proxy_delay",
                 "clash_api_get_version",
+                "clear_core_logs",
                 "close_log_session",
                 "create_profile",
                 "create_remote_access_token",
@@ -364,10 +369,13 @@ mod tests {
                 "get_profiles",
                 "get_profiles_listing",
                 "get_proxies",
+                "get_remote_access_authority_pem",
+                "get_remote_access_certificate",
                 "get_storage_item",
                 "get_sys_proxy",
                 "get_traffic_summary",
                 "import_profile",
+                "list_local_networks",
                 "list_log_files",
                 "list_remote_access_tokens",
                 "list_remote_browser_sessions",
@@ -389,6 +397,7 @@ mod tests {
                 "set_proxy_mode",
                 "set_remote_access",
                 "set_storage_item",
+                "stop_core",
                 "update_profile",
             ]
         );

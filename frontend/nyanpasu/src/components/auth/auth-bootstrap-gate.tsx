@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { setFrontendEventReportingEnabled } from '@/services/error-reporting'
 import { RpcFailure } from '@nyanpasu/rpc'
 import type { QueryClient } from '@tanstack/react-query'
-import { CapabilitiesProvider, type RpcDescribeSnapshot } from './capabilities'
+import {
+  canCallCommand,
+  CapabilitiesProvider,
+  type RpcDescribeSnapshot,
+} from './capabilities'
 import {
   PRINCIPAL_MARKER_KEY,
   reconcilePrincipalMarker,
@@ -61,6 +66,9 @@ export function AuthBootstrapGate({
         if (cancelled) return
         // Clear before the state change that renders `children`.
         const marker = reconcilePrincipalMarker(snapshot, queryClient)
+        setFrontendEventReportingEnabled(
+          canCallCommand(snapshot, 'report_frontend_events'),
+        )
         setState({ status: 'ready', snapshot, marker })
       },
       (error: unknown) => {

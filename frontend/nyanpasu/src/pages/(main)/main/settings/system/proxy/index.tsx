@@ -7,6 +7,7 @@ import {
   ItemSectionTitle,
   ItemSplitSwitch,
 } from '@nyanpasu/ui/item-group'
+import { RequireCapability } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import {
@@ -199,13 +200,17 @@ function RouteComponent() {
       <div className="space-y-4 px-4 pb-4">
         <ProxyMode />
 
-        <ProxyGuardEntry />
+        <RequireCapability command="patch_system_settings">
+          <ProxyGuardEntry />
+        </RequireCapability>
 
         <PlatformDesktop>
           <NetworkRulesEntry />
         </PlatformDesktop>
 
-        <CurrentProxy />
+        <RequireCapability command="get_sysproxy">
+          <CurrentProxy />
+        </RequireCapability>
       </div>
     </>
   )

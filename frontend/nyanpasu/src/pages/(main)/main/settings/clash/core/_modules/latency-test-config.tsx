@@ -11,6 +11,7 @@ import {
 } from '@nyanpasu/ui/dialog'
 import { Input, NumericInput } from '@nyanpasu/ui/input'
 import { ItemAction } from '@nyanpasu/ui/item-group'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -66,12 +67,18 @@ export default function LatencyTestConfig() {
 
 function LatencyTestConfigForm() {
   const { setOpen } = useDialog()
+  const { canCall } = useCapabilities()
+  const canReadFullConfig = canCall('get_app_config')
   const id = useId()
   const urlErrorId = `${id}-url-error`
   const timeoutErrorId = `${id}-timeout-error`
 
-  const latencyUrl = useFullSetting('default_latency_test')
-  const latencyTimeoutMs = useFullSetting('default_latency_timeout_ms')
+  const latencyUrl = useFullSetting('default_latency_test', {
+    enabled: canReadFullConfig,
+  })
+  const latencyTimeoutMs = useFullSetting('default_latency_timeout_ms', {
+    enabled: canReadFullConfig,
+  })
 
   const savedUrl = latencyUrl.value ?? ''
   const savedTimeoutMs = latencyTimeoutMs.value ?? 0

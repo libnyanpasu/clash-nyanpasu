@@ -21,6 +21,7 @@
     "tauri:preview": "pnpm prepare:preview && tauri dev -f verge-dev deadlock-detection -c ./backend/tauri/tauri.preview.conf.json",
     "web:dev": "pnpm --filter=@nyanpasu/nyanpasu dev",
     "web:build": "pnpm --filter=@nyanpasu/nyanpasu build",
+    "web:build:gzip": "NYANPASU_WEBUI_GZIP=only pnpm --filter=@nyanpasu/nyanpasu build",
     "web:prod": "pnpm --filter=@nyanpasu/nyanpasu dev:prod",
     "web:serve": "pnpm --filter=@nyanpasu/nyanpasu preview",
     "web:visualize": "pnpm --filter=@nyanpasu/nyanpasu bundle:visualize",

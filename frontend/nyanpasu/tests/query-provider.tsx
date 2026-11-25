@@ -1,9 +1,33 @@
 import { useState, type PropsWithChildren } from 'react'
 import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { KvStorageProvider, RpcProvider } from '@nyanpasu/query/provider'
-import { createRpcClient, type RpcClient } from '@nyanpasu/rpc'
-import type { RpcDescribeResponse } from '@nyanpasu/rpc/types'
+import { createRpcClient, HTTP_COMMANDS, type RpcClient } from '@nyanpasu/rpc'
+import type { DescribedCommand, RpcDescribeResponse } from '@nyanpasu/rpc/types'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
+
+const DEFAULT_TEST_COMMANDS: DescribedCommand[] = [
+  ...HTTP_COMMANDS.map((command) => ({
+    name: command.name,
+    effect: command.effect,
+    permission: command.permission,
+    sensitive: command.sensitive,
+    allowed: true,
+  })),
+  {
+    name: 'open_that',
+    effect: 'mutation',
+    permission: { resource: 'settings', access: 'read' },
+    sensitive: false,
+    allowed: true,
+  },
+  ...['open_profile', 'view_profile'].map((name) => ({
+    name,
+    effect: 'mutation' as const,
+    permission: { resource: 'system' as const, access: 'write' as const },
+    sensitive: false,
+    allowed: true,
+  })),
+]
 
 /** The desktop owner: every resource written. */
 export const DEFAULT_TEST_CAPABILITIES: RpcDescribeResponse = {
@@ -21,7 +45,7 @@ export const DEFAULT_TEST_CAPABILITIES: RpcDescribeResponse = {
     traffic: 'write',
     remote: 'write',
   },
-  commands: [],
+  commands: DEFAULT_TEST_COMMANDS,
 }
 
 export function TestQueryProvider({

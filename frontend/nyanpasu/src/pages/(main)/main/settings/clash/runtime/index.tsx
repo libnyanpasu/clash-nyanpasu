@@ -61,10 +61,13 @@ function RouteComponent() {
       <PageTitle />
 
       <RequireCapability
-        permissions={['settings:read', 'profile:read']}
+        commands={['get_clash_config', 'get_profiles']}
         fallback={<RestrictedContent />}
       >
-        <ReadOnlyScope permissions={['settings:write', 'system:write']}>
+        <ReadOnlyScope
+          permissions={['settings:write', 'system:write']}
+          commands={['patch_clash_system_config']}
+        >
           <div className="space-y-4 px-4 pb-4">
             <FieldFilterSettings />
 

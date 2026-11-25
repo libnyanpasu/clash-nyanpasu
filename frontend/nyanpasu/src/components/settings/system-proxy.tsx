@@ -62,7 +62,7 @@ export const SystemProxyButton = ({
   compact?: boolean
   elastic?: boolean
 }) => {
-  const { execute, isPending, isActive } = useSystemProxy()
+  const { execute, isPending, isActive, disabled } = useSystemProxy()
   if (presentation === 'cookie')
     return (
       <ShapeToggle
@@ -71,6 +71,7 @@ export const SystemProxyButton = ({
         {...props}
         active={Boolean(isActive)}
         loading={isPending}
+        disabled={disabled || props.disabled}
         onClick={execute}
         icon={<NetworkPing />}
         label={m.settings_system_proxy_system_proxy_label()}
@@ -81,6 +82,7 @@ export const SystemProxyButton = ({
     <ProxyButton
       {...props}
       loading={isPending}
+      disabled={disabled || props.disabled}
       onClick={execute}
       isActive={isActive}
     >

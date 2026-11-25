@@ -30,18 +30,21 @@ pub async fn build(
     shutdown_helper: &std::path::Path,
     stop_strategy: Arc<AtomicStopStrategy>,
 ) -> Result<CoreControl, Error> {
-    let runtime_root = paths.app_config_dir().join("runtime");
+    let runtime_root = paths.runtime_dir();
     let options = ManagerOptions {
         runtime_dir: Some(runtime_root.join("control")),
         local_ipc_policy: LocalIpcPolicy::Disable,
         windows_shutdown_helper: Some(shutdown_helper.to_owned()),
         ..ManagerOptions::default()
     };
-    let working_dir = paths.app_data_dir().to_owned();
-    let native_store = Arc::new(FsNativeStore::new(
-        working_dir.clone(),
-        StoreOwner::current(),
-    ));
+    let working_dir = paths.core_working_dir();
+    let _ = nyanpasu_paths::create_dir_all(&working_dir);
+    let mut native_store = FsNativeStore::new(working_dir.clone(), StoreOwner::current());
+    let geodata_dir = paths.geodata_dir();
+    if geodata_dir != working_dir {
+        native_store = native_store.with_resource_dir(geodata_dir);
+    }
+    let native_store = Arc::new(native_store);
     let manager = CoreManager::builder(options)
         .native_store(native_store)
         .stop_strategy(stop_strategy);
@@ -114,6 +117,34 @@ mod tests {
 
         let _ = control.status();
         assert!(!control.executor_is_closed());
+    }
+
+    #[tokio::test]
+    async fn volatile_runtime_and_core_dirs_do_not_create_runtime_in_persistent_roots() {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = Utf8PathBuf::from_path_buf(root.path().join("etc/config")).unwrap();
+        let data = Utf8PathBuf::from_path_buf(root.path().join("etc/data")).unwrap();
+        let run = Utf8PathBuf::from_path_buf(root.path().join("tmp/run")).unwrap();
+        let paths = PathResolver::with_base_dirs(cfg.clone(), data.clone()).with_overrides(
+            nyanpasu_paths::PathOverrides {
+                runtime_dir: Some(run.clone()),
+                ..nyanpasu_paths::PathOverrides::default()
+            },
+        );
+
+        let control = build(
+            &paths,
+            &root.path().join("helper.exe"),
+            Arc::new(AtomicStopStrategy::new(StopStrategy::default())),
+        )
+        .await
+        .unwrap();
+
+        let _ = control.status();
+        assert!(!control.executor_is_closed());
+        assert!(run.join("core").is_dir());
+        assert!(!cfg.join("runtime").exists());
+        assert!(!data.join("native-store").exists());
     }
 
     #[test]

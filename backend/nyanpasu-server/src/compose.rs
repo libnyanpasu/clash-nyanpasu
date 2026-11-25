@@ -351,7 +351,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 nyanpasu_net::node_probe::NetworkNodeEntryResolver::default(),
             ),
             geo_index: Arc::new(nyanpasu_core::geo::FsCountryIndexSource::new(
-                paths.app_data_dir().as_std_path().to_owned(),
+                paths.geodata_dir().into_std_path_buf(),
                 paths.cache_dir().join("geodata").into_std_path_buf(),
             )),
             os_proxy,
@@ -517,7 +517,7 @@ fn logging(
 fn open_traffic_store(
     paths: &PathResolver,
 ) -> Option<Arc<dyn nyanpasu_observers::traffic::TrafficOwnerFactory>> {
-    let dir = paths.app_data_dir().join("traffic").into_std_path_buf();
+    let dir = paths.traffic_dir().into_std_path_buf();
     let open = || -> anyhow::Result<TrafficFileStorage> {
         std::fs::create_dir_all(&dir)?;
         #[cfg(unix)]

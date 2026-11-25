@@ -399,6 +399,22 @@ impl crate::PathResolver {
     /// The physical path of a manifest row.
     #[must_use]
     pub fn resolve(&self, entry: &PathEntry) -> Utf8PathBuf {
+        match entry.id {
+            "runtime" => return self.runtime_dir(),
+            "clash_pid" => return self.clash_pid_path(),
+            "jobs" => return self.jobs_path(),
+            "traffic" => return self.traffic_dir(),
+            "logs" => return self.app_logs_dir(),
+            "core_logs" => return self.app_logs_dir().join("core"),
+            "migration_log" => return self.migration_log_path(),
+            "cache" => return self.cache_dir(),
+            "icon_cache" => return self.cache_dir().join("icons"),
+            "geodata_cache" => return self.cache_dir().join("geodata"),
+            "pac_script" => return self.cache_dir().join("pac.js"),
+            "scripts" => return self.scripts_dir(),
+            "sync_staging" => return self.sync_staging_dir(),
+            _ => {}
+        }
         let root = match entry.root {
             Root::Config => self.app_config_dir(),
             Root::Data => self.app_data_dir(),
@@ -640,7 +656,7 @@ mod tests {
                 "migration_state",
                 r.resolve(r.entry("migration_state").unwrap()),
             ),
-            ("runtime", r.resolve(r.entry("runtime").unwrap())),
+            ("runtime", r.runtime_dir()),
             ("legacy_nyanpasu_config", r.nyanpasu_config_path()),
             (
                 "legacy_clash_guard_overrides",
@@ -651,10 +667,13 @@ mod tests {
             ("jobs", r.jobs_path()),
             ("backups", r.backups_dir()),
             ("logs", r.app_logs_dir()),
+            ("migration_log", r.migration_log_path()),
             ("cache", r.cache_dir()),
+            ("traffic", r.traffic_dir()),
             ("scripts", r.scripts_dir()),
             ("clash_pid", r.clash_pid_path()),
             ("remote_access", r.remote_access_dir()),
+            ("sync_staging", r.sync_staging_dir()),
             ("cores", r.resolve(r.entry("cores").unwrap())),
         ];
         for (id, path) in paths {
@@ -687,6 +706,90 @@ mod tests {
         assert!(manifest.has_entries_below(Utf8Path::new("/data/logs")));
         assert!(!manifest.has_entries_below(Utf8Path::new("/data/logs/core")));
         assert!(!manifest.has_entries_below(Utf8Path::new("/data/traffic")));
+    }
+
+    #[test]
+    fn volatile_overrides_route_every_manifest_row_by_class() {
+        let persistent_cfg = Utf8Path::new("/etc/nyanpasu/config");
+        let persistent_data = Utf8Path::new("/etc/nyanpasu/data");
+        let run = Utf8Path::new("/tmp/nyanpasu/run");
+        let logs = Utf8Path::new("/tmp/nyanpasu/logs");
+        let cache = Utf8Path::new("/tmp/nyanpasu/cache");
+        let jobs = run.join("jobs.redb");
+        let traffic = cache.join("traffic");
+        let geodata = Utf8Path::new("/usr/share/nyanpasu/geodata");
+
+        let r = PathResolver::with_base_dirs(persistent_cfg.into(), persistent_data.into())
+            .with_overrides(crate::PathOverrides {
+                runtime_dir: Some(run.into()),
+                logs_dir: Some(logs.into()),
+                cache_dir: Some(cache.into()),
+                jobs_path: Some(jobs.clone()),
+                traffic_dir: Some(traffic.clone()),
+                core_working_dir: None,
+                geodata_dir: Some(geodata.into()),
+                core_binaries: BTreeMap::new(),
+                default_core_binary: None,
+            });
+
+        assert_eq!(r.core_working_dir(), run.join("core"));
+        assert_eq!(r.geodata_dir(), geodata);
+
+        for entry in MANIFEST {
+            let resolved = r.resolve(entry);
+            match entry.class {
+                PathClass::Derived => {
+                    assert!(
+                        resolved.starts_with(run),
+                        "derived row {} resolved to {resolved}",
+                        entry.id
+                    );
+                    assert!(!resolved.starts_with(persistent_cfg));
+                    assert!(!resolved.starts_with(persistent_data));
+                }
+                PathClass::Logs => {
+                    assert!(
+                        resolved.starts_with(logs),
+                        "logs row {} resolved to {resolved}",
+                        entry.id
+                    );
+                    assert!(!resolved.starts_with(persistent_cfg));
+                    assert!(!resolved.starts_with(persistent_data));
+                }
+                PathClass::Cache => {
+                    assert!(
+                        resolved.starts_with(cache),
+                        "cache row {} resolved to {resolved}",
+                        entry.id
+                    );
+                    assert!(!resolved.starts_with(persistent_cfg));
+                    assert!(!resolved.starts_with(persistent_data));
+                }
+                PathClass::State if entry.id == "jobs" => {
+                    assert_eq!(resolved, jobs);
+                }
+                PathClass::State if entry.id == "traffic" => {
+                    assert_eq!(resolved, traffic);
+                }
+                PathClass::Portable
+                | PathClass::Device
+                | PathClass::Secret
+                | PathClass::Legacy
+                | PathClass::Binary
+                | PathClass::State => {
+                    let expected_root = match entry.root {
+                        Root::Config => persistent_cfg,
+                        Root::Data => persistent_data,
+                    };
+                    assert!(
+                        resolved.starts_with(expected_root),
+                        "durable row {} ({:?}) resolved to {resolved}",
+                        entry.id,
+                        entry.class
+                    );
+                }
+            }
+        }
     }
 
     #[test]

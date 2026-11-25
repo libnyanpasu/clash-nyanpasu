@@ -8,7 +8,7 @@ use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use clap::Parser as _;
 use nyanpasu_contracts::bundle_metadata::BundleMetadata;
-use nyanpasu_paths::PathResolver;
+use nyanpasu_paths::{PathOverrides, PathResolver};
 use nyanpasu_server::{
     compose::ServerSetupArgs,
     process::PanicPolicy,
@@ -33,6 +33,30 @@ struct Options {
     config_dir: String,
     #[arg(long)]
     data_dir: String,
+    /// Optional volatile root for runtime files, sockets, and PIDs.
+    #[arg(long)]
+    runtime_dir: Option<String>,
+    /// Optional volatile root for application, core, and migration logs.
+    #[arg(long)]
+    logs_dir: Option<String>,
+    /// Optional volatile root for caches, scripts, and sync staging.
+    #[arg(long)]
+    cache_dir: Option<String>,
+    /// Optional explicit path for `jobs.redb`.
+    #[arg(long)]
+    jobs_path: Option<String>,
+    /// Optional explicit directory for traffic history files.
+    #[arg(long)]
+    traffic_dir: Option<String>,
+    /// Optional explicit core working directory (`-d`).
+    #[arg(long)]
+    core_working_dir: Option<String>,
+    /// Optional explicit directory for read-only geodata files.
+    #[arg(long)]
+    geodata_dir: Option<String>,
+    /// Optional explicit core binary path (for example `/usr/bin/mihomo`).
+    #[arg(long)]
+    core_bin: Option<String>,
     #[arg(long)]
     endpoint: Option<PathBuf>,
     /// Enable authenticated loopback HTTP; disabled by default.
@@ -41,6 +65,23 @@ struct Options {
     /// Serve frontend files in addition to the HTTP API.
     #[arg(long, requires = "http")]
     assets: Option<PathBuf>,
+}
+
+impl Options {
+    fn path_resolver(&self) -> PathResolver {
+        PathResolver::with_base_dirs(self.config_dir.clone().into(), self.data_dir.clone().into())
+            .with_overrides(PathOverrides {
+                runtime_dir: self.runtime_dir.clone().map(Into::into),
+                logs_dir: self.logs_dir.clone().map(Into::into),
+                cache_dir: self.cache_dir.clone().map(Into::into),
+                jobs_path: self.jobs_path.clone().map(Into::into),
+                traffic_dir: self.traffic_dir.clone().map(Into::into),
+                core_working_dir: self.core_working_dir.clone().map(Into::into),
+                geodata_dir: self.geodata_dir.clone().map(Into::into),
+                core_binaries: Default::default(),
+                default_core_binary: self.core_bin.clone().map(Into::into),
+            })
+    }
 }
 
 fn main() -> ExitCode {
@@ -56,7 +97,7 @@ fn main() -> ExitCode {
 }
 
 fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
-    let paths = PathResolver::with_base_dirs(options.config_dir.into(), options.data_dir.into());
+    let paths = options.path_resolver();
     paths.create_base_dirs()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -227,5 +268,39 @@ mod tests {
             ])
             .is_err()
         );
+    }
+
+    #[test]
+    fn cli_volatile_path_flags_wire_into_path_resolver() {
+        let options = Options::try_parse_from([
+            "server",
+            "--config-dir",
+            "/etc/nyanpasu/config",
+            "--data-dir",
+            "/etc/nyanpasu/data",
+            "--runtime-dir",
+            "/tmp/nyanpasu/run",
+            "--logs-dir",
+            "/tmp/nyanpasu/logs",
+            "--cache-dir",
+            "/tmp/nyanpasu/cache",
+            "--jobs-path",
+            "/tmp/nyanpasu/run/jobs.redb",
+            "--traffic-dir",
+            "/tmp/nyanpasu/cache/traffic",
+            "--geodata-dir",
+            "/usr/share/nyanpasu/geodata",
+            "--core-bin",
+            "/usr/bin/mihomo",
+        ])
+        .unwrap();
+        let paths = options.path_resolver();
+        assert_eq!(paths.runtime_dir(), "/tmp/nyanpasu/run");
+        assert_eq!(paths.core_working_dir(), "/tmp/nyanpasu/run/core");
+        assert_eq!(paths.app_logs_dir(), "/tmp/nyanpasu/logs");
+        assert_eq!(paths.cache_dir(), "/tmp/nyanpasu/cache");
+        assert_eq!(paths.jobs_path(), "/tmp/nyanpasu/run/jobs.redb");
+        assert_eq!(paths.traffic_dir(), "/tmp/nyanpasu/cache/traffic");
+        assert_eq!(paths.geodata_dir(), "/usr/share/nyanpasu/geodata");
     }
 }

@@ -88,20 +88,33 @@ function RouteComponent() {
       <PageTitle />
 
       <RequireCapability
-        permission="system:read"
+        command="status_service"
         fallback={<RestrictedContent />}
       >
-        <ReadOnlyScope permissions={['system:write']}>{null}</ReadOnlyScope>
+        <ReadOnlyScope
+          permissions={['system:write']}
+          commands={['patch_system_settings']}
+        >
+          {null}
+        </ReadOnlyScope>
 
         <div className="space-y-4 px-4 pb-4">
           <SystemService />
 
-          <ReadOnlyScope permissions={['system:write']} banner={false}>
+          <ReadOnlyScope
+            permissions={['system:write']}
+            commands={['patch_system_settings']}
+            banner={false}
+          >
             <SystemLaunch />
           </ReadOnlyScope>
 
           <Platform when={['windows', 'macos']}>
-            <ReadOnlyScope permissions={['system:write']} banner={false}>
+            <ReadOnlyScope
+              permissions={['system:write']}
+              commands={['patch_system_settings']}
+              banner={false}
+            >
               <SystemTools />
             </ReadOnlyScope>
           </Platform>

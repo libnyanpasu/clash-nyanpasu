@@ -17,9 +17,9 @@ import { Modal, ModalAnchor, ModalTrigger, useModal } from '@nyanpasu/ui/modal'
 import { Switch } from '@nyanpasu/ui/switch'
 import useCustomCss, { reportCustomCssError } from '@/hooks/use-custom-css'
 import { m } from '@/paraglide/messages'
-import { rpc } from '@/services/rpc'
 import type { CustomCssItem } from '@/utils/custom-css-items'
 import { WHOLE_ITEM_DRAG_SENSORS } from '@/utils/dnd-sensors'
+import { openEditorWindow } from '@/utils/open-editor'
 import { move } from '@dnd-kit/helpers'
 import { DragDropProvider } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
@@ -195,7 +195,7 @@ function CustomCssItemsContent() {
   >(null)
 
   const openEditor = useLockFn(async (id: string) => {
-    await rpc.createEditorWindow('css-editor', id)
+    await openEditorWindow('css-editor', id)
   })
 
   const moveItem = (index: number, offset: number) => {

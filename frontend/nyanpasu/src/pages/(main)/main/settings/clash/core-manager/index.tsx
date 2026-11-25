@@ -19,10 +19,13 @@ function RouteComponent() {
       <PageTitle />
 
       <RequireCapability
-        permission="system:read"
+        command="fetch_latest_core_versions"
         fallback={<RestrictedContent />}
       >
-        <ReadOnlyScope permissions={['system:write']}>
+        <ReadOnlyScope
+          permissions={['system:write']}
+          commands={['change_clash_core']}
+        >
           <div className="space-y-4 px-4 pb-4">
             <div data-slot="core-manager-settings-container">
               <CoreManagerCard />

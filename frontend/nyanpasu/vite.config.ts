@@ -1,8 +1,10 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import AutoImport from 'unplugin-auto-import/vite'
 import IconsResolver from 'unplugin-icons/resolver'
 import Icons from 'unplugin-icons/vite'
-import { defineConfig, UserConfig } from 'vite'
+import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { createHtmlPlugin } from 'vite-plugin-html'
 import svgr from 'vite-plugin-svgr'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
@@ -12,6 +14,56 @@ import legacy from '@vitejs/plugin-legacy'
 import react from '@vitejs/plugin-react'
 
 const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
+const GZIP_MODE = process.env.NYANPASU_WEBUI_GZIP?.toLowerCase()
+
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  '.html',
+  '.js',
+  '.mjs',
+  '.css',
+  '.json',
+  '.svg',
+  '.txt',
+  '.xml',
+  '.wasm',
+])
+
+function precompressGzipPlugin(mode: string | undefined): Plugin | null {
+  if (mode !== 'true' && mode !== 'only') return null
+  const deleteOriginal = mode === 'only'
+  let resolvedOutDir = ''
+
+  return {
+    name: 'nyanpasu-precompress-gzip',
+    apply: 'build',
+    configResolved(config) {
+      resolvedOutDir = path.resolve(config.root, config.build.outDir)
+    },
+    async closeBundle() {
+      const walk = async (dir: string): Promise<void> => {
+        const entries = await fs.readdir(dir, { withFileTypes: true })
+        await Promise.all(
+          entries.map(async (entry) => {
+            const fullPath = path.join(dir, entry.name)
+            if (entry.isDirectory()) {
+              await walk(fullPath)
+              return
+            }
+            if (!entry.isFile() || entry.name.endsWith('.gz')) return
+            if (!COMPRESSIBLE_EXTENSIONS.has(path.extname(entry.name))) return
+            const source = await fs.readFile(fullPath)
+            const compressed = zlib.gzipSync(source, { level: 9 })
+            await fs.writeFile(`${fullPath}.gz`, compressed)
+            if (deleteOriginal) {
+              await fs.unlink(fullPath)
+            }
+          }),
+        )
+      }
+      await walk(resolvedOutDir)
+    },
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -80,6 +132,9 @@ export default defineConfig(({ command, mode }) => {
         // language the backend resolved.
         strategy: ['custom-extension', 'baseLocale'],
       }),
+      ...(precompressGzipPlugin(GZIP_MODE)
+        ? [precompressGzipPlugin(GZIP_MODE)!]
+        : []),
     ],
     resolve: {
       alias: [

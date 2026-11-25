@@ -70,6 +70,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             theme_contrast_level,
             theme_spec_version,
             core,
+            core_run_intent,
             hotkeys,
             default_latency_test,
             default_latency_timeout_ms,
@@ -110,6 +111,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             first_run,
             remote_access,
             core,
+            core_run_intent,
             app_singleton_port,
             app_log_level,
             core_logs,
@@ -261,13 +263,14 @@ mod tests {
         fields
     }
 
-    const REFUSED: [&str; 42] = [
+    const REFUSED: [&str; 43] = [
         "hotkeys",
         "enable_service_mode",
         "profile_file_opener",
         "first_run",
         "remote_access",
         "core",
+        "core_run_intent",
         "app_singleton_port",
         "app_log_level",
         "core_logs",
@@ -417,13 +420,14 @@ mod tests {
     /// the serialized default config, so a newly added field takes part automatically.
     #[test]
     fn every_config_field_has_exactly_one_request_type() {
-        const DEDICATED: [&str; 6] = [
+        const DEDICATED: [&str; 7] = [
             "hotkeys",
             "enable_service_mode",
             "remote_access",
             "core",
             "profile_file_opener",
             "first_run",
+            "core_run_intent",
         ];
         let config = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
         for (field, value) in config.as_object().unwrap() {

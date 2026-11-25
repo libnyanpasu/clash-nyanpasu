@@ -295,6 +295,9 @@ async fn the_local_principal_holds_remote_admin_for_its_reviewed_commands_only()
         [
             "create_remote_access_token",
             "get_local_socket_status",
+            "get_remote_access_authority_pem",
+            "get_remote_access_certificate",
+            "list_local_networks",
             "list_remote_access_tokens",
             "list_remote_browser_sessions",
             "reset_remote_access_tls",

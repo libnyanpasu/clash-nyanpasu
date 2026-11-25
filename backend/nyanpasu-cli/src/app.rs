@@ -30,7 +30,10 @@ use crate::{
     install::{self, AppImage},
     output::{Output, render_human},
     remote, skill,
-    target::{Environment, ResolvedTarget, TargetKind, parse_http_url, resolve, resolve_token},
+    target::{
+        Environment, ResolvedTarget, TargetKind, parse_http_url, resolve,
+        resolve_endpoint_override, resolve_token,
+    },
     transport::{
         Connection, EventFeed, HttpTransport, SocketTransport, StreamKind, Transport, event,
         probe_certificate,
@@ -183,8 +186,12 @@ async fn run<C: Connector>(
         _ => None,
     };
 
-    let config = CliConfig::load(&services.paths.config_file)?;
-    let target = resolve(&config, cli.context.as_deref(), cli.transport, environment)?;
+    let target = if let Some(endpoint) = cli.endpoint.clone() {
+        resolve_endpoint_override(endpoint, cli.transport)?
+    } else {
+        let config = CliConfig::load(&services.paths.config_file)?;
+        resolve(&config, cli.context.as_deref(), cli.transport, environment)?
+    };
     if matches!(cli.command, Command::Remote(_)) {
         remote::require_local_socket(&target)?;
     }

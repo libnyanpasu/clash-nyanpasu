@@ -1,0 +1,124 @@
+#!/bin/sh /etc/rc.common
+
+USE_PROCD=1
+START=99
+STOP=10
+
+NYANPASU_UID=650
+NYANPASU_GID=650
+BOOTSTRAP_SIG_FILE="/tmp/nyanpasu/run/.bootstrap.sig"
+
+safe_prepare_dir() {
+	local dir="$1"
+	local mode="$2"
+	[ -n "$dir" ] || return 1
+	[ -L "$dir" ] && return 1
+	mkdir -p "$dir" || return 1
+	[ -L "$dir" ] && return 1
+	[ -d "$dir" ] || return 1
+	chown -h "${NYANPASU_UID}:${NYANPASU_GID}" "$dir" || return 1
+	chmod "$mode" "$dir" || return 1
+}
+
+read_bootstrap_config() {
+	config_load nyanpasu
+	config_get_bool enabled main enabled 0
+	config_get config_dir main config_dir '/etc/nyanpasu/config'
+	config_get data_dir main data_dir '/etc/nyanpasu/data'
+	config_get runtime_dir main runtime_dir '/tmp/nyanpasu/run'
+	config_get logs_dir main logs_dir '/tmp/nyanpasu/logs'
+	config_get cache_dir main cache_dir '/tmp/nyanpasu/cache'
+	config_get core_bin main core_bin '/usr/bin/mihomo'
+	config_get geodata_dir main geodata_dir '/usr/share/nyanpasu/geodata'
+	config_get webui_dir main webui_dir '/usr/share/nyanpasu/webui'
+	config_get http_port main http_port '7899'
+	config_get announced_host main announced_host ''
+	config_get traffic_db main traffic_db 'off'
+	config_get_bool scripts_enabled main scripts_enabled 0
+}
+
+bootstrap_signature() {
+	printf '%s\n' \
+		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$core_bin|$geodata_dir|$webui_dir|$http_port|$announced_host|$traffic_db|$scripts_enabled"
+}
+
+write_cli_config() {
+	local socket_path="$1"
+	local cli_cfg="/tmp/nyanpasu/cli.toml"
+	[ -L "$cli_cfg" ] && return 1
+	cat >"$cli_cfg" <<EOF
+current_context = "openwrt"
+
+[contexts.openwrt]
+kind = "local_socket"
+endpoint = "${socket_path}"
+EOF
+	chown -h "${NYANPASU_UID}:${NYANPASU_GID}" "$cli_cfg" || return 1
+	chmod 0640 "$cli_cfg" || return 1
+}
+
+start_service() {
+	read_bootstrap_config
+	[ "$enabled" = "1" ] || return 0
+
+	safe_prepare_dir "/etc/nyanpasu" 0750 || return 1
+	safe_prepare_dir "$config_dir" 0750 || return 1
+	safe_prepare_dir "$data_dir" 0750 || return 1
+	safe_prepare_dir "/tmp/nyanpasu" 0750 || return 1
+	safe_prepare_dir "$runtime_dir" 0700 || return 1
+	safe_prepare_dir "${runtime_dir}/core" 0700 || return 1
+	safe_prepare_dir "$logs_dir" 0700 || return 1
+	safe_prepare_dir "$cache_dir" 0700 || return 1
+
+	local socket_path="${runtime_dir}/rpc.sock"
+	write_cli_config "$socket_path" || return 1
+	bootstrap_signature >"$BOOTSTRAP_SIG_FILE"
+	chown -h "${NYANPASU_UID}:${NYANPASU_GID}" "$BOOTSTRAP_SIG_FILE" 2>/dev/null || true
+	chmod 0600 "$BOOTSTRAP_SIG_FILE" 2>/dev/null || true
+
+	procd_open_instance nyanpasu
+	procd_set_param command /usr/bin/nyanpasu-server \
+		--host-profile openwrt \
+		--config-dir "$config_dir" \
+		--data-dir "$data_dir" \
+		--runtime-dir "$runtime_dir" \
+		--logs-dir "$logs_dir" \
+		--cache-dir "$cache_dir" \
+		--jobs-path "${logs_dir}/jobs.redb" \
+		--core-working-dir "${runtime_dir}/core" \
+		--geodata-dir "$geodata_dir" \
+		--core-bin "$core_bin" \
+		--endpoint "$socket_path" \
+		--traffic-db "$traffic_db" \
+		--http-port "$http_port" \
+		--no-print-launch-url \
+		--no-rtc-clock-guard
+
+	[ -n "$announced_host" ] && procd_append_param command --announced-host "$announced_host"
+	[ -d "$webui_dir" ] && procd_append_param command --assets "$webui_dir"
+	[ "$scripts_enabled" = "1" ] && procd_append_param command --scripts-enabled
+
+	procd_set_param user nyanpasu
+	procd_set_param respawn 3600 5 0
+	procd_set_param term_timeout 15
+	procd_set_param stdout 0
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+reload_service() {
+	read_bootstrap_config
+	local new_sig old_sig
+	new_sig="$(bootstrap_signature)"
+	old_sig=""
+	[ -f "$BOOTSTRAP_SIG_FILE" ] && old_sig="$(cat "$BOOTSTRAP_SIG_FILE" 2>/dev/null)"
+	if [ "$new_sig" = "$old_sig" ]; then
+		return 0
+	fi
+	stop
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger "nyanpasu"
+}

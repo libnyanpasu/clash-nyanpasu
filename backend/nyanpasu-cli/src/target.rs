@@ -55,6 +55,8 @@ impl Environment {
 /// Which rule selected the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TargetSource {
+    /// `--endpoint <path>`.
+    EndpointFlag,
     /// `--context <name>`.
     ContextFlag(String),
     /// `NYANPASU_URL`.
@@ -158,6 +160,31 @@ fn from_context(
         context: Some(name.to_owned()),
         token_backend: context.token,
         fingerprint: context.fingerprint,
+    })
+}
+
+/// Resolves an explicit `--endpoint <path>` override directly to a local socket target.
+///
+/// # Errors
+/// Fails when `--transport http` conflicts with a local socket endpoint.
+pub fn resolve_endpoint_override(
+    endpoint: PathBuf,
+    transport: TransportChoice,
+) -> Result<ResolvedTarget, CliError> {
+    if transport == TransportChoice::Http {
+        return Err(CliError::usage(format!(
+            "--transport http does not fit the local socket {}, which is a local socket target",
+            endpoint.display()
+        )));
+    }
+    Ok(ResolvedTarget {
+        source: TargetSource::EndpointFlag,
+        kind: TargetKind::LocalSocket {
+            endpoint: Some(endpoint),
+        },
+        context: None,
+        token_backend: None,
+        fingerprint: None,
     })
 }
 

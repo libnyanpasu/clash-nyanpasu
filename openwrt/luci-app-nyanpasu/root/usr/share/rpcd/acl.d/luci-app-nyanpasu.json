@@ -1,0 +1,45 @@
+{
+  "luci-app-nyanpasu": {
+    "description": "Grant access to Clash Nyanpasu management via dedicated rpcd exec methods",
+    "read": {
+      "ubus": {
+        "nyanpasu": [
+          "service_status",
+          "core_status",
+          "remote_status",
+          "tls_info",
+          "net_diagnostics",
+          "list_local_networks"
+        ]
+      },
+      "uci": ["nyanpasu"]
+    },
+    "write": {
+      "ubus": {
+        "nyanpasu": [
+          "service_start",
+          "service_stop",
+          "service_restart",
+          "service_enable",
+          "service_disable",
+          "webui_launch",
+          "core_start",
+          "core_stop",
+          "core_switch",
+          "set_remote_access",
+          "list_tokens",
+          "create_token",
+          "revoke_token",
+          "list_sessions",
+          "revoke_session",
+          "reset_tls",
+          "export_ca_pem",
+          "clear_core_logs",
+          "net_reconcile",
+          "net_cleanup"
+        ]
+      },
+      "uci": ["nyanpasu"]
+    }
+  }
+}

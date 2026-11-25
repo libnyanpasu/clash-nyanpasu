@@ -85,6 +85,15 @@ impl Options {
 }
 
 fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("--internal-js-sandbox") {
+        return match nyanpasu_scripts::js::run_sandboxed_js_stdio() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("js sandbox failed: {error:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let policy = PanicPolicy::install();
     match start(policy, Options::parse()) {
         Ok(true) => ExitCode::SUCCESS,

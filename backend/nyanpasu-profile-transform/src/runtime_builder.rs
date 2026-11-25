@@ -17,11 +17,14 @@ use nyanpasu_config::{
         features::{DnsFeatures, FieldSupport, TunFeatures, UnsupportedConfigValue},
     },
     profile::{ProfileValidationError, Profiles, ScriptRuntime},
-    runtime::executor::{
-        BuiltinTransform, DnsParams, ExecutionTarget, GuardInputs, PartialArtifact, PortError,
-        ProfileContentSource, ResolvedPortBindings, RuntimeArtifact, RuntimePipelineError,
-        RuntimePipelineInputs, ScriptRunner, StepLogEntry, TransformFailure, TunFlavor, TunParams,
-        TunStackWrite, execute,
+    runtime::{
+        executor::{
+            BuiltinTransform, DnsParams, ExecutionTarget, GuardInputs, PartialArtifact, PortError,
+            ProfileContentSource, ResolvedPortBindings, RuntimeArtifact, RuntimePipelineError,
+            RuntimePipelineInputs, ScriptRunner, StepLogEntry, TransformFailure, TunFlavor,
+            TunParams, TunStackWrite, execute,
+        },
+        policy::{FinalArtifactPolicy, FinalArtifactViolation, validate_final_artifact},
     },
 };
 use serde::Serialize;
@@ -68,6 +71,11 @@ pub enum RuntimeBuildError {
     /// The profiles or transforms wrote values the selected core rejects.
     #[snafu(display("the selected core does not support {values:?}"))]
     UnsupportedConfigValues { values: Vec<UnsupportedConfigValue> },
+    /// The final rendered config violated host security or storage policy.
+    #[snafu(display("the final runtime config violated host policy: {violations:?}"))]
+    PolicyViolation {
+        violations: Vec<FinalArtifactViolation>,
+    },
 }
 
 /// A failed build, with the candidate it had produced when the failure came
@@ -238,6 +246,17 @@ impl RuntimeBuilder {
         content: &dyn ProfileContentSource,
         scripts: &dyn ScriptRunner,
     ) -> Result<RuntimeArtifact, BuildFailure> {
+        Self::build_with_policy(input, content, scripts, &FinalArtifactPolicy::default())
+    }
+
+    /// # Errors
+    /// As [`Self::build`], and a final document that violates `policy` returns the whole artifact.
+    pub fn build_with_policy(
+        input: &RuntimeBuildInput,
+        content: &dyn ProfileContentSource,
+        scripts: &dyn ScriptRunner,
+        policy: &FinalArtifactPolicy,
+    ) -> Result<RuntimeArtifact, BuildFailure> {
         if let Err(errors) = input.profiles.validate() {
             return Err(ValidateProfilesSnafu { errors }.build().into());
         }
@@ -290,6 +309,14 @@ impl RuntimeBuilder {
             candidate: failure.partial.map(BuildCandidate::Partial),
         })?;
 
+        // F12 guard: reject non-mapping final documents (e.g. YAML sequence, scalar, or null).
+        if artifact.final_config.as_object_arc().is_none() {
+            return Err(BuildFailure::complete(
+                ConfigNotMappingSnafu.build(),
+                artifact,
+            ));
+        }
+
         // The core parses these keys whether TUN is on or not, and rejects the
         // whole config on a value it does not know.
         let values = features.unsupported_values(&artifact.final_config);
@@ -299,6 +326,14 @@ impl RuntimeBuilder {
                 artifact,
             ));
         }
+
+        if let Err(violations) = validate_final_artifact(&artifact.final_config, policy) {
+            return Err(BuildFailure::complete(
+                PolicyViolationSnafu { violations }.build(),
+                artifact,
+            ));
+        }
+
         Ok(artifact)
     }
 }
@@ -756,6 +791,55 @@ mod tests {
         let artifact = RuntimeBuilder::build(&input, &EmptyContent, &EchoRunner).unwrap();
         let debug = format!("{:?}", artifact.graph);
         assert!(!debug.contains("verge_hy_alpn"));
+    }
+
+    #[test]
+    fn non_mapping_yaml_profiles_never_panic_and_produce_valid_mapping() {
+        for bad_yaml in ["- a\n- b\n", "\"just a string\"\n", "~\n"] {
+            let input = profile_input(ClashCore::Mihomo);
+            let artifact = RuntimeBuilder::build(&input, &OneFile(bad_yaml), &EchoRunner)
+                .expect("non-mapping YAML should be handled without panicking");
+            assert!(
+                artifact.final_config.as_object_arc().is_some(),
+                "final config for `{bad_yaml:?}` must always be a mapping"
+            );
+        }
+    }
+
+    #[test]
+    fn openwrt_final_artifact_policy_blocks_dangerous_fields_even_after_keep_inherited() {
+        let yaml = r#"
+external-ui: /etc
+profile:
+  store-fake-ip: true
+proxy-providers:
+  leak:
+    type: file
+    path: /etc/shadow
+"#;
+        let mut input = profile_input(ClashCore::Mihomo);
+        // Even if a profile/user enables `external-ui` and `profile` in valid fields,
+        // the final-artifact deep policy must still reject the rendered document.
+        let profiles = Arc::make_mut(&mut input.profiles);
+        profiles.valid.push("external-ui".into());
+        profiles.valid.push("profile".into());
+
+        // Desktop default policy still succeeds.
+        assert!(RuntimeBuilder::build(&input, &OneFile(yaml), &EchoRunner).is_ok());
+
+        // OpenWrt strict policy rejects all three violations at the final artifact boundary.
+        let err = RuntimeBuilder::build_with_policy(
+            &input,
+            &OneFile(yaml),
+            &EchoRunner,
+            &FinalArtifactPolicy::openwrt_strict(),
+        )
+        .unwrap_err()
+        .error;
+        assert!(
+            matches!(err, RuntimeBuildError::PolicyViolation { ref violations } if violations.len() >= 3),
+            "expected PolicyViolation with >=3 violations, got {err:?}"
+        );
     }
 }
 

@@ -6756,6 +6756,14 @@ export type Filter_Serialize = {
   text: string | null
 }
 
+/**  One policy violation found in the final rendered runtime document. */
+export type FinalArtifactViolation =
+  | { kind: 'root_not_mapping' }
+  | { kind: 'forbidden_top_level_key'; key: string }
+  | { kind: 'forbidden_nested_field'; path: string; reason: string }
+  | { kind: 'non_loopback_bind'; path: string; value: string }
+  | { kind: 'invalid_provider'; section: string; name: string; reason: string }
+
 export type FirstRunCommandError = {
   kind: 'stale_revision'
   shown: NoticeRevision
@@ -11897,6 +11905,7 @@ export type PublicRuntimeBuildKind =
   | { kind: 'serialize_final_config' }
   | { kind: 'config_not_mapping' }
   | { kind: 'unsupported_config_values' }
+  | { kind: 'policy_violation' }
 
 /**  Safe public runtime check unavailability discriminant without raw messages. */
 export type PublicRuntimeCheckUnavailableKind =
@@ -12969,6 +12978,8 @@ export type RuntimeBuildError_Deserialize =
   | { kind: 'config_not_mapping' }
   /**  The profiles or transforms wrote values the selected core rejects. */
   | { kind: 'unsupported_config_values'; values: UnsupportedConfigValue[] }
+  /**  The final rendered config violated host security or storage policy. */
+  | { kind: 'policy_violation'; violations: FinalArtifactViolation[] }
 
 /**  A failure of building a runtime candidate from source config. */
 export type RuntimeBuildError_Serialize =
@@ -12989,6 +13000,8 @@ export type RuntimeBuildError_Serialize =
   | { kind: 'config_not_mapping' }
   /**  The profiles or transforms wrote values the selected core rejects. */
   | { kind: 'unsupported_config_values'; values: UnsupportedConfigValue[] }
+  /**  The final rendered config violated host security or storage policy. */
+  | { kind: 'policy_violation'; violations: FinalArtifactViolation[] }
 
 export type RuntimeBuildLog =
   RuntimeBuildLog_Serialize | RuntimeBuildLog_Deserialize

@@ -6,7 +6,7 @@ use nyanpasu_config::profile::RemoteProfileOptions;
 use nyanpasu_contracts::{
     BoxedCause,
     bundle_metadata::BundleMetadata,
-    net::{SelfProxyPortSource, SystemProxySource},
+    net::{OutboundPolicy, SelfProxyPortSource, SystemProxySource, validate_outbound_url},
     profiles::{
         error::{
             BuildHttpClientSnafu, ReadSubscriptionBodySnafu, RequestSubscriptionSnafu,
@@ -18,7 +18,12 @@ use nyanpasu_contracts::{
 use snafu::{ResultExt, ensure};
 use url::Url;
 
-use crate::{device_headers::DeviceHeaders, policy::NyanpasuReqwestProxyExt as _, subscription};
+use crate::{
+    device_headers::DeviceHeaders,
+    outbound::{DEFAULT_MAX_SUBSCRIPTION_BYTES, apply_outbound_policy, read_bounded_bytes},
+    policy::NyanpasuReqwestProxyExt as _,
+    subscription,
+};
 
 /// Fetches subscriptions using the current proxy port and the host's bundle metadata.
 pub struct SubscriptionHttpFetcher {
@@ -27,6 +32,8 @@ pub struct SubscriptionHttpFetcher {
     bundle_metadata: BundleMetadata,
     system_proxy: Arc<dyn SystemProxySource>,
     device_headers: DeviceHeaders,
+    outbound_policy: OutboundPolicy,
+    max_body_bytes: usize,
 }
 
 impl SubscriptionHttpFetcher {
@@ -44,7 +51,21 @@ impl SubscriptionHttpFetcher {
             bundle_metadata,
             system_proxy,
             device_headers,
+            outbound_policy: OutboundPolicy::Unrestricted,
+            max_body_bytes: DEFAULT_MAX_SUBSCRIPTION_BYTES,
         }
+    }
+
+    #[must_use]
+    pub fn with_outbound_policy(mut self, policy: OutboundPolicy) -> Self {
+        self.outbound_policy = policy;
+        self
+    }
+
+    #[must_use]
+    pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
+        self.max_body_bytes = max_body_bytes;
+        self
     }
 
     #[cfg(test)]
@@ -63,10 +84,18 @@ impl SubscriptionFetcher for SubscriptionHttpFetcher {
     ) -> Result<FetchedSubscription, SubscriptionFetchError> {
         use backon::Retryable;
 
-        let mut builder = reqwest::ClientBuilder::new()
-            .tls_backend_rustls()
-            .no_proxy()
-            .timeout(self.http_timeout);
+        validate_outbound_url(url, self.outbound_policy)
+            .map_err(BoxedCause::from)
+            .context(RequestSubscriptionSnafu)?;
+
+        let mut builder = apply_outbound_policy(
+            reqwest::ClientBuilder::new()
+                .tls_backend_rustls()
+                .no_proxy()
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(self.http_timeout),
+            self.outbound_policy,
+        );
 
         // Proxy precedence mirrors the legacy subscriber (remote.rs:129-150):
         // self_proxy wins, then system proxy, else direct.
@@ -136,11 +165,14 @@ impl SubscriptionFetcher for SubscriptionHttpFetcher {
             subscription::parse_suggested_update_interval(resp.headers());
         let content_type = subscription::parse_media_type(resp.headers());
         let file_name = subscription::parse_filename_from_content_disposition(resp.headers());
-        let content = resp
-            .text_with_charset("utf-8")
+        let bytes = read_bounded_bytes(resp, self.max_body_bytes)
             .await
-            .map_err(BoxedCause::from)
+            .map_err(|error| match error {
+                crate::outbound::BoundedReadError::ReadChunk { source } => BoxedCause::from(source),
+                other => BoxedCause::from(other),
+            })
             .context(ReadSubscriptionBodySnafu)?;
+        let content = String::from_utf8_lossy(&bytes).into_owned();
         let content = if let Some(content) = content.strip_prefix('\u{feff}') {
             content.to_owned()
         } else {

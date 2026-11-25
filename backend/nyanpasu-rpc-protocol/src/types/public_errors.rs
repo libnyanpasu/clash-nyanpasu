@@ -166,6 +166,7 @@ pub enum PublicRuntimeBuildKind {
     SerializeFinalConfig,
     ConfigNotMapping,
     UnsupportedConfigValues,
+    PolicyViolation,
 }
 
 /// Safe public port resolution discriminant.

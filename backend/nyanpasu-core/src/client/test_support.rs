@@ -1045,6 +1045,7 @@ pub fn test_adapters(
         changelog_http: Arc::new(|_| Arc::new(UnconfiguredChangelogHttp)),
         network_environment: None,
         local_networks: Arc::new(MockLocalNetworkSource::new()),
+        outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
         runtime_build,
         profile_files,
         rule_provider_files: Arc::new(UnconfiguredRuleProviderFiles),

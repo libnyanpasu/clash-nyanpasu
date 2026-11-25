@@ -84,6 +84,7 @@ export async function main(args: string[]): Promise<void> {
     'lib:nyanpasu_rpc',
     'lib:nyanpasu_server',
     'bin:nyanpasu-server',
+    'test:js_sandbox_subprocess',
     'test:panic_process',
     'lib:nyanpasu_contracts',
     'lib:nyanpasu_core',

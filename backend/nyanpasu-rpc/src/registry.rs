@@ -5,7 +5,7 @@ use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 use nyanpasu_rpc_protocol::{
     AuthContext, CommandKind, Principal, ResponseVisibility, RpcDescribeResponse, RpcError,
     RpcOwner, RpcTarget, ServerInfo, ShellCapability,
-    permission::{RESOURCES, ResourceMetadata},
+    permission::{HostTransportPolicy, RESOURCES, ResourceMetadata},
 };
 use serde_json::Value;
 
@@ -130,6 +130,7 @@ pub struct RpcCallMeta {
     target: RpcTarget,
     commands: CommandHandlers,
     provided: Vec<ShellCapability>,
+    transport_policy: HostTransportPolicy,
     /// The row admission admitted this call to: the seam the layers inside admission read.
     resource: ResourceMetadata,
     /// What the redaction layer decided the caller sees of the result and errors.
@@ -162,7 +163,7 @@ impl RpcCallMeta {
                 permissions: auth.permissions,
                 commands: crate::permission::describe_commands(
                     &self.commands,
-                    Authority::new(&self.provided),
+                    Authority::with_policy(&self.provided, self.transport_policy),
                     self.target,
                     auth,
                 ),
@@ -412,6 +413,7 @@ pub struct UnifiedRpc {
     pub(crate) dependencies: Arc<RpcDependencies>,
     pub(crate) server: ServerInfo,
     pub(crate) provided: Vec<ShellCapability>,
+    pub(crate) transport_policy: HostTransportPolicy,
     pub(crate) commands: CommandHandlers,
 }
 
@@ -431,8 +433,17 @@ impl UnifiedRpc {
             dependencies: Arc::new(dependencies),
             server,
             provided: provided.to_vec(),
+            transport_policy: HostTransportPolicy::AllowAll,
             commands,
         })
+    }
+
+    /// Apply a static per-transport host exposure policy across dispatch, `rpc_describe`,
+    /// direct routes, and SSE delivery.
+    #[must_use]
+    pub fn with_transport_policy(mut self, policy: HostTransportPolicy) -> Self {
+        self.transport_policy = policy;
+        self
     }
 
     /// Record native Tauri wrappers linked by the desktop shell so `rpc_describe`
@@ -484,9 +495,9 @@ impl UnifiedRpc {
         }
     }
 
-    /// Admission for the capabilities this host provides.
+    /// Admission for the capabilities and host policy this shell provides.
     pub(crate) fn authority(&self) -> Authority<'_> {
-        Authority::new(&self.provided)
+        Authority::with_policy(&self.provided, self.transport_policy)
     }
 
     #[cfg(test)]
@@ -496,6 +507,7 @@ impl UnifiedRpc {
             target,
             commands: Arc::clone(&self.commands),
             provided: self.provided.clone(),
+            transport_policy: self.transport_policy,
             resource: self.commands["rpc_describe"].metadata,
             visibility: ResponseVisibility::Full,
         }
@@ -579,6 +591,7 @@ impl UnifiedRpc {
                 target,
                 commands: self.commands.clone(),
                 provided: self.provided.clone(),
+                transport_policy: self.transport_policy,
                 resource: command.metadata,
                 visibility: crate::redaction::visibility(
                     &command.metadata,

@@ -47,6 +47,8 @@ pub struct FinalArtifactPolicy {
     /// Restrict `proxy-providers` and `rule-providers`: forbid `type: file`, validate relative `path`,
     /// and enforce `OutboundPolicy::PublicOnly` on every provider `url`.
     pub restrict_providers: bool,
+    /// Forbid any `External` local-path profile anywhere in the runtime build dependency graph.
+    pub forbid_external_profiles: bool,
 }
 
 impl FinalArtifactPolicy {
@@ -63,6 +65,7 @@ impl FinalArtifactPolicy {
             require_loopback_dns_listen: true,
             allow_managed_dns_listen: false,
             restrict_providers: true,
+            forbid_external_profiles: true,
         }
     }
 
@@ -73,6 +76,7 @@ impl FinalArtifactPolicy {
             && !self.require_loopback_controller
             && !self.require_loopback_dns_listen
             && !self.restrict_providers
+            && !self.forbid_external_profiles
     }
 }
 

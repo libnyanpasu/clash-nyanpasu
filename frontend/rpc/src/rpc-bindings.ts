@@ -1423,6 +1423,18 @@ export function createRpcClient(
      */
     createHttpLaunchUrl: (options?: InvokeOptions) =>
       __RPC_INVOKE<string | null>('create_http_launch_url', undefined, options),
+    /**
+     *  Mint a single-use launch code bound to `grant` and the current HTTP listener generation.
+     *
+     *  Exposed on the desktop and local socket only; never over HTTP. Rejects `owner`, `anonymous`,
+     *  `meta`, and `remote` grants. Returns `None` while the HTTP server is off.
+     */
+    issueHttpLaunchCode: (grant: Grant, options?: InvokeOptions) =>
+      __RPC_INVOKE<IssuedHttpLaunchCode | null>(
+        'issue_http_launch_code',
+        { grant },
+        options,
+      ),
     createRemoteAccessToken: (
       request: CreateRemoteAccessTokenRequest_Deserialize,
       options?: InvokeOptions,
@@ -7161,6 +7173,13 @@ export type IpcError_Serialize = {
   detail?: string
 }
 
+/**  Single-use HTTP launch code returned once when minted over desktop or local socket. */
+export type IssuedHttpLaunchCode = {
+  code: string
+  issued_at_ms: number
+  expires_at_ms: number
+}
+
 export type JournalDto =
   { kind: 'durable' } | { kind: 'degraded'; code: string }
 
@@ -9470,6 +9489,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9496,6 +9516,7 @@ export type ProfileValidationError =
       CurrentNotConfig?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9523,6 +9544,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9556,6 +9578,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9588,6 +9611,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9618,6 +9642,7 @@ export type ProfileValidationError =
       CurrentNotConfig?: never
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9650,6 +9675,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9683,6 +9709,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9716,6 +9743,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9748,6 +9776,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9780,6 +9809,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9812,6 +9842,39 @@ export type ProfileValidationError =
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
+      EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      ExternalProfileDisabled: {
+        profile: ProfileId
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
@@ -9846,6 +9909,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9877,6 +9941,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -9908,6 +9973,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9940,6 +10006,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -9972,6 +10039,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotFound?: never
@@ -10003,6 +10071,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -10034,6 +10103,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10065,6 +10135,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10096,6 +10167,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10127,6 +10199,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10159,6 +10232,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10191,6 +10265,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10222,6 +10297,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10254,6 +10330,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never

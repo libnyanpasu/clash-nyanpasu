@@ -378,6 +378,7 @@ struct NyanpasuClientInner {
     icons: crate::service::icon::IconService,
     network_diagnostics: Arc<dyn NetworkDiagnostics>,
     outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
+    allow_external_profiles: bool,
     local_networks: Arc<dyn nyanpasu_contracts::local_networks::LocalNetworkSource>,
     local_source: Arc<traffic::LocalSourceCache>,
     /// Held for its actor, which stops with the last handle; the traffic pump only holds the
@@ -453,7 +454,7 @@ impl NyanpasuClient {
         let ports = Arc::new(SessionPortResolver::default());
         let file_ports = (host_adapters.profile_files)(ports.clone());
         let content_lock = crate::state::mutation::ProfileContentLock::default();
-        let profiles = profiles::ProfilesClient::new_with_jobs(
+        let profiles = profiles::ProfilesClient::new_with_jobs_and_policy(
             mutations.profiles.clone(),
             content_lock,
             paths.profiles_path(),
@@ -461,6 +462,7 @@ impl NyanpasuClient {
             file_ports.fs.clone(),
             file_ports.fetcher,
             file_ports.materialization,
+            host_adapters.allow_external_profiles,
             shutdown.child_token(),
             &tasks,
         )
@@ -556,21 +558,22 @@ impl NyanpasuClient {
             Some(factory) => Some(factory().await.context(StartLocalSocketSnafu)?),
             None => None,
         };
+        let remote_auth =
+            RemoteAccessAuthClient::spawn(remote_auth, shutdown.child_token(), &tasks)
+                .await
+                .context(StartRemoteAuthSnafu)?;
         let remote_access = RemoteAccessClient::spawn(
             RemoteAccessArgs {
                 application: application.clone(),
                 http: http_server,
                 local_socket,
+                remote_auth: Some(remote_auth.clone()),
                 shutdown: shutdown.child_token(),
             },
             &tasks,
         )
         .await
         .context(StartRemoteAccessSnafu)?;
-        let remote_auth =
-            RemoteAccessAuthClient::spawn(remote_auth, shutdown.child_token(), &tasks)
-                .await
-                .context(StartRemoteAuthSnafu)?;
         let core_logs = CoreLogsClient::spawn(
             logging.core,
             application.snapshot().state.core_logs,
@@ -883,6 +886,7 @@ impl NyanpasuClient {
                 icons,
                 network_diagnostics: host_adapters.network_diagnostics,
                 outbound_policy: host_adapters.outbound_policy,
+                allow_external_profiles: host_adapters.allow_external_profiles,
                 local_networks: host_adapters.local_networks,
                 local_source,
                 geo_index,
@@ -976,6 +980,39 @@ impl NyanpasuClient {
             return Ok(None);
         };
         Ok(Some(self.launch_url_for(&origin).await?))
+    }
+
+    /// Mints a single-use HTTP launch code bound to `grant` and the current listener generation,
+    /// or returns `None` while the HTTP server is off.
+    ///
+    /// Rejects non-delegable grants (`owner`, `anonymous`, `meta`, `remote`) before checking
+    /// listener state.
+    pub async fn issue_http_launch_code(
+        &self,
+        grant: nyanpasu_contracts::auth::Grant,
+    ) -> std::result::Result<Option<nyanpasu_contracts::auth::IssuedLaunchCode>, LaunchUrlError>
+    {
+        grant.validate().map_err(|error| {
+            LaunchUrlError::from(RemoteAuthError::InvalidInput {
+                reason: match error {
+                    nyanpasu_contracts::auth::GrantError::UnassignableRole { .. } => {
+                        "a launch code can only hold the viewer, operator or admin role"
+                    }
+                    nyanpasu_contracts::auth::GrantError::UngrantableResource { .. } => {
+                        "a launch code cannot hold meta or remote permissions"
+                    }
+                },
+            })
+        })?;
+        if !self.http_server_status().await?.enabled {
+            return Ok(None);
+        }
+        Ok(Some(
+            self.inner
+                .remote_auth
+                .issue_launch_code_with_grant(grant)
+                .await?,
+        ))
     }
 
     /// A launch URL for the server listening at `origin`, for hosts that bind it themselves.
@@ -2448,6 +2485,16 @@ impl NyanpasuClient {
             .items
             .get(&uid)
             .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
+        if !self.inner.allow_external_profiles && Profiles::is_external_item(item) {
+            return Err(ProfilesError::ValidationFailed {
+                errors: vec![
+                    nyanpasu_config::profile::ProfileValidationError::ExternalProfileDisabled {
+                        profile: uid,
+                    },
+                ],
+            }
+            .into());
+        }
         let source = item
             .definition
             .source()
@@ -2862,6 +2909,67 @@ pub(crate) mod tests {
 
         let error = client.get_os_proxy().await.unwrap_err();
         assert!(matches!(error, OsProxyError::Unsupported));
+    }
+
+    #[tokio::test]
+    async fn disabled_external_profiles_rejects_creation_activation_and_read() {
+        use nyanpasu_config::profile::{
+            ConfigDefinition, ExternalMode, ExternalProfilePath, FileConfig, LocalBinding,
+            ManagedProfilePath, MaterializedFile, ProfileSource, ProfileValidationError,
+        };
+
+        let dir = tempdir().expect("tempdir should be created");
+        let ext_file = dir.path().join("external.yaml");
+        std::fs::write(&ext_file, "proxies: []\n").expect("write external file");
+
+        let mut adapters = crate::client::test_support::profile_test_adapters(&dir);
+        adapters.allow_external_profiles = false;
+        let args =
+            test_client_args_with_endpoint(&dir, TestControlEndpoint::succeeding(), adapters).await;
+        let client = NyanpasuClient::try_new(args)
+            .await
+            .expect("client starts with external profiles disabled");
+
+        let external_request = NewProfileRequest {
+            metadata: ProfileMetadata {
+                name: "ext".into(),
+                desc: None,
+                custom_name: true,
+            },
+            definition: ProfileDefinition::Config {
+                config: ConfigDefinition::File(FileConfig {
+                    source: ProfileSource::Local {
+                        binding: LocalBinding::External {
+                            target: ExternalProfilePath::new(
+                                ext_file.to_string_lossy().into_owned(),
+                            )
+                            .unwrap(),
+                            mode: ExternalMode::Mirror,
+                            materialized: MaterializedFile {
+                                file: ManagedProfilePath::new("ext.yaml").unwrap(),
+                                updated_at: None,
+                            },
+                        },
+                    },
+                    transforms: vec![],
+                }),
+            },
+            folder: None,
+        };
+        let err = client
+            .create_profile(external_request, None)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ClientError::Profiles(ProfilesError::ValidationFailed { ref errors })
+                    if errors
+                        .iter()
+                        .any(|e| matches!(e, ProfileValidationError::ExternalProfileDisabled { .. }))
+            ),
+            "expected ExternalProfileDisabled, got: {err:?}"
+        );
     }
 
     #[tokio::test]

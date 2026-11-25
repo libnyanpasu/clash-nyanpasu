@@ -1710,6 +1710,13 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['createHttpLaunchUrl'],
         mutationFn: () => commands.createHttpLaunchUrl(),
       }),
+    issueHttpLaunchCode: () =>
+      mutationOptions({
+        mutationKey: ['issueHttpLaunchCode'],
+        mutationFn: (input: {
+          grant: Parameters<typeof commands.issueHttpLaunchCode>[0]
+        }) => commands.issueHttpLaunchCode(input.grant),
+      }),
     createRemoteAccessToken: () =>
       mutationOptions({
         mutationKey: ['createRemoteAccessToken'],
@@ -2038,6 +2045,7 @@ export function createQueryBindings(rpc: RpcClient) {
     setRemoteAccess: () => ['setRemoteAccess'],
     resetRemoteAccessTls: () => ['resetRemoteAccessTls'],
     createHttpLaunchUrl: () => ['createHttpLaunchUrl'],
+    issueHttpLaunchCode: () => ['issueHttpLaunchCode'],
     createRemoteAccessToken: () => ['createRemoteAccessToken'],
     revokeRemoteAccessToken: () => ['revokeRemoteAccessToken'],
     revokeRemoteBrowserSession: () => ['revokeRemoteBrowserSession'],

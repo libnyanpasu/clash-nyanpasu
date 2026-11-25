@@ -441,6 +441,7 @@ fn host_adapters(
         network_environment: None,
         local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
         outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
+        allow_external_profiles: true,
         changelog_http: Arc::new(move |ports| {
             Arc::new(nyanpasu_net::changelog_http::ReqwestChangelogHttp::new(
                 ports,

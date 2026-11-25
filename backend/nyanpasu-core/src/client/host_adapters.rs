@@ -65,4 +65,7 @@ pub struct ClientHostAdapters {
     pub local_networks: Arc<dyn LocalNetworkSource>,
     /// Host outbound URL/IP restriction applied to Mihomo delay tests and user-supplied targets.
     pub outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
+    /// Whether `LocalBinding::External` filesystem-path profiles are permitted on this host.
+    /// Hardened remote hosts (such as OpenWrt) set this to `false` across all transports.
+    pub allow_external_profiles: bool,
 }

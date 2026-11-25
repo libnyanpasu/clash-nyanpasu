@@ -129,6 +129,7 @@ command | is_appimage | system:read |  | query | desktop,http |  |
 command | is_portable | system:read |  | query | desktop,http |  |
 command | is_tray_icon_set | system:read |  | query | desktop,http |  |
 command | is_widget_icon_set | system:read |  | query | desktop,http |  |
+command | issue_http_launch_code | remote:write |  | mutation | desktop,local | http_server |
 command | list_config_backups | settings:read | sensitive | query | desktop |  |
 command | list_local_networks | remote:read |  | query | desktop,local |  |
 command | list_log_files | logs:read |  | query | desktop,http,local |  |

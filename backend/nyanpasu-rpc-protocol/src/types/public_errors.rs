@@ -383,6 +383,7 @@ pub enum PublicSystemDnsError {
 pub enum PublicOsProxyError {
     ReadOsProxy,
     WriteOsProxy { enable: bool, port: u16 },
+    Unsupported,
 }
 
 /// Safe public side-effects error discriminant.

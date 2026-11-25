@@ -171,7 +171,8 @@ pub struct ClientSetupArgs {
     pub direct_egress: Arc<dyn DirectEgressProbe>,
     pub node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
     pub geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
-    pub os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
+    /// `None` on hosts without an OS desktop proxy (e.g. headless routers).
+    pub os_proxy: Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
     pub binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
     pub core_versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     pub effects: Arc<dyn effects::ports::ApplicationEffectsPort>,
@@ -397,7 +398,7 @@ struct NyanpasuClientInner {
     /// Held for its actor, which stops with the last handle; the traffic pump only holds the
     /// index it publishes.
     geo_index: nyanpasu_observers::geo::GeoIndexClient,
-    os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
+    os_proxy: Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
     effects: effects::actor::EffectsClient,
     /// `None` on a host that cannot observe its network.
     network_automation: Option<network_automation::NetworkAutomationClient>,
@@ -552,7 +553,7 @@ impl NyanpasuClient {
         direct_egress: Arc<dyn DirectEgressProbe>,
         node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
         geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
-        os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
+        os_proxy: Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
         binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
         core_versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
         effects: Arc<dyn effects::ports::ApplicationEffectsPort>,
@@ -1507,7 +1508,9 @@ impl NyanpasuClient {
         nyanpasu_contracts::system_proxy::OsProxyConfig,
         nyanpasu_contracts::system_proxy::OsProxyError,
     > {
-        let os_proxy = self.inner.os_proxy.clone();
+        let Some(os_proxy) = self.inner.os_proxy.clone() else {
+            return Err(nyanpasu_contracts::system_proxy::OsProxyError::Unsupported);
+        };
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || os_proxy.get()).await,
         )
@@ -3060,6 +3063,24 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn get_os_proxy_returns_unsupported_when_port_is_absent() {
+        let dir = tempdir().expect("tempdir should be created");
+        let mut args = test_client_args_with_endpoint(
+            &dir,
+            TestControlEndpoint::succeeding(),
+            crate::client::test_support::profile_test_adapters(&dir),
+        )
+        .await;
+        args.os_proxy = None;
+        let client = NyanpasuClient::try_new(args)
+            .await
+            .expect("client should start without an os_proxy port");
+
+        let error = client.get_os_proxy().await.unwrap_err();
+        assert!(matches!(error, OsProxyError::Unsupported));
+    }
+
+    #[tokio::test]
     async fn flush_system_dns_cache_propagates_adapter_failure() {
         let dir = tempdir().expect("tempdir should be created");
         let mut system_dns = MockSystemDnsCache::new();
@@ -3747,7 +3768,7 @@ pub(crate) mod tests {
                 nyanpasu_contracts::node_probe::MockNodeEntryResolver::new(),
             ),
             geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
-            os_proxy: Arc::new(MockOsProxyPort::new()),
+            os_proxy: Some(Arc::new(MockOsProxyPort::new())),
             binary_installer: Arc::new(Installer::succeeding()),
             core_versions: Arc::new(nyanpasu_contracts::core_version::MockCoreVersionReader::new()),
             effects: Arc::new(effects::ports::NoopApplicationEffects),

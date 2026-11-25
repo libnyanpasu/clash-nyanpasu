@@ -595,6 +595,12 @@ pub enum ServiceCommandError {
         source: ElevationConsentError,
     },
     SessionEnding,
+    HostAbsent {
+        command: ServiceCommand,
+    },
+    ExternallyManaged {
+        command: ServiceCommand,
+    },
     ResolveServiceUser {},
     ResolveServiceDirs {},
     RunElevated {
@@ -655,6 +661,7 @@ pub enum OsProxyError {
         host: String,
         port: u16,
     },
+    Unsupported,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

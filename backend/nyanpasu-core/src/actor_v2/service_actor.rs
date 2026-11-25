@@ -19,7 +19,10 @@
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use nyanpasu_contracts::service::{ParseServiceStatusSnafu, ServiceProcessControl};
+use nyanpasu_contracts::service::{
+    ParseServiceStatusSnafu, ServiceCommand, ServiceCommandError, ServiceHostManagement,
+    ServiceProcessControl, StillRunningSnafu, TaskCancelledSnafu, TimedOutSnafu,
+};
 use nyanpasu_runtime_values::core_status::{ServiceCompat, ServiceHostStatus, ServicePhase};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::ResultExt as _;
@@ -32,9 +35,6 @@ use nyanpasu_ipc::{
 };
 
 use super::endpoint::EndpointHandle;
-use nyanpasu_contracts::service::{
-    ServiceCommandError, StillRunningSnafu, TaskCancelledSnafu, TimedOutSnafu,
-};
 
 /// Constructs a control endpoint after the daemon passes the application's version gate.
 pub trait ServiceEndpointFactory: Send + Sync + 'static {
@@ -143,6 +143,9 @@ pub struct ServiceActorArgs {
     /// (F6).
     pub command_timeout: std::time::Duration,
     pub health_interval: std::time::Duration,
+    /// Whether this host installs/mutates the daemon, adopts an externally
+    /// supervised one, or has no service host at all.
+    pub management: ServiceHostManagement,
 }
 
 pub struct ServiceActorState {
@@ -157,6 +160,7 @@ pub struct ServiceActorState {
     /// nobody has re-armed.
     exhausted: bool,
     command_timeout: std::time::Duration,
+    management: ServiceHostManagement,
     /// A mutating adapter call that outlived `command_timeout`. An elevated
     /// command is not cancelled by dropping its future, so the helper keeps
     /// running and stays owned here until it ends; until then nothing that
@@ -228,8 +232,27 @@ impl ServiceActorState {
         CoreError::new(
             CoreErrorKind::BackendUnavailable,
             format!("service {what} failed: {error}"),
-            !matches!(error, ServiceCommandError::AuthorizeServiceCommand { .. }),
+            !matches!(
+                error,
+                ServiceCommandError::AuthorizeServiceCommand { .. }
+                    | ServiceCommandError::HostAbsent { .. }
+                    | ServiceCommandError::ExternallyManaged { .. }
+            ),
         )
+    }
+
+    fn refuse_mutation(&self, what: &str, command: ServiceCommand) -> Option<CoreError> {
+        match self.management {
+            ServiceHostManagement::Installable => None,
+            ServiceHostManagement::Absent => Some(Self::command_error(
+                what,
+                ServiceCommandError::HostAbsent { command },
+            )),
+            ServiceHostManagement::ExternallyManaged => Some(Self::command_error(
+                what,
+                ServiceCommandError::ExternallyManaged { command },
+            )),
+        }
     }
 
     /// Bounds one adapter call (F6). An elapsed bound becomes the same
@@ -371,6 +394,14 @@ impl ServiceActorState {
 
     /// Parses inside the bound: unparseable output is as unknown as no answer.
     async fn probe(&self) -> Result<StatusInfo<'static>, ServiceCommandError> {
+        if self.management == ServiceHostManagement::Absent {
+            return Ok(StatusInfo {
+                name: std::borrow::Cow::Borrowed("nyanpasu-service"),
+                version: std::borrow::Cow::Borrowed(""),
+                status: ServiceStatus::NotInstalled,
+                server: None,
+            });
+        }
         self.bounded(Box::pin(async {
             let status = self.process_control.probe().await?;
             serde_json::from_str(&status).context(ParseServiceStatusSnafu)
@@ -439,6 +470,14 @@ impl ServiceActorState {
     }
 
     async fn recover_endpoint(&mut self) -> Result<EndpointHandle, CoreError> {
+        if self.management == ServiceHostManagement::Absent {
+            return Err(Self::command_error(
+                "recovery",
+                ServiceCommandError::HostAbsent {
+                    command: ServiceCommand::Start,
+                },
+            ));
+        }
         if self.exhausted {
             return Err(CoreError::new(
                 CoreErrorKind::BackendUnavailable,
@@ -450,6 +489,9 @@ impl ServiceActorState {
         // An unreachable probe is not proof of death. Only the OS-confirmed
         // stopped state permits a start; a live daemon needs a fresh endpoint.
         if phase == ServicePhase::DaemonStopped {
+            if let Some(refusal) = self.refuse_mutation("recovery start", ServiceCommand::Start) {
+                return Err(refusal);
+            }
             if self.restart_attempts >= self.restart_budget {
                 self.exhausted = true;
                 self.publish(ServicePhase::Exhausted, ServiceCompat::Unknown);
@@ -511,7 +553,31 @@ impl ServiceActorState {
     }
 
     async fn converge(&mut self) -> Result<EndpointHandle, CoreError> {
-        let (_, _, phase) = self.probe_and_publish().await;
+        if self.management == ServiceHostManagement::Absent {
+            return Err(Self::command_error(
+                "ensure_ready",
+                ServiceCommandError::HostAbsent {
+                    command: ServiceCommand::Install,
+                },
+            ));
+        }
+        let (_, compat, phase) = self.probe_and_publish().await;
+        if self.management == ServiceHostManagement::ExternallyManaged {
+            return match phase {
+                ServicePhase::Ready => Ok(self.endpoint_factory.endpoint()),
+                ServicePhase::Incompatible => Err(CoreError::new(
+                    CoreErrorKind::BackendUnavailable,
+                    format!("daemon version gate failed closed: {compat:?}; upgrade required"),
+                    false,
+                )),
+                _ => Err(Self::command_error(
+                    "ensure_ready",
+                    ServiceCommandError::ExternallyManaged {
+                        command: ServiceCommand::Start,
+                    },
+                )),
+            };
+        }
         if phase == ServicePhase::NotInstalled {
             self.publish(ServicePhase::Installing, ServiceCompat::Unknown);
             self.tracked(ServiceCommandKind::EnsureReady, |adapter| {
@@ -566,6 +632,7 @@ impl Actor for ServiceActor {
             restart_attempts: 0,
             exhausted: false,
             command_timeout: args.command_timeout,
+            management: args.management,
             outstanding: None,
             health_interval: args.health_interval,
             health_round: None,
@@ -577,7 +644,9 @@ impl Actor for ServiceActor {
         // (UAC prompt) semantic. Fail-closed either way — a still-incompatible
         // daemon never passes the gate.
         let (_, compat, phase) = state.probe_and_publish().await;
-        if phase == ServicePhase::Incompatible {
+        if phase == ServicePhase::Incompatible
+            && state.management == ServiceHostManagement::Installable
+        {
             tracing::info!("daemon incompatible at startup ({compat:?}); attempting one update");
             // Tracked like every other mutating call: this runs before any
             // facade exists, so an update that outlives its bound is known
@@ -642,6 +711,10 @@ impl Actor for ServiceActor {
                 let _ = reply.send(result);
             }
             ServiceActorMessage::Install { reply } => {
+                if let Some(refusal) = state.refuse_mutation("install", ServiceCommand::Install) {
+                    let _ = reply.send(Err(refusal));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_while_running().await {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -657,6 +730,10 @@ impl Actor for ServiceActor {
                 let _ = reply.send(result);
             }
             ServiceActorMessage::Update { reply } => {
+                if let Some(refusal) = state.refuse_mutation("update", ServiceCommand::Update) {
+                    let _ = reply.send(Err(refusal));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_while_running().await {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -671,6 +748,11 @@ impl Actor for ServiceActor {
                 let _ = reply.send(result);
             }
             ServiceActorMessage::Uninstall { reply } => {
+                if let Some(refusal) = state.refuse_mutation("uninstall", ServiceCommand::Uninstall)
+                {
+                    let _ = reply.send(Err(refusal));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_while_running().await {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -778,6 +860,10 @@ impl Actor for ServiceActor {
                 let _ = reply.send(result);
             }
             ServiceActorMessage::StartDaemon { reply } => {
+                if let Some(refusal) = state.refuse_mutation("start", ServiceCommand::Start) {
+                    let _ = reply.send(Err(refusal));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_while_running().await {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -796,6 +882,10 @@ impl Actor for ServiceActor {
                 let _ = reply.send(result);
             }
             ServiceActorMessage::StopDaemon { reply } => {
+                if let Some(refusal) = state.refuse_mutation("stop", ServiceCommand::Stop) {
+                    let _ = reply.send(Err(refusal));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_while_running().await {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -944,11 +1034,27 @@ impl ServiceClient {
         endpoint_factory: Arc<dyn ServiceEndpointFactory>,
         restart_budget: u8,
     ) -> Result<Self, ractor::SpawnErr> {
-        Self::spawn_with_bounds(
+        Self::spawn_with_management(
+            process_control,
+            endpoint_factory,
+            restart_budget,
+            ServiceHostManagement::Installable,
+        )
+        .await
+    }
+
+    pub async fn spawn_with_management(
+        process_control: Arc<dyn ServiceProcessControl>,
+        endpoint_factory: Arc<dyn ServiceEndpointFactory>,
+        restart_budget: u8,
+        management: ServiceHostManagement,
+    ) -> Result<Self, ractor::SpawnErr> {
+        Self::spawn_with_bounds_and_management(
             process_control,
             endpoint_factory,
             restart_budget,
             DEFAULT_SERVICE_COMMAND_TIMEOUT,
+            management,
         )
         .await
     }
@@ -994,6 +1100,23 @@ impl ServiceClient {
         restart_budget: u8,
         command_timeout: std::time::Duration,
     ) -> Result<Self, ractor::SpawnErr> {
+        Self::spawn_with_bounds_and_management(
+            process_control,
+            endpoint_factory,
+            restart_budget,
+            command_timeout,
+            ServiceHostManagement::Installable,
+        )
+        .await
+    }
+
+    async fn spawn_with_bounds_and_management(
+        process_control: Arc<dyn ServiceProcessControl>,
+        endpoint_factory: Arc<dyn ServiceEndpointFactory>,
+        restart_budget: u8,
+        command_timeout: std::time::Duration,
+        management: ServiceHostManagement,
+    ) -> Result<Self, ractor::SpawnErr> {
         let (status_tx, status_rx) = watch::channel(ServiceHostStatus {
             name: std::borrow::Cow::Borrowed("nyanpasu-service"),
             version: std::borrow::Cow::Borrowed(""),
@@ -1015,6 +1138,7 @@ impl ServiceClient {
                 restart_budget,
                 command_timeout,
                 health_interval: HEALTH_CHECK_INTERVAL,
+                management,
             },
         )
         .await?;
@@ -2437,5 +2561,107 @@ mod tests {
 
         *daemon.state.lock().unwrap() = (false, false, String::new());
         assert!(client.daemon_not_running().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn absent_host_never_probes_os_and_refuses_all_mutations() {
+        let daemon = FakeDaemon::new(true, true, "2.0.3");
+        let client = ServiceClient::spawn_with_management(
+            daemon.clone(),
+            daemon.clone(),
+            2,
+            ServiceHostManagement::Absent,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(client.status().phase, ServicePhase::NotInstalled);
+        assert_eq!(
+            client.probe().await.unwrap().phase,
+            ServicePhase::NotInstalled
+        );
+        assert!(client.daemon_not_running().await.unwrap());
+        assert!(!client.ensure_ready().await.err().expect("absent").retryable);
+        assert!(client.adopt_if_ready().await.is_err());
+        assert!(
+            !client
+                .recover_endpoint()
+                .await
+                .err()
+                .expect("absent")
+                .retryable
+        );
+        assert!(!client.install().await.unwrap_err().retryable);
+        assert!(!client.update().await.unwrap_err().retryable);
+        assert!(!client.uninstall().await.unwrap_err().retryable);
+        assert!(!client.start_daemon().await.unwrap_err().retryable);
+        assert!(!client.stop_daemon().await.unwrap_err().retryable);
+
+        assert!(
+            daemon.calls.lock().unwrap().is_empty(),
+            "absent service host must not invoke process_control"
+        );
+        assert_eq!(daemon.installs.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.uninstalls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn externally_managed_host_adopts_ready_daemon_without_mutating() {
+        // An incompatible daemon at startup is observed, never auto-updated.
+        let daemon = FakeDaemon::new(true, true, "1.0.0");
+        let client = ServiceClient::spawn_with_management(
+            daemon.clone(),
+            daemon.clone(),
+            2,
+            ServiceHostManagement::ExternallyManaged,
+        )
+        .await
+        .unwrap();
+        assert_eq!(client.status().phase, ServicePhase::Incompatible);
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+        assert!(
+            !client
+                .ensure_ready()
+                .await
+                .err()
+                .expect("incompatible")
+                .retryable
+        );
+
+        // Once the external supervisor upgrades the daemon, ensure_ready and
+        // adopt_if_ready both return its endpoint, while all mutations remain refused.
+        daemon.state.lock().unwrap().2 = "2.0.3".into();
+        assert!(client.ensure_ready().await.is_ok());
+        assert!(client.adopt_if_ready().await.is_ok());
+        assert!(!client.install().await.unwrap_err().retryable);
+        assert!(!client.update().await.unwrap_err().retryable);
+        assert!(!client.uninstall().await.unwrap_err().retryable);
+        assert!(!client.start_daemon().await.unwrap_err().retryable);
+        assert!(!client.stop_daemon().await.unwrap_err().retryable);
+
+        // If the external daemon stops, neither ensure_ready nor recover_endpoint starts it.
+        daemon.state.lock().unwrap().1 = false;
+        assert!(
+            !client
+                .ensure_ready()
+                .await
+                .err()
+                .expect("externally managed")
+                .retryable
+        );
+        assert!(
+            !client
+                .recover_endpoint()
+                .await
+                .err()
+                .expect("externally managed")
+                .retryable
+        );
+        assert_eq!(daemon.installs.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.starts.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+        assert_eq!(daemon.uninstalls.load(Ordering::SeqCst), 0);
     }
 }

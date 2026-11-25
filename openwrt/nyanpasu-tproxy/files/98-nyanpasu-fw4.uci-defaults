@@ -1,0 +1,13 @@
+#!/bin/sh
+# Register fw4-compatible firewall include without touching /etc/nftables.d/.
+
+uci -q batch <<'EOF'
+set firewall.nyanpasu=include
+set firewall.nyanpasu.type='script'
+set firewall.nyanpasu.path='/usr/share/nyanpasu/fw4-include.sh'
+set firewall.nyanpasu.fw4_compatible='1'
+set firewall.nyanpasu.enabled='1'
+commit firewall
+EOF
+
+exit 0

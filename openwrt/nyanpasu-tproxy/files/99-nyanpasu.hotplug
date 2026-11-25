@@ -1,0 +1,10 @@
+#!/bin/sh
+# /etc/hotplug.d/iface/99-nyanpasu
+# Reconcile table inet nyanpasu idempotently on interface up/update events.
+
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+[ -x /usr/bin/nyanpasu-netd ] || exit 0
+[ -S /tmp/nyanpasu/run/rpc.sock ] || exit 0
+[ -f /tmp/nyanpasu/run/tproxy.json ] || exit 0
+
+/usr/bin/nyanpasu-netd reload --config /tmp/nyanpasu/run/tproxy.json >/dev/null 2>&1 || true

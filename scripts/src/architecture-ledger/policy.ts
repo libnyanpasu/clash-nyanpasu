@@ -92,6 +92,7 @@ export const STATIC_GATE_PREFIXES: ReadonlyArray<string> = [
   'backend/nyanpasu-observers/src/',
   'backend/nyanpasu-updater/src/',
   'backend/nyanpasu-os/src/',
+  'backend/nyanpasu-openwrt/src/',
   'backend/nyanpasu-contracts/src/',
   'backend/nyanpasu-scripts/src/',
   'backend/boa_utils/src/',

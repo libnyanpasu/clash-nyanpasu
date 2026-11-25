@@ -84,6 +84,16 @@ fn elevation_adapters(
     }
 }
 
+/// Host deployment profile that selects default platform adapters and hardening policies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostProfile {
+    /// Standard desktop/server headless host.
+    #[default]
+    Standard,
+    /// OpenWrt / ImmortalWrt router host (typed cold-boot seeder, UCI SANs, strict policy).
+    OpenWrt,
+}
+
 /// Traffic TSDB storage policy selected by the host shell.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum TrafficDbMode {
@@ -137,6 +147,14 @@ pub struct ServerSetupArgs {
     pub service_management: ServiceHostManagement,
     /// Whether desktop OS proxy / autostart / PAC integration is active on this host.
     pub enable_os_proxy: bool,
+    /// Deployment profile (`Standard` or `OpenWrt`).
+    pub host_profile: HostProfile,
+    /// Optional extra hostname (for example router FQDN) included in dynamic TLS SANs.
+    pub announced_host: Option<String>,
+    /// Optional explicit LAN HTTPS port used when cold-boot seeding OpenWrt `application.yaml`.
+    pub http_port: Option<u16>,
+    /// Whether JS/Lua profile transform script execution is enabled.
+    pub scripts_enabled: bool,
 }
 
 /// A composed application; listener activation belongs to the executable.
@@ -254,20 +272,45 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         outbound_policy,
         service_management,
         enable_os_proxy,
+        host_profile,
+        announced_host,
+        http_port,
+        scripts_enabled,
     } = args;
     let migration_paths = paths.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         migration_paths
             .create_base_dirs()
             .context("create application directories")?;
+        let fresh_openwrt_install = host_profile == HostProfile::OpenWrt
+            && nyanpasu_openwrt::bootstrap::is_fresh_install(&migration_paths);
         let mut migrations = nyanpasu_migration::Runner::with_paths(
-            migration_paths,
+            migration_paths.clone(),
             bundle_metadata,
             false,
             Arc::new(RedbHotkeyStoreOpener),
         )
         .context("prepare migrations")?;
-        migrations.run_pending().context("run migrations")
+        migrations.run_pending().context("run migrations")?;
+        if fresh_openwrt_install {
+            use nyanpasu_contracts::local_networks::LocalNetworkSource as _;
+            let lan_networks = nyanpasu_os::local_networks::IfAddrsLocalNetworks
+                .networks()
+                .into_iter()
+                .map(|net| net.network)
+                .collect();
+            let outcome = nyanpasu_openwrt::bootstrap::write_cold_boot_application_config(
+                &migration_paths,
+                &nyanpasu_openwrt::bootstrap::ColdBootSeedOptions {
+                    http_port: http_port
+                        .unwrap_or(nyanpasu_openwrt::bootstrap::DEFAULT_OPENWRT_HTTP_PORT),
+                    lan_networks,
+                },
+            )
+            .context("seed OpenWrt application config")?;
+            tracing::info!(?outcome, "OpenWrt cold-boot application config seeded");
+        }
+        Ok(())
     })
     .await
     .map_err(|error| match error.try_into_panic() {
@@ -377,6 +420,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 host_http_tls,
                 allow_external_profiles,
                 outbound_policy,
+                host_profile,
+                scripts_enabled,
             );
             let logging = logging(&storage_paths, service_ipc);
             let traffic = open_traffic_store(&storage_paths, &traffic_db);
@@ -389,15 +434,28 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         })??;
     let destination = install_dir.to_owned();
     let updater_paths = paths.clone();
-    let mut remote_auth = nyanpasu_core::client::RemoteAccessAuthPorts::new(
-        nyanpasu_os::remote_auth::OsAuthClock::new(),
-        nyanpasu_os::remote_auth::OsEntropySource,
-        nyanpasu_os::remote_auth::FsSecretStore::new(
-            paths.remote_access_secrets_path().into_std_path_buf(),
-            nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
-        ),
-        nyanpasu_os::remote_auth::RcgenCertificateGenerator,
+    let secret_store = nyanpasu_os::remote_auth::FsSecretStore::new(
+        paths.remote_access_secrets_path().into_std_path_buf(),
+        nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
     );
+    let mut remote_auth = if host_profile == HostProfile::OpenWrt {
+        let announced = announced_host.clone();
+        nyanpasu_core::client::RemoteAccessAuthPorts::new(
+            nyanpasu_os::remote_auth::OsAuthClock::new(),
+            nyanpasu_os::remote_auth::OsEntropySource,
+            secret_store,
+            nyanpasu_os::remote_auth::DynamicDnsCertificateGenerator::new(Arc::new(move || {
+                nyanpasu_openwrt::san::collect_openwrt_dns_names(announced.as_deref())
+            })),
+        )
+    } else {
+        nyanpasu_core::client::RemoteAccessAuthPorts::new(
+            nyanpasu_os::remote_auth::OsAuthClock::new(),
+            nyanpasu_os::remote_auth::OsEntropySource,
+            secret_store,
+            nyanpasu_os::remote_auth::RcgenCertificateGenerator,
+        )
+    };
     remote_auth.policy.min_tls_clock_unix_ms = min_tls_clock_unix_ms;
     let client = NyanpasuClient::try_new(ClientSetupArgs {
         bundle_metadata,
@@ -499,6 +557,60 @@ impl nyanpasu_contracts::core_version::CoreVersionExecutableSource for Executabl
     }
 }
 
+/// Script runner used when script execution is disabled by host policy (for example OpenWrt
+/// default without `--scripts-enabled`). Profiles without script steps still build normally.
+struct DisabledScriptRunner;
+
+impl nyanpasu_config::runtime::executor::ScriptRunner for DisabledScriptRunner {
+    fn run(
+        &self,
+        runtime: nyanpasu_config::profile::ScriptRuntime,
+        _source: &str,
+        _config: &nyanpasu_config::runtime::value::ConfigValue,
+        _context: &nyanpasu_config::runtime::executor::ScriptExecutionContext,
+        _logs: &mut Vec<nyanpasu_config::runtime::executor::StepLogEntry>,
+    ) -> Result<
+        nyanpasu_config::runtime::value::ConfigValue,
+        nyanpasu_config::runtime::executor::PortError,
+    > {
+        Err(Box::new(
+            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
+                runtime,
+                operation: nyanpasu_config::runtime::executor::ScriptOperation::Transform,
+            },
+        ))
+    }
+
+    fn eval_item_predicate(
+        &self,
+        _expr: &str,
+        _item: &nyanpasu_config::runtime::value::ConfigValue,
+    ) -> Result<bool, nyanpasu_config::runtime::executor::PortError> {
+        Err(Box::new(
+            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
+                runtime: nyanpasu_config::profile::ScriptRuntime::Lua,
+                operation: nyanpasu_config::runtime::executor::ScriptOperation::ItemPredicate,
+            },
+        ))
+    }
+
+    fn eval_item_expr(
+        &self,
+        _expr: &str,
+        _item: &nyanpasu_config::runtime::value::ConfigValue,
+    ) -> Result<
+        nyanpasu_config::runtime::value::ConfigValue,
+        nyanpasu_config::runtime::executor::PortError,
+    > {
+        Err(Box::new(
+            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
+                runtime: nyanpasu_config::profile::ScriptRuntime::Lua,
+                operation: nyanpasu_config::runtime::executor::ScriptOperation::ItemExpression,
+            },
+        ))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn host_adapters(
     paths: &PathResolver,
@@ -512,6 +624,8 @@ fn host_adapters(
     http_tls: Arc<nyanpasu_rpc::http::tls::RpcHttpTls>,
     allow_external_profiles: bool,
     outbound_policy: OutboundPolicy,
+    host_profile: HostProfile,
+    scripts_enabled: bool,
 ) -> ClientHostAdapters {
     let network = Arc::new(ReqwestNetworkAdapter::new(
         metadata,
@@ -524,13 +638,55 @@ fn host_adapters(
     let runtime = tokio::runtime::Handle::current();
     let profile_paths = paths.clone();
     let spec_paths = paths.clone();
-    let device = nyanpasu_os::device_identity::get_device_info();
-    let headers = DeviceHeaders {
-        hwid: device.hwid,
-        device_os: device_headers::sanitize_for_header(&device.device_os),
-        os_version: device_headers::sanitize_for_header(&device.os_version),
-        device_model: device_headers::sanitize_for_header(&device.device_model),
+    let headers = if host_profile == HostProfile::OpenWrt {
+        let device = nyanpasu_openwrt::device_identity::resolve_device_identity(
+            paths.app_config_dir().as_std_path(),
+        );
+        DeviceHeaders {
+            hwid: device.hwid,
+            device_os: device_headers::sanitize_for_header(&device.device_os),
+            os_version: device_headers::sanitize_for_header(&device.os_version),
+            device_model: device_headers::sanitize_for_header(&device.device_model),
+        }
+    } else {
+        let device = nyanpasu_os::device_identity::get_device_info();
+        DeviceHeaders {
+            hwid: device.hwid,
+            device_os: device_headers::sanitize_for_header(&device.device_os),
+            os_version: device_headers::sanitize_for_header(&device.os_version),
+            device_model: device_headers::sanitize_for_header(&device.device_model),
+        }
     };
+    let final_artifact_policy = if host_profile == HostProfile::OpenWrt {
+        nyanpasu_openwrt::runtime_policy::openwrt_final_artifact_policy()
+    } else {
+        nyanpasu_config::runtime::policy::FinalArtifactPolicy::default()
+    };
+    let script_runner_factory: Arc<nyanpasu_core::client::reconciler::ports::ScriptRunnerFactory> =
+        if scripts_enabled {
+            Arc::new(move || {
+                let source =
+                    crate::script_extensions::HttpSource::new(dirs.cache.clone(), runtime.clone())?;
+                let mut extensions = crate::script_extensions::ServerScriptExtensions::new(
+                    Arc::new(source),
+                    script_storage.clone(),
+                );
+                if executable.file_name().and_then(|n| n.to_str()) == Some("nyanpasu-server") {
+                    extensions = extensions.with_js_subprocess_helper(
+                        nyanpasu_scripts::extensions::JsSubprocessHelper {
+                            executable: executable.clone(),
+                            args: vec!["--internal-js-sandbox".into()],
+                        },
+                    );
+                }
+                Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
+                    dirs.clone(),
+                    Arc::new(extensions),
+                )?))
+            })
+        } else {
+            Arc::new(|| Ok(Box::new(DisabledScriptRunner)))
+        };
     ClientHostAdapters {
         icon_fetcher: network.clone(),
         network_diagnostics: network,
@@ -573,29 +729,9 @@ fn host_adapters(
                     nyanpasu_core::actor_v2::local_host::core_spec(core, &spec_paths)
                 }),
                 runtime_paths.clone(),
-                Arc::new(move || {
-                    let source = crate::script_extensions::HttpSource::new(
-                        dirs.cache.clone(),
-                        runtime.clone(),
-                    )?;
-                    let mut extensions = crate::script_extensions::ServerScriptExtensions::new(
-                        Arc::new(source),
-                        script_storage.clone(),
-                    );
-                    if executable.file_name().and_then(|n| n.to_str()) == Some("nyanpasu-server") {
-                        extensions = extensions.with_js_subprocess_helper(
-                            nyanpasu_scripts::extensions::JsSubprocessHelper {
-                                executable: executable.clone(),
-                                args: vec!["--internal-js-sandbox".into()],
-                            },
-                        );
-                    }
-                    Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
-                        dirs.clone(),
-                        Arc::new(extensions),
-                    )?))
-                }),
-            ),
+                script_runner_factory,
+            )
+            .with_final_artifact_policy(final_artifact_policy),
         ),
         profile_files: Arc::new(move |ports| {
             let files = Arc::new(ProfileFileService::new(profile_paths.clone()));

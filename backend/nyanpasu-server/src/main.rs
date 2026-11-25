@@ -14,7 +14,7 @@ use nyanpasu_contracts::{
 use nyanpasu_paths::{PathOverrides, PathResolver};
 use nyanpasu_rpc_protocol::permission::HostTransportPolicy;
 use nyanpasu_server::{
-    compose::{ServerSetupArgs, TrafficDbMode},
+    compose::{HostProfile, ServerSetupArgs, TrafficDbMode},
     process::PanicPolicy,
     run::{self, RunOptions},
 };
@@ -27,6 +27,24 @@ use tokio_util::sync::CancellationToken;
 /// One server per configuration directory; apart from the desktop's instances.
 const INSTANCE_NAMESPACE: Namespace = Namespace::new("nyanpasu-server-instance");
 
+/// CLI selector for the host deployment profile.
+#[derive(clap::ValueEnum, Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum CliHostProfile {
+    #[default]
+    Standard,
+    #[value(name = "openwrt")]
+    OpenWrt,
+}
+
+impl From<CliHostProfile> for HostProfile {
+    fn from(value: CliHostProfile) -> Self {
+        match value {
+            CliHostProfile::Standard => Self::Standard,
+            CliHostProfile::OpenWrt => Self::OpenWrt,
+        }
+    }
+}
+
 #[derive(clap::Parser)]
 #[command(
     version,
@@ -37,6 +55,18 @@ struct Options {
     config_dir: String,
     #[arg(long)]
     data_dir: String,
+    /// Host deployment profile (`standard` or `openwrt`).
+    #[arg(long, value_enum, default_value_t = CliHostProfile::Standard)]
+    host_profile: CliHostProfile,
+    /// Optional router hostname / FQDN included in dynamic TLS certificate SANs.
+    #[arg(long)]
+    announced_host: Option<String>,
+    /// Optional LAN HTTPS port seeded during OpenWrt cold boot (default 7899).
+    #[arg(long)]
+    http_port: Option<u16>,
+    /// Enable JS/Lua profile transform scripts on profiles that disable them by default (`openwrt`).
+    #[arg(long)]
+    scripts_enabled: bool,
     /// Optional volatile root for runtime files, sockets, and PIDs.
     #[arg(long)]
     runtime_dir: Option<String>,
@@ -136,6 +166,8 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
     let capture = nyanpasu_core::client::jobs::capture();
     let (logger, logging) = logging::start(&paths, capture.clone())?;
     let result = (|| {
+        let host_profile: HostProfile = options.host_profile.into();
+        let is_openwrt = host_profile == HostProfile::OpenWrt;
         let frontend = options
             .assets
             .map(|path| nyanpasu_rpc::http::Frontend::Embedded(Arc::new(DirectoryAssets(path))));
@@ -143,8 +175,16 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             .traffic_db
             .as_deref()
             .map(TrafficDbMode::parse_cli)
-            .unwrap_or_default();
-        let no_print_launch_url = options.no_print_launch_url;
+            .unwrap_or_else(|| {
+                if is_openwrt {
+                    TrafficDbMode::Off
+                } else {
+                    TrafficDbMode::default()
+                }
+            });
+        let no_print_launch_url = options.no_print_launch_url || is_openwrt;
+        let min_tls_clock_unix_ms = (options.no_rtc_clock_guard || is_openwrt)
+            .then_some(RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS);
         let setup = ServerSetupArgs {
             paths: paths.clone(),
             bundle_metadata: BundleMetadata {
@@ -163,14 +203,32 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             jobs_capture: capture,
             frontend: frontend.clone(),
             traffic_db,
-            min_tls_clock_unix_ms: options
-                .no_rtc_clock_guard
-                .then_some(RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS),
-            transport_policy: HostTransportPolicy::default(),
-            allow_external_profiles: true,
-            outbound_policy: OutboundPolicy::Unrestricted,
-            service_management: ServiceHostManagement::Installable,
-            enable_os_proxy: true,
+            min_tls_clock_unix_ms,
+            transport_policy: if is_openwrt {
+                nyanpasu_openwrt::http_policy::openwrt_transport_policy()
+            } else {
+                HostTransportPolicy::default()
+            },
+            allow_external_profiles: !is_openwrt,
+            outbound_policy: if is_openwrt {
+                nyanpasu_openwrt::runtime_policy::openwrt_outbound_policy()
+            } else {
+                OutboundPolicy::Unrestricted
+            },
+            service_management: if is_openwrt {
+                ServiceHostManagement::Absent
+            } else {
+                ServiceHostManagement::Installable
+            },
+            enable_os_proxy: !is_openwrt,
+            host_profile,
+            announced_host: options.announced_host,
+            http_port: options.http_port,
+            scripts_enabled: if is_openwrt {
+                options.scripts_enabled
+            } else {
+                true
+            },
         };
         let options = RunOptions {
             data_directory: paths.app_data_dir().as_std_path().to_owned(),
@@ -425,6 +483,28 @@ mod tests {
 
         // Rejects directory traversal.
         assert!(assets.get_encoded("../etc/passwd", true).is_none());
+    }
+
+    #[test]
+    fn cli_openwrt_host_profile_flags_parse() {
+        let options = Options::try_parse_from([
+            "server",
+            "--config-dir",
+            "/etc/nyanpasu/config",
+            "--data-dir",
+            "/etc/nyanpasu/data",
+            "--host-profile",
+            "openwrt",
+            "--announced-host",
+            "router.lan",
+            "--http-port",
+            "7899",
+        ])
+        .unwrap();
+        assert_eq!(options.host_profile, super::CliHostProfile::OpenWrt);
+        assert_eq!(options.announced_host.as_deref(), Some("router.lan"));
+        assert_eq!(options.http_port, Some(7899));
+        assert!(!options.scripts_enabled);
     }
 
     #[test]

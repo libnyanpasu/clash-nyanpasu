@@ -194,6 +194,10 @@ impl HttpServerState {
             port: self.running.as_ref().map(|r| r.port),
             tls: self.running.as_ref().and_then(|r| r.tls.clone()),
             fault: self.fault,
+            listener_generation: self
+                .running
+                .as_ref()
+                .map_or(self.generation, |r| r.generation),
         }
     }
 

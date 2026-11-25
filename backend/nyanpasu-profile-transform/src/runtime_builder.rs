@@ -260,6 +260,16 @@ impl RuntimeBuilder {
         if let Err(errors) = input.profiles.validate() {
             return Err(ValidateProfilesSnafu { errors }.build().into());
         }
+        if policy.forbid_external_profiles {
+            let external = input.profiles.external_profiles_in_graph(None);
+            if !external.is_empty() {
+                let errors: Vec<_> = external
+                    .into_iter()
+                    .map(|profile| ProfileValidationError::ExternalProfileDisabled { profile })
+                    .collect();
+                return Err(ValidateProfilesSnafu { errors }.build().into());
+            }
+        }
         if input.clash.transparent_proxy.mode
             != nyanpasu_config::clash::config::TransparentProxyMode::Disabled
             && !input.app.enable_service_mode

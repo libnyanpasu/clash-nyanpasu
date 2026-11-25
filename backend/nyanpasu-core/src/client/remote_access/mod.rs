@@ -27,8 +27,8 @@ use std::sync::Arc;
 use nyanpasu_config::application::RemoteAccessConfig;
 use nyanpasu_contracts::auth::{
     AccessTokenSummary, AuthClock, AuthRevocation, AuthenticatedCaller, BrowserSessionSummary,
-    CreateAccessTokenRequest, EntropySource, EstablishedBrowserSession, IssuedAccessToken,
-    IssuedLaunchCode, Principal, RemoteAuthPolicy, SecretStore, SecretString, SessionId,
+    CreateAccessTokenRequest, EntropySource, EstablishedBrowserSession, Grant, IssuedAccessToken,
+    IssuedLaunchCode, Principal, RemoteAuthPolicy, Role, SecretStore, SecretString, SessionId,
     TlsCertificateGenerator, TlsCertificateSummary, TlsIdentity, TokenId,
 };
 use nyanpasu_runtime_values::runtime::MutationOutcome;
@@ -343,8 +343,30 @@ impl RemoteAccessAuthClient {
 
     /// Mints a single-use code that opens a browser session holding the `admin` role.
     pub async fn issue_launch_code(&self) -> Result<IssuedLaunchCode, RemoteAuthError> {
-        self.call(|reply| AuthMessage::IssueLaunchCode { reply })
+        self.issue_launch_code_with_grant(Grant::Role(Role::Admin))
             .await
+    }
+
+    /// Mints a single-use code bound to `grant` and the current listener generation.
+    pub async fn issue_launch_code_with_grant(
+        &self,
+        grant: Grant,
+    ) -> Result<IssuedLaunchCode, RemoteAuthError> {
+        self.call(|reply| AuthMessage::IssueLaunchCode { grant, reply })
+            .await
+    }
+
+    /// Advances the listener generation and invalidates pending launch codes; when
+    /// `invalidate_sessions` is true, revokes every active browser session as well.
+    pub async fn advance_listener_generation(
+        &self,
+        invalidate_sessions: bool,
+    ) -> Result<(), RemoteAuthError> {
+        self.call(|reply| AuthMessage::AdvanceListenerGeneration {
+            invalidate_sessions,
+            reply,
+        })
+        .await
     }
 
     /// Spends a launch code for a browser session.

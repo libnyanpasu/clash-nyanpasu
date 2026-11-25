@@ -984,3 +984,133 @@ async fn a_stored_grant_that_cannot_be_issued_fails_closed() {
         );
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn launch_code_binds_grant_and_rejects_unassignable_grants() {
+    let harness = Harness::start().await;
+
+    for forbidden in [
+        Grant::Role(Role::Owner),
+        Grant::Role(Role::Anonymous),
+        Grant::Custom(Permissions::NONE.with(Resource::Remote, Access::Read)),
+        Grant::Custom(Permissions::NONE.with(Resource::Meta, Access::Read)),
+    ] {
+        assert!(
+            matches!(
+                harness.client.issue_launch_code_with_grant(forbidden).await,
+                Err(RemoteAuthError::InvalidInput { .. })
+            ),
+            "grant {forbidden:?} must be rejected"
+        );
+    }
+
+    let operator_code = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Operator))
+        .await
+        .unwrap();
+    let established = harness
+        .client
+        .exchange_launch_code(operator_code.code)
+        .await
+        .unwrap();
+    assert_eq!(established.summary.grant, Grant::Role(Role::Operator));
+
+    let viewer_code = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Viewer))
+        .await
+        .unwrap();
+    let viewer = harness
+        .client
+        .exchange_launch_code(viewer_code.code)
+        .await
+        .unwrap();
+    assert_eq!(viewer.summary.grant, Grant::Role(Role::Viewer));
+}
+
+#[tokio::test(start_paused = true)]
+async fn listener_generation_and_tls_reset_invalidate_launch_codes_and_sessions() {
+    let harness = Harness::start().await;
+    let mut revocations = harness.client.subscribe_revocations();
+
+    // Pending code invalidated by listener generation advance.
+    let pending = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Operator))
+        .await
+        .unwrap();
+    let active_code = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Operator))
+        .await
+        .unwrap();
+    let session = harness
+        .client
+        .exchange_launch_code(active_code.code)
+        .await
+        .unwrap();
+    assert!(
+        harness
+            .client
+            .resolve_browser_session(session.cookie.clone())
+            .await
+            .is_ok()
+    );
+
+    harness
+        .client
+        .advance_listener_generation(true)
+        .await
+        .unwrap();
+    assert!(matches!(
+        harness.client.exchange_launch_code(pending.code).await,
+        Err(RemoteAuthError::Unauthorized)
+    ));
+    assert!(matches!(
+        harness.client.resolve_browser_session(session.cookie).await,
+        Err(RemoteAuthError::Unauthorized)
+    ));
+    assert_eq!(
+        revocations.try_recv().unwrap(),
+        AuthRevocation::Session {
+            session_id: session.summary.id,
+        }
+    );
+
+    // Resetting TLS also invalidates pending codes and active browser sessions.
+    let pending2 = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Viewer))
+        .await
+        .unwrap();
+    let active2 = harness
+        .client
+        .issue_launch_code_with_grant(Grant::Role(Role::Viewer))
+        .await
+        .unwrap();
+    let session2 = harness
+        .client
+        .exchange_launch_code(active2.code)
+        .await
+        .unwrap();
+    harness.client.reset_tls().await.unwrap();
+
+    assert!(matches!(
+        harness.client.exchange_launch_code(pending2.code).await,
+        Err(RemoteAuthError::Unauthorized)
+    ));
+    assert!(matches!(
+        harness
+            .client
+            .resolve_browser_session(session2.cookie)
+            .await,
+        Err(RemoteAuthError::Unauthorized)
+    ));
+    assert_eq!(
+        revocations.try_recv().unwrap(),
+        AuthRevocation::Session {
+            session_id: session2.summary.id,
+        }
+    );
+}

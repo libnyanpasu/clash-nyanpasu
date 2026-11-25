@@ -33,42 +33,46 @@ impl<F: Fn() -> Result<UnifiedRpc> + Send + Sync + 'static> LocalRoutes for F {
 
 /// Filled once by the composition root after the application facade exists.
 /// A weak dependency graph avoids an idle local-socket actor retaining its own client.
+struct InstalledLocalRoutes {
+    dependencies: std::sync::Weak<RpcDependencies>,
+    server: ServerInfo,
+    provided: Vec<ShellCapability>,
+    transport_policy: nyanpasu_rpc_protocol::permission::HostTransportPolicy,
+    commands: CommandHandlers,
+}
+
 #[derive(Default)]
-pub struct RpcLocalRoutes(
-    std::sync::OnceLock<(
-        std::sync::Weak<RpcDependencies>,
-        ServerInfo,
-        Vec<ShellCapability>,
-        CommandHandlers,
-    )>,
-);
+pub struct RpcLocalRoutes(std::sync::OnceLock<InstalledLocalRoutes>);
 
 impl RpcLocalRoutes {
     pub fn install(&self, rpc: &UnifiedRpc) -> Result<(), SetupError> {
         self.0
-            .set((
-                Arc::downgrade(&rpc.dependencies),
-                rpc.server.clone(),
-                rpc.provided.clone(),
-                rpc.commands.clone(),
-            ))
+            .set(InstalledLocalRoutes {
+                dependencies: Arc::downgrade(&rpc.dependencies),
+                server: rpc.server.clone(),
+                provided: rpc.provided.clone(),
+                transport_policy: rpc.transport_policy,
+                commands: rpc.commands.clone(),
+            })
             .map_err(|_| SetupError::InstallRoutes)
     }
 }
 
 impl LocalRoutes for RpcLocalRoutes {
     fn build(&self) -> Result<UnifiedRpc> {
-        let (dependencies, server, provided, commands) = self
+        let installed = self
             .0
             .get()
             .ok_or_else(|| anyhow::anyhow!("local RPC routes not installed"))?;
         Ok(UnifiedRpc {
-            dependencies: dependencies
+            dependencies: installed
+                .dependencies
                 .upgrade()
                 .ok_or_else(|| anyhow::anyhow!("application has shut down"))?,
-            server: server.clone(),
-            provided: provided.clone(),
-            commands: commands.clone(),
+            server: installed.server.clone(),
+            provided: installed.provided.clone(),
+            transport_policy: installed.transport_policy,
+            commands: installed.commands.clone(),
         })
     }
 }

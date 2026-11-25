@@ -1,0 +1,162 @@
+/**
+ * Stages `openwrt/{nyanpasu,nyanpasu-webui,luci-app-nyanpasu,nyanpasu-tproxy}` into an
+ * OpenWrt 24.10 (`opkg`) or 25.12 (`apk`) SDK checkout and builds all 4 packages for a subarch.
+ */
+
+import { cp, mkdir, readdir, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { runCommand } from '../shared/command.ts'
+import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
+import {
+  normalizeOpenWrtVersion,
+  OPENWRT_PACKAGES,
+  OPENWRT_SDK_MATRIX,
+  type OpenWrtReleaseLine,
+  type OpenWrtSdkTarget,
+} from './matrix.ts'
+
+interface PackageSdkArgs {
+  sdkDir: string
+  prebuiltDir: string
+  webuiDistDir: string
+  outDir: string
+  release: OpenWrtReleaseLine
+  subarch: OpenWrtSdkTarget['subarch']
+  version: string
+  releaseNum: string
+}
+
+function parseArgs(argv: string[]): PackageSdkArgs {
+  const map = new Map<string, string>()
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = argv[i]
+    const value = argv[i + 1]
+    if (!key?.startsWith('--') || !value) {
+      throw new Error(`Invalid argument near "${key ?? ''}"`)
+    }
+    map.set(key.slice(2), value)
+  }
+  const release = map.get('release') as OpenWrtReleaseLine | undefined
+  const subarch = map.get('subarch') as OpenWrtSdkTarget['subarch'] | undefined
+  const target = OPENWRT_SDK_MATRIX.find(
+    (entry) => entry.release === release && entry.subarch === subarch,
+  )
+  if (!target) {
+    throw new Error(
+      `Unknown OpenWrt SDK target: release=${release ?? ''} subarch=${subarch ?? ''}`,
+    )
+  }
+  const sdkDir = map.get('sdk-dir')
+  const prebuiltDir = map.get('prebuilt-dir')
+  const webuiDistDir = map.get('webui-dist')
+  const outDir = map.get('out-dir')
+  const rawVersion = map.get('version') ?? '2.0.0'
+  if (!sdkDir || !prebuiltDir || !webuiDistDir || !outDir) {
+    throw new Error(
+      'Required flags: --sdk-dir --prebuilt-dir --webui-dist --out-dir --release --subarch',
+    )
+  }
+  return {
+    sdkDir: path.resolve(sdkDir),
+    prebuiltDir: path.resolve(prebuiltDir),
+    webuiDistDir: path.resolve(webuiDistDir),
+    outDir: path.resolve(outDir),
+    release: target.release,
+    subarch: target.subarch,
+    version: normalizeOpenWrtVersion(rawVersion),
+    releaseNum: map.get('pkg-release') ?? '1',
+  }
+}
+
+async function collectPackages(
+  dir: string,
+  ext: '.ipk' | '.apk',
+): Promise<string[]> {
+  const found: string[] = []
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch {
+    return found
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      found.push(...(await collectPackages(full, ext)))
+    } else if (entry.name.endsWith(ext) && entry.name.includes('nyanpasu')) {
+      found.push(full)
+    }
+  }
+  return found
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2))
+  const target = OPENWRT_SDK_MATRIX.find(
+    (entry) => entry.release === args.release && entry.subarch === args.subarch,
+  )!
+
+  const feedPkgDir = path.join(args.sdkDir, 'package', 'nyanpasu-feed')
+  await mkdir(feedPkgDir, { recursive: true })
+  for (const pkg of OPENWRT_PACKAGES) {
+    await cp(
+      path.join(WORKSPACE_ROOT, 'openwrt', pkg),
+      path.join(feedPkgDir, pkg),
+      { recursive: true, force: true },
+    )
+  }
+
+  const makeEnv: Record<string, string> = {
+    NYANPASU_PKG_VERSION: args.version,
+    NYANPASU_PKG_RELEASE: args.releaseNum,
+    NYANPASU_PREBUILT_DIR: path.join(args.prebuiltDir, target.muslArch),
+    NYANPASU_WEBUI_DIST: args.webuiDistDir,
+  }
+
+  const defconfig = await runCommand('make', {
+    cwd: args.sdkDir,
+    args: ['defconfig'],
+    env: makeEnv,
+    stdout: 'inherit',
+    stderr: 'inherit',
+  })
+  if (defconfig.code !== 0) {
+    throw new Error('OpenWrt SDK `make defconfig` failed')
+  }
+
+  for (const pkg of OPENWRT_PACKAGES) {
+    const compile = await runCommand('make', {
+      cwd: args.sdkDir,
+      args: [`package/nyanpasu-feed/${pkg}/compile`, 'V=s'],
+      env: makeEnv,
+      stdout: 'inherit',
+      stderr: 'inherit',
+    })
+    if (compile.code !== 0) {
+      throw new Error(`OpenWrt SDK failed compiling package ${pkg}`)
+    }
+  }
+
+  const ext = target.packageFormat === 'apk' ? '.apk' : '.ipk'
+  const builtFiles = await collectPackages(path.join(args.sdkDir, 'bin'), ext)
+  if (builtFiles.length < OPENWRT_PACKAGES.length) {
+    throw new Error(
+      `Expected at least ${OPENWRT_PACKAGES.length} ${ext} packages, found ${builtFiles.length}`,
+    )
+  }
+
+  const destDir = path.join(args.outDir, `${args.release}-${args.subarch}`)
+  await mkdir(destDir, { recursive: true })
+  for (const file of builtFiles) {
+    const dest = path.join(destDir, path.basename(file))
+    await cp(file, dest, { force: true })
+    const size = (await stat(dest)).size
+    console.log(
+      `[openwrt-pkg] ${args.release}/${args.subarch}: ${path.basename(dest)} (${(size / 1024).toFixed(1)} KiB)`,
+    )
+  }
+}
+
+if (import.meta.main) {
+  await main()
+}

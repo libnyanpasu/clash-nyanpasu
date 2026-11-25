@@ -806,3 +806,107 @@ fn a_secure_loopback_endpoint_also_matches_localhost() {
     assert!(endpoint.allows("localhost"));
     assert!(endpoint.allows("localhost:443"));
 }
+
+#[test]
+fn lan_peer_policy_supports_ipv6_and_rejects_link_local() {
+    let lan = PeerPolicy::of(&HttpAccessConfig {
+        listen: HttpListen::Lan,
+        lan_allow: vec![
+            "192.168.1.0/24".parse().unwrap(),
+            "fd00:1234::/64".parse().unwrap(),
+            // Even if link-local ranges were manually configured, PeerPolicy refuses them.
+            "169.254.0.0/16".parse().unwrap(),
+            "fe80::/10".parse().unwrap(),
+        ],
+        ..tls_config()
+    });
+    for admitted in [
+        "127.0.0.1",
+        "::1",
+        "192.168.1.42",
+        "::ffff:192.168.1.42",
+        "fd00:1234::9",
+    ] {
+        assert!(lan.admits(admitted.parse().unwrap()), "{admitted}");
+    }
+    for refused in [
+        "169.254.1.1",
+        "::ffff:169.254.1.1",
+        "fe80::1",
+        "fd00:9999::1",
+        "203.0.113.5",
+    ] {
+        assert!(!lan.admits(refused.parse().unwrap()), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn lan_dns_names_update_in_place_on_certificate_renewal() {
+    let fixture = Fixture::new(false).await;
+    let routes = Arc::new(routes::RpcHttpRoutes::default());
+    routes.install(&fixture.rpc).unwrap();
+    let authenticator = Arc::new(auth::NyanpasuClientHttpAuthenticator::new(
+        &fixture.rpc.dependencies.client,
+    ));
+    let root = TestAuthority::new();
+    let identity = Arc::new(StaticTlsIdentity::new(root.issue(&[])));
+    let server = HttpServerClient::spawn_with_tls(
+        None,
+        routes,
+        authenticator,
+        Some(identity.clone() as Arc<dyn HttpTlsIdentitySource>),
+    )
+    .await
+    .unwrap();
+    let running = server.configure(&lan_config()).await.unwrap();
+    let port = running.port.unwrap();
+    let url = url_of(&running);
+    let token = fixture
+        .rpc
+        .dependencies
+        .client
+        .create_remote_access_token(CreateAccessTokenRequest {
+            name: TokenName::parse("san-test").unwrap(),
+            grant: Grant::Role(Role::Viewer),
+            expires_at_ms: None,
+        })
+        .await
+        .unwrap()
+        .token
+        .expose_secret()
+        .to_owned();
+    let http = http1_client();
+    let request = json!({ "method": "rpc_describe", "params": {} });
+
+    // Before renewal, `router.lan` is not in the certificate SANs.
+    assert_eq!(
+        http.post(format!("{url}/bridge/rpc"))
+            .bearer_auth(&token)
+            .header("host", format!("router.lan:{port}"))
+            .json(&request)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Renew with `router.lan` from the same root: listener updates in place without restart.
+    identity.replace(root.issue(&["router.lan"]));
+    let renewed = server.configure(&lan_config()).await.unwrap();
+    assert_eq!(renewed.port, running.port);
+    assert_eq!(
+        http.post(format!("{url}/bridge/rpc"))
+            .bearer_auth(&token)
+            .header("host", format!("router.lan:{port}"))
+            .json(&request)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+
+    server.shutdown().await.unwrap();
+    fixture.shutdown().await;
+}

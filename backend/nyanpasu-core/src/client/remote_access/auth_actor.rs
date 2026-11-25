@@ -534,10 +534,23 @@ impl State {
         .await
     }
 
+    fn ensure_tls_clock_synced(&self, now_unix_ms: i64) -> Result<(), RemoteAuthError> {
+        if let Some(min_ms) = self.policy.min_tls_clock_unix_ms
+            && now_unix_ms < min_ms
+        {
+            return Err(RemoteAuthError::PersistenceFailed {
+                reason: "system clock is not synchronized yet; deferring TLS certificate issuance"
+                    .to_owned(),
+            });
+        }
+        Ok(())
+    }
+
     /// The root, made and made durable first when none exists or it nears its end. Replacing it
     /// changes what clients trust, so a valid one is kept for its whole life.
     async fn ensure_authority(&mut self) -> Result<TlsAuthority, RemoteAuthError> {
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
         if let Some(authority) = self
             .authority
             .as_ref()
@@ -552,8 +565,9 @@ impl State {
     /// host's addresses changed, or it has less than [`LEAF_RENEW_BEFORE_MS`] left; renewing never
     /// changes the root clients trust.
     async fn tls_identity(&mut self) -> Result<TlsIdentity, RemoteAuthError> {
-        let authority = self.ensure_authority().await?;
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
+        let authority = self.ensure_authority().await?;
         let generator = self.tls_generator.clone();
         let mut addresses = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || generator.addresses()).await,
@@ -610,6 +624,7 @@ impl State {
     /// from a root that was not saved. The certificate of the previous root goes with it.
     async fn replace_authority(&mut self) -> Result<TlsAuthority, RemoteAuthError> {
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
         let authority = self
             .tls_generator
             .generate_authority(TlsCertificateRequest {

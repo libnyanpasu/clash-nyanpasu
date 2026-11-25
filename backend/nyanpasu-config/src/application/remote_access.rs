@@ -4,9 +4,9 @@
 //! preferences patch: it widens who can reach the application, so it is written only
 //! through a dedicated command that is not exposed over HTTP.
 
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 
-use ipnet::Ipv4Net;
+use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use snafu::Snafu;
 use specta::Type;
@@ -66,7 +66,7 @@ pub struct HttpAccessConfig {
     /// The networks [`HttpListen::Lan`] accepts connections from, besides loopback. Kept while
     /// another listen scope is selected.
     #[specta(type = Vec<String>)]
-    pub lan_allow: Vec<Ipv4Net>,
+    pub lan_allow: Vec<IpNet>,
     /// `None` until the first start binds a free port and records it. Later starts
     /// reuse the recorded port, so URLs stay valid across restarts.
     pub port: Option<u16>,
@@ -113,16 +113,16 @@ pub struct LocalSocketAccessConfig {
     pub enabled: bool,
 }
 
-/// An IPv4 network this computer is attached to, offered as a LAN network to allow.
+/// An IPv4 or IPv6 network this computer is attached to, offered as a LAN network to allow.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Type)]
 pub struct LocalNetwork {
     /// The interface's name as the OS shows it, such as `Ethernet` or `Tailscale`.
     pub interface: String,
     /// This computer's address on the network.
-    pub address: Ipv4Addr,
-    /// The network in CIDR notation, `192.168.1.0/24`.
+    pub address: IpAddr,
+    /// The network in CIDR notation, e.g. `192.168.1.0/24` or `fd00::/64`.
     #[specta(type = String)]
-    pub network: Ipv4Net,
+    pub network: IpNet,
 }
 
 /// The persisted `remote_access` section.

@@ -15,6 +15,10 @@ path = 'src/lib.rs'
 name = 'nyanpasu-cli'
 path = 'src/main.rs'
 
+[features]
+default = ['keyring']
+keyring = ['dep:keyring']
+
 # Production dependencies stay on the wire and transport layer: no protocol, core
 # family, implementation, RPC adapter, server or GUI package
 # (`pnpm run lint:backend-boundaries`).
@@ -29,7 +33,7 @@ dirs = '7'
 # Strips the `\\?\` prefix `canonicalize` adds on Windows from the paths users and the app see.
 dunce = '1.0.5'
 ipnet = '2.12'
-keyring = '4'
+keyring = { version = '4', optional = true }
 # `query` is optional in reqwest 0.13 and no other dependency of this package turns it on, so
 # the sidecar build (`cargo build -p nyanpasu-cli`, without dev-dependencies) needs it.
 # Declare features directly instead of inheriting workspace `charset`/`http2`/`stream` and

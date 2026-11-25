@@ -1114,3 +1114,31 @@ async fn listener_generation_and_tls_reset_invalidate_launch_codes_and_sessions(
         }
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn no_rtc_clock_guard_defers_tls_until_clock_advances() {
+    let policy = RemoteAuthPolicy {
+        min_tls_clock_unix_ms: Some(START_UNIX_MS + 60_000),
+        ..RemoteAuthPolicy::default()
+    };
+    let harness = Harness::start_with(policy, Arc::default()).await;
+
+    // Before the clock reaches the minimum threshold, TLS cert generation fails closed
+    // while local token administration remains functional.
+    assert!(matches!(
+        harness.client.tls_identity().await,
+        Err(RemoteAuthError::PersistenceFailed { ref reason }) if reason.contains("not synchronized")
+    ));
+    assert!(matches!(
+        harness.client.ensure_tls_authority().await,
+        Err(RemoteAuthError::PersistenceFailed { ref reason }) if reason.contains("not synchronized")
+    ));
+    assert!(harness.client.list_access_tokens().await.is_ok());
+
+    // Once NTP syncs the clock past the threshold, TLS issuance succeeds.
+    tokio::time::advance(MINUTE).await;
+    let identity = harness.client.tls_identity().await.unwrap();
+    assert!(!identity.authority_der().is_empty());
+    let certs = harness.client.tls_certificates().await.unwrap();
+    assert!(certs.authority.is_some());
+}

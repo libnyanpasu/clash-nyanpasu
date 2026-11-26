@@ -83,3 +83,87 @@ msgstr "3. 打开 WebUI（操作员）"
 
 msgid "Clear Core Logs"
 msgstr "清空核心日志"
+
+msgid "Nyanpasu service enabled and started."
+msgstr "Nyanpasu 服务已启用并启动。"
+
+msgid "Nyanpasu service enabled."
+msgstr "Nyanpasu 服务已启用。"
+
+msgid "Nyanpasu service disabled."
+msgstr "Nyanpasu 服务已禁用。"
+
+msgid "Emergency network cleanup"
+msgstr "紧急网络清理"
+
+msgid "This removes the transparent proxy firewall, routing and DNS rules Nyanpasu installed. Use it when the router lost connectivity because the proxy is not running. Rules come back the next time the transparent proxy is reconciled."
+msgstr "这将移除 Nyanpasu 安装的透明代理防火墙、路由与 DNS 规则。当代理未运行导致路由器失去网络连接时使用。规则会在下次协调透明代理时恢复。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Transparent proxy rules removed."
+msgstr "透明代理规则已移除。"
+
+msgid "Remove rules"
+msgstr "移除规则"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Service Enabled (UCI)"
+msgstr "服务已启用（UCI）"
+
+msgid "Yes"
+msgstr "是"
+
+msgid "No"
+msgstr "否"
+
+msgid "The Nyanpasu daemon is stopped. Start the service to open the app."
+msgstr "Nyanpasu 守护进程已停止。请先启动服务再打开应用。"
+
+msgid "The Nyanpasu service is disabled. Enable and start it to open the app."
+msgstr "Nyanpasu 服务已禁用。请先启用并启动服务再打开应用。"
+
+msgid "The web UI files are missing. Install the nyanpasu-webui package."
+msgstr "缺少 Web UI 文件。请安装 nyanpasu-webui 软件包。"
+
+msgid "LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing."
+msgstr "当前通过明文 HTTP 访问 LuCI。请切换到 HTTPS LuCI 后打开应用，或仅为本地测试将 nyanpasu.main.allow_insecure_http_embed 设为 1。"
+
+msgid "Clash Nyanpasu App"
+msgstr "Clash Nyanpasu 应用"
+
+msgid "Opens the full Clash Nyanpasu interface inside LuCI, signed in with your LuCI session."
+msgstr "在 LuCI 内打开完整的 Clash Nyanpasu 界面，直接使用当前 LuCI 会话登录。"
+
+msgid "Open Clash Nyanpasu"
+msgstr "打开 Clash Nyanpasu"
+
+msgid "Enable & Start Service"
+msgstr "启用并启动服务"
+
+msgid "The service is disabled in the configuration (enabled = 0), so it does not run until it is enabled."
+msgstr "配置中服务已被禁用（enabled = 0），启用之前不会运行。"
+
+msgid "Disable Service"
+msgstr "禁用服务"
+
+msgid "Emergency"
+msgstr "紧急操作"
+
+msgid "If the router lost connectivity because the transparent proxy rules outlived the proxy, remove them here."
+msgstr "如果代理已停止但透明代理规则残留导致路由器失去网络连接，可在此移除。"
+
+msgid "Remove Transparent Proxy Rules"
+msgstr "移除透明代理规则"
+
+msgid "Standalone LAN HTTPS WebUI (optional, port %s)"
+msgstr "独立局域网 HTTPS WebUI（可选，端口 %s）"
+
+msgid "Allow Embedded App over Plain HTTP"
+msgstr "允许通过明文 HTTP 打开内嵌应用"
+
+msgid "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
+msgstr "警告：仅在本地开发或无 TLS 的测试环境中启用。明文 HTTP 下内嵌应用会以未加密方式传输 LuCI 会话、订阅链接与配置，且需要安全上下文的浏览器功能受限。请保持关闭，并通过 HTTPS 访问 LuCI。"

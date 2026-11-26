@@ -28,6 +28,25 @@ const COMPRESSIBLE_EXTENSIONS = new Set([
   '.wasm',
 ])
 
+/**
+ * The bundle is built with `base: './'` so a host can serve the assets from a
+ * prefix (the LuCI embed rewrites `./` to its asset CGI). `<base href="/">`
+ * pins the relative URLs to the document root for hosts that serve the
+ * document itself, so `/editor`, `/tray-menu` and deep-route refreshes keep
+ * resolving `./assets/...` from `/`. The LuCI document endpoint strips this tag.
+ */
+function documentBasePlugin(): Plugin {
+  return {
+    name: 'nyanpasu-document-base',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) =>
+        html.replace(/<head(\s[^>]*)?>/i, (head) => `${head}<base href="/" />`),
+    },
+  }
+}
+
 function precompressGzipPlugin(mode: string | undefined): Plugin | null {
   if (mode !== 'true' && mode !== 'only') return null
   const deleteOriginal = mode === 'only'
@@ -54,7 +73,11 @@ function precompressGzipPlugin(mode: string | undefined): Plugin | null {
             const source = await fs.readFile(fullPath)
             const compressed = zlib.gzipSync(source, { level: 9 })
             await fs.writeFile(`${fullPath}.gz`, compressed)
-            if (deleteOriginal) {
+            // The LuCI document endpoint rewrites the uncompressed document,
+            // and OpenWrt's ucode has no zlib to unpack the `.gz` copy.
+            const isEntryDocument =
+              fullPath === path.join(resolvedOutDir, 'index.html')
+            if (deleteOriginal && !isEntryDocument) {
               await fs.unlink(fullPath)
             }
           }),
@@ -71,11 +94,13 @@ export default defineConfig(({ command, mode }) => {
 
   const config = {
     // root: "/",
+    base: './',
     clearScreen: false,
     server: {
       port: 3000,
     },
     plugins: [
+      documentBasePlugin(),
       tailwindPlugin(),
       legacy({
         renderLegacyChunks: false,

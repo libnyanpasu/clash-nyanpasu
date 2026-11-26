@@ -94,6 +94,17 @@ return view.extend({
     o.default = '0'
     o.rmempty = false
 
+    o = s.option(
+      form.Flag,
+      'allow_insecure_http_embed',
+      _('Allow Embedded App over Plain HTTP'),
+      _(
+        'Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS.',
+      ),
+    )
+    o.default = '0'
+    o.rmempty = false
+
     return m.render().then(function (mapEl) {
       const geoRows = ['geoip.dat', 'geosite.dat', 'country.mmdb'].map(
         function (name) {

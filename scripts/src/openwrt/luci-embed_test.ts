@@ -24,9 +24,9 @@ const DOCUMENT_MODULE = path.join(
 const CGI_SCRIPT = path.join(APP_ROOT, 'root', 'www', 'cgi-bin', 'nyanpasu-ui')
 const DEFAULT_WEBUI_DIR = '/usr/share/nyanpasu/webui'
 
-// docs/spec/2026-11-26-openwrt-luci-embedded/design.md section 2.1.
+// docs/spec/2026-11-26-openwrt-luci-embedded/design.md section 2.1 + wasm-unsafe-eval for Shiki.
 const EXPECTED_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
 
 // The ucode tests execute the real scripts. They need a `ucode` with the `fs`
 // module on PATH (OpenWrt's package, or a source build) and are skipped without.
@@ -67,9 +67,9 @@ test('the app document template has no inline script and the build keeps the pie
     path.join(WORKSPACE_ROOT, 'frontend', 'nyanpasu', 'vite.config.ts'),
     'utf8',
   )
-  assert.match(viteConfig, /base: '\.\/'/)
-  assert.match(viteConfig, /<base href="\/" \/>/)
-  assert.match(viteConfig, /apply: 'build'/)
+  assert.match(viteConfig, /base: '\/'/)
+  assert.match(viteConfig, /renderBuiltUrl/)
+  assert.doesNotMatch(viteConfig, /<base href=/)
   assert.match(viteConfig, /path\.join\(resolvedOutDir, 'index\.html'\)/)
 })
 
@@ -100,9 +100,8 @@ test(
     const packed = await readFile(path.join(dist, 'index.html.gz'))
     assert.equal(gunzipSync(packed).toString('utf8'), html)
     assert.deepEqual(inlineScripts(html), [])
-    assert.match(html, /<base href="\/" ?\/>/)
-    assert.match(html, /<script type="module" crossorigin src="\.\/assets\//)
-    assert.doesNotMatch(html, /(?:src|href)="\/assets\//)
+    assert.doesNotMatch(html, /<base\b/i)
+    assert.match(html, /<script type="module" crossorigin src="\/assets\//)
   },
 )
 

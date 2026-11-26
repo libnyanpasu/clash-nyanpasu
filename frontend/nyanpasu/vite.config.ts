@@ -28,25 +28,6 @@ const COMPRESSIBLE_EXTENSIONS = new Set([
   '.wasm',
 ])
 
-/**
- * The bundle is built with `base: './'` so a host can serve the assets from a
- * prefix (the LuCI embed rewrites `./` to its asset CGI). `<base href="/">`
- * pins the relative URLs to the document root for hosts that serve the
- * document itself, so `/editor`, `/tray-menu` and deep-route refreshes keep
- * resolving `./assets/...` from `/`. The LuCI document endpoint strips this tag.
- */
-function documentBasePlugin(): Plugin {
-  return {
-    name: 'nyanpasu-document-base',
-    apply: 'build',
-    transformIndexHtml: {
-      order: 'post',
-      handler: (html) =>
-        html.replace(/<head(\s[^>]*)?>/i, (head) => `${head}<base href="/" />`),
-    },
-  }
-}
-
 function precompressGzipPlugin(mode: string | undefined): Plugin | null {
   if (mode !== 'true' && mode !== 'only') return null
   const deleteOriginal = mode === 'only'
@@ -94,13 +75,22 @@ export default defineConfig(({ command, mode }) => {
 
   const config = {
     // root: "/",
-    base: './',
+    base: '/',
+    // HTML entry links stay root-absolute (`/assets/...`) so Tauri `/editor`,
+    // `/tray-menu`, and standalone deep-route refreshes work without `<base>`,
+    // avoiding WebKit SVG `url(#id)` resolution issues. JS/CSS sub-resources
+    // stay relative so the LuCI document endpoint only rewrites `index.html` to
+    // `/cgi-bin/nyanpasu-ui/assets/...` and chunks/workers follow automatically.
+    experimental: {
+      renderBuiltUrl(filename, { hostType }) {
+        return hostType === 'html' ? `/${filename}` : { relative: true }
+      },
+    },
     clearScreen: false,
     server: {
       port: 3000,
     },
     plugins: [
-      documentBasePlugin(),
       tailwindPlugin(),
       legacy({
         renderLegacyChunks: false,

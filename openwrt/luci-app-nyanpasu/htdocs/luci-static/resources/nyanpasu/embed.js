@@ -144,7 +144,7 @@ function open(options) {
   escapeTimer = setTimeout(revealEscape, ESCAPE_DELAY_MS)
   document.body.style.overflow = 'hidden'
   document.body.appendChild(overlay)
-  iframe.src = APP_PATH + '?host=luci&nonce=' + nonce
+  iframe.src = (options.appPath || APP_PATH) + '?host=luci&nonce=' + nonce
 
   return {
     close: function () {

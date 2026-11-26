@@ -58,14 +58,16 @@ endef
 define Package/nyanpasu-tproxy/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
-uci -q batch <<-EOF
-	set firewall.nyanpasu=include
-	set firewall.nyanpasu.type='script'
-	set firewall.nyanpasu.path='/usr/share/nyanpasu/fw4-include.sh'
-	set firewall.nyanpasu.fw4_compatible='1'
-	set firewall.nyanpasu.enabled='1'
-	commit firewall
-EOF
+if ! uci -q get firewall.nyanpasu >/dev/null 2>&1; then
+	uci -q batch <<-EOF
+		set firewall.nyanpasu=include
+		set firewall.nyanpasu.type='script'
+		set firewall.nyanpasu.path='/usr/share/nyanpasu/fw4-include.sh'
+		set firewall.nyanpasu.fw4_compatible='1'
+		set firewall.nyanpasu.enabled='1'
+		commit firewall
+	EOF
+fi
 exit 0
 endef
 

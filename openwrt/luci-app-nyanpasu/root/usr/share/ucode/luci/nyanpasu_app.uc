@@ -20,8 +20,9 @@ const DEFAULT_WEBUI_DIR = '/usr/share/nyanpasu/webui';
 const ASSET_PREFIX = '/cgi-bin/nyanpasu-ui/';
 const MAX_DOCUMENT_BYTES = 1048576;
 
-// Mirrors docs/spec/2026-11-26-openwrt-luci-embedded/design.md section 2.1.
-const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+// Mirrors docs/spec/2026-11-26-openwrt-luci-embedded/design.md section 2.1,
+// plus 'wasm-unsafe-eval' so Shiki's Oniguruma WASM compiles cleanly in logs/changelog.
+const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
 
 // Identifiers the dispatcher binds in the scope it calls the handler with; an
 // absent one reads as null. `global` is not that scope, so name each one.
@@ -93,16 +94,20 @@ function session_may_call_rpc(env) {
 	return access?.access === true;
 }
 
-// The built document carries `<base href="/">` so a root-served bundle resolves
-// `./assets/...` from `/`. Inside LuCI the base would also redirect in-document
-// SVG `url(#id)` references away from the document, so it is dropped and the
-// relative asset URLs point at the static CGI instead.
+// Point entry document asset references at the static `.gz` CGI responder and
+// strip any `<base>` tag so in-document SVG `url(#id)` references stay intact.
+// Because Vite emits JS/CSS sub-resources via relative URLs, chunks, styles and
+// module workers loaded from `/cgi-bin/nyanpasu-ui/assets/...` follow automatically.
 function rewrite_document(html) {
 	html = replace(html, /<base\s+href=["']\/["']\s*\/?>/ig, '');
 	html = replace(html, 'src="./', `src="${ASSET_PREFIX}`);
 	html = replace(html, 'href="./', `href="${ASSET_PREFIX}`);
 	html = replace(html, "src='./", `src='${ASSET_PREFIX}`);
 	html = replace(html, "href='./", `href='${ASSET_PREFIX}`);
+	html = replace(html, 'src="/assets/', `src="${ASSET_PREFIX}assets/`);
+	html = replace(html, 'href="/assets/', `href="${ASSET_PREFIX}assets/`);
+	html = replace(html, "src='/assets/", `src='${ASSET_PREFIX}assets/`);
+	html = replace(html, "href='/assets/", `href='${ASSET_PREFIX}assets/`);
 
 	return html;
 }

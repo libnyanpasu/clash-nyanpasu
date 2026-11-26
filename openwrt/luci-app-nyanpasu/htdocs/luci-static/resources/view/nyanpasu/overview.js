@@ -105,9 +105,10 @@ return view.extend({
   refresh: function () {
     const self = this
     return Promise.resolve(self.load()).then(function (data) {
+      const prev = self.rootEl
       const next = self.render(data)
-      if (self.rootEl && self.rootEl.parentNode) {
-        self.rootEl.parentNode.replaceChild(next, self.rootEl)
+      if (prev && prev.parentNode) {
+        prev.parentNode.replaceChild(next, prev)
       }
     })
   },
@@ -116,6 +117,7 @@ return view.extend({
     const self = this
     if (self.embedded) return
     self.embedded = embed.open({
+      appPath: L.url('admin/services/nyanpasu/app'),
       sessionId: L.env.sessionid,
       closeLabel: _('Close'),
       onClose: function () {

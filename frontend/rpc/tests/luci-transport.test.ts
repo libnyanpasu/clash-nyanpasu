@@ -296,7 +296,7 @@ describe('LuciCommandTransport', () => {
     )
   })
 
-  test('runs at most three ubus calls at once, in arrival order', async () => {
+  test('runs at most two ubus calls at once, in arrival order', async () => {
     const releases: (() => void)[] = []
     const started: string[] = []
     const ubus = installUbus(
@@ -311,8 +311,8 @@ describe('LuciCommandTransport', () => {
     const results = Array.from({ length: 7 }, (_, index) =>
       commands.invoke(`command_${index}`),
     )
-    await vi.waitFor(() => expect(started).toHaveLength(3))
-    expect(ubus.peak()).toBe(3)
+    await vi.waitFor(() => expect(started).toHaveLength(2))
+    expect(ubus.peak()).toBe(2)
 
     for (let index = 0; index < 7; index++) {
       await vi.waitFor(() => expect(releases.length).toBeGreaterThan(index))
@@ -321,7 +321,7 @@ describe('LuciCommandTransport', () => {
     await expect(Promise.all(results)).resolves.toEqual(
       Array.from({ length: 7 }, (_, index) => `command_${index}`),
     )
-    expect(ubus.peak()).toBe(3)
+    expect(ubus.peak()).toBe(2)
     expect(started).toEqual(
       Array.from({ length: 7 }, (_, index) => `command_${index}`),
     )

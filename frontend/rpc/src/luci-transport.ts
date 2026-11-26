@@ -23,8 +23,8 @@ import { RpcFailure, type RpcError } from './rpc-failure'
 
 const UBUS_PATH = '/ubus'
 const UBUS_OBJECT = 'nyanpasu'
-/** A page of ubus calls the router's uhttpd can serve without starving LuCI. */
-const MAX_CONCURRENT_CALLS = 3
+/** Leave one of uhttpd's default `max_requests = 3` slots free for LuCI and asset CGI. */
+const MAX_CONCURRENT_CALLS = 2
 /** UTF-8 bytes of params sent in one call, under rpcd's 64 KiB stdin limit. */
 const SINGLE_CALL_PARAMS_BYTES = 36 * 1024
 /** Outer `/ubus` body bytes sent in one call, after JSON escaping. */

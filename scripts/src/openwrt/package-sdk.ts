@@ -51,7 +51,7 @@ function parseResolveSdkArgs(argv: string[]): ResolveSdkArgs {
   let release: OpenWrtReleaseLine | undefined
   let subarch: OpenWrtSdkTarget['subarch'] | undefined
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--resolve-sdk') {
+    if (argv[i] === '--' || argv[i] === '--resolve-sdk') {
       continue
     }
     if (argv[i] === '--release' && argv[i + 1]) {
@@ -92,10 +92,11 @@ async function resolveSdk(args: ResolveSdkArgs): Promise<void> {
 }
 
 function parseArgs(argv: string[]): PackageSdkArgs {
+  const normalized = argv[0] === '--' ? argv.slice(1) : argv
   const map = new Map<string, string>()
-  for (let i = 0; i < argv.length; i += 2) {
-    const key = argv[i]
-    const value = argv[i + 1]
+  for (let i = 0; i < normalized.length; i += 2) {
+    const key = normalized[i]
+    const value = normalized[i + 1]
     if (!key?.startsWith('--') || !value) {
       throw new Error(`Invalid argument near "${key ?? ''}"`)
     }

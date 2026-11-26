@@ -1,4 +1,5 @@
 import { kebabCase } from 'es-toolkit'
+import { RpcFailure } from '@nyanpasu/rpc'
 import type {
   ClashCore_Deserialize,
   ClashCore_Serialize,
@@ -46,9 +47,19 @@ export const useClashCores = () => {
     // the update and switch mutations, which refetch them.
     staleTime: Infinity,
     queryFn: async () => {
+      // A host that offers no version reads (LuCI, headless) refuses every core.
+      let versionsUnsupported = false
+
       return await Object.keys(ClashCores).reduce(
         async (acc, key) => {
           const result = await acc
+          if (versionsUnsupported) {
+            result[key as ClashCore_Serialize] = {
+              name: ClashCores[key as ClashCore_Serialize],
+              currentVersion: 'N/A',
+            }
+            return result
+          }
           try {
             const currentVersion =
               (await invokeQuery(
@@ -60,6 +71,14 @@ export const useClashCores = () => {
               currentVersion,
             }
           } catch (e) {
+            if (e instanceof RpcFailure && e.envelope.kind === 'unsupported') {
+              versionsUnsupported = true
+              result[key as ClashCore_Serialize] = {
+                name: ClashCores[key as ClashCore_Serialize],
+                currentVersion: 'N/A',
+              }
+              return result
+            }
             console.error('failed to fetch core version', e)
             result[key as ClashCore_Serialize] = {
               name: ClashCores[key as ClashCore_Serialize],

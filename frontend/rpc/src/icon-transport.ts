@@ -3,13 +3,20 @@ import type { IconRequest } from './types'
 
 /** Builds image URLs without invoking application commands. */
 export interface RpcIconTransport {
-  url(request: IconRequest): string
+  /** `undefined` when this runtime serves no icons, so no image request is made. */
+  url(request: IconRequest): string | undefined
 }
 
 /** Query encoding follows the shared backend icon parser on both transports. */
-export function createIconTransport(desktop: boolean): RpcIconTransport {
+export function createIconTransport(
+  desktop: boolean,
+  /** Whether the runtime serves images at all; a LuCI dialog has no image route. */
+  served = true,
+): RpcIconTransport {
   return {
     url(request) {
+      if (!served) return undefined
+
       const query = new URLSearchParams()
       if (request.kind === 'cached') {
         query.set('url', request.url)

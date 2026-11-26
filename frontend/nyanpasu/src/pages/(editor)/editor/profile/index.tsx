@@ -212,6 +212,7 @@ function RouteComponent() {
         }
         dirty={isDirty}
         beforeClose={handleBeforeClose}
+        onClose={() => closeEditorWindow(currentWindow)}
       />
 
       <div

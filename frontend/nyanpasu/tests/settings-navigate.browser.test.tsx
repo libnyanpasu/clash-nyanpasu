@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
@@ -17,6 +18,7 @@ import {
 } from '../src/pages/(main)/main/settings/_modules/debug-visibility'
 import SettingsNavigate from '../src/pages/(main)/main/settings/_modules/settings-navigate'
 import { AllPermissions, withPermissions } from './all-permissions'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 const state = vi.hoisted(() => ({
   isDev: true,
@@ -290,4 +292,43 @@ test('Developer Options nav item follows build channel defaults and persisted un
       item(nightlyView, m.settings_label_developer_options_description()),
     )
     .toBeInTheDocument()
+})
+
+test('the core manager is offered for switching alone, without remote versions', async () => {
+  const without = (...unavailable: string[]) => {
+    const snapshot = {
+      ...DEFAULT_TEST_CAPABILITIES,
+      commands: DEFAULT_TEST_CAPABILITIES.commands.map((command) => ({
+        ...command,
+        allowed: command.allowed && !unavailable.includes(command.name),
+      })),
+    }
+    return function Capabilities({ children }: { children?: React.ReactNode }) {
+      return (
+        <CapabilitiesProvider snapshot={snapshot}>
+          {children}
+        </CapabilitiesProvider>
+      )
+    }
+  }
+
+  const switching = await renderAt(
+    '/main/settings/about',
+    without('fetch_latest_core_versions'),
+  )
+  await expect
+    .element(item(switching, m.settings_label_core_manager_description()))
+    .toBeInTheDocument()
+  await switching.unmount()
+
+  const neither = await renderAt(
+    '/main/settings/about',
+    without('fetch_latest_core_versions', 'change_clash_core'),
+  )
+  await expect
+    .element(item(neither, m.settings_label_proxy_description()))
+    .toBeInTheDocument()
+  expect(
+    item(neither, m.settings_label_core_manager_description()).query(),
+  ).toBeNull()
 })

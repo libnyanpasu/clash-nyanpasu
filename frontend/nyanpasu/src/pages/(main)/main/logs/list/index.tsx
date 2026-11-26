@@ -323,7 +323,13 @@ function Viewer({
   )
 }
 
-function KernelLogs({ showLogbook }: { showLogbook: boolean }) {
+function KernelLogs({
+  showLogbook,
+  showFiles,
+}: {
+  showLogbook: boolean
+  showFiles: boolean
+}) {
   const { level } = LogsRoute.useSearch()
   const [following, setFollowing] = useState(true)
   const [search, setSearch] = useState('')
@@ -346,6 +352,7 @@ function KernelLogs({ showLogbook }: { showLogbook: boolean }) {
     <LogsLayout
       source="core"
       showLogbook={showLogbook}
+      showFiles={showFiles}
       search={
         <LogSearch
           value={search}
@@ -435,6 +442,8 @@ function LogsContent({
   const { source = 'core' } = LogsRoute.useSearch()
   const navigate = LogsRoute.useNavigate()
   const showLogbook = core !== undefined
+  // File logs are viewed through a stateful session; some hosts offer none.
+  const showFiles = useCapabilities().canCall('open_log_session')
 
   // A logbook view needs a running Meow core; once the core selection settles
   // without one, stop promising it in the URL.
@@ -450,10 +459,10 @@ function LogsContent({
   }, [source, core, coreSettled, navigate])
 
   if (source === 'logbook' && core)
-    return <MeowLogbook key={core} core={core} />
-  if (source === 'app' || source === 'service')
+    return <MeowLogbook key={core} core={core} showFiles={showFiles} />
+  if (showFiles && (source === 'app' || source === 'service'))
     return <FileLogs key={source} source={source} showLogbook={showLogbook} />
-  return <KernelLogs showLogbook={showLogbook} />
+  return <KernelLogs showLogbook={showLogbook} showFiles={showFiles} />
 }
 
 function LogsWithMeowSupport() {

@@ -20,6 +20,21 @@ export function LazyImage({
   const loading = state.src !== src || state.status === 'loading'
   const failed = state.src === src && state.status === 'error'
 
+  // Without a source nothing loads, so no image is requested and no pulse waits.
+  if (!src) {
+    return (
+      <div
+        className={cn(
+          'inline-block bg-slate-200 ring-1 ring-slate-200 dark:bg-slate-700 dark:ring-slate-700',
+          className,
+          loadingClassName,
+        )}
+        data-slot="lazy-image-placeholder"
+        data-empty
+      />
+    )
+  }
+
   return (
     <>
       <div

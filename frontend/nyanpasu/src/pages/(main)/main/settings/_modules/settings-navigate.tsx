@@ -105,7 +105,9 @@ export default function SettingsNavigate() {
   // resource permissions) so hosts that deny sensitive/system commands over
   // HTTP (e.g. OpenWrt) hide dead entries instead of triggering 403/501s.
   const canOpenService = canCall('status_service')
-  const canOpenCoreManager = canCall('fetch_latest_core_versions')
+  // Switching cores needs no remote version list, which a LuCI dialog lacks.
+  const canOpenCoreManager =
+    canCall('change_clash_core') || canCall('fetch_latest_core_versions')
   const canReadClashConfig = canCall('get_clash_config')
   const canReadControl = canReadClashConfig || canCall('get_clash_info')
   const canReadRuntime = canReadClashConfig && canCall('get_profiles')

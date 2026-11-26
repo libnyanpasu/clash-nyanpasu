@@ -10,11 +10,13 @@ export function DefaultHeader({
   actions,
   beforeClose,
   hiddenAlwaysOnTop,
+  onClose,
   ...props
 }: ComponentProps<'div'> & {
   actions?: React.ReactNode
   beforeClose?: ComponentProps<typeof WindowControl>['beforeClose']
   hiddenAlwaysOnTop?: boolean
+  onClose?: ComponentProps<typeof WindowControl>['onClose']
 }) {
   return (
     <WindowHeader
@@ -31,6 +33,7 @@ export function DefaultHeader({
         <WindowControl
           beforeClose={beforeClose}
           hiddenAlwaysOnTop={hiddenAlwaysOnTop}
+          onClose={onClose}
         />
       </div>
     </WindowHeader>

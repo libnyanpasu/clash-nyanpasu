@@ -47,3 +47,17 @@ test('desktop icons append query after converting only the fixed path', () => {
     expect(convert).toHaveBeenLastCalledWith('cached', 'nyanpasu-icons')
   }
 })
+
+test('a runtime that serves no icons builds no image URL', () => {
+  const icons = createIconTransport(false, false)
+
+  expect(icons.url({ kind: 'cached', url: 'https://icons.example/a' })).toBe(
+    undefined,
+  )
+  expect(icons.url({ kind: 'tray', mode: 'normal', version: 0 })).toBe(
+    undefined,
+  )
+  expect(icons.url({ kind: 'widget', mode: 'tun', version: null })).toBe(
+    undefined,
+  )
+})

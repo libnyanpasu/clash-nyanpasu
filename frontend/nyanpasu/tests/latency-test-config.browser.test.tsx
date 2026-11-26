@@ -32,9 +32,7 @@ async function setup(onTestFinished: (fn: () => Promise<void>) => void) {
     default_latency_timeout_ms: 5000,
   }
   backend.upsert.mockResolvedValue(undefined)
-  const view = await render(<LatencyTestConfig />, {
-    wrapper: AllPermissions,
-  })
+  const view = await render(<LatencyTestConfig />, { wrapper: AllPermissions })
   onTestFinished(async () => {
     await view.unmount()
     vi.clearAllMocks()
@@ -220,9 +218,7 @@ test('the row summarizes the saved URL and timeout', async ({
     default_latency_test: 'https://cp.cloudflare.com/generate_204',
     default_latency_timeout_ms: 8000,
   }
-  const view = await render(<LatencyTestConfig />, {
-    wrapper: AllPermissions,
-  })
+  const view = await render(<LatencyTestConfig />, { wrapper: AllPermissions })
   onTestFinished(async () => {
     await view.unmount()
     vi.clearAllMocks()

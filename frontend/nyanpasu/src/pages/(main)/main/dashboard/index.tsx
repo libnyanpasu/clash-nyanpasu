@@ -37,6 +37,7 @@ import { DashboardTrafficProvider } from '@/components/widgets/widget-traffic-pr
 import { m } from '@/paraglide/messages'
 import { DragOverlay } from '@dnd-kit/core'
 import { useKvStorage } from '@nyanpasu/query'
+import { randomUuid } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import EditAction from './_modules/edit-action'
 import { adaptLayout } from './_modules/layout-adapt'
@@ -334,7 +335,7 @@ const WidgetRender = () => {
 
       const { cols, rows } = gridSize
       const current = displayItemsRef.current
-      const instanceId = crypto.randomUUID()
+      const instanceId = randomUuid()
       const definition = getWidgetDefinition(widgetId)
       const placement = placeWidget({
         id: instanceId,

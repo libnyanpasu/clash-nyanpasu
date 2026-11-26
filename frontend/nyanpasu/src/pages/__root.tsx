@@ -34,7 +34,11 @@ import {
   publicDegradationReasonMessage,
 } from '@/utils/ipc-error'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
-import { detectRuntime, type RuntimeInfo } from '@nyanpasu/platform'
+import {
+  createEmbedHostAdapter,
+  detectRuntime,
+  type RuntimeInfo,
+} from '@nyanpasu/platform'
 import {
   PlatformProvider,
   usePlatform,
@@ -334,6 +338,7 @@ function BootstrapErrorFallback({
 
 function AuthenticatedApp() {
   const { surface } = usePlatform()
+  const [embedHost] = useState(createEmbedHostAdapter)
   const { hasPermission } = useCapabilities()
   const canReadSettings = hasPermission('settings:read')
   const canReadProfiles = hasPermission('profile:read')
@@ -343,6 +348,9 @@ function AuthenticatedApp() {
     (items: AnyDegradation[]) => degradationHandler.current?.(items),
     [],
   )
+
+  // The LuCI host stops waiting for its escape button once the app rendered.
+  useEffect(() => embedHost?.notifyMounted(), [embedHost])
 
   const appTree = (
     <TooltipProvider>

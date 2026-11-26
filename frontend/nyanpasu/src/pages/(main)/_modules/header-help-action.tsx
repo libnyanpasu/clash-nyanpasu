@@ -8,14 +8,15 @@ import {
   MenubarMenu,
   MenubarTrigger,
 } from '@nyanpasu/ui/menubar'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
 import { createBrowserAdapter } from '@nyanpasu/platform'
-import { useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useMatchesPlatform, useRuntime } from '@nyanpasu/platform/react'
 import { Link } from '@tanstack/react-router'
 import { useHeaderMenuPrimitives } from './header-menu-primitives'
-import { openIssueReport, openWiki } from './help-links'
+import { openIssueReport, openRepositoryIssues, openWiki } from './help-links'
 
 const WikiItem = () => {
   const { mode, Item } = useHeaderMenuPrimitives()
@@ -33,7 +34,11 @@ const WikiItem = () => {
 
 const IssuesItem = () => {
   const { mode, Item } = useHeaderMenuPrimitives()
-  const handleClick = useLockFn(openIssueReport)
+  const { canCall } = useCapabilities()
+  // Only a host that offers `report_issue` can prefill the report.
+  const handleClick = useLockFn(
+    canCall('report_issue') ? openIssueReport : openRepositoryIssues,
+  )
 
   return (
     <Item onSelect={handleClick}>
@@ -48,6 +53,7 @@ const IssuesItem = () => {
 const CollectLogItem = () => {
   const { mode, Item } = useHeaderMenuPrimitives()
   const isDesktop = useMatchesPlatform('desktop')
+  const { bridge } = useRuntime()
   const handleClick = useLockFn(async () => {
     if (!isDesktop) {
       createBrowserAdapter()?.download('/bridge/logs/archive')
@@ -56,6 +62,9 @@ const CollectLogItem = () => {
 
     await rpc.collectLogs()
   })
+
+  // A LuCI dialog has no archive route to download from.
+  if (bridge === 'luci') return null
 
   return (
     <Item onSelect={handleClick}>

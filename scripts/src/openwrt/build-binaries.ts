@@ -10,7 +10,18 @@ import { runCommand } from '../shared/command.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import { MUSL_BINARY_TARGETS, type MuslArch } from './matrix.ts'
 
-const AES_INSN_PATTERN = /\b(vaes|aes(enc|dec|imc|keygenassist|e|d|mc|imc))\b/m
+export const AES_INSN_PATTERN =
+  /\b(?:vaes(?:enc|dec|imc|keygenassist)?|aes(?:enc|dec|imc|keygenassist)|aese|aesd|aesmc)\b/m
+
+export function resolveObjdumpCommand(
+  arch: MuslArch,
+  hostArch: NodeJS.Architecture = process.arch,
+): string {
+  if (arch === 'aarch64') {
+    return hostArch === 'arm64' ? 'objdump' : 'aarch64-linux-gnu-objdump'
+  }
+  return 'objdump'
+}
 
 function parseArgs(argv: string[]): { arch: MuslArch; outDir: string } {
   let arch: MuslArch = 'x86_64'
@@ -31,14 +42,18 @@ function parseArgs(argv: string[]): { arch: MuslArch; outDir: string } {
   return { arch, outDir: path.join(outDir, arch) }
 }
 
-async function verifyZeroAesInstructions(binaryPath: string): Promise<void> {
-  const result = await runCommand('objdump', {
+async function verifyZeroAesInstructions(
+  binaryPath: string,
+  arch: MuslArch,
+): Promise<void> {
+  const objdump = resolveObjdumpCommand(arch)
+  const result = await runCommand(objdump, {
     cwd: WORKSPACE_ROOT,
     args: ['-d', binaryPath],
   })
   if (result.code !== 0) {
     throw new Error(
-      `objdump failed on ${binaryPath}: ${result.stderr.toString('utf8')}`,
+      `${objdump} failed on ${binaryPath}: ${result.stderr.toString('utf8')}`,
     )
   }
   const disasm = result.stdout.toString('utf8')
@@ -104,10 +119,7 @@ async function main() {
     const destPath = path.join(outDir, bin.binName)
     await copyFile(builtPath, destPath)
 
-    // Best-effort native strip when host matches target; `-C link-arg=-s` already strips in linker.
-    if (arch === 'x86_64' && process.arch === 'x64') {
-      await verifyZeroAesInstructions(destPath)
-    }
+    await verifyZeroAesInstructions(destPath, arch)
 
     const size = (await stat(destPath)).size
     const digest = await sha256File(destPath)

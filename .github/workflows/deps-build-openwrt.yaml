@@ -125,6 +125,7 @@ jobs:
 
   package-sdk:
     name: Package OpenWrt ${{ matrix.release }} (${{ matrix.subarch }})
+    continue-on-error: ${{ matrix.release == '26' }}
     needs:
       - build-musl-binaries
       - build-webui-gzip
@@ -136,35 +137,39 @@ jobs:
       matrix:
         include:
           - release: '24.10'
-            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/x86/64/openwrt-sdk-24.10.1-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
             subarch: x86_64
             musl_arch: x86_64
           - release: '24.10'
-            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/armsr/armv8/openwrt-sdk-24.10.1-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
             subarch: aarch64_generic
             musl_arch: aarch64
           - release: '24.10'
-            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/mediatek/filogic/openwrt-sdk-24.10.1-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
             subarch: aarch64_cortex-a53
             musl_arch: aarch64
           - release: '24.10'
-            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/bcm27xx/bcm2711/openwrt-sdk-24.10.1-bcm27xx-bcm2711_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
             subarch: aarch64_cortex-a72
             musl_arch: aarch64
           - release: '25.12'
-            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/x86/64/openwrt-sdk-25.12.0-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
             subarch: x86_64
             musl_arch: x86_64
           - release: '25.12'
-            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/armsr/armv8/openwrt-sdk-25.12.0-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
             subarch: aarch64_generic
             musl_arch: aarch64
           - release: '25.12'
-            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/mediatek/filogic/openwrt-sdk-25.12.0-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
             subarch: aarch64_cortex-a53
             musl_arch: aarch64
           - release: '25.12'
-            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/bcm27xx/bcm2711/openwrt-sdk-25.12.0-bcm27xx-bcm2711_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_cortex-a72
+            musl_arch: aarch64
+          - release: '26'
+            subarch: x86_64
+            musl_arch: x86_64
+          - release: '26'
+            subarch: aarch64_generic
+            musl_arch: aarch64
+          - release: '26'
+            subarch: aarch64_cortex-a53
+            musl_arch: aarch64
+          - release: '26'
             subarch: aarch64_cortex-a72
             musl_arch: aarch64
 
@@ -203,7 +208,14 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/openwrt-sdk
-          curl -fsSL "${{ matrix.sdk_url }}" | tar --zstd -xf - -C /tmp/openwrt-sdk --strip-components=1
+          SDK_RESOLUTION="$(pnpm run openwrt:package:sdk -- --resolve-sdk --release "${{ matrix.release }}" --subarch "${{ matrix.subarch }}")"
+          SDK_URL="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^url=//p')"
+          SDK_SHA256="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^sha256=//p')"
+          test -n "$SDK_URL"
+          test -n "$SDK_SHA256"
+          curl -fsSL "$SDK_URL" -o /tmp/openwrt-sdk.tar.zst
+          printf '%s  %s\n' "$SDK_SHA256" /tmp/openwrt-sdk.tar.zst | sha256sum -c -
+          tar --zstd -xf /tmp/openwrt-sdk.tar.zst -C /tmp/openwrt-sdk --strip-components=1
           /tmp/openwrt-sdk/scripts/feeds update luci
           /tmp/openwrt-sdk/scripts/feeds install luci-base
 

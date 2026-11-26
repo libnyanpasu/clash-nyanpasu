@@ -11,6 +11,7 @@ import {
   normalizeOpenWrtVersion,
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
+  resolveOpenWrtSdk,
   type OpenWrtReleaseLine,
   type OpenWrtSdkTarget,
 } from './matrix.ts'
@@ -26,6 +27,70 @@ interface PackageSdkArgs {
   releaseNum: string
 }
 
+interface ResolveSdkArgs {
+  release: OpenWrtReleaseLine
+  subarch: OpenWrtSdkTarget['subarch']
+}
+
+function findSdkTarget(
+  release: OpenWrtReleaseLine | undefined,
+  subarch: OpenWrtSdkTarget['subarch'] | undefined,
+): OpenWrtSdkTarget {
+  const target = OPENWRT_SDK_MATRIX.find(
+    (entry) => entry.release === release && entry.subarch === subarch,
+  )
+  if (!target) {
+    throw new Error(
+      `Unknown OpenWrt SDK target: release=${release ?? ''} subarch=${subarch ?? ''}`,
+    )
+  }
+  return target
+}
+
+function parseResolveSdkArgs(argv: string[]): ResolveSdkArgs {
+  let release: OpenWrtReleaseLine | undefined
+  let subarch: OpenWrtSdkTarget['subarch'] | undefined
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--resolve-sdk') {
+      continue
+    }
+    if (argv[i] === '--release' && argv[i + 1]) {
+      release = argv[++i] as OpenWrtReleaseLine
+    } else if (argv[i] === '--subarch' && argv[i + 1]) {
+      subarch = argv[++i] as OpenWrtSdkTarget['subarch']
+    } else {
+      throw new Error(`Unknown SDK resolver argument "${argv[i]}"`)
+    }
+  }
+  if (!release || !subarch) {
+    throw new Error('Required flags: --release <24.10|25.12|26> --subarch')
+  }
+  const target = findSdkTarget(release, subarch)
+  return { release: target.release, subarch: target.subarch }
+}
+
+async function fetchSnapshotSha256Sums(
+  target: OpenWrtSdkTarget,
+): Promise<string | undefined> {
+  if (target.sdkChannel !== 'snapshot') {
+    return undefined
+  }
+  const response = await fetch(`${target.sdkSnapshotBaseUrl}/sha256sums`)
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch OpenWrt snapshot sha256sums for ${target.sdkTarget}/${target.sdkSubtarget}: HTTP ${response.status}`,
+    )
+  }
+  return await response.text()
+}
+
+async function resolveSdk(args: ResolveSdkArgs): Promise<void> {
+  const target = findSdkTarget(args.release, args.subarch)
+  const sha256SumsText = await fetchSnapshotSha256Sums(target)
+  const resolution = resolveOpenWrtSdk(target, sha256SumsText)
+  process.stdout.write(`url=${resolution.url}\nsha256=${resolution.sha256}\n`)
+}
+
 function parseArgs(argv: string[]): PackageSdkArgs {
   const map = new Map<string, string>()
   for (let i = 0; i < argv.length; i += 2) {
@@ -38,14 +103,7 @@ function parseArgs(argv: string[]): PackageSdkArgs {
   }
   const release = map.get('release') as OpenWrtReleaseLine | undefined
   const subarch = map.get('subarch') as OpenWrtSdkTarget['subarch'] | undefined
-  const target = OPENWRT_SDK_MATRIX.find(
-    (entry) => entry.release === release && entry.subarch === subarch,
-  )
-  if (!target) {
-    throw new Error(
-      `Unknown OpenWrt SDK target: release=${release ?? ''} subarch=${subarch ?? ''}`,
-    )
-  }
+  const target = findSdkTarget(release, subarch)
   const sdkDir = map.get('sdk-dir')
   const prebuiltDir = map.get('prebuilt-dir')
   const webuiDistDir = map.get('webui-dist')
@@ -91,6 +149,10 @@ async function collectPackages(
 }
 
 async function main() {
+  if (process.argv.includes('--resolve-sdk')) {
+    await resolveSdk(parseResolveSdkArgs(process.argv.slice(2)))
+    return
+  }
   const args = parseArgs(process.argv.slice(2))
   const target = OPENWRT_SDK_MATRIX.find(
     (entry) => entry.release === args.release && entry.subarch === args.subarch,

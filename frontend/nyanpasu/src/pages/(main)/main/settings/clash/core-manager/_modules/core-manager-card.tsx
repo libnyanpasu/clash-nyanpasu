@@ -11,6 +11,7 @@ import { Card } from '@nyanpasu/ui/card'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import { useCapabilities } from '@/components/auth/capabilities'
 import {
   useBlockTask,
   useBlockTaskContext,
@@ -273,12 +274,14 @@ const CoreItem = ({
   onClick: (core: ClashCore) => void
 }) => {
   const { value: currentCore } = useSetting('core')
+  const { canCall } = useCapabilities()
 
   const isSelected = core === currentCore
 
   // The current core is updated from the current-core panel above the list.
   const canUpdate =
     !isSelected &&
+    canCall('update_core') &&
     canUpdateCoreVersion(
       core,
       item.currentVersion,
@@ -436,6 +439,8 @@ export default function CoreManagerCard() {
 
   const deleteConnections = useDeleteClashConnections()
 
+  const { canCall } = useCapabilities()
+
   const { value: currentCoreKey } = useSetting('core')
 
   const currentCoreIcon = useCoreIcon(currentCoreKey)
@@ -524,12 +529,14 @@ export default function CoreManagerCard() {
 
   const isLocked = isOperating || clashCores.isPending || fetchRemote.isPending
 
-  const canUpdate = canUpdateCoreVersion(
-    currentCoreKey,
-    currentCore?.currentVersion,
-    currentCore?.latestVersion,
-    currentCore?.versionReadError,
-  )
+  const canUpdate =
+    canCall('update_core') &&
+    canUpdateCoreVersion(
+      currentCoreKey,
+      currentCore?.currentVersion,
+      currentCore?.latestVersion,
+      currentCore?.versionReadError,
+    )
   const updateActionLabel = currentCore?.versionReadError
     ? m.settings_clash_core_manager_card_reinstall_core()
     : m.settings_clash_core_manager_card_click_to_update()
@@ -631,16 +638,18 @@ export default function CoreManagerCard() {
             {m.settings_clash_core_manager_card_available_cores()}
           </h2>
 
-          <Button
-            variant="tonal"
-            disabled={isLocked}
-            onClick={handleFetchRemote}
-            loading={fetchRemote.isPending}
-          >
-            <RefreshRounded className="size-5" />
+          {canCall('fetch_latest_core_versions') && (
+            <Button
+              variant="tonal"
+              disabled={isLocked}
+              onClick={handleFetchRemote}
+              loading={fetchRemote.isPending}
+            >
+              <RefreshRounded className="size-5" />
 
-            {m.settings_clash_core_manager_card_fetch_remote()}
-          </Button>
+              {m.settings_clash_core_manager_card_fetch_remote()}
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">

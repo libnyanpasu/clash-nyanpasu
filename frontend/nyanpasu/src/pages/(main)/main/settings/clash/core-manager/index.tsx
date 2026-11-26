@@ -1,4 +1,4 @@
-import { RequireCapability } from '@/components/auth/capabilities'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { PageTitle } from '@/components/page-title'
@@ -14,14 +14,16 @@ export const Route = createFileRoute(
 })
 
 function RouteComponent() {
+  const { canCall } = useCapabilities()
+  // Remote versions are optional: switching the core alone is enough to manage.
+  const canManage =
+    canCall('change_clash_core') || canCall('fetch_latest_core_versions')
+
   return (
     <>
       <PageTitle />
 
-      <RequireCapability
-        command="fetch_latest_core_versions"
-        fallback={<RestrictedContent />}
-      >
+      {canManage ? (
         <ReadOnlyScope
           permissions={['system:write']}
           commands={['change_clash_core']}
@@ -32,7 +34,9 @@ function RouteComponent() {
             </div>
           </div>
         </ReadOnlyScope>
-      </RequireCapability>
+      ) : (
+        <RestrictedContent />
+      )}
     </>
   )
 }

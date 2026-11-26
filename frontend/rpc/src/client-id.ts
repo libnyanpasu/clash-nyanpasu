@@ -1,3 +1,5 @@
+import { randomUuid } from '@nyanpasu/utils'
+
 const CLIENT_ID_STORAGE_KEY = 'nyanpasu-client-id'
 
 // Identifies this tab when `sessionStorage` is unavailable.
@@ -12,12 +14,12 @@ export function getClientId(): string {
   try {
     const stored = sessionStorage.getItem(CLIENT_ID_STORAGE_KEY)
     if (stored) return stored
-    const created = crypto.randomUUID()
+    const created = randomUuid()
     sessionStorage.setItem(CLIENT_ID_STORAGE_KEY, created)
     return created
   } catch {
     // Non-DOM and private contexts: stay stable for this runtime only.
-    memoryClientId ??= crypto.randomUUID()
+    memoryClientId ??= randomUuid()
     return memoryClientId
   }
 }

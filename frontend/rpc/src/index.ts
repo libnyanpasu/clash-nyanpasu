@@ -2,6 +2,7 @@ export * from './client-id'
 export * from './command-transport'
 export * from './event-transport'
 export * from './icon-transport'
+export * from './luci-transport'
 export * from './result'
 export {
   ANONYMOUS_PERMISSIONS_LIMIT,

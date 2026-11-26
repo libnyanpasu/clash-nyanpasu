@@ -1,4 +1,5 @@
 import { rpc } from '@/services/rpc'
+import { getInAppNavigator } from '@/utils/in-app-navigation'
 import { detectRuntime } from '@nyanpasu/platform'
 import { installErrorReporting } from './install'
 import { createReporter } from './reporter'
@@ -22,7 +23,8 @@ const reporter = createReporter({
     await rpc.reportFrontendEvents(batch)
   },
   now: Date.now,
-  route: () => window.location.pathname,
+  // A LuCI dialog keeps its route in memory, not in the address bar.
+  route: () => getInAppNavigator()?.currentPath() ?? window.location.pathname,
   schedule: (callback, ms) => {
     const id = setTimeout(callback, ms)
     return () => clearTimeout(id)

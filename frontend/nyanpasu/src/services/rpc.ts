@@ -1,4 +1,5 @@
 import { clearRevokedPrincipalState } from '@/components/auth/principal-marker'
+import { navigateToLogin } from '@/components/auth/session-exit'
 import { createQueryBindings, shouldRetryRpcQuery } from '@nyanpasu/query'
 import { createDefaultRpcTransport, createRpcClient } from '@nyanpasu/rpc'
 import { QueryClient } from '@tanstack/react-query'
@@ -17,7 +18,7 @@ export const rpc = createRpcClient(
     onUnauthorized: () => {
       rpc.dispose()
       clearRevokedPrincipalState(queryClient)
-      window.location.replace('/login')
+      navigateToLogin()
     },
   }),
 )

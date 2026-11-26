@@ -1,5 +1,6 @@
 import { expect, test, type TestContext } from 'vitest'
 import { renderHook } from 'vitest-browser-react'
+import { RpcFailure } from '@nyanpasu/rpc'
 import { focusManager, QueryClient } from '@tanstack/react-query'
 import {
   ClashCores,
@@ -140,4 +141,29 @@ test('a failed core version read stays unavailable without looking up to date', 
     currentVersion: 'N/A',
     versionReadError: true,
   })
+})
+
+test('a host without version reads is not a failed read', async ({
+  onTestFinished,
+}) => {
+  const { mount } = setup(onTestFinished)
+  testRpc.invoke.mockImplementation(async (method: string) => {
+    throw new RpcFailure(method, {
+      kind: 'unsupported',
+      message: `${method} is not offered by this host`,
+    })
+  })
+
+  const hook = await mount(() => useClashCores().query)
+  onTestFinished(() => hook.unmount())
+
+  await expect.poll(() => hook.result.current.isSuccess).toBe(true)
+  const cores = Object.values(hook.result.current.data ?? {})
+  expect(cores).toHaveLength(Object.keys(ClashCores).length)
+  for (const core of cores) {
+    expect(core.currentVersion).toBe('N/A')
+    expect(core.versionReadError).toBeUndefined()
+  }
+  // Once refused, the remaining cores are not asked.
+  expect(versionCalls()).toBe(1)
 })

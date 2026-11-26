@@ -8,7 +8,7 @@ Use `@nyanpasu/platform` as the single frontend boundary for runtime facts and l
 
 - `surface` is `desktop`, `browser`, or `unknown`. A browser connecting to a desktop backend is still a browser surface. Current Tauri webviews are desktop surfaces; a future mobile shell must identify its surface explicitly.
 - `clientOs` is `windows`, `macos`, `linux`, or `unknown`. It identifies the device rendering the frontend and is best effort for browsers.
-- `RuntimeInfo.bridge` is `tauri` or `none`. It selects local IPC and native adapters independently from surface.
+- `RuntimeInfo.bridge` is `tauri`, `luci`, or `none`. It selects local IPC, embedded-host and native adapters independently from surface. `luci` means the app is framed by the LuCI host page (`?host=luci` and a parent window); its surface is `browser`. The probe never throws when a cross-origin parent cannot be read.
 
 `detectRuntime()` is the runtime probe. It does not use Vite's build machine OS as a client OS fallback. Mobile user-agent hints remain `unknown` for the three desktop operating systems. `useIsMobile` and breakpoint hooks describe viewport width; do not use them to infer OS or shell.
 
@@ -24,9 +24,11 @@ A render gate does not protect module-scope expressions or parent render work. K
 
 ## Transport and local adapters
 
-`@nyanpasu/rpc` selects command and event transports once when the client is created, from the same `RuntimeInfo`: Tauri IPC for a Tauri bridge, HTTP/SSE for an identified browser, and no real transport for an unknown surface. Its connection-details adapter selects Tauri Channel or dedicated SSE from that same runtime. Query owns subscription demand and UI state; it does not detect Tauri or construct EventSource/Channel objects. Inject a transport in tests. A failed request does not retry over another transport.
+`@nyanpasu/rpc` selects command and event transports once when the client is created, from the same `RuntimeInfo`: Tauri IPC for a Tauri bridge, ubus (`fetch('/ubus')` in the frame's own realm, with the host's session id) for a LuCI bridge, HTTP/SSE for an identified browser, and no real transport for an unknown surface. The LuCI transport keeps at most three calls in flight, chunks large requests and responses, maps an expired session to `onUnauthorized` and an rpcd timeout to an unknown-outcome `timeout` failure without retrying, and drives `listenResync` and the dashboard's snapshot polling only while the page is visible. It serves no icon URLs and no connection-details stream. Elsewhere the connection-details adapter selects Tauri Channel or dedicated SSE from that same runtime. Query owns subscription demand and UI state; it does not detect Tauri or construct EventSource/Channel objects. Inject a transport in tests. A failed request does not retry over another transport.
 
 Use `createWindowAdapter()` for Tauri window operations and `createBrowserAdapter()` for browser dialogs, navigation, external links, and downloads. These factories return `null` when their surface is unavailable and do not obtain native window handles at import time. Keep browser file and clipboard APIs behind the same runtime decision in the app's interaction utilities. Backend authorization and operation support still belong to RPC; platform-based hiding is not an authorization check.
+
+`createEmbedHostAdapter()` is the separate adapter for the LuCI host and returns `null` unless the bridge is `luci`. It never widens `WindowAdapter`: `createWindowAdapter()` stays `null` outside Tauri, so theme tracking and editor-window logic keep treating the dialog as a browser. The adapter speaks a versioned, reference-free `postMessage` protocol (`LUCI_HOST_MESSAGE_TYPES`, `LUCI_HOST_PROTOCOL_VERSION`) that the LuCI host script and the app share: `hello` and `init` (which carries the session id) form the handshake; `mounted`, `close` and `sessionExpired` are runtime notifications. Every message carries the dialog's per-open `nonce` from the document URL, and the app accepts an answer only from its own origin, its parent window and that nonce. A document opened as a top-level page (`isStandaloneLuciDirectOpen()`) returns to the LuCI overview.
 
 ## Review checklist
 

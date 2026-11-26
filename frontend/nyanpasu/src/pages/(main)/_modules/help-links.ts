@@ -6,7 +6,8 @@ const REPOSITORY_URL = 'https://github.com/libnyanpasu/clash-nyanpasu'
 
 async function openHelpLink(url: string) {
   if (detectRuntime().bridge === 'tauri') return rpc.openThat(url)
-  createBrowserAdapter()?.navigate(url)
+  // Leave the page in place: in a LuCI dialog it is the app, not a tab.
+  createBrowserAdapter()?.openExternal(url)
 }
 
 export function openWiki() {
@@ -15,6 +16,11 @@ export function openWiki() {
 
 export function openRepository() {
   return openHelpLink(REPOSITORY_URL)
+}
+
+/** Opens GitHub's issue chooser where the host cannot prefill a report. */
+export function openRepositoryIssues() {
+  return openHelpLink(`${REPOSITORY_URL}/issues/new/choose`)
 }
 
 /** Opens a new bug report prefilled with this environment's details. */

@@ -36,6 +36,7 @@ import type {
   NetworkRule,
   WifiName,
 } from '@nyanpasu/rpc/types'
+import { randomUuid } from '@nyanpasu/utils'
 import { SettingsLabel } from '../../../../../_modules/settings-card'
 import { INTERFACE_KIND_OPTIONS, interfaceKindLabel } from './interface-kind'
 import MechanismActionsFields from './mechanism-actions-fields'
@@ -174,7 +175,7 @@ export default function NetworkRuleDialog({
   const handleSubmit = useLockFn(
     form.handleSubmit(async (values) => {
       await onSubmit({
-        id: rule?.id ?? crypto.randomUUID(),
+        id: rule?.id ?? randomUuid(),
         name: values.name,
         enabled: rule?.enabled ?? true,
         conditions: {

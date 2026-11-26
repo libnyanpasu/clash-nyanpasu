@@ -9,6 +9,7 @@ import {
   type LogRow,
   type LogSource,
 } from '@nyanpasu/rpc/types'
+import { randomUuid } from '@nyanpasu/utils'
 import { useQueryApi } from '../provider/rpc-provider'
 import { advanceCursor, mergeLogRows } from './log-viewer-state'
 
@@ -64,6 +65,8 @@ export function useFileLogs(
     let head: LogCursor | null = null
     let requestOlder = false
     let busy = false
+    // The host offers no log sessions; neither a timer nor a refocus asks again.
+    let unsupported = false
     let failures = 0
     let epoch = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -74,7 +77,7 @@ export function useFileLogs(
     setView(empty())
 
     const poll = async () => {
-      if (disposed || busy) return
+      if (disposed || busy || unsupported) return
       if (timer) clearTimeout(timer)
       busy = true
       let delay = 1000
@@ -89,7 +92,7 @@ export function useFileLogs(
             return
           }
           const opened = await api.openLogSession(source, {
-            request_id: crypto.randomUUID(),
+            request_id: randomUuid(),
             file,
           })
           if (disposed) {
@@ -160,8 +163,12 @@ export function useFileLogs(
         if (disposed) return
         const domain =
           error instanceof RpcFailure ? rpcDomainError(error) : error
-        const kind =
-          typeof domain === 'string' ? (domain as LogError) : 'unavailable'
+        const kind: LogError =
+          error instanceof RpcFailure && error.envelope.kind === 'unsupported'
+            ? 'unsupported'
+            : typeof domain === 'string'
+              ? (domain as LogError)
+              : 'unavailable'
         if (kind === 'session_expired' || kind === 'cursor_reset') {
           if (kind === 'session_expired') session = null
           rows = []
@@ -194,6 +201,7 @@ export function useFileLogs(
             kind === 'invalid_request'
           )
             delay = 0
+          if (kind === 'unsupported') unsupported = true
         }
       } finally {
         busy = false

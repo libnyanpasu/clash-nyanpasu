@@ -5,11 +5,11 @@ import HorizontalRuleRounded from '~icons/material-symbols/horizontal-rule-round
 import PushPin from '~icons/material-symbols/push-pin'
 import PushPinOutline from '~icons/material-symbols/push-pin-outline'
 import { AnimatePresence, motion } from 'motion/react'
-import { ComponentProps, useCallback } from 'react'
+import { ComponentProps, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, ButtonProps } from '@nyanpasu/ui/button'
 import useWindowMaximized from '@/hooks/use-window-maximized'
-import { createWindowAdapter } from '@nyanpasu/platform'
+import { createEmbedHostAdapter, createWindowAdapter } from '@nyanpasu/platform'
 import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
@@ -97,8 +97,11 @@ const MaximizeButton = () => {
 
 const CloseButton = ({
   beforeClose,
+  onClose,
 }: {
   beforeClose?: () => Promise<boolean>
+  /** Replaces closing the native window, e.g. closing the LuCI dialog. */
+  onClose?: () => void | Promise<void>
 }) => {
   const handleClose = useCallback(async () => {
     if (beforeClose) {
@@ -109,8 +112,8 @@ const CloseButton = ({
       }
     }
 
-    await getAppWindow()?.close()
-  }, [beforeClose])
+    await (onClose ? onClose() : getAppWindow()?.close())
+  }, [beforeClose, onClose])
 
   return (
     <CtrlButton onClick={handleClose} data-slot="window-control-close-button">
@@ -119,14 +122,32 @@ const CloseButton = ({
   )
 }
 
+type WindowControlProps = ComponentProps<'div'> & {
+  hiddenAlwaysOnTop?: boolean
+  beforeClose?: ComponentProps<typeof CloseButton>['beforeClose']
+  onClose?: ComponentProps<typeof CloseButton>['onClose']
+}
+
 export default function WindowControl({
   className,
   hiddenAlwaysOnTop,
   beforeClose,
-}: ComponentProps<'div'> & {
-  hiddenAlwaysOnTop?: boolean
-  beforeClose?: ComponentProps<typeof CloseButton>['beforeClose']
-}) {
+  onClose,
+}: WindowControlProps) {
+  const [embedHost] = useState(createEmbedHostAdapter)
+
+  // A dialog framed by the LuCI host has only the host's close; the native
+  // window controls below are for the Tauri webview.
+  if (embedHost) {
+    return (
+      <EmbeddedWindowControl
+        className={className}
+        beforeClose={beforeClose}
+        onClose={onClose ?? embedHost.close}
+      />
+    )
+  }
+
   return (
     <PlatformDesktop>
       <DesktopWindowControl
@@ -138,14 +159,55 @@ export default function WindowControl({
   )
 }
 
+/** The controls float above the page and stay usable over a modal. */
+function FloatingControls({
+  className,
+  dragRegion,
+  children,
+}: ComponentProps<'div'> & { dragRegion?: boolean }) {
+  return createPortal(
+    <div
+      className={cn(
+        'z-top pointer-events-auto fixed top-1 right-3 flex gap-1',
+        className,
+      )}
+      data-slot="window-control"
+      data-tauri-drag-region={dragRegion || undefined}
+      // Window chrome remains usable without dismissing a modal or moving
+      // focus away from its editor. Escape ancestor stacking contexts too.
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        event.preventDefault()
+      }}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
+function EmbeddedWindowControl({
+  className,
+  beforeClose,
+  onClose,
+}: Pick<WindowControlProps, 'className' | 'beforeClose' | 'onClose'>) {
+  return (
+    <>
+      <div className="h-8 w-9 shrink-0" aria-hidden />
+
+      <FloatingControls className={className}>
+        <CloseButton beforeClose={beforeClose} onClose={onClose} />
+      </FloatingControls>
+    </>
+  )
+}
+
 function DesktopWindowControl({
   className,
   hiddenAlwaysOnTop,
   beforeClose,
-}: ComponentProps<'div'> & {
-  hiddenAlwaysOnTop?: boolean
-  beforeClose?: ComponentProps<typeof CloseButton>['beforeClose']
-}) {
+}: Omit<WindowControlProps, 'onClose'>) {
   return (
     <>
       <div
@@ -155,32 +217,15 @@ function DesktopWindowControl({
         aria-hidden
       />
 
-      {createPortal(
-        <div
-          className={cn(
-            'z-top pointer-events-auto fixed top-1 right-3 flex gap-1',
-            className,
-          )}
-          data-slot="window-control"
-          data-tauri-drag-region
-          // Window chrome remains usable without dismissing a modal or moving
-          // focus away from its editor. Escape ancestor stacking contexts too.
-          onPointerDown={(event) => {
-            event.stopPropagation()
-            event.preventDefault()
-          }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          {!hiddenAlwaysOnTop && <AlwaysOnTopButton />}
+      <FloatingControls className={className} dragRegion>
+        {!hiddenAlwaysOnTop && <AlwaysOnTopButton />}
 
-          <MinimizeButton />
+        <MinimizeButton />
 
-          <MaximizeButton />
+        <MaximizeButton />
 
-          <CloseButton beforeClose={beforeClose} />
-        </div>,
-        document.body,
-      )}
+        <CloseButton beforeClose={beforeClose} />
+      </FloatingControls>
     </>
   )
 }

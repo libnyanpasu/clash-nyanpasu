@@ -294,6 +294,7 @@ test('browser can retry saved hotkeys', async ({ onTestFinished }) => {
     <QueryClientProvider client={client}>
       <ConfigurationStatusPage />
     </QueryClientProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => {
     await view.unmount()
@@ -369,6 +370,7 @@ for (const desktop of [true, false])
       <QueryClientProvider client={client}>
         <ConfigurationStatusPage />
       </QueryClientProvider>,
+      { wrapper: AllPermissions },
     )
     onTestFinished(async () => {
       await view.unmount()

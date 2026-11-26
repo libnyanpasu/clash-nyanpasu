@@ -8,9 +8,11 @@ export function DefaultHeader({
   className,
   children,
   beforeClose,
+  onClose,
   ...props
 }: ComponentProps<'div'> & {
   beforeClose?: ComponentProps<typeof WindowControl>['beforeClose']
+  onClose?: ComponentProps<typeof WindowControl>['onClose']
 }) {
   return (
     <WindowHeader
@@ -22,7 +24,7 @@ export function DefaultHeader({
         {children}
       </div>
 
-      <WindowControl beforeClose={beforeClose} />
+      <WindowControl beforeClose={beforeClose} onClose={onClose} />
     </WindowHeader>
   )
 }

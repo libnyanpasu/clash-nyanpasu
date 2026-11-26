@@ -276,3 +276,54 @@ test('the selected level is the list route title', async ({
     )
     .toBe(logLevelLabel(LogLevel.Fatal))
 })
+
+test('the app and service tabs are offered only where log files can be opened', async ({
+  onTestFinished,
+}) => {
+  const tabLabels = async (showFiles: boolean) => {
+    const root = createRootRoute({ component: Outlet })
+    const logs = LogsRoute.update({
+      id: '/main/logs',
+      path: '/main/logs',
+      getParentRoute: () => root,
+    } as never)
+    const list = LogsListRoute.update({
+      id: '/main/logs/list/',
+      path: 'list/',
+      getParentRoute: () => logs,
+      component: () => (
+        <LogsLayout
+          source="core"
+          showFiles={showFiles}
+          search={null}
+          actions={null}
+        >
+          <div />
+        </LogsLayout>
+      ),
+    } as never)
+    const router = createRouter({
+      routeTree: root.addChildren([
+        logs.addChildren([list]),
+      ]) as unknown as AnyRoute,
+      history: createMemoryHistory({ initialEntries: ['/main/logs/list'] }),
+    })
+    const view = await render(<RouterProvider router={router} />)
+    onTestFinished(() => view.unmount())
+
+    const labels = () =>
+      Array.from(
+        view.container.querySelectorAll('[role="radio"]'),
+        (radio) => radio.textContent,
+      )
+    await expect.poll(() => labels().length).toBeGreaterThan(0)
+    return labels()
+  }
+
+  expect(await tabLabels(true)).toEqual([
+    m.logs_source_core(),
+    m.logs_source_app(),
+    m.logs_source_service(),
+  ])
+  expect(await tabLabels(false)).toEqual([m.logs_source_core()])
+})

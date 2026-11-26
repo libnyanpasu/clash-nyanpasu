@@ -3,11 +3,14 @@ import '@nyanpasu/theme/styles/theme.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
+import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import HeaderMenu, {
   HeaderTitleMenu,
 } from '../src/pages/(main)/_modules/header-menu'
 import { AllPermissions } from './all-permissions'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 const fakes = vi.hoisted(() => ({
   setThemeMode: vi.fn(),
@@ -15,6 +18,7 @@ const fakes = vi.hoisted(() => ({
   executeTransparentProxy: vi.fn(),
   openWiki: vi.fn(),
   openIssueReport: vi.fn(),
+  openRepositoryIssues: vi.fn(),
   collectLogs: vi.fn(),
 }))
 
@@ -56,6 +60,7 @@ vi.mock('@/services/rpc', () => ({ rpc: { collectLogs: fakes.collectLogs } }))
 vi.mock('../src/pages/(main)/_modules/help-links', () => ({
   openWiki: fakes.openWiki,
   openIssueReport: fakes.openIssueReport,
+  openRepositoryIssues: fakes.openRepositoryIssues,
 }))
 vi.mock('../src/pages/(main)/main/profiles/$type/index', () => ({
   Action: { ImportLocalProfile: 'import-local-profile' },
@@ -219,4 +224,69 @@ test('compact titlebar pill menu exposes file, settings submenus, help, and upda
     .getByRole('menuitem', { name: m.header_help_action_wiki() })
     .click()
   expect(fakes.openWiki).toHaveBeenCalledOnce()
+})
+
+test('a LuCI dialog offers no log archive and sends issues to GitHub', async () => {
+  await render(
+    <PlatformProvider
+      platform={{ surface: 'browser', clientOs: 'linux' }}
+      bridge="luci"
+    >
+      <HeaderMenu />
+    </PlatformProvider>,
+    { wrapper: AllPermissions },
+  )
+
+  await page
+    .getByRole('menuitem', { name: m.header_help_action_title() })
+    .click()
+  await expect
+    .element(page.getByRole('menuitem', { name: m.header_help_action_wiki() }))
+    .toBeVisible()
+  expect(
+    page
+      .getByRole('menuitem', { name: m.header_help_action_collect_logs() })
+      .elements(),
+  ).toHaveLength(0)
+
+  await page
+    .getByRole('menuitem', { name: m.header_help_action_issues() })
+    .click()
+  await expect.poll(() => fakes.openRepositoryIssues.mock.calls.length).toBe(1)
+  expect(fakes.openIssueReport).not.toHaveBeenCalled()
+})
+
+test('a host that offers report_issue prefills the report', async () => {
+  const withReportIssue = {
+    ...DEFAULT_TEST_CAPABILITIES,
+    commands: [
+      ...DEFAULT_TEST_CAPABILITIES.commands,
+      {
+        name: 'report_issue',
+        effect: 'mutation' as const,
+        permission: { resource: 'settings' as const, access: 'read' as const },
+        sensitive: false,
+        allowed: true,
+      },
+    ],
+  }
+  fakes.openIssueReport.mockClear()
+  fakes.openRepositoryIssues.mockClear()
+  await render(<HeaderMenu />, {
+    wrapper: ({ children }) => (
+      <CapabilitiesProvider snapshot={withReportIssue}>
+        {children}
+      </CapabilitiesProvider>
+    ),
+  })
+
+  await page
+    .getByRole('menuitem', { name: m.header_help_action_title() })
+    .click()
+  await page
+    .getByRole('menuitem', { name: m.header_help_action_issues() })
+    .click()
+
+  await expect.poll(() => fakes.openIssueReport.mock.calls.length).toBe(1)
+  expect(fakes.openRepositoryIssues).not.toHaveBeenCalled()
 })

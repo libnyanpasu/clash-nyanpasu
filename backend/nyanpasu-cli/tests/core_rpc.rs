@@ -241,8 +241,8 @@ async fn an_uncurated_command_outside_the_allowlist_is_refused_by_the_shell() {
     let capabilities =
         Capabilities::from_json(transport.call(DESCRIBE_METHOD, json!({})).await.unwrap()).unwrap();
     for method in [
-        "get_app_config",
-        "patch_clash_config",
+        "get_hotkeys",
+        "quit_application",
         "create_http_launch_url",
         // The network rules name the user's Wi-Fi networks and gateways, and applying them
         // switches the proxy, TUN and transparent proxy: they stay with the desktop.

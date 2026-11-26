@@ -11,7 +11,9 @@
 pub mod bootstrap;
 pub mod device_identity;
 pub mod http_policy;
+pub mod luci_policy;
 pub mod rpcd;
+pub mod rpcd_client;
 pub mod runtime_policy;
 pub mod san;
 pub mod tproxy;

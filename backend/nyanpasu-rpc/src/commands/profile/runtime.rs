@@ -1,7 +1,5 @@
 //! The runtime configuration the profiles produce.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_profile_transform::PostProcessingOutput;
 use nyanpasu_runtime_values::candidate::CandidateSnapshotId;

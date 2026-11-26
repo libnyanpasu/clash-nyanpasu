@@ -34,7 +34,7 @@ pub async fn get_http_server_status(
     Ok(client.http_server_status().await?)
 }
 
-#[nyanpasu_rpc::rpc(optional_capabilities(hotkey, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(optional_capabilities(hotkey, os_integration, presentation))]
 #[specta::specta]
 pub fn retry_configuration_effect(
     client: RpcState<'_, NyanpasuClient>,
@@ -43,7 +43,7 @@ pub fn retry_configuration_effect(
     Ok(client.retry_effect_now(kind)?)
 }
 
-#[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation))]
 #[specta::specta]
 pub async fn retry_configuration_runtime(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
     Ok(client.retry_runtime_now().await?)

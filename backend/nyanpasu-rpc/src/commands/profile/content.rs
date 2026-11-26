@@ -16,7 +16,10 @@ pub async fn read_profile_file(
     Ok(client.read_profile_file(uid).await?)
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn save_profile_file(
     client: RpcState<'_, NyanpasuClient>,

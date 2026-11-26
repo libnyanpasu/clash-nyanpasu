@@ -24,7 +24,7 @@ pub async fn clear_core_logs(
     client.clear_core_logs().await.map_err(Into::into)
 }
 
-#[nyanpasu_rpc::rpc(result, query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(result, query, sensitive)]
 #[specta::specta]
 pub async fn get_core_log(
     client: RpcState<'_, NyanpasuClient>,
@@ -33,7 +33,7 @@ pub async fn get_core_log(
     client.get_core_log(cursor).await
 }
 
-#[nyanpasu_rpc::rpc(result, query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(result, query, sensitive)]
 #[specta::specta]
 pub async fn get_core_log_status(
     client: RpcState<'_, NyanpasuClient>,
@@ -42,7 +42,7 @@ pub async fn get_core_log_status(
 }
 
 /// Public core-log status summary without raw storage error messages.
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn get_core_log_status_summary(
     client: RpcState<'_, NyanpasuClient>,
@@ -70,7 +70,7 @@ pub async fn query_meow_logbook(
 }
 
 /// Public core-log page summary without payloads, source labels, raw timestamps, keyword search, or storage error text.
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn query_core_logs_summary(
     client: RpcState<'_, NyanpasuClient>,

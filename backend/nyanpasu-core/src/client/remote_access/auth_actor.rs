@@ -482,6 +482,10 @@ impl State {
                     }
                 },
             })?;
+        self.policy
+            .grant_policy
+            .validate_grant(&request.grant)
+            .map_err(|reason| RemoteAuthError::InvalidInput { reason })?;
         let now = self.clock.now_unix_ms();
         if request.expires_at_ms.is_some_and(|expires| expires <= now) {
             return Err(RemoteAuthError::InvalidInput {
@@ -696,6 +700,10 @@ impl State {
                     }
                 },
             })?;
+        self.policy
+            .grant_policy
+            .validate_grant(&grant)
+            .map_err(|reason| RemoteAuthError::InvalidInput { reason })?;
         if self.launch_codes.len() >= MAX_LAUNCH_CODES {
             return Err(RemoteAuthError::CapacityExceeded {
                 resource: "launch_codes",

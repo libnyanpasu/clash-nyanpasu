@@ -1,7 +1,5 @@
 //! Profile and proxy group layouts and their folders.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_config::profile::{ProfileId, ProfileLayout, ProxyGroupLayout};
 use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_rpc_protocol::types::{RpcFolderMutationOutcome, RpcUnitMutationOutcome};

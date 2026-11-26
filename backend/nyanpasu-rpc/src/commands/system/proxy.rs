@@ -42,7 +42,10 @@ pub async fn patch_clash_system_config(
 }
 
 /// Patch the controller exposure: LAN access and the controller secret.
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 #[tracing_attributes::instrument(skip_all)]
 pub async fn patch_runtime_access(

@@ -186,9 +186,9 @@ async fn command_scope_is_identical_across_rpc_transports() {
         .rpc
         .call(
             RpcTransport::Local,
-            "patch_clash_config",
+            "get_hotkeys",
             RpcCaller::desktop("scope"),
-            json!({"patch": {}}),
+            json!({}),
         )
         .await
         .unwrap_err();

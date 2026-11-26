@@ -44,8 +44,9 @@ impl Default for ColdBootSeedOptions {
 pub enum SeedOutcome {
     /// An `application.yaml` already existed and was left completely untouched.
     AlreadyExists,
-    /// Wrote a new rev-4 `application.yaml` with LAN HTTPS enabled for the discovered subnets.
-    SeededWithLanHttp { port: u16, lan_allow: Vec<IpNet> },
+    /// Wrote a new rev-4 `application.yaml` with `http.enabled = false`, `local_socket.enabled = true`,
+    /// and pre-populated `listen = lan` + `lan_allow` so LuCI Access can enable LAN HTTPS in one click.
+    SeededWithPrepopulatedLan { port: u16, lan_allow: Vec<IpNet> },
     /// No usable LAN subnet was present at boot; wrote a fail-closed `application.yaml`
     /// with `http.enabled = false` and `local_socket.enabled = true`.
     SeededFailClosedNoLan,
@@ -121,7 +122,9 @@ pub fn build_cold_boot_config(options: &ColdBootSeedOptions) -> (NyanpasuAppConf
     } else {
         (
             HttpAccessConfig {
-                enabled: true,
+                // Embedded LuCI mode runs over the local Unix socket; standalone LAN HTTPS stays
+                // disabled on cold boot while pre-populating `lan_allow` for 1-click enablement.
+                enabled: false,
                 listen: HttpListen::Lan,
                 tls: HttpTls::SelfSigned,
                 auth: HttpAuthentication::Required,
@@ -130,7 +133,7 @@ pub fn build_cold_boot_config(options: &ColdBootSeedOptions) -> (NyanpasuAppConf
                 lan_allow: lan_allow.clone(),
                 ..HttpAccessConfig::default()
             },
-            SeedOutcome::SeededWithLanHttp { port, lan_allow },
+            SeedOutcome::SeededWithPrepopulatedLan { port, lan_allow },
         )
     };
 
@@ -213,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn cold_boot_with_lan_networks_seeds_rev4_lan_https_and_local_socket() {
+    fn cold_boot_with_lan_networks_seeds_http_disabled_with_prepopulated_lan_and_local_socket() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PathResolver::with_base_dirs(
             dir.path().join("config").to_str().unwrap().into(),
@@ -235,7 +238,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             outcome,
-            SeedOutcome::SeededWithLanHttp {
+            SeedOutcome::SeededWithPrepopulatedLan {
                 port: 7899,
                 lan_allow: vec![
                     "192.168.1.0/24".parse().unwrap(),
@@ -248,7 +251,7 @@ mod tests {
         let decoded: NyanpasuAppConfig = StampedYamlFormat::<TestAppDoc>::default()
             .deserialize(file)
             .unwrap();
-        assert!(decoded.remote_access.http.enabled);
+        assert!(!decoded.remote_access.http.enabled);
         assert_eq!(decoded.remote_access.http.listen, HttpListen::Lan);
         assert_eq!(decoded.remote_access.http.tls, HttpTls::SelfSigned);
         assert_eq!(
@@ -266,6 +269,11 @@ mod tests {
         );
         assert!(decoded.remote_access.local_socket.enabled);
         assert_eq!(decoded.remote_access.validate(), Ok(()));
+        assert_eq!(
+            crate::runtime_policy::openwrt_remote_access_config_policy()
+                .validate_config(&decoded.remote_access),
+            Ok(())
+        );
 
         // Second invocation never overwrites existing file.
         let second =

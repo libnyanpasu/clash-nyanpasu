@@ -19,13 +19,13 @@ pub fn get_system_accent_color(
     Ok(accent.accent_color())
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub fn is_appimage(environment: RpcState<'_, HostEnvironment>) -> Result<bool> {
     Ok(environment.is_appimage)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub fn is_portable(client: RpcState<'_, NyanpasuClient>) -> Result<bool> {
     Ok(client.is_portable())

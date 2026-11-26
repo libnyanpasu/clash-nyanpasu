@@ -8,7 +8,7 @@ nyanpasu_rpc::resource!(stream "connection_details", targets = [http, local]);
 
 nyanpasu_rpc::resource!(event "clash-ws-event", targets = [desktop, http, local]);
 
-#[nyanpasu_rpc::rpc(expose = [http])]
+#[nyanpasu_rpc::rpc]
 #[specta::specta]
 pub async fn clear_clash_ws_history(
     client: RpcState<'_, NyanpasuClient>,
@@ -18,7 +18,7 @@ pub async fn clear_clash_ws_history(
     Ok(())
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn get_clash_ws_snapshot(
     client: RpcState<'_, NyanpasuClient>,
@@ -35,7 +35,7 @@ pub async fn query_traffic_active_connection_ids(
     Ok(client.query_traffic_active_connection_ids(filters).await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn query_traffic_closed_connections(
     client: RpcState<'_, NyanpasuClient>,
@@ -49,7 +49,7 @@ pub async fn query_traffic_closed_connections(
         .await?)
 }
 
-#[nyanpasu_rpc::rpc(expose = [http])]
+#[nyanpasu_rpc::rpc]
 #[specta::specta]
 pub async fn set_clash_ws_recording(
     client: RpcState<'_, NyanpasuClient>,

@@ -19,7 +19,7 @@ pub async fn apply_network_automation(
     Ok(client.apply_network_automation().await.into())
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn get_ip_lookup_providers(
     client: RpcState<'_, NyanpasuClient>,

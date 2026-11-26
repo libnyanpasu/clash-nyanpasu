@@ -1,7 +1,5 @@
 //! The rules and rule providers of the running configuration.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_core::client::NyanpasuClient;
 
 use crate::{error::Result, registry::RpcState};

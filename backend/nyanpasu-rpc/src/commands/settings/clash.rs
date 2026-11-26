@@ -8,7 +8,7 @@ use nyanpasu_rpc_protocol::types::RpcUnitMutationOutcome;
 
 use crate::{error::Result, registry::RpcState};
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub async fn clash_api_get_configs(
     client: RpcState<'_, NyanpasuClient>,
@@ -18,7 +18,7 @@ pub async fn clash_api_get_configs(
 
 /// The live Clash configuration without the controller secret. The full one is
 /// [`clash_api_get_configs`].
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn clash_api_get_settings(
     client: RpcState<'_, NyanpasuClient>,
@@ -26,13 +26,13 @@ pub async fn clash_api_get_settings(
     Ok(client.clash_api_settings().await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub async fn get_clash_config(client: RpcState<'_, NyanpasuClient>) -> Result<ClashConfig> {
     Ok(client.get_clash_config().await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub fn get_clash_info(
     client: RpcState<'_, NyanpasuClient>,
@@ -49,7 +49,10 @@ pub async fn get_clash_settings(client: RpcState<'_, NyanpasuClient>) -> Result<
 }
 
 /// Patch the ordinary Clash settings: profile expansion and connection breaking.
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn patch_clash_config(
     client: RpcState<'_, NyanpasuClient>,
@@ -59,7 +62,10 @@ pub async fn patch_clash_config(
 }
 
 /// Patch the ordinary clash overrides (log level, IPv6, unified delay, TCP concurrency).
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 #[tracing_attributes::instrument(skip_all)]
 pub async fn patch_runtime_overrides(

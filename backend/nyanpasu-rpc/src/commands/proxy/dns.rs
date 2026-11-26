@@ -1,8 +1,6 @@
 //! The running core's resolver: a lookup through it and flushing its caches. They act through
 //! the core's own controller, need no elevation and fetch no URL a caller supplies.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_core::client::NyanpasuClient;
 
 use crate::{error::Result, registry::RpcState};

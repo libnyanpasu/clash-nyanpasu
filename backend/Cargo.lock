@@ -7502,6 +7502,7 @@ dependencies = [
 name = "nyanpasu-openwrt"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.4.4",
  "hex",
  "ipnet",
@@ -7511,6 +7512,7 @@ dependencies = [
  "nyanpasu-paths",
  "nyanpasu-persistence",
  "nyanpasu-rpc-protocol",
+ "nyanpasu-rpc-wire",
  "serde",
  "serde_json",
  "sha2 0.11.2",

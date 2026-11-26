@@ -1,0 +1,206 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Static asset responder for the embedded Clash Nyanpasu app.
+//
+// uhttpd runs this as a plain CGI next to /cgi-bin/luci. It deliberately uses
+// neither ubus nor the LuCI dispatcher: the assets are public build output, the
+// document that loads them is gated by luci.nyanpasu_app, and every RPC is
+// authorized by rpcd. Staying off ubus keeps the 20-40 asset requests of a cold
+// load from queueing behind session lookups.
+//
+// `index.html` is never served from here; it is served by the ACL-gated LuCI
+// document endpoint, which rewrites it to point back at this CGI.
+
+import { open, realpath, stat, stdout } from 'fs';
+
+const DEFAULT_WEBUI_DIR = '/usr/share/nyanpasu/webui';
+const CHUNK_BYTES = 65536;
+
+const MIME_TYPES = {
+	'.js': 'text/javascript; charset=utf-8',
+	'.mjs': 'text/javascript; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.json': 'application/json; charset=utf-8',
+	'.txt': 'text/plain; charset=utf-8',
+	'.xml': 'application/xml; charset=utf-8',
+	'.svg': 'image/svg+xml',
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.webp': 'image/webp',
+	'.gif': 'image/gif',
+	'.ico': 'image/x-icon',
+	'.woff2': 'font/woff2',
+	'.woff': 'font/woff',
+	'.ttf': 'font/ttf',
+	'.wasm': 'application/wasm'
+};
+
+function send_head(code, reason, headers) {
+	stdout.write(`Status: ${code} ${reason}\r\n`);
+
+	for (let name, value in headers)
+		stdout.write(`${name}: ${value}\r\n`);
+
+	stdout.write('\r\n');
+}
+
+function fail(code, reason, extra) {
+	const body = `${code} ${reason}\n`;
+
+	send_head(code, reason, {
+		'Content-Type': 'text/plain; charset=utf-8',
+		'Content-Length': length(body),
+		'Cache-Control': 'no-store',
+		'X-Content-Type-Options': 'nosniff',
+		...(extra ?? {})
+	});
+
+	if (getenv('REQUEST_METHOD') != 'HEAD')
+		stdout.write(body);
+
+	stdout.flush();
+	exit(0);
+}
+
+function webui_dir() {
+	let configured = null;
+
+	try {
+		configured = require('uci').cursor().get('nyanpasu', 'main', 'webui_dir');
+	}
+	catch (e) {
+		configured = null;
+	}
+
+	return (type(configured) == 'string' && length(configured)) ? configured : DEFAULT_WEBUI_DIR;
+}
+
+// The file at `root` + `relative` when it is a regular file that still lives
+// inside `root` after symlinks are resolved, else null.
+function confined_file(root, relative) {
+	const resolved = realpath(root + relative);
+
+	if (resolved == null)
+		return null;
+
+	const prefix = (root == '/') ? '/' : root + '/';
+
+	if (substr(resolved, 0, length(prefix)) != prefix)
+		return null;
+
+	const info = stat(resolved);
+
+	return (info?.type == 'file') ? { path: resolved, info } : null;
+}
+
+function accepts_gzip(header) {
+	for (let part in split(header ?? '', ',')) {
+		const fields = split(part, ';');
+		const coding = lc(trim(fields[0]));
+
+		if (coding != 'gzip' && coding != 'x-gzip' && coding != '*')
+			continue;
+
+		let refused = false;
+
+		for (let i = 1; i < length(fields); i++) {
+			const param = match(trim(fields[i]), /^q\s*=\s*([0-9.]+)$/i);
+
+			if (param && +param[1] == 0)
+				refused = true;
+		}
+
+		if (!refused)
+			return true;
+	}
+
+	return false;
+}
+
+function etag_matches(header, etag) {
+	for (let candidate in split(header ?? '', ',')) {
+		candidate = trim(candidate);
+
+		if (candidate == '*' || replace(candidate, /^W\//, '') == etag)
+			return true;
+	}
+
+	return false;
+}
+
+const method = getenv('REQUEST_METHOD');
+
+if (method != 'GET' && method != 'HEAD')
+	fail(405, 'Method Not Allowed', { 'Allow': 'GET, HEAD' });
+
+const path_info = getenv('PATH_INFO') ?? '';
+
+// A path is only ever appended to the web root: restrict it to a plain
+// character set, and refuse parent, empty and dot-prefixed segments.
+if (!match(path_info, /^\/[A-Za-z0-9._\/-]+$/) ||
+    index(path_info, '..') >= 0 ||
+    index(path_info, '//') >= 0 ||
+    match(path_info, /\/\./))
+	fail(400, 'Bad Request');
+
+// The document is served by the LuCI endpoint, and the `.gz` siblings are an
+// implementation detail of content negotiation.
+if (path_info == '/index.html' || match(path_info, /\.gz$/i))
+	fail(404, 'Not Found');
+
+const root = realpath(webui_dir());
+
+if (root == null)
+	fail(503, 'Service Unavailable');
+
+const raw = confined_file(root, path_info);
+const packed = confined_file(root, path_info + '.gz');
+const gzip_ok = accepts_gzip(getenv('HTTP_ACCEPT_ENCODING'));
+
+if (!raw && !packed)
+	fail(404, 'Not Found');
+
+if (!raw && !gzip_ok)
+	fail(406, 'Not Acceptable', { 'Vary': 'Accept-Encoding' });
+
+const served = (packed && gzip_ok) ? packed : raw;
+const encoded = (served === packed);
+const extension = lc(match(path_info, /\.[A-Za-z0-9]+$/)?.[0] ?? '');
+const etag = sprintf('"%x-%x-%x"', served.info.inode ?? served.info.ino ?? 0, served.info.size, served.info.mtime);
+
+const headers = {
+	'Content-Type': MIME_TYPES[extension] ?? 'application/octet-stream',
+	'ETag': etag,
+	'Cache-Control': 'public, max-age=31536000, immutable',
+	'Vary': 'Accept-Encoding',
+	'X-Content-Type-Options': 'nosniff'
+};
+
+if (encoded)
+	headers['Content-Encoding'] = 'gzip';
+
+if (etag_matches(getenv('HTTP_IF_NONE_MATCH'), etag)) {
+	send_head(304, 'Not Modified', headers);
+	stdout.flush();
+	exit(0);
+}
+
+headers['Content-Length'] = served.info.size;
+send_head(200, 'OK', headers);
+
+if (method == 'GET') {
+	const file = open(served.path, 'r');
+
+	if (file) {
+		let chunk;
+
+		while ((chunk = file.read(CHUNK_BYTES)) && length(chunk))
+			stdout.write(chunk);
+
+		file.close();
+	}
+}
+
+stdout.flush();

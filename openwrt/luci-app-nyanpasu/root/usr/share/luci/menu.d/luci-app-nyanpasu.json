@@ -33,6 +33,16 @@
       "path": "nyanpasu/access"
     }
   },
+  "admin/services/nyanpasu/app": {
+    "action": {
+      "type": "function",
+      "module": "luci.nyanpasu_app",
+      "function": "serve_document"
+    },
+    "depends": {
+      "acl": ["luci-app-nyanpasu"]
+    }
+  },
   "admin/services/nyanpasu/system": {
     "title": "System",
     "order": 30,

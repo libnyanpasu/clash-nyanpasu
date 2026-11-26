@@ -26,3 +26,87 @@ msgstr "Clash Nyanpasu — Remote Access & Credentials"
 
 msgid "Clash Nyanpasu — System & Storage"
 msgstr "Clash Nyanpasu — System & Storage"
+
+msgid "Nyanpasu service enabled and started."
+msgstr "Nyanpasu service enabled and started."
+
+msgid "Nyanpasu service enabled."
+msgstr "Nyanpasu service enabled."
+
+msgid "Nyanpasu service disabled."
+msgstr "Nyanpasu service disabled."
+
+msgid "Emergency network cleanup"
+msgstr "Emergency network cleanup"
+
+msgid "This removes the transparent proxy firewall, routing and DNS rules Nyanpasu installed. Use it when the router lost connectivity because the proxy is not running. Rules come back the next time the transparent proxy is reconciled."
+msgstr "This removes the transparent proxy firewall, routing and DNS rules Nyanpasu installed. Use it when the router lost connectivity because the proxy is not running. Rules come back the next time the transparent proxy is reconciled."
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "Transparent proxy rules removed."
+msgstr "Transparent proxy rules removed."
+
+msgid "Remove rules"
+msgstr "Remove rules"
+
+msgid "Close"
+msgstr "Close"
+
+msgid "Service Enabled (UCI)"
+msgstr "Service Enabled (UCI)"
+
+msgid "Yes"
+msgstr "Yes"
+
+msgid "No"
+msgstr "No"
+
+msgid "The Nyanpasu daemon is stopped. Start the service to open the app."
+msgstr "The Nyanpasu daemon is stopped. Start the service to open the app."
+
+msgid "The Nyanpasu service is disabled. Enable and start it to open the app."
+msgstr "The Nyanpasu service is disabled. Enable and start it to open the app."
+
+msgid "The web UI files are missing. Install the nyanpasu-webui package."
+msgstr "The web UI files are missing. Install the nyanpasu-webui package."
+
+msgid "LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing."
+msgstr "LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing."
+
+msgid "Clash Nyanpasu App"
+msgstr "Clash Nyanpasu App"
+
+msgid "Opens the full Clash Nyanpasu interface inside LuCI, signed in with your LuCI session."
+msgstr "Opens the full Clash Nyanpasu interface inside LuCI, signed in with your LuCI session."
+
+msgid "Open Clash Nyanpasu"
+msgstr "Open Clash Nyanpasu"
+
+msgid "Enable & Start Service"
+msgstr "Enable & Start Service"
+
+msgid "The service is disabled in the configuration (enabled = 0), so it does not run until it is enabled."
+msgstr "The service is disabled in the configuration (enabled = 0), so it does not run until it is enabled."
+
+msgid "Disable Service"
+msgstr "Disable Service"
+
+msgid "Emergency"
+msgstr "Emergency"
+
+msgid "If the router lost connectivity because the transparent proxy rules outlived the proxy, remove them here."
+msgstr "If the router lost connectivity because the transparent proxy rules outlived the proxy, remove them here."
+
+msgid "Remove Transparent Proxy Rules"
+msgstr "Remove Transparent Proxy Rules"
+
+msgid "Standalone LAN HTTPS WebUI (optional, port %s)"
+msgstr "Standalone LAN HTTPS WebUI (optional, port %s)"
+
+msgid "Allow Embedded App over Plain HTTP"
+msgstr "Allow Embedded App over Plain HTTP"
+
+msgid "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
+msgstr "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."

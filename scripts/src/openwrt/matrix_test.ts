@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -210,6 +211,7 @@ test('tproxy Makefile re-registers firewall on postinst and cleans it on prerm',
     )
   assert.ok(postinst)
   assert.match(postinst[1], /\[ -n "\$\$\{IPKG_INSTROOT\}" \] && exit 0/)
+  assert.match(postinst[1], /if ! uci -q get firewall\.nyanpasu/)
   assert.match(postinst[1], /set firewall\.nyanpasu=include/)
   assert.match(postinst[1], /set firewall\.nyanpasu\.type='script'/)
   assert.match(
@@ -265,4 +267,30 @@ test('all 4 OpenWrt package Makefiles exist and obey dependency invariants', asy
   )
   assert.match(mainMakefile, /USERID:=nyanpasu=650:nyanpasu=650/)
   assert.match(mainMakefile, /\+ca-bundle/)
+})
+
+test('package-sdk CLI accepts pnpm-forwarded leading "--" in --resolve-sdk mode', () => {
+  const scriptPath = path.join(
+    WORKSPACE_ROOT,
+    'scripts',
+    'src',
+    'openwrt',
+    'package-sdk.ts',
+  )
+  const result = spawnSync(
+    process.execPath,
+    [
+      scriptPath,
+      '--',
+      '--resolve-sdk',
+      '--release',
+      '24.10',
+      '--subarch',
+      'x86_64',
+    ],
+    { encoding: 'utf8' },
+  )
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /^url=https:\/\/downloads\.openwrt\.org\//m)
+  assert.match(result.stdout, /^sha256=[0-9a-f]{64}$/m)
 })

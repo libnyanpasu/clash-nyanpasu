@@ -27,16 +27,16 @@ export function routerNavigator(router: {
   }
 }
 
-let navigator: InAppNavigator | null = null
+let activeNavigator: InAppNavigator | null = null
 
 /** Installs the router's navigator; the returned function removes it. */
 export function registerInAppNavigator(next: InAppNavigator): () => void {
-  navigator = next
+  activeNavigator = next
   return () => {
-    if (navigator === next) navigator = null
+    if (activeNavigator === next) activeNavigator = null
   }
 }
 
 export function getInAppNavigator(): InAppNavigator | null {
-  return navigator
+  return activeNavigator
 }

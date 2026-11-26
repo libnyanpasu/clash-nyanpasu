@@ -65,6 +65,7 @@ start_service() {
 	safe_prepare_dir "$config_dir" 0750 || return 1
 	safe_prepare_dir "$data_dir" 0750 || return 1
 	safe_prepare_dir "/tmp/nyanpasu" 0750 || return 1
+	safe_prepare_dir "/tmp/nyanpasu-server-instance-${NYANPASU_UID}" 0700 || return 1
 	safe_prepare_dir "$runtime_dir" 0700 || return 1
 	safe_prepare_dir "${runtime_dir}/core" 0700 || return 1
 	safe_prepare_dir "$logs_dir" 0700 || return 1
@@ -98,6 +99,7 @@ start_service() {
 	[ -d "$webui_dir" ] && procd_append_param command --assets "$webui_dir"
 	[ "$scripts_enabled" = "1" ] && procd_append_param command --scripts-enabled
 
+	procd_set_param env XDG_RUNTIME_DIR="$runtime_dir" TMPDIR="$cache_dir" HOME="/tmp/nyanpasu"
 	procd_set_param user nyanpasu
 	procd_set_param respawn 3600 5 0
 	procd_set_param term_timeout 15

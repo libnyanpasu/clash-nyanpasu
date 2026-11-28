@@ -110,8 +110,8 @@
     "husky": "9.1.7"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@inlang/paraglide-js": "3.2.2",
     "@tauri-apps/cli": "2.12.6",

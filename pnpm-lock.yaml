@@ -210,8 +210,8 @@ importers:
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
       '@tauri-apps/api':
-        specifier: 2.12.5
-        version: 2.12.5
+        specifier: 2.13.0
+        version: 2.13.0
       '@tauri-apps/cli':
         specifier: 2.12.6
         version: 2.12.6
@@ -463,8 +463,8 @@ importers:
         specifier: 1.81.5
         version: 1.81.5(@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(zod@4.6.7)
       '@tauri-apps/api':
-        specifier: 2.12.5
-        version: 2.12.5
+        specifier: 2.13.0
+        version: 2.13.0
       '@uidotdev/usehooks':
         specifier: 2.4.1
         version: 2.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -611,8 +611,8 @@ importers:
   frontend/platform:
     dependencies:
       '@tauri-apps/api':
-        specifier: 2.12.5
-        version: 2.12.5
+        specifier: 2.13.0
+        version: 2.13.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -629,8 +629,8 @@ importers:
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
       '@tauri-apps/api':
-        specifier: 2.12.5
-        version: 2.12.5
+        specifier: 2.13.0
+        version: 2.13.0
       es-toolkit:
         specifier: 1.53.2
         version: 1.53.2
@@ -657,8 +657,8 @@ importers:
         specifier: workspace:^
         version: link:../platform
       '@tauri-apps/api':
-        specifier: 2.12.5
-        version: 2.12.5
+        specifier: 2.13.0
+        version: 2.13.0
 
   frontend/theme:
     dependencies:
@@ -3730,8 +3730,8 @@ packages:
     resolution: {integrity: sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA==}
     engines: {node: '>=20.19'}
 
-  '@tauri-apps/api@2.12.5':
-    resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
+  '@tauri-apps/api@2.13.0':
+    resolution: {integrity: sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==}
 
   '@tauri-apps/cli-darwin-arm64@2.12.6':
     resolution: {integrity: sha512-Uokwk1hFfJoG54+kD8iU0St33jAIkNvojnjEfBZ6UbL5rnM10AiFwUS/2DHTJ9R4/Kba4U44v7djfMuWFTQgeg==}
@@ -10064,7 +10064,7 @@ snapshots:
 
   '@tanstack/virtual-file-routes@1.162.0': {}
 
-  '@tauri-apps/api@2.12.5': {}
+  '@tauri-apps/api@2.13.0': {}
 
   '@tauri-apps/cli-darwin-arm64@2.12.6':
     optional: true

@@ -65,6 +65,11 @@
     {
       "matchManagers": ["github-actions"],
       "automerge": false
+    },
+    {
+      "description": "Temporarily pause upgrades for conflicting Tauri/rfd packages",
+      "matchPackageNames": ["rfd", "/tauri/"],
+      "enabled": false
     }
   ],
   "prConcurrentLimit": 30,

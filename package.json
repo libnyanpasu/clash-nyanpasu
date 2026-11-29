@@ -114,7 +114,7 @@
     "@commitlint/config-conventional": "21.3.0",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@inlang/paraglide-js": "3.2.2",
-    "@tauri-apps/cli": "2.13.0",
+    "@tauri-apps/cli": "2.12.6",
     "@types/node": "26.6.11",
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/browser-playwright": "5.1.2",
@@ -145,7 +145,7 @@
     "vite-plugin-svgr": "5.2.0",
     "vitest-browser-react": "2.3.0",
     "@tanstack/react-query": "5.108.4",
-    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/api": "2.12.5",
     "clsx": "2.1.1",
     "tailwind-merge": "3.7.1",
     "react-use": "17.6.1"

@@ -8,6 +8,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type ReactNode,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 
@@ -15,16 +16,19 @@ export const inputContainerVariants = cva(
   [
     'group relative box-border inline-flex w-full flex-auto items-baseline',
     'cursor-pointer',
-    'px-4 py-4 outline-hidden',
+    'px-4 py-4 outline-none',
     // TODO: size variants, fix this
-    'flex items-center justify-between h-14',
+    'flex h-14 items-center justify-between',
     'text-on-surface',
   ],
   {
     variants: {
       variant: {
-        filled: 'rounded-t-extra-small bg-surface-container-highest',
-        // outlined use inputLabelFieldsetVariants
+        filled: [
+          'rounded-t-medium bg-surface-container-highest',
+          'has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary has-[:focus-visible]:-outline-offset-2',
+        ],
+        // outlined renders its notched border via inputLabelFieldsetVariants
         outlined: '',
         underlined: 'h-12 bg-transparent px-0 py-2',
       },
@@ -57,7 +61,7 @@ export const inputVariants = cva(
     'peer',
     'w-full border-none p-0',
     'bg-transparent outline-hidden',
-    'transition-[margin] duration-200',
+    'transition-[margin] duration-150 motion-reduce:transition-none',
   ],
   {
     variants: {
@@ -114,34 +118,32 @@ export type InputVariants = VariantProps<typeof inputVariants>
 
 export const inputLabelVariants = cva(
   [
-    'absolute',
-    'left-4 top-4',
-    'pointer-events-none',
-    'text-base select-none',
-    // TODO: only transition position, not text color
-    'transition-all duration-200',
+    'pointer-events-none absolute start-4 top-4 select-none',
+    'text-on-surface-variant text-base',
+    'transition-[top,font-size,color] duration-150 motion-reduce:transition-none',
   ],
   {
     variants: {
       variant: {
         filled: [
-          'group-data-[state=open]:top-2',
+          'group-data-[state=open]:top-1.5',
           'group-data-[state=open]:text-xs group-data-[state=open]:text-primary',
-          'peer-focus:top-2 peer-focus:text-xs',
+          'peer-focus:top-1.5 peer-focus:text-xs peer-focus:text-primary',
+          'peer-aria-invalid:text-error',
         ],
         outlined: [
           'top-6',
           'group-data-[state=open]:top-0',
-          'group-data-[state=open]:text-xs',
-          'group-data-[state=open]:text-primary',
+          'group-data-[state=open]:text-xs group-data-[state=open]:text-primary',
           'peer-focus:top-0 peer-focus:text-xs peer-focus:text-primary',
           'peer-aria-invalid:text-error',
         ],
         underlined: [
-          'left-0 top-3 text-on-surface-variant',
+          'start-0 top-3 text-on-surface-variant',
           'group-data-[state=open]:top-0',
           'group-data-[state=open]:text-xs group-data-[state=open]:text-primary',
           'peer-focus:top-0 peer-focus:text-xs peer-focus:text-primary',
+          'peer-aria-invalid:text-error',
         ],
       },
       focus: {
@@ -153,7 +155,7 @@ export const inputLabelVariants = cva(
       {
         variant: 'filled',
         focus: true,
-        className: 'top-2 text-xs',
+        className: 'top-1.5 text-xs',
       },
       {
         variant: 'outlined',
@@ -175,41 +177,121 @@ export const inputLabelVariants = cva(
 
 export type InputLabelVariants = VariantProps<typeof inputLabelVariants>
 
+export const inputLabelFieldsetVariants = cva(
+  [
+    'pointer-events-none absolute inset-x-0 top-2 bottom-0 m-0 min-w-0 p-0 text-start',
+    'rounded-medium',
+  ],
+  {
+    variants: {
+      variant: {
+        // only for outlined variant
+        filled: 'hidden',
+        underlined: 'hidden',
+        outlined: '',
+      },
+      layer: {
+        base: [
+          'border border-outline-variant',
+          'peer-aria-invalid:border-error',
+        ],
+        focus: [
+          'border-2 border-primary opacity-0',
+          'transition-opacity duration-150 motion-reduce:transition-none',
+          'peer-focus:opacity-100 group-data-[state=open]:opacity-100',
+          'peer-aria-invalid:border-error',
+        ],
+      },
+      haveLabel: {
+        true: '',
+        false: 'top-0',
+      },
+      haveValue: {
+        true: '',
+        false: '',
+      },
+    },
+    compoundVariants: [
+      {
+        variant: 'outlined',
+        haveValue: false,
+        className: 'peer-focus:*:block',
+      },
+    ],
+    defaultVariants: {
+      variant: 'outlined',
+      layer: 'base',
+      haveLabel: false,
+      haveValue: false,
+    },
+  },
+)
+
+export type InputLabelFieldsetVariants = VariantProps<
+  typeof inputLabelFieldsetVariants
+>
+
+export const inputLabelLegendVariants = cva(
+  'invisible h-0 max-w-full overflow-hidden px-1 text-xs leading-none whitespace-nowrap',
+  {
+    variants: {
+      variant: {
+        // only for outlined variant
+        filled: 'hidden',
+        underlined: 'hidden',
+        outlined: '',
+      },
+      layer: {
+        // Align both 1px and 2px border notches at 12px from the outer edge so
+        // the 12px rounded-medium corner arc stays intact with zero shift.
+        base: 'ms-[11px]',
+        focus: 'ms-[10px]',
+      },
+      haveValue: {
+        true: 'block',
+        false: 'hidden',
+      },
+    },
+    defaultVariants: {
+      variant: 'outlined',
+      layer: 'base',
+      haveValue: false,
+    },
+  },
+)
+
+export type InputLabelLegendVariants = VariantProps<
+  typeof inputLabelLegendVariants
+>
+
 export const inputLineVariants = cva('', {
   variants: {
     variant: {
       filled: [
-        'absolute inset-x-0 bottom-0 w-full border-b border-b-outline-variant',
-        'transition-all duration-200',
-        // pseudo elements be overlay parent element, will not affect the box size
-        'after:absolute after:inset-x-0 after:bottom-0 after:z-10',
-        "after:scale-x-0 after:border-b-2 after:opacity-0 after:content-['']",
-        'after:transition-all after:duration-200',
-        'after:border-primary',
+        'pointer-events-none absolute inset-x-0 bottom-0 h-px w-full bg-outline-variant',
+        // pseudo elements overlay parent element without affecting layout
+        'after:absolute after:inset-x-0 after:bottom-0 after:z-10 after:h-0.5',
+        "after:origin-center after:scale-x-0 after:bg-primary after:opacity-0 after:content-['']",
+        'after:transition-[transform,opacity] after:duration-200 motion-reduce:after:transition-none',
         // sync parent group state, state from radix-ui
-        'group-data-[state=open]:border-b-0',
         'group-data-[state=open]:after:scale-x-100',
         'group-data-[state=open]:after:opacity-100',
-        'peer-focus:border-b-0',
         'peer-focus:after:scale-x-100',
         'peer-focus:after:opacity-100',
+        'peer-aria-invalid:bg-error peer-aria-invalid:after:bg-error',
       ],
       // hidden line for outlined variant
       outlined: 'hidden',
       underlined: [
-        'absolute inset-x-0 bottom-0 w-full border-b border-b-outline',
-        'transition-all duration-200',
-        'after:absolute after:inset-x-0 after:bottom-0 after:z-10',
-        "after:scale-x-0 after:border-b-2 after:opacity-0 after:content-['']",
-        'after:transition-all after:duration-200',
-        'after:border-primary',
-        'group-data-[state=open]:border-b-0',
+        'pointer-events-none absolute inset-x-0 bottom-0 h-px w-full bg-outline',
+        'after:absolute after:inset-x-0 after:bottom-0 after:z-10 after:h-0.5',
+        "after:origin-center after:scale-x-0 after:bg-primary after:opacity-0 after:content-['']",
+        'after:transition-[transform,opacity] after:duration-200 motion-reduce:after:transition-none',
         'group-data-[state=open]:after:scale-x-100',
         'group-data-[state=open]:after:opacity-100',
-        'peer-focus:border-b-0',
         'peer-focus:after:scale-x-100',
         'peer-focus:after:opacity-100',
-        'peer-aria-invalid:border-b-error peer-aria-invalid:after:border-error',
+        'peer-aria-invalid:bg-error peer-aria-invalid:after:bg-error',
       ],
     },
   },
@@ -220,70 +302,69 @@ export const inputLineVariants = cva('', {
 
 export type InputLineVariants = VariantProps<typeof inputLineVariants>
 
-export const inputLabelFieldsetVariants = cva('pointer-events-none', {
-  variants: {
-    variant: {
-      // only for outlined variant
-      filled: 'hidden',
-      underlined: 'hidden',
-      outlined: [
-        'absolute inset-x-0 top-2 bottom-0 text-left',
-        'rounded-extra-small transition-all duration-200',
-        // may open border width will be 1.5, idk
-        'group-data-[state=closed]:border',
-        'group-data-[state=open]:border-2',
-        'peer-not-focus:border',
-        'peer-focus:border-2',
-        // different material web border color, i think this looks better
-        'group-data-[state=closed]:border-outline-variant',
-        'group-data-[state=open]:border-primary',
-        'peer-not-focus:border-outline-variant',
-        'peer-focus:border-primary',
-        'peer-aria-invalid:border-error',
-      ],
-    },
-  },
-  defaultVariants: {
-    variant: 'outlined',
-  },
-})
+const OutlinedNotchFieldsets = ({
+  variant,
+  label,
+  haveLabel,
+  haveValue,
+}: {
+  variant: InputContainerVariants['variant']
+  label?: ReactNode
+  haveLabel: boolean
+  haveValue: boolean
+}) => {
+  if (variant !== 'outlined') {
+    return null
+  }
 
-export type InputLabelFieldsetVariants = VariantProps<
-  typeof inputLabelFieldsetVariants
->
+  return (
+    <>
+      <fieldset
+        aria-hidden="true"
+        className={inputLabelFieldsetVariants({
+          variant,
+          layer: 'base',
+          haveLabel,
+          haveValue,
+        })}
+      >
+        {label && (
+          <legend
+            className={inputLabelLegendVariants({
+              variant,
+              layer: 'base',
+              haveValue,
+            })}
+          >
+            {label}
+          </legend>
+        )}
+      </fieldset>
 
-export const inputLabelLegendVariants = cva('', {
-  variants: {
-    variant: {
-      // only for outlined variant
-      filled: 'hidden',
-      underlined: 'hidden',
-      outlined: 'invisible ml-2 px-2 text-xs h-0',
-    },
-    haveValue: {
-      true: '',
-      false: '',
-    },
-  },
-  compoundVariants: [
-    {
-      variant: 'outlined',
-      haveValue: false,
-      className: [
-        'group-data-[state=closed]:hidden',
-        'group-not-focus-within:hidden',
-      ],
-    },
-  ],
-  defaultVariants: {
-    variant: 'outlined',
-    haveValue: false,
-  },
-})
-
-export type InputLabelLegendVariants = VariantProps<
-  typeof inputLabelLegendVariants
->
+      <fieldset
+        aria-hidden="true"
+        className={inputLabelFieldsetVariants({
+          variant,
+          layer: 'focus',
+          haveLabel,
+          haveValue,
+        })}
+      >
+        {label && (
+          <legend
+            className={inputLabelLegendVariants({
+              variant,
+              layer: 'focus',
+              haveValue,
+            })}
+          >
+            {label}
+          </legend>
+        )}
+      </fieldset>
+    </>
+  )
+}
 
 type InputContextType = {
   haveLabel?: boolean
@@ -342,6 +423,11 @@ export type InputProps = ComponentProps<'input'> & {
   label?: string
 } & InputContainerVariants
 
+/**
+ * M3E text input field. Defaults to the recommended `outlined` variant;
+ * `filled` and `underlined` are retained only for dense or inline layouts where
+ * an outline cannot fit.
+ */
 export const Input = ({
   variant = 'outlined',
   className,
@@ -352,40 +438,33 @@ export const Input = ({
 }: InputProps) => {
   const [haveValue, setHaveValue] = useState(false)
 
-  const haveLabel = useMemo(() => {
+  const legendLabel = useMemo<ReactNode>(() => {
     if (label) {
-      return true
+      return label
     }
 
-    if (isValidElement(children)) {
-      if (typeof children.type !== 'string') {
-        if ('displayName' in children.type) {
-          if (children.type.displayName === InputLabel.displayName) {
-            return true
-          }
-        }
-      }
+    if (
+      isValidElement<{ children?: ReactNode }>(children) &&
+      typeof children.type !== 'string' &&
+      'displayName' in children.type &&
+      children.type.displayName === InputLabel.displayName
+    ) {
+      return children.props.children
     }
 
-    return false
-  }, [])
+    return undefined
+  }, [label, children])
+
+  const haveLabel = Boolean(legendLabel)
 
   useEffect(() => {
-    if (props.value || props.defaultValue) {
-      setHaveValue(true)
-    } else {
-      setHaveValue(false)
-    }
+    setHaveValue(Boolean(props.value || props.defaultValue))
   }, [props.value, props.defaultValue])
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     setHaveValue(event.target.value.length > 0)
     onChange?.(event)
   }
-
-  useEffect(() => {
-    setHaveValue(Boolean(props.value || props.defaultValue))
-  }, [props.value, props.defaultValue])
 
   return (
     <InputContext.Provider
@@ -413,29 +492,12 @@ export const Input = ({
           {...props}
         />
 
-        {/* The outlined border is the fieldset, so it renders without a
-            label too; only the label's notch needs one. */}
-        <fieldset
-          className={cn(
-            inputLabelFieldsetVariants({
-              variant,
-            }),
-            !label && 'top-0',
-          )}
-        >
-          {label && (
-            <legend
-              className={cn(
-                inputLabelLegendVariants({
-                  variant,
-                  haveValue,
-                }),
-              )}
-            >
-              {label}
-            </legend>
-          )}
-        </fieldset>
+        <OutlinedNotchFieldsets
+          variant={variant}
+          label={legendLabel}
+          haveLabel={haveLabel}
+          haveValue={haveValue}
+        />
 
         {label && <InputLabel>{label}</InputLabel>}
 
@@ -485,6 +547,10 @@ export type NumericInputProps = Omit<
   allowNegative?: boolean
 } & InputContainerVariants
 
+/**
+ * Numeric input built on `Input`. Defaults to the recommended `outlined`
+ * variant; `filled` and `underlined` are retained for dense or inline rows.
+ */
 export const NumericInput = ({
   label,
   variant,
@@ -600,12 +666,16 @@ NumericInput.displayName = 'NumericInput'
 export const textareaContainerVariants = cva(
   [
     'group relative box-border flex w-full flex-auto items-start',
-    'text-on-surface outline-hidden',
+    'text-on-surface outline-none',
   ],
   {
     variants: {
       variant: {
-        filled: 'rounded-t-extra-small bg-surface-container-highest px-4 py-3',
+        filled: [
+          'rounded-t-medium bg-surface-container-highest px-4 py-3',
+          'has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary has-[:focus-visible]:-outline-offset-2',
+        ],
+        // outlined renders its notched border via inputLabelFieldsetVariants
         outlined: 'px-4 py-3',
         underlined: 'bg-transparent px-0 py-2',
       },
@@ -643,6 +713,10 @@ export type TextareaProps = ComponentProps<'textarea'> & {
   variant?: InputContainerVariants['variant']
 }
 
+/**
+ * M3E multi-line text field. Defaults to the recommended `outlined` variant;
+ * `filled` and `underlined` are retained for constrained inline editors.
+ */
 export const Textarea = ({
   variant = 'outlined',
   className,
@@ -693,29 +767,12 @@ export const Textarea = ({
           {...props}
         />
 
-        {/* The outlined border is the fieldset, so it renders without a
-            label too; only the label's notch needs one. */}
-        <fieldset
-          className={cn(
-            inputLabelFieldsetVariants({
-              variant,
-            }),
-            !label && 'top-0',
-          )}
-        >
-          {label && (
-            <legend
-              className={cn(
-                inputLabelLegendVariants({
-                  variant,
-                  haveValue,
-                }),
-              )}
-            >
-              {label}
-            </legend>
-          )}
-        </fieldset>
+        <OutlinedNotchFieldsets
+          variant={variant}
+          label={label}
+          haveLabel={haveLabel}
+          haveValue={haveValue}
+        />
 
         {label && <InputLabel>{label}</InputLabel>}
 

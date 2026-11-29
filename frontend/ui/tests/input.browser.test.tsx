@@ -1,0 +1,101 @@
+import '../../theme/src/styles/theme.css'
+import '@/assets/styles/tailwind.css'
+import { expect, test } from 'vitest'
+import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
+import { Input, NumericInput, Textarea } from '@nyanpasu/ui/input'
+
+test('Outlined Input uses two-layer notched fieldsets with opacity focus transition and aligned notch', async () => {
+  const { container } = await render(
+    <Input label="Controller Address" defaultValue="127.0.0.1:7890" />,
+  )
+
+  const input = page.getByRole('textbox')
+  const inputEl = input.element() as HTMLInputElement
+  const fieldsets = Array.from(container.querySelectorAll('fieldset'))
+  expect(fieldsets).toHaveLength(2)
+
+  const [baseFieldset, focusFieldset] = fieldsets
+  expect(baseFieldset.getAttribute('aria-hidden')).toBe('true')
+  expect(focusFieldset.getAttribute('aria-hidden')).toBe('true')
+  expect(baseFieldset.className).toContain('rounded-medium')
+  expect(baseFieldset.className).toContain('border-outline-variant')
+  expect(baseFieldset.className).not.toContain('transition-all')
+
+  expect(focusFieldset.className).toContain('rounded-medium')
+  expect(focusFieldset.className).toContain('border-2')
+  expect(focusFieldset.className).toContain('border-primary')
+  expect(focusFieldset.className).toContain('transition-opacity')
+  expect(focusFieldset.className).not.toContain('transition-all')
+
+  const baseLegend = baseFieldset.querySelector('legend')
+  const focusLegend = focusFieldset.querySelector('legend')
+  expect(baseLegend?.textContent).toBe('Controller Address')
+  expect(focusLegend?.textContent).toBe('Controller Address')
+  expect(baseLegend?.className).toContain('ms-[11px]')
+  expect(focusLegend?.className).toContain('ms-[10px]')
+
+  const baseRect = baseFieldset.getBoundingClientRect()
+  const focusRect = focusFieldset.getBoundingClientRect()
+  expect(focusRect.left).toBeCloseTo(baseRect.left, 1)
+  expect(focusRect.top).toBeCloseTo(baseRect.top, 1)
+  expect(focusRect.width).toBeCloseTo(baseRect.width, 1)
+  expect(focusRect.height).toBeCloseTo(baseRect.height, 1)
+
+  const baseLegendRect = baseLegend!.getBoundingClientRect()
+  const focusLegendRect = focusLegend!.getBoundingClientRect()
+  expect(focusLegendRect.left).toBeCloseTo(baseLegendRect.left, 1)
+  expect(focusLegendRect.width).toBeCloseTo(baseLegendRect.width, 1)
+  expect(baseLegendRect.left - baseRect.left).toBeCloseTo(12, 1)
+
+  expect(getComputedStyle(focusFieldset).transitionProperty).toBe('opacity')
+  expect(getComputedStyle(focusFieldset).opacity).toBe('0')
+
+  inputEl.focus()
+  await expect.poll(() => getComputedStyle(focusFieldset).opacity).toBe('1')
+})
+
+test('Outlined empty Input opens legend notch on focus and applies error border when aria-invalid', async () => {
+  const { container } = await render(
+    <Input label="Mixed Port" aria-invalid="true" />,
+  )
+
+  const inputEl = page.getByRole('textbox').element() as HTMLInputElement
+  const [baseFieldset, focusFieldset] = Array.from(
+    container.querySelectorAll('fieldset'),
+  )
+  const baseLegend = baseFieldset.querySelector('legend')
+  const focusLegend = focusFieldset.querySelector('legend')
+
+  expect(baseLegend).not.toBeNull()
+  expect(focusLegend).not.toBeNull()
+  expect(getComputedStyle(baseLegend!).display).toBe('none')
+  expect(getComputedStyle(focusLegend!).display).toBe('none')
+
+  expect(baseFieldset.className).toContain('peer-aria-invalid:border-error')
+  expect(focusFieldset.className).toContain('peer-aria-invalid:border-error')
+
+  inputEl.focus()
+  await expect.poll(() => getComputedStyle(baseLegend!).display).toBe('block')
+  await expect.poll(() => getComputedStyle(focusLegend!).display).toBe('block')
+  await expect.poll(() => getComputedStyle(focusFieldset).opacity).toBe('1')
+})
+
+test('NumericInput and outlined Textarea render notched fieldsets while filled and underlined omit them', async () => {
+  const { container } = await render(
+    <div>
+      <NumericInput label="Port" defaultValue={7890} />
+      <Textarea label="Bypass" defaultValue="localhost" />
+      <Input variant="filled" label="Filled Field" defaultValue="abc" />
+      <Input variant="underlined" label="Underlined Field" defaultValue="xyz" />
+    </div>,
+  )
+
+  // Only NumericInput (outlined default) and Textarea (outlined default) render 2 fieldsets each.
+  const fieldsets = Array.from(container.querySelectorAll('fieldset'))
+  expect(fieldsets).toHaveLength(4)
+
+  const textareaContainer = container.querySelector('[data-slot="textarea"]')
+  expect(textareaContainer).not.toBeNull()
+  expect(textareaContainer?.querySelectorAll('fieldset')).toHaveLength(2)
+})

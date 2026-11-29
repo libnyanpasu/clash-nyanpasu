@@ -73,6 +73,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     subtitle: 'Expressive vs standard spatial & effects springs',
     color: 'green',
     keywords: ['motion', 'spring', 'spatial', 'effects', 'physics', 'reduced'],
+    uiModules: ['m3e-motion'],
   },
   {
     id: 'foundations/glass',

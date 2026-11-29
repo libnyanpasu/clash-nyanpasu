@@ -115,7 +115,7 @@ function DeviceNameEditRow() {
         onSubmit={handleSubmit}
       >
         <Input
-          variant="underlined"
+          label="Device Name"
           aria-label="Device Name"
           aria-invalid={Boolean(error)}
           value={draft}
@@ -272,7 +272,7 @@ export function OverlaysFeedbackPage() {
     onOpen={() => setDraft(name)}
     onSubmit={handleSave}
   >
-    <Input variant="underlined" value={draft} onChange={...} />
+    <Input label="Device Name" value={draft} onChange={...} />
     <FormDialogError message={error} />
   </FormDialogContent>
 </Dialog>`}

@@ -15,7 +15,7 @@ export function MotionPage() {
         eyebrow="Foundations · Motion"
         title="M3E Spring Physics System"
         description="Spatial springs (dampingRatio < 1) animate position, size, and radius with tactile overshoot. Effects springs (dampingRatio = 1.0) animate opacity and color with zero bounce. Toggle Simulate Reduced Motion in the bottom dock to verify instant fallback."
-        badges={['M3E_MOTION_SPEC', 'motion/react']}
+        badges={['M3E_MOTION', 'M3E_MOTION_SPEC', 'motion/react']}
       />
 
       <Card>

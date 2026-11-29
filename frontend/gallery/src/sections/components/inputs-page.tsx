@@ -92,9 +92,11 @@ export function InputsPage() {
 
       <SpecimenCard
         title="Text, Numeric & Search Fields"
-        description="Filled fields use surface-container-highest; outlined fields use semantic outline borders; underlined fields match lightweight Android 17 edit dialogs."
-        code={`<Input variant="filled" label="Mixed Port" value={value} onChange={...} />
-<Input variant="outlined" label="Controller Address" value={value} onChange={...} />
+        description="Input and Textarea recommend the outlined variant (the M3E default); filled and underlined remain retained for constrained or inline rows."
+        code={`<Input label="Controller Address" value={value} onChange={...} />
+<Textarea label="System Proxy Bypass" rows={3} defaultValue="..." />
+{/* Retained variants for dense/inline rows */}
+<Input variant="filled" label="Mixed Port" value={value} onChange={...} />
 <Input variant="underlined" label="Device Name" value={value} onChange={...} />
 <SearchField variant="filled" value={query} onValueChange={setQuery} placeholder="Search rules..." clearLabel="Clear" />`}
       >
@@ -106,7 +108,6 @@ export function InputsPage() {
             onChange={(event) => setTextValue(event.target.value)}
           />
           <Input
-            variant="outlined"
             label="Controller Address (Outlined)"
             value={textValue}
             onChange={(event) => setTextValue(event.target.value)}
@@ -118,7 +119,6 @@ export function InputsPage() {
             onChange={(event) => setTextValue(event.target.value)}
           />
           <NumericInput
-            variant="outlined"
             label="Mixed Port (NumericInput)"
             value={portValue}
             min={1024}
@@ -127,7 +127,6 @@ export function InputsPage() {
           />
           <div className="md:col-span-2">
             <Textarea
-              variant="underlined"
               label="System Proxy Bypass (Textarea)"
               rows={3}
               defaultValue="localhost;127.;192.168.;10.;172.16.;172.17.;172.18.;172.19.;172.20.;172.21.;172.22.;172.23.;172.24.;172.25.;172.26.;172.27.;172.28.;172.29.;172.30.;172.31.*"

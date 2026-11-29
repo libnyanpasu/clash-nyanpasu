@@ -16,6 +16,8 @@ import {
   menuLabelVariants,
   menuSeparatorVariants,
   MenuSurface,
+  type MenuDensity,
+  type MenuSurfaceVariant,
   type MenuVariant,
 } from './menu-surface'
 
@@ -39,11 +41,15 @@ const DropdownMenuContext = createContext<{
   width: WidthType
   align: AlignType
   variant: DropdownMenuVariant
+  surface: MenuSurfaceVariant
+  density: MenuDensity
 } | null>(null)
 
-const DropdownMenuVariantContext = createContext<DropdownMenuVariant | null>(
-  null,
-)
+const DropdownMenuVariantContext = createContext<{
+  variant: DropdownMenuVariant
+  surface: MenuSurfaceVariant
+  density: MenuDensity
+} | null>(null)
 
 const DropdownMenuGroupContext = createContext(false)
 
@@ -59,17 +65,23 @@ const useDropdownMenuContext = () => {
   return context
 }
 
-const useDropdownMenuVariant = () => {
-  const contentVariant = useContext(DropdownMenuVariantContext)
+const useDropdownMenuStyle = () => {
+  const contentContext = useContext(DropdownMenuVariantContext)
   const rootContext = useContext(DropdownMenuContext)
 
-  return contentVariant ?? rootContext?.variant ?? 'default'
+  return {
+    variant: contentContext?.variant ?? rootContext?.variant ?? 'default',
+    surface: contentContext?.surface ?? rootContext?.surface ?? 'solid',
+    density: contentContext?.density ?? rootContext?.density ?? 'comfortable',
+  }
 }
 
 export const DropdownMenu = ({
   width = 'auto',
   align = 'center',
   variant = 'default',
+  surface = 'solid',
+  density = 'comfortable',
   open: inputOpen,
   defaultOpen,
   onOpenChange,
@@ -78,6 +90,8 @@ export const DropdownMenu = ({
   width?: WidthType
   align?: AlignType
   variant?: DropdownMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
 }) => {
   const [open, setOpen] = useControllableState({
     prop: inputOpen,
@@ -92,6 +106,8 @@ export const DropdownMenu = ({
         width,
         align,
         variant,
+        surface,
+        density,
       }}
     >
       <DropdownMenuPrimitive.Root
@@ -162,7 +178,7 @@ export function DropdownMenuGroup({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Group>) {
-  const variant = useDropdownMenuVariant()
+  const { variant } = useDropdownMenuStyle()
 
   return (
     <DropdownMenuGroupContext.Provider value>
@@ -224,13 +240,13 @@ export function DropdownMenuSubTrigger({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
-  const variant = useDropdownMenuVariant()
+  const { variant, density } = useDropdownMenuStyle()
 
   return (
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       className={cn(
-        menuItemVariants({ variant, openHighlight: true }),
+        menuItemVariants({ variant, density, openHighlight: true }),
         'pe-2',
         className,
       )}
@@ -251,21 +267,29 @@ export function DropdownMenuSubContent({
   children,
   className,
   variant: variantProp,
+  surface: surfaceProp,
+  density: densityProp,
   sideOffset = 4,
   collisionPadding = 8,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.SubContent> & {
   variant?: DropdownMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
 }) {
   const { open } = useDropdownMenuSubContext()
-  const inheritedVariant = useDropdownMenuVariant()
-  const variant = variantProp ?? inheritedVariant
+  const inherited = useDropdownMenuStyle()
+  const variant = variantProp ?? inherited.variant
+  const surface = surfaceProp ?? inherited.surface
+  const density = densityProp ?? inherited.density
 
   return (
     <AnimatePresence initial={false}>
       {open && (
         <DropdownMenuPortal forceMount>
-          <DropdownMenuVariantContext.Provider value={variant}>
+          <DropdownMenuVariantContext.Provider
+            value={{ variant, surface, density }}
+          >
             <DropdownMenuPrimitive.SubContent
               sideOffset={sideOffset}
               collisionPadding={collisionPadding}
@@ -274,6 +298,7 @@ export function DropdownMenuSubContent({
             >
               <MenuSurface
                 data-slot="dropdown-menu-sub-content"
+                surface={surface}
                 className={cn(menuContentVariants({ variant }), className)}
               >
                 {children}
@@ -309,7 +334,7 @@ export const DropdownMenuRadioGroup = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant } = useDropdownMenuStyle()
   const inGroup = useContext(DropdownMenuGroupContext)
 
   const [value, setValue] = useControllableState({
@@ -340,26 +365,36 @@ export const DropdownMenuContent = ({
   className,
   align: alignProp,
   variant: variantProp,
+  surface: surfaceProp,
+  density: densityProp,
   sideOffset = 4,
   collisionPadding = 8,
   style,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   variant?: DropdownMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
 }) => {
   const {
     open,
     width,
     align,
     variant: contextVariant,
+    surface: contextSurface,
+    density: contextDensity,
   } = useDropdownMenuContext()
   const variant = variantProp ?? contextVariant
+  const surface = surfaceProp ?? contextSurface
+  const density = densityProp ?? contextDensity
 
   return (
     <AnimatePresence initial={false}>
       {open && (
         <DropdownMenuPrimitive.Portal forceMount>
-          <DropdownMenuVariantContext.Provider value={variant}>
+          <DropdownMenuVariantContext.Provider
+            value={{ variant, surface, density }}
+          >
             <DropdownMenuPrimitive.Content
               align={alignProp ?? align}
               sideOffset={sideOffset}
@@ -369,6 +404,7 @@ export const DropdownMenuContent = ({
             >
               <MenuSurface
                 data-slot="dropdown-menu-content"
+                surface={surface}
                 className={cn(menuContentVariants({ variant }), className)}
                 style={{
                   ...style,
@@ -392,12 +428,12 @@ export const DropdownMenuItem = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Item>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant, density } = useDropdownMenuStyle()
 
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(menuItemVariants({ variant }), className)}
+      className={cn(menuItemVariants({ variant, density }), className)}
       {...props}
     />
   )
@@ -408,13 +444,13 @@ export const DropdownMenuCheckboxItem = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant, density } = useDropdownMenuStyle()
 
   return (
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        menuItemVariants({ variant, checkedHighlight: true }),
+        menuItemVariants({ variant, density, checkedHighlight: true }),
         'ps-12',
         className,
       )}
@@ -438,7 +474,7 @@ export const DropdownMenuRadioItem = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant, density } = useDropdownMenuStyle()
   const context = useDropdownMenuRadioGroupContext()
 
   const selected = context.value === value
@@ -447,7 +483,7 @@ export const DropdownMenuRadioItem = ({
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        menuItemVariants({ variant, checkedHighlight: true }),
+        menuItemVariants({ variant, density, checkedHighlight: true }),
         className,
       )}
       value={value}
@@ -475,13 +511,16 @@ export const DropdownMenuLabel = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Label>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant, density } = useDropdownMenuStyle()
   const inGroup = useContext(DropdownMenuGroupContext)
 
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
-      className={cn(menuLabelVariants({ variant, inGroup }), className)}
+      className={cn(
+        menuLabelVariants({ variant, density, inGroup }),
+        className,
+      )}
       {...props}
     />
   )
@@ -491,7 +530,7 @@ export const DropdownMenuSeparator = ({
   className,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Separator>) => {
-  const variant = useDropdownMenuVariant()
+  const { variant } = useDropdownMenuStyle()
 
   return (
     <DropdownMenuPrimitive.Separator

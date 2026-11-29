@@ -80,7 +80,7 @@ pub struct ClashGuardOverrides {
     secret: String,
     unified_delay: ManageableField<bool>,
     tcp_concurrent: ManageableField<bool>,
-    ipv6: bool,
+    ipv6: ManageableField<bool>,
 }
 
 impl Default for ClashGuardOverrides {
@@ -92,7 +92,7 @@ impl Default for ClashGuardOverrides {
             secret: uuid::Uuid::new_v4().to_string().to_lowercase(),
             unified_delay: ManageableField::Managed(true),
             tcp_concurrent: ManageableField::Managed(true),
-            ipv6: false,
+            ipv6: ManageableField::Managed(false),
         }
     }
 }
@@ -122,7 +122,7 @@ pub struct ClashOverridesSettings {
     pub mode: Mode,
     pub unified_delay: ManageableField<bool>,
     pub tcp_concurrent: ManageableField<bool>,
-    pub ipv6: bool,
+    pub ipv6: ManageableField<bool>,
 }
 
 impl From<&ClashGuardOverrides> for ClashOverridesSettings {
@@ -197,13 +197,29 @@ mod patch_tests {
     fn unmanaged_fields_are_left_to_the_profiles() {
         use crate::runtime::{post_process::Ownership, value::ConfigValue};
 
-        let mut overrides = ClashGuardOverrides::default();
-        overrides.tcp_concurrent = ManageableField::Unmanaged;
+        let overrides = ClashGuardOverrides {
+            tcp_concurrent: ManageableField::Unmanaged,
+            ipv6: ManageableField::Unmanaged,
+            ..Default::default()
+        };
 
         let owned = overrides.ownership_entries();
 
         assert!(owned.contains(&("tcp-concurrent", Ownership::Inherited)));
+        assert!(owned.contains(&("ipv6", Ownership::Inherited)));
         assert!(owned.contains(&("unified-delay", Ownership::Forced(ConfigValue::Bool(true)))));
+    }
+
+    /// A fresh install still forces `ipv6: false`; following the profile is
+    /// an explicit choice.
+    #[test]
+    fn a_fresh_install_forces_ipv6_off() {
+        use crate::runtime::{post_process::Ownership, value::ConfigValue};
+
+        let owned = ClashGuardOverrides::default().ownership_entries();
+
+        assert!(owned.contains(&("ipv6", Ownership::Forced(ConfigValue::Bool(false)))));
+        assert!(owned.contains(&("allow-lan", Ownership::Forced(ConfigValue::Bool(false)))));
     }
 
     /// A serialized patch keeps the `kebab-case` keys and skips absent fields.

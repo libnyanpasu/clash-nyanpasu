@@ -3431,7 +3431,7 @@ export type ClashGuardOverrides = {
   secret: string
   'unified-delay': ManageableField<boolean>
   'tcp-concurrent': ManageableField<boolean>
-  ipv6: boolean
+  ipv6: ManageableField<boolean>
 }
 
 export type ClashInfo = ClashInfo_Serialize | ClashInfo_Deserialize
@@ -3465,7 +3465,7 @@ export type ClashOverridesSettings = {
   mode: Mode
   'unified-delay': ManageableField<boolean>
   'tcp-concurrent': ManageableField<boolean>
-  ipv6: boolean
+  ipv6: ManageableField<boolean>
 }
 
 /**
@@ -3482,7 +3482,7 @@ export type ClashOverridesSettingsPatch =
  */
 export type ClashOverridesSettingsPatch_Deserialize = {
   'log-level'?: LogLevel | null
-  ipv6?: boolean | null
+  ipv6?: ManageableField<boolean> | null
   'unified-delay'?: ManageableField<boolean> | null
   'tcp-concurrent'?: ManageableField<boolean> | null
 }
@@ -3493,7 +3493,7 @@ export type ClashOverridesSettingsPatch_Deserialize = {
  */
 export type ClashOverridesSettingsPatch_Serialize = {
   'log-level'?: LogLevel
-  ipv6?: boolean
+  ipv6?: ManageableField<boolean>
   'unified-delay'?: ManageableField<boolean>
   'tcp-concurrent'?: ManageableField<boolean>
 }

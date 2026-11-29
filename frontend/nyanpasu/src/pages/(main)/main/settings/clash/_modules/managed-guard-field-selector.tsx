@@ -20,15 +20,16 @@ import {
   ItemLabelText,
   SettingsCard,
   SettingsCardContent,
-} from '../../../../_modules/settings-card'
+} from '../../../_modules/settings-card'
 
-type ManagedGuardField = 'unified-delay' | 'tcp-concurrent'
+type ManagedGuardField = 'unified-delay' | 'tcp-concurrent' | 'ipv6'
 
 type ManagedGuardOption = 'unmanaged' | 'enabled' | 'disabled'
 
 const FIELD_LABELS = {
   'unified-delay': m.settings_clash_settings_unified_delay_label,
   'tcp-concurrent': m.settings_clash_settings_tcp_concurrent_label,
+  ipv6: m.settings_clash_settings_ipv6_label,
 } satisfies Record<ManagedGuardField, () => string>
 
 const OPTION_LABELS = {

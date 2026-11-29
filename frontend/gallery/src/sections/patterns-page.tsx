@@ -124,7 +124,7 @@ function ListenAddressRow({
         onSubmit={handleSubmit}
       >
         <Input
-          variant="underlined"
+          label="Listen Address"
           aria-label="Listen Address"
           placeholder="127.0.0.1:1053"
           aria-invalid={Boolean(error)}

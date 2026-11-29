@@ -1,58 +1,40 @@
 import ArrowRight from '~icons/material-symbols/arrow-right-rounded'
 import Check from '~icons/material-symbols/check-rounded'
-import { AnimatePresence, motion } from 'motion/react'
-import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
+import RadioChecked from '~icons/material-symbols/radio-button-checked'
+import Radio from '~icons/material-symbols/radio-button-unchecked'
+import { AnimatePresence } from 'motion/react'
+import { ContextMenu as ContextMenuPrimitive, Slot } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import {
+  menuContentVariants,
+  menuGroupVariants,
+  menuItemVariants,
+  menuLabelVariants,
+  menuSeparatorVariants,
+  MenuSurface,
+  type MenuDensity,
+  type MenuSurfaceVariant,
+  type MenuVariant,
+} from './menu-surface'
 
-const MotionContent = ({
-  children,
-  className,
-  style,
-  ...props
-}: ComponentProps<typeof motion.div>) => {
-  return (
-    <motion.div
-      className={cn(
-        'rounded-small relative z-50 w-full overflow-auto',
-        'bg-surface-container-high text-on-surface',
-        'shadow-shadow/15 shadow-sm',
-        'border-outline-variant/50 border',
-        className,
-      )}
-      style={{
-        ...style,
-        maxHeight: 'var(--radix-context-menu-content-available-height)',
-        transformOrigin:
-          'var(--radix-context-menu-content-transform-origin, top left)',
-      }}
-      initial={{
-        opacity: 0,
-        scale: 0.9,
-      }}
-      animate={{
-        opacity: 1,
-        scale: 1,
-      }}
-      exit={{
-        opacity: 0,
-      }}
-      transition={{
-        type: 'spring',
-        bounce: 0,
-        duration: 0.35,
-      }}
-      {...props}
-    >
-      {children}
-    </motion.div>
-  )
-}
+export type ContextMenuVariant = MenuVariant
 
 const ContextMenuContext = createContext<{
   open: boolean
+  variant: ContextMenuVariant
+  surface: MenuSurfaceVariant
+  density: MenuDensity
 } | null>(null)
+
+const ContextMenuSurfaceContext = createContext<{
+  variant: ContextMenuVariant
+  surface: MenuSurfaceVariant
+  density: MenuDensity
+} | null>(null)
+
+const ContextMenuGroupContext = createContext(false)
 
 const useContextMenuContext = () => {
   const context = useContext(ContextMenuContext)
@@ -66,12 +48,29 @@ const useContextMenuContext = () => {
   return context
 }
 
+const useContextMenuStyle = () => {
+  const surfaceContext = useContext(ContextMenuSurfaceContext)
+  const rootContext = useContext(ContextMenuContext)
+
+  return {
+    variant: surfaceContext?.variant ?? rootContext?.variant ?? 'default',
+    surface: surfaceContext?.surface ?? rootContext?.surface ?? 'solid',
+    density: surfaceContext?.density ?? rootContext?.density ?? 'comfortable',
+  }
+}
+
 export const ContextMenu = ({
+  variant = 'default',
+  surface = 'solid',
+  density = 'comfortable',
   open: inputOpen,
   onOpenChange,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Root> & {
   open?: boolean
+  variant?: ContextMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
 }) => {
   const [open, setOpen] = useControllableState({
     prop: inputOpen,
@@ -80,15 +79,36 @@ export const ContextMenu = ({
   })
 
   return (
-    <ContextMenuContext.Provider value={{ open }}>
+    <ContextMenuContext.Provider value={{ open, variant, surface, density }}>
       <ContextMenuPrimitive.Root {...props} onOpenChange={setOpen} />
     </ContextMenuContext.Provider>
   )
 }
 
-export const ContextMenuTrigger = ContextMenuPrimitive.Trigger
+export function ContextMenuTrigger(
+  props: ComponentProps<typeof ContextMenuPrimitive.Trigger>,
+) {
+  return (
+    <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
+  )
+}
 
-export const ContextMenuGroup = ContextMenuPrimitive.Group
+export function ContextMenuGroup({
+  className,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Group>) {
+  const { variant } = useContextMenuStyle()
+
+  return (
+    <ContextMenuGroupContext.Provider value>
+      <ContextMenuPrimitive.Group
+        data-slot="context-menu-group"
+        className={cn(menuGroupVariants({ variant }), className)}
+        {...props}
+      />
+    </ContextMenuGroupContext.Provider>
+  )
+}
 
 export const ContextMenuPortal = ContextMenuPrimitive.Portal
 
@@ -135,20 +155,25 @@ export function ContextMenuSubTrigger({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
+  const { variant, density } = useContextMenuStyle()
+
   return (
     <ContextMenuPrimitive.SubTrigger
+      data-slot="context-menu-sub-trigger"
       className={cn(
-        'flex h-9 cursor-default items-center justify-between gap-2 px-3 outline-hidden',
-        'cursor-pointer',
-        'hover:bg-on-surface/8 data-[highlighted]:bg-on-surface/8',
-        'data-[state=open]:bg-on-surface/8',
+        menuItemVariants({ variant, density, openHighlight: true }),
+        'pe-2',
         className,
       )}
       {...props}
     >
-      {children}
+      <Slot.Slottable>{children}</Slot.Slottable>
 
-      <ArrowRight className="text-on-surface-variant size-5" />
+      <ArrowRight
+        data-slot="context-menu-sub-arrow"
+        aria-hidden="true"
+        className="text-on-surface-variant ms-auto size-6 shrink-0 rtl:rotate-180"
+      />
     </ContextMenuPrimitive.SubTrigger>
   )
 }
@@ -156,17 +181,43 @@ export function ContextMenuSubTrigger({
 export function ContextMenuSubContent({
   children,
   className,
+  variant: variantProp,
+  surface: surfaceProp,
+  density: densityProp,
+  collisionPadding = 8,
   ...props
-}: ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+}: ComponentProps<typeof ContextMenuPrimitive.SubContent> & {
+  variant?: ContextMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
+}) {
   const { open } = useContextMenuSubContext()
+  const inherited = useContextMenuStyle()
+  const variant = variantProp ?? inherited.variant
+  const surface = surfaceProp ?? inherited.surface
+  const density = densityProp ?? inherited.density
 
   return (
     <AnimatePresence initial={false}>
       {open && (
         <ContextMenuPortal forceMount>
-          <ContextMenuPrimitive.SubContent {...props} asChild>
-            <MotionContent className={className}>{children}</MotionContent>
-          </ContextMenuPrimitive.SubContent>
+          <ContextMenuSurfaceContext.Provider
+            value={{ variant, surface, density }}
+          >
+            <ContextMenuPrimitive.SubContent
+              collisionPadding={collisionPadding}
+              {...props}
+              asChild
+            >
+              <MenuSurface
+                data-slot="context-menu-sub-content"
+                surface={surface}
+                className={cn(menuContentVariants({ variant }), className)}
+              >
+                {children}
+              </MenuSurface>
+            </ContextMenuPrimitive.SubContent>
+          </ContextMenuSurfaceContext.Provider>
         </ContextMenuPortal>
       )}
     </AnimatePresence>
@@ -176,32 +227,55 @@ export function ContextMenuSubContent({
 export const ContextMenuContent = ({
   children,
   className,
-  variant = 'default',
+  variant: variantProp,
+  surface: surfaceProp,
+  density: densityProp,
+  collisionPadding = 8,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Content> & {
-  variant?: 'default' | 'launcher'
+  variant?: ContextMenuVariant
+  surface?: MenuSurfaceVariant
+  density?: MenuDensity
 }) => {
-  const { open } = useContextMenuContext()
+  const {
+    open,
+    variant: contextVariant,
+    surface: contextSurface,
+    density: contextDensity,
+  } = useContextMenuContext()
+  const variant = variantProp ?? contextVariant
+  const surface = surfaceProp ?? contextSurface
+  const density = densityProp ?? contextDensity
 
   return (
     <AnimatePresence initial={false}>
       {open && (
         <ContextMenuPrimitive.Portal forceMount>
-          <ContextMenuPrimitive.Content {...props} asChild>
-            <MotionContent
-              className={cn(
-                'min-w-40',
-                variant === 'launcher' &&
-                  'flex min-w-60 flex-col gap-1 overflow-visible rounded-none border-0 bg-transparent shadow-none backdrop-blur-none',
-                className,
-              )}
-              onContextMenu={(e) => {
-                e.preventDefault()
-              }}
+          <ContextMenuSurfaceContext.Provider
+            value={{ variant, surface, density }}
+          >
+            <ContextMenuPrimitive.Content
+              collisionPadding={collisionPadding}
+              {...props}
+              asChild
             >
-              {children}
-            </MotionContent>
-          </ContextMenuPrimitive.Content>
+              <MenuSurface
+                data-slot="context-menu-content"
+                surface={surface}
+                className={cn(
+                  'min-w-40',
+                  menuContentVariants({ variant }),
+                  variant === 'launcher' && 'min-w-60',
+                  className,
+                )}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                }}
+              >
+                {children}
+              </MenuSurface>
+            </ContextMenuPrimitive.Content>
+          </ContextMenuSurfaceContext.Provider>
         </ContextMenuPrimitive.Portal>
       )}
     </AnimatePresence>
@@ -212,18 +286,12 @@ export const ContextMenuItem = ({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Item>) => {
+  const { variant, density } = useContextMenuStyle()
+
   return (
     <ContextMenuPrimitive.Item
-      data-disabled={String(props.disabled)}
-      className={cn(
-        'flex h-9 cursor-default items-center gap-2 px-3 text-sm outline-hidden',
-        'cursor-pointer',
-        'data-[disabled=false]:hover:bg-on-surface/8',
-        'data-[disabled=false]:data-[highlighted]:bg-on-surface/8',
-        'data-[disabled=true]:text-on-surface/50',
-        'data-[disabled=true]:cursor-default',
-        className,
-      )}
+      data-slot="context-menu-item"
+      className={cn(menuItemVariants({ variant, density }), className)}
       {...props}
     />
   )
@@ -234,49 +302,113 @@ export const ContextMenuCheckboxItem = ({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.CheckboxItem>) => {
+  const { variant, density } = useContextMenuStyle()
+
   return (
     <ContextMenuPrimitive.CheckboxItem
+      data-slot="context-menu-checkbox-item"
       className={cn(
-        'flex h-9 cursor-default items-center justify-between gap-2 px-3 text-sm outline-hidden',
-        'cursor-pointer',
-        'hover:bg-on-surface/8 data-[highlighted]:bg-on-surface/8',
-        'data-[state=checked]:bg-primary-container data-[state=checked]:text-on-primary-container',
+        menuItemVariants({ variant, density, checkedHighlight: true }),
+        'ps-12',
         className,
       )}
       {...props}
     >
-      {children}
-
-      <ContextMenuPrimitive.ItemIndicator>
-        <Check className="text-on-primary-container size-5" />
+      <ContextMenuPrimitive.ItemIndicator
+        data-slot="context-menu-item-indicator"
+        className="text-on-primary-container absolute start-4 top-1/2 inline-flex -translate-y-1/2"
+      >
+        <Check aria-hidden="true" />
       </ContextMenuPrimitive.ItemIndicator>
+
+      <Slot.Slottable>{children}</Slot.Slottable>
     </ContextMenuPrimitive.CheckboxItem>
   )
 }
 
-export const ContextMenuRadioGroup = ContextMenuPrimitive.RadioGroup
+const ContextMenuRadioGroupContext = createContext<{
+  value: string | null
+}>({ value: null })
+
+const useContextMenuRadioGroupContext = () => {
+  const context = useContext(ContextMenuRadioGroupContext)
+
+  if (context === undefined) {
+    throw new Error(
+      'ContextMenuRadioGroup compound components cannot be rendered outside the ContextMenuRadioGroup component',
+    )
+  }
+
+  return context
+}
+
+export const ContextMenuRadioGroup = ({
+  value: inputValue,
+  defaultValue,
+  onValueChange,
+  className,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.RadioGroup>) => {
+  const { variant } = useContextMenuStyle()
+  const inGroup = useContext(ContextMenuGroupContext)
+
+  const [value, setValue] = useControllableState({
+    prop: inputValue,
+    defaultProp: defaultValue != null ? String(defaultValue) : '',
+    onChange: onValueChange,
+  })
+
+  return (
+    <ContextMenuRadioGroupContext.Provider value={{ value }}>
+      <ContextMenuPrimitive.RadioGroup
+        data-slot="context-menu-radio-group"
+        className={cn(
+          !inGroup && menuGroupVariants({ variant }),
+          inGroup && variant === 'launcher' && 'flex flex-col gap-0.5',
+          className,
+        )}
+        {...props}
+        value={value}
+        onValueChange={setValue}
+      />
+    </ContextMenuRadioGroupContext.Provider>
+  )
+}
 
 export const ContextMenuRadioItem = ({
+  value,
   children,
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.RadioItem>) => {
+  const { variant, density } = useContextMenuStyle()
+  const context = useContextMenuRadioGroupContext()
+  const selected = context.value === value
+
   return (
     <ContextMenuPrimitive.RadioItem
+      data-slot="context-menu-radio-item"
       className={cn(
-        'flex h-9 cursor-default items-center justify-between gap-2 px-3 text-sm outline-hidden',
-        'cursor-pointer',
-        'hover:bg-on-surface/8 data-[highlighted]:bg-on-surface/8',
-        'data-[state=checked]:bg-primary-container data-[state=checked]:text-on-primary-container',
+        menuItemVariants({ variant, density, checkedHighlight: true }),
         className,
       )}
+      value={value}
       {...props}
     >
-      {children}
-
-      <ContextMenuPrimitive.ItemIndicator>
-        <Check className="text-on-primary-container size-5" />
+      <ContextMenuPrimitive.ItemIndicator data-slot="context-menu-item-indicator">
+        <RadioChecked
+          className="text-on-primary-container"
+          aria-hidden="true"
+        />
       </ContextMenuPrimitive.ItemIndicator>
+
+      {!selected && (
+        <span aria-hidden="true">
+          <Radio className="text-on-surface-variant" />
+        </span>
+      )}
+
+      <div className="flex-1">{children}</div>
     </ContextMenuPrimitive.RadioItem>
   )
 }
@@ -285,10 +417,14 @@ export const ContextMenuLabel = ({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Label>) => {
+  const { variant, density } = useContextMenuStyle()
+  const inGroup = useContext(ContextMenuGroupContext)
+
   return (
     <ContextMenuPrimitive.Label
+      data-slot="context-menu-label"
       className={cn(
-        'text-on-surface-variant flex h-9 cursor-default items-center gap-2 px-3 text-xs font-medium outline-hidden',
+        menuLabelVariants({ variant, density, inGroup }),
         className,
       )}
       {...props}
@@ -300,9 +436,12 @@ export const ContextMenuSeparator = ({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Separator>) => {
+  const { variant } = useContextMenuStyle()
+
   return (
     <ContextMenuPrimitive.Separator
-      className={cn('bg-outline-variant/50 h-px', className)}
+      data-slot="context-menu-separator"
+      className={cn(menuSeparatorVariants({ variant }), className)}
       {...props}
     />
   )
@@ -314,8 +453,9 @@ export const ContextMenuShortcut = ({
 }: ComponentProps<'span'>) => {
   return (
     <span
+      data-slot="context-menu-shortcut"
       className={cn(
-        'text-on-surface-variant ml-auto text-xs tracking-widest',
+        'text-on-surface-variant ms-auto ps-4 text-xs tracking-widest',
         className,
       )}
       {...props}

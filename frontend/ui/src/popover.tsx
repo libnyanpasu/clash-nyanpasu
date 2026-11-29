@@ -1,8 +1,45 @@
+import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import {
+  floatingSurfaceVariants,
+  type FloatingSurfaceVariant,
+} from './glass-surface'
+import { M3E_MOTION } from './m3e-motion'
+
+export type PopoverShape = 'medium' | 'large' | 'extraLarge'
+
+export type PopoverSurfaceVariant = FloatingSurfaceVariant
+
+const POPOVER_CLIP_RADIUS: Record<PopoverShape, string> = {
+  medium: '12px',
+  large: '16px',
+  extraLarge: '28px',
+}
+
+export const popoverSurfaceVariants = cva(
+  'z-50 flex w-72 flex-col overflow-hidden',
+  {
+    variants: {
+      surface: {
+        solid: floatingSurfaceVariants({ surface: 'solid' }),
+        glass: floatingSurfaceVariants({ surface: 'glass' }),
+      },
+      shape: {
+        medium: 'rounded-medium',
+        large: 'rounded-large',
+        extraLarge: 'rounded-extra-large',
+      },
+    },
+    defaultVariants: {
+      surface: 'solid',
+      shape: 'extraLarge',
+    },
+  },
+)
 
 const PopoverOpenContext = createContext(false)
 
@@ -41,11 +78,18 @@ function PopoverSurface({
   children,
   className,
   style,
+  surface = 'solid',
+  shape = 'extraLarge',
   'data-side': side,
   ...props
-}: ComponentProps<typeof motion.div> & { 'data-side'?: string }) {
+}: ComponentProps<typeof motion.div> & {
+  'data-side'?: string
+  surface?: PopoverSurfaceVariant
+  shape?: PopoverShape
+}) {
   const open = useContext(PopoverOpenContext)
   const reducedMotion = useReducedMotion()
+  const clipRadius = POPOVER_CLIP_RADIUS[shape]
   const collapsed =
     side === 'top'
       ? 'inset(92% 44% 0% 44% round 12px)'
@@ -59,7 +103,7 @@ function PopoverSurface({
       inert={!open}
       aria-hidden={!open || undefined}
       className={cn(
-        'bg-surface-container-high text-on-surface border-outline-variant/50 shadow-shadow/15 rounded-extra-large z-50 flex w-72 flex-col overflow-hidden border shadow-lg',
+        popoverSurfaceVariants({ surface, shape }),
         !open && 'pointer-events-none',
         className,
       )}
@@ -70,34 +114,45 @@ function PopoverSurface({
         transformOrigin: 'var(--radix-popover-content-transform-origin)',
       }}
       initial={
-        reducedMotion
-          ? { opacity: 0 }
-          : { opacity: 0, clipPath: collapsed, scale: 0.96 }
+        reducedMotion ? false : { opacity: 0, clipPath: collapsed, scale: 0.96 }
       }
-      animate={{
-        opacity: 1,
-        clipPath: 'inset(0% 0% 0% 0% round 24px)',
-        scale: 1,
-      }}
+      animate={
+        reducedMotion
+          ? { opacity: 1 }
+          : {
+              opacity: 1,
+              clipPath: `inset(0% 0% 0% 0% round ${clipRadius})`,
+              scale: 1,
+            }
+      }
       exit={
         reducedMotion
           ? { opacity: 0 }
           : { opacity: 0, clipPath: collapsed, scale: 0.96 }
       }
-      transition={{
-        duration: reducedMotion ? 0 : open ? 0.26 : 0.18,
-        ease: [0.22, 1, 0.36, 1],
-      }}
+      transition={
+        reducedMotion
+          ? M3E_MOTION.instant
+          : {
+              clipPath: M3E_MOTION.expressive.defaultSpatial,
+              scale: M3E_MOTION.expressive.defaultSpatial,
+              opacity: M3E_MOTION.expressive.defaultEffects,
+            }
+      }
     >
       <motion.div
         className="flex min-h-0 flex-auto flex-col"
         data-slot="popover-body"
-        initial={{ opacity: reducedMotion ? 1 : 0 }}
+        initial={reducedMotion ? false : { opacity: 0 }}
         animate={{ opacity: open ? 1 : 0 }}
-        transition={{
-          duration: reducedMotion ? 0 : 0.12,
-          delay: open && !reducedMotion ? 0.08 : 0,
-        }}
+        transition={
+          reducedMotion
+            ? M3E_MOTION.instant
+            : {
+                ...M3E_MOTION.expressive.fastEffects,
+                delay: open ? 0.06 : 0,
+              }
+        }
       >
         {children}
       </motion.div>
@@ -109,6 +164,8 @@ export function PopoverContent({
   children,
   className,
   style,
+  surface = 'solid',
+  shape = 'extraLarge',
   side = 'bottom',
   align = 'center',
   sideOffset = 16,
@@ -117,7 +174,10 @@ export function PopoverContent({
 }: Omit<
   ComponentProps<typeof PopoverPrimitive.Content>,
   'asChild' | 'forceMount'
->) {
+> & {
+  surface?: PopoverSurfaceVariant
+  shape?: PopoverShape
+}) {
   const open = useContext(PopoverOpenContext)
 
   return (
@@ -133,7 +193,12 @@ export function PopoverContent({
             sideOffset={sideOffset}
             collisionPadding={collisionPadding}
           >
-            <PopoverSurface className={className} style={style}>
+            <PopoverSurface
+              surface={surface}
+              shape={shape}
+              className={className}
+              style={style}
+            >
               {children}
             </PopoverSurface>
           </PopoverPrimitive.Content>

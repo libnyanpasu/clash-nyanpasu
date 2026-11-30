@@ -402,7 +402,7 @@
   "settings_clash_settings_allow_lan_addresses_empty_networks": "未在此设备上找到可用的局域网 IPv4 地址。",
   "settings_clash_settings_allow_lan_addresses_empty_ports": "当前运行时配置中没有已启用的代理或控制端口。",
   "settings_clash_settings_allow_lan_addresses_error": "无法获取此设备的局域网地址。",
-  "settings_clash_settings_ipv6_label": "启用 IPv6",
+  "settings_clash_settings_ipv6_label": "IPv6",
   "settings_clash_settings_unified_delay_label": "统一延迟",
   "settings_clash_settings_tcp_concurrent_label": "TCP 并发",
   "settings_clash_settings_managed_guard_field_unmanaged": "跟随配置文件",

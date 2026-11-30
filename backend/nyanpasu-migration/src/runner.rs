@@ -1689,6 +1689,7 @@ schema_revision: {revision}
             .unwrap();
         overrides.insert("unified-delay".into(), true.into());
         overrides.insert("tcp-concurrent".into(), false.into());
+        overrides.insert("ipv6".into(), false.into());
         for key in [
             "tun",
             "tun_mips",
@@ -1909,6 +1910,7 @@ tray_menu_close_behavior: hide
         let mut expected = payload;
         expected.insert("tun_mips".into(), yaml_serde::Mapping::new().into());
         insert_dns_control(&mut expected);
+        insert_managed_ipv6(&mut expected);
         assert_eq!(clash_config_file(&case).into_payload(), expected);
         assert_clash_config_loads(&case);
         let state = MigrationStore::load(&case.ctx.state_path()).unwrap();
@@ -1968,6 +1970,7 @@ tray_menu_close_behavior: hide
         assert_eq!(clash_config_stamp(&case), Some(6));
         let mut expected = payload;
         insert_dns_control(&mut expected);
+        insert_managed_ipv6(&mut expected);
         assert_eq!(clash_config_file(&case).into_payload(), expected);
         let config: nyanpasu_config::clash::config::ClashConfig =
             crate::modules::clash_config::read_typed(&case.ctx.clash_config_path()).unwrap();
@@ -1979,6 +1982,15 @@ tray_menu_close_behavior: hide
             Some(MigrationState::Completed)
         );
         assert_eq!(state.module_state("clash_config").applied_revision, 6);
+    }
+
+    /// The `ipv6` of [`clash_config_2_0`] as `clash_config/manageable_ipv6` writes it.
+    fn insert_managed_ipv6(payload: &mut yaml_serde::Mapping) {
+        payload
+            .get_mut("overrides")
+            .and_then(yaml_serde::Value::as_mapping_mut)
+            .unwrap()
+            .insert("ipv6".into(), managed(false));
     }
 
     fn insert_dns_control(payload: &mut yaml_serde::Mapping) {
@@ -2083,12 +2095,10 @@ tray_menu_close_behavior: hide
             .unwrap();
         overrides.insert("unified-delay".into(), managed(true));
         overrides.insert("tcp-concurrent".into(), managed(false));
-        if let Some(yaml_serde::Value::Bool(value)) = overrides.get("ipv6").cloned() {
-            overrides.insert("ipv6".into(), managed(value));
-        }
         expected.insert("tun".into(), managed_auto_route());
         expected.insert("tun_mips".into(), yaml_serde::Mapping::new().into());
         insert_dns_control(&mut expected);
+        insert_managed_ipv6(&mut expected);
 
         let mut runner = case.runner();
         assert_eq!(

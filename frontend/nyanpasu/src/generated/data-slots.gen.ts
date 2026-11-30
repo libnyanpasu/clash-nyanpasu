@@ -396,7 +396,6 @@ export const DATA_SLOTS = [
   'ip-lookup-provider-item',
   'ip-lookup-provider-items',
   'ip-lookup-provider-list',
-  'ipv6-switch-container',
   'item',
   'item-action',
   'item-content',

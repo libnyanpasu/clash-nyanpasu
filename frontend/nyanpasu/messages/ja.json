@@ -402,7 +402,7 @@
   "settings_clash_settings_allow_lan_addresses_empty_networks": "このコンピューターで利用可能な LAN IPv4 アドレスが見つかりませんでした。",
   "settings_clash_settings_allow_lan_addresses_empty_ports": "現在の実行時設定に有効なプロキシまたは管理ポートが見つかりませんでした。",
   "settings_clash_settings_allow_lan_addresses_error": "このコンピューターの LAN アドレスを取得できませんでした。",
-  "settings_clash_settings_ipv6_label": "IPv6 を有効化",
+  "settings_clash_settings_ipv6_label": "IPv6",
   "settings_clash_settings_unified_delay_label": "統一遅延",
   "settings_clash_settings_tcp_concurrent_label": "TCP 並列接続",
   "settings_clash_settings_managed_guard_field_unmanaged": "ファイルに従う",

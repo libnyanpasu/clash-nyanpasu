@@ -413,7 +413,7 @@
   "settings_clash_settings_allow_lan_addresses_empty_networks": "На этом компьютере не найдено доступных IPv4-адресов в локальной сети.",
   "settings_clash_settings_allow_lan_addresses_empty_ports": "В текущей конфигурации не найдено включённых портов прокси или управления.",
   "settings_clash_settings_allow_lan_addresses_error": "Не удалось загрузить LAN-адреса этого компьютера.",
-  "settings_clash_settings_ipv6_label": "Включить IPv6",
+  "settings_clash_settings_ipv6_label": "IPv6",
   "settings_clash_settings_unified_delay_label": "Единая задержка",
   "settings_clash_settings_tcp_concurrent_label": "Параллельный TCP",
   "settings_clash_settings_managed_guard_field_unmanaged": "Как в профиле",

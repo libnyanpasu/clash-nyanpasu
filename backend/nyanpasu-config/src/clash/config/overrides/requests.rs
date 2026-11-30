@@ -17,7 +17,7 @@ use crate::request::{FieldsRejected, reject_present};
 #[serde(default, rename_all = "kebab-case")]
 pub struct ClashOverridesSettingsPatch {
     pub log_level: Option<LogLevel>,
-    pub ipv6: Option<bool>,
+    pub ipv6: Option<ManageableField<bool>>,
     pub unified_delay: Option<ManageableField<bool>>,
     pub tcp_concurrent: Option<ManageableField<bool>>,
 }
@@ -194,7 +194,8 @@ mod tests {
             ("secret", json!("")),
             ("secret", json!("changed")),
             ("log-level", json!("debug")),
-            ("ipv6", json!(true)),
+            ("ipv6", json!({"kind": "managed", "value": true})),
+            ("ipv6", json!({"kind": "unmanaged"})),
             ("unified-delay", json!({"kind": "unmanaged"})),
             ("unified-delay", json!({"kind": "managed", "value": false})),
             ("tcp-concurrent", json!({"kind": "managed", "value": true})),
@@ -219,7 +220,7 @@ mod tests {
             assert_refused::<ClashGuardOverridesPatch, ClashOverridesSettingsPatch>(
                 "clash override settings",
                 &field,
-                json!({ &field: value, "ipv6": false }),
+                json!({ &field: value, "ipv6": {"kind": "unmanaged"} }),
             );
         }
         let error =
@@ -290,7 +291,7 @@ mod tests {
         );
         assert_eq!(written_keys(&full), ["allow-lan", "secret"]);
         let full = ClashGuardOverridesPatch::from(
-            settings(json!({"log-level": "info", "ipv6": false})).unwrap(),
+            settings(json!({"log-level": "info", "ipv6": {"kind": "unmanaged"}})).unwrap(),
         );
         assert_eq!(written_keys(&full), ["ipv6", "log-level"]);
     }

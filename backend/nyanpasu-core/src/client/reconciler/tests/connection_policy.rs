@@ -259,7 +259,9 @@ async fn disabled_policy_and_non_mode_patches_do_not_close_connections() {
         let outcome = f
             .client
             .patch_runtime_overrides(ClashGuardOverridesPatch {
-                ipv6: Some(true),
+                ipv6: Some(
+                    nyanpasu_config::clash::config::overrides::ManageableField::Managed(true),
+                ),
                 ..Default::default()
             })
             .await
@@ -414,7 +416,11 @@ async fn lifecycle_work_cannot_overtake_pending_interruption() {
             tokio::spawn(async move {
                 client
                     .patch_runtime_overrides(ClashGuardOverridesPatch {
-                        ipv6: Some(true),
+                        ipv6: Some(
+                            nyanpasu_config::clash::config::overrides::ManageableField::Managed(
+                                true,
+                            ),
+                        ),
                         ..Default::default()
                     })
                     .await
@@ -1098,7 +1104,7 @@ async fn unchanged_mode_with_another_override_applies_without_interruption() {
         .client
         .patch_runtime_overrides(ClashGuardOverridesPatch {
             mode: Some(mode),
-            ipv6: Some(true),
+            ipv6: Some(nyanpasu_config::clash::config::overrides::ManageableField::Managed(true)),
             ..Default::default()
         })
         .await

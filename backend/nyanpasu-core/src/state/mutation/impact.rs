@@ -797,7 +797,7 @@ mod tests {
             field: "overrides.ipv6",
             candidate: || {
                 overrides_patch(ClashGuardOverridesPatch {
-                    ipv6: Some(true),
+                    ipv6: Some(ManageableField::Managed(true)),
                     ..ClashGuardOverridesPatch::default()
                 })
             },

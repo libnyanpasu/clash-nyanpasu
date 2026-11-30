@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     application::NyanpasuAppConfig,
-    clash::config::ClashConfig,
+    clash::config::{ClashConfig, overrides::ManageableField},
     profile::{ConfigDefinition, ProfileDefinition, ProfileItem, Profiles, TransformDefinition},
 };
 
@@ -25,7 +25,9 @@ use crate::{
 ///
 /// Additive schema changes do not bump it: serde defaults absorb them. A
 /// breaking change bumps it and adds an upgrade from the previous revision.
-pub const PORTABLE_REVISION: u32 = 1;
+///
+/// - 2: `overrides.ipv6` is a manageable field instead of a boolean.
+pub const PORTABLE_REVISION: u32 = 2;
 
 /// Payload keys of the profiles projection.
 pub(super) const ITEMS: &str = "items";
@@ -33,6 +35,7 @@ pub(super) const ITEM_ORDER: &str = "order";
 pub(super) const FOLDERS: &str = "folders";
 pub(super) const FOLDER_ORDER: &str = "folder_order";
 pub(super) const OVERRIDES: &str = "overrides";
+const IPV6: &str = "ipv6";
 const PROXY_GROUP_LAYOUTS: &str = "proxy_group_layouts";
 const GLOBAL_TRANSFORMS: &str = "global_transforms";
 const VALID: &str = "valid";
@@ -81,8 +84,10 @@ impl PortableDocument {
     ///
     /// [`DocumentError::SchemaTooNew`] when a newer build wrote it; the caller
     /// must neither apply it nor overwrite it.
+    ///
+    /// A document an older build wrote is upgraded to [`PORTABLE_REVISION`].
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, DocumentError> {
-        let document: Self = serde_json::from_slice(bytes).context(DecodeSnafu)?;
+        let mut document: Self = serde_json::from_slice(bytes).context(DecodeSnafu)?;
         ensure!(
             document.portable_revision <= PORTABLE_REVISION,
             SchemaTooNewSnafu {
@@ -90,7 +95,15 @@ impl PortableDocument {
                 supported: PORTABLE_REVISION,
             }
         );
+        document.upgrade();
         Ok(document)
+    }
+
+    fn upgrade(&mut self) {
+        if self.portable_revision < 2 && self.document == DocumentKind::Clash {
+            upgrade_manageable_ipv6(&mut self.payload);
+        }
+        self.portable_revision = PORTABLE_REVISION;
     }
 
     /// The bytes that are hashed, uploaded and stored as a merge base.
@@ -128,6 +141,19 @@ impl PortableDocument {
         );
         Ok(())
     }
+}
+
+/// Revision 2: a boolean `overrides.ipv6` becomes a managed field with the same value.
+fn upgrade_manageable_ipv6(payload: &mut Map<String, Value>) {
+    let Some(Value::Object(overrides)) = payload.get_mut(OVERRIDES) else {
+        return;
+    };
+    let Some(&Value::Bool(value)) = overrides.get(IPV6) else {
+        return;
+    };
+    let managed = serde_json::to_value(ManageableField::Managed(value))
+        .expect("a managed boolean serializes as a mapping");
+    overrides.insert(IPV6.to_owned(), managed);
 }
 
 fn to_object<T: Serialize>(
@@ -532,7 +558,7 @@ mod tests {
         assert!(!projection.payload.contains_key("mixed_port"));
 
         let mut remote = projection.clone();
-        remote.payload[OVERRIDES]["ipv6"] = json!(true);
+        remote.payload[OVERRIDES]["ipv6"] = json!({"kind": "managed", "value": true});
         let applied = apply_clash(&config, &remote).unwrap();
         assert_eq!(applied.overrides.secret(), config.overrides.secret());
         assert_eq!(project_clash(&applied).unwrap(), remote);
@@ -655,13 +681,42 @@ mod tests {
 
     #[test]
     fn a_newer_revision_is_reported_not_decoded() {
-        let bytes = br#"{"document":"clash","portable_revision":2,"payload":{}}"#;
+        let bytes = br#"{"document":"clash","portable_revision":3,"payload":{}}"#;
         assert!(matches!(
             PortableDocument::from_bytes(bytes),
             Err(DocumentError::SchemaTooNew {
-                remote: 2,
-                supported: 1
+                remote: 3,
+                supported: 2
             })
         ));
+    }
+
+    #[test]
+    fn a_revision_1_clash_document_gets_a_managed_ipv6() {
+        let config = ClashConfig::default();
+        let mut legacy = project_clash(&config).unwrap();
+        legacy.portable_revision = 1;
+        legacy.payload[OVERRIDES][IPV6] = json!(true);
+
+        let upgraded = PortableDocument::from_bytes(&legacy.to_canonical_bytes()).unwrap();
+
+        assert_eq!(upgraded.portable_revision, PORTABLE_REVISION);
+        assert_eq!(
+            upgraded.payload[OVERRIDES][IPV6],
+            json!({"kind": "managed", "value": true})
+        );
+        let applied = apply_clash(&config, &upgraded).unwrap();
+        assert_eq!(project_clash(&applied).unwrap(), upgraded);
+    }
+
+    #[test]
+    fn a_revision_1_document_without_a_boolean_ipv6_keeps_its_payload() {
+        let projection = project_application(&NyanpasuAppConfig::default()).unwrap();
+        let mut legacy = projection.clone();
+        legacy.portable_revision = 1;
+
+        let upgraded = PortableDocument::from_bytes(&legacy.to_canonical_bytes()).unwrap();
+
+        assert_eq!(upgraded, projection);
     }
 }

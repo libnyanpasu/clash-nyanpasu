@@ -1,9 +1,9 @@
 import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
 import { AnimatePresence } from 'motion/react'
-import { ReactNode } from 'react'
+import { ReactNode, useId } from 'react'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import { Button } from '@nyanpasu/ui/button'
-import { Input, NumericInput } from '@nyanpasu/ui/input'
+import { Input, NumericInput, Textarea } from '@nyanpasu/ui/input'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import {
   SegmentedButton,
@@ -24,10 +24,10 @@ import { cn } from '@nyanpasu/utils'
 import AnimatedErrorItem from '../../_modules/error-item'
 import { ACCEPT_EXTENSIONS, type FormValues } from './create-profile-schema'
 
-const FieldError = ({ message }: { message?: string }) => (
+const FieldError = ({ message, id }: { message?: string; id?: string }) => (
   <AnimatePresence>
     {message && (
-      <AnimatedErrorItem className="text-error text-sm">
+      <AnimatedErrorItem id={id} className="text-error text-sm">
         {message}
       </AnimatedErrorItem>
     )}
@@ -158,6 +158,90 @@ export const RemoteFields = () => {
           </SwitchItem>
         )}
       />
+    </>
+  )
+}
+
+export const LocalJavaScriptFields = ({ disabled }: { disabled: boolean }) => {
+  const {
+    control,
+    register,
+    formState: { errors },
+  } = useFormContext<FormValues>()
+  const useDomainRoute = useWatch({ control, name: 'useDomainRoute' })
+  const [entry, exit, domains] = useWatch({
+    control,
+    name: ['entry', 'exit', 'domains'],
+  })
+  const nodesErrorId = useId()
+  const domainsErrorId = useId()
+  const entryLabel = m.profile_domain_route_entry()
+  const exitLabel = m.profile_domain_route_exit()
+  const domainsLabel = m.profile_domain_route_domains()
+
+  return (
+    <>
+      <Controller
+        control={control}
+        name="useDomainRoute"
+        render={({ field }) => (
+          <SwitchItem
+            checked={field.value}
+            onCheckedChange={(checked) => field.onChange(checked)}
+            disabled={disabled}
+            aria-label={m.profile_domain_route_template()}
+          >
+            <span>{m.profile_domain_route_template()}</span>
+          </SwitchItem>
+        )}
+      />
+
+      {useDomainRoute ? (
+        <>
+          <FieldHint>{m.profile_domain_route_scope_hint()}</FieldHint>
+
+          <Input
+            label={entryLabel}
+            aria-label={entryLabel}
+            disabled={disabled}
+            value={entry}
+            aria-invalid={Boolean(errors.entry)}
+            aria-describedby={errors.entry ? nodesErrorId : undefined}
+            {...register('entry')}
+          />
+
+          <Input
+            label={exitLabel}
+            aria-label={exitLabel}
+            disabled={disabled}
+            value={exit}
+            aria-invalid={Boolean(errors.entry)}
+            aria-describedby={errors.entry ? nodesErrorId : undefined}
+            {...register('exit')}
+          />
+
+          <FieldError id={nodesErrorId} message={errors.entry?.message} />
+
+          <Textarea
+            label={domainsLabel}
+            aria-label={domainsLabel}
+            placeholder="example.test"
+            disabled={disabled}
+            value={domains}
+            aria-invalid={Boolean(errors.domains)}
+            aria-describedby={errors.domains ? domainsErrorId : undefined}
+            {...register('domains')}
+          />
+
+          <FieldError id={domainsErrorId} message={errors.domains?.message} />
+
+          <FieldHint>{m.profile_domain_route_fallback_hint()}</FieldHint>
+
+          <FieldHint>{m.profile_domain_route_activation_hint()}</FieldHint>
+        </>
+      ) : (
+        <LocalFileField disabled={disabled} />
+      )}
     </>
   )
 }

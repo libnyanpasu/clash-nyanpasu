@@ -26,10 +26,12 @@ import {
   type NewProfileRequest_Deserialize,
   type ProfileSource_Deserialize,
 } from '@nyanpasu/rpc/types'
+import { ProfileType } from './consts'
 import {
   CompositionMembersField,
   ExternalFileField,
   LocalFileField,
+  LocalJavaScriptFields,
   MetadataFields,
   RemoteFields,
 } from './create-profile-fields'
@@ -46,6 +48,7 @@ import {
   type CreateSource,
   type FormValues,
 } from './create-profile-schema'
+import { createDomainRouteScript } from './domain-route-script'
 
 const SOURCE_LABELS = {
   remote: () => m.profile_source_remote(),
@@ -133,10 +136,39 @@ export default function CreateProfileModal({
   }
 
   const createManual = async (values: FormValues) => {
-    const metadata = { name: fallbackName(values), desc: values.desc || null }
-
-    let request: NewProfileRequest_Deserialize
     let fileData: string | null = null
+    let name = fallbackName(values)
+
+    if (values.source === 'local' && values.kind !== 'composition') {
+      if (values.kind === ProfileType.JavaScript && values.useDomainRoute) {
+        const result = createDomainRouteScript(
+          values.entry,
+          values.exit,
+          values.domains,
+        )
+        if ('error' in result) {
+          const invalidNodes = result.error === 'nodes'
+          form.setError(
+            invalidNodes ? 'entry' : 'domains',
+            {
+              message: invalidNodes
+                ? m.profile_domain_route_nodes_error()
+                : m.profile_domain_route_domains_error(),
+            },
+            { shouldFocus: true },
+          )
+          return false
+        }
+
+        fileData = result.source
+        name = values.name.trim() || m.profile_domain_route_template()
+      } else {
+        fileData = values.fileContent || templateOf(values.kind)
+      }
+    }
+
+    const metadata = { name, desc: values.desc || null }
+    let request: NewProfileRequest_Deserialize
 
     if (values.kind === 'composition') {
       request = {
@@ -174,13 +206,10 @@ export default function CreateProfileModal({
         definition: definitionOf(values.kind, profileSource),
         folder: folderOf(values.kind),
       }
-
-      if (values.source === 'local') {
-        fileData = values.fileContent || templateOf(values.kind)
-      }
     }
 
     await create.mutateAsync({ type: 'manual', data: { request, fileData } })
+    return true
   }
 
   const blockTask = useBlockTask(
@@ -191,8 +220,8 @@ export default function CreateProfileModal({
           if (!(await createRemote(values))) {
             return
           }
-        } else {
-          await createManual(values)
+        } else if (!(await createManual(values))) {
+          return
         }
 
         setOpen(false)
@@ -208,10 +237,14 @@ export default function CreateProfileModal({
   const handleSubmit = useLockFn(blockTask.execute)
 
   const kinds = isConfig ? CONFIG_KINDS : TRANSFORM_KINDS
+  const LocalFields =
+    currentKind === ProfileType.JavaScript
+      ? LocalJavaScriptFields
+      : LocalFileField
 
   return (
     <ModalContent dismissible={!blockTask.isPending}>
-      <Card className="w-96">
+      <Card className="w-96 max-w-[calc(100dvw-1rem)]">
         <CardHeader>
           <ModalTitle>
             {isConfig
@@ -233,6 +266,7 @@ export default function CreateProfileModal({
                     onValueChange={(value) => {
                       if (value) {
                         form.setValue('kind', value as CreateKind)
+                        form.setValue('useDomainRoute', false)
                         // accepted file types follow the kind
                         form.setValue('fileName', null)
                         form.setValue('fileContent', null)
@@ -255,6 +289,7 @@ export default function CreateProfileModal({
                     onValueChange={(value) => {
                       if (value) {
                         form.setValue('source', value as CreateSource)
+                        form.setValue('useDomainRoute', false)
                         form.clearErrors()
                       }
                     }}
@@ -274,7 +309,7 @@ export default function CreateProfileModal({
                 ) : currentSource === 'remote' ? (
                   <RemoteFields />
                 ) : currentSource === 'local' ? (
-                  <LocalFileField disabled={blockTask.isPending} />
+                  <LocalFields disabled={blockTask.isPending} />
                 ) : (
                   <ExternalFileField disabled={blockTask.isPending} />
                 )}

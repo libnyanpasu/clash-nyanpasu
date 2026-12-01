@@ -150,7 +150,7 @@
     "tailwind-merge": "3.7.2",
     "react-use": "17.6.1"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
     "node": "26.14.0"
   }

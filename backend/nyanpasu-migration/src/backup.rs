@@ -46,6 +46,10 @@ pub enum BackupError {
         path.display()
     )]
     InvalidConfigSource { path: PathBuf },
+    #[error("not the name of a backup in the backups directory: {name:?}")]
+    InvalidName { name: String },
+    #[error("not a backup directory: {}", path.display())]
+    NotABackup { path: PathBuf },
 }
 
 pub enum BackupKind<'a> {
@@ -154,12 +158,8 @@ pub fn prune_backups(backups_dir: &Path, prefix: &str, keep: usize) -> Result<()
 
         if is_partial(&name) {
             fs::remove_dir_all(&path).map_err(io_error(&path))?;
-        } else if let Some(rest) = name.strip_prefix(prefix) {
-            // Names carry a fixed-width UTC stamp, so it orders by time; the
-            // modification time then orders the backups of one second.
-            let stamp = rest.get(..STAMP_LEN).unwrap_or_default().to_owned();
-            let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
-            backups.push(((stamp, modified, name), path));
+        } else if let Some(key) = prune_key(&name, prefix, entry.metadata().ok().as_ref()) {
+            backups.push((key, path));
         }
     }
 
@@ -169,6 +169,293 @@ pub fn prune_backups(backups_dir: &Path, prefix: &str, keep: usize) -> Result<()
         fs::remove_dir_all(&path).map_err(io_error(&path))?;
     }
     Ok(())
+}
+
+/// The name of a direct child of the backups dir: one normal path component, not a
+/// `.partial`. Every path a caller names to open or delete goes through [`BackupName::parse`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupName(String);
+
+impl BackupName {
+    /// Accepts a name that cannot leave the backups dir: no separator, drive or stream
+    /// prefix (`:`), `.`/`..`, or in-progress `.partial`.
+    ///
+    /// # Errors
+    /// Returns [`BackupError::InvalidName`] for any other name.
+    pub fn parse(name: &str) -> Result<Self, BackupError> {
+        let mut components = Path::new(name).components();
+        let single_normal = matches!(
+            (components.next(), components.next()),
+            (Some(std::path::Component::Normal(_)), None)
+        );
+        let forbidden = name.contains(['/', '\\', ':', '\0']);
+        if !single_normal || forbidden || name == "." || name == ".." || is_partial(name) {
+            return Err(BackupError::InvalidName {
+                name: name.to_owned(),
+            });
+        }
+        Ok(Self(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// What made a backup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackupEntryKind {
+    Manual,
+    /// Taken before an upgrade from `from` to `target`, as far as the manifest or the
+    /// name records them.
+    Migration {
+        from: Option<String>,
+        target: Option<String>,
+    },
+    /// A directory this application did not name, such as one copied in by hand.
+    Other,
+}
+
+/// Where [`BackupEntry::created_at`] was read from, most trusted first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreatedAtSource {
+    Manifest,
+    Name,
+    FileCreated,
+    FileModified,
+}
+
+/// When a backup was made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackupTime {
+    pub at: Timestamp,
+    pub source: CreatedAtSource,
+}
+
+/// One backup directory, as [`list_backups`] reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupEntry {
+    pub name: BackupName,
+    pub kind: BackupEntryKind,
+    /// `None` when neither the manifest, the name nor the filesystem records a time.
+    pub created_at: Option<BackupTime>,
+    pub app_version: Option<String>,
+    /// The size of the regular files below it; links are not followed.
+    pub bytes: u64,
+    /// The next manual backup prunes it: it is among the oldest manual backups once
+    /// [`KEEP_MANUAL_BACKUPS`] exist, in the order [`prune_backups`] uses.
+    pub pruned_next: bool,
+}
+
+/// The fields of a written manifest the backup list reads. Every field is optional,
+/// so a manifest from another version still yields what it has.
+#[derive(serde::Deserialize)]
+struct ManifestHeader {
+    kind: Option<String>,
+    created_at: Option<String>,
+    app_version: Option<String>,
+    from_version: Option<String>,
+    target_version: Option<String>,
+}
+
+/// Lists the backup directories, newest first by (time, name). Leftover `.partial`
+/// directories, files and links are not listed. A missing backups dir is empty.
+///
+/// # Errors
+/// Returns [`BackupError::Io`] when the backups dir cannot be listed.
+pub fn list_backups(backups_dir: &Path) -> Result<Vec<BackupEntry>, BackupError> {
+    let entries = match fs::read_dir(backups_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(io_error(backups_dir)(error)),
+    };
+
+    let mut backups = Vec::new();
+    let mut manual_keys = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(io_error(backups_dir))?;
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(io_error(&path))?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !file_type.is_dir() || is_partial(&name) {
+            continue;
+        }
+        let Ok(name) = BackupName::parse(&name) else {
+            continue;
+        };
+        let metadata = entry.metadata().ok();
+        if let Some(key) = prune_key(name.as_str(), MANUAL_PREFIX, metadata.as_ref()) {
+            manual_keys.push(key);
+        }
+        backups.push(read_entry(&path, name, metadata.as_ref()));
+    }
+
+    manual_keys.sort();
+    let pruned = manual_keys.len().saturating_sub(KEEP_MANUAL_BACKUPS - 1);
+    let pruned: Vec<_> = manual_keys
+        .into_iter()
+        .take(pruned)
+        .map(|(_, _, name)| name)
+        .collect();
+    for backup in &mut backups {
+        backup.pruned_next = pruned.iter().any(|name| name == backup.name.as_str());
+    }
+
+    backups.sort_by(|a, b| {
+        let key = |entry: &BackupEntry| entry.created_at.map(|time| time.at);
+        key(b)
+            .cmp(&key(a))
+            .then_with(|| b.name.as_str().cmp(a.name.as_str()))
+    });
+    Ok(backups)
+}
+
+/// Deletes one backup directory. A link, file or missing name is refused rather than
+/// followed or ignored.
+///
+/// # Errors
+/// [`BackupError::NotABackup`] when `name` is not a directory, [`BackupError::Io`] when it
+/// cannot be read or removed.
+pub fn delete_backup(backups_dir: &Path, name: &BackupName) -> Result<(), BackupError> {
+    let path = backup_path(backups_dir, name)?;
+    fs::remove_dir_all(&path).map_err(io_error(&path))
+}
+
+/// The path of an existing backup directory, for opening it.
+///
+/// # Errors
+/// As [`delete_backup`].
+pub fn backup_path(backups_dir: &Path, name: &BackupName) -> Result<PathBuf, BackupError> {
+    let path = backups_dir.join(name.as_str());
+    let metadata = fs::symlink_metadata(&path).map_err(io_error(&path))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(BackupError::NotABackup { path });
+    }
+    Ok(path)
+}
+
+/// The order [`prune_backups`] removes backups of one prefix in, oldest first: names carry
+/// a fixed-width UTC stamp, and the modification time orders the backups of one second.
+fn prune_key(
+    name: &str,
+    prefix: &str,
+    metadata: Option<&fs::Metadata>,
+) -> Option<(String, Option<std::time::SystemTime>, String)> {
+    let rest = name.strip_prefix(prefix)?;
+    let stamp = rest.get(..STAMP_LEN).unwrap_or_default().to_owned();
+    let modified = metadata.and_then(|meta| meta.modified().ok());
+    Some((stamp, modified, name.to_owned()))
+}
+
+fn read_entry(path: &Path, name: BackupName, metadata: Option<&fs::Metadata>) -> BackupEntry {
+    let header = fs::read(path.join(MANIFEST_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ManifestHeader>(&bytes).ok());
+    let kind = entry_kind(name.as_str(), header.as_ref());
+    let created_at = header
+        .as_ref()
+        .and_then(|header| header.created_at.as_deref()?.parse().ok())
+        .map(|at| BackupTime {
+            at,
+            source: CreatedAtSource::Manifest,
+        })
+        .or_else(|| {
+            name_stamp(name.as_str()).map(|at| BackupTime {
+                at,
+                source: CreatedAtSource::Name,
+            })
+        })
+        .or_else(|| file_time(metadata?.created().ok()?, CreatedAtSource::FileCreated))
+        .or_else(|| file_time(metadata?.modified().ok()?, CreatedAtSource::FileModified));
+
+    BackupEntry {
+        kind,
+        created_at,
+        app_version: header.and_then(|header| header.app_version),
+        bytes: dir_size(path),
+        pruned_next: false,
+        name,
+    }
+}
+
+fn entry_kind(name: &str, header: Option<&ManifestHeader>) -> BackupEntryKind {
+    let manifest_kind = header.and_then(|header| header.kind.as_deref());
+    match manifest_kind {
+        Some("manual") => return BackupEntryKind::Manual,
+        Some("migration") => {
+            let (from, target) = migration_versions(name);
+            return BackupEntryKind::Migration {
+                from: header
+                    .and_then(|header| header.from_version.clone())
+                    .or(from),
+                target: header
+                    .and_then(|header| header.target_version.clone())
+                    .or(target),
+            };
+        }
+        _ => {}
+    }
+    if name.starts_with(MANUAL_PREFIX) {
+        BackupEntryKind::Manual
+    } else if name.starts_with(MIGRATION_PREFIX) {
+        let (from, target) = migration_versions(name);
+        BackupEntryKind::Migration { from, target }
+    } else {
+        BackupEntryKind::Other
+    }
+}
+
+/// `from` and `target` of a `migration-<stamp>-<from>-to-<target>` name.
+fn migration_versions(name: &str) -> (Option<String>, Option<String>) {
+    let versions = name
+        .strip_prefix(MIGRATION_PREFIX)
+        .and_then(|rest| rest.get(STAMP_LEN..))
+        .and_then(|rest| rest.strip_prefix('-'))
+        .and_then(|rest| rest.split_once("-to-"));
+    match versions {
+        Some((from, target)) => (Some(from.to_owned()), Some(target.to_owned())),
+        None => (None, None),
+    }
+}
+
+/// The UTC stamp of a `manual-` or `migration-` name.
+fn name_stamp(name: &str) -> Option<Timestamp> {
+    let rest = name
+        .strip_prefix(MANUAL_PREFIX)
+        .or_else(|| name.strip_prefix(MIGRATION_PREFIX))?;
+    let stamp = rest.get(..STAMP_LEN)?;
+    let civil = jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", stamp).ok()?;
+    jiff::tz::TimeZone::UTC.to_timestamp(civil).ok()
+}
+
+fn file_time(time: std::time::SystemTime, source: CreatedAtSource) -> Option<BackupTime> {
+    let at = Timestamp::try_from(time).ok()?;
+    Some(BackupTime { at, source })
+}
+
+/// The size of the regular files below `dir`, without following links. What cannot be
+/// read counts as empty: the size is informational.
+fn dir_size(dir: &Path) -> u64 {
+    let mut bytes = 0;
+    let mut pending = vec![dir.to_owned()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.is_dir() {
+                pending.push(entry.path());
+            } else if metadata.is_file() {
+                bytes += metadata.len();
+            }
+        }
+    }
+    bytes
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BackupError + '_ {
@@ -965,5 +1252,212 @@ mod tests {
         .unwrap();
 
         assert_eq!(names(&paths.backups_dir()), [backup.name]);
+    }
+
+    fn backup_dir(backups: &Path, name: &str, manifest: Option<serde_json::Value>) -> PathBuf {
+        let dir = backups.join(name);
+        write(&dir.join("config/profiles.yaml"), "profiles");
+        if let Some(manifest) = manifest {
+            write(&dir.join(MANIFEST_FILE), &manifest.to_string());
+        }
+        dir
+    }
+
+    fn listed(backups: &Path) -> Vec<(String, Option<CreatedAtSource>)> {
+        list_backups(backups)
+            .unwrap()
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.name.as_str().to_owned(),
+                    entry.created_at.map(|time| time.source),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn backups_are_listed_newest_first_by_manifest_then_name_then_file_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        // Times after the test runs, so the copied directory's file time is the oldest.
+        // The manifest wins over a name stamp that says otherwise.
+        let manifest =
+            serde_json::json!({ "kind": "manual", "created_at": "2099-06-01T00:00:00Z" });
+        backup_dir(&backups, "manual-20990101T000000Z", Some(manifest));
+        backup_dir(&backups, "manual-20990301T000000Z", None);
+        let manifest = serde_json::json!({ "kind": "migration", "app_version": "2.0.0" });
+        let migration_dir = backup_dir(
+            &backups,
+            "migration-20990201T000000Z-1.6.1-to-2.0.0",
+            Some(manifest.clone()),
+        );
+        backup_dir(&backups, "copied-by-hand", None);
+        fs::create_dir_all(backups.join(".manual-20990701T000000Z.partial")).unwrap();
+        fs::write(backups.join("notes.txt"), "not a backup").unwrap();
+
+        let entries = list_backups(&backups).unwrap();
+
+        assert_eq!(
+            listed(&backups)[..3],
+            [
+                (
+                    "manual-20990101T000000Z".to_owned(),
+                    Some(CreatedAtSource::Manifest)
+                ),
+                (
+                    "manual-20990301T000000Z".to_owned(),
+                    Some(CreatedAtSource::Name)
+                ),
+                (
+                    "migration-20990201T000000Z-1.6.1-to-2.0.0".to_owned(),
+                    Some(CreatedAtSource::Name)
+                ),
+            ]
+        );
+        assert_eq!(entries.len(), 4, "partials and files are not listed");
+        let copied = &entries[3];
+        assert_eq!(copied.name.as_str(), "copied-by-hand");
+        assert_eq!(copied.kind, BackupEntryKind::Other);
+        assert!(matches!(
+            copied.created_at.map(|time| time.source),
+            Some(CreatedAtSource::FileCreated | CreatedAtSource::FileModified)
+        ));
+
+        let migration = &entries[2];
+        assert_eq!(
+            migration.kind,
+            BackupEntryKind::Migration {
+                from: Some("1.6.1".to_owned()),
+                target: Some("2.0.0".to_owned()),
+            }
+        );
+        assert_eq!(migration.app_version.as_deref(), Some("2.0.0"));
+        let manifest_len = fs::metadata(migration_dir.join(MANIFEST_FILE))
+            .unwrap()
+            .len();
+        assert_eq!(migration.bytes, "profiles".len() as u64 + manifest_len);
+        assert_eq!(entries[1].kind, BackupEntryKind::Manual);
+        assert_eq!(entries[1].bytes, "profiles".len() as u64);
+    }
+
+    #[test]
+    fn a_missing_backups_dir_lists_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert!(
+            list_backups(&dir.path().join("backups"))
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_backups_the_next_manual_backup_prunes_are_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        for name in [
+            "manual-20260101T000000Z",
+            "manual-20260201T000000Z",
+            "manual-20260301T000000Z",
+            "migration-20250101T000000Z-1.0.0-to-2.0.0",
+        ] {
+            backup_dir(&backups, name, None);
+        }
+
+        let marked: Vec<_> = list_backups(&backups)
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.pruned_next)
+            .map(|entry| entry.name.as_str().to_owned())
+            .collect();
+        assert_eq!(marked, ["manual-20260101T000000Z"]);
+
+        // `prune_backups` removes the same one once the next manual backup exists.
+        backup_dir(&backups, "manual-20260401T000000Z", None);
+        prune_backups(&backups, MANUAL_PREFIX, KEEP_MANUAL_BACKUPS).unwrap();
+        assert!(!backups.join("manual-20260101T000000Z").exists());
+        assert!(backups.join("manual-20260201T000000Z").exists());
+    }
+
+    #[test]
+    fn fewer_manual_backups_than_kept_mark_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        backup_dir(&backups, "manual-20260101T000000Z", None);
+        backup_dir(&backups, "manual-20260201T000000Z", None);
+
+        let entries = list_backups(&backups).unwrap();
+
+        assert!(entries.iter().all(|entry| !entry.pruned_next));
+    }
+
+    #[test]
+    fn backup_names_cannot_leave_the_backups_dir() {
+        for name in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            r"a\b",
+            "C:x",
+            "C:",
+            "/abs",
+            ".manual-x.partial",
+            "nul\0byte",
+        ] {
+            assert!(
+                matches!(
+                    BackupName::parse(name),
+                    Err(BackupError::InvalidName { .. })
+                ),
+                "{name:?} was accepted"
+            );
+        }
+        let name = BackupName::parse("manual-20260101T000000Z").unwrap();
+        assert_eq!(name.as_str(), "manual-20260101T000000Z");
+    }
+
+    #[test]
+    fn deleting_removes_only_the_named_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        let kept = backup_dir(&backups, "manual-20260101T000000Z", None);
+        let removed = backup_dir(&backups, "manual-20260201T000000Z", None);
+
+        let name = BackupName::parse("manual-20260201T000000Z").unwrap();
+        delete_backup(&backups, &name).unwrap();
+
+        assert!(!removed.exists());
+        assert!(kept.exists());
+        let missing = BackupName::parse("missing").unwrap();
+        let error = delete_backup(&backups, &missing).unwrap_err();
+        assert!(matches!(error, BackupError::Io { .. }), "{error:?}");
+    }
+
+    #[test]
+    fn deleting_refuses_a_file_or_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        let outside = dir.path().join("outside");
+        write(&outside.join("keep.txt"), "keep");
+        write(&backups.join("file"), "file");
+        let link = backups.join("link");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &link).is_ok();
+        // Creating symlinks needs developer mode or elevation on Windows.
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&outside, &link).is_ok();
+
+        let file = BackupName::parse("file").unwrap();
+        let error = delete_backup(&backups, &file).unwrap_err();
+        assert!(matches!(error, BackupError::NotABackup { .. }), "{error:?}");
+        if linked {
+            let link = BackupName::parse("link").unwrap();
+            let error = delete_backup(&backups, &link).unwrap_err();
+            assert!(matches!(error, BackupError::NotABackup { .. }), "{error:?}");
+        }
+        assert!(outside.join("keep.txt").exists());
+        assert!(backups.join("file").exists());
     }
 }

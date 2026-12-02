@@ -21,8 +21,8 @@ mod logical;
 pub use error::RegistryError;
 pub use error::{CreateDirError, DiscoverError, InstallDirError, Root};
 pub use layout::{
-    EnumerateError, ItemCodec, Membership, PathClass, PathEntry, Skipped, SyncDocumentKind,
-    SyncEnumeration, SyncItem, SyncRule,
+    EnumerateError, ItemCodec, Membership, PathClass, PathEntry, ResolvedManifest, Skipped,
+    SyncDocumentKind, SyncEnumeration, SyncItem, SyncRule,
 };
 pub use logical::{LogicalPath, LogicalPathError};
 #[cfg(windows)]
@@ -33,11 +33,20 @@ mod platform;
 mod platform;
 #[cfg(windows)]
 pub mod registry;
+pub mod usage;
 
 pub const CLASH_CFG_GUARD_OVERRIDES: &str = "clash-guard-overrides.yaml";
 pub const NYANPASU_CONFIG: &str = "nyanpasu-config.yaml";
 pub const PROFILE_YAML: &str = "profiles.yaml";
 pub const STORAGE_DB: &str = "storage.db";
+
+/// Files the application copies from its bundled resources into the data dir: geodata and,
+/// on Windows, the TUN driver.
+#[cfg(windows)]
+pub const BUNDLED_RESOURCE_FILES: &[&str] =
+    &["Country.mmdb", "geoip.dat", "geosite.dat", "wintun.dll"];
+#[cfg(not(windows))]
+pub const BUNDLED_RESOURCE_FILES: &[&str] = &["Country.mmdb", "geoip.dat", "geosite.dat"];
 
 /// What a frontend knows about the host. Collected once; the resolver derives the rest.
 #[derive(Debug)]

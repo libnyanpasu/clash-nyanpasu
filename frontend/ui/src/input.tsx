@@ -187,7 +187,7 @@ export type InputLabelVariants = VariantProps<typeof inputLabelVariants>
 
 export const inputLabelFieldsetVariants = cva(
   [
-    'pointer-events-none absolute inset-x-0 top-2 bottom-0 m-0 min-w-0 p-0 text-start',
+    'pointer-events-none absolute inset-x-0 bottom-0 m-0 min-w-0 p-0 text-start',
     'rounded-medium',
   ],
   {
@@ -211,7 +211,7 @@ export const inputLabelFieldsetVariants = cva(
         ],
       },
       haveLabel: {
-        true: '',
+        true: 'top-2',
         false: 'top-0',
       },
       haveValue: {
@@ -329,12 +329,14 @@ const OutlinedNotchFieldsets = ({
     <>
       <fieldset
         aria-hidden="true"
-        className={inputLabelFieldsetVariants({
-          variant,
-          layer: 'base',
-          haveLabel,
-          haveValue,
-        })}
+        className={cn(
+          inputLabelFieldsetVariants({
+            variant,
+            layer: 'base',
+            haveLabel,
+            haveValue,
+          }),
+        )}
       >
         {label && (
           <legend
@@ -351,12 +353,14 @@ const OutlinedNotchFieldsets = ({
 
       <fieldset
         aria-hidden="true"
-        className={inputLabelFieldsetVariants({
-          variant,
-          layer: 'focus',
-          haveLabel,
-          haveValue,
-        })}
+        className={cn(
+          inputLabelFieldsetVariants({
+            variant,
+            layer: 'focus',
+            haveLabel,
+            haveValue,
+          }),
+        )}
       >
         {label && (
           <legend

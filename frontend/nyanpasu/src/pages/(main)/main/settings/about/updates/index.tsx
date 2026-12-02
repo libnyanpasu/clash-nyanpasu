@@ -7,12 +7,10 @@ import UpdatePreferencesCard from './_modules/update-preferences-card'
 import UpdateSourceSelector from './_modules/update-source-selector'
 import UpdateStatusCard from './_modules/update-status-card'
 
-export const Route = createFileRoute('/(main)/main/settings/nyanpasu/updates/')(
-  {
-    component: RouteComponent,
-    staticData: { crumb: { title: () => m.settings_label_updates() } },
-  },
-)
+export const Route = createFileRoute('/(main)/main/settings/about/updates/')({
+  component: RouteComponent,
+  staticData: { crumb: { title: () => m.settings_label_updates() } },
+})
 
 // Cards keep their own height; the columns pack them without row gaps.
 function UpdatesMasonryItem({ children }: { children: ReactNode }) {

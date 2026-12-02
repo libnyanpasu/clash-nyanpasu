@@ -148,7 +148,7 @@ test('the update link stays outside the menubar and Help invokes its action', as
   const update = page.getByRole('link', { name: m.header_new_version() })
   await expect
     .element(update)
-    .toHaveAttribute('href', '/main/settings/nyanpasu/updates')
+    .toHaveAttribute('href', '/main/settings/about/updates')
   expect(
     view.container
       .querySelector('[data-slot="menubar"]')
@@ -191,7 +191,7 @@ test('compact titlebar pill menu exposes file, settings submenus, help, and upda
     .toBeVisible()
   await expect
     .element(page.getByRole('menuitem', { name: m.header_new_version() }))
-    .toHaveAttribute('href', '/main/settings/nyanpasu/updates')
+    .toHaveAttribute('href', '/main/settings/about/updates')
 
   await page
     .getByRole('menuitem', { name: m.header_settings_action_theme_mode() })

@@ -13,7 +13,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import HeaderMenu from '../src/pages/(main)/_modules/header-menu'
-import { Route } from '../src/pages/(main)/main/settings/nyanpasu/updates/index'
+import { Route } from '../src/pages/(main)/main/settings/about/updates/index'
 import { AllPermissions } from './all-permissions'
 
 const backend = vi.hoisted(() => ({
@@ -107,7 +107,7 @@ const rootRoute = createRootRoute({
 
 const updatesRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/main/settings/nyanpasu/updates',
+  path: '/main/settings/about/updates',
   component: UpdatesPage,
 })
 const settingsRoute = createRoute({
@@ -118,7 +118,7 @@ const settingsRoute = createRoute({
 const router = createRouter({
   routeTree: rootRoute.addChildren([updatesRoute, settingsRoute]),
   history: createMemoryHistory({
-    initialEntries: ['/main/settings/nyanpasu/updates?action=need-update'],
+    initialEntries: ['/main/settings/about/updates?action=need-update'],
   }),
 })
 
@@ -193,7 +193,7 @@ test('Update cards expose expected sections and navigate cleanly without opening
   await view
     .getByRole('link', { name: m.settings_about_update_ready_header() })
     .click()
-  expect(router.state.location.pathname).toBe('/main/settings/nyanpasu/updates')
+  expect(router.state.location.pathname).toBe('/main/settings/about/updates')
   expect(router.state.location.search).toEqual({})
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
 })

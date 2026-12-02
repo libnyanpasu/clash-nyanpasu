@@ -5,7 +5,7 @@ import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import type { AppUpdateChangelog, AppUpdateSnapshot } from '@nyanpasu/rpc/types'
 import { AppUpdateChangelog as AppUpdateChangelogView } from '../src/pages/(main)/main/settings/_modules/app-update-changelog'
-import UpdateControls from '../src/pages/(main)/main/settings/nyanpasu/updates/_modules/update-controls'
+import UpdateControls from '../src/pages/(main)/main/settings/about/updates/_modules/update-controls'
 
 function UpdateCard() {
   return (

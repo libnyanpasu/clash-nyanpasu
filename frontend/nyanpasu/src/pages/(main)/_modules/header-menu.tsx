@@ -36,7 +36,7 @@ const UpdateButton = () => {
   return (
     <div className="relative">
       <Link
-        to="/main/settings/nyanpasu/updates"
+        to="/main/settings/about/updates"
         className={cn(
           menubarTriggerVariants(),
           'text-on-primary-container hover:bg-on-primary-container/10 min-h-8 py-1',
@@ -114,7 +114,7 @@ export function HeaderTitleMenu({ className }: { className?: string }) {
           {hasNewVersion && (
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
-                <Link to="/main/settings/nyanpasu/updates">
+                <Link to="/main/settings/about/updates">
                   <SystemUpdateAltRounded
                     className="size-5 shrink-0"
                     aria-hidden="true"

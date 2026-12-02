@@ -74,6 +74,7 @@ import { Route as mainMainSettingsNyanpasuLogsIndexRouteImport } from './pages/(
 import { Route as mainMainSettingsNyanpasuPublicIpIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/public-ip/index'
 import { Route as mainMainSettingsNyanpasuRemoteAccessIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/remote-access/index'
 import { Route as mainMainSettingsNyanpasuShortcutsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/shortcuts/index'
+import { Route as mainMainSettingsNyanpasuStorageIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/storage/index'
 import { Route as mainMainSettingsNyanpasuTrayIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/tray/index'
 import { Route as mainMainSettingsNyanpasuWidgetIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/widget/index'
 import { Route as mainMainSettingsSystemProxyIndexRouteImport } from './pages/(main)/main/settings/system/proxy/index'
@@ -451,6 +452,12 @@ const mainMainSettingsNyanpasuShortcutsIndexRoute =
     path: '/nyanpasu/shortcuts/',
     getParentRoute: () => mainMainSettingsRouteRoute,
   } as any)
+const mainMainSettingsNyanpasuStorageIndexRoute =
+  mainMainSettingsNyanpasuStorageIndexRouteImport.update({
+    id: '/nyanpasu/storage/',
+    path: '/nyanpasu/storage/',
+    getParentRoute: () => mainMainSettingsRouteRoute,
+  } as any)
 const mainMainSettingsNyanpasuTrayIndexRoute =
   mainMainSettingsNyanpasuTrayIndexRouteImport.update({
     id: '/nyanpasu/tray/',
@@ -572,6 +579,7 @@ export interface FileRoutesByFullPath {
   '/main/settings/nyanpasu/public-ip/': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
   '/main/settings/nyanpasu/remote-access/': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/main/settings/nyanpasu/shortcuts/': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
+  '/main/settings/nyanpasu/storage/': typeof mainMainSettingsNyanpasuStorageIndexRoute
   '/main/settings/nyanpasu/tray/': typeof mainMainSettingsNyanpasuTrayIndexRoute
   '/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
@@ -632,6 +640,7 @@ export interface FileRoutesByTo {
   '/main/settings/nyanpasu/public-ip': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
   '/main/settings/nyanpasu/remote-access': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/main/settings/nyanpasu/shortcuts': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
+  '/main/settings/nyanpasu/storage': typeof mainMainSettingsNyanpasuStorageIndexRoute
   '/main/settings/nyanpasu/tray': typeof mainMainSettingsNyanpasuTrayIndexRoute
   '/main/settings/nyanpasu/widget': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy': typeof mainMainSettingsSystemProxyIndexRoute
@@ -709,6 +718,7 @@ export interface FileRoutesById {
   '/(main)/main/settings/nyanpasu/public-ip/': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
   '/(main)/main/settings/nyanpasu/remote-access/': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/(main)/main/settings/nyanpasu/shortcuts/': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
+  '/(main)/main/settings/nyanpasu/storage/': typeof mainMainSettingsNyanpasuStorageIndexRoute
   '/(main)/main/settings/nyanpasu/tray/': typeof mainMainSettingsNyanpasuTrayIndexRoute
   '/(main)/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/(main)/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
@@ -787,6 +797,7 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/public-ip/'
     | '/main/settings/nyanpasu/remote-access/'
     | '/main/settings/nyanpasu/shortcuts/'
+    | '/main/settings/nyanpasu/storage/'
     | '/main/settings/nyanpasu/tray/'
     | '/main/settings/nyanpasu/widget/'
     | '/main/settings/system/proxy/'
@@ -847,6 +858,7 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/public-ip'
     | '/main/settings/nyanpasu/remote-access'
     | '/main/settings/nyanpasu/shortcuts'
+    | '/main/settings/nyanpasu/storage'
     | '/main/settings/nyanpasu/tray'
     | '/main/settings/nyanpasu/widget'
     | '/main/settings/system/proxy'
@@ -923,6 +935,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/nyanpasu/public-ip/'
     | '/(main)/main/settings/nyanpasu/remote-access/'
     | '/(main)/main/settings/nyanpasu/shortcuts/'
+    | '/(main)/main/settings/nyanpasu/storage/'
     | '/(main)/main/settings/nyanpasu/tray/'
     | '/(main)/main/settings/nyanpasu/widget/'
     | '/(main)/main/settings/system/proxy/'
@@ -1398,6 +1411,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsNyanpasuShortcutsIndexRouteImport
       parentRoute: typeof mainMainSettingsRouteRoute
     }
+    '/(main)/main/settings/nyanpasu/storage/': {
+      id: '/(main)/main/settings/nyanpasu/storage/'
+      path: '/nyanpasu/storage'
+      fullPath: '/main/settings/nyanpasu/storage/'
+      preLoaderRoute: typeof mainMainSettingsNyanpasuStorageIndexRouteImport
+      parentRoute: typeof mainMainSettingsRouteRoute
+    }
     '/(main)/main/settings/nyanpasu/tray/': {
       id: '/(main)/main/settings/nyanpasu/tray/'
       path: '/nyanpasu/tray'
@@ -1668,6 +1688,7 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsNyanpasuPublicIpIndexRoute: typeof mainMainSettingsNyanpasuPublicIpIndexRoute
   mainMainSettingsNyanpasuRemoteAccessIndexRoute: typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   mainMainSettingsNyanpasuShortcutsIndexRoute: typeof mainMainSettingsNyanpasuShortcutsIndexRoute
+  mainMainSettingsNyanpasuStorageIndexRoute: typeof mainMainSettingsNyanpasuStorageIndexRoute
   mainMainSettingsNyanpasuTrayIndexRoute: typeof mainMainSettingsNyanpasuTrayIndexRoute
   mainMainSettingsNyanpasuWidgetIndexRoute: typeof mainMainSettingsNyanpasuWidgetIndexRoute
   mainMainSettingsSystemServiceIndexRoute: typeof mainMainSettingsSystemServiceIndexRoute
@@ -1701,6 +1722,8 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
     mainMainSettingsNyanpasuRemoteAccessIndexRoute,
   mainMainSettingsNyanpasuShortcutsIndexRoute:
     mainMainSettingsNyanpasuShortcutsIndexRoute,
+  mainMainSettingsNyanpasuStorageIndexRoute:
+    mainMainSettingsNyanpasuStorageIndexRoute,
   mainMainSettingsNyanpasuTrayIndexRoute:
     mainMainSettingsNyanpasuTrayIndexRoute,
   mainMainSettingsNyanpasuWidgetIndexRoute:

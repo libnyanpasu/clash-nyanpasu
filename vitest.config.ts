@@ -17,6 +17,9 @@ const alias = [
 ]
 
 export default defineConfig({
+  define: {
+    IS_NIGHTLY: false,
+  },
   plugins: [
     svgr({
       svgrOptions: { jsxRuntime: 'automatic', prettier: false },

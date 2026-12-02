@@ -237,6 +237,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'text-marquee',
       'kbd',
       'code-block',
+      'shiki',
       'copy-button',
       'skeleton',
       'circle',

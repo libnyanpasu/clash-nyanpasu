@@ -61,6 +61,8 @@ pnpm run test:scripts
 | `generate:topology-map`            | Generate the frontend topology map data                                                                               |
 | `generate:credits`                 | Generate the open source credits the about page lists                                                                 |
 | `lint:credits`                     | Check that every shipped dependency and component is credited under an accepted license                               |
+| `generate:tray-icons`              | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
+| `lint:tray-icons`                  | Check that the bundled cat tray icons match their logo SVGs                                                           |
 | `publish`                          | Bump monorepo versions for a release                                                                                  |
 | `updater`                          | Generate and upload stable or beta updater metadata                                                                   |
 | `updater:nightly`                  | Generate and upload nightly updater metadata                                                                          |

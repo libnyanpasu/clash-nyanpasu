@@ -22,5 +22,23 @@ rendering would lose its internal color detail. A future macOS mascot option
 needs a separately designed monochrome glyph or explicit non-template rendering;
 it must also handle startup and subsequent tray refreshes consistently.
 
-`cat/normal.ico` preserves the legacy Windows ICO asset; the current tray loader
-uses the PNG variants. Application and installer icons remain at `icons/`.
+## Generated cat icons
+
+The `cat/*.png` icons are generated from the frontend logos in
+`frontend/nyanpasu/src/assets/image/`; do not edit them by hand. After changing a
+logo, run `pnpm run generate:tray-icons` and commit the PNGs; `pnpm run
+lint:tray-icons` fails when they no longer match their logos.
+
+| Logo             | Icon                    | Fill      |
+| ---------------- | ----------------------- | --------- |
+| `logo-white.svg` | `normal.png`            | `#FFFFFF` |
+| `logo-black.svg` | `normal-dark.png`       | `#141414` |
+| `logo-pink.svg`  | `system-proxy.png`      | `#E91E63` |
+| `logo-blue.svg`  | `tun.png`               | `#1867C0` |
+| `logo-navy.svg`  | `transparent-proxy.png` | `#283593` |
+
+Each icon is a 192 × 192 RGBA PNG with the cat filling its height and centered
+across, the size of the hand-exported icons it replaces. Any margin would only
+shrink the cat in the tray, which scales the whole square to its slot; on
+macOS the tray loader adds the menu bar's padding itself. The tray loader reads
+the PNGs; application and installer icons remain at `icons/`.

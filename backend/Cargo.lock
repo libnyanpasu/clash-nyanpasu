@@ -7135,6 +7135,7 @@ dependencies = [
  "camino",
  "clash-api",
  "dashmap",
+ "enumflags2",
  "fs-err",
  "futures",
  "futures-util",

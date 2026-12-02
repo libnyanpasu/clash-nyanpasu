@@ -294,6 +294,24 @@ export function createRpcClient(
       coreType: ClashCore_Deserialize,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<string>('get_core_version', { coreType }, options),
+    getStorageLocations: (options?: InvokeOptions) =>
+      __RPC_INVOKE<StorageLocationsInfo_Serialize>(
+        'get_storage_locations',
+        undefined,
+        options,
+      ),
+    measureStorageUsage: (options?: InvokeOptions) =>
+      __RPC_INVOKE<StorageUsageInfo_Serialize>(
+        'measure_storage_usage',
+        undefined,
+        options,
+      ),
+    listConfigBackups: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ConfigBackupEntry_Serialize[]>(
+        'list_config_backups',
+        undefined,
+        options,
+      ),
     /**
      *  The application settings without the URLs that can carry credentials. The full config is
      *  [`get_app_config`].
@@ -867,12 +885,17 @@ export function createRpcClient(
       __RPC_INVOKE<null>('open_app_data_dir', undefined, options),
     openBackupsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_backups_dir', undefined, options),
+    /**  Opens one configuration backup directory; the name cannot leave the backups directory. */
+    openConfigBackup: (name: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('open_config_backup', { name }, options),
     createConfigBackup: (options?: InvokeOptions) =>
       __RPC_INVOKE<ConfigBackupInfo>(
         'create_config_backup',
         undefined,
         options,
       ),
+    deleteConfigBackup: (name: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('delete_config_backup', { name }, options),
     openLogsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_logs_dir', undefined, options),
     openWebUrl: (url: string, options?: InvokeOptions) =>
@@ -3947,10 +3970,52 @@ export type CompositionConfig_Serialize = {
 
 export type CompositionMemberRole = 'base' | 'contributor'
 
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry =
+  ConfigBackupEntry_Serialize | ConfigBackupEntry_Deserialize
+
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry_Deserialize = {
+  name: string
+  kind: ConfigBackupKind
+  /**  The version a migration backup was taken before upgrading from. */
+  from_version?: string | null
+  /**  The version a migration backup was taken before upgrading to. */
+  target_version?: string | null
+  /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
+  created_at_ms?: number | null
+  app_version?: string | null
+  bytes: number
+  /**  The next manual backup deletes this one. */
+  pruned_next: boolean
+}
+
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry_Serialize = {
+  name: string
+  kind: ConfigBackupKind
+  /**  The version a migration backup was taken before upgrading from. */
+  from_version: string | null
+  /**  The version a migration backup was taken before upgrading to. */
+  target_version: string | null
+  /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
+  created_at_ms: number | null
+  app_version: string | null
+  bytes: number
+  /**  The next manual backup deletes this one. */
+  pruned_next: boolean
+}
+
 export type ConfigBackupInfo = {
   name: string
   path: string
 }
+
+export type ConfigBackupKind =
+  | 'manual'
+  | 'migration'
+  /**  A directory the application did not name. */
+  | 'other'
 
 /**  A profile that can produce a complete config and can be selected by current. */
 export type ConfigDefinition =
@@ -12346,6 +12411,11 @@ export type StepLogEntry = {
  */
 export type StepLogLevel = 'log' | 'info' | 'warn' | 'error'
 
+export type StorageCategoryUsage = {
+  category: StorageUsageCategory
+  bytes: number
+}
+
 export type StorageEntry = {
   key: string
   /**  Raw JSON-encoded value string. */
@@ -12366,6 +12436,27 @@ export type StorageItem_Deserialize<T> = {
 export type StorageItem_Serialize<T> = {
   value: T | null
   revision: StorageRevision
+}
+
+export type StorageLocationsInfo =
+  StorageLocationsInfo_Serialize | StorageLocationsInfo_Deserialize
+
+export type StorageLocationsInfo_Deserialize = {
+  config: string
+  data: string
+  logs: string
+  backups: string
+  /**  The program directory; `None` when it is unknown. */
+  install?: string | null
+}
+
+export type StorageLocationsInfo_Serialize = {
+  config: string
+  data: string
+  logs: string
+  backups: string
+  /**  The program directory; `None` when it is unknown. */
+  install: string | null
 }
 
 /**
@@ -12399,6 +12490,55 @@ export type StorageResyncEvent = Record<string, never>
  *  memory and starts at 0 each time the store opens.
  */
 export type StorageRevision = number
+
+export type StorageRoot = 'config' | 'data'
+
+export type StorageRootStatus = 'measured' | 'unavailable'
+
+/**  The size of one root; a root nested inside the other is part of it. */
+export type StorageRootUsage =
+  StorageRootUsage_Serialize | StorageRootUsage_Deserialize
+
+/**  The size of one root; a root nested inside the other is part of it. */
+export type StorageRootUsage_Deserialize = {
+  root: StorageRoot
+  status: StorageRootStatus
+  bytes: number
+  files: number
+  /**  Entries whose size could not be read. */
+  unreadable: number
+  first_unreadable?: string | null
+}
+
+/**  The size of one root; a root nested inside the other is part of it. */
+export type StorageRootUsage_Serialize = {
+  root: StorageRoot
+  status: StorageRootStatus
+  bytes: number
+  files: number
+  /**  Entries whose size could not be read. */
+  unreadable: number
+  first_unreadable: string | null
+}
+
+export type StorageUsageCategory =
+  'config' | 'binary' | 'state' | 'backups' | 'logs' | 'other'
+
+/**  Both roots and every category; the categories add up to the total. */
+export type StorageUsageInfo =
+  StorageUsageInfo_Serialize | StorageUsageInfo_Deserialize
+
+/**  Both roots and every category; the categories add up to the total. */
+export type StorageUsageInfo_Deserialize = {
+  roots: StorageRootUsage_Deserialize[]
+  categories: StorageCategoryUsage[]
+}
+
+/**  Both roots and every category; the categories add up to the total. */
+export type StorageUsageInfo_Serialize = {
+  roots: StorageRootUsage_Serialize[]
+  categories: StorageCategoryUsage[]
+}
 
 /**
  *  Event emitted to all windows when a storage value changes.

@@ -261,6 +261,27 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getCoreVersion', ...args],
         queryFn: () => commands.getCoreVersion(...args),
       }),
+    getStorageLocations: (
+      ...args: Parameters<typeof commands.getStorageLocations>
+    ) =>
+      queryOptions({
+        queryKey: ['getStorageLocations', ...args],
+        queryFn: () => commands.getStorageLocations(...args),
+      }),
+    measureStorageUsage: (
+      ...args: Parameters<typeof commands.measureStorageUsage>
+    ) =>
+      queryOptions({
+        queryKey: ['measureStorageUsage', ...args],
+        queryFn: () => commands.measureStorageUsage(...args),
+      }),
+    listConfigBackups: (
+      ...args: Parameters<typeof commands.listConfigBackups>
+    ) =>
+      queryOptions({
+        queryKey: ['listConfigBackups', ...args],
+        queryFn: () => commands.listConfigBackups(...args),
+      }),
     getAppSettings: (...args: Parameters<typeof commands.getAppSettings>) =>
       queryOptions({
         queryKey: ['getAppSettings', ...args],
@@ -758,6 +779,15 @@ export function createQueryBindings(rpc: RpcClient) {
     getCoreVersion: (
       ...args: Partial<Parameters<typeof commands.getCoreVersion>>
     ) => ['getCoreVersion', ...args],
+    getStorageLocations: (
+      ...args: Partial<Parameters<typeof commands.getStorageLocations>>
+    ) => ['getStorageLocations', ...args],
+    measureStorageUsage: (
+      ...args: Partial<Parameters<typeof commands.measureStorageUsage>>
+    ) => ['measureStorageUsage', ...args],
+    listConfigBackups: (
+      ...args: Partial<Parameters<typeof commands.listConfigBackups>>
+    ) => ['listConfigBackups', ...args],
     getAppSettings: (
       ...args: Partial<Parameters<typeof commands.getAppSettings>>
     ) => ['getAppSettings', ...args],
@@ -1136,10 +1166,24 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['openBackupsDir'],
         mutationFn: () => commands.openBackupsDir(),
       }),
+    openConfigBackup: () =>
+      mutationOptions({
+        mutationKey: ['openConfigBackup'],
+        mutationFn: (input: {
+          name: Parameters<typeof commands.openConfigBackup>[0]
+        }) => commands.openConfigBackup(input.name),
+      }),
     createConfigBackup: () =>
       mutationOptions({
         mutationKey: ['createConfigBackup'],
         mutationFn: () => commands.createConfigBackup(),
+      }),
+    deleteConfigBackup: () =>
+      mutationOptions({
+        mutationKey: ['deleteConfigBackup'],
+        mutationFn: (input: {
+          name: Parameters<typeof commands.deleteConfigBackup>[0]
+        }) => commands.deleteConfigBackup(input.name),
       }),
     openLogsDir: () =>
       mutationOptions({
@@ -1799,7 +1843,9 @@ export function createQueryBindings(rpc: RpcClient) {
     openAppConfigDir: () => ['openAppConfigDir'],
     openAppDataDir: () => ['openAppDataDir'],
     openBackupsDir: () => ['openBackupsDir'],
+    openConfigBackup: () => ['openConfigBackup'],
     createConfigBackup: () => ['createConfigBackup'],
+    deleteConfigBackup: () => ['deleteConfigBackup'],
     openLogsDir: () => ['openLogsDir'],
     openWebUrl: () => ['openWebUrl'],
     openRemoteAccessCertificate: () => ['openRemoteAccessCertificate'],

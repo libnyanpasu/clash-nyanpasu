@@ -62,6 +62,7 @@ pub mod runtime_recovery;
 mod session_state;
 #[cfg(test)]
 mod startup_recovery_tests;
+pub mod storage;
 pub mod sync;
 pub mod system_proxy;
 #[cfg(any(test, feature = "test-support"))]

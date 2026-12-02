@@ -7,9 +7,7 @@ use tauri::{App, Manager};
 pub fn resolve_setup(app: &mut App) {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-    #[cfg(any(windows, target_os = "linux"))]
     log::trace!("init system tray");
-    #[cfg(any(windows, target_os = "linux"))]
     crate::core::tray::icon::resize_images(
         &app.state::<nyanpasu_paths::PathResolver>(),
         crate::utils::help::get_max_scale_factor(),

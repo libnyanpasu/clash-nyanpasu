@@ -10,10 +10,14 @@ use crate::{
 };
 use anyhow::Result;
 use nyanpasu_config::{
-    application::{ClashCore, TrayMenuMode},
+    application::{ClashCore, TrayMenuMode, TrayNormalIconTone},
     clash::config::overrides::Mode,
 };
-use nyanpasu_core::client::{NyanpasuClient, effects::plan::TrayView};
+use nyanpasu_core::client::{
+    NyanpasuClient,
+    effects::plan::{TrayPartDesired, TrayView},
+};
+use nyanpasu_rpc_protocol::values::TrayIcon as TrayIconMode;
 use nyanpasu_runtime_values::hotkey::HotkeyAction;
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -24,16 +28,19 @@ use tauri::{
 };
 use tracing_attributes::instrument;
 
+mod appearance;
 mod display;
 mod executor;
 pub mod icon;
 pub mod proxies;
 use self::{
+    appearance::BarAppearance,
     display::{Paint, ProxySection, Publication, Shown, TrayDisplay},
     executor::{Step, TrayQueue, TrayTarget},
+    icon::NormalCat,
     proxies::SystemTrayMenuProxiesExt,
 };
-pub use self::{executor::TrayWork, icon::on_scale_factor_changed};
+pub use self::{appearance::BarAppearanceWatch, executor::TrayWork, icon::on_scale_factor_changed};
 
 /// Managed by the composition root before anything can build the tray.
 ///
@@ -92,6 +99,46 @@ pub struct Tray {}
 
 fn has_transparent_proxy(core: ClashCore) -> bool {
     cfg!(target_os = "linux") && matches!(core, ClashCore::Mihomo | ClashCore::MihomoAlpha)
+}
+
+/// The state the tray icon shows, the most specific one first.
+/// `transparent_proxy_shown` says whether this install has the transparent
+/// proxy state at all.
+fn icon_mode(part: &TrayPartDesired, transparent_proxy_shown: bool) -> TrayIconMode {
+    if part.tun {
+        TrayIconMode::Tun
+    } else if transparent_proxy_shown && part.transparent_proxy {
+        TrayIconMode::TransparentProxy
+    } else if part.system_proxy {
+        TrayIconMode::SystemProxy
+    } else {
+        TrayIconMode::Normal
+    }
+}
+
+/// The bundled normal cat for `tone`, the automatic one standing out from a
+/// bar with the `bar` appearance.
+fn normal_cat(tone: TrayNormalIconTone, bar: BarAppearance) -> NormalCat {
+    match (tone, bar) {
+        (TrayNormalIconTone::White, _) | (TrayNormalIconTone::Auto, BarAppearance::Dark) => {
+            NormalCat::White
+        }
+        (TrayNormalIconTone::Black, _) | (TrayNormalIconTone::Auto, BarAppearance::Light) => {
+            NormalCat::Black
+        }
+    }
+}
+
+/// Repaints the tray whenever the bar behind it may have turned light or
+/// dark, until the returned watch is dropped.
+///
+/// # Errors
+///
+/// Fails when the OS refuses the subscription.
+pub fn watch_bar_appearance(
+    app_handle: AppHandle<tauri::Wry>,
+) -> std::io::Result<BarAppearanceWatch> {
+    appearance::watch(move || log_err!(Tray::request(&app_handle, TrayWork::PART)))
 }
 
 const TRAY_ID: &str = "main-tray";
@@ -351,20 +398,15 @@ impl Tray {
 
         let tray = match tray {
             None => {
-                let mut builder = TrayIconBuilder::with_id(tray_id);
-                #[cfg(any(windows, target_os = "linux"))]
-                {
-                    builder = builder.icon(tauri::image::Image::from_bytes(&icon::get_icon(
-                        &app_handle.state::<nyanpasu_paths::PathResolver>(),
-                        &nyanpasu_rpc_protocol::values::TrayIcon::Normal,
-                    ))?);
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    builder = builder.icon_templated(tauri::image::Image::from_bytes(
-                        include_bytes!("../../../icons/tray/macos/template.png"),
-                    )?);
-                }
+                // A part repaint follows every rebuild, with the normal cat
+                // for the bar this icon turns out to sit on.
+                let icon = icon::tray_icon(
+                    &app_handle.state::<nyanpasu_paths::PathResolver>(),
+                    icon_mode(&view.part, has_transparent_proxy(view.menu.core)),
+                    NormalCat::White,
+                );
+                let mut builder =
+                    TrayIconBuilder::with_id(tray_id).icon(tauri::image::Image::from_bytes(&icon)?);
                 if use_native_menu {
                     builder = builder.menu(&menu).on_menu_event(|app, event| {
                         Tray::on_menu_item_event(app, event);
@@ -455,20 +497,16 @@ impl Tray {
         let shown = if whole { Shown::Whole } else { Shown::Partly };
         state.display.lock().repainted(None, shown);
 
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        {
-            use nyanpasu_rpc_protocol::values::TrayIcon;
-
-            let mode = if tun_mode {
-                TrayIcon::Tun
-            } else if system_proxy {
-                TrayIcon::SystemProxy
-            } else {
-                TrayIcon::Normal
-            };
-            let icon = icon::get_icon(&app_handle.state::<nyanpasu_paths::PathResolver>(), &mode);
-            let _ = tray.set_icon(Some(tauri::image::Image::from_bytes(&icon)?));
-        }
+        let icon_state = icon_mode(&view.part, has_transparent_proxy(view.menu.core));
+        let icon = icon::tray_icon(
+            &app_handle.state::<nyanpasu_paths::PathResolver>(),
+            icon_state,
+            normal_cat(
+                view.part.normal_icon_tone,
+                appearance::bar_appearance(&tray),
+            ),
+        );
+        let _ = tray.set_icon(Some(tauri::image::Image::from_bytes(&icon)?));
 
         let switch_map = {
             let mut map = std::collections::HashMap::new();
@@ -670,4 +708,63 @@ fn dispatch_action(app_handle: &AppHandle, action: HotkeyAction) {
             tracing::error!(%error, %action, "tray action failed");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(system_proxy: bool, tun: bool, transparent_proxy: bool) -> TrayPartDesired {
+        TrayPartDesired {
+            mode: Mode::Rule,
+            system_proxy,
+            tun,
+            transparent_proxy,
+            service_mode: true,
+            text: false,
+            traffic: false,
+            left_click_action: Default::default(),
+            normal_icon_tone: TrayNormalIconTone::Auto,
+        }
+    }
+
+    #[test]
+    fn the_icon_shows_the_most_specific_state() {
+        use TrayIconMode::*;
+        // (system proxy, TUN, transparent proxy, transparent proxy shown) -> icon
+        let cases = [
+            ((false, false, false, true), Normal),
+            ((true, false, false, true), SystemProxy),
+            ((false, true, false, true), Tun),
+            ((true, true, true, true), Tun),
+            ((false, false, true, true), TransparentProxy),
+            ((true, false, true, true), TransparentProxy),
+            ((true, false, true, false), SystemProxy),
+            ((false, false, true, false), Normal),
+        ];
+        for ((system_proxy, tun, transparent_proxy, shown), expected) in cases {
+            assert_eq!(
+                icon_mode(&part(system_proxy, tun, transparent_proxy), shown),
+                expected,
+                "system proxy {system_proxy}, TUN {tun}, transparent proxy {transparent_proxy}, shown {shown}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_automatic_normal_cat_stands_out_from_the_bar() {
+        use BarAppearance::{Dark, Light};
+        use TrayNormalIconTone::{Auto, Black, White};
+        let cases = [
+            (Auto, Dark, NormalCat::White),
+            (Auto, Light, NormalCat::Black),
+            (White, Light, NormalCat::White),
+            (White, Dark, NormalCat::White),
+            (Black, Dark, NormalCat::Black),
+            (Black, Light, NormalCat::Black),
+        ];
+        for (tone, bar, expected) in cases {
+            assert_eq!(normal_cat(tone, bar), expected, "{tone:?} on {bar:?}");
+        }
+    }
 }

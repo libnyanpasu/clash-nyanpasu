@@ -3,6 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import {
   Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   DialogTrigger,
   FormDialogContent,
   FormDialogError,
@@ -187,4 +194,53 @@ test('wide trigger anchors modal placeholder near the pointer click position', a
       return placeholder ? parseFloat(placeholder.style.left) : NaN
     })
     .toBeCloseTo(60 - 24, 0)
+})
+
+test('DialogContent supports size="2xl" and propagates divider borders to header and footer', async ({
+  onTestFinished,
+}) => {
+  mount(
+    <Dialog defaultOpen>
+      <DialogContent size="2xl" divider>
+        <DialogHeader>
+          <DialogTitle>License & Service Details</DialogTitle>
+          <DialogDescription>Extended dialog layout check.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <p>Scrollable details body.</p>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose variant="stroked">Close</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(() => document.querySelector('[data-slot="dialog-surface"]'))
+    .not.toBeNull()
+
+  const surface = document.querySelector<HTMLElement>(
+    '[data-slot="dialog-surface"]',
+  )!
+  const header = document.querySelector<HTMLElement>(
+    '[data-slot="dialog-header"]',
+  )!
+  const footer = document.querySelector<HTMLElement>(
+    '[data-slot="dialog-footer"]',
+  )!
+
+  expect(surface.className).toContain('w-[min(92vw,48rem)]')
+  expect(surface.dataset.divider).toBe('true')
+
+  expect(header.dataset.divider).toBe('true')
+  expect(header.className).toContain('border-b')
+  expect(header.className).toContain('border-outline-variant')
+  expect(header.className).toContain('pb-4')
+
+  expect(footer.dataset.divider).toBe('true')
+  expect(footer.className).toContain('border-t')
+  expect(footer.className).toContain('border-outline-variant')
+  expect(footer.className).toContain('pt-4')
 })

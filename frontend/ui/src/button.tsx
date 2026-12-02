@@ -20,11 +20,10 @@ export const buttonVariants = cva(
   [
     'inline-flex items-center justify-center gap-2 whitespace-nowrap',
     'cursor-pointer select-none',
-    'focus:outline-hidden',
+    'focus:outline-hidden focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2',
     'relative overflow-hidden',
-    'h-10 text-sm font-medium',
-    'rounded-full',
-    'transition-[background-color,color,shadow,filter]',
+    'font-medium',
+    'transition-[background-color,color,shadow,filter,border-radius] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
     '[&_svg]:shrink-0',
   ],
   {
@@ -36,6 +35,12 @@ export const buttonVariants = cva(
           'bg-transparent-fallback-surface',
           'hover:bg-on-surface/8',
         ],
+        tonal: [
+          'px-6',
+          'text-on-secondary-container',
+          'bg-secondary-container',
+          'hover:brightness-95 dark:hover:brightness-105',
+        ],
         raised: [
           'px-6',
           'text-primary',
@@ -45,7 +50,7 @@ export const buttonVariants = cva(
         ],
         glass: [
           glassSurfaceVariants(),
-          'h-11 px-6 text-on-surface-variant',
+          'text-on-surface-variant',
           'hover:bg-surface-container-highest',
         ],
         stroked: [
@@ -62,14 +67,27 @@ export const buttonVariants = cva(
           'hover:brightness-95 dark:hover:brightness-105',
         ],
         fab: [
-          'px-4 h-14',
-          'rounded-large',
           'shadow-sm',
           'text-on-primary-container',
           'bg-primary-container',
           'hover:shadow-md',
           'hover:brightness-95 dark:hover:brightness-105',
         ],
+      },
+      size: {
+        xs: 'h-8 px-3 text-xs',
+        sm: 'h-10 text-sm',
+        md: 'h-14 px-6 text-base',
+        lg: 'h-24 px-12 text-xl',
+        xl: 'h-34 px-16 text-2xl',
+      },
+      shape: {
+        round: '',
+        square: '',
+      },
+      selected: {
+        true: '',
+        false: '',
       },
       disabled: {
         true: 'cursor-not-allowed shadow-none hover:shadow-none focus:shadow-none',
@@ -85,6 +103,12 @@ export const buttonVariants = cva(
         variant: 'basic',
         disabled: true,
         className: 'bg-transparent text-on-surface/38 hover:bg-transparent',
+      },
+      {
+        variant: 'tonal',
+        disabled: true,
+        className:
+          'bg-on-surface/12 text-on-surface/38 hover:bg-on-surface/12 hover:brightness-100',
       },
       {
         variant: 'raised',
@@ -110,22 +134,138 @@ export const buttonVariants = cva(
           'bg-on-surface/12 text-on-surface/38 hover:bg-on-surface/12 hover:brightness-100 hover:shadow-none',
       },
       {
-        icon: true,
-        className: 'w-10',
+        variant: 'glass',
+        disabled: true,
+        className: 'text-on-surface/38 hover:bg-surface-container-high',
       },
       {
         variant: 'fab',
-        icon: true,
-        className: 'w-14',
+        size: 'sm',
+        icon: false,
+        className: 'h-14 px-4',
       },
       {
         variant: 'glass',
+        size: 'sm',
+        icon: false,
+        className: 'h-11 px-6',
+      },
+      {
         icon: true,
-        className: 'w-11',
+        size: 'xs',
+        className: 'w-8 p-0',
+      },
+      {
+        icon: true,
+        size: 'sm',
+        className: 'w-10 p-0',
+      },
+      {
+        icon: true,
+        size: 'md',
+        className: 'w-14 p-0',
+      },
+      {
+        icon: true,
+        size: 'lg',
+        className: 'w-24 p-0',
+      },
+      {
+        icon: true,
+        size: 'xl',
+        className: 'w-34 p-0',
+      },
+      {
+        variant: 'fab',
+        size: 'sm',
+        icon: true,
+        className: 'h-14 w-14 p-0',
+      },
+      {
+        variant: 'glass',
+        size: 'sm',
+        icon: true,
+        className: 'h-11 w-11 p-0',
+      },
+      {
+        shape: 'round',
+        selected: false,
+        className: 'rounded-full',
+      },
+      {
+        shape: 'square',
+        selected: true,
+        className: 'rounded-full',
+      },
+      {
+        shape: 'square',
+        selected: false,
+        size: ['xs', 'sm'],
+        className: 'rounded-medium',
+      },
+      {
+        shape: 'square',
+        selected: false,
+        size: 'md',
+        className: 'rounded-large',
+      },
+      {
+        shape: 'square',
+        selected: false,
+        size: ['lg', 'xl'],
+        className: 'rounded-extra-large',
+      },
+      {
+        shape: 'round',
+        selected: true,
+        size: ['xs', 'sm'],
+        className: 'rounded-medium',
+      },
+      {
+        shape: 'round',
+        selected: true,
+        size: 'md',
+        className: 'rounded-large',
+      },
+      {
+        shape: 'round',
+        selected: true,
+        size: ['lg', 'xl'],
+        className: 'rounded-extra-large',
+      },
+      {
+        variant: 'fab',
+        shape: 'round',
+        selected: false,
+        className: 'rounded-large',
+      },
+      {
+        size: ['xs', 'sm'],
+        disabled: false,
+        className: 'active:rounded-small',
+      },
+      {
+        size: 'md',
+        disabled: false,
+        className: 'active:rounded-medium',
+      },
+      {
+        size: ['lg', 'xl'],
+        disabled: false,
+        className: 'active:rounded-large',
+      },
+      {
+        variant: 'fab',
+        size: 'sm',
+        disabled: false,
+        className: 'active:rounded-medium',
       },
     ],
     defaultVariants: {
       variant: 'basic',
+      size: 'sm',
+      shape: 'round',
+      selected: false,
       disabled: false,
       icon: false,
     },
@@ -163,6 +303,9 @@ export const Button = ({
   loading,
   asChild,
   variant,
+  size,
+  shape,
+  selected,
   disabled,
   icon,
   className,
@@ -170,6 +313,7 @@ export const Button = ({
   onClick,
   onPointerDown,
   disableRipple = false,
+  'aria-pressed': ariaPressed,
   ...props
 }: ButtonProps) => {
   const Comp = asChild ? Slot.Root : 'button'
@@ -207,9 +351,13 @@ export const Button = ({
 
   return (
     <Comp
+      data-slot="button"
       className={cn(
         buttonVariants({
           variant: groupedGlass ? 'basic' : variant,
+          size,
+          shape,
+          selected: selected ?? undefined,
           disabled,
           icon,
         }),
@@ -220,6 +368,16 @@ export const Button = ({
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       disabled={disabled ?? undefined}
+      aria-pressed={
+        ariaPressed !== undefined
+          ? ariaPressed
+          : selected !== undefined
+            ? Boolean(selected)
+            : undefined
+      }
+      data-selected={
+        selected !== undefined ? String(Boolean(selected)) : undefined
+      }
       data-loading={String(Boolean(loading))}
       {...props}
     >

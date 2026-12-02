@@ -1,7 +1,10 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import KeyRounded from '~icons/material-symbols/key-rounded'
 import PublicRounded from '~icons/material-symbols/public-rounded'
+import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import ScheduleRounded from '~icons/material-symbols/schedule-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
+import TagRounded from '~icons/material-symbols/tag-rounded'
 import { useState } from 'react'
 import {
   createTheme,
@@ -11,8 +14,10 @@ import {
 } from '@nyanpasu/theme'
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
 import {
+  AssistChip,
   Button,
   Checkbox,
+  ChipGroup,
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
   DateTimeField,
@@ -29,6 +34,7 @@ import {
   HctColorPickerSlider,
   HctColorPickerSliders,
   Input,
+  InputChip,
   Label,
   NumberStepper,
   NumericInput,
@@ -43,11 +49,14 @@ import {
   SelectTrigger,
   SelectValue,
   Slider,
+  SuggestionChip,
   Switch,
   SwitchItem,
   Textarea,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
+
+const INITIAL_INPUT_CHIPS = ['DIRECT', 'HK-Edge-01', 'geosite:cn'] as const
 
 const SCHEME_SWATCH_SEED = '#3e64a7'
 
@@ -82,6 +91,13 @@ export function InputsPage() {
   const [sliderValue, setSliderValue] = useState(64)
   const [chipTcp, setChipTcp] = useState(true)
   const [chipUdp, setChipUdp] = useState(false)
+  const [inputChips, setInputChips] = useState<string[]>([
+    ...INITIAL_INPUT_CHIPS,
+  ])
+  const [selectedInputChip, setSelectedInputChip] = useState<string | null>(
+    'HK-Edge-01',
+  )
+  const [chipActionStatus, setChipActionStatus] = useState('Idle')
   const [pickerColor, setPickerColor] = useState('#3e64a7')
   const [schemeVariant, setSchemeVariant] = useState('tonalSpot')
   const [secretValue, setSecretValue] = useState('nyanpasu-token-2026')
@@ -96,7 +112,7 @@ export function InputsPage() {
       <PageHeader
         eyebrow="Components · Inputs"
         title="Inputs, Pickers & Selection Controls"
-        description="Filled and outlined fields with adornments, PasswordInput, Field composition, RadioGroup & RadioCard, numeric steppers, selects, switches, checkboxes, filter chips, sliders, and HCT color picker."
+        description="Filled and outlined fields with adornments, PasswordInput, Field composition, RadioGroup & RadioCard, numeric steppers, selects, switches, checkboxes, M3E chips, sliders, and HCT color picker."
         badges={[
           'Input',
           'PasswordInput',
@@ -111,6 +127,9 @@ export function InputsPage() {
           'Checkbox',
           'Slider',
           'FilterChip',
+          'AssistChip',
+          'SuggestionChip',
+          'InputChip',
           'HctColorPicker',
         ]}
       />
@@ -322,7 +341,7 @@ export function InputsPage() {
               Auto-launch on login (SwitchItem)
             </SwitchItem>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <ChipGroup aria-label="Protocol filters">
               <FilterChip pressed={chipTcp} onPressedChange={setChipTcp}>
                 TCP
               </FilterChip>
@@ -331,7 +350,7 @@ export function InputsPage() {
               </FilterChip>
               <FilterChip defaultPressed>TLS 1.3</FilterChip>
               <FilterChip disabled>Disabled</FilterChip>
-            </div>
+            </ChipGroup>
           </div>
 
           <div className="flex flex-col justify-center gap-3">
@@ -525,6 +544,141 @@ export function InputsPage() {
           </div>
         </SpecimenCard>
       </div>
+
+      <SpecimenCard
+        title="M3E Chips (Assist, Suggestion, Input & ChipGroup)"
+        description="Complete Material 3 Expressive chip family: AssistChip for contextual smart actions, SuggestionChip for dynamic recommendations, InputChip for user-entered removable tokens, and ChipGroup for wrapping layouts."
+        slots={[
+          'chip-group',
+          'assist-chip',
+          'suggestion-chip',
+          'input-chip',
+          'input-chip-remove',
+        ]}
+        controls={
+          <div className="flex items-center gap-3">
+            <span className="text-on-surface-variant font-mono text-xs">
+              Last chip: {chipActionStatus}
+            </span>
+            {inputChips.length < INITIAL_INPUT_CHIPS.length && (
+              <Button
+                variant="tonal"
+                size="xs"
+                onClick={() => setInputChips([...INITIAL_INPUT_CHIPS])}
+              >
+                Restore Input Chips
+              </Button>
+            )}
+          </div>
+        }
+        code={`<ChipGroup aria-label="Quick actions">
+  <AssistChip leading={<BoltRounded />} onClick={testAll}>Test Latency</AssistChip>
+  <SuggestionChip onClick={applySuggestion}>Low Latency (&lt; 80ms)</SuggestionChip>
+  <InputChip
+    leading={<TagRounded />}
+    onRemove={() => removeTag('geosite:cn')}
+    removeLabel="Remove geosite:cn"
+  >
+    geosite:cn
+  </InputChip>
+</ChipGroup>`}
+      >
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              AssistChip (Contextual Actions)
+            </span>
+            <ChipGroup aria-label="Assist actions">
+              <AssistChip
+                leading={<BoltRounded />}
+                onClick={() => setChipActionStatus('Test Latency')}
+              >
+                Test Latency
+              </AssistChip>
+              <AssistChip
+                variant="elevated"
+                leading={<RefreshRounded />}
+                onClick={() => setChipActionStatus('Refresh Subscriptions')}
+              >
+                Refresh Subscriptions
+              </AssistChip>
+              <AssistChip
+                leading={<ScheduleRounded />}
+                onClick={() => setChipActionStatus('Schedule Check')}
+              >
+                Schedule Check
+              </AssistChip>
+              <AssistChip disabled leading={<BoltRounded />}>
+                Disabled
+              </AssistChip>
+            </ChipGroup>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              SuggestionChip (Dynamic Recommendations)
+            </span>
+            <ChipGroup aria-label="Suggested filters">
+              <SuggestionChip
+                onClick={() => setChipActionStatus('Suggestion: < 80ms')}
+              >
+                Latency &lt; 80ms
+              </SuggestionChip>
+              <SuggestionChip
+                variant="elevated"
+                leading={<PublicRounded />}
+                onClick={() => setChipActionStatus('Suggestion: Japan Nodes')}
+              >
+                Japan Nodes
+              </SuggestionChip>
+              <SuggestionChip
+                onClick={() => setChipActionStatus('Suggestion: Bypass LAN')}
+              >
+                Bypass LAN
+              </SuggestionChip>
+              <SuggestionChip disabled>Unavailable</SuggestionChip>
+            </ChipGroup>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              InputChip (Selectable &amp; Removable Tokens)
+            </span>
+            <ChipGroup aria-label="Active rule tokens">
+              {inputChips.map((chip) => (
+                <InputChip
+                  key={chip}
+                  leading={<TagRounded />}
+                  selected={selectedInputChip === chip}
+                  onClick={() => {
+                    setSelectedInputChip((current) =>
+                      current === chip ? null : chip,
+                    )
+                    setChipActionStatus(`Selected: ${chip}`)
+                  }}
+                  onRemove={() => {
+                    setInputChips((current) =>
+                      current.filter((item) => item !== chip),
+                    )
+                    setChipActionStatus(`Removed: ${chip}`)
+                  }}
+                  removeLabel={`Remove ${chip}`}
+                >
+                  {chip}
+                </InputChip>
+              ))}
+              <InputChip
+                disabled
+                leading={<TagRounded />}
+                onRemove={() => {}}
+                removeLabel="Remove locked token"
+              >
+                Locked Token
+              </InputChip>
+            </ChipGroup>
+          </div>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="HctColorPicker (Standalone Sandbox)"

@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
 import {
@@ -8,10 +8,26 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
+import {
+  DEBUG_PAGE_UNLOCKED_STORAGE_KEY,
+  hideDebugPage,
+  unlockDebugPage,
+} from '../src/pages/(main)/main/settings/_modules/debug-visibility'
 import SettingsNavigate from '../src/pages/(main)/main/settings/_modules/settings-navigate'
 import { AllPermissions, withPermissions } from './all-permissions'
 
-const state = vi.hoisted(() => ({ core: 'mihomo' }))
+const state = vi.hoisted(() => ({
+  core: 'mihomo',
+  isDev: true,
+  isNightly: false,
+}))
+
+vi.mock('../src/pages/(main)/main/settings/_modules/debug-build-env', () => ({
+  getDebugBuildEnv: () => ({
+    isDev: state.isDev,
+    isNightly: state.isNightly,
+  }),
+}))
 
 // The skills each core ships, as the backend lists them.
 const agentSkills: Record<string, { name: string }[]> = {
@@ -49,6 +65,19 @@ const item = (
   view: Awaited<ReturnType<typeof renderAt>>,
   label: string | RegExp,
 ) => view.getByRole('link', { name: label, exact: false })
+
+beforeEach(() => {
+  state.core = 'mihomo'
+  state.isDev = true
+  state.isNightly = false
+  window.localStorage.removeItem(DEBUG_PAGE_UNLOCKED_STORAGE_KEY)
+  hideDebugPage()
+})
+
+afterEach(() => {
+  window.localStorage.removeItem(DEBUG_PAGE_UNLOCKED_STORAGE_KEY)
+  hideDebugPage()
+})
 
 test('the settings navigation groups its items under headings', async () => {
   const view = await renderAt('/main/settings/debug')
@@ -176,4 +205,52 @@ test('Remote Access is offered to the desktop app alone', async () => {
   expect(
     item(browser, m.settings_label_remote_access_description()).query(),
   ).toBeNull()
+})
+
+test('Storage appears in the Nyanpasu group and highlights when active', async () => {
+  const view = await renderAt('/main/settings/nyanpasu/storage')
+
+  const nyanpasuGroup = view.getByRole('group', {
+    name: m.settings_group_nyanpasu(),
+  })
+  const storageLink = nyanpasuGroup.getByRole('link', {
+    name: m.settings_label_storage_description(),
+    exact: false,
+  })
+  await expect
+    .element(storageLink)
+    .toHaveAttribute('href', '/main/settings/nyanpasu/storage')
+  await expect.element(storageLink).toHaveAttribute('aria-current', 'page')
+})
+
+test('Debug nav item follows build channel defaults and persisted unlock state', async () => {
+  // Release builds (alpha, beta, stable) hide Debug by default.
+  state.isDev = false
+  state.isNightly = false
+
+  const releaseView = await renderAt('/main/settings/about')
+  await expect
+    .element(item(releaseView, m.settings_label_storage_description()))
+    .toBeInTheDocument()
+  expect(
+    item(releaseView, m.settings_label_debug_description()).query(),
+  ).toBeNull()
+
+  unlockDebugPage()
+  await expect
+    .element(item(releaseView, m.settings_label_debug_description()))
+    .toBeInTheDocument()
+
+  hideDebugPage()
+  await expect
+    .poll(() => item(releaseView, m.settings_label_debug_description()).query())
+    .toBeNull()
+  await releaseView.unmount()
+
+  // Nightly builds show Debug by default.
+  state.isNightly = true
+  const nightlyView = await renderAt('/main/settings/about')
+  await expect
+    .element(item(nightlyView, m.settings_label_debug_description()))
+    .toBeInTheDocument()
 })

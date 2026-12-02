@@ -1,4 +1,4 @@
-import { Button, ButtonProps } from '@nyanpasu/ui/button'
+import { Button, type ButtonProps } from '@nyanpasu/ui/button'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
@@ -7,7 +7,7 @@ import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 
-const PathButton = ({
+const StorageActionButton = ({
   className,
   children,
   ...props
@@ -26,7 +26,7 @@ const PathButton = ({
   )
 }
 
-export default function PathUtilsCard() {
+export function StorageDirectoriesCard() {
   const handleOpenConfigDirectory = useLockFn(async () => {
     await rpc.openAppConfigDir()
   })
@@ -43,10 +43,31 @@ export default function PathUtilsCard() {
     await rpc.openLogsDir()
   })
 
-  const handleOpenBackupDirectory = useLockFn(async () => {
-    await rpc.openBackupsDir()
-  })
+  return (
+    <div
+      className="grid grid-cols-2 gap-2 md:grid-cols-4"
+      data-slot="storage-directories-grid"
+    >
+      <StorageActionButton onClick={handleOpenConfigDirectory}>
+        {m.settings_debug_utils_open_config_directory()}
+      </StorageActionButton>
 
+      <StorageActionButton onClick={handleOpenDataDirectory}>
+        {m.settings_debug_utils_open_data_directory()}
+      </StorageActionButton>
+
+      <StorageActionButton onClick={handleOpenCoreDirectory}>
+        {m.settings_debug_utils_open_core_directory()}
+      </StorageActionButton>
+
+      <StorageActionButton onClick={handleOpenLogDirectory}>
+        {m.settings_debug_utils_open_log_directory()}
+      </StorageActionButton>
+    </div>
+  )
+}
+
+export function StorageBackupsCard() {
   const handleCreateBackup = useLockFn(async () => {
     try {
       const backup = await rpc.createConfigBackup()
@@ -68,31 +89,22 @@ export default function PathUtilsCard() {
     }
   })
 
+  const handleOpenBackupDirectory = useLockFn(async () => {
+    await rpc.openBackupsDir()
+  })
+
   return (
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-      <PathButton onClick={handleOpenConfigDirectory}>
-        {m.settings_debug_utils_open_config_directory()}
-      </PathButton>
-
-      <PathButton onClick={handleOpenDataDirectory}>
-        {m.settings_debug_utils_open_data_directory()}
-      </PathButton>
-
-      <PathButton onClick={handleOpenCoreDirectory}>
-        {m.settings_debug_utils_open_core_directory()}
-      </PathButton>
-
-      <PathButton onClick={handleOpenLogDirectory}>
-        {m.settings_debug_utils_open_log_directory()}
-      </PathButton>
-
-      <PathButton onClick={handleOpenBackupDirectory}>
-        {m.settings_debug_utils_open_backup_directory()}
-      </PathButton>
-
-      <PathButton onClick={handleCreateBackup}>
+    <div
+      className="grid grid-cols-2 gap-2 md:grid-cols-4"
+      data-slot="storage-backups-grid"
+    >
+      <StorageActionButton onClick={handleCreateBackup}>
         {m.settings_debug_utils_create_backup()}
-      </PathButton>
+      </StorageActionButton>
+
+      <StorageActionButton onClick={handleOpenBackupDirectory}>
+        {m.settings_debug_utils_open_backup_directory()}
+      </StorageActionButton>
     </div>
   )
 }

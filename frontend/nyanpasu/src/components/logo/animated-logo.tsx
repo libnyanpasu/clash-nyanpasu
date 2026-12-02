@@ -2,6 +2,7 @@ import { motion, useAnimationControls } from 'motion/react'
 import {
   ComponentProps,
   KeyboardEvent,
+  MouseEvent,
   useCallback,
   useEffect,
   useRef,
@@ -25,9 +26,14 @@ const SWAY_KEYFRAMES: Keyframe[] = [
 
 export default function AnimatedLogo({
   indeterminate,
+  onActivate,
+  onClick,
+  onKeyDown,
+  onKeyUp,
   ...props
 }: Omit<ComponentProps<typeof motion.div>, 'children'> & {
   indeterminate?: boolean
+  onActivate?: () => void
 }) {
   const logoControls = useAnimationControls()
   const intensityRef = useRef(0)
@@ -175,14 +181,41 @@ export default function AnimatedLogo({
     scheduleReset()
   }, [logoControls, scheduleReset, stopSway])
 
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      triggerShake()
+      onActivate?.()
+      onClick?.(event)
+    },
+    [onActivate, onClick, triggerShake],
+  )
+
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'Enter' || event.key === ' ') {
+      if (event.key === 'Enter') {
         event.preventDefault()
         triggerShake()
+        onActivate?.()
+      } else if (event.key === ' ') {
+        event.preventDefault()
       }
+
+      onKeyDown?.(event)
     },
-    [triggerShake],
+    [onActivate, onKeyDown, triggerShake],
+  )
+
+  const handleKeyUp = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === ' ') {
+        event.preventDefault()
+        triggerShake()
+        onActivate?.()
+      }
+
+      onKeyUp?.(event)
+    },
+    [onActivate, onKeyUp, triggerShake],
   )
 
   return (
@@ -191,11 +224,12 @@ export default function AnimatedLogo({
       data-tauri-drag-region
       role="button"
       tabIndex={0}
-      onClick={triggerShake}
-      onKeyDown={handleKeyDown}
       animate={logoControls}
       aria-label="Animate logo"
       {...props}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      onKeyUp={handleKeyUp}
     >
       <div ref={swayTargetRef} className="h-full w-full" data-tauri-drag-region>
         <LogoSvg

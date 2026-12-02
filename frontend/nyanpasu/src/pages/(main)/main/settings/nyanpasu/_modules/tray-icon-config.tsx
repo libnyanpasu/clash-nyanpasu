@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { CircularProgress } from '@nyanpasu/ui/progress'
+import { RadioCard, RadioGroup } from '@nyanpasu/ui/radio-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { pickFile, type SelectedFile } from '@/utils/file-picker'
@@ -151,32 +152,34 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
 }
 
 const ModeCard = ({
+  value,
   selected,
   disabled,
   loading,
   title,
-  onSelect,
   children,
 }: {
+  value: ActivePreset
   selected: boolean
   disabled?: boolean
   loading?: boolean
   title: string
-  onSelect: () => void
   children: ReactNode
 }) => {
   const reducedMotion = useReducedMotion()
 
   return (
-    <Button
+    <RadioCard
+      value={value}
       data-slot="tray-icon-mode"
       data-selected={selected}
-      role="radio"
-      aria-checked={selected}
       disabled={disabled}
-      onClick={onSelect}
       className={cn(
-        'rounded-extra-large relative isolate h-auto flex-col items-stretch gap-3 p-4 text-left',
+        [
+          'rounded-extra-large relative isolate h-auto min-h-0 min-w-0',
+          'flex-col items-stretch gap-3 border-0 p-4 text-left',
+          '[&>[data-slot=radio-card-ring]]:hidden',
+        ],
         // The sliding indicator paints the selected background.
         selected
           ? 'text-on-primary-container! bg-transparent!'
@@ -215,7 +218,7 @@ const ModeCard = ({
       </span>
 
       {children}
-    </Button>
+    </RadioCard>
   )
 }
 
@@ -545,19 +548,27 @@ function TrayIconConfigContent() {
       >
         <SettingsLabel>{store.messages.presetTitle()}</SettingsLabel>
 
-        <div
-          role="radiogroup"
+        <RadioGroup
+          value={activeMode ?? null}
+          onValueChange={(value: ActivePreset) => {
+            if (value === 'custom') {
+              setChosenMode(value)
+            } else {
+              applyPreset(value)
+            }
+          }}
           aria-label={store.messages.label()}
+          orientation="horizontal"
           className="grid grid-cols-1 gap-3 sm:grid-cols-3"
         >
           {(Object.keys(TRAY_PRESETS) as TrayPreset[]).map((preset) => (
             <ModeCard
               key={preset}
+              value={preset}
               title={presetLabels[preset]}
               selected={activeMode === preset}
               loading={applyingPreset === preset}
               disabled={busy}
-              onSelect={() => applyPreset(preset)}
             >
               <span className="flex w-full justify-around gap-2">
                 {Object.values(TrayIconMode).map((mode) => (
@@ -574,16 +585,16 @@ function TrayIconConfigContent() {
           ))}
 
           <ModeCard
+            value="custom"
             title={m.settings_nyanpasu_tray_icon_custom()}
             selected={isCustom}
             disabled={busy}
-            onSelect={() => setChosenMode('custom')}
           >
             <span className="text-xs">
               {m.settings_nyanpasu_tray_icon_custom_description()}
             </span>
           </ModeCard>
-        </div>
+        </RadioGroup>
       </div>
 
       {activeMode && (

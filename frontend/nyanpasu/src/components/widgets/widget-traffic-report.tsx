@@ -8,6 +8,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { ActionSwap, ActionSwapText } from '@nyanpasu/ui/action-swap-text'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LinearProgress } from '@nyanpasu/ui/progress'
+import { Skeleton } from '@nyanpasu/ui/skeleton'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
@@ -80,8 +81,8 @@ const formatBytes = (bytes: number) => parseTraffic(bytes).join(' ')
 function LoadingBody() {
   return (
     <div className="flex flex-1 flex-col justify-center gap-3" aria-busy="true">
-      <div className="bg-surface-container-high h-6 w-2/3 animate-pulse rounded" />
-      <div className="bg-surface-container-high h-3 w-full animate-pulse rounded" />
+      <Skeleton variant="rounded" className="rounded-medium h-6 w-2/3" />
+      <Skeleton variant="rounded" className="rounded-medium h-3 w-full" />
       <span className="sr-only">
         {m.dashboard_widget_traffic_report_loading()}
       </span>

@@ -31,6 +31,7 @@ import {
   useScrollAreaViewport,
   useScrollAreaViewportElement,
 } from '@nyanpasu/ui/scroll-area'
+import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { byteUnitLabel } from '@/utils/information-unit'
@@ -234,8 +235,9 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
                   </div>
                   <Suspense
                     fallback={
-                      <div
-                        className="bg-surface-container-high rounded-medium h-40 animate-pulse"
+                      <Skeleton
+                        variant="rounded"
+                        className="rounded-medium h-40"
                         aria-busy="true"
                       />
                     }

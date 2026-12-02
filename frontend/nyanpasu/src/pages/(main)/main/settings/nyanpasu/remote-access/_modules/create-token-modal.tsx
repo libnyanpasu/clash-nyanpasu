@@ -1,7 +1,17 @@
 import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import { Checkbox } from '@nyanpasu/ui/checkbox'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -9,14 +19,6 @@ import {
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { Input } from '@nyanpasu/ui/input'
-import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -71,7 +73,7 @@ const GRANT_DESCRIPTIONS = {
 
 /** The form, then the one-time token; closing is blocked until the token is confirmed saved. */
 function CreateTokenDialog() {
-  const { setOpen } = useModal()
+  const { setOpen } = useDialog()
   const { create } = useRemoteAccessTokens()
 
   const [name, setName] = useState('')
@@ -124,188 +126,185 @@ function CreateTokenDialog() {
   }
 
   return (
-    <ModalContent
+    <DialogContent
       dismissible={!saving && !mustConfirm}
       onOpenAutoFocus={reset}
       onExitComplete={reset}
+      surfaceClassName="max-h-[calc(100dvh-4rem)] w-[28rem] max-w-full"
+      data-slot="remote-access-create-token-dialog"
     >
-      <Card
-        className="flex max-h-[calc(100dvh-4rem)] w-[28rem] max-w-full flex-col"
-        data-slot="remote-access-create-token-dialog"
-      >
-        {created ? (
-          <>
-            <CardHeader>
-              <ModalTitle>
-                {m.settings_remote_access_token_created_title()}
-              </ModalTitle>
-            </CardHeader>
+      {created ? (
+        <>
+          <DialogHeader>
+            <DialogTitle>
+              {m.settings_remote_access_token_created_title()}
+            </DialogTitle>
+          </DialogHeader>
 
-            <CardContent>
-              <p className="text-sm">
-                {m.settings_remote_access_token_created_warning()}
-              </p>
+          <DialogBody>
+            <p className="text-sm">
+              {m.settings_remote_access_token_created_warning()}
+            </p>
 
-              <code
-                className="bg-surface-container-high rounded-medium p-3 text-sm break-all select-text"
-                data-slot="remote-access-created-token"
+            <code
+              className="bg-surface-container-high rounded-medium p-3 text-sm break-all select-text"
+              data-slot="remote-access-created-token"
+            >
+              {created.token}
+            </code>
+
+            <div>
+              <Button
+                variant="stroked"
+                onClick={() => writeClipboardText(created.token)}
               >
-                {created.token}
-              </code>
+                {m.settings_remote_access_token_copy()}
+              </Button>
+            </div>
 
-              <div>
-                <Button
-                  variant="stroked"
-                  onClick={() => writeClipboardText(created.token)}
+            <label className="flex cursor-pointer items-center gap-3 text-sm">
+              <Checkbox
+                checked={confirmed}
+                onCheckedChange={(checked) => setConfirmed(checked === true)}
+              />
+
+              {m.settings_remote_access_token_confirm()}
+            </label>
+          </DialogBody>
+
+          <DialogFooter>
+            <Button
+              variant="flat"
+              disabled={!confirmed}
+              onClick={() => setOpen(false)}
+            >
+              {m.settings_remote_access_token_done()}
+            </Button>
+          </DialogFooter>
+        </>
+      ) : (
+        <>
+          <DialogHeader>
+            <DialogTitle>
+              {m.settings_remote_access_token_create_title()}
+            </DialogTitle>
+          </DialogHeader>
+
+          <DialogBody>
+            <form
+              className="flex flex-col gap-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                handleCreate()
+              }}
+            >
+              <Input
+                className="w-full"
+                label={m.settings_remote_access_token_name()}
+                aria-label={m.settings_remote_access_token_name()}
+                value={name}
+                autoFocus
+                spellCheck={false}
+                onChange={(event) => setName(event.target.value)}
+              />
+
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-2 text-sm font-medium">
+                  {m.settings_remote_access_token_grant()}
+                </legend>
+
+                <SegmentedButton
+                  size="sm"
+                  aria-label={m.settings_remote_access_token_grant()}
+                  value={choice}
+                  onValueChange={(next) =>
+                    next && setChoice(next as GrantChoice)
+                  }
                 >
-                  {m.settings_remote_access_token_copy()}
-                </Button>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-3 text-sm">
-                <Checkbox
-                  checked={confirmed}
-                  onCheckedChange={(checked) => setConfirmed(checked === true)}
-                />
-
-                {m.settings_remote_access_token_confirm()}
-              </label>
-            </CardContent>
-
-            <CardFooter className="gap-1">
-              <Button
-                variant="flat"
-                disabled={!confirmed}
-                onClick={() => setOpen(false)}
-              >
-                {m.settings_remote_access_token_done()}
-              </Button>
-            </CardFooter>
-          </>
-        ) : (
-          <>
-            <CardHeader>
-              <ModalTitle>
-                {m.settings_remote_access_token_create_title()}
-              </ModalTitle>
-            </CardHeader>
-
-            <CardContent className="min-h-0 overflow-y-auto">
-              <form
-                className="flex flex-col gap-4"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  handleCreate()
-                }}
-              >
-                <Input
-                  className="w-full"
-                  label={m.settings_remote_access_token_name()}
-                  aria-label={m.settings_remote_access_token_name()}
-                  value={name}
-                  autoFocus
-                  spellCheck={false}
-                  onChange={(event) => setName(event.target.value)}
-                />
-
-                <fieldset className="flex flex-col gap-3">
-                  <legend className="mb-2 text-sm font-medium">
-                    {m.settings_remote_access_token_grant()}
-                  </legend>
-
-                  <SegmentedButton
-                    size="sm"
-                    aria-label={m.settings_remote_access_token_grant()}
-                    value={choice}
-                    onValueChange={(next) =>
-                      next && setChoice(next as GrantChoice)
-                    }
-                  >
-                    {ASSIGNABLE_ROLES.map((role) => (
-                      <SegmentedButtonItem key={role} value={role}>
-                        {ROLE_LABELS[role]()}
-                      </SegmentedButtonItem>
-                    ))}
-
-                    <SegmentedButtonItem value="custom">
-                      {m.settings_remote_access_role_custom()}
+                  {ASSIGNABLE_ROLES.map((role) => (
+                    <SegmentedButtonItem key={role} value={role}>
+                      {ROLE_LABELS[role]()}
                     </SegmentedButtonItem>
-                  </SegmentedButton>
+                  ))}
 
-                  <p
-                    className="text-on-surface-variant text-sm"
-                    data-slot="remote-access-token-grant-description"
-                  >
-                    {GRANT_DESCRIPTIONS[choice]()}
-                  </p>
+                  <SegmentedButtonItem value="custom">
+                    {m.settings_remote_access_role_custom()}
+                  </SegmentedButtonItem>
+                </SegmentedButton>
 
-                  {choice === 'custom' ? (
-                    <PermissionGrid value={custom} onChange={setCustom} />
-                  ) : (
-                    <PermissionGrid value={held} />
-                  )}
+                <p
+                  className="text-on-surface-variant text-sm"
+                  data-slot="remote-access-token-grant-description"
+                >
+                  {GRANT_DESCRIPTIONS[choice]()}
+                </p>
 
-                  <GrantReach held={held} />
-                </fieldset>
-
-                <DropdownMenu align="start">
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="stroked" className="justify-start">
-                      {m.settings_remote_access_token_expiry()}:{' '}
-                      {expiryLabel(expiry)}
-                    </Button>
-                  </DropdownMenuTrigger>
-
-                  <DropdownMenuContent>
-                    {EXPIRIES.map((option) => (
-                      <DropdownMenuCheckboxItem
-                        key={option.id}
-                        checked={expiry === option.id}
-                        onSelect={() => setExpiry(option.id)}
-                      >
-                        {expiryLabel(option.id)}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                {error && (
-                  <p role="alert" className="text-error text-sm">
-                    {error}
-                  </p>
+                {choice === 'custom' ? (
+                  <PermissionGrid value={custom} onChange={setCustom} />
+                ) : (
+                  <PermissionGrid value={held} />
                 )}
-              </form>
-            </CardContent>
 
-            <CardFooter className="gap-1">
-              <ModalClose disabled={saving}>{m.common_cancel()}</ModalClose>
+                <GrantReach held={held} />
+              </fieldset>
 
-              <Button
-                variant="flat"
-                loading={saving}
-                disabled={!canCreate}
-                onClick={handleCreate}
-              >
-                {m.settings_remote_access_token_create()}
-              </Button>
-            </CardFooter>
-          </>
-        )}
-      </Card>
-    </ModalContent>
+              <DropdownMenu align="start">
+                <DropdownMenuTrigger asChild>
+                  <Button variant="stroked" className="justify-start">
+                    {m.settings_remote_access_token_expiry()}:{' '}
+                    {expiryLabel(expiry)}
+                  </Button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent>
+                  {EXPIRIES.map((option) => (
+                    <DropdownMenuCheckboxItem
+                      key={option.id}
+                      checked={expiry === option.id}
+                      onSelect={() => setExpiry(option.id)}
+                    >
+                      {expiryLabel(option.id)}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {error && (
+                <p role="alert" className="text-error text-sm">
+                  {error}
+                </p>
+              )}
+            </form>
+          </DialogBody>
+
+          <DialogFooter>
+            <DialogClose disabled={saving}>{m.common_cancel()}</DialogClose>
+
+            <Button
+              variant="flat"
+              loading={saving}
+              disabled={!canCreate}
+              onClick={handleCreate}
+            >
+              {m.settings_remote_access_token_create()}
+            </Button>
+          </DialogFooter>
+        </>
+      )}
+    </DialogContent>
   )
 }
 
 export default function CreateTokenModal() {
   return (
-    <Modal>
-      <ModalTrigger asChild>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button variant="flat" data-slot="remote-access-create-token">
           {m.settings_remote_access_token_create()}
         </Button>
-      </ModalTrigger>
+      </DialogTrigger>
 
       <CreateTokenDialog />
-    </Modal>
+    </Dialog>
   )
 }

@@ -15,20 +15,22 @@ import {
 } from 'motion/react'
 import type { ComponentProps, ComponentType } from 'react'
 import { Button, type ButtonProps } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
-import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
 import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
@@ -383,10 +385,10 @@ export default function UpdateControls() {
                     )}
                   </div>
                   {release && (
-                    <Modal>
+                    <Dialog>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <ModalTrigger asChild>
+                          <DialogTrigger asChild>
                             <Button
                               icon
                               className="size-10 shrink-0"
@@ -395,39 +397,36 @@ export default function UpdateControls() {
                             >
                               <DescriptionOutlineRounded className="size-5" />
                             </Button>
-                          </ModalTrigger>
+                          </DialogTrigger>
                         </TooltipTrigger>
                         <TooltipContent>
                           {m.settings_about_update_changelog()}
                         </TooltipContent>
                       </Tooltip>
-                      <ModalContent>
-                        <Card className="flex max-h-[90dvh] max-w-3xl min-w-80 flex-col">
-                          <CardHeader className="shrink-0">
-                            <ModalTitle>
-                              {m.settings_about_update_changelog_title({
-                                version: release.version,
-                              })}
-                            </ModalTitle>
-                          </CardHeader>
-                          <CardContent
-                            asChild
-                            className="min-h-0 flex-1 overflow-hidden"
-                          >
-                            <ScrollArea className="max-h-[65dvh]">
-                              <AppUpdateChangelog
-                                from={currentVersion}
-                                to={release.version}
-                                fallbackBody={release.body}
-                              />
-                            </ScrollArea>
-                          </CardContent>
-                          <CardFooter className="shrink-0 justify-end">
-                            <ModalClose>{m.common_close()}</ModalClose>
-                          </CardFooter>
-                        </Card>
-                      </ModalContent>
-                    </Modal>
+                      <DialogContent size="2xl">
+                        <DialogHeader>
+                          <DialogTitle>
+                            {m.settings_about_update_changelog_title({
+                              version: release.version,
+                            })}
+                          </DialogTitle>
+                        </DialogHeader>
+
+                        <DialogBody className="overflow-hidden">
+                          <ScrollArea className="max-h-[65dvh]">
+                            <AppUpdateChangelog
+                              from={currentVersion}
+                              to={release.version}
+                              fallbackBody={release.body}
+                            />
+                          </ScrollArea>
+                        </DialogBody>
+
+                        <DialogFooter>
+                          <DialogClose>{m.common_close()}</DialogClose>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
                   )}
                   {showMore && (
                     <motion.div

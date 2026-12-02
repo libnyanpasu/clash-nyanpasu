@@ -1,19 +1,18 @@
+import { Button } from '@nyanpasu/ui/button'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { m } from '@/paraglide/messages'
 import { mutations, queries } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
 import { invokeMutation } from '@nyanpasu/query'
-import {
-  Button,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui'
 import { useQuery } from '@tanstack/react-query'
 import {
   SettingsCard,
@@ -79,31 +78,29 @@ export default function KVStorage() {
                     Delete
                   </Button>
 
-                  <Modal>
-                    <ModalTrigger asChild>
+                  <Dialog>
+                    <DialogTrigger asChild>
                       <Button variant="stroked" className="h-8 min-w-0 px-3">
                         Detail
                       </Button>
-                    </ModalTrigger>
+                    </DialogTrigger>
 
-                    <ModalContent>
-                      <Card className="min-w-96">
-                        <CardHeader>
-                          <ModalTitle>Storage Detail</ModalTitle>
-                        </CardHeader>
+                    <DialogContent surfaceClassName="min-w-96 max-w-[calc(100vw-2rem)]">
+                      <DialogHeader>
+                        <DialogTitle>Storage Detail</DialogTitle>
+                      </DialogHeader>
 
-                        <CardContent>
-                          <pre className="max-h-[70vh] max-w-[80vw] overflow-auto font-mono text-wrap select-text">
-                            {tryFmt()}
-                          </pre>
-                        </CardContent>
+                      <DialogBody className="overflow-hidden">
+                        <pre className="max-h-[70vh] max-w-[80vw] overflow-auto font-mono text-wrap select-text">
+                          {tryFmt()}
+                        </pre>
+                      </DialogBody>
 
-                        <CardFooter className="gap-2">
-                          <ModalClose>{m.common_close()}</ModalClose>
-                        </CardFooter>
-                      </Card>
-                    </ModalContent>
-                  </Modal>
+                      <DialogFooter>
+                        <DialogClose>{m.common_close()}</DialogClose>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
                 </div>
               )
             })}

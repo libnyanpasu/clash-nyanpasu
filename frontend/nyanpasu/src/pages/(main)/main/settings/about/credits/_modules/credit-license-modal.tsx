@@ -1,7 +1,13 @@
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { ModalClose, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { openExternal } from '../../../_modules/open-external'
@@ -22,15 +28,12 @@ export default function CreditLicenseModal({
   const platforms = creditPlatforms(pkg?.platforms)
 
   return (
-    <ModalContent>
+    <DialogContent size="2xl">
       {pkg && (
         <>
-          <Card
-            className="flex max-h-[90dvh] w-[min(48rem,calc(100vw-2rem))] flex-col"
-            data-slot="credits-license-modal"
-          >
-            <CardHeader className="shrink-0 flex-col items-start gap-1">
-              <ModalTitle className="break-all">{pkg.name}</ModalTitle>
+          <div data-slot="credits-license-modal" className="contents">
+            <DialogHeader className="items-start gap-1">
+              <DialogTitle className="break-all">{pkg.name}</DialogTitle>
 
               <p className="text-on-surface-variant text-sm">
                 {[
@@ -41,9 +44,9 @@ export default function CreditLicenseModal({
                   .filter(Boolean)
                   .join(' · ')}
               </p>
-            </CardHeader>
+            </DialogHeader>
 
-            <CardContent asChild className="min-h-0 flex-1 overflow-hidden">
+            <DialogBody className="overflow-hidden">
               <ScrollArea className="max-h-[60dvh]">
                 <div className="flex flex-col gap-3">
                   {(pkg.notes || platforms) && (
@@ -78,10 +81,10 @@ export default function CreditLicenseModal({
                   )}
                 </div>
               </ScrollArea>
-            </CardContent>
+            </DialogBody>
 
-            <CardFooter className="shrink-0">
-              <ModalClose>{m.common_close()}</ModalClose>
+            <DialogFooter>
+              <DialogClose>{m.common_close()}</DialogClose>
 
               {pkg.homepage && (
                 <Button
@@ -94,10 +97,10 @@ export default function CreditLicenseModal({
                   {m.settings_about_credits_homepage()}
                 </Button>
               )}
-            </CardFooter>
-          </Card>
+            </DialogFooter>
+          </div>
         </>
       )}
-    </ModalContent>
+    </DialogContent>
   )
 }

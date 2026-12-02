@@ -7,16 +7,18 @@ import { ChangeEvent, PropsWithChildren, useMemo } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import z from 'zod'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { Input } from '@nyanpasu/ui/input'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
+import { Input } from '@nyanpasu/ui/input'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
@@ -110,16 +112,16 @@ const formSchema = z.object({
 })
 
 const EditItemButton = (props: PropsWithChildren<{ defaultUrl?: string }>) => (
-  <Modal>
+  <Dialog>
     <EditItemForm {...props} />
-  </Modal>
+  </Dialog>
 )
 
 const EditItemForm = ({
   defaultUrl,
   children,
 }: PropsWithChildren<{ defaultUrl?: string }>) => {
-  const { setOpen } = useModal()
+  const { setOpen } = useDialog()
 
   const { value, upsert } = useClashSystemSetting('web_ui_list')
 
@@ -160,81 +162,80 @@ const EditItemForm = ({
 
   return (
     <>
-      <ModalTrigger asChild>{children}</ModalTrigger>
+      <DialogTrigger asChild>{children}</DialogTrigger>
 
-      <ModalContent
+      <DialogContent
         dismissible={!form.formState.isSubmitting}
         onOpenAutoFocus={() => form.reset({ url: defaultUrl })}
+        surfaceClassName="w-96 max-w-[calc(100vw-2rem)]"
       >
-        <Card className="w-96">
-          <CardHeader>
-            <ModalTitle>{m.settings_web_ui_add_button()}</ModalTitle>
-          </CardHeader>
+        <DialogHeader>
+          <DialogTitle>{m.settings_web_ui_add_button()}</DialogTitle>
+        </DialogHeader>
 
-          <CardContent>
-            <Controller
-              control={form.control}
-              name="url"
-              render={({ field }) => {
-                const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-                  field.onChange(event.target.value)
-                }
+        <DialogBody>
+          <Controller
+            control={form.control}
+            name="url"
+            render={({ field }) => {
+              const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+                field.onChange(event.target.value)
+              }
 
-                return (
-                  <>
-                    <Input
-                      variant="outlined"
-                      label={m.settings_web_ui_input_label()}
-                      value={field.value ?? ''}
-                      onChange={handleChange}
-                    />
+              return (
+                <>
+                  <Input
+                    variant="outlined"
+                    label={m.settings_web_ui_input_label()}
+                    value={field.value ?? ''}
+                    onChange={handleChange}
+                  />
 
-                    {form.formState.errors.url && (
-                      <SettingsCardAnimatedItem className="text-error">
-                        {form.formState.errors.url.message}
-                      </SettingsCardAnimatedItem>
-                    )}
-                  </>
-                )
-              }}
-            />
+                  {form.formState.errors.url && (
+                    <SettingsCardAnimatedItem className="text-error">
+                      {form.formState.errors.url.message}
+                    </SettingsCardAnimatedItem>
+                  )}
+                </>
+              )
+            }}
+          />
 
-            <p className="flex flex-wrap items-center gap-1 text-sm select-text">
-              <span>{m.settings_web_ui_replace_with_label()}</span>
+          <p className="flex flex-wrap items-center gap-1 text-sm select-text">
+            <span>{m.settings_web_ui_replace_with_label()}</span>
 
-              {Object.entries(labels).map(([key], index) => {
-                return (
-                  <span
-                    key={index}
-                    className="bg-on-primary rounded-full px-2 py-0.5"
-                  >
-                    %{key}
-                  </span>
-                )
-              })}
-            </p>
+            {Object.entries(labels).map(([key], index) => {
+              return (
+                <span
+                  key={index}
+                  className="bg-on-primary rounded-full px-2 py-0.5"
+                >
+                  %{key}
+                </span>
+              )
+            })}
+          </p>
 
-            <AnimatePresence>
-              {urlValue && <PreviewItem url={urlValue} />}
-            </AnimatePresence>
-          </CardContent>
+          <AnimatePresence>
+            {urlValue && <PreviewItem url={urlValue} />}
+          </AnimatePresence>
+        </DialogBody>
 
-          <CardFooter className="gap-2">
-            <Button
-              variant="flat"
-              onClick={handleSubmit}
-              loading={form.formState.isSubmitting}
-              disabled={form.formState.isSubmitting}
-            >
-              {m.common_submit()}
-            </Button>
+        <DialogFooter>
+          <DialogClose disabled={form.formState.isSubmitting}>
+            {m.common_cancel()}
+          </DialogClose>
 
-            <ModalClose disabled={form.formState.isSubmitting}>
-              {m.common_cancel()}
-            </ModalClose>
-          </CardFooter>
-        </Card>
-      </ModalContent>
+          <Button
+            variant="flat"
+            onClick={handleSubmit}
+            loading={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting}
+          >
+            {m.common_submit()}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
     </>
   )
 }

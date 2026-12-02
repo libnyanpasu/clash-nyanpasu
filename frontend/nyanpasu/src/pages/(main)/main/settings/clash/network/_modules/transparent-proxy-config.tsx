@@ -5,15 +5,17 @@ import PauseCircleRounded from '~icons/material-symbols/pause-circle-rounded'
 import SyncRounded from '~icons/material-symbols/sync-rounded'
 import { useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { Input } from '@nyanpasu/ui/input'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
+import { Input } from '@nyanpasu/ui/input'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -95,9 +97,9 @@ function GatewayInterfacesConfig({
 
   return (
     <SettingsCard data-slot="transparent-proxy-interfaces-setting">
-      <Modal open={open} onOpenChange={handleOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <SettingsCardContent asChild>
-          <ModalTrigger asChild>
+          <DialogTrigger asChild>
             <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
               <ItemContainer>
                 <ItemLabel>
@@ -113,45 +115,49 @@ function GatewayInterfacesConfig({
                 <ArrowForwardIosRounded />
               </ItemContainer>
             </Button>
-          </ModalTrigger>
+          </DialogTrigger>
         </SettingsCardContent>
 
-        <ModalContent>
-          <Card className="flex w-[min(24rem,calc(100vw-2rem))] flex-col">
-            <CardHeader>
-              <ModalTitle>
-                {m.settings_clash_transparent_proxy_interfaces_label()}
-              </ModalTitle>
-            </CardHeader>
-            <form onSubmit={handleSubmit}>
-              <CardContent className="flex flex-col gap-2">
-                <Input
-                  variant="outlined"
-                  label={m.settings_clash_transparent_proxy_interfaces_label()}
-                  aria-label={m.settings_clash_transparent_proxy_interfaces_label()}
-                  aria-describedby="transparent-proxy-interfaces-description"
-                  value={value}
-                  onChange={(event) => setValue(event.target.value)}
-                  disabled={saving}
-                />
-                <ItemLabelDescription
-                  id="transparent-proxy-interfaces-description"
-                  className="px-4"
-                >
-                  {m.settings_clash_transparent_proxy_interfaces_description()}{' '}
-                  {m.settings_clash_transparent_proxy_interfaces_placeholder()}
-                </ItemLabelDescription>
-              </CardContent>
-              <CardFooter className="gap-2">
-                <Button type="submit" variant="flat" loading={saving}>
-                  {m.common_apply()}
-                </Button>
-                <ModalClose disabled={saving}>{m.common_close()}</ModalClose>
-              </CardFooter>
-            </form>
-          </Card>
-        </ModalContent>
-      </Modal>
+        <DialogContent
+          size="md"
+          surfaceClassName="w-[min(24rem,calc(100vw-2rem))]"
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {m.settings_clash_transparent_proxy_interfaces_label()}
+            </DialogTitle>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit}>
+            <DialogBody className="gap-2">
+              <Input
+                variant="outlined"
+                label={m.settings_clash_transparent_proxy_interfaces_label()}
+                aria-label={m.settings_clash_transparent_proxy_interfaces_label()}
+                aria-describedby="transparent-proxy-interfaces-description"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                disabled={saving}
+              />
+              <ItemLabelDescription
+                id="transparent-proxy-interfaces-description"
+                className="px-4"
+              >
+                {m.settings_clash_transparent_proxy_interfaces_description()}{' '}
+                {m.settings_clash_transparent_proxy_interfaces_placeholder()}
+              </ItemLabelDescription>
+            </DialogBody>
+
+            <DialogFooter>
+              <DialogClose disabled={saving}>{m.common_close()}</DialogClose>
+
+              <Button type="submit" variant="flat" loading={saving}>
+                {m.common_apply()}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </SettingsCard>
   )
 }

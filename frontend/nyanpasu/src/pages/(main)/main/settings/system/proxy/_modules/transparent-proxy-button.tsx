@@ -1,14 +1,16 @@
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalDescription,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { ProxyButton } from '@/components/settings/system-proxy'
 import { useTransparentProxy } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
@@ -20,8 +22,8 @@ export default function TransparentProxyButton() {
 
   return (
     <div className="col-span-2">
-      <Modal>
-        <ModalTrigger
+      <Dialog>
+        <DialogTrigger
           asChild
           onClick={(event) => {
             if (!proxy.disabled) {
@@ -44,44 +46,40 @@ export default function TransparentProxyButton() {
                 : m.settings_clash_transparent_proxy_mode_tproxy()}
             </span>
           </ProxyButton>
-        </ModalTrigger>
+        </DialogTrigger>
 
-        <ModalContent>
-          <Card className="w-96 max-w-full">
-            <CardHeader>
-              <ModalTitle>
-                {m.settings_clash_transparent_proxy_label()}
-              </ModalTitle>
-            </CardHeader>
-            <CardContent>
-              <ModalDescription className="text-on-surface-variant text-sm">
-                {proxy.reason}
-              </ModalDescription>
-            </CardContent>
-            <CardFooter className="gap-1">
-              <ModalClose asChild>
-                <Button>{m.common_cancel()}</Button>
-              </ModalClose>
-              <ModalClose asChild>
-                <Button variant="flat" asChild>
-                  <Link
-                    className="flex items-center justify-center"
-                    to={
-                      proxy.serviceModeEnabled
-                        ? '/main/settings/clash/network'
-                        : '/main/settings/system/service'
-                    }
-                  >
-                    {proxy.serviceModeEnabled
-                      ? m.settings_label_network()
-                      : m.settings_label_service()}
-                  </Link>
-                </Button>
-              </ModalClose>
-            </CardFooter>
-          </Card>
-        </ModalContent>
-      </Modal>
+        <DialogContent surfaceClassName="w-96 max-w-full">
+          <DialogHeader>
+            <DialogTitle>
+              {m.settings_clash_transparent_proxy_label()}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <DialogDescription>{proxy.reason}</DialogDescription>
+          </DialogBody>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button>{m.common_cancel()}</Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button variant="flat" asChild>
+                <Link
+                  className="flex items-center justify-center"
+                  to={
+                    proxy.serviceModeEnabled
+                      ? '/main/settings/clash/network'
+                      : '/main/settings/system/service'
+                  }
+                >
+                  {proxy.serviceModeEnabled
+                    ? m.settings_label_network()
+                    : m.settings_label_service()}
+                </Link>
+              </Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

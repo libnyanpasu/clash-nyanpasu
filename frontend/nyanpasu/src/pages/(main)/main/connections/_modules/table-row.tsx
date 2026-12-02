@@ -3,10 +3,18 @@ import CloseRounded from '~icons/material-symbols/close-rounded'
 import { sentenceCase } from 'change-case'
 import { isValid, parseISO } from 'date-fns'
 import { ComponentProps, memo } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
-import { Modal, ModalClose, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import {
   RegisterContextMenu,
@@ -262,7 +270,7 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
   })
 
   return (
-    <Modal
+    <Dialog
       open={detail !== undefined}
       onOpenChange={(open) => {
         if (!open) {
@@ -270,20 +278,20 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
         }
       }}
     >
-      <ModalContent>
+      <DialogContent divider size="xl">
         {detail && (
-          <Card divider className="flex max-w-[80vw] min-w-96 flex-col">
-            <CardHeader className="flex-row items-center gap-2">
-              <ModalTitle>{m.connections_view_details()}</ModalTitle>
+          <>
+            <DialogHeader className="flex-row items-center gap-2">
+              <DialogTitle>{m.connections_view_details()}</DialogTitle>
 
               {detail.closed && (
-                <span className="bg-surface-container-highest text-on-surface-variant rounded-full px-2 py-0.5 text-xs">
+                <Badge size="sm" variant="neutral">
                   {m.connections_tab_closed()}
-                </span>
+                </Badge>
               )}
-            </CardHeader>
+            </DialogHeader>
 
-            <CardContent asChild className="p-0">
+            <DialogBody className="p-0">
               <ScrollArea className="max-h-[70vh] select-text">
                 <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 p-4">
                   {detail.fields.map(([key, value]) => (
@@ -303,20 +311,12 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
                   )}
                 </div>
               </ScrollArea>
-            </CardContent>
+            </DialogBody>
 
-            <CardFooter className="gap-2">
-              <ModalClose variant="flat">{m.common_close()}</ModalClose>
-
-              {!detail.closed && onCloseConnection && (
-                <Button onClick={handleCloseConnection}>
-                  {m.connections_close_connection()}
-                </Button>
-              )}
-
-              {/* The footer runs in reverse: last here, the jumps sit apart at
-                  the start while closing stays at the end. A jump closes the
-                  dialog first, so it does not stay over the next page. */}
+            <DialogFooter className="gap-2">
+              {/* The jumps sit apart at the start while closing stays at the
+                  end. A jump closes the dialog first, so it does not stay over
+                  the next page. */}
               {(onLocateRule || onViewRuleUsage) && (
                 <div
                   className="mr-auto flex gap-2"
@@ -347,11 +347,19 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
                   )}
                 </div>
               )}
-            </CardFooter>
-          </Card>
+
+              {!detail.closed && onCloseConnection && (
+                <Button onClick={handleCloseConnection}>
+                  {m.connections_close_connection()}
+                </Button>
+              )}
+
+              <DialogClose variant="flat">{m.common_close()}</DialogClose>
+            </DialogFooter>
+          </>
         )}
-      </ModalContent>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   )
 })
 

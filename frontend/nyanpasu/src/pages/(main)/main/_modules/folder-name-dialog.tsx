@@ -1,20 +1,15 @@
-import { AnimatePresence } from 'motion/react'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { Input } from '@nyanpasu/ui/input'
 import {
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  useModal,
-} from '@nyanpasu/ui/modal'
+  FormDialogContent,
+  FormDialogError,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
+import { Input } from '@nyanpasu/ui/input'
 import { m } from '@/paraglide/messages'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useLockFn } from '@nyanpasu/hooks'
-import AnimatedErrorItem from './error-item'
 
 const formSchema = z.object({
   name: z
@@ -35,7 +30,7 @@ export default function FolderNameDialog({
   initialName?: string
   onSubmit: (name: string) => Promise<void>
 }) {
-  const { open } = useModal()
+  const { open } = useDialog()
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -55,61 +50,33 @@ export default function FolderNameDialog({
   )
 
   return (
-    <ModalContent dismissible={!form.formState.isSubmitting}>
-      <Card className="w-96" data-slot="folder-name-dialog">
-        <CardHeader>
-          <ModalTitle>{title}</ModalTitle>
-        </CardHeader>
+    <FormDialogContent
+      title={title}
+      submitLabel={m.common_save()}
+      cancelLabel={m.common_cancel()}
+      submitting={form.formState.isSubmitting}
+      surfaceClassName="w-96"
+      onSubmit={handleSubmit}
+    >
+      <div data-slot="folder-name-dialog">
+        <Controller
+          control={form.control}
+          name="name"
+          render={({ field }) => (
+            <div className="space-y-2">
+              <Input
+                label={m.profile_folder_name_label()}
+                aria-label={m.profile_folder_name_label()}
+                variant="outlined"
+                autoFocus
+                {...field}
+              />
 
-        <CardContent>
-          <form
-            id="folder-name-dialog-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              handleSubmit()
-            }}
-          >
-            <Controller
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Input
-                    label={m.profile_folder_name_label()}
-                    aria-label={m.profile_folder_name_label()}
-                    variant="outlined"
-                    autoFocus
-                    {...field}
-                  />
-
-                  <AnimatePresence>
-                    {form.formState.errors.name && (
-                      <AnimatedErrorItem className="text-error">
-                        {form.formState.errors.name.message}
-                      </AnimatedErrorItem>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )}
-            />
-          </form>
-        </CardContent>
-
-        <CardFooter className="gap-1">
-          <Button
-            type="submit"
-            form="folder-name-dialog-form"
-            loading={form.formState.isSubmitting}
-            disabled={form.formState.isSubmitting}
-          >
-            {m.common_save()}
-          </Button>
-
-          <ModalClose disabled={form.formState.isSubmitting}>
-            {m.common_cancel()}
-          </ModalClose>
-        </CardFooter>
-      </Card>
-    </ModalContent>
+              <FormDialogError message={form.formState.errors.name?.message} />
+            </div>
+          )}
+        />
+      </div>
+    </FormDialogContent>
   )
 }

@@ -5,7 +5,11 @@ import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import type { ComponentProps, ReactNode } from 'react'
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from '@nyanpasu/ui/hover-card'
 import { m } from '@/paraglide/messages'
 import {
   getProfileSource,
@@ -113,8 +117,8 @@ export default function ProfileCardFeatures({
       )}
 
       {!compact && transforms.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
+        <HoverCard>
+          <HoverCardTrigger asChild>
             <Button
               type="button"
               className="bg-surface-container-highest text-on-surface-variant inline-flex h-auto min-w-0 items-center gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md"
@@ -122,8 +126,8 @@ export default function ProfileCardFeatures({
               <LayersOutlineRounded className="size-3.5" aria-hidden />
               {m.profile_card_transform_count({ count: transforms.length })}
             </Button>
-          </TooltipTrigger>
-          <TooltipContent
+          </HoverCardTrigger>
+          <HoverCardContent
             side="bottom"
             align="start"
             className="bg-surface text-on-surface rounded-large w-72 max-w-[calc(100vw-2rem)] p-4 text-sm"
@@ -158,8 +162,8 @@ export default function ProfileCardFeatures({
                 )
               })}
             </ol>
-          </TooltipContent>
-        </Tooltip>
+          </HoverCardContent>
+        </HoverCard>
       )}
 
       {transformLabel && <ProfileCardChip>{transformLabel}</ProfileCardChip>}

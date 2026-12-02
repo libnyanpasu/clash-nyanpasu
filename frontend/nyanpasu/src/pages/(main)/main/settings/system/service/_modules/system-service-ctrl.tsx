@@ -2,6 +2,8 @@ import { startCase } from 'es-toolkit/compat'
 import { AnimatePresence } from 'motion/react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { Collapsible, CollapsibleContent } from '@nyanpasu/ui/collapsible'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import {
   Dialog,
   DialogBody,
@@ -13,6 +15,7 @@ import {
   DialogTrigger,
 } from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { HighlightedCode } from '@/components/ui/highlighted-code'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -26,7 +29,6 @@ import type {
   CoreState,
   CoreType,
 } from '@nyanpasu/rpc/types'
-import { cn } from '@nyanpasu/utils'
 import {
   SettingsCard,
   SettingsCardAnimatedItem,
@@ -109,13 +111,7 @@ const ServiceDetailSection = ({
   )
 }
 
-// Rendered only while expanded: highlighting loads shiki and its WASM engine.
 const ServiceDetailRawJson = ({ code }: { code: string }) => {
-  const [highlighted, setHighlighted] = useState<{
-    code: string
-    html: string
-  }>()
-
   const ref = useRef<HTMLDivElement>(null)
 
   // The block opens below the fields, out of view in a short window.
@@ -123,35 +119,16 @@ const ServiceDetailRawJson = ({ code }: { code: string }) => {
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    import('@/utils/shiki')
-      .then(({ highlightJson }) => highlightJson(code))
-      .then((html) => {
-        if (!cancelled) setHighlighted({ code, html })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [code])
-
   return (
-    <div
-      ref={ref}
-      className={cn(
-        'bg-surface-container-high rounded-medium p-3 text-xs select-text',
-        '[&_.shiki]:bg-transparent! [&_.shiki_span]:bg-transparent!',
-        '[&_pre]:font-mono [&_pre]:leading-relaxed [&_pre]:wrap-anywhere [&_pre]:whitespace-pre-wrap',
-      )}
-      data-slot="service-detail-raw-json"
-    >
-      {highlighted?.code === code ? (
-        <div dangerouslySetInnerHTML={{ __html: highlighted.html }} />
-      ) : (
-        <pre>
-          <code>{code}</code>
-        </pre>
-      )}
+    <div ref={ref} data-slot="service-detail-raw-json">
+      <HighlightedCode
+        code={code}
+        lang="json"
+        className="select-text"
+        contentProps={{
+          className: 'wrap-anywhere whitespace-pre-wrap',
+        }}
+      />
     </div>
   )
 }
@@ -272,7 +249,11 @@ const ServiceDetailButton = () => {
                 )}
               </div>
 
-              {showRawJson && <ServiceDetailRawJson code={rawJson} />}
+              <Collapsible open={showRawJson}>
+                <CollapsibleContent>
+                  <ServiceDetailRawJson code={rawJson} />
+                </CollapsibleContent>
+              </Collapsible>
             </ScrollArea>
           </DialogBody>
 
@@ -377,47 +358,15 @@ const ServiceUninstallButton = () => {
     </Button>
   )
 }
-// Rendered in the open prompt only: highlighting loads shiki and its WASM
-// engine.
 const ServicePromptCode = ({ code }: { code: string }) => {
-  const [highlighted, setHighlighted] = useState<{
-    code: string
-    html: string
-  }>()
-
-  useEffect(() => {
-    let cancelled = false
-    import('@/utils/shiki')
-      .then(({ highlightShell }) => highlightShell(code))
-      .then((html) => {
-        if (!cancelled) setHighlighted({ code, html })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [code])
-
-  const className = cn(
-    'overflow-clip rounded select-text',
-    '[&>pre]:overflow-auto [&>pre]:p-2',
-    '[&>pre]:bg-surface-container-lowest!',
-  )
-
-  if (highlighted?.code !== code) {
-    return (
-      <div className={className}>
-        <pre>
-          <code>{code}</code>
-        </pre>
-      </div>
-    )
-  }
-
   return (
-    <div
-      className={className}
-      dangerouslySetInnerHTML={{
-        __html: highlighted.html,
+    <HighlightedCode
+      code={code}
+      lang="bash"
+      variant="outlined"
+      className="select-text"
+      contentProps={{
+        className: 'bg-surface-container-lowest p-2',
       }}
     />
   )
@@ -449,15 +398,13 @@ const ServicePromptButton = () => {
       return `cd "${coreDir}"\n${!isWindows ? 'sudo ' : ''}./nyanpasu-service ${operation}`
     }
     return ''
-  }, [systemService?.status, serviceInstallPrompt, coreDir, platform])
-
-  const handleCopyToClipboard = useLockFn(async () => {
-    if (!userOperationCommands) {
-      return
-    }
-
-    await writeClipboardText(userOperationCommands)
-  })
+  }, [
+    systemService?.status,
+    serviceInstallPrompt,
+    coreDir,
+    platform,
+    isWindows,
+  ])
 
   return (
     <Dialog>
@@ -485,9 +432,15 @@ const ServicePromptButton = () => {
         <DialogFooter>
           <DialogClose>{m.common_close()}</DialogClose>
 
-          <Button variant="flat" onClick={handleCopyToClipboard}>
+          <CopyButton
+            variant="flat"
+            disabled={!userOperationCommands}
+            onCopy={async () => {
+              await writeClipboardText(userOperationCommands)
+            }}
+          >
             {m.common_copy()}
-          </Button>
+          </CopyButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

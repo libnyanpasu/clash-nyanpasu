@@ -1,6 +1,4 @@
 import ArrowDownwardRounded from '~icons/material-symbols/arrow-downward-rounded'
-import CheckRounded from '~icons/material-symbols/check-rounded'
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
 import DeleteSweepRounded from '~icons/material-symbols/delete-sweep-rounded'
 import { cva } from 'class-variance-authority'
@@ -14,6 +12,7 @@ import {
 } from 'react'
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button, buttonVariants } from '@nyanpasu/ui/button'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import HighlightText from '@nyanpasu/ui/highlight-text'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { m } from '@/paraglide/messages'
@@ -192,8 +191,8 @@ export function LogVirtualItem({
 }
 
 // Every visible row has two action buttons. The shared Button keeps ripple
-// state and motion per instance, which outweighs the rest of a row, so rows
-// use plain buttons with the same look.
+// state and motion per instance, which outweighs the rest of a row, so the
+// inspect action uses a plain button with the same look.
 const rowActionVariants = cva(
   `${buttonVariants({ icon: true })} focus-visible:ring-primary shrink-0 focus-visible:ring-2`,
 )
@@ -231,19 +230,24 @@ export const LogRecord = memo(function LogRecord({
   const [loadedRaw, setLoadedRaw] = useState<string | null>(null)
   const [loadingRaw, setLoadingRaw] = useState(false)
   const [detailError, setDetailError] = useState(false)
-  const [copying, setCopying] = useState(false)
+  const loadingRawRef = useRef<Promise<string> | null>(null)
   useEffect(() => {
     if (!showing || !loadRaw) {
       setLoadedRaw(null)
       setDetailError(false)
       setLoadingRaw(false)
+      loadingRawRef.current = null
       return
     }
     let disposed = false
     setLoadingRaw(true)
     setLoadedRaw(null)
     setDetailError(false)
-    loadRaw()
+    const pending = loadRaw()
+    loadingRawRef.current = pending.then((value) =>
+      typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+    )
+    pending
       .then(
         (value) => {
           if (!disposed)
@@ -265,13 +269,7 @@ export const LogRecord = memo(function LogRecord({
     }
   }, [showing, loadRaw])
   const jsonId = useId()
-  const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
   const rawText = () =>
     loadedRaw ?? (typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2))
   return (
@@ -287,39 +285,31 @@ export const LogRecord = memo(function LogRecord({
           </span>
         )}
         <div className="ml-auto flex shrink-0 opacity-0 transition-opacity group-focus-within/log-record:opacity-100 group-hover/log-record:opacity-100 [@media(hover:none)]:opacity-100">
-          <button
-            type="button"
+          <CopyButton
+            variant="basic"
+            icon
             className={rowActionVariants()}
-            aria-label={copied ? m.logs_copied() : m.logs_copy()}
-            title={copied ? m.logs_copied() : m.logs_copy()}
-            disabled={copying || loadingRaw}
-            onClick={async () => {
-              if (copying) return
-              setCopying(true)
+            copyLabel={m.logs_copy()}
+            copiedLabel={m.logs_copied()}
+            disabled={loadingRaw}
+            onCopy={async () => {
               try {
-                const value = loadRaw && !loadedRaw ? await loadRaw() : null
                 const text =
-                  value === null
-                    ? rawText()
-                    : typeof value === 'string'
-                      ? value
-                      : JSON.stringify(value, null, 2)
+                  loadRaw && !loadedRaw
+                    ? await (loadingRawRef.current ??
+                        loadRaw().then((value) =>
+                          typeof value === 'string'
+                            ? value
+                            : JSON.stringify(value, null, 2),
+                        ))
+                    : rawText()
                 await writeClipboardText(text)
-                setCopied(true)
                 setCopyError(false)
               } catch {
                 setCopyError(true)
-              } finally {
-                setCopying(false)
               }
             }}
-          >
-            {copied ? (
-              <CheckRounded aria-hidden className="size-4" />
-            ) : (
-              <ContentCopyRounded aria-hidden className="size-4" />
-            )}
-          </button>
+          />
           <button
             type="button"
             aria-label={m.logs_view_json()}

@@ -1,5 +1,6 @@
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { Button } from '@nyanpasu/ui/button'
+import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
 import {
   DialogBody,
   DialogClose,
@@ -65,13 +66,14 @@ export default function CreditLicenseModal({
                   )}
 
                   {pkg.textIds.map((id) => (
-                    <pre
-                      key={id}
-                      className="bg-surface-container dark:bg-surface-container-high rounded-large p-4 font-mono text-xs break-words whitespace-pre-wrap"
-                      data-slot="credits-license-text"
-                    >
-                      {texts[id]}
-                    </pre>
+                    <CodeBlock key={id}>
+                      <CodeBlockContent
+                        className="break-words whitespace-pre-wrap"
+                        data-slot="credits-license-text"
+                      >
+                        {texts[id] ?? ''}
+                      </CodeBlockContent>
+                    </CodeBlock>
                   ))}
 
                   {pkg.textIds.length === 0 && (

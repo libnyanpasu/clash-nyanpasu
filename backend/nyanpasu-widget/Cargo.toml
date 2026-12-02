@@ -18,7 +18,7 @@ slint = { version = '=1.19.0', default-features = false, features = [
 # The winit backend is used directly rather than through slint's
 # `backend-winit`: Slint's backend selector always enables the backend's muda
 # menu support, and muda 0.21 defines the same Objective-C classes as the muda
-# 0.20 Tauri links, so macOS builds of the application fail to link. Slint's
+# 0.22 Tauri links, so macOS builds of the application fail to link. Slint's
 # internal crates only stay compatible within a release, hence the exact pin.
 i-slint-backend-winit = { version = '=1.19.0', default-features = false, features = [
   'renderer-software',

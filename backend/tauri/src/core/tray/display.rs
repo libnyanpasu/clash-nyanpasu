@@ -27,8 +27,8 @@ pub(super) enum TrayDisplay<M> {
     Known(Published<M>),
     /// A failure after the live menu may have changed left what it shows
     /// unknown. Nothing is diffed with it, and the next update rebuilds.
-    /// `attached` is the menu object the icon still holds, which a Linux
-    /// rebuild refills.
+    /// `attached` is the menu object and mode the icon still holds, so a
+    /// subsequent rebuild knows whether the menu mode changed.
     Unknown { attached: Option<M> },
 }
 
@@ -242,11 +242,11 @@ mod tests {
         assert_unknown(&display, Some("new"));
     }
 
-    /// Linux refills the menu object it holds in place; some items could not
-    /// be replaced and the publication returned early. The object stays the
-    /// one to refill, but the record no longer describes what it shows.
+    /// A publication failed before replacing the menu object; the icon still
+    /// holds the previous attachment so the next rebuild knows its mode, while
+    /// the record stays unknown.
     #[test]
-    fn a_partial_linux_refill_leaves_the_menu_unknown() {
+    fn an_interrupted_publication_retains_the_previous_attachment() {
         let mut display = known();
         display.published(Publication::Interrupted {
             attached: Some("old"),

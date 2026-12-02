@@ -349,7 +349,6 @@ impl Tray {
             app_handle.tray_by_id(tray_id.as_ref())
         };
 
-        let mut refill = Ok(());
         let tray = match tray {
             None => {
                 let mut builder = TrayIconBuilder::with_id(tray_id);
@@ -362,11 +361,9 @@ impl Tray {
                 }
                 #[cfg(target_os = "macos")]
                 {
-                    builder = builder
-                        .icon(tauri::image::Image::from_bytes(include_bytes!(
-                            "../../../icons/tray/macos/template.png"
-                        ))?)
-                        .icon_as_template(true);
+                    builder = builder.icon_templated(tauri::image::Image::from_bytes(
+                        include_bytes!("../../../icons/tray/macos/template.png"),
+                    )?);
                 }
                 if use_native_menu {
                     builder = builder.menu(&menu).on_menu_event(|app, event| {
@@ -386,35 +383,17 @@ impl Tray {
                 tray
             }
             Some(tray) => {
-                // This is a workaround for linux tray menu update. Due to the api disallow set_menu again
-                // and recreate tray icon will cause buggy tray. No icon and no menu.
-                // So this block is a dirty inheritance of the menu items from the previous tray menu.
-                if cfg!(target_os = "linux") {
-                    match attached.as_ref().map(|held| held.menu.clone()) {
-                        Some(previous_menu) if use_native_menu => {
-                            refill = refill_menu(&previous_menu, &menu);
-                        }
-                        Some(_) => {}
-                        None => {
-                            *attached = Some(Attached {
-                                menu,
-                                mode: menu_mode,
-                            })
-                        }
-                    }
-                } else {
-                    let native = use_native_menu.then(|| menu.clone());
-                    tray.set_menu(native)?;
-                    *attached = Some(Attached {
-                        menu,
-                        mode: menu_mode,
-                    });
-                }
+                let native = use_native_menu.then(|| menu.clone());
+                tray.set_menu(native)?;
+                *attached = Some(Attached {
+                    menu,
+                    mode: menu_mode,
+                });
                 tray
             }
         };
         tray.set_visible(true)?;
-        refill
+        Ok(())
     }
 
     /// Repaints the checkmarks, icon and tooltip from the stored view.
@@ -498,36 +477,35 @@ impl Tray {
             map
         };
 
+        let mut tooltip = format!(
+            "{}: {}\n{}: {}",
+            t!("tray.system_proxy"),
+            switch_map[&system_proxy],
+            t!("tray.tun_mode"),
+            switch_map[&tun_mode]
+        );
+        if has_transparent_proxy(view.menu.core) {
+            tooltip.push_str(&format!(
+                "\n{}: {}",
+                t!("tray.transparent_proxy"),
+                switch_map[&view.part.transparent_proxy]
+            ));
+        }
+
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = tray.set_tooltip(Some(&format!(
-                "{}: {}\n{}: {}",
-                t!("tray.system_proxy"),
-                switch_map[&system_proxy],
-                t!("tray.tun_mode"),
-                switch_map[&tun_mode]
-            )));
+            let _ = tray.set_tooltip(Some(&tooltip));
         }
         #[cfg(target_os = "linux")]
         {
+            // Under ksni, `ToolTip` carries both `title` and `description` (`tooltip`).
+            // Put the status text in only one slot so panels do not render it twice.
             if enable_tray_text {
-                let mut title = format!(
-                    "{}: {}\n{}: {}",
-                    t!("tray.system_proxy"),
-                    switch_map[&system_proxy],
-                    t!("tray.tun_mode"),
-                    switch_map[&tun_mode]
-                );
-                if has_transparent_proxy(view.menu.core) {
-                    title.push_str(&format!(
-                        "\n{}: {}",
-                        t!("tray.transparent_proxy"),
-                        switch_map[&view.part.transparent_proxy]
-                    ));
-                }
-                let _ = tray.set_title(Some(&title));
+                let _ = tray.set_title(Some(&tooltip));
+                let _ = tray.set_tooltip::<&str>(None);
             } else {
                 let _ = tray.set_title::<&str>(None);
+                let _ = tray.set_tooltip(Some(&tooltip));
             }
         }
 
@@ -647,35 +625,6 @@ impl TrayTarget for LiveTray<'_> {
             ControlFlow::Break(())
         })
     }
-}
-
-/// Replaces the items of the menu the Linux tray holds with those of `menu`,
-/// as far as it can. The menu object itself stays: GTK cannot take a new one.
-fn refill_menu(previous_menu: &Menu<tauri::Wry>, menu: &Menu<tauri::Wry>) -> Result<()> {
-    let mut whole = true;
-    if let Ok(items) = previous_menu.items() {
-        tracing::debug!("removing previous tray menu items");
-        for item in items {
-            let removed = previous_menu.remove(&item);
-            whole &= removed.is_ok();
-            log_err!(removed, "failed to remove menu item");
-        }
-    } else {
-        whole = false;
-    }
-    // migrate the menu items
-    if let Ok(items) = menu.items() {
-        tracing::debug!("migrating new tray menu items");
-        for item in items {
-            let appended = previous_menu.append(&item);
-            whole &= appended.is_ok();
-            log_err!(appended, "failed to append menu item");
-        }
-    } else {
-        whole = false;
-    }
-    anyhow::ensure!(whole, "the tray menu was only partly replaced");
-    Ok(())
 }
 
 /// Copies the proxy environment for the port the facade reports.

@@ -15,7 +15,7 @@ crate-type = ['staticlib', 'cdylib', 'rlib']
 doctest = false
 
 [build-dependencies]
-tauri-build = { version = '2.1', features = [] }
+tauri-build = { version = '2.8', features = [] }
 serde = '1'
 serde_json = { version = '1.0', features = ['preserve_order'] }
 jiff = '1'
@@ -128,7 +128,7 @@ colored = '3'
 clap = { version = '4.5.4', features = ['derive'] }
 
 # GUI Utilities
-rfd = { version = '0.17', default-features = false, features = [
+rfd = { version = '0.18', default-features = false, features = [
   'gtk3',
   'common-controls-v6',
 ] }  # cross platform dialog
@@ -209,8 +209,9 @@ fast_image_resize = '6'
 display-info = '0.5.0'  # should be removed after upgrading to tauri v2
 
 # Tauri Dependencies
-tauri = { version = '2.4', features = [
+tauri = { version = '2.13', features = [
   'tray-icon',
+  'linux-ksni',
   'image-png',
   'image-ico',
   'rustls-tls',
@@ -218,8 +219,8 @@ tauri = { version = '2.4', features = [
 ] }
 tauri-plugin-os = '2.2'
 tauri-plugin-clipboard-manager = '2.2'
-tauri-plugin-fs = '2.2'
-tauri-plugin-dialog = '2.2'
+tauri-plugin-fs = '2.8'
+tauri-plugin-dialog = '2.9'
 tauri-plugin-process = '2.2'
 tauri-plugin-updater = '2.2'
 tauri-plugin-shell = '2.2'
@@ -301,7 +302,7 @@ windows-sys = { version = '0.61', features = [
 ] }
 atomicwrites = '0.4.4'
 redb = '5.0.0'
-tauri = { version = '2.4', features = ['test'] }
+tauri = { version = '2.13', features = ['test'] }
 struct-patch = '0.14'
 zip = '9.0.0'
 nyanpasu-core = { path = '../nyanpasu-core', default-features = false, features = [

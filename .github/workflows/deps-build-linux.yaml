@@ -89,6 +89,9 @@ jobs:
           esac
           cargo binstall -y cross
 
+      # Keep libappindicator3-dev for now: although the app uses Tauri's `linux-ksni`
+      # StatusNotifierItem backend over D-Bus at runtime, tauri-cli 2.13 still queries
+      # pkg-config for appindicator whenever `tauri/tray-icon` is enabled during bundling.
       - name: Setup Toolchain
         run: |
           sudo apt-get update

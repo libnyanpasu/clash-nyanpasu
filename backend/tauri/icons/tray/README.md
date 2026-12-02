@@ -1,26 +1,39 @@
-# Tray icon presets
+# Tray icons
 
-Windows settings offer two presets through the existing custom-icon upload RPC.
-Applying a preset replaces the saved normal, TUN, and system-proxy icons; each
-state can still be customized afterwards. Reset restores the original cat icon.
-The three uploads are sequential: a failed upload may leave earlier states changed;
-the settings refresh the saved icons even after failure.
+Every platform shows the same colored cats: white or black while no proxy is
+on, pink for the system proxy, blue for TUN and, on Linux with Mihomo, navy for
+the transparent proxy. TUN wins over the transparent proxy, which wins over the
+system proxy.
 
-| Preset      | Normal              | TUN              | System proxy              |
-| ----------- | ------------------- | ---------------- | ------------------------- |
-| Minimal cat | `cat/normal.png`    | `cat/tun.png`    | `cat/system-proxy.png`    |
-| Mascot      | `mascot/normal.png` | `mascot/tun.png` | `mascot/system-proxy.png` |
+The normal cat follows the `tray_normal_icon_tone` setting. `auto` shows the
+black cat on a light taskbar or menu bar and the white cat on a dark one, read
+from `SystemUsesLightTheme` on Windows and the status item's appearance on
+macOS, and repaints when either changes. Linux cannot tell a panel's color, so
+`auto` shows the white cat there. A normal icon the user stored replaces the
+cat whatever the tone.
+
+On macOS the tray cache centers the icon in a transparent 22 pt square at 18 pt,
+as menu bar items expect; Windows and Linux fill a 32 px square. The cache is
+rendered for the largest display scale factor.
+
+## Presets
+
+The tray settings offer the cats (automatic, white or black) and the mascot
+through the existing custom-icon upload RPC. A cat preset removes the stored
+icons so the bundled ones show; the mascot preset uploads its artwork into every
+state, the Linux transparent proxy state taking the TUN artwork. Each state can
+still be customized afterwards. The uploads are sequential: a failed upload may
+leave earlier states changed; the settings refresh the saved icons even after
+failure.
+
+| Preset | Normal              | TUN              | System proxy              |
+| ------ | ------------------- | ---------------- | ------------------------- |
+| Mascot | `mascot/normal.png` | `mascot/tun.png` | `mascot/system-proxy.png` |
 
 The mascot assets are 192 × 192 RGBA PNGs, resized from `new-tray/win-normal.png`,
 `new-tray/win-tun.png`, and `new-tray/win-sys.png` with macOS `sips -z 192 192`.
 They preserve the source artwork and fit the existing 1 MiB upload limit. The
 backend generates the DPI-scaled tray cache with its existing Lanczos3 resizer.
-
-macOS continues to use `macos/template.png` as a template image. The entire tray
-icon customization UI is hidden there: passing colored round mascot artwork through template
-rendering would lose its internal color detail. A future macOS mascot option
-needs a separately designed monochrome glyph or explicit non-template rendering;
-it must also handle startup and subsequent tray refreshes consistently.
 
 ## Generated cat icons
 

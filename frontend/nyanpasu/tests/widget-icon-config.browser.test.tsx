@@ -40,6 +40,12 @@ vi.mock('@nyanpasu/query', async (original) => ({
   useWidgetIcon: () => undefined,
   invokeMutation: (mutation: unknown, input: Record<string, unknown>) =>
     state.upload(mutation, ...Object.values(input)),
+  // The shared icon page reads the tray cat's tone; the widget has no tone preset.
+  useSetting: (key: string) => {
+    if (key !== 'tray_normal_icon_tone') throw new Error(`unexpected ${key}`)
+
+    return { value: 'auto', upsert: vi.fn() }
+  },
 }))
 
 test('the widget presets write the widget icons, not the tray icons', async ({

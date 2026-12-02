@@ -3,13 +3,16 @@ import { m } from '@/paraglide/messages'
 import { mutations, queries } from '@/services/rpc'
 import { useWidgetIcon } from '@nyanpasu/query'
 import {
+  ICON_SET_MODES,
+  WIDGET_ICON_PRESETS,
+} from '../../_modules/icon-set-presets'
+import {
   IconSetStoreProvider,
   type IconSetStore,
 } from '../../_modules/icon-set-store'
 import TrayIconConfig from '../../_modules/tray-icon-config'
 
-// The widget's own icons. Unlike the tray, the widget draws coloured artwork
-// on every platform, so the presets are offered everywhere.
+// The widget's own icons, which have no transparent proxy state.
 const WIDGET_ICON_STORE: IconSetStore = {
   useIcon: useWidgetIcon,
   Image: WidgetImage,
@@ -18,7 +21,8 @@ const WIDGET_ICON_STORE: IconSetStore = {
   setIconFromBytes: mutations.setWidgetIconFromBytes(),
   kind: 'widget',
   isSetKey: 'isWidgetIconSet',
-  presets: true,
+  modes: ICON_SET_MODES,
+  presets: WIDGET_ICON_PRESETS,
   messages: {
     label: m.settings_nyanpasu_network_statistic_widget_logo_label,
     presetTitle: m.settings_nyanpasu_network_statistic_widget_logo_preset_title,

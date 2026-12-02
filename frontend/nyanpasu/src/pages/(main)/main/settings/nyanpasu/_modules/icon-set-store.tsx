@@ -5,11 +5,17 @@ import { m } from '@/paraglide/messages'
 import { mutations, queries } from '@/services/rpc'
 import { useTrayIcon } from '@nyanpasu/query'
 import type { TrayIcon } from '@nyanpasu/rpc/types'
+import {
+  ICON_SET_MODES,
+  TRAY_ICON_PRESETS,
+  type IconSetPreset,
+  type TrayIconStateMode,
+} from './icon-set-presets'
 
 /**
- * Where an icon set with a normal, a TUN and a system proxy icon is stored:
- * the tray's, or the statistic widget's own. The icon set editor reads and
- * writes through it, so one editor serves both.
+ * Where an icon set with an icon per proxy state is stored: the tray's, or the
+ * statistic widget's own. The icon set editor reads and writes through it, so
+ * one editor serves both.
  */
 export interface IconSetStore {
   useIcon: (mode: TrayIcon, version?: number) => string
@@ -22,8 +28,9 @@ export interface IconSetStore {
   /** Identifies the icon set in preset detection. */
   kind: 'tray' | 'widget'
   isSetKey: string
-  /** Whether the preset cards are offered; otherwise each state is edited on its own. */
-  presets: boolean
+  /** The states the set has an icon for. */
+  modes: TrayIconStateMode[]
+  presets: IconSetPreset[]
   messages: {
     label: () => string
     presetTitle: () => string
@@ -40,7 +47,8 @@ export const TRAY_ICON_STORE: IconSetStore = {
   setIconFromBytes: mutations.setTrayIconFromBytes(),
   kind: 'tray',
   isSetKey: 'isTrayIconSet',
-  presets: false,
+  modes: ICON_SET_MODES,
+  presets: TRAY_ICON_PRESETS,
   messages: {
     label: m.settings_nyanpasu_tray_icon,
     presetTitle: m.settings_nyanpasu_tray_icon_preset_title,

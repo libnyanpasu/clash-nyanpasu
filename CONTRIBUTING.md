@@ -60,8 +60,10 @@ To ensure the project runs correctly locally, the following dependencies are req
 On Linux, also install the Tauri system libraries, for example on Debian/Ubuntu:
 
 ```bash
-sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libappindicator3-dev librsvg2-dev patchelf
+sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev patchelf
 ```
+
+The Linux tray uses D-Bus (`ksni` / StatusNotifierItem) and does not require `libappindicator` at runtime or for `cargo build`. Building Linux bundles with `pnpm build` (`tauri-cli` 2.13) still requires `libappindicator3-dev` or `libayatana-appindicator3-dev` installed on the build host because `tauri-cli` checks `pkg-config` whenever `tauri`'s `tray-icon` feature is enabled.
 
 See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for other platforms.
 

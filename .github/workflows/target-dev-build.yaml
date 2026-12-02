@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
@@ -319,7 +319,7 @@ jobs:
           persist-credentials: false
       - name: Install Node
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 
@@ -364,7 +364,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: latest
 

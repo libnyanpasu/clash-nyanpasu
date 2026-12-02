@@ -1,3 +1,5 @@
+import VisibilityOffRounded from '~icons/material-symbols/visibility-off-rounded'
+import VisibilityRounded from '~icons/material-symbols/visibility-rounded'
 import { cva, type VariantProps } from 'class-variance-authority'
 import {
   ChangeEvent,
@@ -59,7 +61,7 @@ export type InputContainerVariants = VariantProps<typeof inputContainerVariants>
 export const inputVariants = cva(
   [
     'peer',
-    'w-full border-none p-0',
+    'min-w-0 flex-1 w-full border-none p-0',
     'bg-transparent outline-hidden',
     'transition-[margin] duration-150 motion-reduce:transition-none',
   ],
@@ -75,14 +77,20 @@ export const inputVariants = cva(
         false: '',
       },
       haveLabel: {
-        // The resting label sits where the placeholder renders, so the
-        // placeholder shows only once focus floats the label. `!important`
-        // beats normalize.css's unlayered `::-webkit-input-placeholder` color.
-        true: 'not-focus:placeholder:text-transparent!',
+        true: '',
         false: '',
       },
     },
     compoundVariants: [
+      {
+        // The resting label sits where the placeholder renders, so the
+        // placeholder shows only once focus or a leading adornment floats the
+        // label. `!important` beats normalize.css's unlayered
+        // `::-webkit-input-placeholder` color.
+        haveLabel: true,
+        haveValue: false,
+        className: 'not-focus:placeholder:text-transparent!',
+      },
       {
         variant: 'filled',
         haveValue: true,
@@ -421,22 +429,30 @@ export const InputLine = ({ className, ...props }: ComponentProps<'input'>) => {
 
 export type InputProps = ComponentProps<'input'> & {
   label?: string
+  /** Optional leading icon or prefix rendered inside the field container. */
+  startAdornment?: ReactNode
+  /** Optional trailing icon, suffix, or action rendered inside the field container. */
+  endAdornment?: ReactNode
 } & InputContainerVariants
 
-/**
- * M3E text input field. Defaults to the recommended `outlined` variant;
- * `filled` and `underlined` are retained only for dense or inline layouts where
- * an outline cannot fit.
- */
-export const Input = ({
+type InputBaseProps = InputProps & {
+  rootSlot?: string
+}
+
+const InputBase = ({
   variant = 'outlined',
   className,
   label,
+  startAdornment,
+  endAdornment,
+  rootSlot = 'input',
   children,
   onChange,
   ...props
-}: InputProps) => {
-  const [haveValue, setHaveValue] = useState(false)
+}: InputBaseProps) => {
+  const [haveValue, setHaveValue] = useState(() =>
+    Boolean(props.value || props.defaultValue),
+  )
 
   const legendLabel = useMemo<ReactNode>(() => {
     if (label) {
@@ -456,6 +472,12 @@ export const Input = ({
   }, [label, children])
 
   const haveLabel = Boolean(legendLabel)
+  const hasStartAdornment = startAdornment != null
+  const hasEndAdornment = endAdornment != null
+  const hasAdornment = hasStartAdornment || hasEndAdornment
+  // Float the label into the notch whenever a leading adornment is present so
+  // it never collides with the resting label or notched border.
+  const isLabelFloated = haveValue || hasStartAdornment
 
   useEffect(() => {
     setHaveValue(Boolean(props.value || props.defaultValue))
@@ -470,16 +492,28 @@ export const Input = ({
     <InputContext.Provider
       value={{
         haveLabel,
-        haveValue,
+        haveValue: isLabelFloated,
         variant,
       }}
     >
-      <InputContainer>
+      <InputContainer
+        data-slot={rootSlot}
+        className={cn(hasAdornment && 'gap-2')}
+      >
+        {hasStartAdornment && (
+          <span
+            data-slot="input-start-adornment"
+            className="text-on-surface-variant flex shrink-0 items-center"
+          >
+            {startAdornment}
+          </span>
+        )}
+
         <input
           className={cn(
             inputVariants({
               variant,
-              haveValue,
+              haveValue: isLabelFloated,
               haveLabel,
             }),
             className,
@@ -492,11 +526,20 @@ export const Input = ({
           {...props}
         />
 
+        {hasEndAdornment && (
+          <span
+            data-slot="input-end-adornment"
+            className="text-on-surface-variant flex shrink-0 items-center"
+          >
+            {endAdornment}
+          </span>
+        )}
+
         <OutlinedNotchFieldsets
           variant={variant}
           label={legendLabel}
           haveLabel={haveLabel}
-          haveValue={haveValue}
+          haveValue={isLabelFloated}
         />
 
         {label && <InputLabel>{label}</InputLabel>}
@@ -509,7 +552,82 @@ export const Input = ({
   )
 }
 
+/**
+ * M3E text input field. Defaults to the recommended `outlined` variant;
+ * `filled` and `underlined` are retained only for dense or inline layouts where
+ * an outline cannot fit.
+ */
+export const Input = (props: InputProps) => {
+  return <InputBase rootSlot="input" {...props} />
+}
+
 Input.displayName = 'Input'
+
+export type PasswordInputProps = Omit<InputProps, 'type'> & {
+  /** Accessible label for the visibility toggle button. */
+  toggleLabel?: string
+  /** Initial visibility state for uncontrolled usage. */
+  defaultVisible?: boolean
+}
+
+/**
+ * Password input built on `Input` with a built-in visibility toggle button.
+ */
+export const PasswordInput = ({
+  toggleLabel = 'Toggle password visibility',
+  defaultVisible = false,
+  autoComplete = 'current-password',
+  disabled,
+  endAdornment,
+  ...props
+}: PasswordInputProps) => {
+  const [visible, setVisible] = useState(defaultVisible)
+
+  const toggleButton = (
+    <button
+      type="button"
+      data-slot="password-input-toggle"
+      aria-label={toggleLabel}
+      aria-pressed={visible}
+      disabled={disabled}
+      onClick={() => setVisible((current) => !current)}
+      className={cn(
+        'text-on-surface-variant -me-2 grid size-8 shrink-0 cursor-pointer place-content-center rounded-full',
+        'hover:bg-on-surface/8 transition-colors motion-reduce:transition-none',
+        'focus-visible:outline-primary outline-none focus-visible:outline-2',
+        'disabled:cursor-not-allowed disabled:opacity-38',
+      )}
+    >
+      {visible ? (
+        <VisibilityOffRounded aria-hidden="true" className="size-5" />
+      ) : (
+        <VisibilityRounded aria-hidden="true" className="size-5" />
+      )}
+    </button>
+  )
+
+  return (
+    <InputBase
+      rootSlot="password-input"
+      type={visible ? 'text' : 'password'}
+      autoComplete={autoComplete}
+      disabled={disabled}
+      endAdornment={
+        endAdornment != null ? (
+          <span className="flex items-center gap-1">
+            {endAdornment}
+            {toggleButton}
+          </span>
+        ) : (
+          toggleButton
+        )
+      }
+      {...props}
+    />
+  )
+}
+
+PasswordInput.displayName = 'PasswordInput'
 
 export const InputLabel = ({
   className,

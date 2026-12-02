@@ -1,5 +1,6 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import Brightness6Rounded from '~icons/material-symbols/brightness-6-rounded'
+import CodeRounded from '~icons/material-symbols/code-rounded'
 import NotificationsRounded from '~icons/material-symbols/notifications-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
@@ -16,8 +17,13 @@ import {
   CardHeader,
   Circle,
   CircleSVG,
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CopyButton,
   EmptyState,
   HighlightText,
+  InlineCode,
   ItemAction,
   ItemGroup,
   ItemSection,
@@ -28,6 +34,7 @@ import {
   Kbd,
   LazyImage,
   SearchField,
+  Skeleton,
   Sparkline,
   TextMarquee,
 } from '@nyanpasu/ui'
@@ -40,6 +47,13 @@ const INLINE_SVG_PREVIEW =
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3e64a7"/><stop offset="100%" stop-color="#685781"/></linearGradient></defs><rect width="320" height="120" rx="20" fill="url(#g)"/><circle cx="250" cy="60" r="36" fill="rgba(255,255,255,0.22)"/><text x="24" y="68" fill="#ffffff" font-family="sans-serif" font-size="18" font-weight="600">LazyImage SVG</text></svg>',
   )
+
+const SAMPLE_YAML_SNIPPET = `mixed-port: 7890
+allow-lan: false
+mode: rule
+dns:
+  enable: true
+  enhanced-mode: fake-ip`
 
 export function SurfacesDataPage() {
   const [series, setSeries] = useState(INITIAL_SERIES)
@@ -69,7 +83,7 @@ export function SurfacesDataPage() {
       <PageHeader
         eyebrow="Components · Surfaces & Data"
         title="Cards, Sparklines & Data Display"
-        description="Tonal cards without shadow clutter, D3 Catmull-Rom sparklines, search highlighting, auto-marquee overflow text, keyboard badges, circular meters, and empty states."
+        description="Tonal cards without shadow clutter, code blocks & copy buttons, skeleton placeholders, D3 Catmull-Rom sparklines, search highlighting, auto-marquee overflow text, keyboard badges, circular meters, and empty states."
         badges={[
           'Card',
           'Badge',
@@ -77,6 +91,10 @@ export function SurfacesDataPage() {
           'ItemAction',
           'ItemSwitch',
           'ItemSplitSwitch',
+          'CodeBlock',
+          'InlineCode',
+          'CopyButton',
+          'Skeleton',
           'Sparkline',
           'HighlightText',
           'TextMarquee',
@@ -424,6 +442,87 @@ export function SurfacesDataPage() {
               <Kbd>⌘</Kbd>
               <Kbd>⇧</Kbd>
               <Kbd>P</Kbd>
+            </div>
+          </div>
+        </SpecimenCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <SpecimenCard
+          title="CodeBlock, InlineCode & CopyButton"
+          description="Tonal monospace surfaces with transparent Shiki slot support, inline code chips, and animated clipboard copy feedback."
+          slots={[
+            'code-block',
+            'code-block-header',
+            'code-block-content',
+            'inline-code',
+            'copy-button',
+          ]}
+          code={`<CodeBlock>
+  <CodeBlockHeader copyValue={yaml}>
+    <span>config.yaml</span>
+  </CodeBlockHeader>
+  <CodeBlockContent>{yaml}</CodeBlockContent>
+</CodeBlock>`}
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-on-surface-variant text-xs leading-5">
+              Bind the REST controller on{' '}
+              <InlineCode>127.0.0.1:9090</InlineCode> or copy the profile
+              snippet directly.
+            </p>
+
+            <CodeBlock>
+              <CodeBlockHeader copyValue={SAMPLE_YAML_SNIPPET}>
+                <CodeRounded className="size-4 shrink-0" aria-hidden="true" />
+                <span>config.yaml</span>
+              </CodeBlockHeader>
+              <CodeBlockContent>{SAMPLE_YAML_SNIPPET}</CodeBlockContent>
+            </CodeBlock>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <CopyButton value="127.0.0.1:7890" />
+              <CopyButton variant="stroked" value="127.0.0.1:7890">
+                Copy Proxy Address
+              </CopyButton>
+            </div>
+          </div>
+        </SpecimenCard>
+
+        <SpecimenCard
+          title="Skeleton Placeholders"
+          description="Semantic surface-container-highest placeholders with motion-safe pulse across text, circular, rectangular, and rounded variants."
+          slots={['skeleton']}
+          code={`<div className="flex items-center gap-3">
+  <Skeleton variant="circular" />
+  <div className="flex-1 space-y-2">
+    <Skeleton variant="text" className="w-1/2" />
+    <Skeleton variant="text" className="w-3/4" />
+  </div>
+</div>`}
+        >
+          <div className="flex flex-col gap-4">
+            <div className="bg-surface-container-lowest dark:bg-surface-container rounded-large flex items-center gap-3 p-4">
+              <Skeleton variant="circular" className="size-12" />
+              <div className="flex flex-1 flex-col gap-2">
+                <Skeleton variant="text" className="w-2/5" />
+                <Skeleton variant="text" className="w-4/5" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-on-surface-variant text-[11px] font-medium">
+                  rounded
+                </span>
+                <Skeleton variant="rounded" className="h-16" />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-on-surface-variant text-[11px] font-medium">
+                  rectangular
+                </span>
+                <Skeleton variant="rectangular" className="h-16" />
+              </div>
             </div>
           </div>
         </SpecimenCard>

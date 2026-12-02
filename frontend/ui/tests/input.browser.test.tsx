@@ -2,8 +2,13 @@ import '../../theme/src/styles/theme.css'
 import '@/assets/styles/tailwind.css'
 import { expect, test } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
-import { Input, NumericInput, Textarea } from '@nyanpasu/ui/input'
+import { page, userEvent } from 'vitest/browser'
+import {
+  Input,
+  NumericInput,
+  PasswordInput,
+  Textarea,
+} from '@nyanpasu/ui/input'
 
 test('Outlined Input uses two-layer notched fieldsets with opacity focus transition and aligned notch', async () => {
   const { container } = await render(
@@ -98,4 +103,67 @@ test('NumericInput and outlined Textarea render notched fieldsets while filled a
   const textareaContainer = container.querySelector('[data-slot="textarea"]')
   expect(textareaContainer).not.toBeNull()
   expect(textareaContainer?.querySelectorAll('fieldset')).toHaveLength(2)
+})
+
+test('Input renders startAdornment and endAdornment cleanly without overlapping the notched label', async () => {
+  const { container } = await render(
+    <Input
+      label="Subscription URL"
+      placeholder="example.com/config"
+      startAdornment={<span data-test="start">https://</span>}
+      endAdornment={<span data-test="end">.yaml</span>}
+    />,
+  )
+
+  const startEl = container.querySelector(
+    '[data-slot="input-start-adornment"]',
+  )!
+  const endEl = container.querySelector('[data-slot="input-end-adornment"]')!
+  const labelEl = container.querySelector('label')!
+  const inputEl = page.getByRole('textbox').element() as HTMLInputElement
+  const [baseFieldset] = Array.from(container.querySelectorAll('fieldset'))
+  const baseLegend = baseFieldset.querySelector('legend')!
+
+  expect(startEl).not.toBeNull()
+  expect(endEl).not.toBeNull()
+  // Leading adornment floats the label into the notch so it never overlaps.
+  expect(getComputedStyle(baseLegend).display).toBe('block')
+
+  const startRect = startEl.getBoundingClientRect()
+  const inputRect = inputEl.getBoundingClientRect()
+  const endRect = endEl.getBoundingClientRect()
+  const labelRect = labelEl.getBoundingClientRect()
+
+  expect(startRect.right).toBeLessThanOrEqual(inputRect.left + 1)
+  expect(inputRect.right).toBeLessThanOrEqual(endRect.left + 1)
+  expect(labelRect.bottom).toBeLessThanOrEqual(startRect.top + 4)
+})
+
+test('PasswordInput toggles password visibility with accessible button state', async () => {
+  const { container } = await render(
+    <PasswordInput
+      label="API Secret"
+      aria-label="API Secret"
+      defaultValue="s3cr3t"
+      toggleLabel="Reveal secret"
+    />,
+  )
+
+  const root = container.querySelector('[data-slot="password-input"]')
+  expect(root).not.toBeNull()
+
+  const input = root!.querySelector<HTMLInputElement>('input')!
+  expect(input.type).toBe('password')
+
+  const toggle = page.getByRole('button', { name: 'Reveal secret' })
+  await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect.element(toggle).toHaveAttribute('type', 'button')
+
+  await userEvent.click(toggle)
+  expect(input.type).toBe('text')
+  await expect.element(toggle).toHaveAttribute('aria-pressed', 'true')
+
+  await userEvent.click(toggle)
+  expect(input.type).toBe('password')
+  await expect.element(toggle).toHaveAttribute('aria-pressed', 'false')
 })

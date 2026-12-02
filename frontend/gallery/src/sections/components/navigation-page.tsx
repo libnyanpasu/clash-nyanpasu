@@ -1,6 +1,7 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DescriptionRounded from '~icons/material-symbols/description-rounded'
+import ExpandMoreRounded from '~icons/material-symbols/expand-more-rounded'
 import FolderRounded from '~icons/material-symbols/folder-rounded'
 import PublicRounded from '~icons/material-symbols/public-rounded'
 import SettingsRounded from '~icons/material-symbols/settings-rounded'
@@ -14,6 +15,10 @@ import {
   AccordionTrigger,
   AnimatedTabs,
   AnimatedTabsItem,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   DndGrid,
   DndGridItem,
   DndGridRoot,
@@ -57,6 +62,7 @@ export function NavigationPage() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const [activeListId, setActiveListId] = useState('blue')
   const [activeRailId, setActiveRailId] = useState('proxies')
+  const [collapsibleOpen, setCollapsibleOpen] = useState(true)
   const [gridItems, setGridItems] = useState(INITIAL_GRID_ITEMS)
 
   return (
@@ -64,7 +70,7 @@ export function NavigationPage() {
       <PageHeader
         eyebrow="Components · Navigation & Layout"
         title="Navigation, Sidebars, Menus & Grids"
-        description="Spring-animated navigation rails, asymmetric NavigationList with fixed icon hues and cookie morphing, pill tabs, menubars, accordions, scroll areas, and draggable dashboard grids."
+        description="Spring-animated navigation rails, asymmetric NavigationList with fixed icon hues and cookie morphing, pill tabs, menubars, accordions, collapsibles, scroll areas, and draggable dashboard grids."
         badges={[
           'AnimatedTabs',
           'NavigationList',
@@ -73,6 +79,7 @@ export function NavigationPage() {
           'Menubar',
           'LauncherMenu',
           'Accordion',
+          'Collapsible',
           'ScrollArea',
           'Separator',
           'DndGrid',
@@ -259,10 +266,39 @@ export function NavigationPage() {
         </SpecimenCard>
 
         <SpecimenCard
-          title="Accordion, Sidebar, ScrollArea & Separator"
-          description="Collapsible sections and custom-styled scroll containers."
+          title="Accordion, Collapsible, Sidebar, ScrollArea & Separator"
+          description="Collapsible sections with M3E spring height/opacity transitions and custom-styled scroll containers."
+          slots={['collapsible', 'collapsible-trigger', 'collapsible-content']}
         >
           <div className="flex flex-col gap-4">
+            <Collapsible
+              open={collapsibleOpen}
+              onOpenChange={setCollapsibleOpen}
+              className="bg-surface-container-low rounded-large p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-on-surface text-xs font-semibold">
+                  Advanced DNS Diagnostics
+                </span>
+                <CollapsibleTrigger asChild>
+                  <Button variant="basic" className="h-8 gap-1 px-3 text-xs">
+                    <span>{collapsibleOpen ? 'Hide' : 'Show'}</span>
+                    <ExpandMoreRounded
+                      aria-hidden="true"
+                      className={`size-4 transition-transform motion-reduce:transition-none ${collapsibleOpen ? 'rotate-180' : ''}`}
+                    />
+                  </Button>
+                </CollapsibleTrigger>
+              </div>
+              <CollapsibleContent className="pt-2">
+                <div className="bg-surface-container-lowest dark:bg-surface-container text-on-surface-variant rounded-medium p-3 text-xs leading-5">
+                  CollapsibleContent keeps mounted during exit via
+                  AnimatePresence + forceMount and animates smoothly with
+                  M3E_MOTION springs.
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+
             <Accordion defaultValue="surfaces">
               <AccordionItem value="surfaces">
                 <AccordionTrigger>Why no hairline borders?</AccordionTrigger>

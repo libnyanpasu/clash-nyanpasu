@@ -1,3 +1,7 @@
+import BoltRounded from '~icons/material-symbols/bolt-rounded'
+import KeyRounded from '~icons/material-symbols/key-rounded'
+import PublicRounded from '~icons/material-symbols/public-rounded'
+import ShieldRounded from '~icons/material-symbols/shield-rounded'
 import { useState } from 'react'
 import {
   createTheme,
@@ -7,10 +11,16 @@ import {
 } from '@nyanpasu/theme'
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
 import {
+  Button,
   Checkbox,
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
   DateTimeField,
+  Field,
+  FieldControl,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
   FilterChip,
   HctColorPicker,
   HctColorPickerHexField,
@@ -19,8 +29,13 @@ import {
   HctColorPickerSlider,
   HctColorPickerSliders,
   Input,
+  Label,
   NumberStepper,
   NumericInput,
+  PasswordInput,
+  RadioCard,
+  RadioGroup,
+  RadioGroupItem,
   SearchField,
   Select,
   SelectContent,
@@ -69,15 +84,25 @@ export function InputsPage() {
   const [chipUdp, setChipUdp] = useState(false)
   const [pickerColor, setPickerColor] = useState('#3e64a7')
   const [schemeVariant, setSchemeVariant] = useState('tonalSpot')
+  const [secretValue, setSecretValue] = useState('nyanpasu-token-2026')
+  const [dnsMode, setDnsMode] = useState('redir-host')
+  const [routingCard, setRoutingCard] = useState('rule')
+  const [fieldValue, setFieldValue] = useState('127.0.0.1:9090')
+  const [fieldError, setFieldError] = useState<string | null>(null)
+  const [fieldCheckbox, setFieldCheckbox] = useState(true)
 
   return (
     <div className="flex flex-col gap-6" data-slot="gallery-inputs-page">
       <PageHeader
         eyebrow="Components · Inputs"
         title="Inputs, Pickers & Selection Controls"
-        description="Filled and outlined fields, numeric steppers, native-accessible selects, switches, checkboxes, filter chips, sliders, and the Material HCT color picker."
+        description="Filled and outlined fields with adornments, PasswordInput, Field composition, RadioGroup & RadioCard, numeric steppers, selects, switches, checkboxes, filter chips, sliders, and HCT color picker."
         badges={[
           'Input',
+          'PasswordInput',
+          'Field',
+          'RadioGroup',
+          'RadioCard',
           'SearchField',
           'NumberStepper',
           'DateTimeField',
@@ -124,6 +149,20 @@ export function InputsPage() {
             min={1024}
             max={65535}
             onChange={setPortValue}
+          />
+          <Input
+            label="Subscription Endpoint"
+            startAdornment={<PublicRounded className="size-5" aria-hidden />}
+            endAdornment={
+              <span className="font-mono text-xs uppercase">.yaml</span>
+            }
+            defaultValue="https://example.com/profile"
+          />
+          <PasswordInput
+            label="Core API Secret (PasswordInput)"
+            startAdornment={<KeyRounded className="size-5" aria-hidden />}
+            value={secretValue}
+            onChange={(event) => setSecretValue(event.target.value)}
           />
           <div className="md:col-span-2">
             <Textarea
@@ -324,6 +363,168 @@ export function InputsPage() {
           </div>
         </div>
       </SpecimenCard>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <SpecimenCard
+          title="RadioGroup & RadioCard"
+          description="Mutually exclusive M3E radio controls with expressive spring inner-dot animation alongside rich selectable RadioCards."
+          slots={[
+            'radio-group',
+            'radio-group-item',
+            'radio-group-indicator',
+            'radio-card',
+            'radio-card-indicator',
+          ]}
+          code={`<RadioGroup value={mode} onValueChange={setMode}>
+  <FieldControl>
+    <RadioGroupItem id="dns-redir" value="redir-host" />
+    <Label htmlFor="dns-redir">Redir-Host</Label>
+  </FieldControl>
+  <RadioCard
+    value="rule"
+    icon={<ShieldRounded className="size-5" />}
+    title="Rule Mode"
+    description="Route traffic using profile rulesets."
+  />
+</RadioGroup>`}
+        >
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+              <span className="text-on-surface-variant text-xs font-medium">
+                Standard RadioGroup
+              </span>
+              <RadioGroup
+                aria-label="DNS enhanced mode"
+                value={dnsMode}
+                onValueChange={setDnsMode}
+              >
+                <FieldControl>
+                  <RadioGroupItem id="gallery-dns-redir" value="redir-host" />
+                  <Label htmlFor="gallery-dns-redir">Redir-Host</Label>
+                </FieldControl>
+                <FieldControl>
+                  <RadioGroupItem id="gallery-dns-fakeip" value="fake-ip" />
+                  <Label htmlFor="gallery-dns-fakeip">Fake-IP</Label>
+                </FieldControl>
+                <FieldControl>
+                  <RadioGroupItem
+                    id="gallery-dns-disabled"
+                    value="disabled"
+                    disabled
+                  />
+                  <Label htmlFor="gallery-dns-disabled" className="opacity-38">
+                    Legacy (Disabled)
+                  </Label>
+                </FieldControl>
+              </RadioGroup>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-on-surface-variant text-xs font-medium">
+                Expressive RadioCard
+              </span>
+              <RadioGroup
+                aria-label="Routing mode"
+                value={routingCard}
+                onValueChange={setRoutingCard}
+              >
+                <RadioCard
+                  value="rule"
+                  icon={<ShieldRounded className="size-5" />}
+                  title="Rule Mode"
+                  description="Match domains, IP ranges, and process names."
+                />
+                <RadioCard
+                  value="global"
+                  icon={<PublicRounded className="size-5" />}
+                  title="Global Mode"
+                  description="Forward all connections through the selected proxy."
+                />
+                <RadioCard
+                  value="direct"
+                  icon={<BoltRounded className="size-5" />}
+                  title="Direct Mode"
+                  description="Bypass proxies and connect directly."
+                />
+              </RadioGroup>
+            </div>
+          </div>
+        </SpecimenCard>
+
+        <SpecimenCard
+          title="Field, Label, FieldDescription & FieldError"
+          description="Accessible form field grouping with automatic ID wiring, inline control rows, and animated validation feedback."
+          slots={[
+            'field',
+            'field-label',
+            'field-description',
+            'field-error',
+            'field-control',
+            'label',
+          ]}
+          controls={
+            <Button
+              variant="stroked"
+              className="h-8 px-3 text-xs"
+              onClick={() =>
+                setFieldError((current) =>
+                  current
+                    ? null
+                    : 'Controller address must include a host and port.',
+                )
+              }
+            >
+              {fieldError ? 'Clear Error' : 'Trigger Error'}
+            </Button>
+          }
+          code={`<Field invalid={Boolean(error)} required>
+  <FieldLabel>External Controller</FieldLabel>
+  <Input value={value} aria-invalid={Boolean(error)} onChange={...} />
+  <FieldDescription>Host and port for the REST API.</FieldDescription>
+  <FieldError message={error} />
+</Field>`}
+        >
+          <div className="flex flex-col gap-4">
+            <Field
+              controlId="gallery-controller-field"
+              invalid={Boolean(fieldError)}
+              required
+            >
+              <FieldLabel>External Controller</FieldLabel>
+              <Input
+                id="gallery-controller-field"
+                aria-invalid={Boolean(fieldError)}
+                aria-describedby="gallery-controller-field-description"
+                value={fieldValue}
+                onChange={(event) => {
+                  setFieldValue(event.target.value)
+                  if (fieldError) setFieldError(null)
+                }}
+              />
+              <FieldDescription>
+                Address bound by the Clash RESTful controller API.
+              </FieldDescription>
+              <FieldError message={fieldError} />
+            </Field>
+
+            <Field controlId="gallery-field-checkbox">
+              <FieldControl>
+                <Checkbox
+                  id="gallery-field-checkbox"
+                  checked={fieldCheckbox}
+                  onCheckedChange={(checked) =>
+                    setFieldCheckbox(checked === true)
+                  }
+                />
+                <FieldLabel>Allow remote LAN access</FieldLabel>
+              </FieldControl>
+              <FieldDescription>
+                Accept proxy connections from other devices on the same subnet.
+              </FieldDescription>
+            </Field>
+          </div>
+        </SpecimenCard>
+      </div>
 
       <SpecimenCard
         title="HctColorPicker (Standalone Sandbox)"

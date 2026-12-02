@@ -251,14 +251,6 @@ export default function SettingsNavigate() {
         />
 
         <SettingsNavigationItem
-          to="/main/settings/nyanpasu/updates"
-          color="purple"
-          icon={<SystemUpdateAltRounded />}
-          label={m.settings_label_updates()}
-          description={m.settings_label_updates_description()}
-        />
-
-        <SettingsNavigationItem
           to="/main/settings/sync"
           color="cyan"
           icon={<CloudSyncRounded />}
@@ -295,6 +287,14 @@ export default function SettingsNavigate() {
           description={m.settings_label_about_version({
             version: packageJson.version,
           })}
+        />
+
+        <SettingsNavigationItem
+          to="/main/settings/about/updates"
+          color="purple"
+          icon={<SystemUpdateAltRounded />}
+          label={m.settings_label_updates()}
+          description={m.settings_label_updates_description()}
         />
 
         <SettingsNavigationItem

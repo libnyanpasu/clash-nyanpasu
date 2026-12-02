@@ -61,6 +61,7 @@ import { Route as trayMenuTrayMenuProxiesGroupNameRouteImport } from './pages/(t
 import { Route as mainMainProfilesTypeDetailUidRouteImport } from './pages/(main)/main/profiles/$type/detail/$uid'
 import { Route as mainMainProfilesFolderFolderIdIndexRouteImport } from './pages/(main)/main/profiles/folder/$folderId/index'
 import { Route as mainMainSettingsAboutCreditsIndexRouteImport } from './pages/(main)/main/settings/about/credits/index'
+import { Route as mainMainSettingsAboutUpdatesIndexRouteImport } from './pages/(main)/main/settings/about/updates/index'
 import { Route as mainMainSettingsClashAiIndexRouteImport } from './pages/(main)/main/settings/clash/ai/index'
 import { Route as mainMainSettingsClashControlIndexRouteImport } from './pages/(main)/main/settings/clash/control/index'
 import { Route as mainMainSettingsClashCoreManagerIndexRouteImport } from './pages/(main)/main/settings/clash/core-manager/index'
@@ -74,7 +75,6 @@ import { Route as mainMainSettingsNyanpasuPublicIpIndexRouteImport } from './pag
 import { Route as mainMainSettingsNyanpasuRemoteAccessIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/remote-access/index'
 import { Route as mainMainSettingsNyanpasuShortcutsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/shortcuts/index'
 import { Route as mainMainSettingsNyanpasuTrayIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/tray/index'
-import { Route as mainMainSettingsNyanpasuUpdatesIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/updates/index'
 import { Route as mainMainSettingsNyanpasuWidgetIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/widget/index'
 import { Route as mainMainSettingsSystemProxyIndexRouteImport } from './pages/(main)/main/settings/system/proxy/index'
 import { Route as mainMainSettingsSystemServiceIndexRouteImport } from './pages/(main)/main/settings/system/service/index'
@@ -373,6 +373,12 @@ const mainMainSettingsAboutCreditsIndexRoute =
     path: '/credits/',
     getParentRoute: () => mainMainSettingsAboutRouteRoute,
   } as any)
+const mainMainSettingsAboutUpdatesIndexRoute =
+  mainMainSettingsAboutUpdatesIndexRouteImport.update({
+    id: '/updates/',
+    path: '/updates/',
+    getParentRoute: () => mainMainSettingsAboutRouteRoute,
+  } as any)
 const mainMainSettingsClashAiIndexRoute =
   mainMainSettingsClashAiIndexRouteImport.update({
     id: '/clash/ai/',
@@ -449,12 +455,6 @@ const mainMainSettingsNyanpasuTrayIndexRoute =
   mainMainSettingsNyanpasuTrayIndexRouteImport.update({
     id: '/nyanpasu/tray/',
     path: '/nyanpasu/tray/',
-    getParentRoute: () => mainMainSettingsRouteRoute,
-  } as any)
-const mainMainSettingsNyanpasuUpdatesIndexRoute =
-  mainMainSettingsNyanpasuUpdatesIndexRouteImport.update({
-    id: '/nyanpasu/updates/',
-    path: '/nyanpasu/updates/',
     getParentRoute: () => mainMainSettingsRouteRoute,
   } as any)
 const mainMainSettingsNyanpasuWidgetIndexRoute =
@@ -559,6 +559,7 @@ export interface FileRoutesByFullPath {
   '/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/main/profiles/folder/$folderId/': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
+  '/main/settings/about/updates/': typeof mainMainSettingsAboutUpdatesIndexRoute
   '/main/settings/clash/ai/': typeof mainMainSettingsClashAiIndexRoute
   '/main/settings/clash/control/': typeof mainMainSettingsClashControlIndexRoute
   '/main/settings/clash/core-manager/': typeof mainMainSettingsClashCoreManagerIndexRoute
@@ -572,7 +573,6 @@ export interface FileRoutesByFullPath {
   '/main/settings/nyanpasu/remote-access/': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/main/settings/nyanpasu/shortcuts/': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
   '/main/settings/nyanpasu/tray/': typeof mainMainSettingsNyanpasuTrayIndexRoute
-  '/main/settings/nyanpasu/updates/': typeof mainMainSettingsNyanpasuUpdatesIndexRoute
   '/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
   '/main/settings/system/service/': typeof mainMainSettingsSystemServiceIndexRoute
@@ -619,6 +619,7 @@ export interface FileRoutesByTo {
   '/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/main/profiles/folder/$folderId': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/main/settings/about/credits': typeof mainMainSettingsAboutCreditsIndexRoute
+  '/main/settings/about/updates': typeof mainMainSettingsAboutUpdatesIndexRoute
   '/main/settings/clash/ai': typeof mainMainSettingsClashAiIndexRoute
   '/main/settings/clash/control': typeof mainMainSettingsClashControlIndexRoute
   '/main/settings/clash/core-manager': typeof mainMainSettingsClashCoreManagerIndexRoute
@@ -632,7 +633,6 @@ export interface FileRoutesByTo {
   '/main/settings/nyanpasu/remote-access': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/main/settings/nyanpasu/shortcuts': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
   '/main/settings/nyanpasu/tray': typeof mainMainSettingsNyanpasuTrayIndexRoute
-  '/main/settings/nyanpasu/updates': typeof mainMainSettingsNyanpasuUpdatesIndexRoute
   '/main/settings/nyanpasu/widget': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy': typeof mainMainSettingsSystemProxyIndexRoute
   '/main/settings/system/service': typeof mainMainSettingsSystemServiceIndexRoute
@@ -696,6 +696,7 @@ export interface FileRoutesById {
   '/(main)/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/(main)/main/profiles/folder/$folderId/': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/(main)/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
+  '/(main)/main/settings/about/updates/': typeof mainMainSettingsAboutUpdatesIndexRoute
   '/(main)/main/settings/clash/ai/': typeof mainMainSettingsClashAiIndexRoute
   '/(main)/main/settings/clash/control/': typeof mainMainSettingsClashControlIndexRoute
   '/(main)/main/settings/clash/core-manager/': typeof mainMainSettingsClashCoreManagerIndexRoute
@@ -709,7 +710,6 @@ export interface FileRoutesById {
   '/(main)/main/settings/nyanpasu/remote-access/': typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   '/(main)/main/settings/nyanpasu/shortcuts/': typeof mainMainSettingsNyanpasuShortcutsIndexRoute
   '/(main)/main/settings/nyanpasu/tray/': typeof mainMainSettingsNyanpasuTrayIndexRoute
-  '/(main)/main/settings/nyanpasu/updates/': typeof mainMainSettingsNyanpasuUpdatesIndexRoute
   '/(main)/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/(main)/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
   '/(main)/main/settings/system/service/': typeof mainMainSettingsSystemServiceIndexRoute
@@ -774,6 +774,7 @@ export interface FileRouteTypes {
     | '/main/profiles/$type/detail/$uid'
     | '/main/profiles/folder/$folderId/'
     | '/main/settings/about/credits/'
+    | '/main/settings/about/updates/'
     | '/main/settings/clash/ai/'
     | '/main/settings/clash/control/'
     | '/main/settings/clash/core-manager/'
@@ -787,7 +788,6 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/remote-access/'
     | '/main/settings/nyanpasu/shortcuts/'
     | '/main/settings/nyanpasu/tray/'
-    | '/main/settings/nyanpasu/updates/'
     | '/main/settings/nyanpasu/widget/'
     | '/main/settings/system/proxy/'
     | '/main/settings/system/service/'
@@ -834,6 +834,7 @@ export interface FileRouteTypes {
     | '/main/profiles/$type/detail/$uid'
     | '/main/profiles/folder/$folderId'
     | '/main/settings/about/credits'
+    | '/main/settings/about/updates'
     | '/main/settings/clash/ai'
     | '/main/settings/clash/control'
     | '/main/settings/clash/core-manager'
@@ -847,7 +848,6 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/remote-access'
     | '/main/settings/nyanpasu/shortcuts'
     | '/main/settings/nyanpasu/tray'
-    | '/main/settings/nyanpasu/updates'
     | '/main/settings/nyanpasu/widget'
     | '/main/settings/system/proxy'
     | '/main/settings/system/service'
@@ -910,6 +910,7 @@ export interface FileRouteTypes {
     | '/(main)/main/profiles/$type/detail/$uid'
     | '/(main)/main/profiles/folder/$folderId/'
     | '/(main)/main/settings/about/credits/'
+    | '/(main)/main/settings/about/updates/'
     | '/(main)/main/settings/clash/ai/'
     | '/(main)/main/settings/clash/control/'
     | '/(main)/main/settings/clash/core-manager/'
@@ -923,7 +924,6 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/nyanpasu/remote-access/'
     | '/(main)/main/settings/nyanpasu/shortcuts/'
     | '/(main)/main/settings/nyanpasu/tray/'
-    | '/(main)/main/settings/nyanpasu/updates/'
     | '/(main)/main/settings/nyanpasu/widget/'
     | '/(main)/main/settings/system/proxy/'
     | '/(main)/main/settings/system/service/'
@@ -1307,6 +1307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsAboutCreditsIndexRouteImport
       parentRoute: typeof mainMainSettingsAboutRouteRoute
     }
+    '/(main)/main/settings/about/updates/': {
+      id: '/(main)/main/settings/about/updates/'
+      path: '/updates'
+      fullPath: '/main/settings/about/updates/'
+      preLoaderRoute: typeof mainMainSettingsAboutUpdatesIndexRouteImport
+      parentRoute: typeof mainMainSettingsAboutRouteRoute
+    }
     '/(main)/main/settings/clash/ai/': {
       id: '/(main)/main/settings/clash/ai/'
       path: '/clash/ai'
@@ -1396,13 +1403,6 @@ declare module '@tanstack/react-router' {
       path: '/nyanpasu/tray'
       fullPath: '/main/settings/nyanpasu/tray/'
       preLoaderRoute: typeof mainMainSettingsNyanpasuTrayIndexRouteImport
-      parentRoute: typeof mainMainSettingsRouteRoute
-    }
-    '/(main)/main/settings/nyanpasu/updates/': {
-      id: '/(main)/main/settings/nyanpasu/updates/'
-      path: '/nyanpasu/updates'
-      fullPath: '/main/settings/nyanpasu/updates/'
-      preLoaderRoute: typeof mainMainSettingsNyanpasuUpdatesIndexRouteImport
       parentRoute: typeof mainMainSettingsRouteRoute
     }
     '/(main)/main/settings/nyanpasu/widget/': {
@@ -1574,6 +1574,7 @@ const mainMainRulesRouteRouteWithChildren =
 interface mainMainSettingsAboutRouteRouteChildren {
   mainMainSettingsAboutIndexRoute: typeof mainMainSettingsAboutIndexRoute
   mainMainSettingsAboutCreditsIndexRoute: typeof mainMainSettingsAboutCreditsIndexRoute
+  mainMainSettingsAboutUpdatesIndexRoute: typeof mainMainSettingsAboutUpdatesIndexRoute
 }
 
 const mainMainSettingsAboutRouteRouteChildren: mainMainSettingsAboutRouteRouteChildren =
@@ -1581,6 +1582,8 @@ const mainMainSettingsAboutRouteRouteChildren: mainMainSettingsAboutRouteRouteCh
     mainMainSettingsAboutIndexRoute: mainMainSettingsAboutIndexRoute,
     mainMainSettingsAboutCreditsIndexRoute:
       mainMainSettingsAboutCreditsIndexRoute,
+    mainMainSettingsAboutUpdatesIndexRoute:
+      mainMainSettingsAboutUpdatesIndexRoute,
   }
 
 const mainMainSettingsAboutRouteRouteWithChildren =
@@ -1666,7 +1669,6 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsNyanpasuRemoteAccessIndexRoute: typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
   mainMainSettingsNyanpasuShortcutsIndexRoute: typeof mainMainSettingsNyanpasuShortcutsIndexRoute
   mainMainSettingsNyanpasuTrayIndexRoute: typeof mainMainSettingsNyanpasuTrayIndexRoute
-  mainMainSettingsNyanpasuUpdatesIndexRoute: typeof mainMainSettingsNyanpasuUpdatesIndexRoute
   mainMainSettingsNyanpasuWidgetIndexRoute: typeof mainMainSettingsNyanpasuWidgetIndexRoute
   mainMainSettingsSystemServiceIndexRoute: typeof mainMainSettingsSystemServiceIndexRoute
 }
@@ -1701,8 +1703,6 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
     mainMainSettingsNyanpasuShortcutsIndexRoute,
   mainMainSettingsNyanpasuTrayIndexRoute:
     mainMainSettingsNyanpasuTrayIndexRoute,
-  mainMainSettingsNyanpasuUpdatesIndexRoute:
-    mainMainSettingsNyanpasuUpdatesIndexRoute,
   mainMainSettingsNyanpasuWidgetIndexRoute:
     mainMainSettingsNyanpasuWidgetIndexRoute,
   mainMainSettingsSystemServiceIndexRoute:

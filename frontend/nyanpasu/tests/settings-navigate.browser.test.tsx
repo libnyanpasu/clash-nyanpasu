@@ -92,6 +92,25 @@ test('the licenses page selects only the licenses item', async () => {
     .toHaveAttribute('data-active', 'false')
 })
 
+test('the updates page lives under about and selects only the updates item', async () => {
+  const view = await renderAt('/main/settings/about/updates')
+
+  const aboutGroup = view.getByRole('group', { name: m.settings_group_about() })
+  const aboutLinks = Array.from(aboutGroup.element().querySelectorAll('a'))
+  expect(aboutLinks.map((link) => link.getAttribute('href'))).toEqual([
+    '/main/settings/about',
+    '/main/settings/about/updates',
+    '/main/settings/about/credits',
+  ])
+
+  await expect
+    .element(item(view, m.settings_label_updates_description()))
+    .toHaveAttribute('aria-current', 'page')
+  await expect
+    .element(item(view, /^Clash Nyanpasu/))
+    .toHaveAttribute('data-active', 'false')
+})
+
 test('the AI item is listed only while the core ships agent skills', async () => {
   for (const [core, listed] of [
     ['mihomo', false],

@@ -1,5 +1,6 @@
 import { LazyImage, type LazyImageProps } from '@nyanpasu/ui/lazy-image'
 import { useCachedIcon, useTrayIcon, useWidgetIcon } from '@nyanpasu/query'
+import type { TrayIcon } from '@nyanpasu/rpc/types'
 
 type SharedImageProps = Omit<LazyImageProps, 'src'>
 
@@ -23,7 +24,7 @@ export function TrayImage({
   version,
   ...props
 }: SharedImageProps & {
-  mode: 'system_proxy' | 'tun' | 'normal'
+  mode: TrayIcon
   version?: number
 }) {
   const src = useTrayIcon(mode, version)
@@ -36,7 +37,7 @@ export function WidgetImage({
   version,
   ...props
 }: SharedImageProps & {
-  mode: 'system_proxy' | 'tun' | 'normal'
+  mode: TrayIcon
   version?: number
 }) {
   const src = useWidgetIcon(mode, version)

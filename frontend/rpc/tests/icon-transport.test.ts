@@ -23,6 +23,9 @@ test('icon_url_parser_matches_frontend_fixtures', () => {
   expect(icons.url({ kind: 'tray', mode: 'tun', version: null })).toBe(
     '/bridge/icons/tray?mode=tun',
   )
+  expect(
+    icons.url({ kind: 'tray', mode: 'transparent_proxy', version: 2 }),
+  ).toBe('/bridge/icons/tray?mode=transparent_proxy&version=2')
 })
 
 test('desktop icons append query after converting only the fixed path', () => {

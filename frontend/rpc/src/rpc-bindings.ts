@@ -2708,6 +2708,8 @@ export type ApplicationPreferencesPatch_Deserialize = {
   tray_selector_mode?: ProxiesSelectorMode | null
   always_on_top?: boolean | null
   tray_menu_mode?: TrayMenuMode | null
+  tray_left_click_action?: TrayLeftClickAction | null
+  tray_normal_icon_tone?: TrayNormalIconTone | null
   window_close?: WindowCloseSettingsPatch_Deserialize
   network_statistic_widget?: NetworkStatisticWidgetConfig | null
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Deserialize | null
@@ -2759,6 +2761,8 @@ export type ApplicationPreferencesPatch_Serialize = {
   tray_selector_mode?: ProxiesSelectorMode
   always_on_top?: boolean
   tray_menu_mode?: TrayMenuMode
+  tray_left_click_action?: TrayLeftClickAction
+  tray_normal_icon_tone?: TrayNormalIconTone
   window_close: WindowCloseSettingsPatch_Serialize
   network_statistic_widget?: NetworkStatisticWidgetConfig
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Serialize
@@ -2826,6 +2830,8 @@ export type ApplicationSettings_Deserialize = {
   tray_selector_mode: ProxiesSelectorMode
   always_on_top: boolean
   tray_menu_mode: TrayMenuMode
+  tray_left_click_action: TrayLeftClickAction
+  tray_normal_icon_tone: TrayNormalIconTone
   window_close: WindowCloseSettings_Deserialize
   network_statistic_widget: NetworkStatisticWidgetConfig
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Deserialize
@@ -2892,6 +2898,8 @@ export type ApplicationSettings_Serialize = {
   tray_selector_mode: ProxiesSelectorMode
   always_on_top: boolean
   tray_menu_mode: TrayMenuMode
+  tray_left_click_action: TrayLeftClickAction
+  tray_normal_icon_tone: TrayNormalIconTone
   window_close: WindowCloseSettings_Serialize
   network_statistic_widget: NetworkStatisticWidgetConfig
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Serialize
@@ -7868,6 +7876,10 @@ export type NyanpasuAppConfig_Deserialize = {
    *  平台相关默认值：Windows 为 `webview`，其他平台 `native`
    */
   tray_menu_mode: TrayMenuMode
+  /**  What a left click on the tray icon does. */
+  tray_left_click_action?: TrayLeftClickAction
+  /**  Which bundled cat the tray shows while no proxy is on. */
+  tray_normal_icon_tone?: TrayNormalIconTone
   /**  窗口关闭时的行为：销毁还是隐藏，可按窗口种类单独设定 */
   window_close?: WindowCloseSettings_Deserialize
   /**  是否启用网络统计信息浮窗 */
@@ -7904,9 +7916,10 @@ export type NyanpasuAppConfig_Deserialize = {
    */
   pac_url?: string | null
   /**
-   *  enable tray text display on Linux systems
-   *  When enabled, shows proxy and TUN mode status as text next to the tray icon
-   *  When disabled, only shows status via icon changes (prevents text display issues on Wayland)
+   *  Show the proxy status as text next to the tray icon on Linux and macOS.
+   *  Linux shows the status lines; macOS shows `TUN` or `SYS` while one of them
+   *  is on. When disabled, only the icon shows the status (prevents text
+   *  display issues on Wayland).
    */
   enable_tray_text: boolean
   /**
@@ -7920,13 +7933,11 @@ export type NyanpasuAppConfig_Deserialize = {
    */
   use_legacy_ui: boolean
   /**
-   *  Enable colored tray icons on macOS.
-   *
-   *  When enabled, uses colored icons instead of template icons to show proxy
-   *  status; when disabled, uses system template icons that adapt to light and
-   *  dark mode. The field exists on every platform so one schema describes
-   *  every install and a portable projection round-trips unchanged; only the
-   *  macOS tray reads it.
+   *  Kept for compatibility and currently unused: nothing reads it, as the
+   *  colored cats now show on every platform. It is reserved for a possible
+   *  template-icon style on macOS later, so existing files need no migration.
+   *  The field exists on every platform so one schema describes every install
+   *  and a portable projection round-trips unchanged.
    */
   enable_macos_colored_icons?: boolean
 }
@@ -8018,6 +8029,10 @@ export type NyanpasuAppConfig_Serialize = {
    *  平台相关默认值：Windows 为 `webview`，其他平台 `native`
    */
   tray_menu_mode: TrayMenuMode
+  /**  What a left click on the tray icon does. */
+  tray_left_click_action: TrayLeftClickAction
+  /**  Which bundled cat the tray shows while no proxy is on. */
+  tray_normal_icon_tone: TrayNormalIconTone
   /**  窗口关闭时的行为：销毁还是隐藏，可按窗口种类单独设定 */
   window_close: WindowCloseSettings_Serialize
   /**  是否启用网络统计信息浮窗 */
@@ -8054,9 +8069,10 @@ export type NyanpasuAppConfig_Serialize = {
    */
   pac_url?: string
   /**
-   *  enable tray text display on Linux systems
-   *  When enabled, shows proxy and TUN mode status as text next to the tray icon
-   *  When disabled, only shows status via icon changes (prevents text display issues on Wayland)
+   *  Show the proxy status as text next to the tray icon on Linux and macOS.
+   *  Linux shows the status lines; macOS shows `TUN` or `SYS` while one of them
+   *  is on. When disabled, only the icon shows the status (prevents text
+   *  display issues on Wayland).
    */
   enable_tray_text: boolean
   /**
@@ -8070,13 +8086,11 @@ export type NyanpasuAppConfig_Serialize = {
    */
   use_legacy_ui: boolean
   /**
-   *  Enable colored tray icons on macOS.
-   *
-   *  When enabled, uses colored icons instead of template icons to show proxy
-   *  status; when disabled, uses system template icons that adapt to light and
-   *  dark mode. The field exists on every platform so one schema describes
-   *  every install and a portable projection round-trips unchanged; only the
-   *  macOS tray reads it.
+   *  Kept for compatibility and currently unused: nothing reads it, as the
+   *  colored cats now show on every platform. It is reserved for a possible
+   *  template-icon style on macOS later, so existing files need no migration.
+   *  The field exists on every platform so one schema describes every install
+   *  and a portable projection round-trips unchanged.
    */
   enable_macos_colored_icons: boolean
 }
@@ -13250,7 +13264,21 @@ export type TransparentProxyValidationError =
   | { kind: 'duplicate_interface' }
   | { kind: 'too_many_interfaces' }
 
-export type TrayIcon = 'normal' | 'tun' | 'system_proxy'
+export type TrayIcon =
+  | 'normal'
+  | 'tun'
+  | 'system_proxy'
+  /**  The transparent proxy, which only Linux offers. */
+  | 'transparent_proxy'
+
+/**
+ *  What a left click on the tray icon does. A right click always opens the
+ *  tray menu.
+ *
+ *  Platform-dependent default: `OpenMenu` on macOS, where a menu bar item opens
+ *  its menu on click, and `OpenApp` elsewhere.
+ */
+export type TrayLeftClickAction = 'open_app' | 'open_menu'
 
 /**
  *  Whether the tray menu uses the system-native menu or the WebView menu.
@@ -13258,6 +13286,22 @@ export type TrayIcon = 'normal' | 'tun' | 'system_proxy'
  *  Platform-dependent default: `Webview` on Windows, `Native` elsewhere.
  */
 export type TrayMenuMode = 'native' | 'webview'
+
+/**
+ *  Which bundled cat the tray shows while no proxy is on. A normal icon the
+ *  user stored replaces it whatever this says.
+ */
+export type TrayNormalIconTone =
+  /**
+   *  The black cat on a light taskbar or menu bar and the white cat on a
+   *  dark one. Linux has no reliable way to tell a panel's color, so it
+   *  shows the white cat.
+   */
+  | 'auto'
+  /**  Always the white cat, for a dark bar. */
+  | 'white'
+  /**  Always the black cat, for a light bar. */
+  | 'black'
 
 /**  mihomo `tun.congestion-controller`, read only by the mips stack. */
 export type TunCongestionController = 'cubic' | 'reno' | 'bbr' | 'bbr3'

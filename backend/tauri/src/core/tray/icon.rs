@@ -17,6 +17,9 @@ pub fn raw_bytes(mode: &TrayIcon) -> &'static [u8] {
         TrayIcon::Normal => include_bytes!("../../../icons/tray/cat/normal.png"),
         TrayIcon::Tun => include_bytes!("../../../icons/tray/cat/tun.png"),
         TrayIcon::SystemProxy => include_bytes!("../../../icons/tray/cat/system-proxy.png"),
+        TrayIcon::TransparentProxy => {
+            include_bytes!("../../../icons/tray/cat/transparent-proxy.png")
+        }
     }
 }
 

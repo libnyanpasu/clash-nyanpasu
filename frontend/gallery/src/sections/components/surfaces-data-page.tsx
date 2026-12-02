@@ -450,7 +450,7 @@ export function SurfacesDataPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <SpecimenCard
           title="CodeBlock, InlineCode & CopyButton"
-          description="Tonal monospace surfaces with transparent Shiki slot support, inline code chips, and animated clipboard copy feedback."
+          description="Tonal monospace surfaces with built-in Shiki syntax highlighting using the custom Nyanpasu CSS variable theme, inline code chips, and animated clipboard copy feedback."
           slots={[
             'code-block',
             'code-block-header',
@@ -462,7 +462,7 @@ export function SurfacesDataPage() {
   <CodeBlockHeader copyValue={yaml}>
     <span>config.yaml</span>
   </CodeBlockHeader>
-  <CodeBlockContent>{yaml}</CodeBlockContent>
+  <CodeBlockContent language="yaml">{yaml}</CodeBlockContent>
 </CodeBlock>`}
         >
           <div className="flex flex-col gap-4">
@@ -477,7 +477,9 @@ export function SurfacesDataPage() {
                 <CodeRounded className="size-4 shrink-0" aria-hidden="true" />
                 <span>config.yaml</span>
               </CodeBlockHeader>
-              <CodeBlockContent>{SAMPLE_YAML_SNIPPET}</CodeBlockContent>
+              <CodeBlockContent language="yaml">
+                {SAMPLE_YAML_SNIPPET}
+              </CodeBlockContent>
             </CodeBlock>
 
             <div className="flex flex-wrap items-center gap-3">

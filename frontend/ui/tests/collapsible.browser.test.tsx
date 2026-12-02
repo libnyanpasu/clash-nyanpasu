@@ -44,3 +44,44 @@ test('Collapsible toggles content mount/unmount with AnimatePresence and updates
     .poll(() => container.querySelector('[data-slot="collapsible-content"]'))
     .toBeNull()
 })
+
+test('Accordion trigger insets hover pill cleanly inside AccordionItem and spaces expanded content', async () => {
+  const { Accordion, AccordionContent, AccordionItem, AccordionTrigger } =
+    await import('@nyanpasu/ui/accordion')
+
+  const { container } = await render(
+    <Accordion defaultValue="tokens">
+      <AccordionItem value="tokens">
+        <AccordionTrigger>Single CSS token source</AccordionTrigger>
+        <AccordionContent>
+          Both @nyanpasu/nyanpasu and @nyanpasu/gallery import tokens.css.
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>,
+  )
+
+  const item = container.querySelector<HTMLElement>(
+    '[data-slot="accordion-item"]',
+  )!
+  const header = container.querySelector<HTMLElement>(
+    '[data-slot="accordion-header"]',
+  )!
+  const trigger = container.querySelector<HTMLElement>(
+    '[data-slot="accordion-trigger"]',
+  )!
+  const contentInner = container.querySelector<HTMLElement>(
+    '[data-slot="accordion-content"] > div',
+  )!
+
+  expect(trigger.className).toContain('rounded-large')
+  expect(trigger.className).toContain('justify-between')
+  expect(header.className).toContain('p-1.5')
+  expect(contentInner.className).toContain('pt-2')
+
+  const itemRect = item.getBoundingClientRect()
+  const triggerRect = trigger.getBoundingClientRect()
+  const contentRect = contentInner.getBoundingClientRect()
+  expect(triggerRect.left).toBeGreaterThan(itemRect.left)
+  expect(triggerRect.right).toBeLessThan(itemRect.right)
+  expect(contentRect.top).toBeGreaterThan(triggerRect.bottom)
+})

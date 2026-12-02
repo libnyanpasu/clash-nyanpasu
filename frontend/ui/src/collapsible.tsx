@@ -50,8 +50,10 @@ export function CollapsibleTrigger({
       asChild={asChild}
       className={cn(
         !asChild && [
-          'inline-flex cursor-pointer items-center gap-2 select-none',
-          'focus-visible:outline-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2',
+          'inline-flex cursor-pointer items-center justify-between gap-2 select-none',
+          'rounded-large px-3 py-2 transition-colors motion-reduce:transition-none',
+          'hover:bg-on-surface/8',
+          'focus-visible:outline-primary outline-none focus-visible:outline-2 focus-visible:-outline-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-38',
         ],
         className,

@@ -1,9 +1,13 @@
+import ArrowBackRounded from '~icons/material-symbols/arrow-back-rounded'
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
+import DashboardOutlineRounded from '~icons/material-symbols/dashboard-outline-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DescriptionRounded from '~icons/material-symbols/description-rounded'
 import ExpandMoreRounded from '~icons/material-symbols/expand-more-rounded'
 import FolderRounded from '~icons/material-symbols/folder-rounded'
 import PublicRounded from '~icons/material-symbols/public-rounded'
+import SearchRounded from '~icons/material-symbols/search-rounded'
+import SettingsOutlineRounded from '~icons/material-symbols/settings-outline-rounded'
 import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import { useState } from 'react'
@@ -15,6 +19,20 @@ import {
   AccordionTrigger,
   AnimatedTabs,
   AnimatedTabsItem,
+  AppBar,
+  AppBarActions,
+  AppBarExpandedTitle,
+  AppBarLeading,
+  AppBarTitle,
+  BottomNavigationBar,
+  BottomNavigationItem,
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
   Button,
   Collapsible,
   CollapsibleContent,
@@ -43,10 +61,15 @@ import {
   NavigationSidebarItem,
   NavigationSidebarToggle,
   ScrollArea,
+  SegmentedButton,
+  SegmentedButtonItem,
   Separator,
   Sidebar,
   SidebarContent,
   SidebarProvider,
+  Switch,
+  type AppBarSurface,
+  type AppBarVariant,
   type DndGridItemType,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
@@ -60,6 +83,10 @@ const INITIAL_GRID_ITEMS: DndGridItemType[] = [
 
 export function NavigationPage() {
   const [activeTab, setActiveTab] = useState('dashboard')
+  const [activeBottomNav, setActiveBottomNav] = useState('dashboard')
+  const [appBarVariant, setAppBarVariant] = useState<AppBarVariant>('large')
+  const [appBarSurface, setAppBarSurface] = useState<AppBarSurface>('glass')
+  const [appBarScrolled, setAppBarScrolled] = useState(false)
   const [activeListId, setActiveListId] = useState('blue')
   const [activeRailId, setActiveRailId] = useState('proxies')
   const [collapsibleOpen, setCollapsibleOpen] = useState(true)
@@ -69,9 +96,12 @@ export function NavigationPage() {
     <div className="flex flex-col gap-6" data-slot="gallery-navigation-page">
       <PageHeader
         eyebrow="Components · Navigation & Layout"
-        title="Navigation, Sidebars, Menus & Grids"
-        description="Spring-animated navigation rails, asymmetric NavigationList with fixed icon hues and cookie morphing, pill tabs, menubars, accordions, collapsibles, scroll areas, and draggable dashboard grids."
+        title="Navigation, App Bars, Breadcrumbs, Sidebars & Grids"
+        description="Compact BottomNavigationBar, pure Top AppBar, semantic Breadcrumb trails, spring-animated navigation rails, asymmetric NavigationList, pill tabs, menubars, accordions, collapsibles, and draggable dashboard grids."
         badges={[
+          'BottomNavigationBar',
+          'AppBar',
+          'Breadcrumb',
           'AnimatedTabs',
           'NavigationList',
           'NavigationSidebar',
@@ -85,6 +115,177 @@ export function NavigationPage() {
           'DndGrid',
         ]}
       />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <SpecimenCard
+          title="BottomNavigationBar (Compact Mobile Navigation)"
+          description="80px M3E navigation bar with shared-layout pill indicator (M3E fastSpatial spring), active/inactive icon swapping, dot & count badges, and edge-to-edge safe-area support."
+          defaultSurface="canvas"
+          slots={[
+            'bottom-navigation-bar',
+            'bottom-navigation-item',
+            'bottom-navigation-indicator',
+            'bottom-navigation-badge',
+          ]}
+          code={`<BottomNavigationBar value={tab} onValueChange={setTab}>
+  <BottomNavigationItem value="dashboard" icon={<DashboardOutlineRounded />} activeIcon={<DashboardRounded />}>
+    Dashboard
+  </BottomNavigationItem>
+  <BottomNavigationItem value="proxies" icon={<PublicRounded />} badge={12}>
+    Proxies
+  </BottomNavigationItem>
+</BottomNavigationBar>`}
+        >
+          <div className="bg-surface-container-low dark:bg-surface rounded-extra-large border-outline-variant/40 mx-auto flex w-full max-w-md flex-col overflow-hidden border">
+            <div className="flex h-28 flex-col items-center justify-center gap-1 p-4 text-center">
+              <span className="text-on-surface text-sm font-semibold capitalize">
+                {activeBottomNav}
+              </span>
+              <span className="text-on-surface-variant text-xs">
+                Tap any destination to animate the active pill indicator.
+              </span>
+            </div>
+            <BottomNavigationBar
+              value={activeBottomNav}
+              onValueChange={setActiveBottomNav}
+            >
+              <BottomNavigationItem
+                value="dashboard"
+                icon={<DashboardOutlineRounded />}
+                activeIcon={<DashboardRounded />}
+              >
+                Home
+              </BottomNavigationItem>
+              <BottomNavigationItem
+                value="proxies"
+                icon={<PublicRounded />}
+                badge={12}
+              >
+                Proxies
+              </BottomNavigationItem>
+              <BottomNavigationItem
+                value="logs"
+                icon={<TerminalRounded />}
+                badge
+              >
+                Logs
+              </BottomNavigationItem>
+              <BottomNavigationItem
+                value="settings"
+                icon={<SettingsOutlineRounded />}
+                activeIcon={<SettingsRounded />}
+              >
+                Settings
+              </BottomNavigationItem>
+            </BottomNavigationBar>
+          </div>
+        </SpecimenCard>
+
+        <SpecimenCard
+          title="Top AppBar & Breadcrumb"
+          description="Route-agnostic M3E AppBar (small, medium, large) with solid or frosted-glass scroll separation, paired with an accessible hierarchical Breadcrumb trail."
+          defaultSurface="canvas"
+          slots={[
+            'app-bar',
+            'app-bar-title',
+            'app-bar-expanded-title',
+            'breadcrumb',
+          ]}
+          controls={
+            <div className="flex flex-wrap items-center gap-3">
+              <SegmentedButton
+                value={appBarVariant}
+                onValueChange={(next) =>
+                  setAppBarVariant(next as AppBarVariant)
+                }
+              >
+                <SegmentedButtonItem value="small">Small</SegmentedButtonItem>
+                <SegmentedButtonItem value="medium">Medium</SegmentedButtonItem>
+                <SegmentedButtonItem value="large">Large</SegmentedButtonItem>
+              </SegmentedButton>
+
+              <SegmentedButton
+                value={appBarSurface}
+                onValueChange={(next) =>
+                  setAppBarSurface(next as AppBarSurface)
+                }
+              >
+                <SegmentedButtonItem value="solid">Solid</SegmentedButtonItem>
+                <SegmentedButtonItem value="glass">Glass</SegmentedButtonItem>
+              </SegmentedButton>
+
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <Switch
+                  checked={appBarScrolled}
+                  onCheckedChange={setAppBarScrolled}
+                />
+                <span>Scrolled</span>
+              </label>
+            </div>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <div className="bg-surface rounded-extra-large border-outline-variant/40 overflow-hidden border">
+              <AppBar
+                variant={appBarVariant}
+                surface={appBarSurface}
+                scrolled={appBarScrolled}
+                className="relative"
+              >
+                <AppBarLeading>
+                  <Button icon variant="basic" aria-label="Go back">
+                    <ArrowBackRounded className="size-5" />
+                  </Button>
+                </AppBarLeading>
+                <AppBarTitle>Proxy Rules</AppBarTitle>
+                <AppBarActions>
+                  <Button icon variant="basic" aria-label="Search rules">
+                    <SearchRounded className="size-5" />
+                  </Button>
+                </AppBarActions>
+                <AppBarExpandedTitle>Proxy Rules</AppBarExpandedTitle>
+              </AppBar>
+              <div className="text-on-surface-variant p-4 text-xs leading-5">
+                Toggle <strong>Scrolled</strong> to compress medium/large
+                expanded headlines into the compact 64px top bar with tonal or
+                glass separation.
+              </div>
+            </div>
+
+            <div className="bg-surface-container-lowest dark:bg-surface-container rounded-large px-4 py-3">
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      href="#settings"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      Settings
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbEllipsis />
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      href="#network"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      Network
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage>DNS &amp; Fake-IP</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </div>
+          </div>
+        </SpecimenCard>
+      </div>
 
       <SpecimenCard
         title="AnimatedTabs (Pill & Default)"

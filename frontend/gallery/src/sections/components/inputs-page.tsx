@@ -5,6 +5,7 @@ import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import ScheduleRounded from '~icons/material-symbols/schedule-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
 import TagRounded from '~icons/material-symbols/tag-rounded'
+import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
 import { useState } from 'react'
 import {
   createTheme,
@@ -20,12 +21,25 @@ import {
   ChipGroup,
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue,
   DateTimeField,
   Field,
   FieldControl,
   FieldDescription,
   FieldError,
   FieldLabel,
+  FileDropZone,
+  FileDropZoneFileSelected,
+  FileDropZoneLoading,
+  FileDropZonePlaceholder,
   FilterChip,
   HctColorPicker,
   HctColorPickerHexField,
@@ -85,6 +99,13 @@ export function InputsPage() {
   const [stepperValue, setStepperValue] = useState(4)
   const [dateTime, setDateTime] = useState('2026-11-27T09:30')
   const [selectValue, setSelectValue] = useState('mihomo')
+  const [comboboxValue, setComboboxValue] = useState('tokyo-01')
+  const [comboboxTags, setComboboxTags] = useState<string[]>([
+    'wireguard',
+    'hysteria2',
+  ])
+  const [droppedFile, setDroppedFile] = useState<string | null>(null)
+  const [droppedBytes, setDroppedBytes] = useState<number>(0)
   const [switchChecked, setSwitchChecked] = useState(true)
   const [switchItemChecked, setSwitchItemChecked] = useState(false)
   const [checkboxChecked, setCheckboxChecked] = useState(true)
@@ -112,7 +133,7 @@ export function InputsPage() {
       <PageHeader
         eyebrow="Components · Inputs"
         title="Inputs, Pickers & Selection Controls"
-        description="Filled and outlined fields with adornments, PasswordInput, Field composition, RadioGroup & RadioCard, numeric steppers, selects, switches, checkboxes, M3E chips, sliders, and HCT color picker."
+        description="Filled and outlined fields with adornments, PasswordInput, Field composition, RadioGroup & RadioCard, searchable comboboxes, file drop zones, numeric steppers, selects, switches, checkboxes, M3E chips, sliders, and HCT color picker."
         badges={[
           'Input',
           'PasswordInput',
@@ -120,6 +141,8 @@ export function InputsPage() {
           'RadioGroup',
           'RadioCard',
           'SearchField',
+          'Combobox',
+          'FileDropZone',
           'NumberStepper',
           'DateTimeField',
           'Select',
@@ -295,6 +318,137 @@ export function InputsPage() {
           </div>
         </SpecimenCard>
       </div>
+
+      <SpecimenCard
+        title="Combobox & FileDropZone"
+        description="Searchable single-select and multi-select Combobox built on Popover with keyboard navigation, paired with the platform-free M3E FileDropZone."
+        slots={[
+          'combobox-trigger',
+          'combobox-input',
+          'combobox-item',
+          'file-drop-zone',
+        ]}
+        code={`<Combobox value={node} onValueChange={setNode}>
+  <ComboboxTrigger>
+    <ComboboxValue placeholder="Select exit node" />
+  </ComboboxTrigger>
+  <ComboboxContent>
+    <ComboboxInput placeholder="Filter nodes..." />
+    <ComboboxList>
+      <ComboboxEmpty>No matching nodes.</ComboboxEmpty>
+      <ComboboxGroup heading="Asia">
+        <ComboboxItem value="tokyo-01">Tokyo 01 · 38ms</ComboboxItem>
+      </ComboboxGroup>
+    </ComboboxList>
+  </ComboboxContent>
+</Combobox>`}
+      >
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="flex flex-col gap-4">
+            <Combobox value={comboboxValue} onValueChange={setComboboxValue}>
+              <ComboboxTrigger aria-label="Exit node">
+                <ComboboxValue placeholder="Select exit node" />
+              </ComboboxTrigger>
+              <ComboboxContent>
+                <ComboboxInput placeholder="Search proxy nodes..." />
+                <ComboboxList>
+                  <ComboboxEmpty>No matching proxy nodes.</ComboboxEmpty>
+                  <ComboboxGroup heading="Asia Pacific">
+                    <ComboboxItem value="tokyo-01" keywords={['jp', 'japan']}>
+                      Tokyo 01 · 38ms
+                    </ComboboxItem>
+                    <ComboboxItem
+                      value="singapore-02"
+                      keywords={['sg', 'singapore']}
+                    >
+                      Singapore 02 · 54ms
+                    </ComboboxItem>
+                    <ComboboxItem value="hongkong-03" keywords={['hk']}>
+                      Hong Kong 03 · 29ms
+                    </ComboboxItem>
+                  </ComboboxGroup>
+                  <ComboboxGroup heading="Europe & Americas">
+                    <ComboboxItem value="frankfurt-01" keywords={['de']}>
+                      Frankfurt 01 · 142ms
+                    </ComboboxItem>
+                    <ComboboxItem value="sanjose-04" keywords={['us']}>
+                      San Jose 04 · 128ms
+                    </ComboboxItem>
+                  </ComboboxGroup>
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+
+            <Combobox
+              multiple
+              value={comboboxTags}
+              onValueChange={setComboboxTags}
+            >
+              <ComboboxTrigger aria-label="Allowed protocols">
+                <ComboboxValue placeholder="Allowed protocols (multi-select)" />
+              </ComboboxTrigger>
+              <ComboboxContent>
+                <ComboboxInput placeholder="Filter protocols..." />
+                <ComboboxList>
+                  <ComboboxEmpty>No matching protocols.</ComboboxEmpty>
+                  <ComboboxItem value="wireguard">WireGuard</ComboboxItem>
+                  <ComboboxItem value="hysteria2">Hysteria 2</ComboboxItem>
+                  <ComboboxItem value="vless">VLESS Reality</ComboboxItem>
+                  <ComboboxItem value="trojan">Trojan</ComboboxItem>
+                  <ComboboxItem value="shadowsocks">Shadowsocks</ComboboxItem>
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+
+          <div className="flex flex-col justify-center gap-2">
+            <FileDropZone
+              accept={['.yaml', '.yml', '.json']}
+              value={droppedFile}
+              onChange={setDroppedFile}
+              onFileRead={(content) =>
+                setDroppedBytes(new Blob([content]).size)
+              }
+            >
+              <FileDropZonePlaceholder className="flex flex-col items-center gap-1.5 text-center">
+                <UploadFileRounded className="text-on-surface-variant size-7" />
+                <span className="text-on-surface text-sm font-medium">
+                  Drop a profile file or click to browse
+                </span>
+                <span className="text-on-surface-variant text-xs">
+                  Supports .yaml, .yml, .json
+                </span>
+              </FileDropZonePlaceholder>
+              <FileDropZoneLoading className="text-on-surface-variant text-xs">
+                Reading file...
+              </FileDropZoneLoading>
+              <FileDropZoneFileSelected className="flex flex-col items-center gap-1 text-center">
+                <UploadFileRounded className="text-primary size-7" />
+                <span className="text-on-surface text-sm font-medium">
+                  {droppedFile?.split(/[/\\]/).at(-1)}
+                </span>
+                <span className="text-on-surface-variant font-mono text-xs">
+                  {droppedBytes} bytes loaded
+                </span>
+              </FileDropZoneFileSelected>
+            </FileDropZone>
+
+            {droppedFile && (
+              <div className="flex justify-end">
+                <Button
+                  variant="basic"
+                  onClick={() => {
+                    setDroppedFile(null)
+                    setDroppedBytes(0)
+                  }}
+                >
+                  Clear file
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="Switch, SwitchItem, Checkbox, FilterChip & Slider"

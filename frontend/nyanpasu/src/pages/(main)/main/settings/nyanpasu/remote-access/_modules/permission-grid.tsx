@@ -1,4 +1,4 @@
-import { cva } from 'class-variance-authority'
+import { Badge, type BadgeVariant } from '@nyanpasu/ui/badge'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -7,6 +7,7 @@ import type { HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { GRANTABLE_RESOURCES } from '@nyanpasu/rpc'
 import type { Access } from '@nyanpasu/rpc/types'
+import { cn } from '@nyanpasu/utils'
 import { ACCESS_LABELS, RESOURCE_LABELS } from './permission-labels'
 
 const LEVELS = ['none', 'read', 'write'] as const
@@ -24,18 +25,11 @@ function levelLabel(level: Level) {
     : ACCESS_LABELS[level]()
 }
 
-const levelChipVariants = cva(
-  'w-20 shrink-0 rounded-full px-3 py-1 text-center text-xs font-medium',
-  {
-    variants: {
-      level: {
-        none: 'bg-surface-container-high text-on-surface-variant',
-        read: 'bg-secondary-container text-on-secondary-container',
-        write: 'bg-primary-container text-on-primary-container',
-      },
-    },
-  },
-)
+const LEVEL_BADGE_VARIANTS = {
+  none: 'neutral',
+  read: 'secondary',
+  write: 'primary',
+} as const satisfies Record<Level, BadgeVariant>
 
 /**
  * One row per grantable resource with a none / read / write choice. Levels above `limit` cannot
@@ -98,13 +92,17 @@ export default function PermissionGrid({
                 ))}
               </SegmentedButton>
             ) : (
-              <span
-                className={levelChipVariants({ level })}
+              <Badge
+                variant={LEVEL_BADGE_VARIANTS[level]}
+                className={cn(
+                  'w-20 px-3 py-1 text-xs font-medium',
+                  level === 'none' && 'bg-surface-container-high',
+                )}
                 data-slot="permission-grid-level"
                 aria-label={`${RESOURCE_LABELS[resource]()}: ${levelLabel(level)}`}
               >
                 {levelLabel(level)}
-              </span>
+              </Badge>
             )}
           </div>
         )

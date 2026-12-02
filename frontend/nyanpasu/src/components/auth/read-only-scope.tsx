@@ -1,6 +1,6 @@
 import { type PropsWithChildren } from 'react'
+import { Alert } from '@nyanpasu/ui/alert'
 import { m } from '@/paraglide/messages'
-import { cn } from '@nyanpasu/utils'
 import { useCapabilities, type PermissionName } from './capabilities'
 
 /**
@@ -29,16 +29,14 @@ export function ReadOnlyScope({
   return (
     <>
       {banner && (
-        <p
+        <Alert
+          tone="neutral"
           role="status"
           data-slot="read-only-banner"
-          className={cn(
-            'bg-secondary-container text-on-secondary-container',
-            'rounded-medium mx-4 mb-4 px-4 py-3 text-sm',
-          )}
+          className="mx-4 mb-4"
         >
           {m.auth_read_only_banner()}
-        </p>
+        </Alert>
       )}
 
       <fieldset

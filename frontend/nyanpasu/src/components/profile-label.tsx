@@ -1,18 +1,13 @@
 import { useMemo } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { profileTypeOf } from '@/pages/(main)/main/profiles/_modules/utils'
 import type { LabelPart, ProfileLookup } from '@/utils/profile-label'
 import { useProfileListing } from '@nyanpasu/query'
-import { cn } from '@nyanpasu/utils'
 import { useNavigate } from '@tanstack/react-router'
 
 export { stepParts, stepKind, stepSubject } from '@/utils/profile-label'
 export type { LabelPart, ProfileLookup } from '@/utils/profile-label'
-
-const profileTagClassName = cn(
-  'bg-tertiary-container text-on-tertiary-container',
-  'inline-block max-w-full rounded-small px-1.5 py-0.5 text-xs [overflow-wrap:anywhere]',
-)
 
 /** A profile that no longer exists falls back to its raw id. */
 export function profileName(profiles: ProfileLookup, id: string): string {
@@ -65,12 +60,15 @@ export function StepLabel({
     ) : (
       <Tooltip key={index}>
         <TooltipTrigger asChild>
-          <span
-            className={profileTagClassName}
+          <Badge
+            variant="tertiary"
+            shape="rounded"
+            size="sm"
+            className="h-auto max-w-full justify-start px-1.5 py-0.5 text-xs [overflow-wrap:anywhere] whitespace-normal"
             onDoubleClick={() => onOpenProfile(part.profileId)}
           >
             {profileName(profiles, part.profileId)}
-          </span>
+          </Badge>
         </TooltipTrigger>
         <TooltipContent className="font-mono">{part.profileId}</TooltipContent>
       </Tooltip>

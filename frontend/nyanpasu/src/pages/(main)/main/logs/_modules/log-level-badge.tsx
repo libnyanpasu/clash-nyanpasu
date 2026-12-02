@@ -1,4 +1,5 @@
 import { ComponentProps } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import HighlightText from '@nyanpasu/ui/highlight-text'
 import { cn } from '@nyanpasu/utils'
 
@@ -11,9 +12,11 @@ export default function LogLevelBadge({
   const childrenLower = children?.toLowerCase()
 
   return (
-    <div
+    <Badge
+      shape="rounded"
+      size="sm"
       className={cn(
-        'bg-surface-container-highest text-on-surface-variant rounded-small inline-flex shrink-0 items-center px-2 py-1 font-sans text-[11px] leading-none font-semibold tracking-wide uppercase',
+        'py-1 font-sans leading-none font-semibold tracking-wide uppercase',
         childrenLower === 'info' &&
           'bg-primary-container text-on-primary-container',
         (childrenLower === 'warn' || childrenLower === 'warning') &&
@@ -27,6 +30,6 @@ export default function LogLevelBadge({
       <HighlightText searchText={searchText}>
         {childrenLower === 'warning' ? 'warn' : children}
       </HighlightText>
-    </div>
+    </Badge>
   )
 }

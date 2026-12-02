@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Alert } from '@nyanpasu/ui/alert'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -248,15 +249,15 @@ export default function ServerSettings() {
             </div>
 
             {listen !== 'local' && (
-              <p
+              <Alert
+                tone="error"
                 role="note"
                 data-slot="remote-access-network-warning"
-                className="bg-error-container text-on-error-container rounded-medium px-4 py-3 text-sm"
               >
                 {listen === 'lan'
                   ? m.settings_remote_access_listen_lan_warning()
                   : m.settings_remote_access_listen_any_warning()}
-              </p>
+              </Alert>
             )}
 
             {listen === 'lan' && (
@@ -311,13 +312,13 @@ export default function ServerSettings() {
 
             {auth === 'optional' && (
               <>
-                <p
+                <Alert
+                  tone="error"
                   role="note"
                   data-slot="remote-access-auth-optional-warning"
-                  className="bg-error-container text-on-error-container rounded-medium px-4 py-3 text-sm"
                 >
                   {m.settings_remote_access_auth_optional_warning()}
-                </p>
+                </Alert>
 
                 <div
                   className="flex flex-col gap-3"

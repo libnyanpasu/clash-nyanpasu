@@ -1,4 +1,5 @@
 import { cva } from 'class-variance-authority'
+import { Badge } from '@nyanpasu/ui/badge'
 import { m } from '@/paraglide/messages'
 import type { StunFamilies, StunServerCapabilities } from '@nyanpasu/rpc/types'
 
@@ -40,12 +41,15 @@ export default function StunCapabilities({
   }
 
   return supported.map(([transport, families]) => (
-    <span
+    <Badge
       key={transport}
-      className={stunChipVariants()}
+      variant="secondary"
+      shape="rounded"
+      size="sm"
+      className="bg-secondary-container/60 px-1.5 py-0.5"
       data-slot="stun-capability"
     >
       {transport} {familiesLabel(families)}
-    </span>
+    </Badge>
   ))
 }

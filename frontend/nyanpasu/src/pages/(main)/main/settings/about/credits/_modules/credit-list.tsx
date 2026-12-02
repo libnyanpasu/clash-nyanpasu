@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { ModalTrigger } from '@nyanpasu/ui/modal'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
@@ -81,15 +82,16 @@ function CreditRow({
           )}
         </div>
 
-        <span
+        <Badge
+          variant="neutral"
           className={cn(
-            'bg-surface-container-highest max-w-[45%] truncate rounded-full px-2.5 py-0.5 text-xs',
-            !pkg.license && 'text-on-surface-variant',
+            'h-auto max-w-[45%] truncate px-2.5 py-0.5 text-xs font-normal',
+            pkg.license ? 'text-on-surface' : 'text-on-surface-variant',
           )}
           data-slot="credits-row-license"
         >
           {pkg.license ?? m.settings_about_credits_no_license()}
-        </span>
+        </Badge>
 
         <ChevronRightRounded className="text-on-surface-variant size-5 shrink-0" />
       </button>

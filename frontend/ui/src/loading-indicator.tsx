@@ -63,18 +63,7 @@ export const loadingIndicatorVariants = cva(
   },
 )
 
-const loadingIndicatorShapeVariants = cva('block bg-current', {
-  variants: {
-    size: {
-      sm: 'size-7',
-      md: 'size-9.5',
-      lg: 'size-12.5',
-    },
-  },
-  defaultVariants: {
-    size: 'md',
-  },
-})
+const loadingIndicatorShapeVariants = cva('block size-[78%] bg-current')
 
 export type LoadingIndicatorProps = ComponentProps<'div'> &
   VariantProps<typeof loadingIndicatorVariants> & {
@@ -122,7 +111,7 @@ export function LoadingIndicator({
       <motion.span
         aria-hidden="true"
         data-slot="loading-indicator-shape"
-        className={loadingIndicatorShapeVariants({ size })}
+        className={loadingIndicatorShapeVariants()}
         initial={false}
         animate={{
           clipPath: activeShape,

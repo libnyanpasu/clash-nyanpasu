@@ -2,8 +2,8 @@ import { motion, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { Button, type ButtonProps } from './button'
+import { LoadingIndicator } from './loading-indicator'
 import { MaterialShape } from './material-shape'
-import { CircularProgress } from './progress'
 
 export function ShapeToggle({
   active,
@@ -106,10 +106,11 @@ export function ShapeToggle({
             )}
           >
             {loading ? (
-              <CircularProgress
-                className="size-full"
+              <LoadingIndicator
+                variant="default"
+                size="sm"
                 aria-hidden
-                indeterminate
+                className="size-full text-current"
               />
             ) : (
               <span className="grid size-full place-items-center [&_svg]:size-full">

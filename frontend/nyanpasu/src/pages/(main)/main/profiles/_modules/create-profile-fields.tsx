@@ -1,8 +1,8 @@
 import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
-import { AnimatePresence } from 'motion/react'
 import { ReactNode } from 'react'
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import { Button } from '@nyanpasu/ui/button'
+import { FieldError } from '@nyanpasu/ui/field'
 import { Input, NumericInput } from '@nyanpasu/ui/input'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import {
@@ -21,18 +21,7 @@ import { pickFile } from '@/utils/file-picker'
 import { formatBytes } from '@/utils/format-bytes'
 import { isConfigItem, useProfile } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
-import AnimatedErrorItem from '../../_modules/error-item'
 import { ACCEPT_EXTENSIONS, type FormValues } from './create-profile-schema'
-
-const FieldError = ({ message }: { message?: string }) => (
-  <AnimatePresence>
-    {message && (
-      <AnimatedErrorItem className="text-error text-sm">
-        {message}
-      </AnimatedErrorItem>
-    )}
-  </AnimatePresence>
-)
 
 const FieldHint = ({ children }: { children: ReactNode }) => (
   <p className="text-on-surface-variant px-1 text-xs">{children}</p>

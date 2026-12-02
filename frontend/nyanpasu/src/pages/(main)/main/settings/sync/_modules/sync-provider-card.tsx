@@ -1,7 +1,7 @@
 import CloudUploadRounded from '~icons/material-symbols/cloud-upload-rounded'
 import { useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Input } from '@nyanpasu/ui/input'
+import { Input, PasswordInput } from '@nyanpasu/ui/input'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -210,8 +210,7 @@ function SyncProviderControls() {
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="off"
               label={m.settings_sync_password()}
               value={password}
@@ -221,8 +220,7 @@ function SyncProviderControls() {
         ) : null}
 
         {availableKind === 's3' ? (
-          <Input
-            type="password"
+          <PasswordInput
             autoComplete="off"
             label={m.settings_sync_secret_key()}
             value={secretKey}

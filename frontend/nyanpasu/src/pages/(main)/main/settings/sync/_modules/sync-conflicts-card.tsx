@@ -1,5 +1,6 @@
 import MergeRounded from '~icons/material-symbols/merge-rounded'
 import { Button } from '@nyanpasu/ui/button'
+import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -69,12 +70,16 @@ function SyncConflictsControls() {
                 <span className="text-on-surface-variant">{conflict.unit}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <pre className="bg-surface-container-high rounded-small overflow-x-auto p-2">
-                  {conflict.local ?? m.settings_sync_absent()}
-                </pre>
-                <pre className="bg-surface-container-high rounded-small overflow-x-auto p-2">
-                  {conflict.remote ?? m.settings_sync_absent()}
-                </pre>
+                <CodeBlock className="min-w-0">
+                  <CodeBlockContent>
+                    {conflict.local ?? m.settings_sync_absent()}
+                  </CodeBlockContent>
+                </CodeBlock>
+                <CodeBlock className="min-w-0">
+                  <CodeBlockContent>
+                    {conflict.remote ?? m.settings_sync_absent()}
+                  </CodeBlockContent>
+                </CodeBlock>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 {CHOICES.map((choice) => (

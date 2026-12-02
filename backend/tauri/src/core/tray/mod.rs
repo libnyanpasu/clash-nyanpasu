@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::Result;
 use nyanpasu_config::{
-    application::{ClashCore, TrayMenuMode, TrayNormalIconTone},
+    application::{ClashCore, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone},
     clash::config::overrides::Mode,
 };
 use nyanpasu_core::client::{
@@ -126,6 +126,51 @@ fn normal_cat(tone: TrayNormalIconTone, bar: BarAppearance) -> NormalCat {
         (TrayNormalIconTone::Black, _) | (TrayNormalIconTone::Auto, BarAppearance::Light) => {
             NormalCat::Black
         }
+    }
+}
+
+/// What a click on the tray icon does, besides a menu the system shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayClickEffect {
+    OpenMainWindow,
+    OpenWebviewMenu,
+    /// The system shows the native menu, or the button does nothing.
+    None,
+}
+
+/// A right click opens the menu; a left click does what `left_action` says.
+fn click_effect(
+    button: MouseButton,
+    left_action: TrayLeftClickAction,
+    menu_mode: TrayMenuMode,
+) -> TrayClickEffect {
+    let opens_menu = match button {
+        MouseButton::Left => left_action == TrayLeftClickAction::OpenMenu,
+        MouseButton::Right => true,
+        MouseButton::Middle => return TrayClickEffect::None,
+    };
+    match (opens_menu, menu_mode) {
+        (false, _) => TrayClickEffect::OpenMainWindow,
+        (true, TrayMenuMode::Webview) => TrayClickEffect::OpenWebviewMenu,
+        (true, TrayMenuMode::Native) => TrayClickEffect::None,
+    }
+}
+
+/// Whether the system shows the native menu on a left click too. Linux
+/// panels decide this themselves.
+fn native_menu_on_left_click(view: &TrayView) -> bool {
+    view.menu.menu_mode == TrayMenuMode::Native
+        && view.part.left_click_action == TrayLeftClickAction::OpenMenu
+}
+
+/// The short status word macOS shows next to the icon, when the text is on.
+#[cfg(any(test, target_os = "macos"))]
+fn status_word(mode: TrayIconMode, text: bool) -> Option<&'static str> {
+    match mode {
+        _ if !text => None,
+        TrayIconMode::Tun => Some("TUN"),
+        TrayIconMode::SystemProxy => Some("SYS"),
+        TrayIconMode::Normal | TrayIconMode::TransparentProxy => None,
     }
 }
 
@@ -416,7 +461,7 @@ impl Tray {
                     .on_tray_icon_event(|tray_icon, event| {
                         Tray::on_system_tray_event(tray_icon, event);
                     })
-                    .show_menu_on_left_click(false)
+                    .show_menu_on_left_click(native_menu_on_left_click(view))
                     .build(app_handle)?;
                 *attached = Some(Attached {
                     menu,
@@ -507,6 +552,11 @@ impl Tray {
             ),
         );
         let _ = tray.set_icon(Some(tauri::image::Image::from_bytes(&icon)?));
+        let _ = tray.set_show_menu_on_left_click(native_menu_on_left_click(&view));
+        #[cfg(target_os = "macos")]
+        {
+            let _ = tray.set_title(status_word(icon_state, enable_tray_text));
+        }
 
         let switch_map = {
             let mut map = std::collections::HashMap::new();
@@ -603,27 +653,27 @@ impl Tray {
     }
 
     pub fn on_system_tray_event(tray_icon: &TrayIcon, event: TrayIconEvent) {
-        match event {
-            // A click arrives once on press and once on release; act on release.
-            TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } => {
-                let app_handle = tray_icon.app_handle().clone();
+        // A click arrives once on press and once on release; act on release.
+        let TrayIconEvent::Click {
+            button,
+            button_state: MouseButtonState::Up,
+            position,
+            ..
+        } = event
+        else {
+            return;
+        };
+        let Some(view) = tray_view(tray_icon.app_handle()) else {
+            return;
+        };
+        let app_handle = tray_icon.app_handle().clone();
+        match click_effect(button, view.part.left_click_action, view.menu.menu_mode) {
+            TrayClickEffect::OpenMainWindow => {
                 tauri::async_runtime::spawn(async move {
                     log_err!(app_handle.state::<WindowManager>().open(&MainWindow, None));
                 });
             }
-            TrayIconEvent::Click {
-                button: MouseButton::Right,
-                button_state: MouseButtonState::Up,
-                position,
-                ..
-            } if tray_view(tray_icon.app_handle())
-                .is_some_and(|view| view.menu.menu_mode == TrayMenuMode::Webview) =>
-            {
-                let app_handle = tray_icon.app_handle().clone();
+            TrayClickEffect::OpenWebviewMenu => {
                 tauri::async_runtime::spawn(async move {
                     log_err!(
                         show_tray_menu_window(&app_handle, position),
@@ -631,8 +681,7 @@ impl Tray {
                     );
                 });
             }
-            // In Native mode the system shows the attached menu automatically
-            _ => {}
+            TrayClickEffect::None => {}
         }
     }
 }
@@ -723,7 +772,7 @@ mod tests {
             service_mode: true,
             text: false,
             traffic: false,
-            left_click_action: Default::default(),
+            left_click_action: TrayLeftClickAction::OpenApp,
             normal_icon_tone: TrayNormalIconTone::Auto,
         }
     }
@@ -766,5 +815,40 @@ mod tests {
         for (tone, bar, expected) in cases {
             assert_eq!(normal_cat(tone, bar), expected, "{tone:?} on {bar:?}");
         }
+    }
+
+    #[test]
+    fn a_right_click_opens_the_menu_and_a_left_click_follows_the_setting() {
+        use MouseButton::{Left, Middle, Right};
+        use TrayClickEffect::{None as Nothing, OpenMainWindow, OpenWebviewMenu};
+        use TrayLeftClickAction::{OpenApp, OpenMenu};
+        use TrayMenuMode::{Native, Webview};
+        let cases = [
+            (Left, OpenApp, Native, OpenMainWindow),
+            (Left, OpenApp, Webview, OpenMainWindow),
+            (Left, OpenMenu, Native, Nothing),
+            (Left, OpenMenu, Webview, OpenWebviewMenu),
+            (Right, OpenApp, Native, Nothing),
+            (Right, OpenApp, Webview, OpenWebviewMenu),
+            (Right, OpenMenu, Native, Nothing),
+            (Right, OpenMenu, Webview, OpenWebviewMenu),
+            (Middle, OpenMenu, Webview, Nothing),
+        ];
+        for (button, left_action, menu_mode, expected) in cases {
+            assert_eq!(
+                click_effect(button, left_action, menu_mode),
+                expected,
+                "{button:?} click, left {left_action:?}, {menu_mode:?} menu"
+            );
+        }
+    }
+
+    #[test]
+    fn macos_shows_a_status_word_for_tun_and_the_system_proxy_only() {
+        assert_eq!(status_word(TrayIconMode::Tun, true), Some("TUN"));
+        assert_eq!(status_word(TrayIconMode::SystemProxy, true), Some("SYS"));
+        assert_eq!(status_word(TrayIconMode::Normal, true), None);
+        assert_eq!(status_word(TrayIconMode::Tun, false), None);
+        assert_eq!(status_word(TrayIconMode::SystemProxy, false), None);
     }
 }

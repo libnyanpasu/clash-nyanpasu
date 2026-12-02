@@ -172,10 +172,28 @@
   --color-warn: #8a5100;
 }
 
+/*
+ * Categorical data colors (charts such as the storage usage bar). Fixed hues
+ * that stay distinguishable whatever the seed color; legends always show the
+ * name and value, because several light values are below 3:1 on white.
+ */
+@theme {
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+}
+
 .dark {
   --color-tc: #8e9099;
   --color-ok: #7bdc95;
   --color-warn: #ffb870;
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+  --color-series-3: #00a888;
+  --color-series-4: #d28e05;
+  --color-series-5: #e24d8b;
 }
 
 @utility text-shadow-* {

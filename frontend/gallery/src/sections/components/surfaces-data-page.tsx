@@ -26,11 +26,84 @@ import {
   LazyImage,
   SearchField,
   Sparkline,
+  StorageBar,
+  StorageBarLegend,
+  StorageBarLegendItem,
+  StorageBarLegendLabel,
+  StorageBarLegendValue,
+  StorageBarSegment,
+  StorageBarTrack,
   TextMarquee,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type StorageBarTone,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
 
 const INITIAL_SERIES = [18, 24, 21, 35, 42, 39, 54, 48, 63, 58, 72, 65]
+
+// Sizes in MB. Colour follows the category, never its rank by size.
+const STORAGE_CATEGORIES: readonly {
+  label: string
+  tone: StorageBarTone
+  value: number
+}[] = [
+  { label: 'Config & profiles', tone: 'series-1', value: 3.5 },
+  { label: 'Cores & rule data', tone: 'series-2', value: 182.4 },
+  { label: 'Databases', tone: 'series-3', value: 61.2 },
+  { label: 'Backups', tone: 'series-4', value: 79.6 },
+  { label: 'Logs', tone: 'series-5', value: 12.8 },
+  { label: 'Cache & other', tone: 'neutral', value: 8.3 },
+]
+
+const STORAGE_WITH_EMPTY_CATEGORY = STORAGE_CATEGORIES.map((category) =>
+  category.tone === 'series-4' ? { ...category, value: 0 } : category,
+)
+
+const formatMegabytes = (value: number) => `${value.toFixed(1)} MB`
+
+const describeStorage = (
+  categories: readonly { label: string; value: number }[],
+) =>
+  categories
+    .map(({ label, value }) => `${label} ${formatMegabytes(value)}`)
+    .join(', ')
+
+function StorageBarSpecimen({
+  categories,
+}: {
+  categories: readonly { label: string; tone: StorageBarTone; value: number }[]
+}) {
+  return (
+    <StorageBar>
+      <StorageBarTrack aria-label={describeStorage(categories)}>
+        {categories.map(({ label, tone, value }) => (
+          <Tooltip key={label}>
+            <TooltipTrigger asChild>
+              <StorageBarSegment value={value} tone={tone} />
+            </TooltipTrigger>
+
+            <TooltipContent>
+              {label} · {formatMegabytes(value)}
+            </TooltipContent>
+          </Tooltip>
+        ))}
+      </StorageBarTrack>
+
+      <StorageBarLegend>
+        {categories.map(({ label, tone, value }) => (
+          <StorageBarLegendItem key={label} tone={tone}>
+            <StorageBarLegendLabel>{label}</StorageBarLegendLabel>
+            <StorageBarLegendValue>
+              {formatMegabytes(value)}
+            </StorageBarLegendValue>
+          </StorageBarLegendItem>
+        ))}
+      </StorageBarLegend>
+    </StorageBar>
+  )
+}
 
 const INLINE_SVG_PREVIEW =
   'data:image/svg+xml,' +
@@ -74,6 +147,7 @@ export function SurfacesDataPage() {
           'ItemSwitch',
           'ItemSplitSwitch',
           'Sparkline',
+          'StorageBar',
           'HighlightText',
           'TextMarquee',
           'Kbd',
@@ -203,6 +277,77 @@ export function SurfacesDataPage() {
               />
             </ItemGroup>
           </ItemSection>
+        </div>
+      </SpecimenCard>
+
+      <SpecimenCard
+        title="StorageBar"
+        description="Composable usage bar: a track of proportional segments and a legend that always shows name and value. Categorical series-1…5 tokens stay fixed across seed colors; a zero segment is not drawn."
+        slots={[
+          'storage-bar',
+          'storage-bar-track',
+          'storage-bar-segment',
+          'storage-bar-legend',
+          'storage-bar-legend-item',
+        ]}
+        code={`<StorageBar>
+  <StorageBarTrack aria-label="Config 3.5 MB, Cores 182.4 MB, …">
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <StorageBarSegment value={3.5} tone="series-1" />
+      </TooltipTrigger>
+      <TooltipContent>Config · 3.5 MB</TooltipContent>
+    </Tooltip>
+    …
+  </StorageBarTrack>
+  <StorageBarLegend>
+    <StorageBarLegendItem tone="series-1">
+      <StorageBarLegendLabel>Config</StorageBarLegendLabel>
+      <StorageBarLegendValue>3.5 MB</StorageBarLegendValue>
+    </StorageBarLegendItem>
+  </StorageBarLegend>
+</StorageBar>
+
+// Measuring: compose a busy track with one neutral segment
+<StorageBarTrack aria-label="Measuring…" aria-busy>
+  <StorageBarSegment value={1} tone="neutral" />
+</StorageBarTrack>`}
+      >
+        <div
+          className="flex flex-col gap-6"
+          data-slot="gallery-storage-bar-examples"
+        >
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Six categories
+            </span>
+            <StorageBarSpecimen categories={STORAGE_CATEGORIES} />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Measuring
+            </span>
+            <StorageBar>
+              <StorageBarTrack aria-label="Measuring storage…" aria-busy>
+                <StorageBarSegment value={1} tone="neutral" />
+              </StorageBarTrack>
+            </StorageBar>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Single segment
+            </span>
+            <StorageBarSpecimen categories={STORAGE_CATEGORIES.slice(1, 2)} />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Zero-value segment (Backups = 0, not drawn)
+            </span>
+            <StorageBarSpecimen categories={STORAGE_WITH_EMPTY_CATEGORY} />
+          </div>
         </div>
       </SpecimenCard>
 

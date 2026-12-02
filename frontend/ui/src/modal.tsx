@@ -1,5 +1,9 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { Dialog as DialogPrimitive, Slot } from 'radix-ui'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import {
+  AlertDialog as AlertDialogPrimitive,
+  Dialog as DialogPrimitive,
+  Slot,
+} from 'radix-ui'
 import {
   ComponentProps,
   createContext,
@@ -22,6 +26,8 @@ export const ModalTitle = DialogPrimitive.Title
 
 export const ModalDescription = DialogPrimitive.Description
 
+export type ModalPrimitiveKind = 'dialog' | 'alert'
+
 const ModalContext = createContext<
   | {
       open: boolean
@@ -30,6 +36,7 @@ const ModalContext = createContext<
       setLayoutId: (id: string) => void
       registerTrigger: (id: string) => void
       originRef: RefObject<HTMLElement | null>
+      primitive: ModalPrimitiveKind
     }
   | undefined
 >(undefined)
@@ -165,12 +172,17 @@ export function ModalTrigger({
   /** Animation origin: `auto` uses the click point on wide rows and element center on compact buttons. */
   origin?: ModalOriginMode
 }) {
-  const { setLayoutId, registerTrigger, originRef } = useModalContext()
+  const { setLayoutId, registerTrigger, originRef, primitive } =
+    useModalContext()
   const layoutId = useId()
   const [pointerOrigin, setPointerOrigin] = useState<PointerOrigin | null>(null)
 
   useEffect(() => registerTrigger(layoutId), [layoutId, registerTrigger])
 
+  const TriggerPrimitive =
+    primitive === 'alert'
+      ? AlertDialogPrimitive.Trigger
+      : DialogPrimitive.Trigger
   const Comp = asChild ? Slot.Root : 'button'
   const childClassName =
     asChild && isValidElement<{ className?: string }>(children)
@@ -178,7 +190,8 @@ export function ModalTrigger({
       : undefined
 
   return (
-    <DialogPrimitive.Trigger
+    <TriggerPrimitive
+      data-slot="modal-trigger"
       {...props}
       asChild
       onPointerDown={(event) => {
@@ -204,7 +217,6 @@ export function ModalTrigger({
           setLayoutId(layoutId)
         }
       }}
-      data-slot="modal-trigger"
       data-layout-id={layoutId}
     >
       <Comp className={cn('relative', childClassName, className)}>
@@ -212,7 +224,7 @@ export function ModalTrigger({
 
         <ModalPlaceholder layoutId={layoutId} pointerOrigin={pointerOrigin} />
       </Comp>
-    </DialogPrimitive.Trigger>
+    </TriggerPrimitive>
   )
 }
 
@@ -291,21 +303,36 @@ export function ModalOverlay({
   className,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const modal = useContext(ModalContext)
+  const reducedMotion = Boolean(useReducedMotion())
+  const OverlayPrimitive =
+    modal?.primitive === 'alert'
+      ? AlertDialogPrimitive.Overlay
+      : DialogPrimitive.Overlay
+
   return (
-    <DialogPrimitive.Overlay {...props} asChild>
+    <OverlayPrimitive {...props} asChild>
       <motion.div
-        data-slot="modal-overlay"
+        data-slot={
+          modal?.primitive === 'alert'
+            ? 'alert-dialog-overlay'
+            : 'modal-overlay'
+        }
         className={cn('fixed inset-0 z-50', 'bg-scrim/32', className)}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
+        transition={reducedMotion ? { duration: 0 } : undefined}
       />
-    </DialogPrimitive.Overlay>
+    </OverlayPrimitive>
   )
 }
 
 export function ModalContent({
   className,
+  surfaceClassName,
+  overlayClassName,
+  overlayDataSlot,
   children,
   onExitComplete,
   dismissible = true,
@@ -319,81 +346,107 @@ export function ModalContent({
   onExitComplete?: () => void
   /** Block Escape and outside dismissal while an operation is pending. */
   dismissible?: boolean
+  /** Class name applied directly to the animated modal surface container. */
+  surfaceClassName?: string
+  /** Class name applied to the scrim backdrop overlay. */
+  overlayClassName?: string
+  /** Override the default data-slot attribute on the backdrop overlay. */
+  overlayDataSlot?: string
 }) {
-  const { open, layoutId, originRef } = useModalContext()
+  const { open, layoutId, originRef, primitive } = useModalContext()
+  const reducedMotion = Boolean(useReducedMotion())
   const returnFocusRef = useRef<HTMLElement | null>(null)
+  const isAlert = primitive === 'alert'
+  const PortalPrimitive = isAlert
+    ? AlertDialogPrimitive.Portal
+    : DialogPrimitive.Portal
+
+  const sharedContentProps = {
+    onOpenAutoFocus: (event: Event) => {
+      const active = document.activeElement
+      returnFocusRef.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null
+      onOpenAutoFocus?.(event)
+    },
+    onCloseAutoFocus: (event: Event) => {
+      onCloseAutoFocus?.(event)
+      const target = originRef.current?.isConnected
+        ? originRef.current
+        : returnFocusRef.current
+      if (!event.defaultPrevented && target?.isConnected) {
+        event.preventDefault()
+        target.focus()
+      }
+    },
+    onEscapeKeyDown: (event: KeyboardEvent) => {
+      onEscapeKeyDown?.(event)
+      if (!dismissible) event.preventDefault()
+    },
+    'data-slot': 'modal-content',
+    ...props,
+    'data-layout-id': layoutId,
+    asChild: true as const,
+  }
+
+  const surfaceMotionNode = (
+    <motion.div
+      // A constant keeps the open dialog from being re-measured each
+      // time its content re-renders. It must differ from the
+      // placeholder's dependency: motion hands a shared layout over
+      // only between members whose dependencies differ.
+      layoutDependency={isAlert ? 'alert-dialog-content' : 'modal-content'}
+      layout
+      layoutId={layoutId}
+      className={surfaceClassName}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+      animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+      transition={reducedMotion ? { duration: 0 } : undefined}
+    >
+      {children}
+    </motion.div>
+  )
 
   return (
     <AnimatePresence initial={false} onExitComplete={onExitComplete}>
       {open && (
-        <ModalPortal forceMount>
-          <ModalOverlay />
+        <PortalPrimitive forceMount>
+          <ModalOverlay
+            className={overlayClassName}
+            {...(overlayDataSlot ? { 'data-slot': overlayDataSlot } : {})}
+          />
 
           <div
+            data-slot={isAlert ? 'alert-dialog-positioner' : undefined}
             className={cn(
               'fixed inset-0 z-50 grid place-items-center',
               className,
             )}
           >
-            <DialogPrimitive.Content
-              {...props}
-              aria-describedby={undefined}
-              onOpenAutoFocus={(event) => {
-                const active = document.activeElement
-                returnFocusRef.current =
-                  active instanceof HTMLElement && active !== document.body
-                    ? active
-                    : null
-                onOpenAutoFocus?.(event)
-              }}
-              onCloseAutoFocus={(event) => {
-                onCloseAutoFocus?.(event)
-                const target = originRef.current?.isConnected
-                  ? originRef.current
-                  : returnFocusRef.current
-                if (!event.defaultPrevented && target?.isConnected) {
-                  event.preventDefault()
-                  target.focus()
-                }
-              }}
-              onEscapeKeyDown={(event) => {
-                onEscapeKeyDown?.(event)
-                if (!dismissible) event.preventDefault()
-              }}
-              onInteractOutside={(event) => {
-                onInteractOutside?.(event)
-                if (!dismissible) event.preventDefault()
-              }}
-              data-slot="modal-content"
-              data-layout-id={layoutId}
-              asChild
-            >
-              <motion.div
-                // A constant keeps the open dialog from being re-measured each
-                // time its content re-renders. It must differ from the
-                // placeholder's dependency: motion hands a shared layout over
-                // only between members whose dependencies differ.
-                layoutDependency="modal-content"
-                layout
-                layoutId={layoutId}
-                initial={{
-                  opacity: 0,
-                  scale: 0.95,
-                }}
-                animate={{
-                  opacity: 1,
-                  scale: 1,
-                }}
-                exit={{
-                  opacity: 0,
-                  scale: 0.95,
-                }}
+            {isAlert ? (
+              <AlertDialogPrimitive.Content
+                {...(sharedContentProps as ComponentProps<
+                  typeof AlertDialogPrimitive.Content
+                >)}
               >
-                {children}
-              </motion.div>
-            </DialogPrimitive.Content>
+                {surfaceMotionNode}
+              </AlertDialogPrimitive.Content>
+            ) : (
+              <DialogPrimitive.Content
+                aria-describedby={undefined}
+                onInteractOutside={(event) => {
+                  onInteractOutside?.(event)
+                  if (!dismissible) event.preventDefault()
+                }}
+                {...sharedContentProps}
+              >
+                {surfaceMotionNode}
+              </DialogPrimitive.Content>
+            )}
           </div>
-        </ModalPortal>
+        </PortalPrimitive>
       )}
     </AnimatePresence>
   )
@@ -403,8 +456,12 @@ export function Modal({
   open: inputOpen,
   defaultOpen,
   onOpenChange,
+  primitive = 'dialog',
   ...props
-}: ComponentProps<typeof DialogPrimitive.Root>) {
+}: ComponentProps<typeof DialogPrimitive.Root> & {
+  /** Underlying Radix root primitive; `'alert'` enforces `alertdialog` semantics. */
+  primitive?: ModalPrimitiveKind
+}) {
   const originRef = useRef<HTMLElement | null>(null)
   const [layoutId, setLayoutId] = useState<string>()
   const registerTrigger = useCallback((id: string) => {
@@ -417,6 +474,9 @@ export function Modal({
     onChange: onOpenChange,
   })
 
+  const RootPrimitive =
+    primitive === 'alert' ? AlertDialogPrimitive.Root : DialogPrimitive.Root
+
   return (
     <ModalContext.Provider
       value={{
@@ -426,9 +486,10 @@ export function Modal({
         setLayoutId,
         registerTrigger,
         originRef,
+        primitive,
       }}
     >
-      <DialogPrimitive.Root open={open} onOpenChange={setOpen} {...props} />
+      <RootPrimitive open={open} onOpenChange={setOpen} {...props} />
     </ModalContext.Provider>
   )
 }

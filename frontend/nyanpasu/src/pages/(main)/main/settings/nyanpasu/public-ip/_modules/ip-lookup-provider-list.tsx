@@ -1,13 +1,14 @@
-import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalDescription,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@nyanpasu/ui/alert-dialog'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -38,52 +39,49 @@ function PrivacyNoticeDialog({
   const name = IP_LOOKUP_PROVIDER_NAMES[provider.provider]
 
   return (
-    <ModalContent>
-      <Card
-        className="w-[28rem] max-w-full"
+    <AlertDialogContent className="w-[28rem] max-w-full">
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-5"
         data-slot="ip-lookup-privacy-notice"
       >
-        <CardHeader>
-          <ModalTitle>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
             {m.settings_public_ip_lookup_notice_title({ provider: name })}
-          </ModalTitle>
-        </CardHeader>
-
-        <CardContent className="flex flex-col gap-3 text-sm">
-          <ModalDescription className="text-on-surface-variant">
+          </AlertDialogTitle>
+          <AlertDialogDescription>
             {m.settings_public_ip_lookup_notice_description({
               provider: name,
             })}
-          </ModalDescription>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
 
-          {provider && (
-            <div data-slot="ip-lookup-privacy-notice-endpoints">
-              <p className="text-on-surface-variant">
-                {m.settings_public_ip_lookup_notice_endpoints()}
-              </p>
+        {provider && (
+          <div
+            className="min-h-0 flex-1 overflow-auto text-sm"
+            data-slot="ip-lookup-privacy-notice-endpoints"
+          >
+            <p className="text-on-surface-variant">
+              {m.settings_public_ip_lookup_notice_endpoints()}
+            </p>
 
-              <ul className="mt-1 font-mono text-xs break-all">
-                <li>{provider.ipv4_url}</li>
-                <li>{provider.ipv6_url}</li>
-              </ul>
-            </div>
-          )}
-        </CardContent>
+            <ul className="mt-1 font-mono text-xs break-all">
+              <li>{provider.ipv4_url}</li>
+              <li>{provider.ipv6_url}</li>
+            </ul>
+          </div>
+        )}
 
-        <CardFooter className="gap-1">
-          <ModalClose>{m.common_cancel()}</ModalClose>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
 
-          <ModalClose asChild>
-            <Button
-              variant="flat"
-              onClick={() => provider && onAccept(provider.provider)}
-            >
-              {m.settings_public_ip_lookup_notice_accept()}
-            </Button>
-          </ModalClose>
-        </CardFooter>
-      </Card>
-    </ModalContent>
+          <AlertDialogAction
+            onClick={() => provider && onAccept(provider.provider)}
+          >
+            {m.settings_public_ip_lookup_notice_accept()}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </div>
+    </AlertDialogContent>
   )
 }
 
@@ -126,7 +124,7 @@ export default function IpLookupProviderList() {
           const name = IP_LOOKUP_PROVIDER_NAMES[provider.provider]
 
           return (
-            <Modal key={provider.provider}>
+            <AlertDialog key={provider.provider}>
               <SettingsListItem
                 data-slot="ip-lookup-provider-item"
                 data-provider={provider.provider}
@@ -139,7 +137,7 @@ export default function IpLookupProviderList() {
                   </span>
                 </div>
 
-                <ModalTrigger
+                <AlertDialogTrigger
                   asChild
                   onClick={(event) => {
                     if (accepted?.includes(provider.provider)) {
@@ -155,13 +153,13 @@ export default function IpLookupProviderList() {
                     checked={accepted?.includes(provider.provider) ?? false}
                     disabled={accepted === undefined || isPending}
                   />
-                </ModalTrigger>
+                </AlertDialogTrigger>
               </SettingsListItem>
               <PrivacyNoticeDialog
                 provider={provider}
                 onAccept={handleAccept}
               />
-            </Modal>
+            </AlertDialog>
           )
         })}
       </SettingsListContent>

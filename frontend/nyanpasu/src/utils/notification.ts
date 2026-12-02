@@ -1,11 +1,11 @@
+import {
+  requestBrowserAsk,
+  requestBrowserMessage,
+} from '@/components/providers/browser-feedback-provider'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
 import { writeClipboardText } from '@/utils/clipboard'
-import {
-  createBrowserAdapter,
-  detectRuntime,
-  showWebNotification,
-} from '@nyanpasu/platform'
+import { detectRuntime, showWebNotification } from '@nyanpasu/platform'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type { NativeDialogButtons, NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
@@ -118,7 +118,11 @@ export const ask = async (
 ) => {
   const runtime = detectRuntime()
   if (runtime.platform.surface === 'browser') {
-    return createBrowserAdapter()?.confirm(value) ?? false
+    return await requestBrowserAsk({
+      message: value,
+      title: typeof options === 'string' ? options : options?.title,
+      kind: typeof options === 'string' ? 'info' : (options?.kind ?? 'info'),
+    })
   }
   if (runtime.bridge !== 'tauri')
     throw new Error('Dialogs are unavailable in this runtime')
@@ -167,14 +171,12 @@ export const message = async (
 
   const runtime = detectRuntime()
   if (runtime.platform.surface === 'browser') {
-    const browser = createBrowserAdapter()
-    browser?.alert(value)
-    if (
-      details !== undefined &&
-      browser?.confirm(`${m.common_copy_error_details()}?`)
-    ) {
-      await writeClipboardText(details)
-    }
+    await requestBrowserMessage({
+      message: value,
+      title: dialog?.title,
+      kind: dialog?.kind ?? 'info',
+      details,
+    })
     return
   }
   if (runtime.bridge !== 'tauri')

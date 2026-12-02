@@ -261,6 +261,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'text-marquee',
       'kbd',
       'code-block',
+      'shiki',
       'copy-button',
       'skeleton',
       'circle',
@@ -274,7 +275,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     section: 'components',
     title: 'Overlays & Feedback',
     subtitle:
-      'Dialog, AlertDialog, Alert, Sheet, AdaptiveDialog, HoverCard, menus, tooltips & snackbar',
+      'Dialog, AlertDialog, Alert, AdaptiveDialog, HoverCard, menus, tooltips & snackbar',
     color: 'purple',
     keywords: [
       'modal',
@@ -285,7 +286,6 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'callout',
       'confirm',
       'adaptive-dialog',
-      'sheet',
       'form-dialog',
       'drawer',
       'popover',
@@ -306,7 +306,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'dialog',
       'alert-dialog',
       'alert',
-      'sheet',
+      'adaptive-dialog',
       'drawer',
       'popover',
       'hover-card',

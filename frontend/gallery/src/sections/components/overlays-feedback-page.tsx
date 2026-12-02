@@ -95,19 +95,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  SegmentedButton,
-  SegmentedButtonItem,
   SharedTooltip,
   SharedTooltipTrigger,
-  Sheet,
-  SheetBody,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
   Slider,
   Snackbar,
   SnackbarAction,
@@ -122,7 +111,6 @@ import {
   useModal,
   useSnackbar,
   type AlertTone,
-  type SheetSide,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
 
@@ -429,7 +417,6 @@ function AnchorMenuTrigger() {
 export function OverlaysFeedbackPage() {
   const snackbar = useSnackbar()
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [sheetSide, setSheetSide] = useState<SheetSide>('right')
   const [snackbarOpen, setSnackbarOpen] = useState(false)
   const [alertResult, setAlertResult] = useState(
     'No confirmation triggered yet',
@@ -447,14 +434,13 @@ export function OverlaysFeedbackPage() {
     <div className="flex flex-col gap-6" data-slot="gallery-overlays-page">
       <PageHeader
         eyebrow="Components · Overlays & Feedback"
-        title="Modals, Sheets, Drawers, Menus, Tooltips & Feedback"
-        description="Persistent modal lifecycle with shared-layout origin morphing, side-sliding Sheets, AdaptiveDialog, Android 17 surface-container-high overlays, HoverCard previews, and M3 progress/snackbar feedback."
+        title="Modals, Drawers, Menus, Tooltips & Feedback"
+        description="Persistent modal lifecycle with shared-layout origin morphing, AdaptiveDialog, Android 17 surface-container-high overlays, HoverCard previews, and M3 progress/snackbar feedback."
         badges={[
           'Dialog',
           'AlertDialog',
           'Alert',
           'FormDialog',
-          'Sheet',
           'AdaptiveDialog',
           'Modal',
           'Drawer',
@@ -828,78 +814,26 @@ export function OverlaysFeedbackPage() {
       </div>
 
       <SpecimenCard
-        title="Sheet, AdaptiveDialog & HoverCard"
-        description="Side-sliding M3E Sheet with rounded inner edges, viewport-responsive AdaptiveDialog (Dialog on medium+, bottom Drawer on compact), and floating HoverCard previews."
-        slots={[
-          'sheet-content',
-          'adaptive-dialog-header',
-          'hover-card-content',
-        ]}
-        controls={
-          <SegmentedButton
-            value={sheetSide}
-            onValueChange={(next) => setSheetSide(next as SheetSide)}
-          >
-            <SegmentedButtonItem value="right">Right</SegmentedButtonItem>
-            <SegmentedButtonItem value="left">Left</SegmentedButtonItem>
-            <SegmentedButtonItem value="top">Top</SegmentedButtonItem>
-            <SegmentedButtonItem value="bottom">Bottom</SegmentedButtonItem>
-          </SegmentedButton>
-        }
-        code={`<Sheet>
-  <SheetTrigger asChild>
-    <Button variant="flat">Open Inspector Sheet</Button>
-  </SheetTrigger>
-  <SheetContent side="right" size="md">
-    <SheetHeader>
-      <SheetTitle>Connection Inspector</SheetTitle>
-      <SheetDescription>Inspect route chain and latency.</SheetDescription>
-    </SheetHeader>
-    <SheetBody>...</SheetBody>
-    <SheetFooter>
-      <SheetClose variant="flat">Done</SheetClose>
-    </SheetFooter>
-  </SheetContent>
-</Sheet>`}
+        title="AdaptiveDialog & HoverCard"
+        description="Viewport-responsive AdaptiveDialog (Dialog on medium+, bottom Drawer on compact), and floating HoverCard previews."
+        slots={['adaptive-dialog-header', 'hover-card-content']}
+        code={`<AdaptiveDialog>
+  <AdaptiveDialogTrigger asChild>
+    <Button variant="stroked">Open AdaptiveDialog</Button>
+  </AdaptiveDialogTrigger>
+  <AdaptiveDialogContent size="md">
+    <AdaptiveDialogHeader>
+      <AdaptiveDialogTitle>Adaptive Overlay</AdaptiveDialogTitle>
+      <AdaptiveDialogDescription>Dialog on desktop, Drawer on compact.</AdaptiveDialogDescription>
+    </AdaptiveDialogHeader>
+    <AdaptiveDialogBody>...</AdaptiveDialogBody>
+    <AdaptiveDialogFooter>
+      <AdaptiveDialogClose variant="flat">Apply</AdaptiveDialogClose>
+    </AdaptiveDialogFooter>
+  </AdaptiveDialogContent>
+</AdaptiveDialog>`}
       >
         <div className="flex flex-wrap items-center gap-3">
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="flat">Open {sheetSide} Sheet</Button>
-            </SheetTrigger>
-            <SheetContent side={sheetSide} size="md">
-              <SheetHeader>
-                <SheetTitle>Connection Inspector</SheetTitle>
-                <SheetDescription>
-                  Slides from the {sheetSide} edge using M3E expressive spatial
-                  springs and surface-container-low elevation.
-                </SheetDescription>
-              </SheetHeader>
-              <SheetBody>
-                <div className="bg-surface-container rounded-large space-y-2 p-4 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-on-surface-variant">Rule</span>
-                    <span className="font-mono font-medium">
-                      DOMAIN-SUFFIX,google.com
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-on-surface-variant">Chain</span>
-                    <span className="font-medium">Tokyo-01 → Direct</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-on-surface-variant">RTT</span>
-                    <span className="font-mono tabular-nums">38 ms</span>
-                  </div>
-                </div>
-              </SheetBody>
-              <SheetFooter>
-                <SheetClose variant="basic">Dismiss</SheetClose>
-                <SheetClose variant="flat">Close Connection</SheetClose>
-              </SheetFooter>
-            </SheetContent>
-          </Sheet>
-
           <AdaptiveDialog>
             <AdaptiveDialogTrigger asChild>
               <Button variant="stroked">Open AdaptiveDialog</Button>

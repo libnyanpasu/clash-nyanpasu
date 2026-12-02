@@ -65,3 +65,23 @@ test('CodeBlock and InlineCode render tonal slots and support clipboard copying'
     })
   }
 })
+
+test('CodeBlock highlights code asynchronously with Shiki using the custom nyanpasu CSS variable theme', async () => {
+  const { container } = await render(
+    <CodeBlock language="yaml" code={'mixed-port: 7890\nmode: rule'} />,
+  )
+
+  await expect
+    .poll(() =>
+      container.querySelector(
+        '[data-slot="code-block-content"][data-highlighted="true"] pre.shiki.nyanpasu',
+      ),
+    )
+    .not.toBeNull()
+
+  const html = container.querySelector('pre.shiki.nyanpasu')!.innerHTML
+  expect(html).toContain('--syntax-')
+  expect(
+    container.querySelector('[data-slot="code-block-content"]')?.textContent,
+  ).toBe('mixed-port: 7890\nmode: rule')
+})

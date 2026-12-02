@@ -1,7 +1,8 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import type { ComponentProps, ReactNode } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { CopyButton } from './copy-button'
+import { highlightCode } from './shiki'
 
 export const inlineCodeVariants = cva([
   'bg-surface-container-highest text-on-surface rounded-extra-small',
@@ -46,6 +47,10 @@ export interface CodeBlockProps
   extends ComponentProps<'div'>, CodeBlockVariantsProps {
   /** Optional header label/node rendered inside an automatic `CodeBlockHeader`. */
   header?: ReactNode
+  /** Optional plain-text code shorthand rendered inside `CodeBlockContent`. */
+  code?: string
+  /** Optional Shiki language applied when rendering via the `code` shorthand. */
+  language?: string
   /** Optional plain-text value copied by an automatic `CopyButton`. */
   copyValue?: string
   /** Accessible label for the copy button in its idle state. */
@@ -57,6 +62,8 @@ export interface CodeBlockProps
 export function CodeBlock({
   variant = 'tonal',
   header,
+  code,
+  language,
   copyValue,
   copyLabel,
   copiedLabel,
@@ -64,6 +71,8 @@ export function CodeBlock({
   children,
   ...props
 }: CodeBlockProps) {
+  const resolvedCopyValue = copyValue ?? code
+
   return (
     <div
       data-slot="code-block"
@@ -73,7 +82,7 @@ export function CodeBlock({
     >
       {header != null && (
         <CodeBlockHeader
-          copyValue={copyValue}
+          copyValue={resolvedCopyValue}
           copyLabel={copyLabel}
           copiedLabel={copiedLabel}
         >
@@ -81,16 +90,19 @@ export function CodeBlock({
         </CodeBlockHeader>
       )}
 
-      {header == null && copyValue != null && (
+      {header == null && resolvedCopyValue != null && (
         <CopyButton
-          value={copyValue}
+          value={resolvedCopyValue}
           copyLabel={copyLabel}
           copiedLabel={copiedLabel}
           className="absolute end-2 top-2 z-10 size-8"
         />
       )}
 
-      {children}
+      {children ??
+        (code != null ? (
+          <CodeBlockContent language={language}>{code}</CodeBlockContent>
+        ) : null)}
     </div>
   )
 }
@@ -138,23 +150,82 @@ export function CodeBlockHeader({
   )
 }
 
-export type CodeBlockContentProps = ComponentProps<'pre'>
+export interface CodeBlockContentProps extends ComponentProps<'pre'> {
+  /** Optional language for asynchronous Shiki highlighting using the Nyanpasu theme. */
+  language?: string
+}
+
+const contentLayoutClasses =
+  'm-0 overflow-x-auto p-4 font-mono text-xs leading-5'
 
 export function CodeBlockContent({
+  language,
   className,
   children,
   ...props
 }: CodeBlockContentProps) {
+  const source = typeof children === 'string' ? children : null
+  const [highlighted, setHighlighted] = useState<{
+    source: string
+    language: string
+    html: string
+  }>()
+
+  useEffect(() => {
+    if (source == null || !language) {
+      return
+    }
+
+    let cancelled = false
+
+    highlightCode(source, language)
+      .then((html) => {
+        if (!cancelled && html) {
+          setHighlighted({ source, language, html })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHighlighted(undefined)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [source, language])
+
+  const isHighlighted =
+    source != null &&
+    language != null &&
+    highlighted?.source === source &&
+    highlighted.language === language
+
+  if (isHighlighted) {
+    return (
+      <div
+        data-slot="code-block-content"
+        data-language={language}
+        data-highlighted="true"
+        className={cn(
+          contentLayoutClasses,
+          '[&_.shiki]:m-0 [&_.shiki]:bg-transparent! [&_.shiki]:p-0 [&_.shiki]:font-mono [&_.shiki]:text-xs [&_.shiki]:leading-5 [&_.shiki_code]:block [&_.shiki_span]:bg-transparent!',
+          className,
+        )}
+        dangerouslySetInnerHTML={{ __html: highlighted.html }}
+        {...(props as ComponentProps<'div'>)}
+      />
+    )
+  }
+
   return (
     <pre
       data-slot="code-block-content"
-      className={cn(
-        'm-0 overflow-x-auto p-4 font-mono text-xs leading-5',
-        className,
-      )}
+      data-language={language}
+      className={cn(contentLayoutClasses, className)}
       {...props}
     >
-      {typeof children === 'string' ? <code>{children}</code> : children}
+      {source != null ? <code>{source}</code> : children}
     </pre>
   )
 }

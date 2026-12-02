@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import {
   CodeBlock,
   CodeBlockContent,
@@ -8,13 +8,15 @@ import { CopyButton } from '@nyanpasu/ui/copy-button'
 
 type HighlightedLanguage = 'json' | 'bash' | 'markdown'
 
-function HighlightedMarkup({ html }: { html: string }) {
-  return <code dangerouslySetInnerHTML={{ __html: html }} />
-}
-
 export interface HighlightedCodeProps extends Omit<
   CodeBlockProps,
-  'children' | 'header' | 'copyValue' | 'copyLabel' | 'copiedLabel'
+  | 'children'
+  | 'header'
+  | 'copyValue'
+  | 'copyLabel'
+  | 'copiedLabel'
+  | 'language'
+  | 'code'
 > {
   code: string
   lang: HighlightedLanguage
@@ -24,7 +26,10 @@ export interface HighlightedCodeProps extends Omit<
   copiedLabel?: string
   onCopy?: () => Promise<void> | void
   onCopyError?: (error: unknown) => void
-  contentProps?: Omit<ComponentProps<typeof CodeBlockContent>, 'children'>
+  contentProps?: Omit<
+    ComponentProps<typeof CodeBlockContent>,
+    'children' | 'language'
+  >
 }
 
 export function HighlightedCode({
@@ -39,44 +44,8 @@ export function HighlightedCode({
   contentProps,
   ...props
 }: HighlightedCodeProps) {
-  const [highlighted, setHighlighted] = useState<{
-    code: string
-    html: string
-  }>()
-  useEffect(() => {
-    let cancelled = false
-
-    const highlightCode = async () => {
-      const shiki = await import('@/utils/shiki')
-
-      switch (lang) {
-        case 'json':
-          return shiki.highlightJson(code)
-        case 'bash':
-          return shiki.highlightShell(code)
-        case 'markdown':
-          return shiki.highlightMarkdownCode(code, markdownLang ?? 'markdown')
-      }
-    }
-
-    highlightCode()
-      .then((html) => {
-        if (!cancelled && html) {
-          setHighlighted({ code, html })
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHighlighted(undefined)
-        }
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [code, lang, markdownLang])
-
-  const isHighlighted = highlighted?.code === code
+  const resolvedLanguage =
+    lang === 'markdown' ? markdownLang : lang === 'bash' ? 'shell' : lang
 
   return (
     <CodeBlock
@@ -85,12 +54,8 @@ export function HighlightedCode({
       copiedLabel={copiedLabel}
       {...props}
     >
-      <CodeBlockContent {...contentProps}>
-        {isHighlighted ? (
-          <HighlightedMarkup html={highlighted.html} />
-        ) : (
-          <code>{code}</code>
-        )}
+      <CodeBlockContent language={resolvedLanguage} {...contentProps}>
+        {code}
       </CodeBlockContent>
 
       {onCopy != null ? (

@@ -251,3 +251,93 @@ test('AlertDialog supports async loading confirmation and locks Escape while pen
     .toBeNull()
   expect(onDone).toHaveBeenCalledTimes(1)
 })
+
+test('AlertDialog grows out of its AlertDialogTrigger via shared Modal layout animation and shrinks back', async ({
+  onTestFinished,
+}) => {
+  const style = document.createElement('style')
+  style.textContent = `
+    .fixed { position: fixed }
+    .absolute { position: absolute }
+    .relative { position: relative }
+    .inset-0 { inset: 0 }
+    .grid { display: grid }
+    .place-items-center { place-items: center }
+    .size-full { width: 100%; height: 100% }
+  `
+  document.head.append(style)
+  onTestFinished(() => style.remove())
+
+  const container = mount(
+    <AlertDialog>
+      <AlertDialogTrigger style={{ width: 64, height: 24 }}>
+        Delete
+      </AlertDialogTrigger>
+      <AlertDialogContent tone="destructive">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirm Deletion</AlertDialogTitle>
+          <AlertDialogDescription>Permanent action.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction>Confirm</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(() => document.querySelector('[data-slot="alert-dialog-trigger"]'))
+    .not.toBeNull()
+
+  const trigger = container.querySelector<HTMLButtonElement>(
+    '[data-slot="alert-dialog-trigger"]',
+  )!
+  const placeholder = trigger.querySelector<HTMLElement>(
+    '[data-slot="modal-trigger-placeholder"]',
+  )!
+  expect(placeholder).not.toBeNull()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
+  const translation = (element: HTMLElement) => {
+    const transform = getComputedStyle(element).transform
+    return transform === 'none' ? 0 : Math.abs(new DOMMatrix(transform).m41)
+  }
+
+  let openingTranslation = 0
+  let closingTranslation = 0
+  const observer = new MutationObserver(() => {
+    const content = document.querySelector<HTMLElement>(
+      '[data-slot="alert-dialog-content"]',
+    )
+    if (content) {
+      openingTranslation = Math.max(openingTranslation, translation(content))
+    }
+    closingTranslation = Math.max(closingTranslation, translation(placeholder))
+  })
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style'],
+  })
+  onTestFinished(() => observer.disconnect())
+
+  trigger.click()
+  await expect.poll(() => openingTranslation).toBeGreaterThan(50)
+
+  const content = document.querySelector<HTMLElement>(
+    '[data-slot="alert-dialog-content"]',
+  )!
+  expect(content.dataset.layoutId).toBe(trigger.dataset.layoutId)
+  await expect.poll(() => translation(content)).toBeLessThan(1)
+
+  closingTranslation = 0
+  document
+    .querySelector<HTMLButtonElement>('[data-slot="alert-dialog-cancel"]')!
+    .click()
+  await expect.poll(() => closingTranslation).toBeGreaterThan(50)
+  await expect
+    .poll(() => document.querySelector('[data-slot="alert-dialog-content"]'))
+    .toBeNull()
+})

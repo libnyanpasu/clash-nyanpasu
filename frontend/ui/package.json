@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./styles.css": "./src/styles.css",
     "./dnd-grid": "./src/dnd-grid/index.ts",
+    "./shiki": "./src/shiki.ts",
     "./*": "./src/*.tsx"
   },
   "dependencies": {
@@ -27,7 +28,8 @@
     "es-toolkit": "1.53.2",
     "motion": "14.14.0",
     "radix-ui": "1.8.1",
-    "react-aria-components": "1.22.1"
+    "react-aria-components": "1.22.1",
+    "shiki": "4.6.0"
   },
   "peerDependencies": {
     "react": "19.3.1",

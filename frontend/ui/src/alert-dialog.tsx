@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { AlertDialog as AlertDialogPrimitive, Slot } from 'radix-ui'
 import {
   createContext,
@@ -9,19 +8,17 @@ import {
   type MouseEvent,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
-import { useControllableState } from '@radix-ui/react-use-controllable-state'
 import { Button, type ButtonProps } from './button'
-import { M3E_MOTION } from './m3e-motion'
+import {
+  Modal,
+  ModalAnchor,
+  ModalContent,
+  ModalOverlay,
+  ModalTrigger,
+  useModal,
+} from './modal'
 
 export type AlertDialogTone = 'default' | 'destructive'
-
-const AlertDialogContext = createContext<
-  | {
-      open: boolean
-      setOpen: (open: boolean) => void
-    }
-  | undefined
->(undefined)
 
 const AlertDialogContentContext = createContext<{
   tone: AlertDialogTone
@@ -29,24 +26,8 @@ const AlertDialogContentContext = createContext<{
   tone: 'default',
 })
 
-const useAlertDialogContext = () => {
-  const context = useContext(AlertDialogContext)
-
-  if (context === undefined) {
-    throw new Error(
-      'AlertDialog compound components cannot be rendered outside the AlertDialog component',
-    )
-  }
-
-  return context
-}
-
 /** Read the nearest AlertDialog state, for example to close after an async confirmation. */
-export const useAlertDialog = () => {
-  const { open, setOpen } = useAlertDialogContext()
-
-  return { open, setOpen }
-}
+export const useAlertDialog = useModal
 
 export const alertDialogContentVariants = cva(
   [
@@ -138,61 +119,26 @@ const alertDialogActionVariants = cva(
   },
 )
 
-export function AlertDialog({
-  open: inputOpen,
-  defaultOpen,
-  onOpenChange,
-  ...props
-}: ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  const [open, setOpen] = useControllableState({
-    prop: inputOpen,
-    defaultProp: defaultOpen ?? false,
-    onChange: onOpenChange,
-  })
-
-  const value = useMemo(() => ({ open, setOpen }), [open, setOpen])
-
-  return (
-    <AlertDialogContext.Provider value={value}>
-      <AlertDialogPrimitive.Root
-        open={open}
-        onOpenChange={setOpen}
-        {...props}
-      />
-    </AlertDialogContext.Provider>
-  )
+export function AlertDialog(
+  props: ComponentProps<typeof AlertDialogPrimitive.Root>,
+) {
+  return <Modal primitive="alert" {...props} />
 }
 
 export function AlertDialogTrigger({
   ...props
-}: ComponentProps<typeof AlertDialogPrimitive.Trigger>) {
-  return (
-    <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
-  )
+}: ComponentProps<typeof ModalTrigger>) {
+  return <ModalTrigger data-slot="alert-dialog-trigger" {...props} />
 }
+
+export const AlertDialogAnchor = ModalAnchor
 
 export const AlertDialogPortal = AlertDialogPrimitive.Portal
 
-export function AlertDialogOverlay({
-  className,
-  ...props
-}: ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
-  const reducedMotion = Boolean(useReducedMotion())
-
-  return (
-    <AlertDialogPrimitive.Overlay {...props} asChild>
-      <motion.div
-        data-slot="alert-dialog-overlay"
-        className={cn('bg-scrim/32 fixed inset-0 z-50', className)}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={
-          reducedMotion ? M3E_MOTION.instant : M3E_MOTION.standard.fastEffects
-        }
-      />
-    </AlertDialogPrimitive.Overlay>
-  )
+export function AlertDialogOverlay(
+  props: ComponentProps<typeof AlertDialogPrimitive.Overlay>,
+) {
+  return <ModalOverlay data-slot="alert-dialog-overlay" {...props} />
 }
 
 export interface AlertDialogContentProps
@@ -218,11 +164,8 @@ export function AlertDialogContent({
   overlayClassName,
   className,
   children,
-  onEscapeKeyDown,
   ...props
 }: AlertDialogContentProps) {
-  const { open } = useAlertDialogContext()
-  const reducedMotion = Boolean(useReducedMotion())
   const resolvedTone: AlertDialogTone = tone ?? 'default'
 
   const contentContextValue = useMemo(
@@ -231,67 +174,24 @@ export function AlertDialogContent({
   )
 
   return (
-    <AnimatePresence initial={false} onExitComplete={onExitComplete}>
-      {open && (
-        <AlertDialogPortal forceMount>
-          <AlertDialogOverlay forceMount className={overlayClassName} />
-
-          <div
-            data-slot="alert-dialog-positioner"
-            className="fixed inset-0 z-50 grid place-items-center p-4"
-          >
-            <AlertDialogContentContext.Provider value={contentContextValue}>
-              <AlertDialogPrimitive.Content
-                {...props}
-                forceMount
-                asChild
-                data-slot="alert-dialog-content"
-                data-tone={resolvedTone}
-                onEscapeKeyDown={(event) => {
-                  onEscapeKeyDown?.(event)
-                  if (!dismissible) {
-                    event.preventDefault()
-                  }
-                }}
-              >
-                <motion.div
-                  className={cn(
-                    alertDialogContentVariants({ size, tone: resolvedTone }),
-                    className,
-                  )}
-                  initial={
-                    reducedMotion
-                      ? { opacity: 0 }
-                      : { opacity: 0, scale: 0.94, y: 8 }
-                  }
-                  animate={
-                    reducedMotion
-                      ? { opacity: 1 }
-                      : { opacity: 1, scale: 1, y: 0 }
-                  }
-                  exit={
-                    reducedMotion
-                      ? { opacity: 0 }
-                      : { opacity: 0, scale: 0.96, y: 4 }
-                  }
-                  transition={
-                    reducedMotion
-                      ? M3E_MOTION.instant
-                      : {
-                          opacity: M3E_MOTION.standard.fastEffects,
-                          scale: M3E_MOTION.expressive.defaultSpatial,
-                          y: M3E_MOTION.expressive.defaultSpatial,
-                        }
-                  }
-                >
-                  {children}
-                </motion.div>
-              </AlertDialogPrimitive.Content>
-            </AlertDialogContentContext.Provider>
-          </div>
-        </AlertDialogPortal>
-      )}
-    </AnimatePresence>
+    <AlertDialogContentContext.Provider value={contentContextValue}>
+      <ModalContent
+        className="p-4"
+        overlayClassName={overlayClassName}
+        overlayDataSlot="alert-dialog-overlay"
+        surfaceClassName={cn(
+          alertDialogContentVariants({ size, tone: resolvedTone }),
+          className,
+        )}
+        dismissible={dismissible}
+        onExitComplete={onExitComplete}
+        data-slot="alert-dialog-content"
+        data-tone={resolvedTone}
+        {...props}
+      >
+        {children}
+      </ModalContent>
+    </AlertDialogContentContext.Provider>
   )
 }
 

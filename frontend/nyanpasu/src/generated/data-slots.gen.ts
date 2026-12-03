@@ -1067,6 +1067,7 @@ export const DATA_SLOTS = [
   'traffic-geography-regions',
   'traffic-geography-regions-placeholder',
   'traffic-metric-range',
+  'traffic-navigation',
   'traffic-overview-masonry',
   'traffic-overview-masonry-item',
   'traffic-page',

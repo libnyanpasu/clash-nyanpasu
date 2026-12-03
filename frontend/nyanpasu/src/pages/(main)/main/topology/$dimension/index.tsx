@@ -2,7 +2,8 @@ import { useCallback } from 'react'
 import { Card } from '@nyanpasu/ui/card'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { m } from '@/paraglide/messages'
-import type { Metric } from '@nyanpasu/rpc/types'
+import { dimensionName } from '@/utils/traffic-usage'
+import type { Dimension, Metric } from '@nyanpasu/rpc/types'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RANKINGS, useTrafficPage } from '../_modules/traffic-context'
 import { toggleFilter } from '../../_modules/traffic-filters'
@@ -20,6 +21,11 @@ export const Route = createFileRoute('/(main)/main/topology/$dimension/')({
     stringify: ({ dimension }) => ({ dimension }),
   },
   component: RankingsPage,
+  staticData: {
+    crumb: {
+      title: ({ params }) => dimensionName(params.dimension as Dimension),
+    },
+  },
 })
 
 const metricLabel = (metric: Metric) =>

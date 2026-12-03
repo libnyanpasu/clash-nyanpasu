@@ -2,26 +2,25 @@ import { useCallback, useMemo } from 'react'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { ReturnButton } from '@/components/router/return-button'
 import { useCrossNavigate } from '@/components/router/use-cross-navigate'
-import {
-  createFileRoute,
-  redirect,
-  useMatchRoute,
-  useNavigate,
-} from '@tanstack/react-router'
+import { m } from '@/paraglide/messages'
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { trafficSearchSchema, type TrafficSearch } from './_modules/search'
-import { RANKINGS, TRAFFIC_PAGES } from './_modules/traffic-context'
+import { RANKINGS } from './_modules/traffic-context'
 import TrafficLayout from './_modules/traffic-layout'
 
 export const Route = createFileRoute('/(main)/main/topology')({
   component: RouteComponent,
   validateSearch: trafficSearchSchema,
+  staticData: {
+    crumb: { title: () => m.topology_title(), hub: true },
+  },
   beforeLoad: ({ location, search }) => {
-    // Existing shared URLs choose a child route through their view.
+    // Existing shared URLs choose a child route through their view. Traffic
+    // search alone stays on the hub, which keeps it for the page opened next.
     const { view } = search
     if (
       location.pathname.replace(/\/$/, '') !== '/main/topology' ||
-      !view ||
-      view === 'overview'
+      view === undefined
     ) {
       return
     }
@@ -33,9 +32,12 @@ export const Route = createFileRoute('/(main)/main/topology')({
             to: '/main/topology/$dimension',
             params: { dimension: ranking.dimension },
           }
-        : {
-            to: view === 'flow' ? '/main/topology/flow' : '/main/topology/map',
-          }),
+        : view === 'overview'
+          ? { to: '/main/topology/overview' }
+          : {
+              to:
+                view === 'flow' ? '/main/topology/flow' : '/main/topology/map',
+            }),
       search: { ...search, view: undefined },
       state: keepReturn,
       replace: true,
@@ -46,17 +48,7 @@ export const Route = createFileRoute('/(main)/main/topology')({
 function RouteComponent() {
   const search = Route.useSearch()
   const navigate = useNavigate()
-  const matchRoute = useMatchRoute()
   const crossNavigate = useCrossNavigate()
-  const page =
-    TRAFFIC_PAGES.find((item) =>
-      matchRoute({
-        to: item.to,
-        params: 'params' in item ? item.params : undefined,
-        fuzzy: false,
-        includeSearch: false,
-      }),
-    ) ?? TRAFFIC_PAGES[0]
   const { scope, range, filters } = search
 
   // Stable, so switching between the pages leaves the page context alone.
@@ -89,7 +81,6 @@ function RouteComponent() {
 
   return (
     <TrafficLayout
-      view={page.view}
       search={search}
       onSearchChange={handleSearchChange}
       onViewConnections={handleViewConnections}

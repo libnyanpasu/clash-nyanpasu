@@ -8,9 +8,10 @@ import LanOutlineRounded from '~icons/material-symbols/lan-outline-rounded'
 import LoginRounded from '~icons/material-symbols/login-rounded'
 import PublicRounded from '~icons/material-symbols/public-rounded'
 import { createContext, useContext } from 'react'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { dimensionName, type UsageLabel } from '@/utils/traffic-usage'
-import type { MeowCore } from '@nyanpasu/query'
+import { isMeowCore, useSetting, type MeowCore } from '@nyanpasu/query'
 import type {
   Dimension,
   TrafficQuery,
@@ -66,17 +67,22 @@ export const ANALYSIS_VIEWS = [
 export const TRAFFIC_PAGES = [
   {
     view: 'overview',
-    to: '/main/topology',
+    to: '/main/topology/overview',
     icon: DashboardRounded,
     title: m.traffic_overview,
+    group: 'primary',
   },
   {
     view: 'meow',
     to: '/main/topology/meow',
     icon: BarChartRounded,
     title: m.meow_traffic_title,
+    group: 'primary',
   },
-  ...ANALYSIS_VIEWS,
+  ...ANALYSIS_VIEWS.map((page) => ({
+    ...page,
+    group: 'analysis',
+  })),
   // Each dimension's full listing has its own entry.
   ...RANKINGS.map(({ dimension, icon }) => ({
     view: dimension,
@@ -84,14 +90,44 @@ export const TRAFFIC_PAGES = [
     params: { dimension },
     icon,
     title: () => dimensionName(dimension),
+    group: 'rankings',
   })),
+] as const
+
+export type TrafficPageGroup = (typeof TRAFFIC_PAGES)[number]['group']
+
+export const TRAFFIC_PAGE_GROUPS = [
+  {
+    group: 'primary',
+    title: m.traffic_group_primary,
+  },
+  {
+    group: 'analysis',
+    title: m.traffic_group_analysis,
+  },
+  {
+    group: 'rankings',
+    title: m.traffic_group_rankings,
+  },
 ] as const
 
 export type RankingDimension = (typeof RANKINGS)[number]['dimension']
 
 export type TrafficView = (typeof TRAFFIC_PAGES)[number]['view']
 
-export const withoutTrafficView = (search: TrafficSearch) => ({
+/** The Meow core whose traffic pages this caller may see, if any. */
+export function useMeowTrafficCore() {
+  const { canCall } = useCapabilities()
+  const canReadMeow =
+    canCall('get_app_settings') &&
+    canCall('get_meow_statistics') &&
+    canCall('query_meow_traffic_ledger')
+  const { value: core } = useSetting('core', { enabled: canReadMeow })
+
+  return canReadMeow && isMeowCore(core) ? core : undefined
+}
+
+export const withoutTrafficView = (search: Partial<TrafficSearch>) => ({
   ...search,
   view: undefined,
 })

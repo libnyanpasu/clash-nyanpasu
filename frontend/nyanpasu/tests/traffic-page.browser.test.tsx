@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import {
   keepReturn,
@@ -32,37 +32,41 @@ import {
   createRouter,
   Outlet,
   RouterProvider,
-  useMatchRoute,
   useNavigate,
   type AnyRoute,
 } from '@tanstack/react-router'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
-import { Route as overviewRoute } from '../src/pages/(main)/main/topology'
+import { Route as indexRoute } from '../src/pages/(main)/main/topology'
 import {
   LAYER_TEMPLATES,
   type LayerTemplate,
   type TrafficSearch,
 } from '../src/pages/(main)/main/topology/_modules/search'
-import {
-  TRAFFIC_PAGES,
-  type TrafficView,
-} from '../src/pages/(main)/main/topology/_modules/traffic-context'
 import TrafficLayout from '../src/pages/(main)/main/topology/_modules/traffic-layout'
 import { TRAFFIC_VIEW_KV_KEY } from '../src/pages/(main)/main/topology/_modules/view-settings'
 import { Route as rankingsRoute } from '../src/pages/(main)/main/topology/$dimension'
 import { Route as flowRoute } from '../src/pages/(main)/main/topology/flow'
 import { Route as mapRoute } from '../src/pages/(main)/main/topology/map'
+import { Route as meowRoute } from '../src/pages/(main)/main/topology/meow'
+import { Route as overviewRoute } from '../src/pages/(main)/main/topology/overview'
 import { Route as trafficRoute } from '../src/pages/(main)/main/topology/route'
-import { TestQueryProvider as QueryClientProvider } from './query-provider'
+import {
+  DEFAULT_TEST_CAPABILITIES,
+  TestQueryProvider as QueryClientProvider,
+} from './query-provider'
 
 const productionTrafficRouteComponent = trafficRoute.options.component
 
 // Generated commands take the desktop IPC path that `mockIPC` serves.
-beforeEach(() => vi.stubGlobal('isTauri', true))
+beforeEach(async () => {
+  vi.stubGlobal('isTauri', true)
+  await page.viewport(1280, 900)
+})
 afterEach(() => vi.unstubAllGlobals())
 
 const backend = vi.hoisted(() => ({
   retention: '7d',
+  core: 'mihomo',
   // The `refetchInterval` of every `useTrafficReport` call.
   intervals: [] as unknown[],
 }))
@@ -85,7 +89,9 @@ vi.mock('@nyanpasu/query', async (importOriginal) => {
       backend.intervals.push(args[1]?.refetchInterval)
       return original.useTrafficReport(...args)
     },
-    useSetting: () => ({ value: backend.retention }),
+    useSetting: (key: string) => ({
+      value: key === 'core' ? backend.core : backend.retention,
+    }),
     useProfile: () => ({
       query: { data: { items: [{ uid: 'main', name: 'Main profile' }] } },
     }),
@@ -268,16 +274,9 @@ function TestTrafficLayout({
 }) {
   const search = trafficRoute.useSearch()
   const navigate = useNavigate()
-  const matchRoute = useMatchRoute()
-  const page =
-    TRAFFIC_PAGES.find(({ to }) =>
-      matchRoute({ to, fuzzy: false, includeSearch: false }),
-    ) ?? TRAFFIC_PAGES[0]
-  const view: TrafficView = page.view
 
   return (
     <TrafficLayout
-      view={view}
       search={search}
       onSearchChange={(update) =>
         navigate({
@@ -296,18 +295,20 @@ function TestTrafficLayout({
   )
 }
 
-function initialEntry(initial?: Partial<TrafficSearch>) {
+function initialEntry(
+  initial?: Partial<TrafficSearch>,
+  path = '/main/topology',
+) {
   const params = new URLSearchParams()
 
   for (const [key, value] of Object.entries(initial ?? {})) {
-    if (value === undefined || (key === 'view' && value === 'overview'))
-      continue
+    if (value === undefined) continue
 
     params.set(key, typeof value === 'string' ? value : JSON.stringify(value))
   }
 
   const query = params.toString()
-  return `/main/topology${query ? `?${query}` : ''}`
+  return `${path}${query ? `?${query}` : ''}`
 }
 
 function createTestRoute(
@@ -331,6 +332,11 @@ async function openRoute(
   initial?: Partial<TrafficSearch>,
   props?: { onViewConnections?: () => void; toolbarStart?: ReactNode },
   initialState?: { returnTo: ReturnTicket },
+  options?: {
+    allowMeow?: boolean
+    initialPath?: '/main/topology' | '/main/topology/overview'
+    path?: string
+  },
 ) {
   const rootRoute = createRootRoute({
     component: () => (
@@ -351,9 +357,11 @@ async function openRoute(
   } as never)
   const routeTree = rootRoute.addChildren([
     topologyRoute.addChildren([
-      createTestRoute(overviewRoute, '/', '/', topologyRoute),
+      createTestRoute(indexRoute, '/', '/', topologyRoute),
+      createTestRoute(overviewRoute, '/overview/', '/overview/', topologyRoute),
       createTestRoute(flowRoute, '/flow/', '/flow/', topologyRoute),
       createTestRoute(mapRoute, '/map/', '/map/', topologyRoute),
+      createTestRoute(meowRoute, '/meow/', '/meow/', topologyRoute),
       createTestRoute(
         rankingsRoute,
         '/$dimension/',
@@ -363,7 +371,14 @@ async function openRoute(
     ] as never),
   ] as never)
   const history = createMemoryHistory({
-    initialEntries: [initialEntry(initial)],
+    initialEntries: [
+      options?.path ??
+        initialEntry(
+          initial,
+          options?.initialPath ??
+            (initial?.view ? '/main/topology' : '/main/topology/overview'),
+        ),
+    ],
   })
   if (initialState) history.replace(history.location.href, initialState)
   const router = createRouter({
@@ -371,11 +386,34 @@ async function openRoute(
     history,
     context: {},
   })
+  await router.load()
   const queries = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
+  const commands = [
+    {
+      name: 'get_app_settings',
+      permission: { resource: 'settings' as const, access: 'read' as const },
+      effect: 'query' as const,
+      sensitive: false,
+      allowed: true,
+    },
+    ...['get_meow_statistics', 'query_meow_traffic_ledger'].map((name) => ({
+      name,
+      permission: { resource: 'traffic' as const, access: 'read' as const },
+      effect: 'query' as const,
+      sensitive: true,
+      allowed: true,
+    })),
+  ]
   const view = await render(
-    <QueryClientProvider client={queries}>
+    <QueryClientProvider
+      client={queries}
+      capabilities={{
+        ...DEFAULT_TEST_CAPABILITIES,
+        commands: options?.allowMeow ? commands : [],
+      }}
+    >
       <TooltipProvider>
         <RouterProvider router={router} />
       </TooltipProvider>
@@ -403,10 +441,24 @@ async function openRoute(
     rpc.extraExitNodes = undefined
     rpc.basisKeys = ['dialed', 'resolved']
     backend.retention = '7d'
+    backend.core = 'mihomo'
     backend.intervals = []
   })
 
   return { view, router }
+}
+
+async function renderHub(
+  onTestFinished: (fn: () => void | Promise<void>) => void,
+  allowMeow: boolean,
+) {
+  // Mobile shows the hub at the bare parent URL instead of redirecting.
+  await page.viewport(390, 900)
+  onTestFinished(() => page.viewport(1280, 900))
+  return openRoute(onTestFinished, undefined, undefined, undefined, {
+    allowMeow,
+    initialPath: '/main/topology',
+  })
 }
 
 async function open(
@@ -1506,6 +1558,212 @@ test('the toolbar shows the connections on demand and starts with its slot', asy
   expect(start.parentElement!.firstElementChild).toBe(start)
   expect(scopeGroup?.contains(scope)).toBe(true)
   expect(start.nextElementSibling).toBe(scopeGroup)
+})
+
+test('desktop traffic URLs redirect to the overview and keep traffic state', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  const { view, router } = await openRoute(
+    onTestFinished,
+    {
+      range: 'last7_days',
+      scope: 'closed',
+      filters: [{ d: 'target', v: 'example.com' }],
+    },
+    undefined,
+    undefined,
+    { initialPath: '/main/topology' },
+  )
+
+  await expect
+    .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+    .toBe('/main/topology/overview')
+  expect(router.state.location.search).toEqual(
+    expect.objectContaining({
+      range: 'last7_days',
+      scope: 'closed',
+      filters: [{ d: 'target', v: 'example.com' }],
+    }),
+  )
+  expect(router.state.location.search).not.toHaveProperty('view')
+  await expect
+    .element(
+      view.getByRole('heading', { name: m.traffic_overview(), level: 1 }),
+    )
+    .toBeInTheDocument()
+})
+
+test('the desktop index opens the overview route', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  const { view, router } = await openRoute(
+    onTestFinished,
+    undefined,
+    undefined,
+    undefined,
+    { initialPath: '/main/topology' },
+  )
+
+  await expect
+    .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+    .toBe('/main/topology/overview')
+  await expect
+    .element(
+      view.getByRole('heading', { name: m.traffic_overview(), level: 1 }),
+    )
+    .toBeInTheDocument()
+})
+
+test('a legacy overview or bare traffic search opens the overview route', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  for (const path of [
+    '/main/topology?view=overview',
+    '/main/topology?range=last7_days',
+  ]) {
+    const { view, router } = await openRoute(
+      onTestFinished,
+      undefined,
+      undefined,
+      undefined,
+      { path },
+    )
+
+    await expect
+      .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+      .toBe('/main/topology/overview')
+    expect(router.state.location.search).not.toHaveProperty('view')
+    await expect
+      .element(
+        view.getByRole('heading', { name: m.traffic_overview(), level: 1 }),
+      )
+      .toBeInTheDocument()
+    await view.unmount()
+  }
+})
+
+test('legacy views open their child routes', async ({ onTestFinished }) => {
+  mockBackend()
+  for (const [view, pathname] of [
+    ['flow', '/main/topology/flow'],
+    ['map', '/main/topology/map'],
+    ['process', '/main/topology/process'],
+  ] as const) {
+    const { view: page, router } = await openRoute(
+      onTestFinished,
+      undefined,
+      undefined,
+      undefined,
+      { path: `/main/topology?view=${view}` },
+    )
+
+    await expect
+      .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+      .toBe(pathname)
+    expect(router.state.location.search).not.toHaveProperty('view')
+    await page.unmount()
+  }
+})
+
+test('the hub lists the Meow page only for a permitted Meow core', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  const { view: hidden, router: hiddenRouter } = await renderHub(
+    onTestFinished,
+    false,
+  )
+  await expect
+    .poll(() => document.querySelector('[data-slot="traffic-navigation"]'))
+    .not.toBeNull()
+
+  expect(
+    hidden
+      .getByRole('navigation', { name: m.traffic_sidebar() })
+      .getByRole('link', { name: m.meow_traffic_title() })
+      .query(),
+  ).toBeNull()
+  expect(hiddenRouter.state.location.pathname.replace(/\/$/, '')).toBe(
+    '/main/topology',
+  )
+  await hidden.unmount()
+
+  backend.core = 'meow-alpha'
+  const { view: shown } = await renderHub(onTestFinished, true)
+
+  await expect
+    .element(
+      shown
+        .getByRole('navigation', { name: m.traffic_sidebar() })
+        .getByRole('link', { name: m.meow_traffic_title() }),
+    )
+    .toBeInTheDocument()
+})
+
+test('the mobile hub groups its pages and opens one with the traffic state', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  await page.viewport(390, 900)
+  onTestFinished(() => page.viewport(1280, 900))
+  const search = {
+    range: 'last7_days' as const,
+    scope: 'closed' as const,
+    filters: [{ d: 'target' as const, v: 'example.com' }],
+  }
+  const { view, router } = await openRoute(
+    onTestFinished,
+    search,
+    undefined,
+    undefined,
+    { initialPath: '/main/topology/overview' },
+  )
+  const back = view.getByRole('link', {
+    name: m.navigation_return_to({ page: m.topology_title() }),
+  })
+  back
+    .element()
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  await expect
+    .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+    .toBe('/main/topology')
+  expect(router.state.location.search).toEqual(expect.objectContaining(search))
+
+  const navigation = view.getByRole('navigation', { name: m.traffic_sidebar() })
+
+  for (const label of [
+    m.traffic_group_primary(),
+    m.traffic_group_analysis(),
+    m.traffic_group_rankings(),
+  ]) {
+    await expect
+      .element(navigation.getByRole('heading', { name: label }))
+      .toBeInTheDocument()
+  }
+  expect(document.querySelector('[data-slot="traffic-toolbar"]')).toBeNull()
+  expect(
+    view.getByRole('complementary', { name: m.traffic_sidebar() }).query(),
+  ).toBeNull()
+
+  await navigation.getByRole('link', { name: m.topology_flow() }).click()
+  await expect
+    .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+    .toBe('/main/topology/flow')
+  expect(router.state.location.search).toEqual(expect.objectContaining(search))
+
+  view
+    .getByRole('link', {
+      name: m.navigation_return_to({ page: m.topology_title() }),
+    })
+    .element()
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  await expect
+    .poll(() => router.state.location.pathname.replace(/\/$/, ''))
+    .toBe('/main/topology')
+  expect(router.state.location.search).toEqual(expect.objectContaining(search))
 })
 
 test('without a handler the toolbar has no connections button', async ({

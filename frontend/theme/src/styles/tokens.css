@@ -55,6 +55,15 @@
     'Noto Sans CJK KR', var(--font-sans-fallback);
 }
 
+/*
+ * The "use system font" preference sets `data-font="system"` on the root, so
+ * every locale renders with the platform UI font that leads the fallback
+ * stack. Same specificity as the `:lang` rules, placed after them to win.
+ */
+:root:where([data-font='system']) {
+  --font-sans: var(--font-sans-fallback);
+}
+
 @theme {
   --font-sans: 'Inter Variable', var(--font-sans-fallback);
   --font-mono:

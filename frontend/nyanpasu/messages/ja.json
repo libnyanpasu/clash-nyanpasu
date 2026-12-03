@@ -322,6 +322,8 @@
   "settings_user_interface_theme_color_chroma": "彩度",
   "settings_user_interface_theme_color_tone": "トーン",
   "settings_user_interface_theme_color_entry_description": "{color} · {style}",
+  "settings_user_interface_system_font_label": "システムフォントを使用",
+  "settings_user_interface_system_font_description": "OS の UI フォントを使用します。表示倍率が低い場合、文字がより鮮明に見えることがあります。",
   "settings_user_interface_theme_preview_mockup": "Clash Nyanpasu プレビュー（{mode}）",
   "settings_user_interface_theme_unsaved": "未保存の変更",
   "settings_user_interface_theme_applying": "適用中…",

@@ -17,7 +17,7 @@
     "octokit": "5.0.7",
     "picocolors": "1.1.1",
     "playwright": "1.65.2",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "semver": "7.8.6",
     "smol-toml": "1.9.1",
     "spdx-expression-parse": "5.0.0",

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
+import type { PlatformInfo } from '@nyanpasu/platform'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -44,9 +46,13 @@ vi.mock('@nyanpasu/query', async (original) => ({
   useCoreAgentSkillsSummary: (core: string) => ({ data: agentSkills[core] }),
 }))
 
+const desktop: PlatformInfo = { surface: 'desktop', clientOs: 'windows' }
+const browser: PlatformInfo = { surface: 'browser', clientOs: 'windows' }
+
 const renderAt = async (
   path: string,
   wrapper: typeof AllPermissions = AllPermissions,
+  platform: PlatformInfo = desktop,
 ) => {
   const rootRoute = createRootRoute({ component: SettingsNavigate })
   const pageRoute = createRoute({
@@ -58,7 +64,12 @@ const renderAt = async (
     history: createMemoryHistory({ initialEntries: [path] }),
   })
 
-  return render(<RouterProvider router={router} />, { wrapper })
+  return render(
+    <PlatformProvider platform={platform}>
+      <RouterProvider router={router} />
+    </PlatformProvider>,
+    { wrapper },
+  )
 }
 
 const item = (
@@ -221,6 +232,15 @@ test('Storage appears in the Nyanpasu group and highlights when active', async (
     .element(storageLink)
     .toHaveAttribute('href', '/main/settings/nyanpasu/storage')
   await expect.element(storageLink).toHaveAttribute('aria-current', 'page')
+})
+
+test('the WebUI does not offer Storage', async () => {
+  const view = await renderAt('/main/settings/about', AllPermissions, browser)
+
+  await expect
+    .element(item(view, m.settings_label_logs_description()))
+    .toBeInTheDocument()
+  expect(item(view, m.settings_label_storage_description()).query()).toBeNull()
 })
 
 test('Debug nav item follows build channel defaults and persisted unlock state', async () => {

@@ -34,6 +34,7 @@ import {
   useCapabilities,
 } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
+import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useCoreAgentSkillsSummary, useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
@@ -261,13 +262,15 @@ export default function SettingsNavigate() {
           description={m.settings_label_sync_description()}
         />
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/storage"
-          color="purple"
-          icon={<StorageRounded />}
-          label={m.settings_label_storage()}
-          description={m.settings_label_storage_description()}
-        />
+        <PlatformDesktop>
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/storage"
+            color="purple"
+            icon={<StorageRounded />}
+            label={m.settings_label_storage()}
+            description={m.settings_label_storage_description()}
+          />
+        </PlatformDesktop>
 
         <RequireCapability permission="remote:write">
           <SettingsNavigationItem

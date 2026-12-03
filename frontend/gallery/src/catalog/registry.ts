@@ -190,7 +190,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     section: 'components',
     title: 'Surfaces & Data Display',
     subtitle:
-      'Cards, Badges, ItemGroup, sparkline, marquee, kbd & empty states',
+      'Cards, Badges, ItemGroup, sparkline, storage bar, marquee, kbd & empty states',
     color: 'orange',
     keywords: [
       'card',
@@ -205,6 +205,8 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'list',
       'split',
       'sparkline',
+      'storage',
+      'usage',
       'highlight',
       'marquee',
       'kbd',
@@ -218,6 +220,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'badge',
       'item-group',
       'sparkline',
+      'storage-bar',
       'highlight-text',
       'text-marquee',
       'kbd',

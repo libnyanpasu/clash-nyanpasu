@@ -1,7 +1,15 @@
 //! Full snapshots of the config dir and `storage.db` under `<data>/backups/`.
 //!
 //! A backup is a stateless filesystem operation: every input arrives through
-//! the request, so migrations and the application client share it.
+//! the request, so migrations and the application client share it. [`BackupStore`]
+//! lists, prunes and deletes the backups that exist.
+
+mod store;
+
+pub use store::{
+    Backup, BackupName, BackupOrigin, BackupParseError, BackupStore, BackupTime, CreatedAtSource,
+    ListedBackup,
+};
 
 use camino::Utf8PathBuf;
 use nyanpasu_contracts::{BoxedCause, bundle_metadata::BundleMetadata};
@@ -46,6 +54,10 @@ pub enum BackupError {
         path.display()
     )]
     InvalidConfigSource { path: PathBuf },
+    #[error("not the name of a backup in the backups directory: {name:?}")]
+    InvalidName { name: String },
+    #[error("not a backup")]
+    NotABackup(#[from] BackupParseError),
 }
 
 pub enum BackupKind<'a> {
@@ -88,9 +100,20 @@ pub struct BackupInfo {
     pub path: PathBuf,
 }
 
+/// What the manifest says made a backup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ManifestKind {
+    Manual,
+    Migration,
+    /// Written by a version that knows a kind this one does not.
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Serialize)]
 struct Manifest {
-    kind: &'static str,
+    kind: ManifestKind,
     created_at: String,
     app_version: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,43 +155,6 @@ pub fn create_backup(req: &BackupRequest<'_>) -> Result<BackupInfo, BackupError>
     }
 
     Ok(BackupInfo { name, path: target })
-}
-
-/// Removes leftover `.partial` directories, then all but the newest `keep`
-/// backups whose name starts with `prefix`.
-pub fn prune_backups(backups_dir: &Path, prefix: &str, keep: usize) -> Result<(), BackupError> {
-    let entries = match fs::read_dir(backups_dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(io_error(backups_dir)(error)),
-    };
-
-    let mut backups = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(io_error(backups_dir))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let path = entry.path();
-        if !entry.file_type().map_err(io_error(&path))?.is_dir() {
-            continue;
-        }
-
-        if is_partial(&name) {
-            fs::remove_dir_all(&path).map_err(io_error(&path))?;
-        } else if let Some(rest) = name.strip_prefix(prefix) {
-            // Names carry a fixed-width UTC stamp, so it orders by time; the
-            // modification time then orders the backups of one second.
-            let stamp = rest.get(..STAMP_LEN).unwrap_or_default().to_owned();
-            let modified = entry.metadata().and_then(|meta| meta.modified()).ok();
-            backups.push(((stamp, modified, name), path));
-        }
-    }
-
-    backups.sort_by(|a, b| a.0.cmp(&b.0));
-    let stale = backups.len().saturating_sub(keep);
-    for (_, path) in backups.into_iter().take(stale) {
-        fs::remove_dir_all(&path).map_err(io_error(&path))?;
-    }
-    Ok(())
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BackupError + '_ {
@@ -408,11 +394,11 @@ fn backup_storage(req: &BackupRequest<'_>, data_dir: &Path) -> Result<(), Backup
 fn manifest(req: &BackupRequest<'_>, symlinks: Vec<ManifestSymlink>) -> Manifest {
     let (kind, from_version, target_version) = match &req.kind {
         BackupKind::Migration { from, target } => (
-            "migration",
+            ManifestKind::Migration,
             Some(from.map_or_else(|| UNKNOWN_VERSION.to_owned(), ToString::to_string)),
             Some(target.to_string()),
         ),
-        BackupKind::Manual => ("manual", None, None),
+        BackupKind::Manual => (ManifestKind::Manual, None, None),
     };
     Manifest {
         kind,
@@ -910,44 +896,6 @@ mod tests {
         assert_eq!(first.name, format!("manual-{STAMP}"));
         assert_eq!(second.name, format!("manual-{STAMP}-1"));
         assert!(first.path.join(MANIFEST_FILE).exists());
-    }
-
-    #[test]
-    fn pruning_keeps_the_newest_of_one_prefix_and_clears_partials() {
-        let dir = tempfile::tempdir().unwrap();
-        let backups = dir.path().join("backups");
-        for name in [
-            "migration-20260101T000000Z-1.0.0-to-2.0.0",
-            "migration-20260301T000000Z-1.0.0-to-2.0.0",
-            "migration-20260201T000000Z-1.0.0-to-2.0.0",
-            "migration-20260401T000000Z-1.0.0-to-2.0.0",
-            "manual-20250101T000000Z",
-            ".migration-20260501T000000Z-1.0.0-to-2.0.0.partial",
-            "unrelated",
-        ] {
-            fs::create_dir_all(backups.join(name)).unwrap();
-        }
-        fs::write(backups.join("migration-note.txt"), "keep").unwrap();
-
-        prune_backups(&backups, MIGRATION_PREFIX, 2).unwrap();
-
-        assert_eq!(
-            names(&backups),
-            [
-                "manual-20250101T000000Z",
-                "migration-20260301T000000Z-1.0.0-to-2.0.0",
-                "migration-20260401T000000Z-1.0.0-to-2.0.0",
-                "migration-note.txt",
-                "unrelated",
-            ]
-        );
-    }
-
-    #[test]
-    fn pruning_a_missing_dir_is_a_no_op() {
-        let dir = tempfile::tempdir().unwrap();
-
-        prune_backups(&dir.path().join("backups"), MANUAL_PREFIX, 3).unwrap();
     }
 
     #[test]

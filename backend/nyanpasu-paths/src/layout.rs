@@ -335,7 +335,45 @@ pub enum EnumerateError {
     },
 }
 
+/// The manifest resolved against one resolver's roots, for classifying many paths
+/// without resolving every row again.
+#[derive(Debug, Clone)]
+pub struct ResolvedManifest {
+    /// Deepest paths first, so the first prefix match is the longest.
+    rows: Vec<(Utf8PathBuf, &'static PathEntry)>,
+}
+
+impl ResolvedManifest {
+    /// The row naming `path` or its nearest ancestor, or `None` when no row covers it.
+    #[must_use]
+    pub fn entry_at(&self, path: &Utf8Path) -> Option<&'static PathEntry> {
+        self.rows
+            .iter()
+            .find(|(row, _)| path.starts_with(row))
+            .map(|(_, entry)| *entry)
+    }
+
+    /// Whether a row names a path strictly below `dir`.
+    #[must_use]
+    pub fn has_entries_below(&self, dir: &Utf8Path) -> bool {
+        self.rows
+            .iter()
+            .any(|(row, _)| row != dir && row.starts_with(dir))
+    }
+}
+
 impl crate::PathResolver {
+    /// Every manifest row resolved against this resolver's roots.
+    #[must_use]
+    pub fn resolved_manifest(&self) -> ResolvedManifest {
+        let mut rows: Vec<_> = MANIFEST
+            .iter()
+            .map(|entry| (self.resolve(entry), entry))
+            .collect();
+        rows.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
+        ResolvedManifest { rows }
+    }
+
     /// The manifest row for `id`, or `None` when no row has that name.
     #[must_use]
     pub fn entry(&self, id: &str) -> Option<&'static PathEntry> {
@@ -610,6 +648,28 @@ mod tests {
             assert_eq!(matching.len(), 1, "{id} resolves to {path}");
             assert_eq!(matching[0].id, id);
         }
+    }
+
+    #[test]
+    fn the_resolved_manifest_finds_the_deepest_row_covering_a_path() {
+        let r = PathResolver::with_base_dirs("/cfg".into(), "/data".into());
+        let manifest = r.resolved_manifest();
+
+        let id_at = |path: &str| manifest.entry_at(Utf8Path::new(path)).map(|entry| entry.id);
+        assert_eq!(id_at("/data/logs/core/mihomo.log"), Some("core_logs"));
+        assert_eq!(id_at("/data/logs/app.log"), Some("logs"));
+        assert_eq!(
+            id_at("/data/backups/manual-x/manifest.json"),
+            Some("backups")
+        );
+        assert_eq!(id_at("/cfg/profiles/a.yaml"), Some("profile_files"));
+        assert_eq!(id_at("/data/unknown.bin"), None);
+        assert_eq!(id_at("/elsewhere/storage.db"), None);
+
+        assert!(manifest.has_entries_below(Utf8Path::new("/data")));
+        assert!(manifest.has_entries_below(Utf8Path::new("/data/logs")));
+        assert!(!manifest.has_entries_below(Utf8Path::new("/data/logs/core")));
+        assert!(!manifest.has_entries_below(Utf8Path::new("/data/traffic")));
     }
 
     #[test]

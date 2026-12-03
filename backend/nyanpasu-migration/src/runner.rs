@@ -8,8 +8,8 @@ use super::{
 use crate::{
     backup,
     backup::{
-        BackupInfo, BackupKind, BackupRequest, KEEP_MIGRATION_BACKUPS, MIGRATION_PREFIX,
-        StorageSource,
+        BackupInfo, BackupKind, BackupRequest, BackupStore, KEEP_MIGRATION_BACKUPS,
+        MIGRATION_PREFIX, StorageSource,
     },
 };
 use jiff::Timestamp;
@@ -250,12 +250,8 @@ impl Runner {
             .flush_atomic(&self.ctx.state_path())
             .context(PersistStateSnafu)?;
 
-        let backups_dir = self.ctx.paths().backups_dir();
-        if let Err(error) = backup::prune_backups(
-            backups_dir.as_std_path(),
-            MIGRATION_PREFIX,
-            KEEP_MIGRATION_BACKUPS,
-        ) {
+        let backups = BackupStore::new(self.ctx.paths().backups_dir().into_std_path_buf());
+        if let Err(error) = backups.prune(MIGRATION_PREFIX, KEEP_MIGRATION_BACKUPS) {
             eprintln!("Failed to prune old migration backups: {error:#}");
         }
         Ok(())

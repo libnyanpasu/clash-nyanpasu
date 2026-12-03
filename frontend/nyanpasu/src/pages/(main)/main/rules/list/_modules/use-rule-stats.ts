@@ -9,7 +9,7 @@ import {
   type ClashRule,
   type TrafficQuery,
 } from '@nyanpasu/rpc/types'
-import { ruleLabel } from '../../_modules/traffic-filters'
+import { ruleLabel } from '../../../_modules/traffic-filters'
 
 export type RuleLiveStats = {
   connections: number

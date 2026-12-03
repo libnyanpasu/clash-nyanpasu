@@ -103,7 +103,7 @@ function RouteComponent() {
         from: 'connections',
         originFocus: detail.rowId,
         targetFocus: detail.ruleLabel,
-        to: { to: '/main/rules', search: {} },
+        to: { to: '/main/rules/list', search: {} },
       }),
     [crossNavigate],
   )

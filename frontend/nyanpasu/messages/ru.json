@@ -1426,6 +1426,20 @@
   "logs_empty_message": "Нет записей в журналах",
   "logs_action_clear_log": "Очистить журналы",
   "rules_list_all_proxies": "Все группы",
+  "rules_navigation": "Навигация по правилам",
+  "rules_group_outbound": "Исходящие",
+  "rules_hub_rule_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} правило",
+        "countPlural=few": "{count} правила",
+        "countPlural=many": "{count} правил",
+        "countPlural=other": "{count} правила"
+      }
+    }
+  ],
   "rules_search_placeholder": "Поиск правил (тип, полезная нагрузка или прокси)...",
   "rules_column_rule": "Правило",
   "rules_column_connections": "Соединения",

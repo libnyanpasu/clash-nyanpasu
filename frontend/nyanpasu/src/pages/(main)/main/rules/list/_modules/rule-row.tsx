@@ -9,7 +9,7 @@ import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
 import type { Bytes, ClashRule } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { focusHighlightStyle } from '../../_modules/focus-highlight'
+import { focusHighlightStyle } from '../../../_modules/focus-highlight'
 import type { RuleLiveStats } from './use-rule-stats'
 
 export const RULE_SORTS = ['index', 'connections', 'speed', 'total'] as const

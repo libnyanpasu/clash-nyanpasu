@@ -1,6 +1,9 @@
 import { useMatches } from '@tanstack/react-router'
 
-export type CrumbMatch = { params: Record<string, string> }
+export type CrumbMatch = {
+  params: Record<string, string>
+  search: Record<string, unknown>
+}
 
 /**
  * A route the crumb chain navigates to. A string keeps this type independent
@@ -30,6 +33,7 @@ declare module '@tanstack/react-router' {
 export type ResolvedCrumb = {
   crumb: RouteCrumb
   params: Record<string, string>
+  search: Record<string, unknown>
   fullPath: string
 }
 
@@ -46,7 +50,14 @@ export const useRouteCrumbs = () =>
         const crumb = match.staticData.crumb
 
         return crumb
-          ? [{ crumb, params: match.params, fullPath: match.fullPath }]
+          ? [
+              {
+                crumb,
+                params: match.params,
+                search: match.search,
+                fullPath: match.fullPath,
+              },
+            ]
           : []
       }),
   })
@@ -68,19 +79,23 @@ export function resolveCrumbParent(
     return undefined
   }
 
-  const override = leaf.crumb.parent?.({ params: leaf.params })
+  const override = leaf.crumb.parent?.({
+    params: leaf.params,
+    search: leaf.search,
+  })
 
   if (override) {
     const target = crumbs.find(
       (crumb) => normalizePath(crumb.fullPath) === normalizePath(override.to),
     )
     const params = override.params ?? target?.params ?? {}
+    const search = target?.search ?? leaf.search
 
     return {
       ...override,
       params,
       hub: Boolean(target?.crumb.hub),
-      title: target?.crumb.title({ params }) ?? '',
+      title: target?.crumb.title({ params, search }) ?? '',
     }
   }
 
@@ -94,7 +109,7 @@ export function resolveCrumbParent(
     to: parent.fullPath,
     params: parent.params,
     hub: Boolean(parent.crumb.hub),
-    title: parent.crumb.title({ params: parent.params }),
+    title: parent.crumb.title({ params: parent.params, search: parent.search }),
   }
 }
 

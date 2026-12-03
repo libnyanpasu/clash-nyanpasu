@@ -49,6 +49,7 @@ import { Route as mainMainProfilesFolderIndexRouteImport } from './pages/(main)/
 import { Route as mainMainProvidersProxiesKeyRouteImport } from './pages/(main)/main/providers/proxies/$key'
 import { Route as mainMainProvidersRulesKeyRouteImport } from './pages/(main)/main/providers/rules/$key'
 import { Route as mainMainProxiesGroupNameRouteImport } from './pages/(main)/main/proxies/group/$name'
+import { Route as mainMainRulesListIndexRouteImport } from './pages/(main)/main/rules/list/index'
 import { Route as mainMainSettingsAboutIndexRouteImport } from './pages/(main)/main/settings/about/index'
 import { Route as mainMainSettingsDebugIndexRouteImport } from './pages/(main)/main/settings/debug/index'
 import { Route as mainMainSettingsNyanpasuInterfaceRouteRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/route'
@@ -303,6 +304,11 @@ const mainMainProxiesGroupNameRoute =
     path: '/group/$name',
     getParentRoute: () => mainMainProxiesRouteRoute,
   } as any)
+const mainMainRulesListIndexRoute = mainMainRulesListIndexRouteImport.update({
+  id: '/list/',
+  path: '/list/',
+  getParentRoute: () => mainMainRulesRouteRoute,
+} as any)
 const mainMainSettingsAboutIndexRoute =
   mainMainSettingsAboutIndexRouteImport.update({
     id: '/',
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/main/connections/list/': typeof mainMainConnectionsListIndexRoute
   '/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
+  '/main/rules/list/': typeof mainMainRulesListIndexRoute
   '/main/settings/about/': typeof mainMainSettingsAboutIndexRoute
   '/main/settings/debug/': typeof mainMainSettingsDebugIndexRoute
   '/main/settings/sync/': typeof mainMainSettingsSyncIndexRoute
@@ -626,6 +633,7 @@ export interface FileRoutesByTo {
   '/main/connections/list': typeof mainMainConnectionsListIndexRoute
   '/main/profiles/$type': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder': typeof mainMainProfilesFolderIndexRoute
+  '/main/rules/list': typeof mainMainRulesListIndexRoute
   '/main/settings/about': typeof mainMainSettingsAboutIndexRoute
   '/main/settings/debug': typeof mainMainSettingsDebugIndexRoute
   '/main/settings/sync': typeof mainMainSettingsSyncIndexRoute
@@ -705,6 +713,7 @@ export interface FileRoutesById {
   '/(main)/main/connections/list/': typeof mainMainConnectionsListIndexRoute
   '/(main)/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/(main)/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
+  '/(main)/main/rules/list/': typeof mainMainRulesListIndexRoute
   '/(main)/main/settings/about/': typeof mainMainSettingsAboutIndexRoute
   '/(main)/main/settings/debug/': typeof mainMainSettingsDebugIndexRoute
   '/(main)/main/settings/sync/': typeof mainMainSettingsSyncIndexRoute
@@ -785,6 +794,7 @@ export interface FileRouteTypes {
     | '/main/connections/list/'
     | '/main/profiles/$type/'
     | '/main/profiles/folder/'
+    | '/main/rules/list/'
     | '/main/settings/about/'
     | '/main/settings/debug/'
     | '/main/settings/sync/'
@@ -847,6 +857,7 @@ export interface FileRouteTypes {
     | '/main/connections/list'
     | '/main/profiles/$type'
     | '/main/profiles/folder'
+    | '/main/rules/list'
     | '/main/settings/about'
     | '/main/settings/debug'
     | '/main/settings/sync'
@@ -925,6 +936,7 @@ export interface FileRouteTypes {
     | '/(main)/main/connections/list/'
     | '/(main)/main/profiles/$type/'
     | '/(main)/main/profiles/folder/'
+    | '/(main)/main/rules/list/'
     | '/(main)/main/settings/about/'
     | '/(main)/main/settings/debug/'
     | '/(main)/main/settings/sync/'
@@ -1248,6 +1260,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/main/proxies/group/$name'
       preLoaderRoute: typeof mainMainProxiesGroupNameRouteImport
       parentRoute: typeof mainMainProxiesRouteRoute
+    }
+    '/(main)/main/rules/list/': {
+      id: '/(main)/main/rules/list/'
+      path: '/list'
+      fullPath: '/main/rules/list/'
+      preLoaderRoute: typeof mainMainRulesListIndexRouteImport
+      parentRoute: typeof mainMainRulesRouteRoute
     }
     '/(main)/main/settings/about/': {
       id: '/(main)/main/settings/about/'
@@ -1604,10 +1623,12 @@ const mainMainProxiesRouteRouteWithChildren =
 
 interface mainMainRulesRouteRouteChildren {
   mainMainRulesIndexRoute: typeof mainMainRulesIndexRoute
+  mainMainRulesListIndexRoute: typeof mainMainRulesListIndexRoute
 }
 
 const mainMainRulesRouteRouteChildren: mainMainRulesRouteRouteChildren = {
   mainMainRulesIndexRoute: mainMainRulesIndexRoute,
+  mainMainRulesListIndexRoute: mainMainRulesListIndexRoute,
 }
 
 const mainMainRulesRouteRouteWithChildren =

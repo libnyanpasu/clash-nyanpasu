@@ -1440,6 +1440,18 @@
   "logs_empty_message": "No logs recorded",
   "logs_action_clear_log": "Clear Logs",
   "rules_list_all_proxies": "All Groups",
+  "rules_navigation": "Rules navigation",
+  "rules_group_outbound": "Outbound",
+  "rules_hub_rule_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} rule",
+        "countPlural=other": "{count} rules"
+      }
+    }
+  ],
   "rules_search_placeholder": "Search rules by type, payload, or proxy...",
   "rules_column_rule": "Rule",
   "rules_column_connections": "Connections",

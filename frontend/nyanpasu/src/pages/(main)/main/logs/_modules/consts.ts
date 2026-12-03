@@ -7,3 +7,8 @@ export enum LogLevel {
   Fatal = 'fatal',
   Unknown = 'unknown',
 }
+
+export const LOG_LEVELS = Object.values(LogLevel)
+
+export const logLevelLabel = (level: LogLevel) =>
+  level.charAt(0).toUpperCase() + level.slice(1)

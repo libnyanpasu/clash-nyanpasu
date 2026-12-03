@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { LogRecord } from '../src/pages/(main)/main/logs/_modules/log-viewer'
+import { LogRecord } from '../src/pages/(main)/main/logs/list/_modules/log-viewer'
 import { m } from '../src/paraglide/messages'
 
 const log = { type: 'info', time: '12:00:00', payload: 'dial example.com' }

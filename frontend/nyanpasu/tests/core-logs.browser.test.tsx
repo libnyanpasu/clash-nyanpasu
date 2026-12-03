@@ -12,7 +12,7 @@ import type {
 } from '@nyanpasu/rpc/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CapabilitiesProvider } from '../src/components/auth/capabilities'
-import { Route } from '../src/pages/(main)/main/logs'
+import { Route } from '../src/pages/(main)/main/logs/list'
 import { m } from '../src/paraglide/messages'
 import { AllPermissions } from './all-permissions'
 import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
@@ -43,7 +43,10 @@ vi.mock('../src/pages/(main)/main/logs/route', () => ({
     useSearch: () => ({ source: mocked.source }),
     useNavigate: () => mocked.navigate,
   },
-  LogLevelsLayout: ({ children }: PropsWithChildren) => children,
+}))
+
+vi.mock('@/components/page-title', () => ({
+  BackButton: () => null,
 }))
 
 vi.mock('../src/components/providers/context-menu-provider', () => ({

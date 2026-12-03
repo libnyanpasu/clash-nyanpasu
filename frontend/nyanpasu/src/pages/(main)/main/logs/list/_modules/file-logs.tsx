@@ -44,8 +44,8 @@ import {
   type LogSource,
 } from '@nyanpasu/rpc/types'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useDataPageBottomInset } from '../../_modules/data-page'
-import { Route } from '../route'
+import { useDataPageBottomInset } from '../../../_modules/data-page'
+import { Route as LogsRoute } from '../../route'
 import { LogFileMenu } from './log-file-menu'
 import {
   LogClearButton,
@@ -117,7 +117,7 @@ export default function FileLogs(props: FileLogsProps) {
 
 function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   const { setOpen } = useDialog()
-  const { level } = Route.useSearch()
+  const { level } = LogsRoute.useSearch()
   const filterForm = useRef<HTMLFormElement>(null)
   const [following, setFollowing] = useState(true)
   const [unseen, setUnseen] = useState(0)

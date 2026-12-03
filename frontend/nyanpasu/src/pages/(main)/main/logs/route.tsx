@@ -1,12 +1,4 @@
-import ArticleRounded from '~icons/material-symbols/article-rounded'
-import BugReportRounded from '~icons/material-symbols/bug-report-rounded'
-import ErrorRounded from '~icons/material-symbols/error-rounded'
-import HelpRounded from '~icons/material-symbols/help-rounded'
-import InfoRounded from '~icons/material-symbols/info-rounded'
-import SearchRounded from '~icons/material-symbols/search-rounded'
-import StopCircleRounded from '~icons/material-symbols/stop-circle-rounded'
-import WarningRounded from '~icons/material-symbols/warning-rounded'
-import { memo, type PropsWithChildren } from 'react'
+import { memo } from 'react'
 import { z } from 'zod'
 import {
   NavigationSidebar,
@@ -16,36 +8,50 @@ import {
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
+import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
-import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
+import { useIsMobile } from '@nyanpasu/hooks'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
-import { LogLevel } from './_modules/consts'
+import { LOG_LEVELS, LogLevel, logLevelLabel } from './_modules/consts'
+import { ALL_LEVELS_ICON, LOG_LEVEL_ICONS } from './_modules/log-level-icons'
+import { LOGS_SOURCES } from './_modules/log-sources'
+
+const logsSearchSchema = z.object({
+  source: z.enum(LOGS_SOURCES).optional(),
+  level: z.enum(LogLevel).nullable().optional(),
+})
 
 export const Route = createFileRoute('/(main)/main/logs')({
   component: RouteComponent,
-  validateSearch: z.object({
-    source: z.enum(['core', 'app', 'service', 'logbook']).optional(),
-    level: z.enum(LogLevel).nullable().optional(),
-  }),
+  validateSearch: logsSearchSchema,
+  staticData: {
+    crumb: { title: () => m.navbar_label_logs(), hub: true },
+  },
+  beforeLoad: ({ location, search }) => {
+    // Existing shared URLs choose a level through the parent route's search.
+    // The source alone stays on the hub, which lists that source's levels.
+    if (
+      location.pathname.replace(/\/$/, '') !== '/main/logs' ||
+      search.level == null
+    ) {
+      return
+    }
+
+    throw redirect({
+      to: '/main/logs/list',
+      search,
+      replace: true,
+      state: keepReturn,
+    })
+  },
 })
 
-const LogLevelIcon = {
-  [LogLevel.Trace]: SearchRounded,
-  [LogLevel.Debug]: BugReportRounded,
-  [LogLevel.Info]: InfoRounded,
-  [LogLevel.Warning]: WarningRounded,
-  [LogLevel.Error]: ErrorRounded,
-  [LogLevel.Fatal]: StopCircleRounded,
-  [LogLevel.Unknown]: HelpRounded,
-}
-
-const LogLevelButton = ({
-  level: inputLevel,
-  children,
-}: PropsWithChildren<{ level?: LogLevel }>) => {
+const LogLevelButton = ({ level: inputLevel }: { level?: LogLevel }) => {
   const { level, source } = Route.useSearch()
 
-  const Icon = inputLevel ? LogLevelIcon[inputLevel] : ArticleRounded
+  const Icon = inputLevel ? LOG_LEVEL_ICONS[inputLevel] : ALL_LEVELS_ICON
 
   return (
     <NavigationSidebarItem
@@ -53,7 +59,7 @@ const LogLevelButton = ({
       icon={<Icon className="size-6" />}
       renderLink={(content) => (
         <Link
-          to="."
+          to="/main/logs/list"
           search={{
             source,
             level: inputLevel,
@@ -63,13 +69,11 @@ const LogLevelButton = ({
         </Link>
       )}
     >
-      <span className="capitalize">{children}</span>
+      <span>
+        {inputLevel ? logLevelLabel(inputLevel) : m.logs_all_levels()}
+      </span>
     </NavigationSidebarItem>
   )
-}
-
-function RouteComponent() {
-  return <Outlet />
 }
 
 // The sidebar holds its own open state, so the page above it can re-render
@@ -77,15 +81,13 @@ function RouteComponent() {
 const LogLevelsSidebar = memo(function LogLevelsSidebar() {
   return (
     <SidebarProvider defaultOpen={false}>
-      <NavigationSidebar>
+      <NavigationSidebar data-slot="logs-levels-sidebar">
         <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
           <NavigationSidebarContent className="pb-16">
-            <LogLevelButton>{m.logs_all_levels()}</LogLevelButton>
+            <LogLevelButton />
 
-            {Object.values(LogLevel).map((item) => (
-              <LogLevelButton key={item} level={item}>
-                {item}
-              </LogLevelButton>
+            {LOG_LEVELS.map((item) => (
+              <LogLevelButton key={item} level={item} />
             ))}
           </NavigationSidebarContent>
         </ScrollArea>
@@ -98,14 +100,17 @@ const LogLevelsSidebar = memo(function LogLevelsSidebar() {
   )
 })
 
-export function LogLevelsLayout({
-  children,
-  showLevels = true,
-}: PropsWithChildren<{ showLevels?: boolean }>) {
+function RouteComponent() {
+  const isMobile = useIsMobile()
+  const { source } = Route.useSearch()
+
+  const showLevels = source !== 'logbook'
+
   return (
-    <div className={dataPageLayoutVariants()}>
-      {showLevels && <LogLevelsSidebar />}
-      {children}
+    <div className={dataPageLayoutVariants()} data-slot="logs-container">
+      {!isMobile && showLevels && <LogLevelsSidebar />}
+
+      <AnimatedOutletPreset className="flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" />
     </div>
   )
 }

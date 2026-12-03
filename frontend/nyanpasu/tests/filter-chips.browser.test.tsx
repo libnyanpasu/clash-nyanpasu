@@ -141,3 +141,20 @@ test('a narrow row collapses the rest into a dialog of every chip', async () => 
   expect(onClearAll).toHaveBeenCalledOnce()
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
 })
+
+test('long filter chip labels truncate at 14rem inside InputChip', async () => {
+  const longLabel =
+    'Host: very-long-subdomain.example-service-name-that-must-truncate.invalid'
+  const view = await render(
+    <FilterChips
+      items={[{ key: 'long', label: longLabel, onRemove: () => {} }]}
+      onClearAll={() => {}}
+    />,
+  )
+  onTestFinished(() => view.unmount())
+
+  const labelEl = view.getByText(longLabel).element() as HTMLElement
+  expect(getComputedStyle(labelEl).display).toBe('block')
+  expect(labelEl.getBoundingClientRect().width).toBeLessThanOrEqual(225)
+  expect(labelEl.scrollWidth).toBeGreaterThan(labelEl.clientWidth)
+})

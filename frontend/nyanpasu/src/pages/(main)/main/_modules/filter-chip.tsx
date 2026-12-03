@@ -25,7 +25,7 @@ export default function FilterChip({
         onRemove={onRemove}
         removeLabel={m.traffic_filter_remove({ filter: label })}
       >
-        <span className="max-w-56 truncate">{label}</span>
+        <span className="block max-w-56 truncate">{label}</span>
       </InputChip>
     </span>
   )

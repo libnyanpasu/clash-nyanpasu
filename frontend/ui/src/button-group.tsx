@@ -2,7 +2,9 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { motion, useReducedMotion, type HTMLMotionProps } from 'motion/react'
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui'
 import {
+  cloneElement,
   createContext,
+  isValidElement,
   lazy,
   Suspense,
   useCallback,
@@ -13,6 +15,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
+  type PropsWithChildren,
   type ReactNode,
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
@@ -192,6 +195,7 @@ export interface ConnectedButtonGroupItemProps extends ComponentProps<
 }
 
 export function ConnectedButtonGroupItem({
+  asChild,
   className,
   children,
   disabled: itemDisabled,
@@ -227,8 +231,46 @@ export function ConnectedButtonGroupItem({
     [ripple],
   )
 
+  const contentNode = (value: ReactNode) => (
+    <span
+      data-slot="connected-button-group-item-content"
+      className="relative z-10 inline-flex items-center justify-center gap-2"
+    >
+      {value}
+    </span>
+  )
+
+  const rippleNode = (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+    >
+      <Suspense>
+        {rippleEnabled && (
+          <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
+        )}
+      </Suspense>
+    </span>
+  )
+
+  const itemChildren =
+    asChild && isValidElement<PropsWithChildren>(children) ? (
+      cloneElement(
+        children,
+        {},
+        contentNode(children.props.children),
+        rippleNode,
+      )
+    ) : (
+      <>
+        {contentNode(children)}
+        {rippleNode}
+      </>
+    )
+
   return (
     <ToggleGroupPrimitive.Item
+      asChild={asChild}
       data-slot="connected-button-group-item"
       disabled={disabled}
       onClick={handleClick}
@@ -239,23 +281,7 @@ export function ConnectedButtonGroupItem({
       )}
       {...props}
     >
-      <span
-        data-slot="connected-button-group-item-content"
-        className="relative z-10 inline-flex items-center justify-center gap-2"
-      >
-        {children}
-      </span>
-
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
-      >
-        <Suspense>
-          {rippleEnabled && (
-            <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
-          )}
-        </Suspense>
-      </span>
+      {itemChildren}
     </ToggleGroupPrimitive.Item>
   )
 }

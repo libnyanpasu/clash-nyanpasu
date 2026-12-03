@@ -1,13 +1,17 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Toolbar as ToolbarPrimitive } from 'radix-ui'
 import {
+  cloneElement,
   createContext,
+  isValidElement,
   lazy,
   Suspense,
   useCallback,
   useContext,
   useMemo,
   type ComponentProps,
+  type PropsWithChildren,
+  type ReactNode,
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import {
@@ -216,6 +220,7 @@ export interface FloatingToolbarButtonProps extends ComponentProps<
 }
 
 export function FloatingToolbarButton({
+  asChild,
   active,
   icon = false,
   disabled = false,
@@ -248,8 +253,41 @@ export function FloatingToolbarButton({
     [ripple],
   )
 
+  const contentNode = (value: ReactNode) => (
+    <span
+      data-slot="floating-toolbar-button-content"
+      className="relative z-10 inline-flex items-center justify-center gap-2"
+    >
+      {value}
+    </span>
+  )
+
+  const rippleNode = (
+    <Suspense>
+      {rippleEnabled && (
+        <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
+      )}
+    </Suspense>
+  )
+
+  const buttonChildren =
+    asChild && isValidElement<PropsWithChildren>(children) ? (
+      cloneElement(
+        children,
+        {},
+        contentNode(children.props.children),
+        rippleNode,
+      )
+    ) : (
+      <>
+        {contentNode(children)}
+        {rippleNode}
+      </>
+    )
+
   return (
     <ToolbarPrimitive.Button
+      asChild={asChild}
       data-slot="floating-toolbar-button"
       data-active={active !== undefined ? String(Boolean(active)) : undefined}
       aria-pressed={
@@ -268,18 +306,7 @@ export function FloatingToolbarButton({
       )}
       {...props}
     >
-      <span
-        data-slot="floating-toolbar-button-content"
-        className="relative z-10 inline-flex items-center justify-center gap-2"
-      >
-        {children}
-      </span>
-
-      <Suspense>
-        {rippleEnabled && (
-          <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
-        )}
-      </Suspense>
+      {buttonChildren}
     </ToolbarPrimitive.Button>
   )
 }

@@ -17,7 +17,7 @@ import { useControllableState } from '@radix-ui/react-use-controllable-state'
 import { M3E_MOTION } from './m3e-motion'
 
 export const bottomNavigationBarVariants = cva([
-  'box-content flex h-20 w-full items-center justify-around gap-1',
+  'box-border flex h-[calc(5rem+env(safe-area-inset-bottom))] w-full items-center justify-around gap-1',
   'px-2 pb-[env(safe-area-inset-bottom)]',
   'bg-surface-container text-on-surface',
 ])

@@ -117,3 +117,19 @@ test('FloatingToolbar supports vibrant variant and vertical orientation', async 
   await userEvent.keyboard('{ArrowDown}')
   expect(document.activeElement).toBe(zoomOut.element())
 })
+
+test('FloatingToolbarButton supports asChild without throwing', async () => {
+  await render(
+    <FloatingToolbar aria-label="Link actions">
+      <FloatingToolbarButton asChild>
+        <a href="#export">Export</a>
+      </FloatingToolbarButton>
+    </FloatingToolbar>,
+  )
+
+  const link = page.getByRole('link', { name: 'Export' })
+  await expect.element(link).toHaveAttribute('href', '#export')
+  await expect
+    .element(link)
+    .toHaveAttribute('data-slot', 'floating-toolbar-button')
+})

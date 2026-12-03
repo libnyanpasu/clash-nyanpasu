@@ -309,6 +309,7 @@ export function InputChip({
           leading ? 'pl-1.5' : 'pl-3',
           className,
         )}
+        {...(!isActionable ? (props as ComponentProps<'span'>) : undefined)}
       >
         {isActionable ? (
           <button

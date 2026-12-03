@@ -37,9 +37,11 @@ test('BottomNavigationBar switches active pill, swaps icons, renders badges, and
   const nav = page.getByRole('navigation', { name: 'Bottom navigation' })
   await expect.element(nav).toBeVisible()
   const navEl = nav.element()
-  expect(navEl.className).toContain('h-20')
+  expect(navEl.className).toContain('box-border')
   expect(navEl.className).toContain('bg-surface-container')
   expect(navEl.className).toContain('pb-[env(safe-area-inset-bottom)]')
+  expect(navEl.getBoundingClientRect().height).toBe(80)
+  expect(navEl.scrollWidth).toBeLessThanOrEqual(navEl.clientWidth)
 
   const homeBtn = page.getByRole('button', { name: /Home/ })
   expect(homeBtn.element().getAttribute('aria-current')).toBe('page')

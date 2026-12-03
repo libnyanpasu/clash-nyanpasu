@@ -1,9 +1,17 @@
-import { Dialog as DialogPrimitive, Slot } from 'radix-ui'
-import { createContext, useContext, useMemo, type ComponentProps } from 'react'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ComponentProps,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
-import { Button, type ButtonProps } from './button'
+import { type ButtonProps } from './button'
 import {
   Dialog,
   DialogBody,
@@ -16,13 +24,7 @@ import {
   DialogTrigger,
   type DialogSurfaceVariantsProps,
 } from './dialog'
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerHandle,
-  DrawerTitle,
-} from './drawer'
+import { DrawerContent, DrawerHandle, DrawerProvider } from './drawer'
 
 const AdaptiveDialogContext = createContext<{
   open: boolean
@@ -69,15 +71,11 @@ export function AdaptiveDialog({
 
   return (
     <AdaptiveDialogContext.Provider value={value}>
-      {isMobile ? (
-        <Drawer open={open} onOpenChange={setOpen} {...props}>
+      <Dialog open={open} onOpenChange={setOpen} {...props}>
+        <DrawerProvider open={open} setOpen={setOpen}>
           {children}
-        </Drawer>
-      ) : (
-        <Dialog open={open} onOpenChange={setOpen} {...props}>
-          {children}
-        </Dialog>
-      )}
+        </DrawerProvider>
+      </Dialog>
     </AdaptiveDialogContext.Provider>
   )
 }
@@ -85,15 +83,7 @@ export function AdaptiveDialog({
 export function AdaptiveDialogTrigger(
   props: ComponentProps<typeof DialogPrimitive.Trigger>,
 ) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <DialogPrimitive.Trigger data-slot="adaptive-dialog-trigger" {...props} />
-    )
-  }
-
-  return <DialogTrigger {...props} />
+  return <DialogTrigger data-slot="adaptive-dialog-trigger" {...props} />
 }
 
 export interface AdaptiveDialogContentProps
@@ -126,45 +116,77 @@ export function AdaptiveDialogContent({
   ...props
 }: AdaptiveDialogContentProps) {
   const { isMobile } = useAdaptiveDialogContext()
+  const [hostEl] = useState<HTMLDivElement | null>(() => {
+    if (typeof document === 'undefined') return null
+    const el = document.createElement('div')
+    el.className = 'contents'
+    return el
+  })
+  const [hasSlot, setHasSlot] = useState(false)
 
-  if (isMobile) {
-    return (
-      <DrawerContent
-        {...props}
-        data-adaptive-mode="drawer"
-        className={cn(
-          'max-h-[88svh] gap-4 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]',
-          className,
-        )}
-        onEscapeKeyDown={(event) => {
-          onEscapeKeyDown?.(event)
-          if (!dismissible) event.preventDefault()
-        }}
-        onInteractOutside={(event) => {
-          onInteractOutside?.(event)
-          if (!dismissible) event.preventDefault()
-        }}
-      >
-        <DrawerHandle aria-label={handleLabel} />
-        {children}
-      </DrawerContent>
-    )
-  }
+  const attachSlot = useCallback(
+    (slot: HTMLDivElement | null) => {
+      if (!slot || !hostEl) {
+        return
+      }
+
+      slot.appendChild(hostEl)
+      setHasSlot(true)
+
+      return () => {
+        if (hostEl.parentNode === slot) {
+          slot.removeChild(hostEl)
+          queueMicrotask(() => {
+            if (!hostEl.isConnected) {
+              setHasSlot(false)
+            }
+          })
+        }
+      }
+    },
+    [hostEl],
+  )
 
   return (
-    <DialogContent
-      {...props}
-      data-adaptive-mode="dialog"
-      size={size}
-      dismissible={dismissible}
-      onExitComplete={onExitComplete}
-      className={className}
-      surfaceClassName={surfaceClassName}
-      onEscapeKeyDown={onEscapeKeyDown}
-      onInteractOutside={onInteractOutside}
-    >
-      {children}
-    </DialogContent>
+    <>
+      {isMobile ? (
+        <DrawerContent
+          {...props}
+          data-adaptive-mode="drawer"
+          className={cn(
+            'max-h-[88svh] gap-4 px-6 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]',
+            className,
+          )}
+          onEscapeKeyDown={(event) => {
+            onEscapeKeyDown?.(event)
+            if (!dismissible) event.preventDefault()
+          }}
+          onInteractOutside={(event) => {
+            onInteractOutside?.(event)
+            if (!dismissible) event.preventDefault()
+          }}
+        >
+          {dismissible && <DrawerHandle aria-label={handleLabel} />}
+          <div ref={attachSlot} className="contents" />
+        </DrawerContent>
+      ) : (
+        <DialogContent
+          {...props}
+          data-adaptive-mode="dialog"
+          size={size}
+          dismissible={dismissible}
+          onExitComplete={onExitComplete}
+          className={className}
+          surfaceClassName={surfaceClassName}
+          onEscapeKeyDown={onEscapeKeyDown}
+          onInteractOutside={onInteractOutside}
+        >
+          <div ref={attachSlot} className="contents" />
+        </DialogContent>
+      )}
+
+      {hostEl && hasSlot ? createPortal(children, hostEl) : null}
+    </>
   )
 }
 
@@ -172,19 +194,13 @@ export function AdaptiveDialogHeader({
   className,
   ...props
 }: ComponentProps<'div'>) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <div
-        data-slot="adaptive-dialog-header"
-        className={cn('flex shrink-0 flex-col gap-1.5', className)}
-        {...props}
-      />
-    )
-  }
-
-  return <DialogHeader className={className} {...props} />
+  return (
+    <DialogHeader
+      data-slot="adaptive-dialog-header"
+      className={className}
+      {...props}
+    />
+  )
 }
 
 export function AdaptiveDialogTitle({
@@ -193,83 +209,52 @@ export function AdaptiveDialogTitle({
 }: ComponentProps<typeof DialogPrimitive.Title>) {
   const { isMobile } = useAdaptiveDialogContext()
 
-  if (isMobile) {
-    return (
-      <DrawerTitle
-        data-slot="adaptive-dialog-title"
-        className={cn(
-          'text-on-surface text-xl leading-snug font-medium text-balance',
-          className,
-        )}
-        {...props}
-      />
-    )
-  }
-
-  return <DialogTitle className={className} {...props} />
+  return (
+    <DialogTitle
+      data-slot="adaptive-dialog-title"
+      className={cn(isMobile && 'text-balance', className)}
+      {...props}
+    />
+  )
 }
 
 export function AdaptiveDialogDescription({
   className,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Description>) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <DialogPrimitive.Description
-        data-slot="adaptive-dialog-description"
-        className={cn('text-on-surface-variant text-sm leading-5', className)}
-        {...props}
-      />
-    )
-  }
-
-  return <DialogDescription className={className} {...props} />
+  return (
+    <DialogDescription
+      data-slot="adaptive-dialog-description"
+      className={className}
+      {...props}
+    />
+  )
 }
 
 export function AdaptiveDialogBody({
   className,
   ...props
 }: ComponentProps<'div'>) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <div
-        data-slot="adaptive-dialog-body"
-        className={cn(
-          'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto',
-          className,
-        )}
-        {...props}
-      />
-    )
-  }
-
-  return <DialogBody className={className} {...props} />
+  return (
+    <DialogBody
+      data-slot="adaptive-dialog-body"
+      className={className}
+      {...props}
+    />
+  )
 }
 
 export function AdaptiveDialogFooter({
   className,
   ...props
 }: ComponentProps<'div'>) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <div
-        data-slot="adaptive-dialog-footer"
-        className={cn(
-          'flex shrink-0 items-center justify-end gap-2 pt-1',
-          className,
-        )}
-        {...props}
-      />
-    )
-  }
-
-  return <DialogFooter className={className} {...props} />
+  return (
+    <DialogFooter
+      data-slot="adaptive-dialog-footer"
+      className={className}
+      {...props}
+    />
+  )
 }
 
 export function AdaptiveDialogClose({
@@ -277,26 +262,8 @@ export function AdaptiveDialogClose({
   asChild,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Close> & ButtonProps) {
-  const { isMobile } = useAdaptiveDialogContext()
-
-  if (isMobile) {
-    return (
-      <DrawerClose asChild>
-        {asChild ? (
-          <Slot.Root data-slot="adaptive-dialog-close" {...props}>
-            {children}
-          </Slot.Root>
-        ) : (
-          <Button data-slot="adaptive-dialog-close" {...props}>
-            {children}
-          </Button>
-        )}
-      </DrawerClose>
-    )
-  }
-
   return (
-    <DialogClose asChild={asChild} {...props}>
+    <DialogClose asChild={asChild} data-slot="adaptive-dialog-close" {...props}>
       {children}
     </DialogClose>
   )

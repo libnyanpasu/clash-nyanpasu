@@ -167,3 +167,20 @@ test('StandardButtonGroup marks pressed item and yielding siblings on press', as
   await userEvent.click(pin)
   await expect.element(pin).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('ConnectedButtonGroupItem supports asChild without throwing', async () => {
+  await render(
+    <ConnectedButtonGroup type="single" defaultValue="docs">
+      <ConnectedButtonGroupItem value="docs" asChild>
+        <a href="#docs">Docs</a>
+      </ConnectedButtonGroupItem>
+      <ConnectedButtonGroupItem value="api" asChild>
+        <a href="#api">API</a>
+      </ConnectedButtonGroupItem>
+    </ConnectedButtonGroup>,
+  )
+
+  const docs = page.getByRole('radio', { name: 'Docs' })
+  await expect.element(docs).toHaveAttribute('href', '#docs')
+  await expect.element(docs).toHaveAttribute('aria-checked', 'true')
+})

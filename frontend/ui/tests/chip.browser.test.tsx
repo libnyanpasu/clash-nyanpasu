@@ -188,3 +188,29 @@ test('InputChip supports leading element, selection toggle, and trailing remove 
   const lockedRemove = page.getByRole('button', { name: 'Remove Locked' })
   await expect.element(lockedRemove).toBeDisabled()
 })
+
+test('remove-only InputChip forwards DOM attributes to the chip root', async () => {
+  const onRemove = vi.fn()
+
+  await render(
+    <>
+      <span id="chip-desc">Active filter</span>
+      <InputChip
+        id="filter-tag"
+        title="host: example.com"
+        aria-describedby="chip-desc"
+        data-test="remove-only-chip"
+        onRemove={onRemove}
+        removeLabel="Remove filter"
+      >
+        host: example.com
+      </InputChip>
+    </>,
+  )
+
+  const chip = document.querySelector<HTMLElement>('[data-slot="input-chip"]')!
+  expect(chip.id).toBe('filter-tag')
+  expect(chip.title).toBe('host: example.com')
+  expect(chip.getAttribute('aria-describedby')).toBe('chip-desc')
+  expect(chip.dataset.test).toBe('remove-only-chip')
+})

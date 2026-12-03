@@ -303,6 +303,10 @@ export function Combobox(props: ComboboxProps) {
 
   const handleListKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) {
+        return
+      }
+
       if (event.key === 'Escape') {
         event.preventDefault()
         setOpen(false)
@@ -311,6 +315,16 @@ export function Combobox(props: ComboboxProps) {
 
       const items = getEnabledItems()
       if (items.length === 0) return
+
+      const fromEditable =
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement ||
+        (event.target instanceof HTMLElement && event.target.isContentEditable)
+
+      const allowEnterSelection =
+        event.target === inputRef.current ||
+        (event.target instanceof Node &&
+          listRef.current?.contains(event.target))
 
       const currentIndex = items.findIndex(
         (el) => el.dataset.value === highlightedValue,
@@ -334,21 +348,21 @@ export function Combobox(props: ComboboxProps) {
           setHighlightedValue(nextEl.dataset.value)
           nextEl.scrollIntoView({ block: 'nearest' })
         }
-      } else if (event.key === 'Home') {
+      } else if (event.key === 'Home' && !fromEditable) {
         event.preventDefault()
         const nextEl = items[0]
         if (nextEl?.dataset.value !== undefined) {
           setHighlightedValue(nextEl.dataset.value)
           nextEl.scrollIntoView({ block: 'nearest' })
         }
-      } else if (event.key === 'End') {
+      } else if (event.key === 'End' && !fromEditable) {
         event.preventDefault()
         const nextEl = items[items.length - 1]
         if (nextEl?.dataset.value !== undefined) {
           setHighlightedValue(nextEl.dataset.value)
           nextEl.scrollIntoView({ block: 'nearest' })
         }
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && allowEnterSelection) {
         if (currentIndex >= 0) {
           event.preventDefault()
           const targetEl = items[currentIndex]
@@ -457,14 +471,16 @@ export function ComboboxTrigger({
 
   if (asChild) {
     return (
-      <PopoverTrigger asChild>
+      <PopoverTrigger asChild disabled={isDisabled}>
         <Slot.Root
           role="combobox"
           aria-expanded={open}
           aria-controls={listboxId}
           aria-haspopup="listbox"
+          aria-disabled={isDisabled || undefined}
           data-slot="combobox-trigger"
           data-state={open ? 'open' : 'closed'}
+          data-disabled={isDisabled ? '' : undefined}
           className={className}
           onKeyDown={handleKeyDown}
           {...props}
@@ -778,6 +794,11 @@ export function ComboboxInput({
             'text-on-surface-variant hover:bg-on-surface/8',
             'focus-visible:outline-primary outline-none focus-visible:outline-2',
           )}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.stopPropagation()
+            }
+          }}
           onClick={() => {
             setSearch('')
             inputRef.current?.focus()

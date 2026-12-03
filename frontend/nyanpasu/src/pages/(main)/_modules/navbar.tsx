@@ -248,7 +248,7 @@ export const MobileNavbar = () => {
       </MoblieNavbarContainer>
 
       <MoblieNavbarContainer>
-        <NavbarButton to="/main/settings/system/proxy" section="/main/settings">
+        <NavbarButton to="/main/settings">
           <SettingsRounded />
         </NavbarButton>
 

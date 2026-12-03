@@ -311,6 +311,8 @@
   "settings_user_interface_theme_color_chroma": "Насыщенность",
   "settings_user_interface_theme_color_tone": "Тон",
   "settings_user_interface_theme_color_entry_description": "{color} · {style}",
+  "settings_user_interface_system_font_label": "Системный шрифт",
+  "settings_user_interface_system_font_description": "Использовать шрифт интерфейса операционной системы. При малом масштабе текст может выглядеть чётче.",
   "settings_user_interface_theme_preview_mockup": "Предпросмотр Clash Nyanpasu ({mode})",
   "settings_user_interface_theme_unsaved": "Несохранённые изменения",
   "settings_user_interface_theme_applying": "Применение…",

@@ -1,6 +1,8 @@
 //! GUI package inputs for the frontend-independent directory resolver.
 use camino::Utf8PathBuf;
-use nyanpasu_paths::{DiscoverError, HostInputs, InstallDirError, PathResolver};
+use nyanpasu_paths::{
+    DiscoverError, HostInputs, InstallDirError, PathResolver, StorageEnvironment,
+};
 use std::{collections::BTreeMap, sync::Arc};
 
 #[cfg(any(windows, test))]
@@ -44,6 +46,7 @@ pub fn discover() -> Result<PathResolver, DiscoverError> {
         install_dir,
         portable,
         development_binaries: development_binaries(),
+        environment: StorageEnvironment::from_process(APP_NAME),
     })
 }
 

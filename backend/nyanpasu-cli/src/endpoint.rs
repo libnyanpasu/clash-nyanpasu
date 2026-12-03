@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
 };
 
-use nyanpasu_paths::{HostInputs, InstallDirError, PathResolver};
+use nyanpasu_paths::{HostInputs, InstallDirError, PathResolver, StorageEnvironment};
 use nyanpasu_single_instance::endpoint::{Endpoint, Namespace};
 
 use crate::error::CliError;
@@ -44,12 +44,20 @@ fn default_data_directory() -> Result<PathBuf, CliError> {
         install_dir,
         portable,
         development_binaries: BTreeMap::new(),
+        // The location file and the desktop's variables move the data dir, and with it the
+        // endpoint; a variable set only for the desktop process is not seen here.
+        environment: StorageEnvironment::from_process(APP_NAME),
     })
     .map_err(|error| CliError::Unreachable {
         target: "the local socket".to_owned(),
         detail: format!("cannot resolve the app data directory: {error}"),
     })?;
-    Ok(resolver.app_data_dir().as_std_path().to_owned())
+    Ok(endpoint_directory(&resolver))
+}
+
+/// The directory whose listener the CLI looks for: the data dir, wherever its source put it.
+fn endpoint_directory(resolver: &PathResolver) -> PathBuf {
+    resolver.app_data_dir().as_std_path().to_owned()
 }
 
 fn discover_blocking(location: Option<PathBuf>) -> Result<Endpoint, CliError> {
@@ -90,6 +98,38 @@ pub(crate) fn private_test_directory(parent: &Path) -> PathBuf {
         .create(&directory)
         .unwrap();
     directory
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::*;
+
+    #[test]
+    fn a_location_file_naming_only_the_data_dir_moves_the_endpoint_directory() {
+        let base = tempfile::tempdir().unwrap();
+        let base = camino::Utf8PathBuf::from_path_buf(base.path().to_owned()).unwrap();
+        let moved = base.join("moved-data");
+        std::fs::create_dir_all(&moved).unwrap();
+        nyanpasu_paths::location::write(
+            &base.join("config").join(nyanpasu_paths::LOCATION_FILE),
+            &nyanpasu_paths::LocationFile {
+                config: None,
+                data: Some(moved.clone()),
+            },
+        )
+        .unwrap();
+
+        let resolver =
+            nyanpasu_paths::test_support::resolve(&nyanpasu_paths::test_support::Sources {
+                app_name: APP_NAME.to_owned(),
+                default_config: base.join("config"),
+                default_data: base.join("data"),
+                ..Default::default()
+            })
+            .unwrap();
+
+        assert_eq!(endpoint_directory(&resolver), moved.as_std_path());
+    }
 }
 
 #[cfg(all(test, unix))]

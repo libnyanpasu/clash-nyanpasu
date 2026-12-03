@@ -218,6 +218,16 @@ pub const MANIFEST: &[PathEntry] = &[
     // class does not depend on where the file sits.
     PathEntry::device("session_state", Root::Config, "session-state.yaml"),
     PathEntry::device("migration_state", Root::Config, "migration-state.yaml"),
+    PathEntry::device(
+        "storage_relocation",
+        Root::Config,
+        "local/storage-relocation.json",
+    ),
+    PathEntry::device(
+        "storage_relocation_cleanup",
+        Root::Config,
+        "local/storage-relocation-cleanup.json",
+    ),
     PathEntry::other("runtime", PathClass::Derived, Root::Config, "runtime"),
     PathEntry::other(
         "legacy_nyanpasu_config",

@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+atomicwrites = '0.4.4'
 camino = { version = '1.1.9', features = ['serde1'] }
 convert_case = '0.12'
 dunce = '1.0.4'
@@ -19,12 +20,15 @@ specta = { version = '^2.0.0-rc.28', optional = true }
 snafu = { workspace = true }
 strum = { version = '0.28', features = ['derive'] }
 tokio = { version = '1.54.1', default-features = false, features = ['sync'] }
+yaml_serde = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 winreg = '0.56'
 
 [features]
 specta = ['dep:specta']
+# Resolution from explicit sources, for other crates' tests.
+test-support = []
 
 [dev-dependencies]
 serde_json = '1'

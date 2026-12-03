@@ -7040,6 +7040,7 @@ dependencies = [
 name = "nyanpasu-cli"
 version = "0.1.0"
 dependencies = [
+ "camino",
  "clap",
  "clap_complete",
  "dirs 7.0.0",
@@ -7566,6 +7567,7 @@ dependencies = [
 name = "nyanpasu-paths"
 version = "0.1.0"
 dependencies = [
+ "atomicwrites",
  "camino",
  "convert_case 0.12.0",
  "dunce",
@@ -7582,6 +7584,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "winreg 0.56.0",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
 ]
 
 [[package]]

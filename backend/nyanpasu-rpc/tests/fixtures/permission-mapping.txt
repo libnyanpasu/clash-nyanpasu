@@ -57,6 +57,7 @@ command | get_clash_config | settings:read | settings.clash | sensitive |  | des
 command | get_clash_info | settings:read | settings.clash | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_clash_settings | settings:read | settings.clash |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_clash_ws_snapshot | traffic:read | traffic.connections |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
+command | get_cli_integration | system:read | system.os | sensitive |  | desktop | tauri/src/ipc/system/os.rs
 command | get_config_features | system:read | system.core |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_configuration_status | system:read | system.status | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
 command | get_configuration_status_summary | system:read | system.status |  |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
@@ -114,6 +115,7 @@ command | inspect_runtime | profile:read | profile.runtime | sensitive |  | desk
 command | inspect_runtime_node | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_updater | system:read | system.core | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/updater.rs
 command | inspect_updater_summary | system:read | system.core |  |  | desktop,http | nyanpasu-rpc/src/commands/updater.rs
+command | install_agent_skill | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | install_app_update | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
 command | install_cli | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | install_service | system:write | system.service |  |  | desktop | tauri/src/ipc.rs

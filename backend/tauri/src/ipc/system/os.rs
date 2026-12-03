@@ -21,7 +21,9 @@ use tauri_plugin_dialog::{
 use tauri_plugin_notification::NotificationExt;
 
 use crate::{
-    adapters::cli_install::{self, CliInstallation},
+    adapters::cli_install::{
+        self, AgentSkillInstallation, CliInstallation, CliIntegration, SkillAgent,
+    },
     utils::{help, proxy_env, proxy_env::CopyEnvOption},
 };
 
@@ -197,6 +199,31 @@ pub fn get_custom_app_dir() -> Result<Option<String>> {
 #[specta::specta]
 pub async fn install_cli(paths: State<'_, PathResolver>) -> Result<CliInstallation> {
     cli_install::install_cli(&paths)
+        .await
+        .map_err(IpcError::unknown)
+}
+
+/// What the bundled `nyanpasu-cli` reports about itself and the agent skill. The paths are on
+/// this computer, so only the desktop asks.
+#[nyanpasu_rpc::rpc(query, capabilities(os_integration), expose = [], sensitive)]
+#[tauri::command]
+#[specta::specta]
+pub async fn get_cli_integration(paths: State<'_, PathResolver>) -> Result<CliIntegration> {
+    cli_install::cli_integration(&paths)
+        .await
+        .map_err(IpcError::unknown)
+}
+
+/// Links (or, where links are refused, copies) the agent skill into one agent's folder.
+#[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub async fn install_agent_skill(
+    paths: State<'_, PathResolver>,
+    agent: SkillAgent,
+    force: bool,
+) -> Result<AgentSkillInstallation> {
+    cli_install::install_agent_skill(&paths, agent, force)
         .await
         .map_err(IpcError::unknown)
 }

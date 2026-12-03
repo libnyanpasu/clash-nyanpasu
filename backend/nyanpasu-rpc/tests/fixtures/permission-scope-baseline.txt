@@ -57,6 +57,7 @@ command | get_clash_config | sensitive_read | query | desktop,http |  |
 command | get_clash_info | sensitive_read | query | desktop,http |  |
 command | get_clash_settings | read | query | desktop,http,local |  |
 command | get_clash_ws_snapshot | read | query | desktop,http |  |
+command | get_cli_integration | sensitive_read | query | desktop | os_integration |
 command | get_config_features | read | query | desktop,http |  |
 command | get_configuration_status | sensitive_read | query | desktop,http,local |  |
 command | get_configuration_status_summary | read | query | desktop,http,local |  |
@@ -114,6 +115,7 @@ command | inspect_runtime | sensitive_read | query | desktop,http |  |
 command | inspect_runtime_node | sensitive_read | query | desktop,http |  |
 command | inspect_updater | sensitive_read | query | desktop,http |  |
 command | inspect_updater_summary | read | query | desktop,http |  |
+command | install_agent_skill | system | mutation | desktop | os_integration |
 command | install_app_update | system | mutation | desktop | app_update |
 command | install_cli | system | mutation | desktop | os_integration |
 command | install_service | system | mutation | desktop | elevation | presentation

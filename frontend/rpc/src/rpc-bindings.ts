@@ -501,6 +501,16 @@ export function createRpcClient(
       __RPC_INVOKE<any>('get_ipsb_asn', undefined, options),
     isAppimage: (options?: InvokeOptions) =>
       __RPC_INVOKE<boolean>('is_appimage', undefined, options),
+    /**
+     *  What the bundled `nyanpasu-cli` reports about itself and the agent skill. The paths are on
+     *  this computer, so only the desktop asks.
+     */
+    getCliIntegration: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CliIntegration_Serialize>(
+        'get_cli_integration',
+        undefined,
+        options,
+      ),
     getServiceInstallPrompt: (options?: InvokeOptions) =>
       __RPC_INVOKE<string>('get_service_install_prompt', undefined, options),
     getStorageItem: (key: string, options?: InvokeOptions) =>
@@ -929,6 +939,17 @@ export function createRpcClient(
     /**  Links the bundled `nyanpasu-cli` onto the user's `PATH`, for the macOS app and the AppImage. */
     installCli: (options?: InvokeOptions) =>
       __RPC_INVOKE<CliInstallation>('install_cli', undefined, options),
+    /**  Links (or, where links are refused, copies) the agent skill into one agent's folder. */
+    installAgentSkill: (
+      agent: SkillAgent,
+      force: boolean,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<AgentSkillInstallation>(
+        'install_agent_skill',
+        { agent, force },
+        options,
+      ),
     /**  restart the sidecar */
     restartSidecar: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('restart_sidecar', undefined, options),
@@ -2529,6 +2550,61 @@ export type AccessTokenSummary_Serialize = {
   status: AccessTokenStatus
 }
 
+/**  What `nyanpasu-cli --json skill install` reports. */
+export type AgentSkillInstallation = {
+  /**  The agent the skill was installed for. */
+  agent: SkillAgent
+  /**  The skill's entry in the agent's skill folder. */
+  directory: string
+  /**  What the install did. */
+  outcome: SkillInstallOutcome
+}
+
+/**  One agent's line of `nyanpasu-cli --json skill status`. */
+export type AgentSkillReport =
+  AgentSkillReport_Serialize | AgentSkillReport_Deserialize
+
+/**  One agent's line of `nyanpasu-cli --json skill status`. */
+export type AgentSkillReport_Deserialize = {
+  /**  The agent. */
+  agent: SkillAgent
+  /**  The skill's entry in the agent's skill folder. */
+  directory: string
+  /**  What the entry is. */
+  state: AgentSkillState
+  /**  Where the entry links, when it is a link. */
+  target?: string | null
+}
+
+/**  One agent's line of `nyanpasu-cli --json skill status`. */
+export type AgentSkillReport_Serialize = {
+  /**  The agent. */
+  agent: SkillAgent
+  /**  The skill's entry in the agent's skill folder. */
+  directory: string
+  /**  What the entry is. */
+  state: AgentSkillState
+  /**  Where the entry links, when it is a link. */
+  target: string | null
+}
+
+/**  What an agent's skill folder holds under the skill's name; the CLI's `AgentSkillState`. */
+export type AgentSkillState =
+  /**  Nothing. */
+  | 'not_installed'
+  /**  A link (on Windows, a junction) to the app's skill folder. */
+  | 'linked'
+  /**  A copy of the skill as it is now. */
+  | 'copy_current'
+  /**  A copy of an older skill, which installing again refreshes. */
+  | 'copy_stale'
+  /**  A link to another folder that exists, which only a forced install replaces. */
+  | 'linked_elsewhere'
+  /**  A link whose target is gone, which installing again replaces. */
+  | 'dangling'
+  /**  A file or folder the tool did not place, which it never replaces. */
+  | 'conflict'
+
 export type AppUpdateChangelog =
   AppUpdateChangelog_Serialize | AppUpdateChangelog_Deserialize
 
@@ -3824,6 +3900,86 @@ export type CliInstallation = {
   /**  A command that links the executable for every user, which needs elevation. */
   system_command: string
 }
+
+/**  The command-line tool and the agent skill, as the Integrations page shows them. */
+export type CliIntegration =
+  CliIntegration_Serialize | CliIntegration_Deserialize
+
+/**  The command-line tool and the agent skill, as the Integrations page shows them. */
+export type CliIntegration_Deserialize = {
+  /**  Whether the tool can be called by name. */
+  cli: CliPathReport_Deserialize
+  /**  Where each agent stands with the skill. */
+  skill: SkillReport_Deserialize
+}
+
+/**  The command-line tool and the agent skill, as the Integrations page shows them. */
+export type CliIntegration_Serialize = {
+  /**  Whether the tool can be called by name. */
+  cli: CliPathReport_Serialize
+  /**  Where each agent stands with the skill. */
+  skill: SkillReport_Serialize
+}
+
+/**  What `nyanpasu-cli --json install --check` reports. */
+export type CliPathReport = CliPathReport_Serialize | CliPathReport_Deserialize
+
+/**  What `nyanpasu-cli --json install --check` reports. */
+export type CliPathReport_Deserialize = {
+  /**  The bundled executable. */
+  executable: string
+  /**  Whether it can be called by name. */
+  state: CliPathState
+  /**  `~/.local/bin/nyanpasu-cli`, on platforms that link. */
+  link?: string | null
+  /**
+   *  Whether the directory that makes it callable is on `PATH`. `None` on macOS, where an
+   *  app started from Finder does not see the `PATH` of the user's terminal.
+   */
+  on_path?: boolean | null
+  /**
+   *  A command that makes it callable: the PowerShell line that appends the app's
+   *  directory to the user `PATH` on Windows, the shell `export` line elsewhere.
+   */
+  path_command?: string | null
+  /**  The elevated command that links it for every user, on platforms that link. */
+  system_command?: string | null
+}
+
+/**  What `nyanpasu-cli --json install --check` reports. */
+export type CliPathReport_Serialize = {
+  /**  The bundled executable. */
+  executable: string
+  /**  Whether it can be called by name. */
+  state: CliPathState
+  /**  `~/.local/bin/nyanpasu-cli`, on platforms that link. */
+  link: string | null
+  /**
+   *  Whether the directory that makes it callable is on `PATH`. `None` on macOS, where an
+   *  app started from Finder does not see the `PATH` of the user's terminal.
+   */
+  on_path: boolean | null
+  /**
+   *  A command that makes it callable: the PowerShell line that appends the app's
+   *  directory to the user `PATH` on Windows, the shell `export` line elsewhere.
+   */
+  path_command: string | null
+  /**  The elevated command that links it for every user, on platforms that link. */
+  system_command: string | null
+}
+
+/**  Whether the tool can be called by name; the CLI's `CliPathState`. */
+export type CliPathState =
+  /**  The executable's own directory is on `PATH`: an installer or package put it there. */
+  | 'on_path'
+  /**  `~/.local/bin/nyanpasu-cli` links to this app's executable. */
+  | 'linked'
+  /**  The link or the AppImage copy belongs to an app that was moved or updated. */
+  | 'stale'
+  /**  Nothing is placed. */
+  | 'not_installed'
+  /**  `~/.local/bin/nyanpasu-cli` is a file or link the tool did not place. */
+  | 'conflict'
 
 export type ClosedConnection =
   ClosedConnection_Serialize | ClosedConnection_Deserialize
@@ -12275,6 +12431,47 @@ export type ServiceStatusSummary = {
 }
 
 export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
+
+/**  An agent with a known skill folder; the CLI's `--agent` values. */
+export type SkillAgent =
+  /**  Claude Code: `~/.claude/skills`. */
+  | 'claude'
+  /**  Codex: `~/.codex/skills`. */
+  | 'codex'
+  /**  The shared `~/.agents/skills` folder. */
+  | 'agents'
+
+/**  What `nyanpasu-cli skill install` did. */
+export type SkillInstallOutcome =
+  /**  A new link (on Windows, a junction) now points at the skill folder. */
+  | 'linked'
+  /**  The link already pointed there. */
+  | 'already_linked'
+  /**  Links are refused, so the folder was copied; installing again refreshes it. */
+  | 'copied'
+
+/**  What `nyanpasu-cli --json skill status` reports. */
+export type SkillReport = SkillReport_Serialize | SkillReport_Deserialize
+
+/**  What `nyanpasu-cli --json skill status` reports. */
+export type SkillReport_Deserialize = {
+  /**  The skill folder agents link to. */
+  skill: string
+  /**  `sha256:<hex>` of its content. */
+  digest: string
+  /**  Claude Code, Codex and the shared folder, in that order. */
+  agents: AgentSkillReport_Deserialize[]
+}
+
+/**  What `nyanpasu-cli --json skill status` reports. */
+export type SkillReport_Serialize = {
+  /**  The skill folder agents link to. */
+  skill: string
+  /**  `sha256:<hex>` of its content. */
+  digest: string
+  /**  Claude Code, Codex and the shared folder, in that order. */
+  agents: AgentSkillReport_Serialize[]
+}
 
 export type SnapshotDiffHunk = {
   old_start: number

@@ -1,3 +1,4 @@
+import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { m } from '@/paraglide/messages'
 
 // The widths of the placeholder lines, as the lines of a YAML document vary.
@@ -12,14 +13,15 @@ export default function StepPanelSkeleton() {
       role="status"
       aria-label={m.inspect_loading()}
       data-slot="inspect-step-panel-skeleton"
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-5 py-3 motion-safe:animate-pulse"
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-5 py-3"
     >
       {Array.from({ length: LINE_COUNT }, (_, index) => (
         <div key={index} className="flex h-3 shrink-0 items-center gap-4">
-          <div className="bg-surface-container-high h-full w-6 rounded-full" />
+          <Skeleton variant="rounded" className="h-full w-6 rounded-full" />
 
-          <div
-            className="bg-surface-container-high h-full rounded-full"
+          <Skeleton
+            variant="rounded"
+            className="h-full rounded-full"
             style={{ width: LINE_WIDTHS[index % LINE_WIDTHS.length] }}
           />
         </div>

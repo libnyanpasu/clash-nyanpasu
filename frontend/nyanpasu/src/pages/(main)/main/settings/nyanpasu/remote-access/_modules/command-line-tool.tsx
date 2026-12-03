@@ -1,10 +1,10 @@
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import { Button } from '@nyanpasu/ui/button'
+import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
 import { message } from '@/utils/notification'
-import { useLockFn } from '@nyanpasu/hooks'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useInstallCli, useIsAppImage } from '@nyanpasu/query'
 import {
@@ -25,23 +25,6 @@ export default function CommandLineTool() {
   const isMacos = useMatchesPlatform({ surface: 'desktop', clientOs: 'macos' })
   const { data: isAppImage } = useIsAppImage()
   const install = useInstallCli()
-
-  const handleCopyClick = useLockFn(async (command: string) => {
-    try {
-      await writeClipboardText(command)
-
-      message(m.settings_remote_access_cli_copied(), {
-        title: 'Success',
-        kind: 'info',
-      })
-    } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
-    }
-  })
 
   if (!isMacos && !isAppImage) {
     return null
@@ -96,22 +79,36 @@ export default function CommandLineTool() {
                 {m.settings_remote_access_cli_system_command()}
               </p>
 
-              <div className="flex items-center gap-2">
-                <code
-                  className="bg-surface-container-high rounded-medium grow p-3 wrap-anywhere select-text"
+              <CodeBlock className="select-text">
+                <CodeBlockContent
                   data-slot="remote-access-cli-system-command"
+                  className="wrap-anywhere whitespace-pre-wrap"
                 >
                   {install.data.system_command}
-                </code>
+                </CodeBlockContent>
+              </CodeBlock>
 
-                <Button
-                  variant="flat"
-                  aria-label={m.common_copy()}
-                  onClick={() => handleCopyClick(install.data.system_command)}
-                >
-                  <ContentCopyRounded />
-                </Button>
-              </div>
+              <CopyButton
+                variant="flat"
+                copyLabel={m.common_copy()}
+                onCopy={async () => {
+                  await writeClipboardText(install.data.system_command)
+
+                  message(m.settings_remote_access_cli_copied(), {
+                    title: 'Success',
+                    kind: 'info',
+                  })
+                }}
+                onCopyError={(error) => {
+                  message(formatError(error), {
+                    title: 'Error',
+                    kind: 'error',
+                    error,
+                  })
+                }}
+              >
+                {m.common_copy()}
+              </CopyButton>
             </div>
           )}
 

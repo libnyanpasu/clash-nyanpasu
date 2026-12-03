@@ -1,6 +1,7 @@
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { InlineCode } from '@nyanpasu/ui/code-block'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
@@ -51,9 +52,14 @@ export default function AccessAddresses() {
     })),
   ]
 
-  const copy = (url: string) => {
+  const copy = async (url: string) => {
     setError(null)
-    writeClipboardText(url).catch((failure) => setError(formatError(failure)))
+    try {
+      await writeClipboardText(url)
+    } catch (failure) {
+      setError(formatError(failure))
+      throw failure
+    }
   }
 
   return (
@@ -79,20 +85,20 @@ export default function AccessAddresses() {
               data-slot="remote-access-address"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <code className="text-sm break-all select-text">{url}</code>
+                <InlineCode className="w-fit max-w-full text-sm break-all select-text">
+                  {url}
+                </InlineCode>
 
                 <span className="text-on-surface-variant text-xs">
                   {detail}
                 </span>
               </span>
 
-              <Button
-                icon
+              <CopyButton
+                value={url}
                 aria-label={`${m.common_copy()} ${url}`}
-                onClick={() => copy(url)}
-              >
-                <ContentCopyRounded />
-              </Button>
+                onCopy={() => copy(url)}
+              />
             </li>
           ))}
         </ul>

@@ -1,8 +1,9 @@
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import LanRounded from '~icons/material-symbols/lan-rounded'
 import { useMemo, useState } from 'react'
 import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
+import { InlineCode } from '@nyanpasu/ui/code-block'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import {
   Dialog,
   DialogBody,
@@ -86,26 +87,25 @@ function LanAddressRow({
   onCopy,
 }: {
   entry: LanAddressItem
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   return (
     <li className="flex items-center gap-3" data-slot="allow-lan-address-item">
       <span className="flex min-w-0 flex-1 flex-col">
-        <code className="text-sm break-all select-text">{entry.address}</code>
+        <InlineCode className="w-fit max-w-full text-sm break-all select-text">
+          {entry.address}
+        </InlineCode>
 
         <span className="text-on-surface-variant text-xs">
           {PORT_LABELS[entry.kind]()}
         </span>
       </span>
 
-      <Button
-        type="button"
-        icon
+      <CopyButton
+        value={entry.address}
         aria-label={`${m.common_copy()} ${entry.address}`}
-        onClick={() => onCopy(entry.address)}
-      >
-        <ContentCopyRounded />
-      </Button>
+        onCopy={() => onCopy(entry.address)}
+      />
     </li>
   )
 }
@@ -115,7 +115,7 @@ function LanAddressGroupCard({
   onCopy,
 }: {
   group: LanAddressGroup
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   return (
     <section
@@ -125,9 +125,9 @@ function LanAddressGroupCard({
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-medium">{group.interfaceName}</h3>
 
-        <code className="text-on-surface-variant text-xs select-text">
+        <InlineCode className="text-on-surface-variant text-xs select-text">
           {group.ip}
-        </code>
+        </InlineCode>
       </div>
 
       <ul className="flex flex-col gap-1">
@@ -154,7 +154,7 @@ function LanAddressesBody({
   isSuccess: boolean
   groups: readonly LanAddressGroup[]
   hasPorts: boolean
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   if (isError) {
     return (
@@ -229,11 +229,14 @@ function LanAddressesModalContent({
     [networks.data, resolved],
   )
 
-  const handleCopy = (address: string) => {
+  const handleCopy = async (address: string) => {
     setError(null)
-    writeClipboardText(address).catch((failure) =>
-      setError(formatError(failure)),
-    )
+    try {
+      await writeClipboardText(address)
+    } catch (failure) {
+      setError(formatError(failure))
+      throw failure
+    }
   }
 
   return (

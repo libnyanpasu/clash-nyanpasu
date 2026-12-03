@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Checkbox } from '@nyanpasu/ui/checkbox'
+import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import {
   Dialog,
   DialogBody,
@@ -18,6 +20,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
+import { Field, FieldControl, FieldLabel } from '@nyanpasu/ui/field'
 import { Input } from '@nyanpasu/ui/input'
 import {
   SegmentedButton,
@@ -146,30 +149,40 @@ function CreateTokenDialog() {
               {m.settings_remote_access_token_created_warning()}
             </p>
 
-            <code
-              className="bg-surface-container-high rounded-medium p-3 text-sm break-all select-text"
-              data-slot="remote-access-created-token"
-            >
-              {created.token}
-            </code>
+            <CodeBlock className="select-text">
+              <CodeBlockContent
+                data-slot="remote-access-created-token"
+                className="text-sm break-all"
+              >
+                {created.token}
+              </CodeBlockContent>
+            </CodeBlock>
 
             <div>
-              <Button
+              <CopyButton
                 variant="stroked"
-                onClick={() => writeClipboardText(created.token)}
+                copyLabel={m.settings_remote_access_token_copy()}
+                onCopy={async () => {
+                  await writeClipboardText(created.token)
+                }}
               >
                 {m.settings_remote_access_token_copy()}
-              </Button>
+              </CopyButton>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-3 text-sm">
-              <Checkbox
-                checked={confirmed}
-                onCheckedChange={(checked) => setConfirmed(checked === true)}
-              />
+            <Field controlId="remote-access-token-confirm">
+              <FieldControl>
+                <Checkbox
+                  id="remote-access-token-confirm"
+                  checked={confirmed}
+                  onCheckedChange={(checked) => setConfirmed(checked === true)}
+                />
 
-              {m.settings_remote_access_token_confirm()}
-            </label>
+                <FieldLabel className="cursor-pointer leading-5 font-normal">
+                  {m.settings_remote_access_token_confirm()}
+                </FieldLabel>
+              </FieldControl>
+            </Field>
           </DialogBody>
 
           <DialogFooter>

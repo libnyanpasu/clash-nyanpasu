@@ -1,10 +1,10 @@
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import { Button } from '@nyanpasu/ui/button'
+import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
 import { message } from '@/utils/notification'
-import { useLockFn } from '@nyanpasu/hooks'
 import type { CoreAgentSkill } from '@nyanpasu/rpc/types'
 import { Link } from '@tanstack/react-router'
 import {
@@ -20,23 +20,6 @@ export default function CoreAgentSkillCard({
   skill: CoreAgentSkill
 }) {
   const prompt = m.settings_ai_skill_prompt({ path: skill.dir })
-
-  const handleCopyClick = useLockFn(async () => {
-    try {
-      await writeClipboardText(prompt)
-
-      message(m.settings_ai_skill_prompt_copied(), {
-        title: 'Success',
-        kind: 'info',
-      })
-    } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
-    }
-  })
 
   // Only a core update installs the skill.
   if (!skill.installed) {
@@ -69,23 +52,39 @@ export default function CoreAgentSkillCard({
           {m.settings_ai_skill_description()}
         </ItemLabelDescription>
 
-        <p
-          className="bg-surface-container-high rounded-medium p-3 text-sm leading-6 wrap-anywhere select-text"
-          data-slot="core-agent-skill-prompt"
-        >
-          {prompt}
-        </p>
+        <CodeBlock className="select-text">
+          <CodeBlockContent
+            data-slot="core-agent-skill-prompt"
+            className="text-sm leading-6 wrap-anywhere whitespace-pre-wrap"
+          >
+            {prompt}
+          </CodeBlockContent>
+        </CodeBlock>
       </SettingsCardContent>
 
       <SettingsCardFooter>
-        <Button
+        <CopyButton
           variant="flat"
           className="flex items-center gap-2"
-          onClick={handleCopyClick}
+          copyLabel={m.common_copy()}
+          onCopy={async () => {
+            await writeClipboardText(prompt)
+
+            message(m.settings_ai_skill_prompt_copied(), {
+              title: 'Success',
+              kind: 'info',
+            })
+          }}
+          onCopyError={(error) => {
+            message(formatError(error), {
+              title: 'Error',
+              kind: 'error',
+              error,
+            })
+          }}
         >
-          <ContentCopyRounded />
           <span>{m.common_copy()}</span>
-        </Button>
+        </CopyButton>
       </SettingsCardFooter>
     </SettingsCard>
   )

@@ -1,8 +1,8 @@
 import { cva } from 'class-variance-authority'
-import { useEffect, useState } from 'react'
 import Markdown, { type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkGithub from 'remark-github'
+import { HighlightedCode } from '@/components/ui/highlighted-code'
 import { cn } from '@nyanpasu/utils'
 import { openExternal } from './open-external'
 
@@ -11,44 +11,6 @@ const REMARK_PLUGINS = [
   // Links @mentions, #issues and commit hashes the way GitHub renders them.
   [remarkGithub, { repository: 'libnyanpasu/clash-nyanpasu' }],
 ] satisfies Options['remarkPlugins']
-
-function CodeBlock({ code, lang }: { code: string; lang?: string }) {
-  const [highlighted, setHighlighted] = useState<{
-    code: string
-    html: string
-  }>()
-
-  useEffect(() => {
-    if (!lang) return
-    let cancelled = false
-    import('@/utils/shiki')
-      .then(({ highlightMarkdownCode }) => highlightMarkdownCode(code, lang))
-      .then((html) => {
-        if (!cancelled && html) setHighlighted({ code, html })
-      })
-      .catch(() => {
-        if (!cancelled) setHighlighted(undefined)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [code, lang])
-
-  return (
-    <div
-      data-slot="changelog-markdown-code-block"
-      className="bg-surface-container-high rounded-medium my-3 overflow-x-auto p-3 text-xs [&_.shiki]:!bg-transparent [&_.shiki_span]:!bg-transparent [&_pre]:m-0 [&_pre]:font-mono [&_pre]:leading-relaxed"
-    >
-      {highlighted?.code === code ? (
-        <div dangerouslySetInnerHTML={{ __html: highlighted.html }} />
-      ) : (
-        <pre>
-          <code>{code}</code>
-        </pre>
-      )}
-    </div>
-  )
-}
 
 const components: Components = {
   a({ href, title, children }) {
@@ -78,7 +40,14 @@ const components: Components = {
       ?.find((name) => name.startsWith('language-'))
       ?.slice('language-'.length)
 
-    return <CodeBlock code={text} lang={lang} />
+    return (
+      <HighlightedCode
+        data-slot="changelog-markdown-code-block"
+        code={text}
+        lang="markdown"
+        markdownLang={lang}
+      />
+    )
   },
 }
 

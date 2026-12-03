@@ -1,8 +1,7 @@
-import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import { useId } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { Button } from '@nyanpasu/ui/button'
+import { CopyButton } from '@nyanpasu/ui/copy-button'
 import {
   Dialog,
   DialogTrigger,
@@ -83,27 +82,6 @@ function CoreSecretConfigForm() {
     ),
   )
 
-  const handleCopyClick = useLockFn(async () => {
-    if (!data?.secret) {
-      return
-    }
-
-    try {
-      await writeClipboardText(data.secret)
-
-      message(m.settings_clash_settings_core_secret_copied(), {
-        title: 'Success',
-        kind: 'info',
-      })
-    } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
-    }
-  })
-
   return (
     <>
       <DialogTrigger asChild>
@@ -120,15 +98,31 @@ function CoreSecretConfigForm() {
         cancelLabel={m.common_close()}
         submitting={form.formState.isSubmitting}
         extraActions={
-          <Button
-            type="button"
+          <CopyButton
             variant="basic"
-            onClick={handleCopyClick}
             disabled={!data?.secret || form.formState.isSubmitting}
+            onCopy={async () => {
+              if (!data?.secret) {
+                throw new Error('Missing secret')
+              }
+
+              await writeClipboardText(data.secret)
+
+              message(m.settings_clash_settings_core_secret_copied(), {
+                title: 'Success',
+                kind: 'info',
+              })
+            }}
+            onCopyError={(error) => {
+              message(formatError(error), {
+                title: 'Error',
+                kind: 'error',
+                error,
+              })
+            }}
           >
-            <ContentCopyRounded className="size-5" aria-hidden />
             <span>{m.common_copy()}</span>
-          </Button>
+          </CopyButton>
         }
         onOpen={() => form.reset({ coreSecret: data?.secret || '' })}
         onSubmit={handleSubmit}

@@ -88,7 +88,7 @@ export function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          'flex min-h-16 flex-1 cursor-pointer items-center gap-3 px-4 py-3 text-left select-none',
+          'flex min-h-14 flex-1 cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left select-none',
           'hover:bg-on-surface/8 transition-colors motion-reduce:transition-none',
           'focus-visible:outline-primary outline-none focus-visible:outline-2 focus-visible:-outline-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-38',
@@ -144,7 +144,9 @@ export function AccordionContent({
             exit={{ height: 0, opacity: 0 }}
             transition={transition}
           >
-            <div className={cn('flex flex-col gap-4 px-4 pb-4', className)}>
+            <div
+              className={cn('flex flex-col gap-4 px-4 pt-3 pb-4', className)}
+            >
               {children}
             </div>
           </motion.div>

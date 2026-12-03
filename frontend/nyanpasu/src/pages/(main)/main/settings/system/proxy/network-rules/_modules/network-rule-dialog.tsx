@@ -1,6 +1,5 @@
 import LanOutlineRounded from '~icons/material-symbols/lan-outline-rounded'
 import MyLocationOutlineRounded from '~icons/material-symbols/my-location-outline-rounded'
-import { AnimatePresence } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -15,6 +14,7 @@ import {
   DialogTitle,
   useDialog,
 } from '@nyanpasu/ui/dialog'
+import { FieldError } from '@nyanpasu/ui/field'
 import { Input } from '@nyanpasu/ui/input'
 import {
   Select,
@@ -36,7 +36,6 @@ import type {
   NetworkRule,
   WifiName,
 } from '@nyanpasu/rpc/types'
-import AnimatedErrorItem from '../../../../../_modules/error-item'
 import { SettingsLabel } from '../../../../../_modules/settings-card'
 import { INTERFACE_KIND_OPTIONS, interfaceKindLabel } from './interface-kind'
 import MechanismActionsFields from './mechanism-actions-fields'
@@ -237,16 +236,11 @@ export default function NetworkRuleDialog({
               )}
             />
 
-            <AnimatePresence>
-              {errors.name && (
-                <AnimatedErrorItem
-                  className="text-error px-1 text-sm"
-                  role="alert"
-                >
-                  {errors.name.message}
-                </AnimatedErrorItem>
-              )}
-            </AnimatePresence>
+            <FieldError
+              className="px-1 text-sm"
+              role="alert"
+              message={errors.name?.message}
+            />
           </div>
 
           <section
@@ -331,16 +325,11 @@ export default function NetworkRuleDialog({
               )}
             />
 
-            <AnimatePresence>
-              {conditionsError && (
-                <AnimatedErrorItem
-                  className="text-error px-1 text-sm"
-                  role="alert"
-                >
-                  {conditionsError}
-                </AnimatedErrorItem>
-              )}
-            </AnimatePresence>
+            <FieldError
+              className="px-1 text-sm"
+              role="alert"
+              message={conditionsError}
+            />
 
             {wifiReading && (
               <WifiNameNotice

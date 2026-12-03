@@ -2,8 +2,9 @@ import ArrowRightAltRounded from '~icons/material-symbols/arrow-right-alt-rounde
 import DeployedCodeUpdateOutlineRounded from '~icons/material-symbols/deployed-code-update-outline-rounded'
 import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import { motion } from 'motion/react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { Skeleton } from '@nyanpasu/ui/skeleton'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import {
@@ -165,24 +166,6 @@ const UpdateProgressBar = ({
 // Every core-manager task key starts with this prefix; a pending one locks the card.
 const CORE_MANAGER_TASK_PREFIX = 'core-manager-'
 
-const SkeletonLine = ({
-  className,
-  children,
-}: {
-  className?: string
-  children?: ReactNode
-}) => (
-  <span
-    data-slot="core-manager-skeleton"
-    className={cn(
-      'bg-on-surface/10 inline-block animate-pulse rounded-full',
-      className,
-    )}
-  >
-    {children}
-  </span>
-)
-
 const CoreItem = ({
   core,
   item,
@@ -253,11 +236,16 @@ const CoreItem = ({
           {updateCoreTask.isPending && updaterStateLabel ? (
             <span className="text-emerald-700">{updaterStateLabel}</span>
           ) : isLoading ? (
-            <SkeletonLine className="h-4 w-24">
+            <>
+              <Skeleton
+                variant="rounded"
+                className="inline-block h-4 w-24"
+                data-slot="core-manager-skeleton"
+              />
               <span className="sr-only">
                 {m.settings_clash_core_manager_card_loading()}
               </span>
-            </SkeletonLine>
+            </>
           ) : item.versionReadError ? (
             <span className="text-error">
               {m.settings_clash_core_manager_card_version_read_error()}
@@ -451,11 +439,16 @@ export default function CoreManagerCard() {
                   {currentCoreUpdate.stateLabel}
                 </span>
               ) : isLoading ? (
-                <SkeletonLine className="h-4 w-16">
+                <>
+                  <Skeleton
+                    variant="rounded"
+                    className="inline-block h-4 w-16"
+                    data-slot="core-manager-skeleton"
+                  />
                   <span className="sr-only">
                     {m.settings_clash_core_manager_card_loading()}
                   </span>
-                </SkeletonLine>
+                </>
               ) : currentCore?.versionReadError ? (
                 <span className="text-error">
                   {m.settings_clash_core_manager_card_version_read_error()}

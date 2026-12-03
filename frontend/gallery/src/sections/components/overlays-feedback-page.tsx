@@ -87,12 +87,17 @@ import {
   SharedTooltipTrigger,
   Slider,
   Snackbar,
+  SnackbarAction,
+  SnackbarClose,
+  SnackbarDescription,
+  SnackbarTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   useAlertDialog,
   useDialog,
   useModal,
+  useSnackbar,
   type AlertTone,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
@@ -398,10 +403,14 @@ function AnchorMenuTrigger() {
 }
 
 export function OverlaysFeedbackPage() {
+  const snackbar = useSnackbar()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [snackbarOpen, setSnackbarOpen] = useState(false)
   const [alertResult, setAlertResult] = useState(
     'No confirmation triggered yet',
+  )
+  const [lastSnackbarAction, setLastSnackbarAction] = useState<string | null>(
+    null,
   )
   const [progress, setProgress] = useState(62)
   const [sysProxy, setSysProxy] = useState(true)
@@ -1092,20 +1101,63 @@ export function OverlaysFeedbackPage() {
               onClick={() => setSnackbarOpen(true)}
             >
               <NotificationsRounded className="size-4" />
-              <span>Show Snackbar</span>
+              <span>Controlled Snackbar</span>
             </Button>
 
-            <Snackbar open={snackbarOpen} onOpenChange={setSnackbarOpen}>
-              <span className="flex-1">
-                Profile synchronized with 2025 M3E theme tokens.
+            <Button
+              variant="stroked"
+              className="gap-1.5"
+              onClick={() =>
+                snackbar.enqueue({
+                  title: 'Profile Synchronized',
+                  message: 'Updated 182 proxy nodes from remote subscription.',
+                  actionLabel: 'Undo',
+                  onAction: () => setLastSnackbarAction('Undid profile sync'),
+                  closeLabel: 'Dismiss snackbar',
+                })
+              }
+            >
+              <NotificationsRounded className="size-4" />
+              <span>Enqueue Snackbar</span>
+            </Button>
+
+            <Button
+              variant="stroked"
+              className="gap-1.5"
+              onClick={() =>
+                snackbar.enqueue({
+                  message:
+                    'Failed to reach Clash controller on 127.0.0.1:9090.',
+                  actionLabel: 'Retry',
+                  tone: 'error',
+                  onAction: () => setLastSnackbarAction('Retried connection'),
+                })
+              }
+            >
+              <ErrorRounded className="size-4" />
+              <span>Enqueue Error Tone</span>
+            </Button>
+
+            {lastSnackbarAction && (
+              <span className="text-on-surface-variant text-xs">
+                Last action: {lastSnackbarAction}
               </span>
-              <Button
-                variant="basic"
-                className="text-inverse-primary h-8 min-w-0 px-2"
-                onClick={() => setSnackbarOpen(false)}
+            )}
+
+            <Snackbar open={snackbarOpen} onOpenChange={setSnackbarOpen}>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <SnackbarTitle>Theme Applied</SnackbarTitle>
+                <SnackbarDescription>
+                  Profile synchronized with 2025 M3E theme tokens.
+                </SnackbarDescription>
+              </div>
+              <SnackbarAction
+                altText="Undo theme change"
+                onClick={() => setLastSnackbarAction('Undid controlled toast')}
               >
-                Dismiss
-              </Button>
+                Undo
+              </SnackbarAction>
+              <SnackbarClose aria-label="Close snackbar" />
             </Snackbar>
           </div>
         </div>

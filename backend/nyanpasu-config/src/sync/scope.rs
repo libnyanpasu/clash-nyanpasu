@@ -67,6 +67,9 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("tray_selector_mode", Portable),
     ("always_on_top", Device),
     ("tray_menu_mode", Device),
+    // The click and the bar color follow the desktop this install runs on.
+    ("tray_left_click_action", Device),
+    ("tray_normal_icon_tone", Device),
     ("window_close", Device),
     ("network_statistic_widget", Device),
     ("network_statistic_widget_logo", Device),

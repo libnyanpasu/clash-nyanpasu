@@ -64,6 +64,44 @@ impl Default for TrayMenuMode {
     }
 }
 
+/// What a left click on the tray icon does. A right click always opens the
+/// tray menu.
+///
+/// Platform-dependent default: `OpenMenu` on macOS, where a menu bar item opens
+/// its menu on click, and `OpenApp` elsewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayLeftClickAction {
+    OpenApp,
+    OpenMenu,
+}
+
+impl Default for TrayLeftClickAction {
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            TrayLeftClickAction::OpenMenu
+        } else {
+            TrayLeftClickAction::OpenApp
+        }
+    }
+}
+
+/// Which bundled cat the tray shows while no proxy is on. A normal icon the
+/// user stored replaces it whatever this says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayNormalIconTone {
+    /// The black cat on a light taskbar or menu bar and the white cat on a
+    /// dark one. Linux has no reliable way to tell a panel's color, so it
+    /// shows the white cat.
+    #[default]
+    Auto,
+    /// Always the white cat, for a dark bar.
+    White,
+    /// Always the black cat, for a light bar.
+    Black,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeMode {
@@ -267,6 +305,14 @@ pub struct NyanpasuAppConfig {
     /// 平台相关默认值：Windows 为 `webview`，其他平台 `native`
     pub tray_menu_mode: TrayMenuMode,
 
+    /// What a left click on the tray icon does.
+    #[serde(default)]
+    pub tray_left_click_action: TrayLeftClickAction,
+
+    /// Which bundled cat the tray shows while no proxy is on.
+    #[serde(default)]
+    pub tray_normal_icon_tone: TrayNormalIconTone,
+
     /// 窗口关闭时的行为：销毁还是隐藏，可按窗口种类单独设定
     #[patch(nesting)]
     #[serde(default)]
@@ -318,9 +364,10 @@ pub struct NyanpasuAppConfig {
     #[patch(attribute(specta(type = Option<Option<Url>>)))]
     pub pac_url: Option<Url>,
 
-    /// enable tray text display on Linux systems
-    /// When enabled, shows proxy and TUN mode status as text next to the tray icon
-    /// When disabled, only shows status via icon changes (prevents text display issues on Wayland)
+    /// Show the proxy status as text next to the tray icon on Linux and macOS.
+    /// Linux shows the status lines; macOS shows `TUN` or `SYS` while one of them
+    /// is on. When disabled, only the icon shows the status (prevents text
+    /// display issues on Wayland).
     pub enable_tray_text: bool,
 
     /// enable traffic information display in system tray
@@ -331,13 +378,11 @@ pub struct NyanpasuAppConfig {
     /// When true, opens legacy window; when false, opens new main window
     pub use_legacy_ui: bool,
 
-    /// Enable colored tray icons on macOS.
-    ///
-    /// When enabled, uses colored icons instead of template icons to show proxy
-    /// status; when disabled, uses system template icons that adapt to light and
-    /// dark mode. The field exists on every platform so one schema describes
-    /// every install and a portable projection round-trips unchanged; only the
-    /// macOS tray reads it.
+    /// Kept for compatibility and currently unused: nothing reads it, as the
+    /// colored cats now show on every platform. It is reserved for a possible
+    /// template-icon style on macOS later, so existing files need no migration.
+    /// The field exists on every platform so one schema describes every install
+    /// and a portable projection round-trips unchanged.
     #[serde(default)]
     pub enable_macos_colored_icons: bool,
 }
@@ -410,6 +455,8 @@ impl Default for NyanpasuAppConfig {
             tray_selector_mode: ProxiesSelectorMode::default(),
             always_on_top: false,
             tray_menu_mode: TrayMenuMode::default(),
+            tray_left_click_action: TrayLeftClickAction::default(),
+            tray_normal_icon_tone: TrayNormalIconTone::default(),
             window_close: WindowCloseSettings::default(),
             network_statistic_widget: NetworkStatisticWidgetConfig::default(),
             network_statistic_widget_logo: NetworkStatisticWidgetLogo::default(),
@@ -439,6 +486,22 @@ mod patch_tests {
         value.as_object_mut().unwrap().remove("profile_file_opener");
         let config: NyanpasuAppConfig = serde_json::from_value(value).unwrap();
         assert_eq!(config.profile_file_opener, ProfileFileOpener::SystemDefault);
+    }
+
+    /// A file written before the tray click and icon tone settings existed
+    /// still loads, with their defaults.
+    #[test]
+    fn tray_click_and_icon_tone_default_when_missing() {
+        let mut value = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.remove("tray_left_click_action");
+        object.remove("tray_normal_icon_tone");
+        let config: NyanpasuAppConfig = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            config.tray_left_click_action,
+            TrayLeftClickAction::default()
+        );
+        assert_eq!(config.tray_normal_icon_tone, TrayNormalIconTone::Auto);
     }
 
     /// The macOS icon preference is part of every platform's schema, so a file
@@ -897,6 +960,29 @@ mod patch_tests {
         patch.tray_menu_mode = Some(TrayMenuMode::Webview);
         let dumped = yaml_serde::to_string(&patch).expect("serialize patch");
         assert!(dumped.contains("tray_menu_mode: webview"), "got:\n{dumped}");
+    }
+
+    /// The tray click and icon tone settings decode from their snake_case wire
+    /// form, and the click keeps its platform-dependent default.
+    #[test]
+    fn tray_click_and_icon_tone_wire_format() {
+        let patch: NyanpasuAppConfigPatch = yaml_serde::from_str(
+            "tray_left_click_action: open_menu\ntray_normal_icon_tone: black\n",
+        )
+        .expect("tray icon patch must deserialize");
+
+        assert_eq!(
+            patch.tray_left_click_action,
+            Some(TrayLeftClickAction::OpenMenu)
+        );
+        assert_eq!(patch.tray_normal_icon_tone, Some(TrayNormalIconTone::Black));
+
+        let expected_action = if cfg!(target_os = "macos") {
+            TrayLeftClickAction::OpenMenu
+        } else {
+            TrayLeftClickAction::OpenApp
+        };
+        assert_eq!(TrayLeftClickAction::default(), expected_action);
     }
 
     /// `pac_url` (struct-level `skip_serializing_none` + `double_option`):

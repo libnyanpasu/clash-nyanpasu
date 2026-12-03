@@ -16,9 +16,8 @@ import {
 import { cn } from '@nyanpasu/utils'
 import { useQuery } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
+import type { TrayIconStateMode } from './icon-set-presets'
 import { useIconSetStore } from './icon-set-store'
-
-export type TrayIconStateMode = 'normal' | 'tun' | 'system_proxy'
 
 export interface TrayIconLibraryItem {
   id: string
@@ -28,7 +27,11 @@ export interface TrayIconLibraryItem {
 
 const DRAGGABLE_TYPE = 'tray-icon'
 
-const STATE_MODES: TrayIconStateMode[] = ['normal', 'tun', 'system_proxy']
+// Keyed by the number of states, so four slots wrap to two rows when narrow.
+const SLOT_COLUMNS: Record<number, string> = {
+  3: 'grid-cols-3',
+  4: 'grid-cols-2 sm:grid-cols-4',
+}
 
 const SPRING = { type: 'spring', stiffness: 520, damping: 34 } as const
 
@@ -269,6 +272,8 @@ export const TrayIconEditor = ({
 }) => {
   const reducedMotion = useReducedMotion()
 
+  const store = useIconSetStore()
+
   // The slot that the click and Enter paths apply an icon to.
   const [target, setTarget] = useState<TrayIconStateMode>('normal')
 
@@ -311,9 +316,12 @@ export const TrayIconEditor = ({
 
         <div
           data-slot="tray-icon-slots"
-          className="grid grid-cols-3 gap-2 sm:gap-3"
+          className={cn(
+            'grid gap-2 sm:gap-3',
+            SLOT_COLUMNS[store.modes.length],
+          )}
         >
-          {STATE_MODES.map((mode) => (
+          {store.modes.map((mode) => (
             <StateSlot
               key={mode}
               mode={mode}

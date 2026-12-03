@@ -22,7 +22,7 @@ Put handwritten script source under `scripts/src/`, grouped by responsibility:
 | `manifest/`            | Core version resolution and version manifest generation                             |
 | `artifacts/`           | Build cache and artifact/file-server operations                                     |
 | `notifications/`       | Release notifications                                                               |
-| `generate/`            | Git metadata, data slots, offline map and open source credits generation            |
+| `generate/`            | Git metadata, data slots, offline map, open source credits and tray icon generation |
 | `testing/`             | Browser integration checks requiring a running application                          |
 | `benchmark/`           | Alternating A/B runs of the frontend page benchmarks, and profile and trace reports |
 | `frontend/`            | Frontend workspace package-boundary inventory, policy checks and gate CLI           |

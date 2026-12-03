@@ -6,8 +6,10 @@ import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import TrayIconConfig from '../_modules/tray-icon-config'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
+import TrayLeftClickActionSelector from './_modules/tray-left-click-action'
 import TrayMenuModeSelector from './_modules/tray-menu-mode'
 import TrayProxiesSelector from './_modules/tray-proxies-selector'
+import TrayTextSwitch from './_modules/tray-text-switch'
 import WindowCloseBehaviorCards from './_modules/window-close-behavior'
 
 export const Route = createFileRoute('/(main)/main/settings/nyanpasu/tray/')({
@@ -30,12 +32,16 @@ function RouteComponent() {
             <SettingsGroup>
               <TrayMenuModeSelector />
 
+              <TrayLeftClickActionSelector />
+
               {trayMenuMode === 'native' && <TrayProxiesSelector />}
+
+              <Platform when={['macos', 'linux']}>
+                <TrayTextSwitch />
+              </Platform>
             </SettingsGroup>
 
-            <Platform when={['windows', 'linux']}>
-              <TrayIconConfig />
-            </Platform>
+            <TrayIconConfig />
           </div>
 
           <div data-slot="window-settings-container">

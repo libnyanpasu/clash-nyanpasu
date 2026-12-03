@@ -28,7 +28,7 @@
     "es-toolkit": "1.53.2",
     "motion": "14.14.0",
     "radix-ui": "1.8.1",
-    "react-aria-components": "1.22.1",
+    "react-aria-components": "1.23.0",
     "shiki": "4.6.0"
   },
   "peerDependencies": {

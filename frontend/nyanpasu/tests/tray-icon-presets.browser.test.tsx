@@ -1,5 +1,6 @@
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
+import { escapeRegExp } from 'es-toolkit'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
@@ -8,16 +9,30 @@ import { m } from '@/paraglide/messages'
 import catNormal from '@root/backend/tauri/icons/tray/cat/normal.png'
 import catSystemProxy from '@root/backend/tauri/icons/tray/cat/system-proxy.png'
 import catTun from '@root/backend/tauri/icons/tray/cat/tun.png'
+import mascotNormal from '@root/backend/tauri/icons/tray/mascot/normal.png'
+import mascotSystemProxy from '@root/backend/tauri/icons/tray/mascot/system-proxy.png'
+import mascotTun from '@root/backend/tauri/icons/tray/mascot/tun.png'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import TrayIconConfig from '../src/pages/(main)/main/settings/nyanpasu/_modules/tray-icon-config'
 
 const state = vi.hoisted(() => ({
   upload: vi.fn(),
+  upsertTone: vi.fn(),
   icons: undefined as Record<string, string> | undefined,
+  stored: false,
+  tone: 'auto',
+  linux: false,
   reads: [] as { mode: string; version?: number }[],
 }))
 vi.mock('@nyanpasu/platform/react', () => ({
-  useMatchesPlatform: (condition: unknown) => condition !== 'browser',
+  useMatchesPlatform: (condition: unknown) => {
+    if (condition === 'browser') return false
+    if ((condition as { clientOs?: string }).clientOs === 'linux') {
+      return state.linux
+    }
+
+    return true
+  },
 }))
 vi.mock('@/components/ui/image', () => ({
   TrayImage: ({ mode, version }: { mode: string; version?: number }) => (
@@ -30,7 +45,7 @@ vi.mock('@/services/rpc', () => ({
   queries: {
     isTrayIconSet: (mode: string) => ({
       queryKey: ['isTrayIconSet', mode],
-      queryFn: async () => false,
+      queryFn: async () => state.stored,
     }),
   },
   mutations: { setTrayIconFromBytes: () => ({}), setTrayIcon: () => ({}) },
@@ -46,17 +61,43 @@ vi.mock('@nyanpasu/query', async (original) => ({
   // The named input in order: the mode, then the path or bytes.
   invokeMutation: (_mutation: unknown, input: Record<string, unknown>) =>
     state.upload(...Object.values(input)),
+  useSetting: (key: string) => {
+    if (key !== 'tray_normal_icon_tone') throw new Error(`unexpected ${key}`)
+
+    return { value: state.tone, upsert: state.upsertTone }
+  },
 }))
 
 const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n'
 
+const CAT_ICONS = {
+  normal: catNormal,
+  tun: catTun,
+  system_proxy: catSystemProxy,
+}
+
+const MASCOT_ICONS = {
+  normal: mascotNormal,
+  tun: mascotTun,
+  system_proxy: mascotSystemProxy,
+}
+
 async function setup(
   onTestFinished: (callback: () => Promise<void>) => void,
   icons?: Record<string, string>,
+  {
+    stored = false,
+    tone = 'auto',
+    linux = false,
+  }: { stored?: boolean; tone?: string; linux?: boolean } = {},
 ) {
   state.reads = []
   state.icons = icons
+  state.stored = stored
+  state.tone = tone
+  state.linux = linux
   state.upload.mockReset().mockResolvedValue(undefined)
+  state.upsertTone.mockReset().mockResolvedValue(undefined)
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -79,7 +120,7 @@ async function setup(
 type View = Awaited<ReturnType<typeof setup>>['view']
 
 const presetRadio = (view: View, label: string) =>
-  view.getByRole('radio', { name: new RegExp(label) })
+  view.getByRole('radio', { name: new RegExp(escapeRegExp(label)) })
 
 const customRadio = (view: View) =>
   presetRadio(view, m.settings_nyanpasu_tray_icon_custom())
@@ -145,7 +186,7 @@ async function dragIcon(
   document.dispatchEvent(new PointerEvent('pointerup', init(end)))
 }
 
-test('a Windows preset uploads three real PNGs and locks controls until completion', async ({
+test('the mascot preset uploads every state as a real PNG and locks controls until completion', async ({
   onTestFinished,
 }) => {
   const { view, invalidate } = await setup(onTestFinished)
@@ -160,13 +201,16 @@ test('a Windows preset uploads three real PNGs and locks controls until completi
     view,
     m.settings_nyanpasu_tray_icon_preset_mascot(),
   )
-  const cat = presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat())
+  const white = presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_cat_white(),
+  )
   await mascot.click()
   await expect.poll(() => state.upload.mock.calls.length).toBe(1)
-  await expect.element(cat).toBeDisabled()
+  await expect.element(white).toBeDisabled()
   finishFirst()
   await expect.poll(() => state.upload.mock.calls.length).toBe(3)
-  await expect.element(cat).toBeEnabled()
+  await expect.element(white).toBeEnabled()
   expect(state.upload.mock.calls.map(([mode]) => mode)).toEqual([
     'normal',
     'tun',
@@ -181,6 +225,45 @@ test('a Windows preset uploads three real PNGs and locks controls until completi
   })
 })
 
+test('on Linux the mascot preset also fills the transparent proxy state with its TUN artwork', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, undefined, { linux: true })
+  await presetRadio(view, m.settings_nyanpasu_tray_icon_preset_mascot()).click()
+  await expect.poll(() => state.upload.mock.calls.length).toBe(4)
+
+  const uploads = Object.fromEntries(state.upload.mock.calls)
+  expect(Object.keys(uploads)).toEqual([
+    'normal',
+    'tun',
+    'system_proxy',
+    'transparent_proxy',
+  ])
+  expect(uploads.transparent_proxy).toBe(uploads.tun)
+  await expect.poll(() => slot('transparent_proxy')).not.toBeNull()
+})
+
+test('a cat preset removes every stored icon, then sets its tone', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, MASCOT_ICONS, { stored: true })
+  await presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_cat_black(),
+  ).click()
+  await expect.poll(() => state.upsertTone.mock.calls.length).toBe(1)
+
+  expect(state.upload.mock.calls).toEqual([
+    ['normal', null],
+    ['tun', null],
+    ['system_proxy', null],
+  ])
+  expect(state.upsertTone).toHaveBeenCalledWith('black')
+  expect(state.upsertTone.mock.invocationCallOrder[0]).toBeGreaterThan(
+    state.upload.mock.invocationCallOrder[2],
+  )
+})
+
 test('a failed write refreshes partial results and releases the controls', async ({
   onTestFinished,
 }) => {
@@ -188,43 +271,59 @@ test('a failed write refreshes partial results and releases the controls', async
   state.upload
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('disk full'))
-  const cat = presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat())
-  await cat.click()
+  const mascot = presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_mascot(),
+  )
+  await mascot.click()
   await expect.poll(() => state.upload.mock.calls.length).toBe(2)
-  await expect.element(cat).toBeEnabled()
+  await expect.element(mascot).toBeEnabled()
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: ['isTrayIconSet', 'normal'],
   })
 })
 
-test('the preset matching the current icons is shown as selected', async ({
+test('with no icon stored, the cat preset in the configured tone is selected', async ({
   onTestFinished,
 }) => {
-  const { view } = await setup(onTestFinished, {
-    normal: catNormal,
-    tun: catTun,
-    system_proxy: catSystemProxy,
-  })
+  const { view } = await setup(onTestFinished, CAT_ICONS, { tone: 'black' })
   await expect
-    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat()))
+    .element(
+      presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_black()),
+    )
     .toBeChecked()
   await expect
-    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_mascot()))
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_auto()))
     .not.toBeChecked()
+})
+
+test('stored icons that match a preset select it', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, MASCOT_ICONS, { stored: true })
+  await expect
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_mascot()))
+    .toBeChecked()
+  await expect
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_auto()))
+    .not.toBeChecked()
+})
+
+test('stored icons that match no preset are custom', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, { stored: true })
+  await expect.element(customRadio(view)).toBeChecked()
 })
 
 test('only the custom mode exposes the icon library and upload actions', async ({
   onTestFinished,
 }) => {
-  const { view } = await setup(onTestFinished, {
-    normal: catNormal,
-    tun: catTun,
-    system_proxy: catSystemProxy,
-  })
+  const { view } = await setup(onTestFinished, CAT_ICONS)
 
-  await expect.poll(() => view.getByRole('radio').elements().length).toBe(3)
+  await expect.poll(() => view.getByRole('radio').elements().length).toBe(5)
   await expect
-    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat()))
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_auto()))
     .toBeChecked()
   expect(document.querySelector('[data-slot="tray-icon-library"]')).toBeNull()
   expect(
@@ -241,7 +340,7 @@ test('only the custom mode exposes the icon library and upload actions', async (
         document.querySelectorAll('[data-slot="tray-icon-library-item"]')
           .length,
     )
-    .toBe(6)
+    .toBe(7)
   expect(
     view.getByText(m.settings_nyanpasu_tray_icon_upload()).elements(),
   ).toHaveLength(3)
@@ -313,13 +412,9 @@ test('Space picks an icon up for keyboard dragging, Escape cancels, and Enter ap
 test('mutable_icon_versions_refresh_preview_and_preset_detection', async ({
   onTestFinished,
 }) => {
-  const { view, client } = await setup(onTestFinished, {
-    normal: catNormal,
-    tun: catTun,
-    system_proxy: catSystemProxy,
-  })
+  const { view, client } = await setup(onTestFinished, CAT_ICONS)
   await expect
-    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat()))
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_auto()))
     .toBeChecked()
   state.upload
     .mockResolvedValueOnce(undefined)
@@ -335,11 +430,7 @@ test('mutable_icon_versions_refresh_preview_and_preset_detection', async ({
         .getQueryCache()
         .findAll({ queryKey: ['iconSetActivePreset', 'tray'] })
         .some(({ queryKey }) =>
-          queryKey
-            .slice(2)
-            .every(
-              (url) => typeof url === 'string' && url.endsWith('?version=1'),
-            ),
+          (queryKey[2] as string[]).every((url) => url.endsWith('?version=1')),
         ),
     )
     .toBe(true)

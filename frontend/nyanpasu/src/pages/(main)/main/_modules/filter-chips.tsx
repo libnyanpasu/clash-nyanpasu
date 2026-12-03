@@ -6,15 +6,17 @@ import {
   type ComponentProps,
 } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 import FilterChip from './filter-chip'
@@ -68,9 +70,9 @@ export default function FilterChips(
   props: ComponentProps<typeof FilterChipsContent>,
 ) {
   return (
-    <Modal>
+    <Dialog>
       <FilterChipsContent {...props} />
-    </Modal>
+    </Dialog>
   )
 }
 
@@ -89,7 +91,7 @@ function FilterChipsContent({
 
   const [shown, setShown] = useState(items.length)
 
-  const { setOpen } = useModal()
+  const { setOpen } = useDialog()
 
   useEffect(() => {
     if (items.length === 0) setOpen(false)
@@ -173,7 +175,7 @@ function FilterChipsContent({
           </Button>
 
           {/* Unused, it holds the widest count it could show. */}
-          <ModalTrigger asChild>
+          <DialogTrigger asChild>
             <Button
               className={cn(chipButtonClass, hidden === 0 && unused)}
               data-slot="filter-chips-more"
@@ -182,37 +184,35 @@ function FilterChipsContent({
             >
               {`+${hidden || items.length}`}
             </Button>
-          </ModalTrigger>
+          </DialogTrigger>
         </>
       )}
 
-      <ModalContent>
-        <Card divider className="flex w-96 max-w-[90vw] flex-col">
-          <CardHeader>
-            <ModalTitle>{m.traffic_filters_label()}</ModalTitle>
-          </CardHeader>
+      <DialogContent divider surfaceClassName="w-96 max-w-[90vw]">
+        <DialogHeader>
+          <DialogTitle>{m.traffic_filters_label()}</DialogTitle>
+        </DialogHeader>
 
-          <CardContent
-            className="flex flex-wrap gap-2"
-            data-slot="filter-chips-dialog"
+        <DialogBody
+          className="flex-row flex-wrap content-start gap-2"
+          data-slot="filter-chips-dialog"
+        >
+          {items.map((item) => chip(item))}
+        </DialogBody>
+
+        <DialogFooter>
+          <DialogClose variant="flat">{m.common_close()}</DialogClose>
+
+          <Button
+            onClick={() => {
+              onClearAll()
+              setOpen(false)
+            }}
           >
-            {items.map((item) => chip(item))}
-          </CardContent>
-
-          <CardFooter>
-            <Button
-              onClick={() => {
-                onClearAll()
-                setOpen(false)
-              }}
-            >
-              {m.traffic_filter_clear_all()}
-            </Button>
-
-            <ModalClose variant="flat">{m.common_close()}</ModalClose>
-          </CardFooter>
-        </Card>
-      </ModalContent>
+            {m.traffic_filter_clear_all()}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
     </div>
   )
 }

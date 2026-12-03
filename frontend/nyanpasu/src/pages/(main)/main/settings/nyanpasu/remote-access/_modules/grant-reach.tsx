@@ -1,3 +1,4 @@
+import { Badge } from '@nyanpasu/ui/badge'
 import { permits, type HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { HTTP_COMMANDS } from '@nyanpasu/rpc'
@@ -78,9 +79,14 @@ export default function GrantReach({ held }: { held: HeldPermissions }) {
                   </span>
 
                   {command.sensitive && (
-                    <span className="bg-error-container text-on-error-container rounded px-1.5 py-0.5 text-xs">
+                    <Badge
+                      variant="error"
+                      size="sm"
+                      shape="rounded"
+                      className="px-1.5 py-0.5"
+                    >
                       {m.settings_remote_access_reach_sensitive()}
-                    </span>
+                    </Badge>
                   )}
                 </li>
               ))}

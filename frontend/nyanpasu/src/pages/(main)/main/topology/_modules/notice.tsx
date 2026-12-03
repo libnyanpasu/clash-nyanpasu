@@ -1,3 +1,5 @@
+import { Alert } from '@nyanpasu/ui/alert'
+
 export default function Notice({
   error,
   children,
@@ -6,12 +8,9 @@ export default function Notice({
   children: string
 }) {
   return error ? (
-    <p
-      role="status"
-      className="bg-error-container text-on-error-container rounded-large p-4 text-sm"
-    >
+    <Alert tone="error" role="status">
       {children}
-    </p>
+    </Alert>
   ) : (
     <p className="text-on-surface-variant py-6 text-center text-sm">
       {children}

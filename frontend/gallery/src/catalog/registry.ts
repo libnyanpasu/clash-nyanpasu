@@ -190,10 +190,14 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     section: 'components',
     title: 'Surfaces & Data Display',
     subtitle:
-      'Cards, ItemGroup, sparkline, storage bar, marquee, kbd & empty states',
+      'Cards, Badges, ItemGroup, sparkline, storage bar, marquee, kbd & empty states',
     color: 'orange',
     keywords: [
       'card',
+      'badge',
+      'tag',
+      'dot',
+      'count',
       'item',
       'item-group',
       'group',
@@ -213,6 +217,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     ],
     uiModules: [
       'card',
+      'badge',
       'item-group',
       'sparkline',
       'storage-bar',
@@ -229,11 +234,17 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     id: 'components/overlays',
     section: 'components',
     title: 'Overlays & Feedback',
-    subtitle: 'Dialog, Modal, drawer, menus, tooltips, progress & snackbar',
+    subtitle:
+      'Dialog, AlertDialog, Alert, Modal, drawer, menus, tooltips & snackbar',
     color: 'purple',
     keywords: [
       'modal',
       'dialog',
+      'alert-dialog',
+      'alert',
+      'banner',
+      'callout',
+      'confirm',
       'form-dialog',
       'drawer',
       'popover',
@@ -251,6 +262,8 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     uiModules: [
       'modal',
       'dialog',
+      'alert-dialog',
+      'alert',
       'drawer',
       'popover',
       'dropdown-menu',

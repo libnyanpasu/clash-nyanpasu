@@ -2,9 +2,16 @@ import AutoAwesomeRounded from '~icons/material-symbols/auto-awesome-rounded'
 import InfoOutlineRounded from '~icons/material-symbols/info-outline-rounded'
 import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import { Input } from '@nyanpasu/ui/input'
-import { Modal, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
 import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
 import {
   SegmentedButton,
@@ -82,18 +89,18 @@ export default function ImportUrlDialog({
     useBlockTaskContext().getTask(IMPORT_TASK)?.status === 'pending'
 
   return (
-    <Modal
+    <Dialog
       open={open}
       onOpenChange={(value) => !value && !importing && onClose(null)}
     >
-      <ModalContent>
-        <Card
-          className="w-[min(28rem,calc(100vw-2rem))]"
+      <DialogContent surfaceClassName="w-[min(28rem,calc(100vw-2rem))]">
+        <div
+          className="flex min-h-0 flex-1 flex-col gap-5"
           data-slot="import-url-dialog"
         >
-          <CardHeader>
-            <ModalTitle>{m.profile_import_url_title()}</ModalTitle>
-          </CardHeader>
+          <DialogHeader>
+            <DialogTitle>{m.profile_import_url_title()}</DialogTitle>
+          </DialogHeader>
 
           {request && probe.data ? (
             <ImportUrlConfirm
@@ -104,7 +111,7 @@ export default function ImportUrlDialog({
             />
           ) : (
             <>
-              <CardContent>
+              <DialogBody className="space-y-4 pt-2">
                 {probe.isError && !probe.isFetching ? (
                   <p
                     data-slot="import-url-dialog-error"
@@ -126,24 +133,22 @@ export default function ImportUrlDialog({
                     </span>
                   </div>
                 )}
-              </CardContent>
+              </DialogBody>
 
-              <CardFooter className="gap-1">
+              <DialogFooter>
+                <DialogClose variant="flat">{m.common_cancel()}</DialogClose>
+
                 {probe.isError && !probe.isFetching && (
                   <Button onClick={() => probe.refetch()}>
                     {m.profile_import_url_retry()}
                   </Button>
                 )}
-
-                <Button onClick={() => onClose(null)}>
-                  {m.common_cancel()}
-                </Button>
-              </CardFooter>
+              </DialogFooter>
             </>
           )}
-        </Card>
-      </ModalContent>
-    </Modal>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -236,7 +241,7 @@ function ImportUrlConfirm({
 
   return (
     <>
-      <CardContent className="space-y-4 pt-2">
+      <DialogBody className="space-y-4 pt-2">
         <Input
           variant="outlined"
           label={m.profile_import_url_link_label()}
@@ -357,9 +362,13 @@ function ImportUrlConfirm({
             </p>
           )}
         </div>
-      </CardContent>
+      </DialogBody>
 
-      <CardFooter className="gap-1">
+      <DialogFooter>
+        <DialogClose type="button" disabled={blockTask.isPending}>
+          {m.common_cancel()}
+        </DialogClose>
+
         <Button
           onClick={handleImport}
           loading={blockTask.isPending}
@@ -367,11 +376,7 @@ function ImportUrlConfirm({
         >
           {m.profile_import_url_confirm()}
         </Button>
-
-        <Button onClick={() => onClose(null)} disabled={blockTask.isPending}>
-          {m.common_cancel()}
-        </Button>
-      </CardFooter>
+      </DialogFooter>
     </>
   )
 }

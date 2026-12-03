@@ -1,7 +1,10 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { AnimatePresence } from 'motion/react'
 import {
+  createContext,
   useCallback,
+  useContext,
+  useMemo,
   type ComponentProps,
   type FormEvent,
   type ReactNode,
@@ -27,6 +30,10 @@ export const DialogAnchor = ModalAnchor
 export const DialogClose = ModalClose
 export const useDialog = useModal
 
+const DialogContentContext = createContext<{ divider: boolean }>({
+  divider: false,
+})
+
 export const dialogSurfaceVariants = cva(
   [
     'flex max-h-[85vh] flex-col gap-5 overflow-hidden p-6',
@@ -40,6 +47,7 @@ export const dialogSurfaceVariants = cva(
         md: 'w-[min(92vw,26rem)]',
         lg: 'w-[min(92vw,34rem)]',
         xl: 'w-[min(92vw,42rem)]',
+        '2xl': 'w-[min(92vw,48rem)]',
       },
     },
     defaultVariants: {
@@ -56,32 +64,52 @@ export interface DialogContentProps
   extends ComponentProps<typeof ModalContent>, DialogSurfaceVariantsProps {
   /** Class name applied to the inner dialog surface container. */
   surfaceClassName?: string
+  /** Show subtle header and footer divider borders separating body content. */
+  divider?: boolean
 }
 
 export function DialogContent({
   size,
+  divider = false,
   className,
   surfaceClassName,
   children,
   ...props
 }: DialogContentProps) {
+  const contextValue = useMemo(() => ({ divider }), [divider])
+
   return (
     <ModalContent className={className} {...props}>
-      <div
-        data-slot="dialog-surface"
-        className={cn(dialogSurfaceVariants({ size }), surfaceClassName)}
-      >
-        {children}
-      </div>
+      <DialogContentContext.Provider value={contextValue}>
+        <div
+          data-slot="dialog-surface"
+          data-divider={divider || undefined}
+          className={cn(dialogSurfaceVariants({ size }), surfaceClassName)}
+        >
+          {children}
+        </div>
+      </DialogContentContext.Provider>
     </ModalContent>
   )
 }
 
-export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
+export function DialogHeader({
+  divider: dividerProp,
+  className,
+  ...props
+}: ComponentProps<'div'> & { divider?: boolean }) {
+  const { divider: contextDivider } = useContext(DialogContentContext)
+  const divider = dividerProp ?? contextDivider
+
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex shrink-0 flex-col gap-1.5', className)}
+      data-divider={divider || undefined}
+      className={cn(
+        'flex shrink-0 flex-col gap-1.5',
+        divider && 'border-outline-variant border-b pb-4',
+        className,
+      )}
       {...props}
     />
   )
@@ -129,12 +157,21 @@ export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
   )
 }
 
-export function DialogFooter({ className, ...props }: ComponentProps<'div'>) {
+export function DialogFooter({
+  divider: dividerProp,
+  className,
+  ...props
+}: ComponentProps<'div'> & { divider?: boolean }) {
+  const { divider: contextDivider } = useContext(DialogContentContext)
+  const divider = dividerProp ?? contextDivider
+
   return (
     <div
       data-slot="dialog-footer"
+      data-divider={divider || undefined}
       className={cn(
         'flex shrink-0 items-center justify-end gap-2 pt-1',
+        divider && 'border-outline-variant border-t pt-4',
         className,
       )}
       {...props}

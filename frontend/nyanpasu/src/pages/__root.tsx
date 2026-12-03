@@ -14,6 +14,7 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
 import { useProfileLookup } from '@/components/profile-label'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
+import { BrowserFeedbackProvider } from '@/components/providers/browser-feedback-provider'
 import CustomCssProvider from '@/components/providers/custom-css-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
 import SystemFontSync from '@/components/providers/system-font-sync'
@@ -330,16 +331,18 @@ function AuthenticatedApp() {
   const appTree = (
     <TooltipProvider>
       <SnackbarProvider>
-        <ImportUrlProvider>
-          <WindowReadyReporter canRead={canReadSettings} />
-          <SystemFontSync />
-          <MutationDegradationNotifier
-            handler={degradationHandler}
-            canRead={canReadProfiles}
-          />
-          {appWindow?.label() === 'main' && <DeepLinkImport />}
-          <Outlet />
-        </ImportUrlProvider>
+        <BrowserFeedbackProvider>
+          <ImportUrlProvider>
+            <WindowReadyReporter canRead={canReadSettings} />
+            <SystemFontSync />
+            <MutationDegradationNotifier
+              handler={degradationHandler}
+              canRead={canReadProfiles}
+            />
+            {appWindow?.label() === 'main' && <DeepLinkImport />}
+            <Outlet />
+          </ImportUrlProvider>
+        </BrowserFeedbackProvider>
       </SnackbarProvider>
     </TooltipProvider>
   )

@@ -2,14 +2,17 @@ import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-ro
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { PropsWithChildren, useMemo } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import CLASH_FIELD from '@/assets/json/clash-field.json'
@@ -112,8 +115,8 @@ const ItemButton = ({
   const enableFields = Object.keys(items).filter((key) => items[key].enabled)
 
   return (
-    <Modal>
-      <ModalTrigger asChild>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button
           className={cn(
             'rounded-extra-large relative h-20 w-full min-w-0',
@@ -135,43 +138,41 @@ const ItemButton = ({
 
           <ArrowForwardIosRounded className="absolute top-1/2 right-2 size-5 -translate-y-1/2" />
         </Button>
-      </ModalTrigger>
+      </DialogTrigger>
 
-      <ModalContent>
-        <Card className="w-96">
-          <CardHeader>
-            <ModalTitle className="capitalize">{children}</ModalTitle>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="capitalize">{children}</DialogTitle>
 
-            {isNyanpasuControlField && (
-              <div className="text-on-surface-variant text-sm">
-                {m.settings_clash_settings_field_filter_nyanpasu_control_fields()}
-              </div>
-            )}
-          </CardHeader>
+          {isNyanpasuControlField && (
+            <DialogDescription>
+              {m.settings_clash_settings_field_filter_nyanpasu_control_fields()}
+            </DialogDescription>
+          )}
+        </DialogHeader>
 
-          <CardContent asChild>
-            <ScrollArea className="max-h-[80dvh]">
-              <div className="grid grid-cols-2 gap-2">
-                {Object.entries(items).map(([item, data]) => {
-                  return (
-                    <FieldButton
-                      key={item}
-                      data={data}
-                      disabled={isNyanpasuControlField}
-                      label={item}
-                    />
-                  )
-                })}
-              </div>
-            </ScrollArea>
-          </CardContent>
+        <DialogBody className="overflow-hidden">
+          <ScrollArea className="max-h-[80dvh]">
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(items).map(([item, data]) => {
+                return (
+                  <FieldButton
+                    key={item}
+                    data={data}
+                    disabled={isNyanpasuControlField}
+                    label={item}
+                  />
+                )
+              })}
+            </div>
+          </ScrollArea>
+        </DialogBody>
 
-          <CardFooter>
-            <ModalClose>{m.common_close()}</ModalClose>
-          </CardFooter>
-        </Card>
-      </ModalContent>
-    </Modal>
+        <DialogFooter>
+          <DialogClose>{m.common_close()}</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

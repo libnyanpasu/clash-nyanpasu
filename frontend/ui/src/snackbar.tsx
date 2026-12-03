@@ -31,12 +31,16 @@ export function SnackbarProvider({
 export type SnackbarProps = Omit<
   ComponentProps<typeof ToastPrimitive.Root>,
   'asChild' | 'forceMount'
->
+> & {
+  /** Called once the exit animation finishes after closing. */
+  onExitComplete?: () => void
+}
 
 export function Snackbar({
   open: controlledOpen,
   defaultOpen,
   onOpenChange,
+  onExitComplete,
   className,
   children,
   ...props
@@ -48,7 +52,7 @@ export function Snackbar({
   })
 
   return (
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={onExitComplete}>
       {open && (
         <ToastPrimitive.Root
           {...props}

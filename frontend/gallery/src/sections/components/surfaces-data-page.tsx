@@ -1,11 +1,14 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import Brightness6Rounded from '~icons/material-symbols/brightness-6-rounded'
+import NotificationsRounded from '~icons/material-symbols/notifications-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
 import WifiRounded from '~icons/material-symbols/wifi-rounded'
 import { useState } from 'react'
 import {
   AnimatedItem,
+  Badge,
+  BadgeDot,
   Button,
   Card,
   CardContent,
@@ -142,6 +145,7 @@ export function SurfacesDataPage() {
         description="Tonal cards without shadow clutter, D3 Catmull-Rom sparklines, search highlighting, auto-marquee overflow text, keyboard badges, circular meters, and empty states."
         badges={[
           'Card',
+          'Badge',
           'ItemGroup',
           'ItemAction',
           'ItemSwitch',
@@ -157,6 +161,112 @@ export function SurfacesDataPage() {
           'AnimatedItem',
         ]}
       />
+
+      <SpecimenCard
+        title="Badge & BadgeDot (Status, Tags, Dots & Counts)"
+        description="Static M3E status badges, compact rounded tags, 6px unread/status dots, and 16px tabular-nums count pills."
+        slots={['badge', 'badge-dot']}
+        code={`<div className="flex items-center gap-2">
+  <Badge variant="primary">Active</Badge>
+  <Badge variant="secondary" size="sm" shape="rounded">YAML</Badge>
+  <Badge variant="error" size="count">99+</Badge>
+  <BadgeDot variant="error" />
+</div>`}
+      >
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Pill Badges (size=&quot;md&quot;)
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral">Neutral</Badge>
+              <Badge variant="primary">Primary</Badge>
+              <Badge variant="secondary">Secondary</Badge>
+              <Badge variant="tertiary">Tertiary</Badge>
+              <Badge variant="error">Error</Badge>
+              <Badge variant="outline">Outline</Badge>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Compact Rounded Tags (size=&quot;sm&quot; ·
+              shape=&quot;rounded&quot;)
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="neutral" size="sm" shape="rounded">
+                DIRECT
+              </Badge>
+              <Badge variant="primary" size="sm" shape="rounded">
+                TUN
+              </Badge>
+              <Badge variant="secondary" size="sm" shape="rounded">
+                VLESS
+              </Badge>
+              <Badge variant="tertiary" size="sm" shape="rounded">
+                BETA
+              </Badge>
+              <Badge variant="error" size="sm" shape="rounded">
+                EXPIRED
+              </Badge>
+              <Badge variant="outline" size="sm" shape="rounded">
+                v1.19
+              </Badge>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-on-surface-variant text-xs font-medium">
+              Status Dots & M3E Count Pills
+            </span>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                <BadgeDot variant="error" />
+                <BadgeDot variant="primary" />
+                <BadgeDot variant="secondary" />
+                <BadgeDot variant="tertiary" />
+                <BadgeDot variant="neutral" />
+              </div>
+
+              <Badge variant="primary">
+                <BadgeDot variant="primary" />
+                Connected
+              </Badge>
+
+              <Badge variant="error">
+                <BadgeDot variant="error" />
+                Offline
+              </Badge>
+
+              <div className="flex items-center gap-2">
+                <Badge variant="error" size="count">
+                  3
+                </Badge>
+                <Badge variant="primary" size="count">
+                  42
+                </Badge>
+                <Badge variant="error" size="count">
+                  99+
+                </Badge>
+                <Badge variant="neutral" size="count">
+                  128
+                </Badge>
+              </div>
+
+              <div className="bg-surface-container-highest relative inline-flex size-10 items-center justify-center rounded-full">
+                <NotificationsRounded className="text-on-surface-variant size-5" />
+                <Badge
+                  variant="error"
+                  size="count"
+                  className="absolute -top-0.5 -right-0.5"
+                >
+                  12
+                </Badge>
+              </div>
+            </div>
+          </div>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="ItemGroup, ItemAction, ItemSwitch & ItemSplitSwitch (Android 17)"

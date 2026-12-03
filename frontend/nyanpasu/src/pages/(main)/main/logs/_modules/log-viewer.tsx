@@ -12,6 +12,7 @@ import {
   useState,
   type ComponentProps,
 } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button, buttonVariants } from '@nyanpasu/ui/button'
 import HighlightText from '@nyanpasu/ui/highlight-text'
 import { SearchField } from '@nyanpasu/ui/search-field'
@@ -104,9 +105,13 @@ export function LogFollowButton({
         <ArrowDownwardRounded aria-hidden className="size-6" />
       </Button>
       {unseen > 0 && (
-        <span className="bg-primary text-on-primary pointer-events-none absolute -top-1 -right-1 rounded-full px-2 text-xs tabular-nums">
+        <Badge
+          size="count"
+          variant="primary"
+          className="pointer-events-none absolute -top-1 -right-1 px-2 text-xs"
+        >
           {unseen > 99 ? '99+' : unseen}
-        </span>
+        </Badge>
       )}
     </div>
   )

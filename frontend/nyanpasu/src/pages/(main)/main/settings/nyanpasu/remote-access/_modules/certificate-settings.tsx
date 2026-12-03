@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { formatDate } from '@/utils/date'
@@ -114,65 +116,65 @@ function CertificateDetailsModal({
   const [error, setError] = useState<string | null>(null)
 
   return (
-    <ModalContent onOpenAutoFocus={() => setError(null)}>
-      <Card
-        className="max-h-[85vh] w-[32rem] max-w-full overflow-y-auto"
-        data-slot="remote-access-certificate-dialog"
-      >
-        <CardHeader>
-          <ModalTitle>
-            {m.settings_remote_access_certificate_details()}
-          </ModalTitle>
-        </CardHeader>
+    <DialogContent
+      size="lg"
+      onOpenAutoFocus={() => setError(null)}
+      surfaceClassName="max-h-[85vh]"
+      data-slot="remote-access-certificate-dialog"
+    >
+      <DialogHeader>
+        <DialogTitle>
+          {m.settings_remote_access_certificate_details()}
+        </DialogTitle>
+      </DialogHeader>
 
-        <CardContent className="flex flex-col gap-4">
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">
-              {m.settings_remote_access_certificate_authority_section()}
-            </h3>
+      <DialogBody>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">
+            {m.settings_remote_access_certificate_authority_section()}
+          </h3>
 
-            <CertificateFields certificate={authority} />
-          </section>
+          <CertificateFields certificate={authority} />
+        </section>
 
-          <section className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">
-              {m.settings_remote_access_certificate_leaf_section()}
-            </h3>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">
+            {m.settings_remote_access_certificate_leaf_section()}
+          </h3>
 
-            {leaf ? (
-              <CertificateFields certificate={leaf} />
-            ) : (
-              <p className="text-on-surface-variant text-sm">
-                {m.settings_remote_access_certificate_leaf_none()}
-              </p>
-            )}
-          </section>
-
-          {error && (
-            <p role="alert" className="text-error text-sm">
-              {error}
+          {leaf ? (
+            <CertificateFields certificate={leaf} />
+          ) : (
+            <p className="text-on-surface-variant text-sm">
+              {m.settings_remote_access_certificate_leaf_none()}
             </p>
           )}
-        </CardContent>
+        </section>
 
-        <CardFooter className="gap-1">
-          <Button
-            variant="stroked"
-            disabled={openInViewer.isPending}
-            onClick={() => {
-              setError(null)
-              openInViewer.mutate(undefined, {
-                onError: (failure) => setError(formatError(failure)),
-              })
-            }}
-          >
-            {m.settings_remote_access_certificate_open_viewer()}
-          </Button>
+        {error && (
+          <p role="alert" className="text-error text-sm">
+            {error}
+          </p>
+        )}
+      </DialogBody>
 
-          <ModalClose>{m.common_close()}</ModalClose>
-        </CardFooter>
-      </Card>
-    </ModalContent>
+      <DialogFooter>
+        <DialogClose>{m.common_close()}</DialogClose>
+
+        <Button
+          variant="stroked"
+          disabled={openInViewer.isPending}
+          onClick={() => {
+            setError(null)
+            openInViewer.mutate(undefined, {
+              onError: (failure) => setError(formatError(failure)),
+            })
+          }}
+        >
+          {m.settings_remote_access_certificate_open_viewer()}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
   )
 }
 
@@ -258,15 +260,15 @@ export default function CertificateSettings() {
       <div className="flex flex-wrap gap-2">
         {authority && (
           <>
-            <Modal>
-              <ModalTrigger asChild>
+            <Dialog>
+              <DialogTrigger asChild>
                 <Button variant="stroked">
                   {m.settings_remote_access_certificate_details()}
                 </Button>
-              </ModalTrigger>
+              </DialogTrigger>
 
               <CertificateDetailsModal authority={authority} leaf={leaf} />
-            </Modal>
+            </Dialog>
 
             <Button
               variant="stroked"

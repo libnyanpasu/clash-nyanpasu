@@ -12,16 +12,19 @@ import {
   useState,
 } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { Input } from '@nyanpasu/ui/input'
-import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
 import {
   ScrollArea,
   useScrollArea,
@@ -105,14 +108,14 @@ type FileLogsProps = { source: LogSource; showLogbook: boolean }
 
 export default function FileLogs(props: FileLogsProps) {
   return (
-    <Modal>
+    <Dialog>
       <FileLogsContent {...props} />
-    </Modal>
+    </Dialog>
   )
 }
 
 function FileLogsContent({ source, showLogbook }: FileLogsProps) {
-  const { setOpen } = useModal()
+  const { setOpen } = useDialog()
   const { level } = Route.useSearch()
   const filterForm = useRef<HTMLFormElement>(null)
   const [following, setFollowing] = useState(true)
@@ -168,7 +171,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
             onValueChange={selectFile}
           />
           <>
-            <ModalTrigger
+            <DialogTrigger
               asChild
               onClick={() => setDraft({ target, from, to })}
             >
@@ -186,8 +189,8 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
                   </span>
                 )}
               </Button>
-            </ModalTrigger>
-            <ModalContent
+            </DialogTrigger>
+            <DialogContent
               onEscapeKeyDown={(event) => {
                 // The calendar portal stays inside this dialog's focus scope.
                 // Let its own Escape handler close it before dismissing the filters.
@@ -199,9 +202,13 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
                   event.preventDefault()
               }}
             >
+              <DialogHeader>
+                <DialogTitle>{m.logs_filters()}</DialogTitle>
+              </DialogHeader>
+
               <form
                 ref={filterForm}
-                className="bg-surface text-on-surface rounded-extra-large flex max-h-[85dvh] w-[min(28rem,calc(100vw-2rem))] flex-col gap-5 overflow-auto p-6"
+                className="flex min-h-0 flex-1 flex-col gap-5"
                 onSubmit={(event) => {
                   event.preventDefault()
                   setTarget(draft.target)
@@ -211,8 +218,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
                   setOpen(false)
                 }}
               >
-                <ModalTitle className="text-xl">{m.logs_filters()}</ModalTitle>
-                <div className="grid gap-4">
+                <DialogBody>
                   <div className="min-w-0">
                     <Input
                       variant="outlined"
@@ -253,21 +259,22 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
                       onChange={(to) => setDraft((value) => ({ ...value, to }))}
                     />
                   </Suspense>
-                </div>
-                <div className="flex justify-end gap-2">
+                </DialogBody>
+
+                <DialogFooter>
                   <Button
                     type="button"
                     onClick={() => setDraft({ target: '', from: '', to: '' })}
                   >
                     {m.common_reset()}
                   </Button>
-                  <ModalClose type="button">{m.common_cancel()}</ModalClose>
+                  <DialogClose type="button">{m.common_cancel()}</DialogClose>
                   <Button type="submit" variant="flat">
                     {m.common_apply()}
                   </Button>
-                </div>
+                </DialogFooter>
               </form>
-            </ModalContent>
+            </DialogContent>
           </>
           <LogClearButton
             disabled={logs.loading || !logs.rows.length}

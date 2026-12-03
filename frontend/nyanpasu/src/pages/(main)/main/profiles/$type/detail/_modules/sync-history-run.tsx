@@ -18,6 +18,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@nyanpasu/ui/accordion'
+import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { CircularProgress } from '@nyanpasu/ui/progress'
@@ -227,19 +228,14 @@ export function Notice({
   const Icon = tone === 'error' ? ErrorRounded : WarningRounded
 
   return (
-    <div
+    <Alert
+      tone={tone}
       role={role}
+      icon={<Icon aria-hidden="true" />}
       data-slot="profile-sync-notice"
-      className={cn(
-        'rounded-large flex items-start gap-3 px-4 py-3 text-sm',
-        tone === 'error'
-          ? 'bg-error-container text-on-error-container'
-          : 'bg-tertiary-container text-on-tertiary-container',
-      )}
     >
-      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       <div className="min-w-0 wrap-break-word">{children}</div>
-    </div>
+    </Alert>
   )
 }
 

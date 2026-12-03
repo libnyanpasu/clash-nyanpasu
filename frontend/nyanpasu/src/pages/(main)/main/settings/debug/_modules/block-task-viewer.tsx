@@ -1,12 +1,14 @@
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { useBlockTaskContext } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -39,33 +41,31 @@ export default function BlockTaskViewer() {
 
               <div>Status: {task.status}</div>
 
-              <Modal>
-                <ModalTrigger asChild>
+              <Dialog>
+                <DialogTrigger asChild>
                   <Button variant="stroked" className="h-8 min-w-0 px-3">
                     Detial
                   </Button>
-                </ModalTrigger>
+                </DialogTrigger>
 
-                <ModalContent>
-                  <Card className="min-w-96">
-                    <CardHeader>
-                      <ModalTitle>Task Detail</ModalTitle>
-                    </CardHeader>
+                <DialogContent surfaceClassName="min-w-96 max-w-[calc(100vw-2rem)]">
+                  <DialogHeader>
+                    <DialogTitle>Task Detail</DialogTitle>
+                  </DialogHeader>
 
-                    <CardContent>
-                      <pre className="overflow-auto font-mono select-text">
-                        {JSON.stringify(task, null, 2)}
-                      </pre>
-                    </CardContent>
+                  <DialogBody className="overflow-hidden">
+                    <pre className="overflow-auto font-mono select-text">
+                      {JSON.stringify(task, null, 2)}
+                    </pre>
+                  </DialogBody>
 
-                    <CardFooter className="gap-2">
-                      <ModalClose>{m.common_close()}</ModalClose>
+                  <DialogFooter>
+                    <DialogClose>{m.common_close()}</DialogClose>
 
-                      <Button onClick={() => clearTask(key)}>Clear Task</Button>
-                    </CardFooter>
-                  </Card>
-                </ModalContent>
-              </Modal>
+                    <Button onClick={() => clearTask(key)}>Clear Task</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </div>
           ))}
         </SettingsCardContent>

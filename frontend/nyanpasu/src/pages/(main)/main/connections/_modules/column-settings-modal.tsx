@@ -1,5 +1,11 @@
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { ModalClose, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
@@ -70,56 +76,56 @@ export default function ColumnSettingsModal({
   const visibleCount = order.filter((id) => visibility[id] !== false).length
 
   return (
-    <>
-      {/* Focusing the first row on open would mark it as if picked. */}
-      <ModalContent onOpenAutoFocus={(event) => event.preventDefault()}>
-        <Card divider className="flex w-96 max-w-[90vw] flex-col">
-          <CardHeader>
-            <ModalTitle>{m.connections_column_settings()}</ModalTitle>
-          </CardHeader>
+    <DialogContent
+      divider
+      surfaceClassName="w-96 max-w-[90vw]"
+      // Focusing the first row on open would mark it as if picked.
+      onOpenAutoFocus={(event) => event.preventDefault()}
+    >
+      <DialogHeader>
+        <DialogTitle>{m.connections_column_settings()}</DialogTitle>
+      </DialogHeader>
 
-          <CardContent asChild className="p-0">
-            <ScrollArea className="max-h-[60vh]">
-              <DragDropProvider
-                sensors={WHOLE_ITEM_DRAG_SENSORS}
-                onDragEnd={(event) => {
-                  const next = move(order, event)
+      <DialogBody className="p-0">
+        <ScrollArea className="max-h-[60vh]">
+          <DragDropProvider
+            sensors={WHOLE_ITEM_DRAG_SENSORS}
+            onDragEnd={(event) => {
+              const next = move(order, event)
 
-                  // A cancelled drag or a drop in place changes nothing.
-                  if (next.some((id, index) => id !== order[index])) {
-                    onOrderChange(next)
-                  }
-                }}
-              >
-                <div className="flex flex-col gap-2 p-4">
-                  {order.map((id, index) => {
-                    const visible = visibility[id] !== false
+              // A cancelled drag or a drop in place changes nothing.
+              if (next.some((id, index) => id !== order[index])) {
+                onOrderChange(next)
+              }
+            }}
+          >
+            <div className="flex flex-col gap-2 p-4">
+              {order.map((id, index) => {
+                const visible = visibility[id] !== false
 
-                    return (
-                      <ColumnItem
-                        key={id}
-                        id={id}
-                        index={index}
-                        label={labels.get(id)?.() ?? id}
-                        visible={visible}
-                        // The table needs at least one column to render.
-                        locked={visible && visibleCount === 1}
-                        onVisibleChange={(value) =>
-                          onVisibilityChange({ ...visibility, [id]: value })
-                        }
-                      />
-                    )
-                  })}
-                </div>
-              </DragDropProvider>
-            </ScrollArea>
-          </CardContent>
+                return (
+                  <ColumnItem
+                    key={id}
+                    id={id}
+                    index={index}
+                    label={labels.get(id)?.() ?? id}
+                    visible={visible}
+                    // The table needs at least one column to render.
+                    locked={visible && visibleCount === 1}
+                    onVisibleChange={(value) =>
+                      onVisibilityChange({ ...visibility, [id]: value })
+                    }
+                  />
+                )
+              })}
+            </div>
+          </DragDropProvider>
+        </ScrollArea>
+      </DialogBody>
 
-          <CardFooter>
-            <ModalClose variant="flat">{m.common_close()}</ModalClose>
-          </CardFooter>
-        </Card>
-      </ModalContent>
-    </>
+      <DialogFooter>
+        <DialogClose variant="flat">{m.common_close()}</DialogClose>
+      </DialogFooter>
+    </DialogContent>
   )
 }

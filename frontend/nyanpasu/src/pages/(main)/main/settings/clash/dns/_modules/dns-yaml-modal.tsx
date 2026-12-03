@@ -2,15 +2,12 @@ import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
 import { useState } from 'react'
 import { parse, stringify } from 'yaml'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogTrigger,
+  FormDialogContent,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 import {
@@ -92,7 +89,7 @@ const fromYaml = (text: string, current: DnsDraft): DnsDraft => {
 function DnsYamlEditor() {
   const { draft, replaceDraft } = useDnsDraft()
 
-  const { setOpen } = useModal()
+  const { setOpen } = useDialog()
 
   const [text, setText] = useState(() => toYaml(draft))
 
@@ -108,12 +105,20 @@ function DnsYamlEditor() {
   }
 
   return (
-    <Card className="w-[min(40rem,90vw)]" data-slot="dns-yaml-editor">
-      <CardHeader>
-        <ModalTitle>{m.settings_clash_dns_yaml_title()}</ModalTitle>
-      </CardHeader>
-
-      <CardContent className="flex flex-col gap-2">
+    <FormDialogContent
+      size="xl"
+      surfaceClassName="w-[min(40rem,calc(100vw-2rem))]"
+      title={m.settings_clash_dns_yaml_title()}
+      submitLabel={m.settings_clash_dns_yaml_apply()}
+      cancelLabel={m.common_cancel()}
+      onOpen={() => {
+        setText(toYaml(draft))
+        setError(null)
+      }}
+      onSubmit={handleApply}
+      data-slot="dns-yaml-editor"
+    >
+      <div className="flex flex-col gap-2">
         <textarea
           className={cn(
             'rounded-small h-[60vh] w-full resize-none p-3',
@@ -136,16 +141,8 @@ function DnsYamlEditor() {
             {error}
           </p>
         )}
-      </CardContent>
-
-      <CardFooter className="gap-2">
-        <Button variant="flat" onClick={handleApply}>
-          {m.settings_clash_dns_yaml_apply()}
-        </Button>
-
-        <ModalClose>{m.common_cancel()}</ModalClose>
-      </CardFooter>
-    </Card>
+      </div>
+    </FormDialogContent>
   )
 }
 
@@ -155,17 +152,15 @@ function DnsYamlEditor() {
  */
 export default function DnsYamlModal() {
   return (
-    <Modal>
-      <ModalTrigger asChild>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button className="flex items-center gap-1 px-4" variant="stroked">
           <DataObjectRounded className="size-5" />
           <span>{m.settings_clash_dns_yaml_open()}</span>
         </Button>
-      </ModalTrigger>
+      </DialogTrigger>
 
-      <ModalContent>
-        <DnsYamlEditor />
-      </ModalContent>
-    </Modal>
+      <DnsYamlEditor />
+    </Dialog>
   )
 }

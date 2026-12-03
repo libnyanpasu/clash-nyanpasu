@@ -1,11 +1,13 @@
-import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalContent,
-  ModalDescription,
-  ModalTitle,
-} from '@nyanpasu/ui/modal'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@nyanpasu/ui/alert-dialog'
 import { m } from '@/paraglide/messages'
 
 /** Controlled by the pending navigation/editor decision, with no local trigger. */
@@ -22,28 +24,35 @@ export default function LeaveDialog({
   onLeave: () => void
 }) {
   return (
-    <Modal open={open} onOpenChange={(next) => !next && onStay()}>
-      <ModalContent>
-        <Card className="w-96" data-slot="profile-leave-dialog">
-          <CardHeader>
-            <ModalTitle>{m.profile_leave_title()}</ModalTitle>
-          </CardHeader>
+    <AlertDialog open={open} onOpenChange={(next) => !next && onStay()}>
+      <AlertDialogContent className="w-96" size="sm">
+        <div className="flex flex-col gap-5" data-slot="profile-leave-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{m.profile_leave_title()}</AlertDialogTitle>
+            <AlertDialogDescription>{description}</AlertDialogDescription>
+          </AlertDialogHeader>
 
-          <CardContent>
-            <ModalDescription className="text-on-surface-variant text-sm">
-              {description}
-            </ModalDescription>
-          </CardContent>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={(event) => {
+                event.preventDefault()
+                onStay()
+              }}
+            >
+              {m.profile_leave_stay()}
+            </AlertDialogCancel>
 
-          <CardFooter className="gap-1">
-            <Button onClick={onStay}>{m.profile_leave_stay()}</Button>
-
-            <Button variant="flat" onClick={onLeave}>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault()
+                onLeave()
+              }}
+            >
               {m.profile_leave_confirm()}
-            </Button>
-          </CardFooter>
-        </Card>
-      </ModalContent>
-    </Modal>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

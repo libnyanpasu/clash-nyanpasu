@@ -3,6 +3,7 @@ import FolderCodeRounded from '~icons/material-symbols/folder-code-rounded'
 import LayersOutlineRounded from '~icons/material-symbols/layers-outline-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import type { ComponentProps, ReactNode } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
@@ -20,10 +21,9 @@ export const ProfileCardChip = ({
   className,
   ...props
 }: ComponentProps<'span'>) => (
-  <span
+  <Badge
     className={cn(
-      'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold whitespace-nowrap',
-      'bg-surface-container-highest text-on-surface-variant backdrop-blur-md',
+      'h-auto gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md',
       className,
     )}
     {...props}

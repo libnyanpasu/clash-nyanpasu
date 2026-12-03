@@ -2,14 +2,16 @@ import { startCase } from 'es-toolkit/compat'
 import { AnimatePresence } from 'motion/react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-} from '@nyanpasu/ui/modal'
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
@@ -166,26 +168,26 @@ const ServiceDetailButton = () => {
   const rawJson = useMemo(() => JSON.stringify(data, null, 2), [data])
 
   return (
-    <Modal onOpenChange={(open) => open && setShowRawJson(false)}>
-      <ModalTrigger asChild>
+    <Dialog onOpenChange={(open) => open && setShowRawJson(false)}>
+      <DialogTrigger asChild>
         <Button data-slot="system-service-detail-button">
           {m.settings_system_proxy_system_service_ctrl_detail()}
         </Button>
-      </ModalTrigger>
+      </DialogTrigger>
 
-      <ModalContent>
-        <Card
-          className="flex max-h-[90dvh] w-[min(48rem,calc(100vw-2rem))] flex-col"
+      <DialogContent size="2xl" surfaceClassName="max-h-[90dvh]">
+        <div
+          className="flex min-h-0 flex-1 flex-col gap-5"
           data-slot="service-detail"
         >
-          <CardHeader className="shrink-0">
-            <ModalTitle>
+          <DialogHeader>
+            <DialogTitle>
               {m.settings_system_proxy_system_service_ctrl_detail()}
-            </ModalTitle>
-          </CardHeader>
+            </DialogTitle>
+          </DialogHeader>
 
-          <ScrollArea className="min-h-0 flex-1">
-            <CardContent>
+          <DialogBody className="overflow-hidden">
+            <ScrollArea className="min-h-0 flex-1">
               {/* Sections share one label column through subgrid. */}
               <div
                 className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4"
@@ -271,21 +273,21 @@ const ServiceDetailButton = () => {
               </div>
 
               {showRawJson && <ServiceDetailRawJson code={rawJson} />}
-            </CardContent>
-          </ScrollArea>
+            </ScrollArea>
+          </DialogBody>
 
-          <CardFooter className="shrink-0 gap-2">
-            <ModalClose>{m.common_close()}</ModalClose>
+          <DialogFooter>
+            <DialogClose>{m.common_close()}</DialogClose>
 
             <Button variant="flat" onClick={() => setShowRawJson((v) => !v)}>
               {showRawJson
                 ? m.settings_system_proxy_system_service_ctrl_detail_hide_raw_json()
                 : m.settings_system_proxy_system_service_ctrl_detail_show_raw_json()}
             </Button>
-          </CardFooter>
-        </Card>
-      </ModalContent>
-    </Modal>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -458,39 +460,37 @@ const ServicePromptButton = () => {
   })
 
   return (
-    <Modal>
-      <ModalTrigger asChild>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button variant="flat">
           {m.settings_system_proxy_system_service_ctrl_prompt()}
         </Button>
-      </ModalTrigger>
+      </DialogTrigger>
 
-      <ModalContent>
-        <Card className="max-w-3xl min-w-96">
-          <CardHeader>
-            <ModalTitle>
-              {m.settings_system_proxy_system_service_ctrl_manual_prompt()}
-            </ModalTitle>
-          </CardHeader>
+      <DialogContent size="2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {m.settings_system_proxy_system_service_ctrl_manual_prompt()}
+          </DialogTitle>
+        </DialogHeader>
 
-          <CardContent>
-            <p className="leading-6">
-              {m.settings_system_proxy_system_service_ctrl_manual_operation_prompt()}
-            </p>
+        <DialogBody>
+          <p className="leading-6">
+            {m.settings_system_proxy_system_service_ctrl_manual_operation_prompt()}
+          </p>
 
-            <ServicePromptCode code={userOperationCommands} />
-          </CardContent>
+          <ServicePromptCode code={userOperationCommands} />
+        </DialogBody>
 
-          <CardFooter className="gap-2">
-            <Button variant="flat" onClick={handleCopyToClipboard}>
-              {m.common_copy()}
-            </Button>
+        <DialogFooter>
+          <DialogClose>{m.common_close()}</DialogClose>
 
-            <ModalClose>{m.common_close()}</ModalClose>
-          </CardFooter>
-        </Card>
-      </ModalContent>
-    </Modal>
+          <Button variant="flat" onClick={handleCopyToClipboard}>
+            {m.common_copy()}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

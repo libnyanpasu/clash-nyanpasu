@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  useModal,
-} from '@nyanpasu/ui/modal'
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  useDialog,
+} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import {
   SegmentedButton,
@@ -67,7 +69,7 @@ export default function CreateProfileModal({
   folder?: FolderId | null
   source: CreateSource
 }) {
-  const { open, setOpen } = useModal()
+  const { open, setOpen } = useDialog()
 
   const { create, patchMetadata } = useProfileMutations()
   const importUrl = useImportUrl()
@@ -210,93 +212,91 @@ export default function CreateProfileModal({
   const kinds = isConfig ? CONFIG_KINDS : TRANSFORM_KINDS
 
   return (
-    <ModalContent dismissible={!blockTask.isPending}>
-      <Card className="w-96">
-        <CardHeader>
-          <ModalTitle>
-            {isConfig
-              ? m.profile_create_config_title()
-              : m.profile_create_transform_title()}
-          </ModalTitle>
-        </CardHeader>
+    <DialogContent dismissible={!blockTask.isPending} surfaceClassName="w-96">
+      <DialogHeader>
+        <DialogTitle>
+          {isConfig
+            ? m.profile_create_config_title()
+            : m.profile_create_transform_title()}
+        </DialogTitle>
+      </DialogHeader>
 
-        <CardContent asChild>
-          <ScrollArea className="max-h-[80dvh]">
-            <FormProvider {...form}>
-              <div className="space-y-4 pt-2">
-                {/* A remote kind is confirmed after the download. */}
-                {(currentSource !== 'remote' ||
-                  currentKind === 'composition') && (
-                  <SegmentedButton
-                    size="sm"
-                    value={currentKind}
-                    onValueChange={(value) => {
-                      if (value) {
-                        form.setValue('kind', value as CreateKind)
-                        // accepted file types follow the kind
-                        form.setValue('fileName', null)
-                        form.setValue('fileContent', null)
-                        form.setValue('externalPath', '')
-                      }
-                    }}
-                  >
-                    {kinds.map((item) => (
-                      <SegmentedButtonItem key={item} value={item}>
-                        {KIND_LABELS[item]()}
-                      </SegmentedButtonItem>
-                    ))}
-                  </SegmentedButton>
-                )}
+      <DialogBody className="p-0">
+        <ScrollArea className="max-h-[80dvh]">
+          <FormProvider {...form}>
+            <div className="space-y-4 pt-2">
+              {/* A remote kind is confirmed after the download. */}
+              {(currentSource !== 'remote' ||
+                currentKind === 'composition') && (
+                <SegmentedButton
+                  size="sm"
+                  value={currentKind}
+                  onValueChange={(value) => {
+                    if (value) {
+                      form.setValue('kind', value as CreateKind)
+                      // accepted file types follow the kind
+                      form.setValue('fileName', null)
+                      form.setValue('fileContent', null)
+                      form.setValue('externalPath', '')
+                    }
+                  }}
+                >
+                  {kinds.map((item) => (
+                    <SegmentedButtonItem key={item} value={item}>
+                      {KIND_LABELS[item]()}
+                    </SegmentedButtonItem>
+                  ))}
+                </SegmentedButton>
+              )}
 
-                {currentKind !== 'composition' && (
-                  <SegmentedButton
-                    size="sm"
-                    value={currentSource}
-                    onValueChange={(value) => {
-                      if (value) {
-                        form.setValue('source', value as CreateSource)
-                        form.clearErrors()
-                      }
-                    }}
-                  >
-                    {(['remote', 'local', 'external'] as const).map((item) => (
-                      <SegmentedButtonItem key={item} value={item}>
-                        {SOURCE_LABELS[item]()}
-                      </SegmentedButtonItem>
-                    ))}
-                  </SegmentedButton>
-                )}
+              {currentKind !== 'composition' && (
+                <SegmentedButton
+                  size="sm"
+                  value={currentSource}
+                  onValueChange={(value) => {
+                    if (value) {
+                      form.setValue('source', value as CreateSource)
+                      form.clearErrors()
+                    }
+                  }}
+                >
+                  {(['remote', 'local', 'external'] as const).map((item) => (
+                    <SegmentedButtonItem key={item} value={item}>
+                      {SOURCE_LABELS[item]()}
+                    </SegmentedButtonItem>
+                  ))}
+                </SegmentedButton>
+              )}
 
-                <MetadataFields />
+              <MetadataFields />
 
-                {currentKind === 'composition' ? (
-                  <CompositionMembersField />
-                ) : currentSource === 'remote' ? (
-                  <RemoteFields />
-                ) : currentSource === 'local' ? (
-                  <LocalFileField disabled={blockTask.isPending} />
-                ) : (
-                  <ExternalFileField disabled={blockTask.isPending} />
-                )}
-              </div>
-            </FormProvider>
-          </ScrollArea>
-        </CardContent>
+              {currentKind === 'composition' ? (
+                <CompositionMembersField />
+              ) : currentSource === 'remote' ? (
+                <RemoteFields />
+              ) : currentSource === 'local' ? (
+                <LocalFileField disabled={blockTask.isPending} />
+              ) : (
+                <ExternalFileField disabled={blockTask.isPending} />
+              )}
+            </div>
+          </FormProvider>
+        </ScrollArea>
+      </DialogBody>
 
-        <CardFooter className="gap-1">
-          <Button
-            onClick={handleSubmit}
-            loading={blockTask.isPending}
-            disabled={blockTask.isPending}
-          >
-            {m.common_submit()}
-          </Button>
+      <DialogFooter>
+        <Button
+          onClick={handleSubmit}
+          loading={blockTask.isPending}
+          disabled={blockTask.isPending}
+        >
+          {m.common_submit()}
+        </Button>
 
-          <ModalClose disabled={blockTask.isPending}>
-            {m.common_cancel()}
-          </ModalClose>
-        </CardFooter>
-      </Card>
-    </ModalContent>
+        <DialogClose disabled={blockTask.isPending}>
+          {m.common_cancel()}
+        </DialogClose>
+      </DialogFooter>
+    </DialogContent>
   )
 }

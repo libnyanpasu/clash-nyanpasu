@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Badge, type BadgeVariant } from '@nyanpasu/ui/badge'
 import { m } from '@/paraglide/messages'
 import {
   useClashConnectionDetails,
@@ -72,16 +73,13 @@ const stateLabel = (state: NetworkTransparentProxyObjectState) => {
   }
 }
 
-const stateClass = (state: NetworkTransparentProxyObjectState) =>
-  cn(
-    'rounded-full px-2 py-0.5 text-xs font-medium',
-    state === 'present' && 'bg-secondary-container text-on-secondary-container',
-    state === 'absent' && 'bg-error-container text-on-error-container',
-    state === 'foreign' && 'bg-tertiary-container text-on-tertiary-container',
-    state === 'read_error' && 'bg-error-container text-on-error-container',
-    state === 'not_applicable' &&
-      'bg-surface-container-high text-on-surface-variant',
-  )
+const STATE_BADGE_VARIANTS = {
+  present: 'secondary',
+  absent: 'error',
+  foreign: 'tertiary',
+  read_error: 'error',
+  not_applicable: 'neutral',
+} as const satisfies Record<NetworkTransparentProxyObjectState, BadgeVariant>
 
 const ObjectRow = ({
   observation,
@@ -101,9 +99,16 @@ const ObjectRow = ({
           {m.settings_system_proxy_transparent_diagnostics_expected()}
         </span>
       )}
-      <span className={stateClass(observation.state)}>
+      <Badge
+        variant={STATE_BADGE_VARIANTS[observation.state]}
+        size="sm"
+        className={cn(
+          'px-2 py-0.5 text-xs font-medium',
+          observation.state === 'not_applicable' && 'bg-surface-container-high',
+        )}
+      >
         {stateLabel(observation.state)}
-      </span>
+      </Badge>
     </span>
   </div>
 )
@@ -132,14 +137,14 @@ const DiagnosticsBody = ({
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span
+        <Badge
+          variant={
+            diagnostics.stale ? 'error' : applied ? 'secondary' : 'neutral'
+          }
+          size="sm"
           className={cn(
-            'rounded-full px-2 py-0.5 text-xs font-medium',
-            diagnostics.stale
-              ? 'bg-error-container text-on-error-container'
-              : applied
-                ? 'bg-secondary-container text-on-secondary-container'
-                : 'bg-surface-container-high text-on-surface-variant',
+            'px-2 py-0.5 text-xs font-medium',
+            !diagnostics.stale && !applied && 'bg-surface-container-high',
           )}
         >
           {diagnostics.stale
@@ -147,7 +152,7 @@ const DiagnosticsBody = ({
             : applied
               ? m.settings_system_proxy_transparent_diagnostics_active()
               : m.settings_system_proxy_transparent_diagnostics_not_applied()}
-        </span>
+        </Badge>
       </div>
 
       <section data-slot="transparent-proxy-diagnostics-applied">
@@ -320,16 +325,16 @@ const ScopeRow = ({ label, value }: { label: string; value: string }) => (
 )
 
 const BypassFlag = ({ label, active }: { label: string; active: boolean }) => (
-  <span
+  <Badge
+    variant={active ? 'secondary' : 'neutral'}
+    size="sm"
     className={cn(
-      'rounded-full px-2 py-0.5 text-xs',
-      active
-        ? 'bg-secondary-container text-on-secondary-container'
-        : 'bg-surface-container-high text-on-surface-variant line-through',
+      'px-2 py-0.5 text-xs',
+      !active && 'bg-surface-container-high line-through',
     )}
   >
     {label}
-  </span>
+  </Badge>
 )
 
 export default function TransparentProxyDiagnostics() {

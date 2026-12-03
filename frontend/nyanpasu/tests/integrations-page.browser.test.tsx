@@ -777,7 +777,7 @@ test('over HTTPS the WebUI pins the certificate authority', async ({
 
   await expect
     .poll(() => commandOf(view, 'integrations-remote-connect-card'))
-    .toContain(`  --fingerprint ${fingerprint} --token-stdin`)
+    .toContain(`  --fingerprint ${fingerprint} \\\n  --token-stdin`)
 })
 
 const agentRow = (view: View, agent: SkillAgent) =>

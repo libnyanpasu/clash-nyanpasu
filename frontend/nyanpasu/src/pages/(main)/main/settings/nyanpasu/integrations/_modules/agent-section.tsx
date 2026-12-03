@@ -65,7 +65,7 @@ function CoreAgentSkills() {
 
   if (error) {
     return (
-      <p className="text-error px-2 text-sm" role="alert">
+      <p className="text-error px-4 text-sm" role="alert">
         {m.settings_integrations_core_skill_failed({
           error: formatError(error),
         })}
@@ -90,7 +90,7 @@ function ConnectionOffHint() {
 
   return (
     <p
-      className="text-warn px-2 text-sm"
+      className="text-warn px-4 text-sm"
       data-slot="integrations-agent-connection-off"
       role="note"
     >
@@ -112,11 +112,11 @@ export default function AgentSection() {
         <ItemSectionTitle>
           {m.settings_integrations_agent_label()}
         </ItemSectionTitle>
-
-        <ItemSectionDescription>
-          {m.settings_integrations_agent_description()}
-        </ItemSectionDescription>
       </ItemSectionHeader>
+
+      <ItemSectionDescription>
+        {m.settings_integrations_agent_description()}
+      </ItemSectionDescription>
 
       <div className="flex flex-col gap-2">
         <ItemGroup>

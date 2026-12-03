@@ -14,15 +14,13 @@ import CommandCard from './command-card'
  * the token read from standard input so it never lands in shell history.
  */
 function remoteConnectCommand(origin: string, fingerprint: string | null) {
-  const credentials =
-    fingerprint == null
-      ? '--token-stdin'
-      : `--fingerprint ${fingerprint} --token-stdin`
+  const pin = fingerprint == null ? [] : [`  --fingerprint ${fingerprint} \\`]
 
   return [
     'nyanpasu-cli context add home \\',
     `  --url ${origin} \\`,
-    `  ${credentials}`,
+    ...pin,
+    '  --token-stdin',
   ].join('\n')
 }
 

@@ -847,6 +847,7 @@ export const DATA_SLOTS = [
   'ripple-canvas',
   'ripple-item',
   'rules-header',
+  'rules-hub-scroll-area',
   'rules-row',
   'rules-search',
   'rules-search-input-field',

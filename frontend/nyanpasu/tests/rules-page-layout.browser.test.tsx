@@ -1,8 +1,11 @@
 // Tailwind's flex/sr-only utilities keep the badge and sr-only label
 // space-separated in the accessible name, and h-dvh sizes the scroll viewport.
 import '@/assets/styles/tailwind.css'
+import '@nyanpasu/theme/styles/theme.css'
+import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import type { ClashRule } from '@nyanpasu/rpc/types'
@@ -15,13 +18,15 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { Route as RulesIndexRoute } from '../src/pages/(main)/main/rules/index'
+import { Route as RulesListRoute } from '../src/pages/(main)/main/rules/list/index'
 import { Route as RulesRoute } from '../src/pages/(main)/main/rules/route'
 
 const backend = vi.hoisted(() => ({
   rules: [] as ClashRule[],
 }))
 
-vi.mock('@nyanpasu/query', () => ({
+vi.mock('@nyanpasu/query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nyanpasu/query')>()),
   useClashRules: () => ({ data: { rules: backend.rules } }),
   useClashProxies: () => ({ proxies: { data: { groups: [] } } }),
   useProxyGroupIcons: () => ({}),
@@ -29,9 +34,22 @@ vi.mock('@nyanpasu/query', () => ({
   useCachedIcon: () => undefined,
   useTrayIcon: () => undefined,
   useWidgetIcon: () => undefined,
+  useClashConnectionDetails: () => ({ data: null, isLoading: false }),
+  ClashConnectionDetailsFreezeBoundary: ({
+    children,
+  }: {
+    frozen: boolean
+    children: ReactNode
+  }) => children,
+  ClashWSFreezeBoundary: ({
+    children,
+  }: {
+    frozen: boolean
+    children: ReactNode
+  }) => children,
 }))
 
-vi.mock('../src/pages/(main)/main/rules/_modules/use-rule-stats', () => ({
+vi.mock('../src/pages/(main)/main/rules/list/_modules/use-rule-stats', () => ({
   useRuleStats: (rules: ClashRule[]) => ({
     live: new Map(
       rules.map((rule, index) => [
@@ -67,6 +85,12 @@ const rulesIndexRoute = RulesIndexRoute.update({
   getParentRoute: () => rulesRoute,
 } as never)
 
+const rulesListRoute = RulesListRoute.update({
+  id: '/main/rules/list/',
+  path: '/list/',
+  getParentRoute: () => rulesRoute,
+} as never)
+
 const connectionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/main/connections/list',
@@ -82,16 +106,18 @@ function makeRules() {
 }
 
 async function openRules(distinctGroups = false) {
+  await page.viewport(1280, 800)
+
   backend.rules = makeRules().map((rule, index) =>
     distinctGroups ? { ...rule, proxy: `Group ${index}` } : rule,
   )
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
-      rulesRoute.addChildren([rulesIndexRoute]),
+      rulesRoute.addChildren([rulesIndexRoute, rulesListRoute]),
       connectionsRoute,
     ]),
-    history: createMemoryHistory({ initialEntries: ['/main/rules'] }),
+    history: createMemoryHistory({ initialEntries: ['/main/rules/list'] }),
   })
 
   const view = await render(
@@ -143,4 +169,139 @@ test('selecting a sidebar item keeps the sidebar expanded', async ({
     .poll(() => router.state.location.search)
     .toEqual({ proxy: 'Proxy' })
   expect(toggle.getAttribute('aria-expanded')).toBe('true')
+})
+
+test('the mobile rules index lists every outbound with its rule count', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(414, 896)
+  onTestFinished(() => page.viewport(1280, 800))
+
+  backend.rules = [
+    {
+      type: 'DomainSuffix',
+      payload: 'a.example',
+      proxy: 'Proxy',
+    },
+    {
+      type: 'DomainSuffix',
+      payload: 'b.example',
+      proxy: 'Proxy',
+    },
+    {
+      type: 'DomainSuffix',
+      payload: 'c.example',
+      proxy: 'Direct',
+    },
+  ] as ClashRule[]
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      rulesRoute.addChildren([rulesIndexRoute, rulesListRoute]),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/main/rules'] }),
+  })
+
+  const view = await render(
+    <TooltipProvider>
+      <RouterProvider router={router} />
+    </TooltipProvider>,
+  )
+
+  expect(
+    view.container.querySelector('[data-slot="navigation-sidebar"]'),
+  ).toBeNull()
+
+  const hub = view.getByRole('navigation', { name: m.rules_navigation() })
+  const all = hub.getByRole('link', { name: /All Groups/ })
+  await expect.element(all).toHaveAccessibleName(/3 rules/)
+  expect(all.element().getAttribute('href')).toBe('/main/rules/list')
+
+  const proxy = hub.getByRole('link', { name: /^Proxy/ })
+  await expect.element(proxy).toHaveAccessibleName(/2 rules/)
+  expect(proxy.element().getAttribute('href')).toBe(
+    '/main/rules/list?proxy=Proxy',
+  )
+
+  await expect
+    .element(hub.getByRole('link', { name: /^Direct/ }))
+    .toHaveAccessibleName(/1 rule/)
+
+  await proxy.click()
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/rules/list')
+  expect(router.state.location.search).toEqual({ proxy: 'Proxy' })
+
+  await view
+    .getByRole('link', {
+      name: m.navigation_return_to({ page: m.navbar_label_rules() }),
+    })
+    .click()
+  await expect.poll(() => router.state.location.pathname).toBe('/main/rules')
+  expect(router.state.location.search).toEqual({})
+
+  onTestFinished(() => view.unmount())
+})
+
+test('the desktop rules index redirects to the list', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(1280, 800)
+  onTestFinished(() => page.viewport(1280, 800))
+
+  backend.rules = makeRules()
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      rulesRoute.addChildren([rulesIndexRoute, rulesListRoute]),
+    ]),
+    history: createMemoryHistory({ initialEntries: ['/main/rules'] }),
+  })
+
+  const view = await render(
+    <TooltipProvider>
+      <RouterProvider router={router} />
+    </TooltipProvider>,
+  )
+
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/rules/list')
+
+  onTestFinished(() => view.unmount())
+})
+
+test('an old rules URL with a selection redirects with its search', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(1280, 800)
+  onTestFinished(() => page.viewport(1280, 800))
+
+  backend.rules = makeRules()
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      rulesRoute.addChildren([rulesIndexRoute, rulesListRoute]),
+    ]),
+    history: createMemoryHistory({
+      initialEntries: ['/main/rules?proxy=Proxy&q=example'],
+    }),
+  })
+
+  const view = await render(
+    <TooltipProvider>
+      <RouterProvider router={router} />
+    </TooltipProvider>,
+  )
+
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/rules/list')
+  expect(router.state.location.search).toEqual({
+    proxy: 'Proxy',
+    q: 'example',
+  })
+
+  onTestFinished(() => view.unmount())
 })

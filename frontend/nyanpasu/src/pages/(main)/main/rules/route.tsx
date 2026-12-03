@@ -9,22 +9,45 @@ import {
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
+import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { useClashRules } from '@nyanpasu/query'
-import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
 import ProxyIcon from './_modules/proxy-icon'
-import { RULE_SORTS } from './_modules/rule-row'
+import { RULE_SORTS } from './list/_modules/rule-row'
+
+const searchSchema = z.object({
+  proxy: z.string().optional().nullable(),
+  q: z.string().optional(),
+  // The rule order is the default, so it is never written.
+  sort: z.enum(RULE_SORTS).exclude(['index']).optional(),
+})
 
 export const Route = createFileRoute('/(main)/main/rules')({
   component: RouteComponent,
-  validateSearch: z.object({
-    proxy: z.string().optional().nullable(),
-    q: z.string().optional(),
-    // The rule order is the default, so it is never written.
-    sort: z.enum(RULE_SORTS).exclude(['index']).optional(),
-  }),
+  validateSearch: searchSchema,
+  staticData: {
+    crumb: { title: () => m.navbar_label_rules(), hub: true },
+  },
+  beforeLoad: ({ location, search }) => {
+    // Existing shared URLs choose the list page through their selection.
+    if (
+      location.pathname.replace(/\/$/, '') !== '/main/rules' ||
+      (search.proxy == null && search.q === undefined && !search.sort)
+    ) {
+      return
+    }
+
+    throw redirect({
+      to: '/main/rules/list',
+      search,
+      state: keepReturn,
+      replace: true,
+    })
+  },
 })
 
 const Item = ({
@@ -44,7 +67,7 @@ const Item = ({
       renderLink={(content) => (
         <Link
           from={Route.fullPath}
-          to="."
+          to="/main/rules/list"
           search={(previous) => ({
             ...previous,
             proxy: item,
@@ -86,20 +109,24 @@ const ProxySelector = () => {
 }
 
 function RouteComponent() {
+  const isMobile = useIsMobile()
+
   return (
     <SidebarProvider defaultOpen={false}>
       <div className={dataPageLayoutVariants()}>
-        <NavigationSidebar>
-          <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
-            <ProxySelector />
-          </ScrollArea>
+        {!isMobile && (
+          <NavigationSidebar>
+            <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
+              <ProxySelector />
+            </ScrollArea>
 
-          <NavigationSidebarToggle aria-label={m.rules_list_all_proxies()}>
-            {m.navigation_sidebar_collapse()}
-          </NavigationSidebarToggle>
-        </NavigationSidebar>
+            <NavigationSidebarToggle aria-label={m.rules_list_all_proxies()}>
+              {m.navigation_sidebar_collapse()}
+            </NavigationSidebarToggle>
+          </NavigationSidebar>
+        )}
 
-        <Outlet />
+        <AnimatedOutletPreset className="flex min-h-0 flex-1 flex-col" />
       </div>
     </SidebarProvider>
   )

@@ -99,7 +99,10 @@ export function PageTitle({
 
   const showTopTitle = isPastHeader
   const shownTitle =
-    title ?? (leaf ? leaf.crumb.title({ params: leaf.params }) : null)
+    title ??
+    (leaf
+      ? leaf.crumb.title({ params: leaf.params, search: leaf.search })
+      : null)
 
   return (
     <>

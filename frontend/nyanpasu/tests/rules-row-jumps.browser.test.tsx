@@ -7,7 +7,7 @@ import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
 import type { ClashRule } from '@nyanpasu/rpc/types'
-import { RuleRow } from '../src/pages/(main)/main/rules/_modules/rule-row'
+import { RuleRow } from '../src/pages/(main)/main/rules/list/_modules/rule-row'
 
 const LABEL = 'DomainSuffix,google.com'
 

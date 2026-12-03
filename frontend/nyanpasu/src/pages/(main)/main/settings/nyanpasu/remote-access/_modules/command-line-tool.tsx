@@ -92,20 +92,19 @@ export default function CommandLineTool() {
                 variant="flat"
                 copyLabel={m.common_copy()}
                 onCopy={async () => {
-                  try {
-                    await writeClipboardText(install.data.system_command)
+                  await writeClipboardText(install.data.system_command)
 
-                    message(m.settings_remote_access_cli_copied(), {
-                      title: 'Success',
-                      kind: 'info',
-                    })
-                  } catch (error) {
-                    message(formatError(error), {
-                      title: 'Error',
-                      kind: 'error',
-                      error,
-                    })
-                  }
+                  message(m.settings_remote_access_cli_copied(), {
+                    title: 'Success',
+                    kind: 'info',
+                  })
+                }}
+                onCopyError={(error) => {
+                  message(formatError(error), {
+                    title: 'Error',
+                    kind: 'error',
+                    error,
+                  })
                 }}
               >
                 {m.common_copy()}

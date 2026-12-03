@@ -13,6 +13,7 @@ import {
   FieldLabel,
   Label,
 } from '@nyanpasu/ui/field'
+import { Input } from '@nyanpasu/ui/input'
 
 test('Field wires label, description, animated error alert, and inline FieldControl slots', async () => {
   function Harness() {
@@ -90,4 +91,20 @@ test('Field wires label, description, animated error alert, and inline FieldCont
   await expect
     .poll(() => container.querySelector('[data-slot="field-error"]'))
     .toBeNull()
+})
+
+test('Field associates generated id with nested Input when controlId is omitted', async () => {
+  await render(
+    <Field required>
+      <FieldLabel>Generated Host</FieldLabel>
+      <Input />
+    </Field>,
+  )
+
+  const input = page.getByRole('textbox', { name: 'Generated Host' })
+  await expect.element(input).toBeInTheDocument()
+  await expect.element(input).toHaveAttribute('required')
+
+  await userEvent.click(page.getByText(/Generated Host/))
+  await expect.element(input).toHaveFocus()
 })

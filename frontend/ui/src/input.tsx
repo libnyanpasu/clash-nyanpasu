@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
+import { useField } from './field'
 
 export const inputContainerVariants = cva(
   [
@@ -452,8 +453,13 @@ const InputBase = ({
   rootSlot = 'input',
   children,
   onChange,
+  id,
+  disabled,
+  required,
+  'aria-invalid': ariaInvalid,
   ...props
 }: InputBaseProps) => {
+  const field = useField()
   const [haveValue, setHaveValue] = useState(() =>
     Boolean(props.value || props.defaultValue),
   )
@@ -514,6 +520,10 @@ const InputBase = ({
         )}
 
         <input
+          id={id ?? field?.id}
+          disabled={disabled ?? field?.disabled}
+          required={required ?? field?.required}
+          aria-invalid={ariaInvalid ?? (field?.invalid ? true : undefined)}
           className={cn(
             inputVariants({
               variant,
@@ -845,8 +855,13 @@ export const Textarea = ({
   label,
   rows = 3,
   onChange,
+  id,
+  disabled,
+  required,
+  'aria-invalid': ariaInvalid,
   ...props
 }: TextareaProps) => {
+  const field = useField()
   const [haveValue, setHaveValue] = useState(() =>
     Boolean(props.value || props.defaultValue),
   )
@@ -875,6 +890,10 @@ export const Textarea = ({
         className={textareaContainerVariants({ variant, haveLabel })}
       >
         <textarea
+          id={id ?? field?.id}
+          disabled={disabled ?? field?.disabled}
+          required={required ?? field?.required}
+          aria-invalid={ariaInvalid ?? (field?.invalid ? true : undefined)}
           rows={rows}
           className={cn(
             'peer w-full resize-y border-none bg-transparent p-0 text-base leading-relaxed outline-hidden',

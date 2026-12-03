@@ -103,23 +103,22 @@ function CoreSecretConfigForm() {
             disabled={!data?.secret || form.formState.isSubmitting}
             onCopy={async () => {
               if (!data?.secret) {
-                return
+                throw new Error('Missing secret')
               }
 
-              try {
-                await writeClipboardText(data.secret)
+              await writeClipboardText(data.secret)
 
-                message(m.settings_clash_settings_core_secret_copied(), {
-                  title: 'Success',
-                  kind: 'info',
-                })
-              } catch (error) {
-                message(formatError(error), {
-                  title: 'Error',
-                  kind: 'error',
-                  error,
-                })
-              }
+              message(m.settings_clash_settings_core_secret_copied(), {
+                title: 'Success',
+                kind: 'info',
+              })
+            }}
+            onCopyError={(error) => {
+              message(formatError(error), {
+                title: 'Error',
+                kind: 'error',
+                error,
+              })
             }}
           >
             <span>{m.common_copy()}</span>

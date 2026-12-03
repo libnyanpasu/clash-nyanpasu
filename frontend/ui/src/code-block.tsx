@@ -2,7 +2,6 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { CopyButton } from './copy-button'
-import { highlightCode } from './shiki'
 
 export const inlineCodeVariants = cva([
   'bg-surface-container-highest text-on-surface rounded-extra-small',
@@ -156,7 +155,7 @@ export interface CodeBlockContentProps extends ComponentProps<'pre'> {
 }
 
 const contentLayoutClasses =
-  'm-0 overflow-x-auto p-4 font-mono text-xs leading-5'
+  'm-0 overflow-x-auto p-4 font-mono text-xs leading-5 whitespace-pre'
 
 export function CodeBlockContent({
   language,
@@ -178,7 +177,8 @@ export function CodeBlockContent({
 
     let cancelled = false
 
-    highlightCode(source, language)
+    import('./shiki')
+      .then(({ highlightCode }) => highlightCode(source, language))
       .then((html) => {
         if (!cancelled && html) {
           setHighlighted({ source, language, html })
@@ -209,7 +209,7 @@ export function CodeBlockContent({
         data-highlighted="true"
         className={cn(
           contentLayoutClasses,
-          '[&_.shiki]:m-0 [&_.shiki]:bg-transparent! [&_.shiki]:p-0 [&_.shiki]:font-mono [&_.shiki]:text-xs [&_.shiki]:leading-5 [&_.shiki_code]:block [&_.shiki_span]:bg-transparent!',
+          '[&_.shiki]:m-0 [&_.shiki]:bg-transparent! [&_.shiki]:p-0 [&_.shiki]:[overflow-wrap:inherit] [&_.shiki]:[word-break:inherit] [&_.shiki]:[white-space:inherit] [&_.shiki]:[font:inherit] [&_.shiki_code]:block [&_.shiki_code]:[white-space:inherit] [&_.shiki_code]:[font:inherit] [&_.shiki_span]:bg-transparent!',
           className,
         )}
         dangerouslySetInnerHTML={{ __html: highlighted.html }}

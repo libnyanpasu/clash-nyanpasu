@@ -52,9 +52,14 @@ export default function AccessAddresses() {
     })),
   ]
 
-  const copy = (url: string) => {
+  const copy = async (url: string) => {
     setError(null)
-    writeClipboardText(url).catch((failure) => setError(formatError(failure)))
+    try {
+      await writeClipboardText(url)
+    } catch (failure) {
+      setError(formatError(failure))
+      throw failure
+    }
   }
 
   return (

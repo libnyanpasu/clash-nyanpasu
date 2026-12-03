@@ -210,6 +210,12 @@ jobs:
         if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
         run: pnpm run lint:credits
 
+      # The tray icons are rendered from the logos, and the renderer must give
+      # the same pixels on every OS.
+      - name: Lint tray icons
+        if: env.RUN == 'true' && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        run: pnpm run lint:tray-icons
+
       - name: Lint backend
         if: env.BACKEND == 'true'
         run: pnpm run-p lint:clippy lint:rustfmt # Lint

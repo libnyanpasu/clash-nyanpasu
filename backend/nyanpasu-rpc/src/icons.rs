@@ -96,6 +96,7 @@ pub fn parse(path: &str, query: Option<&str>) -> Result<IconRequest, RpcError> {
                 "normal" => TrayIcon::Normal,
                 "tun" => TrayIcon::Tun,
                 "system_proxy" => TrayIcon::SystemProxy,
+                "transparent_proxy" => TrayIcon::TransparentProxy,
                 _ => return Err(invalid_params(Error::ParseIconQuery)),
             };
             let version = fields

@@ -26,6 +26,11 @@ fn icon_url_parser_matches_frontend_fixtures() {
             "mode=tun",
             serde_json::json!({"kind":"tray","mode":"tun","version":null}),
         ),
+        (
+            "/tray",
+            "mode=transparent_proxy&version=2",
+            serde_json::json!({"kind":"tray","mode":"transparent_proxy","version":2}),
+        ),
     ] {
         assert_eq!(
             serde_json::to_value(parse(path, Some(query)).unwrap()).unwrap(),

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
     "adm-zip": "0.6.1",
     "colorize-template": "1.0.0",
     "consola": "3.4.2",
@@ -12,8 +13,8 @@
     "figlet": "1.13.0",
     "globby": "16.2.4",
     "grammy": "1.48.0",
-    "koffi": "3.3.8",
-    "octokit": "5.0.5",
+    "koffi": "3.4.0",
+    "octokit": "5.0.7",
     "picocolors": "1.1.1",
     "playwright": "1.65.2",
     "prettier": "3.10.1",

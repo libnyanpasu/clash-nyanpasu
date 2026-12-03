@@ -3,7 +3,7 @@
 nyanpasu_rpc::namespace!(expose = []);
 
 use nyanpasu_core::client::NyanpasuClient;
-use nyanpasu_migration::backup::{BackupEntry, BackupEntryKind, BackupName, BackupTime};
+use nyanpasu_migration::backup::{Backup, BackupName, BackupOrigin, BackupTime, ListedBackup};
 use nyanpasu_rpc::error::Result;
 use tauri::State;
 
@@ -13,24 +13,11 @@ pub struct ConfigBackupInfo {
     pub path: String,
 }
 
-#[derive(specta::Type, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ConfigBackupKind {
-    Manual,
-    Migration,
-    /// A directory the application did not name.
-    Other,
-}
-
 /// One backup directory, newest first in a list.
 #[derive(specta::Type, serde::Serialize)]
 pub struct ConfigBackupEntry {
     pub name: String,
-    pub kind: ConfigBackupKind,
-    /// The version a migration backup was taken before upgrading from.
-    pub from_version: Option<String>,
-    /// The version a migration backup was taken before upgrading to.
-    pub target_version: Option<String>,
+    pub origin: BackupOrigin,
     /// Milliseconds since the Unix epoch; `None` when nothing records the time.
     pub created_at_ms: Option<i64>,
     pub app_version: Option<String>,
@@ -39,28 +26,24 @@ pub struct ConfigBackupEntry {
     pub pruned_next: bool,
 }
 
-impl From<BackupEntry> for ConfigBackupEntry {
-    fn from(entry: BackupEntry) -> Self {
-        let BackupEntry {
-            name,
-            kind,
-            created_at,
-            app_version,
-            bytes,
+impl From<ListedBackup> for ConfigBackupEntry {
+    fn from(listed: ListedBackup) -> Self {
+        let ListedBackup {
+            backup:
+                Backup {
+                    name,
+                    path: _,
+                    origin,
+                    created_at,
+                    app_version,
+                    bytes,
+                    ..
+                },
             pruned_next,
-        } = entry;
-        let (kind, from_version, target_version) = match kind {
-            BackupEntryKind::Manual => (ConfigBackupKind::Manual, None, None),
-            BackupEntryKind::Migration { from, target } => {
-                (ConfigBackupKind::Migration, from, target)
-            }
-            BackupEntryKind::Other => (ConfigBackupKind::Other, None, None),
-        };
+        } = listed;
         Self {
             name: name.as_str().to_owned(),
-            kind,
-            from_version,
-            target_version,
+            origin,
             created_at_ms: created_at.map(|BackupTime { at, source: _ }| at.as_millisecond()),
             app_version,
             bytes,

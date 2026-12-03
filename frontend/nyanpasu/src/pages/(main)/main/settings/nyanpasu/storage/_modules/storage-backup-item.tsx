@@ -34,7 +34,7 @@ import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useConfigBackups } from '@nyanpasu/query'
-import type { ConfigBackupEntry, ConfigBackupKind } from '@nyanpasu/rpc/types'
+import type { ConfigBackupEntry, ConfigBackupOrigin } from '@nyanpasu/rpc/types'
 
 export const backupKindChipVariants = cva(
   'shrink-0 rounded-full px-2 py-0.5 text-xs leading-4 font-medium',
@@ -49,7 +49,7 @@ export const backupKindChipVariants = cva(
   },
 )
 
-const BACKUP_KIND_LABELS: Record<ConfigBackupKind, () => string> = {
+const BACKUP_KIND_LABELS: Record<ConfigBackupOrigin['type'], () => string> = {
   manual: m.settings_storage_backup_kind_manual,
   migration: m.settings_storage_backup_kind_migration,
   other: m.settings_storage_backup_kind_other,
@@ -81,8 +81,14 @@ function StorageBackupTime({ backup }: { backup: ConfigBackupEntry }) {
 }
 
 const backupVersion = (backup: ConfigBackupEntry) => {
-  if (backup.from_version != null && backup.target_version != null) {
-    return `v${backup.from_version} → v${backup.target_version}`
+  const { origin } = backup
+
+  if (
+    origin.type === 'migration' &&
+    origin.from != null &&
+    origin.target != null
+  ) {
+    return `v${origin.from} → v${origin.target}`
   }
 
   if (backup.app_version != null) {
@@ -176,13 +182,15 @@ export function StorageBackupItem({
   onDelete: (backup: ConfigBackupEntry) => void
 }) {
   return (
-    <Item data-slot="storage-backup-item" data-kind={backup.kind}>
+    <Item data-slot="storage-backup-item" data-kind={backup.origin.type}>
       <ItemContent>
         <ItemTitle className="flex min-w-0 items-center gap-2">
           <StorageBackupTime backup={backup} />
 
-          <span className={backupKindChipVariants({ kind: backup.kind })}>
-            {BACKUP_KIND_LABELS[backup.kind]()}
+          <span
+            className={backupKindChipVariants({ kind: backup.origin.type })}
+          >
+            {BACKUP_KIND_LABELS[backup.origin.type]()}
           </span>
         </ItemTitle>
 

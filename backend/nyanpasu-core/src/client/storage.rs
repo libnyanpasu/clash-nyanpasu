@@ -2,15 +2,15 @@
 //! space they take, and the configuration backups.
 //!
 //! Stateless filesystem reads (and deleting a backup) over the injected
-//! [`PathResolver`]; blocking work runs on `spawn_blocking`, like
-//! [`NyanpasuClient::create_config_backup`].
+//! [`PathResolver`](nyanpasu_paths::PathResolver); blocking work runs on
+//! `spawn_blocking`, like [`NyanpasuClient::create_config_backup`].
 
 use std::path::PathBuf;
 
 use camino::Utf8PathBuf;
 use enumflags2::BitFlags;
 use nyanpasu_config::application::ClashCore;
-use nyanpasu_migration::backup::{self, BackupEntry, BackupError, BackupName};
+use nyanpasu_migration::backup::{BackupError, BackupName, BackupStore, ListedBackup};
 use nyanpasu_paths::usage::{self, StorageUsage};
 
 use super::NyanpasuClient;
@@ -56,31 +56,35 @@ impl NyanpasuClient {
     }
 
     /// The backups, newest first.
-    pub async fn list_config_backups(&self) -> Result<Vec<BackupEntry>, BackupError> {
-        let backups_dir = self.inner.paths.backups_dir().into_std_path_buf();
+    pub async fn list_config_backups(&self) -> Result<Vec<ListedBackup>, BackupError> {
+        let backups = self.backup_store();
         nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || backup::list_backups(&backups_dir)).await,
+            tokio::task::spawn_blocking(move || backups.list()).await,
         )
     }
 
     /// Deletes one backup directory.
     pub async fn delete_config_backup(&self, name: BackupName) -> Result<(), BackupError> {
-        let backups_dir = self.inner.paths.backups_dir().into_std_path_buf();
+        let backups = self.backup_store();
         nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || backup::delete_backup(&backups_dir, &name)).await,
+            tokio::task::spawn_blocking(move || backups.delete(&name)).await,
         )
     }
 
     /// The path of an existing backup directory, for a frontend to open.
     pub fn config_backup_path(&self, name: &BackupName) -> Result<PathBuf, BackupError> {
-        backup::backup_path(self.inner.paths.backups_dir().as_std_path(), name)
+        Ok(self.backup_store().get(name)?.path)
+    }
+
+    pub(super) fn backup_store(&self) -> BackupStore {
+        BackupStore::new(self.inner.paths.backups_dir().into_std_path_buf())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nyanpasu_migration::backup::BackupEntryKind;
+    use nyanpasu_migration::backup::{BackupOrigin, BackupParseError};
     use nyanpasu_paths::usage::UsageCategory;
     use tempfile::tempdir;
 
@@ -147,11 +151,17 @@ mod tests {
         let created = client.create_config_backup().await.unwrap();
         let listed = client.list_config_backups().await.unwrap();
 
-        let [entry] = listed.as_slice() else {
-            panic!("expected one backup: {listed:?}");
+        let [
+            ListedBackup {
+                backup: entry,
+                pruned_next: false,
+            },
+        ] = listed.as_slice()
+        else {
+            panic!("expected one backup that is kept: {listed:?}");
         };
         assert_eq!(entry.name.as_str(), created.name);
-        assert_eq!(entry.kind, BackupEntryKind::Manual);
+        assert_eq!(entry.origin, BackupOrigin::Manual);
         assert!(entry.app_version.is_some());
         assert!(entry.bytes > 0);
         assert_eq!(
@@ -167,7 +177,7 @@ mod tests {
         assert!(client.list_config_backups().await.unwrap().is_empty());
         assert!(matches!(
             client.config_backup_path(&entry.name),
-            Err(BackupError::Io { .. })
+            Err(BackupError::NotABackup(BackupParseError::Io { .. }))
         ));
     }
 }

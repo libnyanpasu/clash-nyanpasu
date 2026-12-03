@@ -3977,11 +3977,7 @@ export type ConfigBackupEntry =
 /**  One backup directory, newest first in a list. */
 export type ConfigBackupEntry_Deserialize = {
   name: string
-  kind: ConfigBackupKind
-  /**  The version a migration backup was taken before upgrading from. */
-  from_version?: string | null
-  /**  The version a migration backup was taken before upgrading to. */
-  target_version?: string | null
+  origin: ConfigBackupOrigin_Deserialize
   /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
   created_at_ms?: number | null
   app_version?: string | null
@@ -3993,11 +3989,7 @@ export type ConfigBackupEntry_Deserialize = {
 /**  One backup directory, newest first in a list. */
 export type ConfigBackupEntry_Serialize = {
   name: string
-  kind: ConfigBackupKind
-  /**  The version a migration backup was taken before upgrading from. */
-  from_version: string | null
-  /**  The version a migration backup was taken before upgrading to. */
-  target_version: string | null
+  origin: ConfigBackupOrigin_Serialize
   /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
   created_at_ms: number | null
   app_version: string | null
@@ -4011,11 +4003,31 @@ export type ConfigBackupInfo = {
   path: string
 }
 
-export type ConfigBackupKind =
-  | 'manual'
-  | 'migration'
-  /**  A directory the application did not name. */
-  | 'other'
+/**  What made a backup. */
+export type ConfigBackupOrigin =
+  ConfigBackupOrigin_Serialize | ConfigBackupOrigin_Deserialize
+
+/**  What made a backup. */
+export type ConfigBackupOrigin_Deserialize =
+  | { type: 'manual' }
+  /**
+   *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
+   *  name records them.
+   */
+  | { type: 'migration'; from?: string | null; target?: string | null }
+  /**  A directory this application did not name, such as one copied in by hand. */
+  | { type: 'other' }
+
+/**  What made a backup. */
+export type ConfigBackupOrigin_Serialize =
+  | { type: 'manual' }
+  /**
+   *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
+   *  name records them.
+   */
+  | { type: 'migration'; from: string | null; target: string | null }
+  /**  A directory this application did not name, such as one copied in by hand. */
+  | { type: 'other' }
 
 /**  A profile that can produce a complete config and can be selected by current. */
 export type ConfigDefinition =

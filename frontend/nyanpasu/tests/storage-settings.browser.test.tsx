@@ -79,9 +79,7 @@ const backup = (
   overrides: Partial<ConfigBackupEntry> = {},
 ): ConfigBackupEntry => ({
   name: `manual-2026120${index}T080000Z`,
-  kind: 'manual',
-  from_version: null,
-  target_version: null,
+  origin: { type: 'manual' },
   created_at_ms: Date.UTC(2026, 11, index, 8),
   app_version: '2.0.1',
   bytes: 10 * MiB,
@@ -93,9 +91,7 @@ const BACKUPS: ConfigBackupEntry[] = [
   backup(2),
   backup(1, {
     name: 'migration-20261201T080000Z-2.0.0-to-2.0.1',
-    kind: 'migration',
-    from_version: '2.0.0',
-    target_version: '2.0.1',
+    origin: { type: 'migration', from: '2.0.0', target: '2.0.1' },
     app_version: null,
   }),
   backup(0, { pruned_next: true }),

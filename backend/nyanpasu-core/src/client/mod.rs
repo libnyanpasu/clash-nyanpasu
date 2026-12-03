@@ -1249,6 +1249,7 @@ impl NyanpasuClient {
     pub async fn create_config_backup(&self) -> std::result::Result<BackupInfo, BackupError> {
         let (paths, storage) = (self.inner.paths.clone(), self.inner.storage.clone());
         let bundle_metadata = self.inner.bundle_metadata;
+        let backups = self.backup_store();
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || {
                 let info = backup::create_backup(&BackupRequest {
@@ -1258,11 +1259,7 @@ impl NyanpasuClient {
                     kind: BackupKind::Manual,
                     now: jiff::Timestamp::now(),
                 })?;
-                if let Err(error) = backup::prune_backups(
-                    paths.backups_dir().as_std_path(),
-                    MANUAL_PREFIX,
-                    KEEP_MANUAL_BACKUPS,
-                ) {
+                if let Err(error) = backups.prune(MANUAL_PREFIX, KEEP_MANUAL_BACKUPS) {
                     tracing::warn!(%error, "failed to prune old manual backups");
                 }
                 Ok(info)

@@ -799,6 +799,7 @@
   "settings_integrations_http_example_dialog_description": "アクセストークンで呼び出せるメソッドを一覧表示します。メソッド名とパラメーターはアプリの内部プロトコルに従うため、バージョンにより変わる場合があります。安定した使い方が必要な場合は nyanpasu-cli を使ってください。",
   "settings_integrations_http_example_token_note": "トークンはコマンドに書かず、環境変数 NYANPASU_TOKEN に入れてください。",
   "settings_integrations_http_example_cacert_note": "サーバーは HTTPS を使用しています。リモートアクセスで認証局を書き出し、コマンドを実行する場所に {file} として保存してください。",
+  "settings_integrations_http_example_shell_note": "Windows では Git Bash または WSL で実行してください。PowerShell と cmd ではこの改行を解釈できません。",
   "settings_integrations_clash_api_title": "Clash コア API",
   "settings_integrations_clash_api_description": "{address} · ダッシュボードとスクリプト向け",
   "settings_integrations_clash_api_hint": "ダッシュボードとスクリプト向け",

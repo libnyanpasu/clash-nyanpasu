@@ -846,6 +846,7 @@
   "settings_integrations_http_example_dialog_description": "Выводит методы, которые может вызвать токен доступа. Имена методов и параметры следуют внутреннему протоколу приложения и могут меняться между версиями; для стабильной работы используйте nyanpasu-cli.",
   "settings_integrations_http_example_token_note": "Храните токен в переменной окружения NYANPASU_TOKEN, а не в команде.",
   "settings_integrations_http_example_cacert_note": "Сервер использует HTTPS: экспортируйте центр сертификации в разделе «Удалённый доступ» и сохраните его как {file} там, где запускаете команду.",
+  "settings_integrations_http_example_shell_note": "В Windows запускайте команду в Git Bash или WSL: PowerShell и cmd не понимают эти переносы строк.",
   "settings_integrations_clash_api_title": "API ядра Clash",
   "settings_integrations_clash_api_description": "{address} · для панелей и скриптов",
   "settings_integrations_clash_api_hint": "Для панелей и скриптов",

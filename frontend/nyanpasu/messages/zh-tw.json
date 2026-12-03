@@ -799,6 +799,7 @@
   "settings_integrations_http_example_dialog_description": "使用存取權杖列出它能呼叫的方法。方法名稱與參數沿用應用程式的內部協定，版本更新後可能變更；需要穩定用法時請使用 nyanpasu-cli。",
   "settings_integrations_http_example_token_note": "請將權杖放在環境變數 NYANPASU_TOKEN 中，不要寫進指令。",
   "settings_integrations_http_example_cacert_note": "服務使用 HTTPS：請在遠端存取中匯出根憑證，並儲存為執行指令所在目錄下的 {file}。",
+  "settings_integrations_http_example_shell_note": "在 Windows 上請在 Git Bash 或 WSL 中執行：PowerShell 和 cmd 無法識別其中的換行。",
   "settings_integrations_clash_api_title": "Clash 核心 API",
   "settings_integrations_clash_api_description": "{address} · 供面板與指令碼使用",
   "settings_integrations_clash_api_hint": "供面板與指令碼使用",

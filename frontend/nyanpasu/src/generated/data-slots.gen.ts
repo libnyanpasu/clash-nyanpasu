@@ -513,6 +513,7 @@ export const DATA_SLOTS = [
   'integrations-rpc-example-cacert',
   'integrations-rpc-example-command',
   'integrations-rpc-example-dialog',
+  'integrations-rpc-example-shell',
   'ip-lookup-privacy-notice',
   'ip-lookup-privacy-notice-endpoints',
   'ip-lookup-provider-item',

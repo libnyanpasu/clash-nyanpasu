@@ -569,6 +569,12 @@ test('a running server shows its address, its tokens and a call example in a dia
   expect(
     document.querySelector('[data-slot="integrations-rpc-example-cacert"]'),
   ).toBeNull()
+  // Plain HTTP has no revocation check, but the line breaks still need a POSIX shell.
+  await expect
+    .element(
+      dialog.getByText(m.settings_integrations_http_example_shell_note()),
+    )
+    .toBeVisible()
 
   await dialog.getByRole('button', { name: m.common_copy() }).click()
   await expect.poll(() => dialogs.copy.mock.calls.at(-1)).toEqual([command])
@@ -607,6 +613,48 @@ test('an HTTPS server adds the certificate authority to the example', async ({
     )
     .toBeVisible()
 })
+
+test.for([
+  { name: 'Windows', platform: windows, windows: true },
+  { name: 'macOS', platform: macos, windows: false },
+])(
+  'the HTTPS example on $name fits its curl and shell',
+  async ({ platform, windows: isWindows }, { onTestFinished }) => {
+    const { view } = await mount(onTestFinished, <HttpSection />, {
+      platform,
+      handlers: {
+        get_http_server_status: () => ({
+          ...httpOn,
+          url: 'https://127.0.0.1:38457/',
+        }),
+      },
+    })
+
+    await view
+      .getByRole('button', {
+        name: m.settings_integrations_http_example_view(),
+      })
+      .click()
+
+    await expect
+      .poll(
+        () =>
+          document.querySelector(
+            '[data-slot="integrations-rpc-example-command"]',
+          )?.textContent,
+      )
+      .toContain('--cacert clash-nyanpasu-local-ca.crt')
+    const command = document.querySelector(
+      '[data-slot="integrations-rpc-example-command"]',
+    )?.textContent
+    // Windows curl cannot check the revocation of the app's own authority.
+    expect(command?.includes('  --ssl-no-revoke \\\n')).toBe(isWindows)
+    expect(
+      document.querySelector('[data-slot="integrations-rpc-example-shell"]')
+        ?.textContent ?? null,
+    ).toBe(isWindows ? m.settings_integrations_http_example_shell_note() : null)
+  },
+)
 
 test('a stopped server hides the example and says where to turn it on', async ({
   onTestFinished,
@@ -674,6 +722,10 @@ test('the WebUI shows the server without tokens or links to the remote access pa
           ?.textContent,
     )
     .toContain(`curl -sS ${window.location.origin}/bridge/rpc`)
+  // The browser's own computer runs Windows, so it gets the shell note too.
+  await expect
+    .element(view.getByText(m.settings_integrations_http_example_shell_note()))
+    .toBeVisible()
 })
 
 test('the desktop page writes to this computer and the WebUI only gives commands', async ({

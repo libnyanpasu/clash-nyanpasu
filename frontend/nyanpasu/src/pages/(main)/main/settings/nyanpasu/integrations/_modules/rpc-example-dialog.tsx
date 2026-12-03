@@ -18,6 +18,7 @@ import {
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { CommandCopyButton } from './command-card'
 
 /** The file name the remote access page suggests when it exports the certificate authority. */
@@ -26,11 +27,14 @@ const AUTHORITY_FILE = 'clash-nyanpasu-local-ca.crt'
 /**
  * A `curl` call of `rpc_describe` at `origin`: it only lists what the token may call, so the
  * example never changes anything. The token comes from the environment, never the command line.
+ * Windows `curl` (Schannel) refuses the local authority, which has no revocation endpoint, unless
+ * it skips the revocation check.
  */
-function rpcExampleCommand(origin: string, https: boolean) {
+function rpcExampleCommand(origin: string, https: boolean, windows: boolean) {
   return [
     `curl -sS ${new URL('bridge/rpc', origin).href} \\`,
     ...(https ? [`  --cacert ${AUTHORITY_FILE} \\`] : []),
+    ...(https && windows ? ['  --ssl-no-revoke \\'] : []),
     '  -H "Authorization: Bearer $NYANPASU_TOKEN" \\',
     '  -H "Content-Type: application/json" \\',
     `  -d '{"method":"rpc_describe","params":{}}'`,
@@ -43,7 +47,9 @@ function rpcExampleCommand(origin: string, https: boolean) {
  */
 export default function RpcExampleItem({ origin }: { origin: string }) {
   const https = new URL(origin).protocol === 'https:'
-  const command = rpcExampleCommand(origin, https)
+  // The computer that runs the command: the desktop's, or the one the browser runs on.
+  const windows = useMatchesPlatform({ clientOs: 'windows' })
+  const command = rpcExampleCommand(origin, https, windows)
 
   return (
     <Item data-slot="integrations-rpc-example">
@@ -94,6 +100,15 @@ export default function RpcExampleItem({ origin }: { origin: string }) {
                   {m.settings_integrations_http_example_cacert_note({
                     file: AUTHORITY_FILE,
                   })}
+                </p>
+              )}
+
+              {windows && (
+                <p
+                  className="text-on-surface-variant text-sm"
+                  data-slot="integrations-rpc-example-shell"
+                >
+                  {m.settings_integrations_http_example_shell_note()}
                 </p>
               )}
             </DialogBody>

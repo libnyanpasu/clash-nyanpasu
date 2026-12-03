@@ -799,6 +799,7 @@
   "settings_integrations_http_example_dialog_description": "액세스 토큰으로 호출할 수 있는 메서드를 나열합니다. 메서드 이름과 매개변수는 앱의 내부 프로토콜을 따르므로 버전에 따라 바뀔 수 있습니다. 안정적인 사용이 필요하면 nyanpasu-cli를 사용하세요.",
   "settings_integrations_http_example_token_note": "토큰은 명령에 쓰지 말고 환경 변수 NYANPASU_TOKEN에 넣으세요.",
   "settings_integrations_http_example_cacert_note": "서버가 HTTPS를 사용합니다. 원격 접속에서 인증 기관을 내보내 명령을 실행하는 위치에 {file}(으)로 저장하세요.",
+  "settings_integrations_http_example_shell_note": "Windows에서는 Git Bash 또는 WSL에서 실행하세요. PowerShell과 cmd는 이 줄바꿈을 인식하지 못합니다.",
   "settings_integrations_clash_api_title": "Clash 코어 API",
   "settings_integrations_clash_api_description": "{address} · 대시보드와 스크립트용",
   "settings_integrations_clash_api_hint": "대시보드와 스크립트용",

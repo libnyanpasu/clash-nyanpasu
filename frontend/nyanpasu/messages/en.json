@@ -862,6 +862,7 @@
   "settings_integrations_http_example_dialog_description": "Lists the methods an access token can call. Method names and parameters follow the app's internal protocol and may change between versions; use nyanpasu-cli when you need something stable.",
   "settings_integrations_http_example_token_note": "Keep the token in the NYANPASU_TOKEN environment variable, not in the command.",
   "settings_integrations_http_example_cacert_note": "The server uses HTTPS: export the certificate authority in Remote Access and save it as {file} where you run the command.",
+  "settings_integrations_http_example_shell_note": "On Windows, run it in Git Bash or WSL: PowerShell and cmd can't read its line breaks.",
   "settings_integrations_clash_api_title": "Clash core API",
   "settings_integrations_clash_api_description": "{address} · for dashboards and scripts",
   "settings_integrations_clash_api_hint": "For dashboards and scripts",

@@ -190,7 +190,7 @@ const Viewer = memo(function Viewer({
         from: 'rules',
         originFocus: label,
         to: {
-          to: '/main/connections',
+          to: '/main/connections/list',
           search: { scope: 'active', filters: [{ d: 'rule', v: label }] },
         },
       }),

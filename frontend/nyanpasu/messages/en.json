@@ -1461,6 +1461,20 @@
   "rules_view_connections": "Show these connections",
   "rules_view_usage": "Show usage",
   "connections_all_connections": "All Connections",
+  "connections_nav_label": "Connections navigation",
+  "connections_nav_outbound": "Outbound",
+  "connections_nav_all_description": "Every connection through any outbound",
+  "connections_nav_active_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} active connection",
+        "countPlural=other": "{count} active connections"
+      }
+    }
+  ],
+  "connections_nav_hub_description": "Choose an outbound to see its connections",
   "connections_search_placeholder": "Search connections by host, process, rule, or chain...",
   "connections_close_all_connections": "Close All Connections",
   "connections_empty_message": "No connections found",

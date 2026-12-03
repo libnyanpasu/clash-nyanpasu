@@ -308,7 +308,7 @@ const DiagnosticsBody = ({
         )}
         <Link
           className="text-primary mt-2 inline-block text-xs"
-          to="/main/connections"
+          to="/main/connections/list"
         >
           {m.settings_system_proxy_transparent_diagnostics_view_all()}
         </Link>

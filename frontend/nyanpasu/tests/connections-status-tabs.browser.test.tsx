@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { m } from '@/paraglide/messages'
-import { StatusTabs } from '../src/pages/(main)/main/connections/_modules/status-tabs'
+import { StatusTabs } from '../src/pages/(main)/main/connections/list/_modules/status-tabs'
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ isMinimized: async () => false }),

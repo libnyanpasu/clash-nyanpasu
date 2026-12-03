@@ -30,7 +30,7 @@ import {
   type ConnectionMetadataFields_Serialize,
 } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { ruleLabel } from '../../_modules/traffic-filters'
+import { ruleLabel } from '../../../_modules/traffic-filters'
 import { RelativeTimeCell } from './cells'
 import type { ConnectionRow } from './use-connection-rows'
 

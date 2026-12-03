@@ -13,7 +13,7 @@ import type {
 } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
-import ClosedViewer from '../src/pages/(main)/main/connections/_modules/closed-viewer'
+import ClosedViewer from '../src/pages/(main)/main/connections/list/_modules/closed-viewer'
 import { drag } from './pointer-drag'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
 

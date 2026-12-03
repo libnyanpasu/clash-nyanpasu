@@ -5,7 +5,7 @@ import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
 import { useDeleteClashConnections } from '@nyanpasu/query'
-import type { SearchFilter } from '../../_modules/traffic-filters'
+import type { SearchFilter } from '../../../_modules/traffic-filters'
 import {
   ChainCell,
   RelativeTimeCell,

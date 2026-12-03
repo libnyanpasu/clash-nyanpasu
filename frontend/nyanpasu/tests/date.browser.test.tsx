@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { getLocale, setLocale } from '@/paraglide/runtime'
 import '../src/utils/language'
-import { RelativeTimeCell } from '../src/pages/(main)/main/connections/_modules/cells'
+import { RelativeTimeCell } from '../src/pages/(main)/main/connections/list/_modules/cells'
 
 test.each([
   ['en', '10 minutes ago'],

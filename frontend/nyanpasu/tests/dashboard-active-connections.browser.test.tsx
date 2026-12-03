@@ -207,7 +207,7 @@ test.for([3, 2, 4])(
     })
     const connectionsRoute = createRoute({
       getParentRoute: () => rootRoute,
-      path: '/main/connections',
+      path: '/main/connections/list',
       component: () => <div>Connections page</div>,
     })
     const router = createRouter({

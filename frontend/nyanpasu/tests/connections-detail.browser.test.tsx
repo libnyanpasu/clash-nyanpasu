@@ -11,13 +11,13 @@ import type {
 } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
-import ActiveViewer from '../src/pages/(main)/main/connections/_modules/active-viewer'
-import ClosedViewer from '../src/pages/(main)/main/connections/_modules/closed-viewer'
-import { mockActiveConnections } from '../src/pages/(main)/main/connections/_modules/mock-connections'
+import ActiveViewer from '../src/pages/(main)/main/connections/list/_modules/active-viewer'
+import ClosedViewer from '../src/pages/(main)/main/connections/list/_modules/closed-viewer'
+import { mockActiveConnections } from '../src/pages/(main)/main/connections/list/_modules/mock-connections'
 import {
   closedConnectionDetail,
   ConnectionDetailModal,
-} from '../src/pages/(main)/main/connections/_modules/table-row'
+} from '../src/pages/(main)/main/connections/list/_modules/table-row'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
 
 // Generated commands take the desktop IPC path that `mockIPC` serves.

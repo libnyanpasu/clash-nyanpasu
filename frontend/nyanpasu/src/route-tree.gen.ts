@@ -43,6 +43,7 @@ import { Route as mainMainSettingsAboutRouteRouteImport } from './pages/(main)/m
 import { Route as mainMainTopologyIndexRouteImport } from './pages/(main)/main/topology/index'
 import { Route as trayMenuTrayMenuProxiesIndexRouteImport } from './pages/(tray-menu)/tray-menu/proxies/index'
 import { Route as trayMenuTrayMenuProxiesGroupRouteRouteImport } from './pages/(tray-menu)/tray-menu/proxies/group/route'
+import { Route as mainMainConnectionsListIndexRouteImport } from './pages/(main)/main/connections/list/index'
 import { Route as mainMainProfilesTypeIndexRouteImport } from './pages/(main)/main/profiles/$type/index'
 import { Route as mainMainProfilesFolderIndexRouteImport } from './pages/(main)/main/profiles/folder/index'
 import { Route as mainMainProvidersProxiesKeyRouteImport } from './pages/(main)/main/providers/proxies/$key'
@@ -265,6 +266,12 @@ const trayMenuTrayMenuProxiesGroupRouteRoute =
     id: '/group',
     path: '/group',
     getParentRoute: () => trayMenuTrayMenuProxiesRouteRoute,
+  } as any)
+const mainMainConnectionsListIndexRoute =
+  mainMainConnectionsListIndexRouteImport.update({
+    id: '/list/',
+    path: '/list/',
+    getParentRoute: () => mainMainConnectionsRouteRoute,
   } as any)
 const mainMainProfilesTypeIndexRoute =
   mainMainProfilesTypeIndexRouteImport.update({
@@ -561,6 +568,7 @@ export interface FileRoutesByFullPath {
   '/main/providers/rules/$key': typeof mainMainProvidersRulesKeyRoute
   '/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
+  '/main/connections/list/': typeof mainMainConnectionsListIndexRoute
   '/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
   '/main/settings/about/': typeof mainMainSettingsAboutIndexRoute
@@ -623,6 +631,7 @@ export interface FileRoutesByTo {
   '/main/providers/rules/$key': typeof mainMainProvidersRulesKeyRoute
   '/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
+  '/main/connections/list': typeof mainMainConnectionsListIndexRoute
   '/main/profiles/$type': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder': typeof mainMainProfilesFolderIndexRoute
   '/main/settings/about': typeof mainMainSettingsAboutIndexRoute
@@ -702,6 +711,7 @@ export interface FileRoutesById {
   '/(main)/main/providers/rules/$key': typeof mainMainProvidersRulesKeyRoute
   '/(main)/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/(tray-menu)/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
+  '/(main)/main/connections/list/': typeof mainMainConnectionsListIndexRoute
   '/(main)/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/(main)/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
   '/(main)/main/settings/about/': typeof mainMainSettingsAboutIndexRoute
@@ -782,6 +792,7 @@ export interface FileRouteTypes {
     | '/main/providers/rules/$key'
     | '/main/proxies/group/$name'
     | '/tray-menu/proxies/group/$name'
+    | '/main/connections/list/'
     | '/main/profiles/$type/'
     | '/main/profiles/folder/'
     | '/main/settings/about/'
@@ -844,6 +855,7 @@ export interface FileRouteTypes {
     | '/main/providers/rules/$key'
     | '/main/proxies/group/$name'
     | '/tray-menu/proxies/group/$name'
+    | '/main/connections/list'
     | '/main/profiles/$type'
     | '/main/profiles/folder'
     | '/main/settings/about'
@@ -922,6 +934,7 @@ export interface FileRouteTypes {
     | '/(main)/main/providers/rules/$key'
     | '/(main)/main/proxies/group/$name'
     | '/(tray-menu)/tray-menu/proxies/group/$name'
+    | '/(main)/main/connections/list/'
     | '/(main)/main/profiles/$type/'
     | '/(main)/main/profiles/folder/'
     | '/(main)/main/settings/about/'
@@ -1205,6 +1218,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tray-menu/proxies/group'
       preLoaderRoute: typeof trayMenuTrayMenuProxiesGroupRouteRouteImport
       parentRoute: typeof trayMenuTrayMenuProxiesRouteRoute
+    }
+    '/(main)/main/connections/list/': {
+      id: '/(main)/main/connections/list/'
+      path: '/list'
+      fullPath: '/main/connections/list/'
+      preLoaderRoute: typeof mainMainConnectionsListIndexRouteImport
+      parentRoute: typeof mainMainConnectionsRouteRoute
     }
     '/(main)/main/profiles/$type/': {
       id: '/(main)/main/profiles/$type/'
@@ -1505,11 +1525,13 @@ declare module '@tanstack/react-router' {
 
 interface mainMainConnectionsRouteRouteChildren {
   mainMainConnectionsIndexRoute: typeof mainMainConnectionsIndexRoute
+  mainMainConnectionsListIndexRoute: typeof mainMainConnectionsListIndexRoute
 }
 
 const mainMainConnectionsRouteRouteChildren: mainMainConnectionsRouteRouteChildren =
   {
     mainMainConnectionsIndexRoute: mainMainConnectionsIndexRoute,
+    mainMainConnectionsListIndexRoute: mainMainConnectionsListIndexRoute,
   }
 
 const mainMainConnectionsRouteRouteWithChildren =

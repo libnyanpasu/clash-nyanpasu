@@ -1,5 +1,5 @@
 import ListRounded from '~icons/material-symbols/lists-rounded'
-import { useMemo, type PropsWithChildren, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import z from 'zod'
 import {
   NavigationSidebar,
@@ -9,16 +9,45 @@ import {
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
+import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
-import { useClashRules } from '@nyanpasu/query'
-import { createFileRoute, Link, Outlet } from '@tanstack/react-router'
+import { useIsMobile } from '@nyanpasu/hooks'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
 import { RANGES, searchFilterSchema } from '../_modules/traffic-filters'
 import ProxyIcon from '../rules/_modules/proxy-icon'
+import { useOutbounds } from './_modules/use-outbounds'
 
 export const Route = createFileRoute('/(main)/main/connections')({
   component: RouteComponent,
+  beforeLoad: ({ location, search }) => {
+    // Existing shared URLs choose the list page through their selection.
+    const { proxy, scope, range, filters, q } = search
+    const selected =
+      proxy != null ||
+      scope !== undefined ||
+      range !== undefined ||
+      filters !== undefined ||
+      q !== undefined
+
+    if (
+      location.pathname.replace(/\/$/, '') !== '/main/connections' ||
+      !selected
+    ) {
+      return
+    }
+
+    throw redirect({
+      to: '/main/connections/list',
+      search,
+      state: keepReturn,
+      replace: true,
+    })
+  },
+  staticData: {
+    crumb: { title: () => m.navbar_label_connections(), hub: true },
+  },
   validateSearch: z.object({
     proxy: z.string().optional().nullable(),
     scope: z.enum(['all', 'active', 'closed']).optional(),
@@ -28,14 +57,7 @@ export const Route = createFileRoute('/(main)/main/connections')({
   }),
 })
 
-const Item = ({
-  item,
-  children,
-  icon,
-}: PropsWithChildren<{
-  item?: string
-  icon: ReactNode
-}>) => {
+const OutboundItem = ({ item, icon }: { item?: string; icon: ReactNode }) => {
   const { proxy } = Route.useSearch()
 
   return (
@@ -44,63 +66,54 @@ const Item = ({
       icon={icon}
       renderLink={(content) => (
         <Link
-          from={Route.fullPath}
-          to="."
-          search={(previous) => ({
-            ...previous,
-            proxy: item,
-          })}
+          to="/main/connections/list"
+          search={(previous) => ({ ...previous, proxy: item })}
           state={keepReturn}
         >
           {content}
         </Link>
       )}
     >
-      {children}
+      {item ?? m.connections_all_connections()}
     </NavigationSidebarItem>
   )
 }
 
-const ProxySelector = () => {
-  const { data } = useClashRules()
-
-  const allProxy = useMemo(() => {
-    const proxies =
-      data?.rules
-        .map((rule) => rule.proxy)
-        .filter((proxy): proxy is string => !!proxy) ?? []
-
-    return [...new Set(proxies)]
-  }, [data])
+function OutboundSidebar() {
+  const outbounds = useOutbounds()
 
   return (
-    <NavigationSidebarContent className="pb-16">
-      <Item icon={<ListRounded />}>{m.connections_all_connections()}</Item>
+    <NavigationSidebar aria-label={m.connections_nav_label()}>
+      <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
+        <NavigationSidebarContent className="pb-16">
+          <OutboundItem icon={<ListRounded />} />
 
-      {allProxy.map((item) => (
-        <Item key={item} item={item} icon={<ProxyIcon groupName={item} />}>
-          {item}
-        </Item>
-      ))}
-    </NavigationSidebarContent>
+          {outbounds.map((item) => (
+            <OutboundItem
+              key={item}
+              item={item}
+              icon={<ProxyIcon groupName={item} />}
+            />
+          ))}
+        </NavigationSidebarContent>
+      </ScrollArea>
+
+      <NavigationSidebarToggle aria-label={m.connections_nav_label()}>
+        {m.navigation_sidebar_collapse()}
+      </NavigationSidebarToggle>
+    </NavigationSidebar>
   )
 }
 
 function RouteComponent() {
+  const isMobile = useIsMobile()
+
   return (
     <SidebarProvider defaultOpen={false}>
-      <div className={dataPageLayoutVariants()}>
-        <NavigationSidebar>
-          <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
-            <ProxySelector />
-          </ScrollArea>
+      <div className={dataPageLayoutVariants()} data-slot="connections-page">
+        {!isMobile && <OutboundSidebar />}
 
-          <NavigationSidebarToggle aria-label={m.connections_all_connections()}>
-            {m.navigation_sidebar_collapse()}
-          </NavigationSidebarToggle>
-        </NavigationSidebar>
-
-        <Outlet />
+        <AnimatedOutletPreset className="flex min-h-0 flex-1 flex-col" />
       </div>
     </SidebarProvider>
   )

@@ -179,3 +179,41 @@ test.each(entryCases)(
     await view.unmount()
   },
 )
+
+test('mobile settings navbar links to the settings menu and stays active on subpages', async () => {
+  proxies.publish(snapshot(0))
+  const root = createRootRoute({
+    component: () => (
+      <>
+        <MobileNavbar />
+        <Outlet />
+      </>
+    ),
+  })
+  const settingsRoute = createRoute({
+    getParentRoute: () => root,
+    path: '/main/settings',
+    component: Outlet,
+  })
+  const proxySettingsRoute = createRoute({
+    getParentRoute: () => settingsRoute,
+    path: 'system/proxy',
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([
+      settingsRoute.addChildren([proxySettingsRoute]),
+    ]),
+    history: createMemoryHistory({
+      initialEntries: ['/main/settings/system/proxy'],
+    }),
+  })
+  const view = await render(<RouterProvider router={router} />)
+  const settingsLink = view.container.querySelector<HTMLAnchorElement>(
+    'a[href*="/main/settings"]',
+  )
+  expect(settingsLink?.getAttribute('href')).toBe('/main/settings')
+  expect(settingsLink?.getAttribute('data-active')).toBe('true')
+  settingsLink?.click()
+  await expect.poll(() => router.state.location.pathname).toBe('/main/settings')
+  await view.unmount()
+})

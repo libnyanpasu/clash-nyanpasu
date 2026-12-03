@@ -153,6 +153,14 @@ APIs for callers that do not exist.
   tuples are fine.
 - Use typed enums and actor messages for protocols and finite states, not strings or
   integers.
+- Derive an enum's variant list and its mappings to tags and strings; never write them
+  out by hand, so they cannot drift from the definition. Take the list from
+  `strum::VariantArray` or `strum::EnumIter`/`EnumCount`, a numeric tag from
+  `strum::FromRepr`, and a string from serde or `strum::EnumString`/`Display`/
+  `IntoStaticStr`; no `const ALL: [Self; N] = [...]` array or `match` that restates the
+  variants. When the order means something, declare the variants in that order and say
+  so on the enum. A type that crosses RPC derives serde and Specta itself (section 6)
+  rather than being copied into a mirror enum that a `match` converts.
 - Use private fields when construction must establish an invariant, and keep every
   decoding path through the validating constructor, as `ManagedProfilePath` does.
 
@@ -417,6 +425,12 @@ behavior verification; do not mix it into feature work.
    string-bucket error variants with domain variants.
 8. **Documentation.** Document exported cross-crate APIs crate by crate. Only a crate
    that is clean may opt into `missing_docs`.
+9. **Hand-written variant lists.** `const ALL` arrays restate the variants of
+   `IpLookupProvider` (`nyanpasu-config/src/application/public_ip_probe.rs`),
+   `JournalLocation` (`nyanpasu-profile-io/src/fs_service.rs`), `EventName`
+   (`nyanpasu-rpc-protocol/src/event.rs`), `Dimension` (`nyanpasu-traffic/src/model.rs`)
+   and, in its tests, `I18nLanguage` (`nyanpasu-config/src/application/i18n.rs`).
+   Derive them with strum (section 5.2).
 
 A migration change is complete when its area meets the rule, the relevant behavior
 tests pass, and no compatibility wrapper was added to avoid updating callers.
@@ -429,6 +443,7 @@ tests pass, and no compatibility wrapper was added to avoid updating callers.
   pure services, or neutral crates.
 - Ownership, error, and concurrency semantics match the API contract.
 - New persisted fields decode old files, and RPC types have regenerated bindings.
+- Variant lists and enum↔tag/string mappings are derived, not written out.
 - Every `unsafe`, `catch_recoverable`, and lint suppression has its comment and narrow
   scope, and no poisoned lock is recovered.
 - Comments and documentation describe the new behavior.

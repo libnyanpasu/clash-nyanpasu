@@ -37,6 +37,7 @@ command | create_profile | profile:write | profile.store |  |  | desktop,http,lo
 command | create_profile_folder | profile:write | profile.layout |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | create_proxy_group_folder | profile:write | profile.layout |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | create_remote_access_token | remote:write | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
+command | delete_config_backup | settings:write | settings.backup |  |  | desktop | tauri/src/ipc/settings/backup.rs
 command | delete_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | disable_sync | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | discard_app_update_package | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
@@ -95,6 +96,7 @@ command | get_runtime_yaml | profile:read | profile.runtime | sensitive |  | des
 command | get_service_install_prompt | system:read | system.service | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/host.rs
 command | get_service_status_summary | system:read | system.service |  |  | desktop,http | nyanpasu-rpc/src/commands/status.rs
 command | get_storage_item | settings:read | settings.storage | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/storage.rs
+command | get_storage_locations | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | get_sync_provider_kinds | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | get_sync_settings | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | get_sync_status | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
@@ -120,17 +122,20 @@ command | is_appimage | system:read | system.os |  |  | desktop,http | nyanpasu-
 command | is_portable | system:read | system.os |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | is_tray_icon_set | system:read | system.icons |  |  | desktop,http | nyanpasu-rpc/src/commands/icons.rs
 command | is_widget_icon_set | system:read | system.icons |  |  | desktop,http | nyanpasu-rpc/src/commands/icons.rs
+command | list_config_backups | settings:read | settings.backup | sensitive |  | desktop | tauri/src/ipc/settings/backup.rs
 command | list_local_networks | remote:read | remote.settings |  |  | desktop | nyanpasu-rpc/src/commands/remote/settings.rs
 command | list_log_files | logs:read | logs.app |  |  | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | list_remote_access_tokens | remote:read | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | list_remote_browser_sessions | remote:read | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | list_sync_conflicts | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | list_sync_snapshots | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
+command | measure_storage_usage | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | mutate_proxies | proxy:write | proxy.groups |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | open_app_config_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | open_app_data_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | open_backups_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | open_candidate_config_window | system:write | system.window |  |  | desktop | tauri/src/ipc/system/window.rs
+command | open_config_backup | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | open_core_dir | system:write | system.core |  |  | desktop | tauri/src/ipc.rs
 command | open_log_session | logs:read | logs.app |  | read | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | open_logs_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs

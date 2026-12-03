@@ -37,6 +37,7 @@ command | create_profile | profile:write |  | mutation | desktop,http,local |  |
 command | create_profile_folder | profile:write |  | mutation | desktop,http |  | presentation
 command | create_proxy_group_folder | profile:write |  | mutation | desktop,http |  | presentation
 command | create_remote_access_token | remote:write |  | mutation | desktop,local |  |
+command | delete_config_backup | settings:write |  | mutation | desktop |  |
 command | delete_profile | profile:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | disable_sync | settings:write |  | mutation | desktop |  |
 command | discard_app_update_package | system:write |  | mutation | desktop | app_update |
@@ -95,6 +96,7 @@ command | get_runtime_yaml | profile:read | sensitive | query | desktop,http |  
 command | get_service_install_prompt | system:read | sensitive | query | desktop,http |  |
 command | get_service_status_summary | system:read |  | query | desktop,http |  |
 command | get_storage_item | settings:read | sensitive | query | desktop,http,local |  |
+command | get_storage_locations | system:read | sensitive | query | desktop |  |
 command | get_sync_provider_kinds | settings:read |  | query | desktop |  |
 command | get_sync_settings | settings:read | sensitive | query | desktop |  |
 command | get_sync_status | settings:read |  | query | desktop |  |
@@ -120,17 +122,20 @@ command | is_appimage | system:read |  | query | desktop,http |  |
 command | is_portable | system:read |  | query | desktop,http |  |
 command | is_tray_icon_set | system:read |  | query | desktop,http |  |
 command | is_widget_icon_set | system:read |  | query | desktop,http |  |
+command | list_config_backups | settings:read | sensitive | query | desktop |  |
 command | list_local_networks | remote:read |  | query | desktop |  |
 command | list_log_files | logs:read |  | query | desktop,http,local |  |
 command | list_remote_access_tokens | remote:read |  | query | desktop,local |  |
 command | list_remote_browser_sessions | remote:read |  | query | desktop,local |  |
 command | list_sync_conflicts | settings:read | sensitive | query | desktop |  |
 command | list_sync_snapshots | settings:read |  | query | desktop |  |
+command | measure_storage_usage | system:read | sensitive | query | desktop | caller_webview |
 command | mutate_proxies | proxy:write |  | mutation | desktop,http |  | presentation
 command | open_app_config_dir | system:write |  | mutation | desktop | opener |
 command | open_app_data_dir | system:write |  | mutation | desktop | opener |
 command | open_backups_dir | system:write |  | mutation | desktop | opener |
 command | open_candidate_config_window | system:write |  | mutation | desktop | window |
+command | open_config_backup | system:write |  | mutation | desktop | opener |
 command | open_core_dir | system:write |  | mutation | desktop | opener |
 command | open_log_session | logs:read |  | mutation | desktop,http,local |  |
 command | open_logs_dir | system:write |  | mutation | desktop | opener |

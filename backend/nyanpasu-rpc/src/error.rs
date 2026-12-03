@@ -196,6 +196,7 @@ unknown_domain!(
     nyanpasu_core::sync::SyncFailure,
     nyanpasu_core::client::sync::Error,
     nyanpasu_migration::backup::BackupError,
+    nyanpasu_paths::usage::MeasureError,
     RemoteAuthError,
     RemoteAccessCertificateError,
 );

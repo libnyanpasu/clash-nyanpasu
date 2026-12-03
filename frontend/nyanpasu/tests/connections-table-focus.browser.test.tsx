@@ -8,8 +8,8 @@ import { expect, test } from 'vitest'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import ConnectionsTable, {
   type ConnectionColumn,
-} from '../src/pages/(main)/main/connections/_modules/connections-table'
-import { useTabFocus } from '../src/pages/(main)/main/connections/_modules/use-connection-rows'
+} from '../src/pages/(main)/main/connections/list/_modules/connections-table'
+import { useTabFocus } from '../src/pages/(main)/main/connections/list/_modules/use-connection-rows'
 
 type Row = { id: string }
 

@@ -1,8 +1,10 @@
 import { m } from '@/paraglide/messages'
 import { dimensionName } from '@/utils/traffic-usage'
-import FilterChips, { type FilterChipItem } from '../../_modules/filter-chips'
-import { rangeName } from '../../_modules/traffic-filters'
-import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
+import FilterChips, {
+  type FilterChipItem,
+} from '../../../_modules/filter-chips'
+import { rangeName } from '../../../_modules/traffic-filters'
+import { useUsageLabelOf } from '../../../_modules/use-usage-label-of'
 import type { ConnectionsSelection } from './use-connection-rows'
 
 /** The selection another page brought, as chips that remove its conditions. */

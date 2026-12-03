@@ -12,7 +12,7 @@ import {
 } from '@nyanpasu/query'
 import type { TrafficScope } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { toTrafficFilters } from '../../_modules/traffic-filters'
+import { toTrafficFilters } from '../../../_modules/traffic-filters'
 import {
   isFiltered,
   mockActiveRows,

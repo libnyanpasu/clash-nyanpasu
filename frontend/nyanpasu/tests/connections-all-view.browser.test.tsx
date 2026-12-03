@@ -14,9 +14,9 @@ import { QueryClient } from '@tanstack/react-query'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import AllViewer, {
   mergeConnectionRows,
-} from '../src/pages/(main)/main/connections/_modules/all-viewer'
-import { mockActiveConnections } from '../src/pages/(main)/main/connections/_modules/mock-connections'
-import type { ConnectionRow } from '../src/pages/(main)/main/connections/_modules/use-connection-rows'
+} from '../src/pages/(main)/main/connections/list/_modules/all-viewer'
+import { mockActiveConnections } from '../src/pages/(main)/main/connections/list/_modules/mock-connections'
+import type { ConnectionRow } from '../src/pages/(main)/main/connections/list/_modules/use-connection-rows'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
 
 // Generated commands take the desktop IPC path that `mockIPC` serves.

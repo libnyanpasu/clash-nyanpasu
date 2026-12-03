@@ -569,7 +569,7 @@ test('a legacy source view opens the source ranking with its state', async ({
   mockBackend()
   const returnTo: ReturnTicket = {
     page: 'connections',
-    href: '/main/connections/',
+    href: '/main/connections/list/',
     index: 0,
   }
   const { view, router } = await openRoute(

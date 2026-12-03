@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { resolveColumnOrder } from '../src/pages/(main)/main/connections/_modules/column-settings.ts'
+import { resolveColumnOrder } from '../src/pages/(main)/main/connections/list/_modules/column-settings.ts'
 
 const ids = ['Host', 'Chains', 'Process', 'Time']
 

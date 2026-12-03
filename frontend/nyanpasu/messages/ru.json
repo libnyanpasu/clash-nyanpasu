@@ -1434,6 +1434,22 @@
   "rules_view_connections": "Показать эти соединения",
   "rules_view_usage": "Показать использование",
   "connections_all_connections": "Все соединения",
+  "connections_nav_label": "Навигация по соединениям",
+  "connections_nav_outbound": "Исходящие",
+  "connections_nav_all_description": "Все соединения через любые исходящие",
+  "connections_nav_active_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} активное соединение",
+        "countPlural=few": "{count} активных соединения",
+        "countPlural=many": "{count} активных соединений",
+        "countPlural=other": "{count} активного соединения"
+      }
+    }
+  ],
+  "connections_nav_hub_description": "Выберите исходящее, чтобы увидеть его соединения",
   "connections_search_placeholder": "Поиск соединений (хост, процесс, правило, цепочки)...",
   "connections_close_all_connections": "Закрыть все соединения",
   "connections_empty_message": "Не найдено ни одного соединения",

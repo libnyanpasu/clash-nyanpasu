@@ -78,7 +78,10 @@ function RouteComponent() {
     () =>
       crossNavigate({
         from: 'traffic',
-        to: { to: '/main/connections', search: { scope, range, filters } },
+        to: {
+          to: '/main/connections/list',
+          search: { scope, range, filters },
+        },
       }),
     [crossNavigate, scope, range, filters],
   )

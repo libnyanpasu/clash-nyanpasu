@@ -16,8 +16,8 @@ import type {
 import {
   toTrafficFilters,
   type SearchFilter,
-} from '../../_modules/traffic-filters'
-import { groupKey } from '../../topology/_modules/mock-traffic'
+} from '../../../_modules/traffic-filters'
+import { groupKey } from '../../../topology/_modules/mock-traffic'
 import {
   mockActiveConnections,
   mockActiveDimensions,

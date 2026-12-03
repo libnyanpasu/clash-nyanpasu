@@ -191,7 +191,7 @@ const ActiveConnectionsLive = memo(function ActiveConnectionsLive() {
                   onClick={(event) => {
                     if (!interactive) event.preventDefault()
                   }}
-                  to="/main/connections"
+                  to="/main/connections/list"
                 >
                   <OpenInNewRounded className="size-4" />
                 </Link>

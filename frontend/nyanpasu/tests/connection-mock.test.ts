@@ -3,7 +3,7 @@ import {
   mockActiveConnections,
   mockActiveDimensions,
   mockClosedConnections,
-} from '../src/pages/(main)/main/connections/_modules/mock-connections.ts'
+} from '../src/pages/(main)/main/connections/list/_modules/mock-connections.ts'
 
 const now = Date.UTC(2026, 9, 1, 12, 0, 0)
 

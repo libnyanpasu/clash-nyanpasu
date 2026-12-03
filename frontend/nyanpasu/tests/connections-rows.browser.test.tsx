@@ -7,8 +7,8 @@ import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import parseTraffic from '@/utils/parse-traffic'
 import type { ClashConnection_Serialize } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
-import ActiveViewer from '../src/pages/(main)/main/connections/_modules/active-viewer'
-import { mockActiveConnections } from '../src/pages/(main)/main/connections/_modules/mock-connections'
+import ActiveViewer from '../src/pages/(main)/main/connections/list/_modules/active-viewer'
+import { mockActiveConnections } from '../src/pages/(main)/main/connections/list/_modules/mock-connections'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({

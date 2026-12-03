@@ -69,7 +69,7 @@ const rulesIndexRoute = RulesIndexRoute.update({
 
 const connectionsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/main/connections',
+  path: '/main/connections/list',
   component: () => <div data-testid="connections-target" />,
 })
 
@@ -120,7 +120,7 @@ test('rules surface sorts by connections and jumps to filtered connections', asy
   await connections.click()
   await expect
     .poll(() => router.state.location.pathname)
-    .toBe('/main/connections')
+    .toBe('/main/connections/list')
   expect(router.state.location.search).toEqual({
     scope: 'active',
     filters: [{ d: 'rule', v: 'DomainSuffix,rule-119.example' }],

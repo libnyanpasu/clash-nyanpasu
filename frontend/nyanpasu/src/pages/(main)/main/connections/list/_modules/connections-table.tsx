@@ -33,11 +33,11 @@ import {
 } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useLocalStorage } from '@uidotdev/usehooks'
-import { useDataPageBottomInset } from '../../_modules/data-page'
+import { useDataPageBottomInset } from '../../../_modules/data-page'
 import {
   focusHighlightStyle,
   useFocusHighlight,
-} from '../../_modules/focus-highlight'
+} from '../../../_modules/focus-highlight'
 import { RowsTickContext } from './cells'
 import { useColumnSettings } from './column-settings'
 import ColumnSettingsModal from './column-settings-modal'

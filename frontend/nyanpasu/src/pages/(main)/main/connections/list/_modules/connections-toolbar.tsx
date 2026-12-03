@@ -11,7 +11,7 @@ import { SearchField } from '@nyanpasu/ui/search-field'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
-import { DataPageToolbar } from '../../_modules/data-page'
+import { DataPageToolbar } from '../../../_modules/data-page'
 import ConnectionsFilters from './connections-filters'
 import { isFiltered, type ConnectionsSelection } from './use-connection-rows'
 

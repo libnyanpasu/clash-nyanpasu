@@ -37,6 +37,7 @@ command | create_profile | profile | mutation | desktop,http,local |  | elevatio
 command | create_profile_folder | profile | mutation | desktop,http |  | presentation
 command | create_proxy_group_folder | profile | mutation | desktop,http |  | presentation
 command | create_remote_access_token | remote_admin | mutation | desktop,local |  |
+command | delete_config_backup | settings | mutation | desktop |  |
 command | delete_profile | profile | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | disable_sync | settings | mutation | desktop |  |
 command | discard_app_update_package | system | mutation | desktop | app_update |
@@ -95,6 +96,7 @@ command | get_runtime_yaml | sensitive_read | query | desktop,http |  |
 command | get_service_install_prompt | sensitive_read | query | desktop,http |  |
 command | get_service_status_summary | read | query | desktop,http |  |
 command | get_storage_item | sensitive_read | query | desktop,http,local |  |
+command | get_storage_locations | sensitive_read | query | desktop |  |
 command | get_sync_provider_kinds | read | query | desktop |  |
 command | get_sync_settings | sensitive_read | query | desktop |  |
 command | get_sync_status | read | query | desktop |  |
@@ -120,17 +122,20 @@ command | is_appimage | read | query | desktop,http |  |
 command | is_portable | read | query | desktop,http |  |
 command | is_tray_icon_set | read | query | desktop,http |  |
 command | is_widget_icon_set | read | query | desktop,http |  |
+command | list_config_backups | sensitive_read | query | desktop |  |
 command | list_local_networks | remote_admin | query | desktop |  |
 command | list_log_files | read | query | desktop,http,local |  |
 command | list_remote_access_tokens | remote_admin | query | desktop,local |  |
 command | list_remote_browser_sessions | remote_admin | query | desktop,local |  |
 command | list_sync_conflicts | sensitive_read | query | desktop |  |
 command | list_sync_snapshots | read | query | desktop |  |
+command | measure_storage_usage | sensitive_read | query | desktop |  |
 command | mutate_proxies | proxy | mutation | desktop,http |  | presentation
 command | open_app_config_dir | system | mutation | desktop | opener |
 command | open_app_data_dir | system | mutation | desktop | opener |
 command | open_backups_dir | system | mutation | desktop | opener |
 command | open_candidate_config_window | system | mutation | desktop | window |
+command | open_config_backup | system | mutation | desktop | opener |
 command | open_core_dir | system | mutation | desktop | opener |
 command | open_log_session | read | mutation | desktop,http,local |  |
 command | open_logs_dir | system | mutation | desktop | opener |

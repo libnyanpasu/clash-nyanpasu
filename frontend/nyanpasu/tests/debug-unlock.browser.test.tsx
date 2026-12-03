@@ -223,17 +223,15 @@ test('5 rapid taps on the About logo unlock debug, persist across remount, and a
     .poll(() => remounted.router.state.location.pathname)
     .toBe('/main/settings/debug')
 
-  // Directory and backup buttons moved to Storage and are absent from Debug.
+  // Directory and backup actions moved to Storage and are absent from Debug.
   expect(
     remounted.view
-      .getByRole('button', {
-        name: m.settings_debug_utils_open_config_directory(),
-      })
+      .getByRole('button', { name: m.settings_storage_backup_open_folder() })
       .query(),
   ).toBeNull()
   expect(
     remounted.view
-      .getByRole('button', { name: m.settings_debug_utils_create_backup() })
+      .getByRole('button', { name: m.settings_storage_backup_create() })
       .query(),
   ).toBeNull()
 

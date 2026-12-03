@@ -294,6 +294,32 @@ export function createRpcClient(
       coreType: ClashCore_Deserialize,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<string>('get_core_version', { coreType }, options),
+    getStorageLocations: (options?: InvokeOptions) =>
+      __RPC_INVOKE<StorageLocationsInfo_Serialize>(
+        'get_storage_locations',
+        undefined,
+        options,
+      ),
+    /**
+     *  Measures the space used. `on_progress` receives the running totals while the walk
+     *  goes on, at most every [`nyanpasu_paths::usage::PROGRESS_INTERVAL`], and every frame
+     *  is sent before the reply, which carries the final figures.
+     */
+    measureStorageUsage: (
+      onProgress: Channel<StorageUsage_Deserialize>,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<StorageUsage_Serialize>(
+        'measure_storage_usage',
+        { onProgress },
+        options,
+      ),
+    listConfigBackups: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ConfigBackupEntry_Serialize[]>(
+        'list_config_backups',
+        undefined,
+        options,
+      ),
     /**
      *  The application settings without the URLs that can carry credentials. The full config is
      *  [`get_app_config`].
@@ -867,12 +893,17 @@ export function createRpcClient(
       __RPC_INVOKE<null>('open_app_data_dir', undefined, options),
     openBackupsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_backups_dir', undefined, options),
+    /**  Opens one configuration backup directory; the name cannot leave the backups directory. */
+    openConfigBackup: (name: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('open_config_backup', { name }, options),
     createConfigBackup: (options?: InvokeOptions) =>
       __RPC_INVOKE<ConfigBackupInfo>(
         'create_config_backup',
         undefined,
         options,
       ),
+    deleteConfigBackup: (name: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('delete_config_backup', { name }, options),
     openLogsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_logs_dir', undefined, options),
     openWebUrl: (url: string, options?: InvokeOptions) =>
@@ -3081,6 +3112,13 @@ export type CandidateStage =
   /**  It took effect, but the files derived from it were not published. */
   | 'applied_unpublished'
 
+/**  The files of one category. */
+export type CategoryUsage = {
+  category: UsageCategory
+  bytes: number
+  files: number
+}
+
 /**
  *  A patch of the controller exposure: whether the core accepts connections from the LAN, and the
  *  secret that guards its controller.
@@ -3955,10 +3993,64 @@ export type CompositionConfig_Serialize = {
 
 export type CompositionMemberRole = 'base' | 'contributor'
 
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry =
+  ConfigBackupEntry_Serialize | ConfigBackupEntry_Deserialize
+
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry_Deserialize = {
+  name: string
+  origin: ConfigBackupOrigin_Deserialize
+  /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
+  created_at_ms?: number | null
+  app_version?: string | null
+  bytes: number
+  /**  The next manual backup deletes this one. */
+  pruned_next: boolean
+}
+
+/**  One backup directory, newest first in a list. */
+export type ConfigBackupEntry_Serialize = {
+  name: string
+  origin: ConfigBackupOrigin_Serialize
+  /**  Milliseconds since the Unix epoch; `None` when nothing records the time. */
+  created_at_ms: number | null
+  app_version: string | null
+  bytes: number
+  /**  The next manual backup deletes this one. */
+  pruned_next: boolean
+}
+
 export type ConfigBackupInfo = {
   name: string
   path: string
 }
+
+/**  What made a backup. */
+export type ConfigBackupOrigin =
+  ConfigBackupOrigin_Serialize | ConfigBackupOrigin_Deserialize
+
+/**  What made a backup. */
+export type ConfigBackupOrigin_Deserialize =
+  | { type: 'manual' }
+  /**
+   *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
+   *  name records them.
+   */
+  | { type: 'migration'; from?: string | null; target?: string | null }
+  /**  A directory this application did not name, such as one copied in by hand. */
+  | { type: 'other' }
+
+/**  What made a backup. */
+export type ConfigBackupOrigin_Serialize =
+  | { type: 'manual' }
+  /**
+   *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
+   *  name records them.
+   */
+  | { type: 'migration'; from: string | null; target: string | null }
+  /**  A directory this application did not name, such as one copied in by hand. */
+  | { type: 'other' }
 
 /**  A profile that can produce a complete config and can be selected by current. */
 export type ConfigDefinition =
@@ -11115,6 +11207,45 @@ export type Role =
   /**  The desktop window and the same-user local socket; never assignable. */
   | 'owner'
 
+/**  Whether a root could be walked. */
+export type RootStatus =
+  | 'measured'
+  /**  The root itself could not be read; its figures are zero. */
+  | 'unavailable'
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage = RootUsage_Serialize | RootUsage_Deserialize
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage_Deserialize = {
+  root: StorageRoot
+  status: RootStatus
+  bytes: number
+  files: number
+  /**
+   *  Entries below the root whose metadata or listing could not be read; their size
+   *  is missing from `bytes`.
+   */
+  unreadable: number
+  /**  One of the unreadable entries; which one is unspecified, as the walk is parallel. */
+  first_unreadable?: string | null
+}
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage_Serialize = {
+  root: StorageRoot
+  status: RootStatus
+  bytes: number
+  files: number
+  /**
+   *  Entries below the root whose metadata or listing could not be read; their size
+   *  is missing from `bytes`.
+   */
+  unreadable: number
+  /**  One of the unreadable entries; which one is unspecified, as the walk is parallel. */
+  first_unreadable: string | null
+}
+
 /**
  *  Canonical command reply union for app-update state-changing commands.
  *
@@ -12382,6 +12513,27 @@ export type StorageItem_Serialize<T> = {
   revision: StorageRevision
 }
 
+export type StorageLocationsInfo =
+  StorageLocationsInfo_Serialize | StorageLocationsInfo_Deserialize
+
+export type StorageLocationsInfo_Deserialize = {
+  config: string
+  data: string
+  logs: string
+  backups: string
+  /**  The program directory; `None` when it is unknown. */
+  install?: string | null
+}
+
+export type StorageLocationsInfo_Serialize = {
+  config: string
+  data: string
+  logs: string
+  backups: string
+  /**  The program directory; `None` when it is unknown. */
+  install: string | null
+}
+
 /**
  *  What a storage operation failed with. Library causes stay in `source`
  *  (skipped on the wire); they reach the user only through the copied detail.
@@ -12413,6 +12565,41 @@ export type StorageResyncEvent = Record<string, never>
  *  memory and starts at 0 each time the store opens.
  */
 export type StorageRevision = number
+
+/**  Which of the two base directories an error or a measurement is about. */
+export type StorageRoot = 'config' | 'data'
+
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage = StorageUsage_Serialize | StorageUsage_Deserialize
+
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage_Deserialize = {
+  /**  The config root, then the data root. */
+  roots: RootUsage_Deserialize[]
+  /**  Every category in [`UsageCategory::VARIANTS`] order, including empty ones. */
+  categories: CategoryUsage[]
+  /**  The walk has finished: these are the final figures, not a running total. */
+  done: boolean
+}
+
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage_Serialize = {
+  /**  The config root, then the data root. */
+  roots: RootUsage_Serialize[]
+  /**  Every category in [`UsageCategory::VARIANTS`] order, including empty ones. */
+  categories: CategoryUsage[]
+  /**  The walk has finished: these are the final figures, not a running total. */
+  done: boolean
+}
 
 /**
  *  Event emitted to all windows when a storage value changes.
@@ -13394,6 +13581,25 @@ export type Usage = {
   bytes: Bytes
   connections: number
 }
+
+/**
+ *  What the space is used for, as the storage page groups it. The variants are declared
+ *  in the order the page shows them, which is the order of [`UsageCategory::VARIANTS`].
+ */
+export type UsageCategory =
+  /**
+   *  Configuration, profiles and device bookkeeping; anything unclassified in the
+   *  config root.
+   */
+  | 'config'
+  /**  Core executables, geodata and what ships beside a core. */
+  | 'binary'
+  /**  Databases, traffic history and the sync baseline. */
+  | 'state'
+  | 'backups'
+  | 'logs'
+  /**  Caches, secrets, derived files and anything unclassified in the data root. */
+  | 'other'
 
 /**
  *  Exclusive position for heaviest-first paging of grouped usage: the last group of a page, with

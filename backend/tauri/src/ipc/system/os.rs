@@ -248,6 +248,16 @@ pub fn open_backups_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
     Ok(())
 }
 
+/// Opens one configuration backup directory; the name cannot leave the backups directory.
+#[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub fn open_config_backup(client: State<'_, NyanpasuClient>, name: String) -> Result<()> {
+    let name = nyanpasu_migration::backup::BackupName::parse(&name)?;
+    (crate::utils::open::that(client.config_backup_path(&name)?))?;
+    Ok(())
+}
+
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
 #[specta::specta]

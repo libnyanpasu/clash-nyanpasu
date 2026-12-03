@@ -322,6 +322,8 @@
   "settings_user_interface_theme_color_chroma": "色度",
   "settings_user_interface_theme_color_tone": "色调",
   "settings_user_interface_theme_color_entry_description": "{color} · {style}",
+  "settings_user_interface_system_font_label": "使用系统字体",
+  "settings_user_interface_system_font_description": "改用操作系统的界面字体，在低缩放比例下文字可能更清晰。",
   "settings_user_interface_theme_preview_mockup": "Clash Nyanpasu 预览（{mode}）",
   "settings_user_interface_theme_unsaved": "未保存的更改",
   "settings_user_interface_theme_applying": "正在应用…",

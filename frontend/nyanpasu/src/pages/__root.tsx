@@ -16,6 +16,7 @@ import { useProfileLookup } from '@/components/profile-label'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import CustomCssProvider from '@/components/providers/custom-css-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
+import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { m } from '@/paraglide/messages'
@@ -331,6 +332,7 @@ function AuthenticatedApp() {
       <SnackbarProvider>
         <ImportUrlProvider>
           <WindowReadyReporter canRead={canReadSettings} />
+          <SystemFontSync />
           <MutationDegradationNotifier
             handler={degradationHandler}
             canRead={canReadProfiles}

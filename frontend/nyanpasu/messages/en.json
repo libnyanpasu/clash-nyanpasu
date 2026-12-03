@@ -331,6 +331,8 @@
   "settings_user_interface_theme_color_chroma": "Chroma",
   "settings_user_interface_theme_color_tone": "Tone",
   "settings_user_interface_theme_color_entry_description": "{color} · {style}",
+  "settings_user_interface_system_font_label": "Use system font",
+  "settings_user_interface_system_font_description": "Use the operating system's UI font. Text may look sharper at low display scaling.",
   "settings_user_interface_theme_preview_mockup": "Clash Nyanpasu preview ({mode})",
   "settings_user_interface_theme_unsaved": "Unsaved changes",
   "settings_user_interface_theme_applying": "Applying…",

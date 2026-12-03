@@ -18,6 +18,7 @@ import { routeTree } from './route-tree.gen'
 import { reactRootErrorOptions } from './services/error-reporting'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
+import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
 
 if (!window.ResizeObserver) {
   window.ResizeObserver = ResizeObserver
@@ -39,6 +40,9 @@ document.documentElement.classList.toggle(
   'dark',
   window.matchMedia('(prefers-color-scheme: dark)').matches,
 )
+
+// apply the cached font preference before the first paint to avoid a font swap
+applyDocumentFont(getCachedSystemFont())
 
 // Set up a Router instance
 const router = createRouter({

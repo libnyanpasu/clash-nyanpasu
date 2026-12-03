@@ -55,7 +55,7 @@
 }
 
 /*
- * A log row the data adds (see logs/_modules/log-viewer.tsx) rises into
+ * A log row the data adds (see logs/list/_modules/log-viewer.tsx) rises into
  * place. It moves with `translate`, which composes with the virtual list's
  * inline `transform` instead of replacing it.
  */

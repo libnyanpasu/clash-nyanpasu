@@ -12,7 +12,7 @@ import { m } from '@/paraglide/messages'
 import { useMeowLogbook, type MeowCore } from '@nyanpasu/query'
 import type { MeowLogbookEntry } from '@nyanpasu/rpc/types'
 import { Button } from '@nyanpasu/ui'
-import { useDataPageBottomInset } from '../../_modules/data-page'
+import { useDataPageBottomInset } from '../../../_modules/data-page'
 import { logPanelVariants, LogRecord } from './log-viewer'
 import { LogsLayout } from './logs-layout'
 

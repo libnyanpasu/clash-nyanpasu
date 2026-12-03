@@ -18,9 +18,9 @@ import { SearchField } from '@nyanpasu/ui/search-field'
 import { m } from '@/paraglide/messages'
 import { writeClipboardText } from '@/utils/clipboard'
 import { cn } from '@nyanpasu/utils'
-import { useDataPageBottomInset } from '../../_modules/data-page'
+import LogLevelBadge from '../../_modules/log-level-badge'
+import { useDataPageBottomInset } from '../../../_modules/data-page'
 import LogJson from './log-json'
-import LogLevelBadge from './log-level-badge'
 
 export const logPanelVariants = cva(
   'relative flex min-h-0 min-w-0 flex-1 flex-col',

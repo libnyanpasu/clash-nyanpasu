@@ -4,16 +4,17 @@ import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
+import { BackButton } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
+import { logSourceLabel, type LogsSource } from '../../_modules/log-sources'
 import {
   DataPage,
   DataPageSurface,
   DataPageToolbar,
-} from '../../_modules/data-page'
-import { Route as IndexRoute, LogLevelsLayout } from '../route'
+} from '../../../_modules/data-page'
+import { Route as LogsRoute } from '../../route'
 
 const standardSources = ['core', 'app', 'service'] as const
-type LogTab = (typeof standardSources)[number] | 'logbook'
 
 // The page re-renders for every incoming log; the tabs only change with the
 // source.
@@ -21,16 +22,10 @@ const LogsSourceTabs = memo(function LogsSourceTabs({
   source,
   showLogbook,
 }: {
-  source: LogTab
+  source: LogsSource
   showLogbook: boolean
 }) {
-  const navigate = IndexRoute.useNavigate()
-  const labels = {
-    core: m.logs_source_core(),
-    app: m.logs_source_app(),
-    service: m.logs_source_service(),
-    logbook: m.logs_source_logbook(),
-  }
+  const navigate = LogsRoute.useNavigate()
   const sources = showLogbook
     ? (['core', 'logbook', 'app', 'service'] as const)
     : standardSources
@@ -45,13 +40,14 @@ const LogsSourceTabs = memo(function LogsSourceTabs({
         const next = sources.find((source) => source === item)
         if (next)
           navigate({
+            to: '/main/logs/list',
             search: (previous) => ({ ...previous, source: next }),
           })
       }}
     >
       {sources.map((item) => (
         <SegmentedButtonItem key={item} value={item}>
-          {labels[item]}
+          {logSourceLabel(item)}
         </SegmentedButtonItem>
       ))}
     </SegmentedButton>
@@ -65,36 +61,40 @@ export function LogsLayout({
   actions,
   children,
 }: {
-  source: LogTab
+  source: LogsSource
   showLogbook?: boolean
   search: ReactNode
   actions: ReactNode
   children: ReactNode
 }) {
   return (
-    <LogLevelsLayout showLevels={source !== 'logbook'}>
-      <DataPage
-        title={m.navbar_label_logs()}
-        toolbar={
-          <DataPageToolbar data-slot="logs-toolbar">
-            {search}
-            <GlassControlGroup
-              className="max-w-full overflow-x-auto"
-              data-slot="data-page-controls"
-            >
-              <LogsSourceTabs source={source} showLogbook={showLogbook} />
-            </GlassControlGroup>
-            <GlassControlGroup
-              className="max-w-full flex-wrap"
-              data-slot="logs-actions"
-            >
-              {actions}
-            </GlassControlGroup>
-          </DataPageToolbar>
-        }
-      >
-        <DataPageSurface>{children}</DataPageSurface>
-      </DataPage>
-    </LogLevelsLayout>
+    <DataPage
+      title={m.navbar_label_logs()}
+      toolbar={
+        <DataPageToolbar data-slot="logs-toolbar">
+          <BackButton
+            className="shrink-0"
+            to="/main/logs"
+            // The hub keeps the source; a level would redirect back here.
+            search={(previous) => ({ source: previous.source })}
+          />
+          {search}
+          <GlassControlGroup
+            className="max-w-full overflow-x-auto"
+            data-slot="data-page-controls"
+          >
+            <LogsSourceTabs source={source} showLogbook={showLogbook} />
+          </GlassControlGroup>
+          <GlassControlGroup
+            className="max-w-full flex-wrap"
+            data-slot="logs-actions"
+          >
+            {actions}
+          </GlassControlGroup>
+        </DataPageToolbar>
+      }
+    >
+      <DataPageSurface>{children}</DataPageSurface>
+    </DataPage>
   )
 }

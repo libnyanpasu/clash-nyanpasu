@@ -44,6 +44,7 @@ import { Route as mainMainTopologyIndexRouteImport } from './pages/(main)/main/t
 import { Route as trayMenuTrayMenuProxiesIndexRouteImport } from './pages/(tray-menu)/tray-menu/proxies/index'
 import { Route as trayMenuTrayMenuProxiesGroupRouteRouteImport } from './pages/(tray-menu)/tray-menu/proxies/group/route'
 import { Route as mainMainConnectionsListIndexRouteImport } from './pages/(main)/main/connections/list/index'
+import { Route as mainMainLogsListIndexRouteImport } from './pages/(main)/main/logs/list/index'
 import { Route as mainMainProfilesTypeIndexRouteImport } from './pages/(main)/main/profiles/$type/index'
 import { Route as mainMainProfilesFolderIndexRouteImport } from './pages/(main)/main/profiles/folder/index'
 import { Route as mainMainProvidersProxiesKeyRouteImport } from './pages/(main)/main/providers/proxies/$key'
@@ -274,6 +275,11 @@ const mainMainConnectionsListIndexRoute =
     path: '/list/',
     getParentRoute: () => mainMainConnectionsRouteRoute,
   } as any)
+const mainMainLogsListIndexRoute = mainMainLogsListIndexRouteImport.update({
+  id: '/list/',
+  path: '/list/',
+  getParentRoute: () => mainMainLogsRouteRoute,
+} as any)
 const mainMainProfilesTypeIndexRoute =
   mainMainProfilesTypeIndexRouteImport.update({
     id: '/$type/',
@@ -575,6 +581,7 @@ export interface FileRoutesByFullPath {
   '/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
   '/main/connections/list/': typeof mainMainConnectionsListIndexRoute
+  '/main/logs/list/': typeof mainMainLogsListIndexRoute
   '/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
   '/main/rules/list/': typeof mainMainRulesListIndexRoute
@@ -639,6 +646,7 @@ export interface FileRoutesByTo {
   '/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
   '/main/connections/list': typeof mainMainConnectionsListIndexRoute
+  '/main/logs/list': typeof mainMainLogsListIndexRoute
   '/main/profiles/$type': typeof mainMainProfilesTypeIndexRoute
   '/main/profiles/folder': typeof mainMainProfilesFolderIndexRoute
   '/main/rules/list': typeof mainMainRulesListIndexRoute
@@ -720,6 +728,7 @@ export interface FileRoutesById {
   '/(main)/main/proxies/group/$name': typeof mainMainProxiesGroupNameRoute
   '/(tray-menu)/tray-menu/proxies/group/$name': typeof trayMenuTrayMenuProxiesGroupNameRoute
   '/(main)/main/connections/list/': typeof mainMainConnectionsListIndexRoute
+  '/(main)/main/logs/list/': typeof mainMainLogsListIndexRoute
   '/(main)/main/profiles/$type/': typeof mainMainProfilesTypeIndexRoute
   '/(main)/main/profiles/folder/': typeof mainMainProfilesFolderIndexRoute
   '/(main)/main/rules/list/': typeof mainMainRulesListIndexRoute
@@ -802,6 +811,7 @@ export interface FileRouteTypes {
     | '/main/proxies/group/$name'
     | '/tray-menu/proxies/group/$name'
     | '/main/connections/list/'
+    | '/main/logs/list/'
     | '/main/profiles/$type/'
     | '/main/profiles/folder/'
     | '/main/rules/list/'
@@ -866,6 +876,7 @@ export interface FileRouteTypes {
     | '/main/proxies/group/$name'
     | '/tray-menu/proxies/group/$name'
     | '/main/connections/list'
+    | '/main/logs/list'
     | '/main/profiles/$type'
     | '/main/profiles/folder'
     | '/main/rules/list'
@@ -946,6 +957,7 @@ export interface FileRouteTypes {
     | '/(main)/main/proxies/group/$name'
     | '/(tray-menu)/tray-menu/proxies/group/$name'
     | '/(main)/main/connections/list/'
+    | '/(main)/main/logs/list/'
     | '/(main)/main/profiles/$type/'
     | '/(main)/main/profiles/folder/'
     | '/(main)/main/rules/list/'
@@ -1237,6 +1249,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/main/connections/list/'
       preLoaderRoute: typeof mainMainConnectionsListIndexRouteImport
       parentRoute: typeof mainMainConnectionsRouteRoute
+    }
+    '/(main)/main/logs/list/': {
+      id: '/(main)/main/logs/list/'
+      path: '/list'
+      fullPath: '/main/logs/list/'
+      preLoaderRoute: typeof mainMainLogsListIndexRouteImport
+      parentRoute: typeof mainMainLogsRouteRoute
     }
     '/(main)/main/profiles/$type/': {
       id: '/(main)/main/profiles/$type/'
@@ -1574,10 +1593,12 @@ const mainMainDashboardRouteRouteWithChildren =
 
 interface mainMainLogsRouteRouteChildren {
   mainMainLogsIndexRoute: typeof mainMainLogsIndexRoute
+  mainMainLogsListIndexRoute: typeof mainMainLogsListIndexRoute
 }
 
 const mainMainLogsRouteRouteChildren: mainMainLogsRouteRouteChildren = {
   mainMainLogsIndexRoute: mainMainLogsIndexRoute,
+  mainMainLogsListIndexRoute: mainMainLogsListIndexRoute,
 }
 
 const mainMainLogsRouteRouteWithChildren =

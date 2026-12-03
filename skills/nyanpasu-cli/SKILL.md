@@ -75,7 +75,7 @@ calling anything that changes state. See the [command reference](references/comm
 | 1    | Application error from the app                      | Read the message; do not blindly retry.          |
 | 2    | Usage error                                         | Fix the arguments.                               |
 | 3    | Not reachable: app stopped, socket or HTTP disabled | Tell the user; do not try another target.        |
-| 4    | Not authenticated, or the scope is denied           | Tell the user which scope is missing.            |
+| 4    | Not authenticated, or the permission is denied      | Tell the user which permission is missing.       |
 | 5    | Unsupported on this target or app version           | Pick another approach or report it.              |
 | 6    | Applied, but part of the effect degraded            | The change is committed; report the degradation. |
 

@@ -474,6 +474,55 @@ mod tests {
         assert!(check_command("nyanpasu-cli mode").is_err());
     }
 
+    /// The rows of the command table in `commands.md`: the command and its permission
+    /// column, with Markdown's `\|` turned back into `|`.
+    fn command_rows(markdown: &str) -> Vec<(String, String)> {
+        markdown
+            .lines()
+            .filter(|line| line.starts_with(&format!("| `{SKILL_NAME}")))
+            .map(|line| {
+                let cells: Vec<String> = line
+                    .replace("\\|", "\u{0}")
+                    .split('|')
+                    .map(|cell| cell.trim().replace('\u{0}', "|"))
+                    .collect();
+                (
+                    cells[1].trim_matches('`').to_owned(),
+                    cells[2].trim_matches('`').to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_command_reference_names_each_commands_permission() {
+        use clap::Parser as _;
+
+        let rows = command_rows(SKILL_FILES[1].1);
+        assert!(rows.len() >= 30, "only {} rows", rows.len());
+        for (command, permission) in rows {
+            let argv: Vec<String> = tokenize_command(&command)
+                .unwrap()
+                .iter()
+                .map(|token| expand_token(token).swap_remove(0))
+                .collect();
+            let plan = crate::cli::Cli::try_parse_from(&argv)
+                .unwrap()
+                .command
+                .plan()
+                .unwrap();
+            let expected = match plan {
+                Some(plan) => crate::commands::find(plan.name)
+                    .unwrap_or_else(|| panic!("`{command}` is not curated"))
+                    .permission
+                    .to_string(),
+                None if command.contains(" call ") => "per method".to_owned(),
+                None => "none".to_owned(),
+            };
+            assert_eq!(permission, expected, "`{command}`");
+        }
+    }
+
     #[test]
     fn the_skill_covers_every_top_level_command_group() {
         use clap::CommandFactory as _;

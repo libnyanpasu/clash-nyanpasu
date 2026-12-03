@@ -18,14 +18,15 @@ Never pin a fingerprint the user has not confirmed.
 
 ## Exit code 3: not reachable
 
-The app is not running, the local socket switch is off, or HTTP access is off.
-Ask the user to start the app or enable the switch in its settings. There is no
-other instance to try: the CLI uses exactly one resolved target.
+The app is not running, command-line connections are off, or HTTP access is off.
+Ask the user to start the app, or to turn on "Allow command-line connections" in the
+app's Settings › Integrations (HTTP access is in Settings › Remote access). There is
+no other instance to try: the CLI uses exactly one resolved target.
 
 ## Exit code 4: not authenticated or scope denied
 
-The token is missing, expired or revoked, or its scopes do not include the command.
-`nyanpasu-cli --json methods` lists the scopes this caller holds. Creating or
+The token is missing, expired or revoked, or its permissions do not include the command.
+`nyanpasu-cli --json methods` lists the permissions this caller holds. Creating or
 widening a token is a decision for the user; do not do it unprompted.
 
 ## Exit code 5: unsupported
@@ -41,6 +42,9 @@ standard error and do not repeat the command.
 
 ## Command not found
 
-On Windows and in the Linux packages the installer puts `nyanpasu-cli` on `PATH`. For the
-macOS app and the AppImage, the user installs it from the app's settings (Remote access,
-Command-line tool), which runs `nyanpasu-cli install` for them. Do not link it yourself.
+In the Linux packages `nyanpasu-cli` is on `PATH`, and on Windows the installer puts it
+there when that option is chosen. For the macOS app and the AppImage, the user installs it
+from the app's Settings › Integrations, which runs `nyanpasu-cli install` for them; the
+same page shows a Windows user the command that adds it to `PATH`. Do not link it or change
+`PATH` yourself. `nyanpasu-cli --json install --check`, run by its full path, reports
+whether it is callable and changes nothing.

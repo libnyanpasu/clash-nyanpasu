@@ -43,6 +43,8 @@ reqwest = { version = '0.13', default-features = false, features = [
 rustls = '0.23'
 serde = { version = '1', features = ['derive'] }
 serde_json = '1'
+# The content digest of the agent skill, which a copied skill folder records.
+sha2 = '0.11'
 snafu = { workspace = true }
 tokio = { version = '1.54.1', default-features = false, features = [
   'macros',
@@ -54,6 +56,9 @@ toml = '1'
 uuid = { version = '1', features = ['v4'] }
 
 [target.'cfg(windows)'.dependencies]
+# The agent skill is placed as a directory junction, which needs no privilege; std has no API
+# that creates one.
+junction = '1'
 windows-sys = { version = '0.61', features = [
   'Win32_Foundation',
   'Win32_Security',

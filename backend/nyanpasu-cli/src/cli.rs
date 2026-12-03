@@ -9,6 +9,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use ipnet::Ipv4Net;
 use nyanpasu_contracts::auth::TlsFingerprint;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use nyanpasu_contracts::auth::Grant;
@@ -612,7 +613,8 @@ pub enum SkillCommand {
 }
 
 /// An agent with a known skill directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Agent {
     /// Claude Code: `~/.claude/skills`.
     Claude,

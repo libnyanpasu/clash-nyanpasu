@@ -5815,6 +5815,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "junction"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cfc352a66ba903c23239ef51e809508b6fc2b0f90e3476ac7a9ff47e863ae95"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7035,6 +7045,7 @@ dependencies = [
  "dirs 7.0.0",
  "dunce",
  "ipnet",
+ "junction",
  "keyring",
  "nyanpasu-config",
  "nyanpasu-contracts",
@@ -7047,6 +7058,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2 0.11.2",
  "snafu 0.9.2",
  "tempfile",
  "tokio",

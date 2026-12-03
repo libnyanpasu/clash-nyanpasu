@@ -1,5 +1,6 @@
 //! Placing the CLI's own files where the user or an agent looks for them: a symlink to
-//! the executable on `PATH`, a symlink to the skill folder in an agent's directory.
+//! the executable on `PATH`, a symlink (on Windows, a directory junction) to the skill folder
+//! in an agent's directory.
 
 use std::{fs, io, path::Path};
 
@@ -29,7 +30,9 @@ fn link(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn link(source: &Path, destination: &Path) -> io::Result<()> {
     if source.is_dir() {
-        std::os::windows::fs::symlink_dir(source, destination)
+        // A junction, unlike a directory symlink, needs neither elevation nor developer mode.
+        // std reads it back as a symlink, so `place_link` recognises it.
+        junction::create(source, destination)
     } else {
         std::os::windows::fs::symlink_file(source, destination)
     }

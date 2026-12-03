@@ -513,25 +513,33 @@ fn skill_command<C>(
                 .as_deref()
                 .ok_or_else(|| CliError::failed("the home directory is unknown"))?;
             let directory = skill::agent_directory(home, *agent);
-            match skill::install(&folder, &directory, *force)? {
-                skill::InstallOutcome::Linked(path) => {
+            let outcome = skill::install(&folder, &directory, *force)?;
+            let installation = skill::SkillInstallation {
+                agent: *agent,
+                directory: directory.join(skill::SKILL_NAME),
+                outcome,
+            };
+            if json {
+                let text = serde_json::to_string(&installation).map_err(|error| {
+                    CliError::failed(format!("cannot encode the result: {error}"))
+                })?;
+                writeln!(io.stdout, "{text}")?;
+                return Ok(ExitStatus::Success);
+            }
+            let path = installation.directory.display();
+            match outcome {
+                skill::InstallOutcome::Linked => {
+                    writeln!(io.stdout, "linked {path} -> {}", folder.display())?;
+                }
+                skill::InstallOutcome::AlreadyLinked => {
+                    writeln!(io.stdout, "{path} already links the skill")?;
+                }
+                skill::InstallOutcome::Copied => {
                     writeln!(
                         io.stdout,
-                        "linked {} -> {}",
-                        path.display(),
-                        folder.display()
-                    )?;
-                }
-                skill::InstallOutcome::AlreadyLinked(path) => {
-                    writeln!(io.stdout, "{} already links the skill", path.display())?;
-                }
-                skill::InstallOutcome::Copied(path) => {
-                    writeln!(
-                        io.stdout,
-                        "copied the skill to {}; symlinks are not permitted here, so the copy does \
-                         not follow app updates: delete that folder and rerun this command \
-                         after updating",
-                        path.display()
+                        "copied the skill to {path}; links are not permitted here, so the copy \
+                         does not follow app updates: rerun this command after updating to \
+                         refresh it"
                     )?;
                 }
             }
@@ -1736,6 +1744,28 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn skill_install_prints_what_it_did_as_json() {
+        let harness = skill_harness();
+        let home = harness.services.home.clone().unwrap();
+        let directory = home.join(".claude").join("skills").join("nyanpasu-cli");
+        for outcome in ["linked", "already_linked"] {
+            let run = invoke(
+                &harness,
+                &Environment::default(),
+                &["--json", "skill", "install", "--agent", "claude"],
+                "",
+            )
+            .await;
+            assert_eq!(run.status, ExitStatus::Success, "{}", run.stderr);
+            assert_eq!(
+                serde_json::from_str::<Value>(run.stdout.trim()).unwrap(),
+                json!({"agent": "claude", "directory": directory, "outcome": outcome})
+            );
+        }
+        assert!(directory.join("SKILL.md").is_file(), "the link resolves");
     }
 
     #[cfg(unix)]

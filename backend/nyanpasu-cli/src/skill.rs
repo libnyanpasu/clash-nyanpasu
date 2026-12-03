@@ -3,13 +3,17 @@
 //!
 //! The skill ships as a bundle resource, following the core agent skill precedent: the
 //! app reports the folder and agents link it, so an app update refreshes the skill in
-//! place. Linking, not copying, is what keeps it fresh; a copy is only the Windows
-//! fallback when symlinks are not permitted.
+//! place. Linking, not copying, is what keeps it fresh. Windows links with a directory
+//! junction; a copy, marked with the digest of what it was copied from, is only the
+//! fallback where even that is refused, and the next install refreshes it.
 
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 
 use crate::{
     cli::Agent,
@@ -89,20 +93,119 @@ pub fn agent_directory(home: &Path, agent: Agent) -> PathBuf {
     }
 }
 
+/// The marker file a copied skill folder carries, so that `install` recognises its own copy
+/// and can replace it.
+pub const COPY_MARKER: &str = ".nyanpasu-cli-skill.json";
+
+/// The content of [`COPY_MARKER`].
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CopyMarker {
+    /// The [`digest`] of the folder the copy was made from.
+    pub digest: String,
+}
+
+impl CopyMarker {
+    /// Reads the marker of `folder`: `None` when it carries none, or one this tool did not
+    /// write.
+    fn read(folder: &Path) -> Option<Self> {
+        let text = fs::read_to_string(folder.join(COPY_MARKER)).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+}
+
+/// `sha256:<hex>` over every file below `folder` except a top-level [`COPY_MARKER`], in
+/// sorted order of the `/`-separated relative path: the path, a NUL, the bytes, a NUL.
+///
+/// It depends on the content alone, so a repackaged or newer app with the same skill does
+/// not make a copy look stale.
+///
+/// # Errors
+/// Fails when a file cannot be read.
+pub fn digest(folder: &Path) -> io::Result<String> {
+    let mut files = Vec::new();
+    collect_files(folder, "", &mut files)?;
+    files.sort();
+    let mut hasher = Sha256::new();
+    for (relative, path) in files {
+        if relative == COPY_MARKER {
+            continue;
+        }
+        hasher.update(relative.as_bytes());
+        hasher.update([0]);
+        hasher.update(fs::read(path)?);
+        hasher.update([0]);
+    }
+    let hex: String = hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok(format!("sha256:{hex}"))
+}
+
+/// Lists the files below `folder` with their `/`-separated paths relative to the top folder,
+/// which `prefix` leads to.
+fn collect_files(
+    folder: &Path,
+    prefix: &str,
+    files: &mut Vec<(String, PathBuf)>,
+) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let relative = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if entry.file_type()?.is_dir() {
+            collect_files(&entry.path(), &format!("{relative}/"), files)?;
+        } else {
+            files.push((relative, entry.path()));
+        }
+    }
+    Ok(())
+}
+
+/// Copies the skill and marks the copy with the digest of its source.
+fn copy_skill(source: &Path, destination: &Path) -> io::Result<()> {
+    let marker = CopyMarker {
+        digest: digest(source)?,
+    };
+    copy_directory(source, destination)?;
+    let text = serde_json::to_string(&marker).map_err(io::Error::other)?;
+    fs::write(destination.join(COPY_MARKER), text)
+}
+
+/// Whether `path` is a real folder, not a link, that carries this tool's copy marker.
+fn is_own_copy(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+        && CopyMarker::read(path).is_some()
+}
+
 /// What `install` did.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InstallOutcome {
-    /// A new link now points at the skill folder.
-    Linked(PathBuf),
+    /// A new link (on Windows, a junction) now points at the skill folder.
+    Linked,
     /// The link already pointed there.
-    AlreadyLinked(PathBuf),
-    /// Symlinks are not permitted, so the folder was copied and will not refresh itself.
-    Copied(PathBuf),
+    AlreadyLinked,
+    /// Links are not permitted, so the folder was copied; it does not follow app updates
+    /// until the next install refreshes it.
+    Copied,
+}
+
+/// What `skill install --json` prints.
+#[derive(Debug, Serialize)]
+pub struct SkillInstallation {
+    /// The agent the skill was installed for.
+    pub agent: Agent,
+    /// The skill's entry in the agent's skill directory.
+    pub directory: PathBuf,
+    /// What `install` did.
+    pub outcome: InstallOutcome,
 }
 
 /// Links `source` into `agent_directory` under the skill's name.
 ///
-/// An existing entry is never overwritten, except that `force` replaces a symlink.
+/// An existing entry is never overwritten, except that `force` replaces a link and a copy
+/// this tool made is always replaced: by a link where links now work, else by a new copy.
 ///
 /// # Errors
 /// Fails on a conflicting entry or a filesystem error.
@@ -114,13 +217,17 @@ pub fn install(
     fs::create_dir_all(agent_directory)
         .map_err(|error| io_failure("create", agent_directory, error))?;
     let destination = agent_directory.join(SKILL_NAME);
+    if is_own_copy(&destination) {
+        fs::remove_dir_all(&destination)
+            .map_err(|error| io_failure("replace", &destination, error))?;
+    }
     match place_link(source, &destination, force)? {
-        Placed::Linked => Ok(InstallOutcome::Linked(destination)),
-        Placed::AlreadyLinked => Ok(InstallOutcome::AlreadyLinked(destination)),
+        Placed::Linked => Ok(InstallOutcome::Linked),
+        Placed::AlreadyLinked => Ok(InstallOutcome::AlreadyLinked),
         Placed::Refused(_) if cfg!(windows) => {
-            copy_directory(source, &destination)
+            copy_skill(source, &destination)
                 .map_err(|error| io_failure("copy the skill to", &destination, error))?;
-            Ok(InstallOutcome::Copied(destination))
+            Ok(InstallOutcome::Copied)
         }
         Placed::Refused(error) => Err(io_failure("link", &destination, error)),
     }
@@ -417,15 +524,71 @@ mod tests {
         );
     }
 
+    /// Links `destination` to `source` the way `install` does on this platform.
+    fn make_link(source: &Path, destination: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(source, destination).unwrap();
+        #[cfg(windows)]
+        junction::create(source, destination).unwrap();
+    }
+
+    fn remove_link(path: &Path) {
+        #[cfg(unix)]
+        fs::remove_file(path).unwrap();
+        // A junction is removed as a directory, which leaves its target alone.
+        #[cfg(windows)]
+        fs::remove_dir(path).unwrap();
+    }
+
+    /// Where `path` links, without the prefix Windows reads a junction back with.
+    fn link_target(path: &Path) -> PathBuf {
+        dunce::simplified(&fs::read_link(path).unwrap()).to_owned()
+    }
+
     #[test]
-    fn the_windows_fallback_copies_the_whole_skill_folder() {
+    fn the_digest_depends_on_the_content_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let write = |folder: &Path, files: &[(&str, &str)]| {
+            for (relative, text) in files {
+                let path = folder.join(relative);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, text).unwrap();
+            }
+        };
+        let first = root.path().join("first");
+        let second = root.path().join("second");
+        write(&first, &[("SKILL.md", "skill"), ("references/a.md", "a")]);
+        write(&second, &[("references/a.md", "a"), ("SKILL.md", "skill")]);
+
+        let reference = digest(&first).unwrap();
+        assert!(reference.starts_with("sha256:"), "{reference}");
+        assert_eq!(reference.len(), "sha256:".len() + 64);
+        assert_eq!(
+            digest(&second).unwrap(),
+            reference,
+            "creation order is ignored"
+        );
+
+        write(&second, &[(COPY_MARKER, r#"{"digest":"sha256:0"}"#)]);
+        assert_eq!(digest(&second).unwrap(), reference, "the marker is ignored");
+
+        write(&second, &[("references/a.md", "changed")]);
+        assert_ne!(digest(&second).unwrap(), reference, "content counts");
+
+        let renamed = root.path().join("renamed");
+        write(&renamed, &[("SKILL.md", "skill"), ("references/b.md", "a")]);
+        assert_ne!(digest(&renamed).unwrap(), reference, "names count");
+    }
+
+    #[test]
+    fn a_copy_carries_the_whole_folder_and_the_digest_of_its_source() {
         let root = tempfile::tempdir().unwrap();
         let source = skill_folder(root.path());
         fs::create_dir_all(source.join("references")).unwrap();
         fs::write(source.join("references/commands.md"), "commands").unwrap();
 
         let destination = root.path().join("agent/nyanpasu-cli");
-        copy_directory(&source, &destination).unwrap();
+        copy_skill(&source, &destination).unwrap();
         assert_eq!(
             fs::read_to_string(destination.join("SKILL.md")).unwrap(),
             "skill"
@@ -434,45 +597,67 @@ mod tests {
             fs::read_to_string(destination.join("references/commands.md")).unwrap(),
             "commands"
         );
+        assert_eq!(
+            CopyMarker::read(&destination),
+            Some(CopyMarker {
+                digest: digest(&source).unwrap()
+            })
+        );
+        assert_eq!(digest(&destination).unwrap(), digest(&source).unwrap());
     }
 
-    #[cfg(unix)]
     #[test]
     fn install_links_once_and_never_overwrites_foreign_entries() {
         let root = tempfile::tempdir().unwrap();
         let source = skill_folder(root.path());
         let agent = root.path().join("home").join(".claude").join("skills");
-
         let destination = agent.join(SKILL_NAME);
+
         assert_eq!(
             install(&source, &agent, false).unwrap(),
-            InstallOutcome::Linked(destination.clone())
+            InstallOutcome::Linked
         );
-        assert_eq!(fs::read_link(&destination).unwrap(), source);
+        assert_eq!(link_target(&destination), source);
+        assert_eq!(
+            fs::read_to_string(destination.join("SKILL.md")).unwrap(),
+            "skill",
+            "the link resolves"
+        );
         assert_eq!(
             install(&source, &agent, false).unwrap(),
-            InstallOutcome::AlreadyLinked(destination.clone())
+            InstallOutcome::AlreadyLinked
         );
 
         let other = root.path().join("other");
         fs::create_dir_all(&other).unwrap();
-        fs::remove_file(&destination).unwrap();
-        std::os::unix::fs::symlink(&other, &destination).unwrap();
+        remove_link(&destination);
+        make_link(&other, &destination);
         assert!(install(&source, &agent, false).is_err());
+        assert_eq!(link_target(&destination), other, "nothing changed");
         assert_eq!(
             install(&source, &agent, true).unwrap(),
-            InstallOutcome::Linked(destination.clone())
+            InstallOutcome::Linked
         );
+        assert_eq!(link_target(&destination), source);
 
-        fs::remove_file(&destination).unwrap();
+        remove_link(&destination);
         fs::create_dir(&destination).unwrap();
+        fs::write(destination.join("SKILL.md"), "someone else's").unwrap();
         assert!(
             install(&source, &agent, true).is_err(),
-            "a real directory is never replaced, even with --force"
+            "a folder without the marker is never replaced, even with --force"
         );
+        assert_eq!(
+            fs::read_to_string(destination.join("SKILL.md")).unwrap(),
+            "someone else's"
+        );
+
+        fs::remove_dir_all(&destination).unwrap();
+        fs::write(&destination, "a file").unwrap();
+        assert!(install(&source, &agent, true).is_err());
+        assert_eq!(fs::read_to_string(&destination).unwrap(), "a file");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_link_whose_app_is_gone_is_replaced_without_force() {
         let root = tempfile::tempdir().unwrap();
@@ -480,14 +665,61 @@ mod tests {
         let agent = root.path().join("home/.codex/skills");
         fs::create_dir_all(&agent).unwrap();
         let destination = agent.join(SKILL_NAME);
-        std::os::unix::fs::symlink(root.path().join("moved/skills/nyanpasu-cli"), &destination)
-            .unwrap();
+        let moved = root.path().join("moved/skills/nyanpasu-cli");
+        fs::create_dir_all(&moved).unwrap();
+        make_link(&moved, &destination);
+        fs::remove_dir_all(root.path().join("moved")).unwrap();
 
         assert_eq!(
             install(&source, &agent, false).unwrap(),
-            InstallOutcome::Linked(destination.clone())
+            InstallOutcome::Linked
         );
-        assert_eq!(fs::read_link(&destination).unwrap(), source);
+        assert_eq!(link_target(&destination), source);
+    }
+
+    #[test]
+    fn a_copy_this_tool_made_is_replaced_by_a_link() {
+        let root = tempfile::tempdir().unwrap();
+        let source = skill_folder(root.path());
+        let agent = root.path().join("home/.agents/skills");
+        let destination = agent.join(SKILL_NAME);
+        fs::create_dir_all(&agent).unwrap();
+        copy_skill(&source, &destination).unwrap();
+        fs::write(destination.join("SKILL.md"), "an older skill").unwrap();
+
+        assert_eq!(
+            install(&source, &agent, false).unwrap(),
+            InstallOutcome::Linked
+        );
+        assert_eq!(link_target(&destination), source);
+        assert!(source.join("SKILL.md").is_file(), "the source is intact");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_links_the_skill_with_a_junction() {
+        let root = tempfile::tempdir().unwrap();
+        let source = skill_folder(root.path());
+        let agent = root.path().join("home/.claude/skills");
+        let destination = agent.join(SKILL_NAME);
+
+        assert_eq!(
+            install(&source, &agent, false).unwrap(),
+            InstallOutcome::Linked
+        );
+        assert!(junction::exists(&destination).unwrap());
+        assert!(
+            fs::symlink_metadata(&destination)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "std reads a junction as a link"
+        );
+        assert_eq!(link_target(&destination), source);
+        assert_eq!(
+            install(&source, &agent, false).unwrap(),
+            InstallOutcome::AlreadyLinked
+        );
     }
 
     #[cfg(unix)]

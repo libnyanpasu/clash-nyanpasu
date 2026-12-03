@@ -4,7 +4,7 @@
     "mihomo": "v1.19.34",
     "mihomo_alpha": "alpha-faf5a5e",
     "clash_rs": "v0.10.12",
-    "clash_rs_alpha": "0.10.12-alpha+sha.9cd312b",
+    "clash_rs_alpha": "0.10.12-alpha+sha.79f52e2",
     "meow": "v0.30.0",
     "meow_alpha": "alpha-52d9b14",
     "clash_premium": "2023-09-05-gdcc8d87"
@@ -67,5 +67,5 @@
       "darwin-x64": "clash-darwin-amd64-n{}.gz"
     }
   },
-  "updated_at": "2026-12-02T22:20:47.671Z"
+  "updated_at": "2026-12-03T22:21:15.345Z"
 }

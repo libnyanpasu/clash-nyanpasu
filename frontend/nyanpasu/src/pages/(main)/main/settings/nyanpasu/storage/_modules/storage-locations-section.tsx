@@ -32,7 +32,7 @@ import { writeClipboardText } from '@/utils/clipboard'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useAppDirs, useQueryApi } from '@nyanpasu/query'
-import type { StorageRootUsage } from '@nyanpasu/rpc/types'
+import type { RootUsage } from '@nyanpasu/rpc/types'
 import { StorageValuePlaceholder } from './storage-value-placeholder'
 
 /** Runs an action from a menu and reports a failure, which the menu cannot show. */
@@ -139,7 +139,7 @@ function StorageSize({
 }: {
   measuring: boolean
   /** The root the size belongs to; an unreadable root has no size. */
-  root?: StorageRootUsage
+  root?: RootUsage
   bytes: number | undefined
 }) {
   if (measuring) {
@@ -168,7 +168,8 @@ export default function StorageLocationsSection() {
 
   const handleCopied = () => setCopied(true)
 
-  const measuring = usage.isPending
+  // Sizes wait for the final figures; the usage section shows the running totals.
+  const measuring = usage.data ? !usage.data.done : usage.isPending
   const configRoot = usage.data?.roots.find(({ root }) => root === 'config')
   const dataRoot = usage.data?.roots.find(({ root }) => root === 'data')
   const logsBytes = usage.data?.categories.find(

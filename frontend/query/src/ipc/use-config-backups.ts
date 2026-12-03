@@ -10,7 +10,7 @@ export const useConfigBackups = () => {
   const queryClient = useQueryClient()
 
   const listOptions = api.queries.listConfigBackups()
-  const usageQueryKey = api.queries.measureStorageUsage().queryKey
+  const usageQueryKey = api.queryKeys.measureStorageUsage()
 
   const query = useQuery(listOptions)
 

@@ -579,6 +579,7 @@
   "settings_storage_usage_segment": "{name} {size}",
   "settings_storage_usage_segment_tooltip": "{name} · {size} · {share}",
   "settings_storage_usage_measuring": "計測中…",
+  "settings_storage_usage_progress": "計測中… これまでに {count} 件のファイル",
   "settings_storage_usage_measured_at": "{time} に計測",
   "settings_storage_usage_failed": "使用容量を計測できませんでした",
   "settings_storage_usage_refresh": "再計測",

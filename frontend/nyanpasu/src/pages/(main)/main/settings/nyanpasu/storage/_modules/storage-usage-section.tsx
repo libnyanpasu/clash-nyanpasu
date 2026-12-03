@@ -28,27 +28,21 @@ import { getLocale } from '@/paraglide/runtime'
 import { formatDate } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
 import { useAppDirs } from '@nyanpasu/query'
-import type {
-  StorageRootUsage,
-  StorageUsageCategory,
-  StorageUsageInfo,
-} from '@nyanpasu/rpc/types'
+import type { RootUsage, StorageUsage } from '@nyanpasu/rpc/types'
 import { STORAGE_USAGE_CATEGORIES } from './storage-usage-categories'
 import { StorageValuePlaceholder } from './storage-value-placeholder'
 
-const totalBytes = (usage: StorageUsageInfo) =>
+const totalBytes = (usage: StorageUsage) =>
   usage.categories.reduce((sum, { bytes }) => sum + bytes, 0)
 
+const totalFiles = (usage: StorageUsage) =>
+  usage.categories.reduce((sum, { files }) => sum + files, 0)
+
 /** A root that could not be read, or read only in part, makes the total a floor. */
-const isIncomplete = (usage: StorageUsageInfo) =>
+const isIncomplete = (usage: StorageUsage) =>
   usage.roots.some(
     ({ status, unreadable }) => status !== 'measured' || unreadable > 0,
   )
-
-const categoryBytes = (
-  usage: StorageUsageInfo | undefined,
-  category: StorageUsageCategory,
-) => usage?.categories.find((entry) => entry.category === category)?.bytes ?? 0
 
 const formatShare = (bytes: number, total: number) =>
   new Intl.NumberFormat(getLocale(), {
@@ -56,17 +50,17 @@ const formatShare = (bytes: number, total: number) =>
     maximumFractionDigits: 1,
   }).format(total > 0 ? bytes / total : 0)
 
-const describeUsage = (usage: StorageUsageInfo) =>
+const describeUsage = (usage: StorageUsage) =>
   new Intl.ListFormat(getLocale(), { type: 'unit' }).format(
-    STORAGE_USAGE_CATEGORIES.map(({ category, label }) =>
+    usage.categories.map(({ category, bytes }) =>
       m.settings_storage_usage_segment({
-        name: label(),
-        size: formatBytes(categoryBytes(usage, category)),
+        name: STORAGE_USAGE_CATEGORIES[category].label(),
+        size: formatBytes(bytes),
       }),
     ),
   )
 
-const rootSize = (root: StorageRootUsage | undefined) => {
+const rootSize = (root: RootUsage | undefined) => {
   if (root?.status !== 'measured') {
     return m.settings_storage_location_unavailable()
   }
@@ -74,13 +68,32 @@ const rootSize = (root: StorageRootUsage | undefined) => {
   return formatBytes(root.bytes)
 }
 
+/** The running total while the walk goes on. */
+function StorageUsageRunningTotal({ usage }: { usage: StorageUsage }) {
+  return (
+    <div className="flex flex-col gap-1" data-slot="storage-usage-total">
+      <p className="text-on-surface text-3xl leading-10 tabular-nums">
+        {formatBytes(totalBytes(usage))}
+      </p>
+
+      <p className="text-on-surface-variant text-sm tabular-nums">
+        {m.settings_storage_usage_progress({ count: totalFiles(usage) })}
+      </p>
+    </div>
+  )
+}
+
 function StorageUsageTotal({
   usage,
   failed,
 }: {
-  usage: StorageUsageInfo | undefined
+  usage: StorageUsage | undefined
   failed: boolean
 }) {
+  if (usage && !usage.done) {
+    return <StorageUsageRunningTotal usage={usage} />
+  }
+
   if (usage) {
     const total = formatBytes(totalBytes(usage))
     const config = usage.roots.find(({ root }) => root === 'config')
@@ -125,37 +138,55 @@ function StorageUsageTotal({
   )
 }
 
-function StorageUsageBar({ usage }: { usage: StorageUsageInfo | undefined }) {
-  if (!usage) {
-    return (
-      <StorageBar>
-        <StorageBarTrack
-          aria-busy
-          aria-label={m.settings_storage_usage_measuring()}
-        >
-          <StorageBarSegment value={1} tone="neutral" />
-        </StorageBarTrack>
+/** Before the first figures arrive: a pulsing track and every category's name. */
+function StorageUsagePendingBar() {
+  return (
+    <StorageBar>
+      <StorageBarTrack
+        aria-busy
+        aria-label={m.settings_storage_usage_measuring()}
+      >
+        <StorageBarSegment value={1} tone="neutral" />
+      </StorageBarTrack>
 
-        <StorageBarLegend>
-          {STORAGE_USAGE_CATEGORIES.map(({ category, tone, label }) => (
+      <StorageBarLegend>
+        {Object.entries(STORAGE_USAGE_CATEGORIES).map(
+          ([category, { tone, label }]) => (
             <StorageBarLegendItem key={category} tone={tone}>
               <StorageBarLegendLabel>{label()}</StorageBarLegendLabel>
 
               <StorageValuePlaceholder />
             </StorageBarLegendItem>
-          ))}
-        </StorageBarLegend>
-      </StorageBar>
-    )
+          ),
+        )}
+      </StorageBarLegend>
+    </StorageBar>
+  )
+}
+
+/**
+ * The categories in the order the backend lists them. While the walk goes on, the
+ * segments grow with the running totals and the track pulses.
+ */
+function StorageUsageBar({ usage }: { usage: StorageUsage | undefined }) {
+  if (!usage) {
+    return <StorageUsagePendingBar />
   }
 
   const total = totalBytes(usage)
+  const trackLabel = usage.done
+    ? describeUsage(usage)
+    : m.settings_storage_usage_measuring()
 
   return (
     <StorageBar>
-      <StorageBarTrack aria-label={describeUsage(usage)}>
-        {STORAGE_USAGE_CATEGORIES.map(({ category, tone, label }) => {
-          const bytes = categoryBytes(usage, category)
+      <StorageBarTrack aria-busy={!usage.done} aria-label={trackLabel}>
+        {total === 0 && !usage.done && (
+          <StorageBarSegment value={1} tone="neutral" />
+        )}
+
+        {usage.categories.map(({ category, bytes }) => {
+          const { tone, label } = STORAGE_USAGE_CATEGORIES[category]
 
           return (
             <Tooltip key={category}>
@@ -176,21 +207,25 @@ function StorageUsageBar({ usage }: { usage: StorageUsageInfo | undefined }) {
       </StorageBarTrack>
 
       <StorageBarLegend>
-        {STORAGE_USAGE_CATEGORIES.map(({ category, tone, label }) => (
-          <StorageBarLegendItem key={category} tone={tone}>
-            <StorageBarLegendLabel>{label()}</StorageBarLegendLabel>
+        {usage.categories.map(({ category, bytes }) => {
+          const { tone, label } = STORAGE_USAGE_CATEGORIES[category]
 
-            <StorageBarLegendValue>
-              {formatBytes(categoryBytes(usage, category))}
-            </StorageBarLegendValue>
-          </StorageBarLegendItem>
-        ))}
+          return (
+            <StorageBarLegendItem key={category} tone={tone}>
+              <StorageBarLegendLabel>{label()}</StorageBarLegendLabel>
+
+              <StorageBarLegendValue>
+                {formatBytes(bytes)}
+              </StorageBarLegendValue>
+            </StorageBarLegendItem>
+          )
+        })}
       </StorageBarLegend>
     </StorageBar>
   )
 }
 
-function StorageUsageUnreadable({ usage }: { usage: StorageUsageInfo }) {
+function StorageUsageUnreadable({ usage }: { usage: StorageUsage }) {
   const count = usage.roots.reduce((sum, { unreadable }) => sum + unreadable, 0)
 
   if (count === 0) {

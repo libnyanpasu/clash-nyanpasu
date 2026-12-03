@@ -129,7 +129,7 @@ command | list_remote_access_tokens | remote:read |  | query | desktop,local |  
 command | list_remote_browser_sessions | remote:read |  | query | desktop,local |  |
 command | list_sync_conflicts | settings:read | sensitive | query | desktop |  |
 command | list_sync_snapshots | settings:read |  | query | desktop |  |
-command | measure_storage_usage | system:read | sensitive | query | desktop |  |
+command | measure_storage_usage | system:read | sensitive | query | desktop | caller_webview |
 command | mutate_proxies | proxy:write |  | mutation | desktop,http |  | presentation
 command | open_app_config_dir | system:write |  | mutation | desktop | opener |
 command | open_app_data_dir | system:write |  | mutation | desktop | opener |

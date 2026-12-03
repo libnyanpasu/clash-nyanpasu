@@ -582,6 +582,18 @@
   "settings_storage_usage_segment": "{name} {size}",
   "settings_storage_usage_segment_tooltip": "{name} · {size} · {share}",
   "settings_storage_usage_measuring": "Подсчёт…",
+  "settings_storage_usage_progress": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Подсчёт… пока {count} файл",
+        "countPlural=few": "Подсчёт… пока {count} файла",
+        "countPlural=many": "Подсчёт… пока {count} файлов",
+        "countPlural=other": "Подсчёт… пока {count} файла"
+      }
+    }
+  ],
   "settings_storage_usage_measured_at": "Подсчитано в {time}",
   "settings_storage_usage_failed": "Не удалось подсчитать занятое место",
   "settings_storage_usage_refresh": "Подсчитать заново",

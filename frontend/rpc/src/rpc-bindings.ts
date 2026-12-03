@@ -300,10 +300,18 @@ export function createRpcClient(
         undefined,
         options,
       ),
-    measureStorageUsage: (options?: InvokeOptions) =>
-      __RPC_INVOKE<StorageUsageInfo_Serialize>(
+    /**
+     *  Measures the space used. `on_progress` receives the running totals while the walk
+     *  goes on, at most every [`nyanpasu_paths::usage::PROGRESS_INTERVAL`], and every frame
+     *  is sent before the reply, which carries the final figures.
+     */
+    measureStorageUsage: (
+      onProgress: Channel<StorageUsage_Deserialize>,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<StorageUsage_Serialize>(
         'measure_storage_usage',
-        undefined,
+        { onProgress },
         options,
       ),
     listConfigBackups: (options?: InvokeOptions) =>
@@ -3095,6 +3103,13 @@ export type CandidateStage =
   | 'prechecked'
   /**  It took effect, but the files derived from it were not published. */
   | 'applied_unpublished'
+
+/**  The files of one category. */
+export type CategoryUsage = {
+  category: UsageCategory
+  bytes: number
+  files: number
+}
 
 /**
  *  A patch of the controller exposure: whether the core accepts connections from the LAN, and the
@@ -11178,6 +11193,45 @@ export type Role =
   /**  The desktop window and the same-user local socket; never assignable. */
   | 'owner'
 
+/**  Whether a root could be walked. */
+export type RootStatus =
+  | 'measured'
+  /**  The root itself could not be read; its figures are zero. */
+  | 'unavailable'
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage = RootUsage_Serialize | RootUsage_Deserialize
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage_Deserialize = {
+  root: StorageRoot
+  status: RootStatus
+  bytes: number
+  files: number
+  /**
+   *  Entries below the root whose metadata or listing could not be read; their size
+   *  is missing from `bytes`.
+   */
+  unreadable: number
+  /**  One of the unreadable entries; which one is unspecified, as the walk is parallel. */
+  first_unreadable?: string | null
+}
+
+/**  The size of one root. A root nested inside the other is part of its figures. */
+export type RootUsage_Serialize = {
+  root: StorageRoot
+  status: RootStatus
+  bytes: number
+  files: number
+  /**
+   *  Entries below the root whose metadata or listing could not be read; their size
+   *  is missing from `bytes`.
+   */
+  unreadable: number
+  /**  One of the unreadable entries; which one is unspecified, as the walk is parallel. */
+  first_unreadable: string | null
+}
+
 /**
  *  Canonical command reply union for app-update state-changing commands.
  *
@@ -12423,11 +12477,6 @@ export type StepLogEntry = {
  */
 export type StepLogLevel = 'log' | 'info' | 'warn' | 'error'
 
-export type StorageCategoryUsage = {
-  category: StorageUsageCategory
-  bytes: number
-}
-
 export type StorageEntry = {
   key: string
   /**  Raw JSON-encoded value string. */
@@ -12503,53 +12552,39 @@ export type StorageResyncEvent = Record<string, never>
  */
 export type StorageRevision = number
 
+/**  Which of the two base directories an error or a measurement is about. */
 export type StorageRoot = 'config' | 'data'
 
-export type StorageRootStatus = 'measured' | 'unavailable'
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage = StorageUsage_Serialize | StorageUsage_Deserialize
 
-/**  The size of one root; a root nested inside the other is part of it. */
-export type StorageRootUsage =
-  StorageRootUsage_Serialize | StorageRootUsage_Deserialize
-
-/**  The size of one root; a root nested inside the other is part of it. */
-export type StorageRootUsage_Deserialize = {
-  root: StorageRoot
-  status: StorageRootStatus
-  bytes: number
-  files: number
-  /**  Entries whose size could not be read. */
-  unreadable: number
-  first_unreadable?: string | null
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage_Deserialize = {
+  /**  The config root, then the data root. */
+  roots: RootUsage_Deserialize[]
+  /**  Every category in [`UsageCategory::VARIANTS`] order, including empty ones. */
+  categories: CategoryUsage[]
+  /**  The walk has finished: these are the final figures, not a running total. */
+  done: boolean
 }
 
-/**  The size of one root; a root nested inside the other is part of it. */
-export type StorageRootUsage_Serialize = {
-  root: StorageRoot
-  status: StorageRootStatus
-  bytes: number
-  files: number
-  /**  Entries whose size could not be read. */
-  unreadable: number
-  first_unreadable: string | null
-}
-
-export type StorageUsageCategory =
-  'config' | 'binary' | 'state' | 'backups' | 'logs' | 'other'
-
-/**  Both roots and every category; the categories add up to the total. */
-export type StorageUsageInfo =
-  StorageUsageInfo_Serialize | StorageUsageInfo_Deserialize
-
-/**  Both roots and every category; the categories add up to the total. */
-export type StorageUsageInfo_Deserialize = {
-  roots: StorageRootUsage_Deserialize[]
-  categories: StorageCategoryUsage[]
-}
-
-/**  Both roots and every category; the categories add up to the total. */
-export type StorageUsageInfo_Serialize = {
-  roots: StorageRootUsage_Serialize[]
-  categories: StorageCategoryUsage[]
+/**
+ *  Both roots and the categories, so far or in the end. Each file counts once in the
+ *  categories, so their sum is the total even when one root lies inside the other.
+ */
+export type StorageUsage_Serialize = {
+  /**  The config root, then the data root. */
+  roots: RootUsage_Serialize[]
+  /**  Every category in [`UsageCategory::VARIANTS`] order, including empty ones. */
+  categories: CategoryUsage[]
+  /**  The walk has finished: these are the final figures, not a running total. */
+  done: boolean
 }
 
 /**
@@ -13502,6 +13537,25 @@ export type Usage = {
   bytes: Bytes
   connections: number
 }
+
+/**
+ *  What the space is used for, as the storage page groups it. The variants are declared
+ *  in the order the page shows them, which is the order of [`UsageCategory::VARIANTS`].
+ */
+export type UsageCategory =
+  /**
+   *  Configuration, profiles and device bookkeeping; anything unclassified in the
+   *  config root.
+   */
+  | 'config'
+  /**  Core executables, geodata and what ships beside a core. */
+  | 'binary'
+  /**  Databases, traffic history and the sync baseline. */
+  | 'state'
+  | 'backups'
+  | 'logs'
+  /**  Caches, secrets, derived files and anything unclassified in the data root. */
+  | 'other'
 
 /**
  *  Exclusive position for heaviest-first paging of grouped usage: the last group of a page, with

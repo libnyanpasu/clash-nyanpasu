@@ -579,6 +579,7 @@
   "settings_storage_usage_segment": "{name} {size}",
   "settings_storage_usage_segment_tooltip": "{name} · {size} · {share}",
   "settings_storage_usage_measuring": "正在统计…",
+  "settings_storage_usage_progress": "正在统计… 已计入 {count} 个文件",
   "settings_storage_usage_measured_at": "统计于 {time}",
   "settings_storage_usage_failed": "无法统计空间占用",
   "settings_storage_usage_refresh": "重新统计",

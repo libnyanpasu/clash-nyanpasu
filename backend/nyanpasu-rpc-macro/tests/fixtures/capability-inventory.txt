@@ -131,7 +131,7 @@ list_remote_access_tokens | desktop,local | - | - | query | remote:read
 list_remote_browser_sessions | desktop,local | - | - | query | remote:read
 list_sync_conflicts | desktop | - | - | query | settings:read
 list_sync_snapshots | desktop | - | - | query | settings:read
-measure_storage_usage | desktop | - | - | query | system:read
+measure_storage_usage | desktop | caller_webview | - | query | system:read
 mutate_proxies | desktop,http | - | presentation | mutation | proxy:write
 open_app_config_dir | desktop | opener | - | mutation | system:write
 open_app_data_dir | desktop | opener | - | mutation | system:write

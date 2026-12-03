@@ -10,9 +10,11 @@ import { PlatformProvider } from '@nyanpasu/platform/react'
 import type {
   ConfigBackupEntry,
   StorageLocationsInfo,
-  StorageUsageInfo,
+  StorageUsage,
 } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
+import type { Channel } from '@tauri-apps/api/core'
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import {
   createTestRpc,
   rpcWrapper,
@@ -45,7 +47,7 @@ const LOCATIONS: StorageLocationsInfo = {
 
 const MiB = 1024 * 1024
 
-const USAGE: StorageUsageInfo = {
+const USAGE: StorageUsage = {
   roots: [
     {
       root: 'config',
@@ -65,13 +67,32 @@ const USAGE: StorageUsageInfo = {
     },
   ],
   categories: [
-    { category: 'config', bytes: 3 * MiB },
-    { category: 'binary', bytes: 150 * MiB },
-    { category: 'state', bytes: 60 * MiB },
-    { category: 'backups', bytes: 50 * MiB },
-    { category: 'logs', bytes: 30 * MiB },
-    { category: 'other', bytes: 10 * MiB },
+    { category: 'config', bytes: 3 * MiB, files: 12 },
+    { category: 'binary', bytes: 150 * MiB, files: 8 },
+    { category: 'state', bytes: 60 * MiB, files: 40 },
+    { category: 'backups', bytes: 50 * MiB, files: 60 },
+    { category: 'logs', bytes: 30 * MiB, files: 300 },
+    { category: 'other', bytes: 10 * MiB, files: 72 },
   ],
+  done: true,
+}
+
+/** Part of the way through: the running totals of the walk. */
+const RUNNING: StorageUsage = {
+  ...USAGE,
+  categories: USAGE.categories.map((entry) => ({
+    ...entry,
+    bytes: entry.bytes / 2,
+    files: entry.files / 2,
+  })),
+  done: false,
+}
+
+/** Sends the running totals, then never replies. */
+const measureForever = (params?: Record<string, unknown>) => {
+  const progress = params?.onProgress as Channel<StorageUsage>
+  progress.onmessage(RUNNING)
+  return new Promise(() => {})
 }
 
 const backup = (
@@ -102,6 +123,8 @@ async function mount(
   handlers: Record<string, RpcHandler> = {},
   platform: PlatformInfo = desktop,
 ) {
+  // The usage query hands the command a Tauri channel for its progress.
+  mockIPC(() => undefined)
   const testRpc = createTestRpc({
     get_storage_locations: () => LOCATIONS,
     measure_storage_usage: () => USAGE,
@@ -127,6 +150,7 @@ async function mount(
     await view.unmount()
     client.clear()
     testRpc.rpc.dispose()
+    clearMocks()
     vi.clearAllMocks()
   })
 
@@ -161,7 +185,7 @@ test('the three sections show usage, locations and backups', async ({
     .toBeVisible()
 
   const track = view.getByRole('img')
-  await expect.element(track).not.toHaveAttribute('aria-busy')
+  await expect.element(track).toHaveAttribute('aria-busy', 'false')
   await expect
     .element(track)
     .toHaveAccessibleName(new RegExp(m.settings_storage_category_binary()))
@@ -228,11 +252,59 @@ test('while measuring, the locations and backups are already usable', async ({
     .toBeVisible()
 })
 
+test('a running measurement shows its totals so far in the bar', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(onTestFinished, {
+    measure_storage_usage: measureForever,
+  })
+
+  const track = view.getByRole('img')
+  await expect.element(track).toHaveAttribute('aria-busy', 'true')
+  await expect
+    .element(view.getByText(formatBytes(151.5 * MiB), { exact: true }))
+    .toBeVisible()
+  await expect
+    .element(view.getByText(m.settings_storage_usage_progress({ count: 246 })))
+    .toBeVisible()
+  expect(
+    section(view, 'storage-usage-card')?.querySelectorAll(
+      '[data-slot="storage-bar-segment"]',
+    ),
+  ).toHaveLength(6)
+  expect(section(view, 'storage-usage-card')?.textContent).toContain(
+    formatBytes(75 * MiB),
+  )
+  // The locations wait for the final figures.
+  expect(section(view, 'storage-locations-section')?.textContent).not.toContain(
+    formatBytes(15 * MiB),
+  )
+})
+
+test('the final figures replace the running totals', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(onTestFinished, {
+    measure_storage_usage: (params) => {
+      const progress = params?.onProgress as Channel<StorageUsage>
+      progress.onmessage(RUNNING)
+      return USAGE
+    },
+  })
+
+  await expect
+    .element(view.getByText(formatBytes(303 * MiB), { exact: true }))
+    .toBeVisible()
+  await expect
+    .element(view.getByRole('img'))
+    .toHaveAttribute('aria-busy', 'false')
+})
+
 test('a partly unreadable and an unavailable root are both stated', async ({
   onTestFinished,
 }) => {
   const { view } = await mount(onTestFinished, {
-    measure_storage_usage: (): StorageUsageInfo => ({
+    measure_storage_usage: (): StorageUsage => ({
       ...USAGE,
       roots: [
         {

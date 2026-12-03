@@ -606,6 +606,16 @@
   "settings_storage_usage_segment": "{name} {size}",
   "settings_storage_usage_segment_tooltip": "{name} · {size} · {share}",
   "settings_storage_usage_measuring": "Measuring…",
+  "settings_storage_usage_progress": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Measuring… {count} file so far",
+        "countPlural=other": "Measuring… {count} files so far"
+      }
+    }
+  ],
   "settings_storage_usage_measured_at": "Measured at {time}",
   "settings_storage_usage_failed": "Could not measure the space used",
   "settings_storage_usage_refresh": "Measure again",

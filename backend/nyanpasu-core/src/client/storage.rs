@@ -11,7 +11,8 @@ use camino::Utf8PathBuf;
 use enumflags2::BitFlags;
 use nyanpasu_config::application::ClashCore;
 use nyanpasu_migration::backup::{BackupError, BackupName, BackupStore, ListedBackup};
-use nyanpasu_paths::usage::{self, StorageUsage};
+use nyanpasu_paths::usage::{self, MeasureError, StorageUsage};
+use tokio::sync::watch;
 
 use super::NyanpasuClient;
 
@@ -39,9 +40,16 @@ impl NyanpasuClient {
         }
     }
 
-    /// Measures the config and data roots. Waits for the whole walk, which reads
+    /// Measures the config and data roots and waits for the whole walk, which reads
     /// metadata only; core executables in the data root count as binaries.
-    pub async fn measure_storage_usage(&self) -> StorageUsage {
+    ///
+    /// `progress` receives the running totals while the walk goes on, as
+    /// [`usage::measure`] describes, and the returned value last. It is dropped when the
+    /// measurement ends, so a receiver's `changed()` then fails.
+    pub async fn measure_storage_usage(
+        &self,
+        progress: watch::Sender<StorageUsage>,
+    ) -> Result<StorageUsage, MeasureError> {
         let paths = self.inner.paths.clone();
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || {
@@ -49,7 +57,7 @@ impl NyanpasuClient {
                     .iter()
                     .map(|core| core.binary_name())
                     .collect();
-                usage::measure(&paths, &binary_names)
+                usage::measure(&paths, &binary_names, &progress)
             })
             .await,
         )
@@ -132,8 +140,11 @@ mod tests {
         std::fs::create_dir_all(&data).unwrap();
         std::fs::write(data.join(executable), vec![0; 4096]).unwrap();
 
-        let usage = client.measure_storage_usage().await;
+        let (progress, receiver) = watch::channel(StorageUsage::default());
+        let usage = client.measure_storage_usage(progress).await.unwrap();
 
+        assert!(usage.done);
+        assert_eq!(*receiver.borrow(), usage, "the last progress is the result");
         assert_eq!(bytes_of(&usage, UsageCategory::Binary), 4096);
         let total: u64 = usage.categories.iter().map(|entry| entry.bytes).sum();
         assert_eq!(

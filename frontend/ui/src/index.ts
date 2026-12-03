@@ -65,6 +65,7 @@ export {
 export * from './slider'
 export * from './snackbar'
 export * from './sparkline'
+export * from './storage-bar'
 export * from './switch'
 export { default as TextMarquee } from './text-marquee'
 export * from './theme-mockup'

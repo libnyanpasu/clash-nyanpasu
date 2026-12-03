@@ -246,14 +246,9 @@ pub fn init_resources(app_dir: &Path, res_dir: Option<&Path>) -> std::result::Re
         let _ = fs::create_dir_all(res_dir);
     }
 
-    #[cfg(target_os = "windows")]
-    let file_list = ["Country.mmdb", "geoip.dat", "geosite.dat", "wintun.dll"];
-    #[cfg(not(target_os = "windows"))]
-    let file_list = ["Country.mmdb", "geoip.dat", "geosite.dat"];
-
     // copy the resource file
     // if the source file is newer than the destination file, copy it over
-    for file in file_list.iter() {
+    for file in nyanpasu_paths::BUNDLED_RESOURCE_FILES {
         let src_path = res_dir.join(file);
         let dest_path = app_dir.join(file);
 

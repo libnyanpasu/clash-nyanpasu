@@ -83,6 +83,8 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             tray_selector_mode,
             always_on_top,
             tray_menu_mode,
+            tray_left_click_action,
+            tray_normal_icon_tone,
             window_close,
             network_statistic_widget,
             network_statistic_widget_logo,
@@ -132,6 +134,8 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             tray_selector_mode,
             always_on_top,
             tray_menu_mode,
+            tray_left_click_action,
+            tray_normal_icon_tone,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -248,7 +252,7 @@ mod tests {
         fields
     }
 
-    const REFUSED: [&str; 39] = [
+    const REFUSED: [&str; 41] = [
         "hotkeys",
         "enable_service_mode",
         "profile_file_opener",
@@ -280,6 +284,8 @@ mod tests {
         "tray_selector_mode",
         "always_on_top",
         "tray_menu_mode",
+        "tray_left_click_action",
+        "tray_normal_icon_tone",
         "window_close",
         "traffic_retention",
         "enable_local_ip_probe",

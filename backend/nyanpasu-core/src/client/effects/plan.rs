@@ -7,7 +7,7 @@ use nyanpasu_config::{
     application::{
         ClashCore, CoreLogSettings, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
         NetworkStatisticWidgetLogo, NetworkStatisticWidgetLogoSource, NyanpasuAppConfig,
-        ProxiesSelectorMode, TrayMenuMode,
+        ProxiesSelectorMode, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
     },
     clash::config::{
         ClashConfig,
@@ -51,6 +51,8 @@ pub struct ApplicationEffectFields {
     pub core_logs: CoreLogSettings,
     pub tray_selector_mode: ProxiesSelectorMode,
     pub tray_menu_mode: TrayMenuMode,
+    pub tray_left_click_action: TrayLeftClickAction,
+    pub tray_normal_icon_tone: TrayNormalIconTone,
     pub enable_tray_text: bool,
     pub enable_tray_traffic: bool,
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
@@ -86,6 +88,8 @@ impl From<&NyanpasuAppConfig> for ApplicationEffectFields {
             core_logs: app.core_logs,
             tray_selector_mode: app.tray_selector_mode,
             tray_menu_mode: app.tray_menu_mode,
+            tray_left_click_action: app.tray_left_click_action,
+            tray_normal_icon_tone: app.tray_normal_icon_tone,
             enable_tray_text: app.enable_tray_text,
             enable_tray_traffic: app.enable_tray_traffic,
             network_statistic_widget: app.network_statistic_widget,
@@ -192,6 +196,8 @@ impl ApplicationEffectInputs {
                 service_mode: app.enable_service_mode,
                 text: app.enable_tray_text,
                 traffic: app.enable_tray_traffic,
+                left_click_action: app.tray_left_click_action,
+                normal_icon_tone: app.tray_normal_icon_tone,
             },
         }
     }
@@ -275,6 +281,9 @@ pub struct TrayPartDesired {
     pub service_mode: bool,
     pub text: bool,
     pub traffic: bool,
+    /// Switched on the live icon, so a change needs no rebuild.
+    pub left_click_action: TrayLeftClickAction,
+    pub normal_icon_tone: TrayNormalIconTone,
 }
 
 /// Everything the tray renders, whichever of the two groups changed.
@@ -487,6 +496,8 @@ mod tests {
                 core_logs: CoreLogSettings::default(),
                 tray_selector_mode: ProxiesSelectorMode::Normal,
                 tray_menu_mode: TrayMenuMode::Native,
+                tray_left_click_action: TrayLeftClickAction::OpenApp,
+                tray_normal_icon_tone: TrayNormalIconTone::Auto,
                 enable_tray_text: false,
                 enable_tray_traffic: false,
                 network_statistic_widget: NetworkStatisticWidgetConfig::Disabled,
@@ -974,6 +985,16 @@ mod tests {
             |after| vec![tray(TrayRefresh::Part, after)],
         );
         assert_case(
+            "tray_left_click_action",
+            |after| after.app.tray_left_click_action = TrayLeftClickAction::OpenMenu,
+            |after| vec![tray(TrayRefresh::Part, after)],
+        );
+        assert_case(
+            "tray_normal_icon_tone",
+            |after| after.app.tray_normal_icon_tone = TrayNormalIconTone::Black,
+            |after| vec![tray(TrayRefresh::Part, after)],
+        );
+        assert_case(
             "enable_proxy_guard",
             |after| after.app.enable_proxy_guard = true,
             |_| {
@@ -1067,6 +1088,8 @@ mod tests {
             enable_system_proxy: true,
             enable_tray_text: true,
             enable_tray_traffic: false,
+            tray_left_click_action: TrayLeftClickAction::OpenMenu,
+            tray_normal_icon_tone: TrayNormalIconTone::White,
             ..NyanpasuAppConfig::default()
         };
         let mut clash = ClashConfig {
@@ -1096,6 +1119,8 @@ mod tests {
                     service_mode: app.enable_service_mode,
                     text: true,
                     traffic: false,
+                    left_click_action: TrayLeftClickAction::OpenMenu,
+                    normal_icon_tone: TrayNormalIconTone::White,
                 },
             }
         );
@@ -1145,6 +1170,8 @@ pub(crate) fn requested_owners(
         || patch.tray_selector_mode.is_some()
         || patch.enable_tray_text.is_some()
         || patch.enable_tray_traffic.is_some()
+        || patch.tray_left_click_action.is_some()
+        || patch.tray_normal_icon_tone.is_some()
         || patch.enable_system_proxy.is_some()
         || patch.enable_service_mode.is_some()
     {

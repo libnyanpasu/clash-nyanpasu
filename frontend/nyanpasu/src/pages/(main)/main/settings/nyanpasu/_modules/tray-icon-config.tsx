@@ -1,57 +1,42 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
 import CheckRounded from '~icons/material-symbols/check-rounded'
-import DeviceResetRounded from '~icons/material-symbols/device-reset-rounded'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { cva } from 'class-variance-authority'
+import { motion, useReducedMotion } from 'motion/react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { CircularProgress } from '@nyanpasu/ui/progress'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { pickFile, type SelectedFile } from '@/utils/file-picker'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
-import { invokeMutation } from '@nyanpasu/query'
+import { invokeMutation, useSetting } from '@nyanpasu/query'
+import type { TrayNormalIconTone } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import catNormal from '@root/backend/tauri/icons/tray/cat/normal.png'
-import catSystemProxy from '@root/backend/tauri/icons/tray/cat/system-proxy.png'
-import catTun from '@root/backend/tauri/icons/tray/cat/tun.png'
-import mascotNormal from '@root/backend/tauri/icons/tray/mascot/normal.png'
-import mascotSystemProxy from '@root/backend/tauri/icons/tray/mascot/system-proxy.png'
-import mascotTun from '@root/backend/tauri/icons/tray/mascot/tun.png'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { SettingsLabel } from '../../../_modules/settings-card'
 import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsLabel,
-} from '../../../_modules/settings-card'
+  ICON_SET_MODES,
+  iconLibrary,
+  type IconPreview,
+  type IconSetPreset,
+  type TrayIconStateMode,
+  type UploadPreset,
+} from './icon-set-presets'
 import {
   IconSetStoreProvider,
   TRAY_ICON_STORE,
   useIconSetStore,
   type IconSetStore,
 } from './icon-set-store'
-import {
-  TrayIconEditor,
-  type TrayIconLibraryItem,
-  type TrayIconStateMode,
-} from './tray-icon-editor'
+import { TrayIconEditor, type TrayIconLibraryItem } from './tray-icon-editor'
 
-enum TrayIconMode {
-  normal = 'normal',
-  tun = 'tun',
-  system_proxy = 'system_proxy',
+const NO_REVISIONS: Record<TrayIconStateMode, number> = {
+  normal: 0,
+  tun: 0,
+  system_proxy: 0,
+  transparent_proxy: 0,
 }
-
-const TRAY_PRESETS = {
-  cat: { normal: catNormal, tun: catTun, system_proxy: catSystemProxy },
-  mascot: {
-    normal: mascotNormal,
-    tun: mascotTun,
-    system_proxy: mascotSystemProxy,
-  },
-} as const
 
 const bytesToBase64 = (bytes: Uint8Array) => {
   let binary = ''
@@ -72,7 +57,7 @@ const imageBase64 = async (url: string) => {
 
 const setIconFromSelection = async (
   store: IconSetStore,
-  mode: TrayIconMode,
+  mode: TrayIconStateMode,
   selected: SelectedFile,
 ) => {
   if (selected.type === 'path') {
@@ -90,11 +75,9 @@ const IMAGE_FILTERS = [
   { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'ico'] },
 ]
 
-type TrayPreset = keyof typeof TRAY_PRESETS
-type ActivePreset = TrayPreset | 'custom'
+/** A preset id, or `custom` for a set no preset describes. */
+type ActivePreset = string
 
-// The backend re-encodes saved icons, so presets are matched on decoded pixels
-// rather than file bytes.
 const imagePixels = async (src: string) => {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
@@ -117,31 +100,52 @@ const isSamePixels = (a: ImageData, b: ImageData) =>
   a.height === b.height &&
   a.data.every((value, index) => value === b.data[index])
 
+// With no icon stored, the bundled cats show in the configured tone. Otherwise
+// the stored icons are matched against the upload presets on decoded pixels,
+// as the backend re-encodes what it saves.
 const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
   const store = useIconSetStore()
 
-  const normal = store.useIcon(TrayIconMode.normal, revisions.normal)
-  const tun = store.useIcon(TrayIconMode.tun, revisions.tun)
-  const systemProxy = store.useIcon(
-    TrayIconMode.system_proxy,
-    revisions.system_proxy,
-  )
-  const urls = [normal, tun, systemProxy]
+  const { value: tone } = useSetting('tray_normal_icon_tone')
+
+  const isSet = useQueries({
+    queries: store.modes.map((mode) => store.isSetQuery(mode)),
+  })
+
+  const icons: Record<TrayIconStateMode, string> = {
+    normal: store.useIcon('normal', revisions.normal),
+    tun: store.useIcon('tun', revisions.tun),
+    system_proxy: store.useIcon('system_proxy', revisions.system_proxy),
+    transparent_proxy: store.useIcon(
+      'transparent_proxy',
+      revisions.transparent_proxy,
+    ),
+  }
+  const urls = store.modes.map((mode) => icons[mode])
+  const stored = isSet.map(({ data }) => data)
 
   return useQuery({
-    queryKey: ['iconSetActivePreset', store.kind, ...urls],
-    enabled: urls.every(Boolean),
+    queryKey: ['iconSetActivePreset', store.kind, urls, { tone, stored }],
+    enabled:
+      urls.every(Boolean) &&
+      stored.every((value) => value !== undefined) &&
+      tone !== undefined,
     queryFn: async (): Promise<ActivePreset> => {
-      const current = await Promise.all(urls.map((url) => imagePixels(url!)))
+      const tonePreset = store.presets.find(
+        (preset) => preset.kind === 'tone' && preset.tone === tone,
+      )
+      if (tonePreset && !stored.some(Boolean)) return tonePreset.id
 
-      for (const preset of Object.keys(TRAY_PRESETS) as TrayPreset[]) {
+      const current = await Promise.all(urls.map((url) => imagePixels(url)))
+
+      for (const preset of store.presets) {
+        if (preset.kind !== 'upload') continue
+
         const candidates = await Promise.all(
-          Object.values(TrayIconMode).map((mode) =>
-            imagePixels(TRAY_PRESETS[preset][mode]),
-          ),
+          store.modes.map((mode) => imagePixels(preset.icons[mode])),
         )
         if (candidates.every((pixels, i) => isSamePixels(pixels, current[i]))) {
-          return preset
+          return preset.id
         }
       }
 
@@ -149,6 +153,37 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
     },
   })
 }
+
+// Fixed bar colors rather than theme tokens: a cat made for one bar color is
+// previewed on that color whatever the app theme is. They sit at the ends of
+// the scale so the shape stands out from the card in either theme.
+const presetPreviewVariants = cva('size-12', {
+  variants: {
+    bar: {
+      dark: 'bg-[#111318]',
+      light: 'bg-white',
+      none: 'bg-surface',
+    },
+  },
+  defaultVariants: { bar: 'none' },
+})
+
+const PresetPreviews = ({ previews }: { previews: IconPreview[] }) => (
+  <span
+    data-slot="tray-icon-mode-previews"
+    className="flex w-full justify-around gap-2"
+  >
+    {previews.map(({ src, bar }) => (
+      <MaterialShape
+        key={src}
+        data-bar={bar}
+        className={presetPreviewVariants({ bar })}
+      >
+        <img src={src} alt="" className="size-7" />
+      </MaterialShape>
+    ))}
+  </span>
+)
 
 const ModeCard = ({
   selected,
@@ -219,174 +254,17 @@ const ModeCard = ({
   )
 }
 
-const TrayIconItem = ({
-  mode,
-  disabled,
-  onBusyChange,
-  version,
-  onRefresh,
-}: {
-  mode: TrayIconMode
-  disabled: boolean
-  onBusyChange: (busy: boolean) => void
-  version: number
-  onRefresh: (modes: TrayIconStateMode[]) => Promise<unknown>
-}) => {
-  const store = useIconSetStore()
-
-  const isIconSetQuery = store.isSetQuery(mode)
-  const isIconSet = useQuery(isIconSetQuery)
-
-  const [isLoading, setIsLoading] = useState(false)
-
-  const handleChangeIcon = useLockFn(async () => {
-    onBusyChange(true)
-    let attempted = false
-    try {
-      const selected = await pickFile(null, IMAGE_FILTERS)
-
-      if (!selected) return null
-
-      setIsLoading(true)
-      attempted = true
-
-      await setIconFromSelection(store, mode, selected)
-
-      message(store.messages.setSuccess(), {
-        kind: 'info',
-      })
-    } catch (e) {
-      console.error(e)
-      message(store.messages.setFailed(), {
-        kind: 'error',
-        error: e,
-      })
-    } finally {
-      if (attempted) await onRefresh([mode])
-      setIsLoading(false)
-      onBusyChange(false)
-    }
-  })
-
-  const handleResetIcon = useLockFn(async () => {
-    onBusyChange(true)
-    try {
-      // null means reset
-      await invokeMutation(store.setIcon, { mode, path: null })
-
-      message(m.settings_nyanpasu_tray_icon_reset_success(), {
-        kind: 'info',
-      })
-    } catch (e) {
-      console.error(e)
-      message(m.settings_nyanpasu_tray_icon_reset_failed(), {
-        kind: 'error',
-        error: e,
-      })
-    } finally {
-      await onRefresh([mode])
-      onBusyChange(false)
-    }
-  })
-
-  const messages = {
-    [TrayIconMode.normal]: m.settings_nyanpasu_tray_icon_normal(),
-    [TrayIconMode.tun]: m.settings_nyanpasu_tray_icon_tun(),
-    [TrayIconMode.system_proxy]: m.settings_nyanpasu_tray_icon_system_proxy(),
-  }
-
-  return (
-    <SettingsCard
-      className="relative"
-      data-mode={mode}
-      data-is-set={isIconSet.data}
-    >
-      <AnimatePresence initial={false}>
-        {isLoading && (
-          <motion.div
-            data-slot="core-manager-card-mask"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className={cn(
-              'bg-primary/10 absolute inset-0 z-50 backdrop-blur-3xl',
-              'flex items-center justify-center gap-4',
-            )}
-          >
-            <CircularProgress className="size-8" indeterminate />
-
-            <p className="text-sm">{m.settings_nyanpasu_tray_icon_loading()}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <SettingsCardContent className="flex-row items-center" asChild>
-        <Button
-          className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base"
-          onClick={handleChangeIcon}
-          disabled={disabled}
-        >
-          <MaterialShape className="bg-surface-container-high size-12 shrink-0">
-            <store.Image className="size-8" mode={mode} version={version} />
-          </MaterialShape>
-
-          <div className="flex flex-1 flex-col">
-            <span className="text-base font-semibold">{messages[mode]}</span>
-
-            <span className="text-on-surface-variant text-xs">
-              {isIconSet.data
-                ? m.settings_nyanpasu_tray_icon_customized()
-                : m.settings_nyanpasu_tray_icon_default()}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  disabled={disabled || !isIconSet.data}
-                  variant="raised"
-                  className="hover:bg-inverse-on-surface"
-                  icon
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleResetIcon()
-                  }}
-                  asChild
-                >
-                  <span>
-                    <DeviceResetRounded />
-                  </span>
-                </Button>
-              </TooltipTrigger>
-
-              <TooltipContent>
-                {m.settings_nyanpasu_tray_icon_reset()}
-              </TooltipContent>
-            </Tooltip>
-
-            <span className="text-sm">
-              {m.settings_nyanpasu_tray_icon_edit()}
-            </span>
-            <ArrowForwardIosRounded />
-          </div>
-        </Button>
-      </SettingsCardContent>
-    </SettingsCard>
-  )
-}
-
 function TrayIconConfigContent() {
   const queryClient = useQueryClient()
 
   const store = useIconSetStore()
 
-  const [isEditing, setIsEditing] = useState(false)
-  const [applyingPreset, setApplyingPreset] = useState<TrayPreset>()
+  const { upsert: upsertTone } = useSetting('tray_normal_icon_tone')
+
+  const [applyingPreset, setApplyingPreset] = useState<string>()
   const [pendingMode, setPendingMode] = useState<TrayIconStateMode>()
-  const [revisions, setRevisions] = useState<Record<TrayIconStateMode, number>>(
-    { normal: 0, tun: 0, system_proxy: 0 },
-  )
+  const [revisions, setRevisions] =
+    useState<Record<TrayIconStateMode, number>>(NO_REVISIONS)
   // The mode the user picked. Until then it follows the preset the saved icons
   // match, so a custom mix that happens to equal a preset is not mistaken for
   // that preset after the user chose to edit it.
@@ -395,7 +273,7 @@ function TrayIconConfigContent() {
   const detectedPreset = useActivePreset(revisions).data
   const activeMode = chosenMode ?? detectedPreset
   const isCustom = activeMode === 'custom'
-  const busy = isEditing || applyingPreset != null || pendingMode != null
+  const busy = applyingPreset != null || pendingMode != null
 
   const lock = useLockFn(async (task: () => Promise<void>) => task())
 
@@ -414,24 +292,40 @@ function TrayIconConfigContent() {
     )
   }
 
-  const applyPreset = (preset: TrayPreset) =>
+  // Removing every stored icon brings back the bundled cats.
+  const applyTone = async (tone: TrayNormalIconTone) => {
+    for (const mode of store.modes) {
+      await invokeMutation(store.setIcon, { mode, path: null })
+    }
+    await upsertTone(tone)
+  }
+
+  const uploadPreset = async (preset: UploadPreset) => {
+    // Load all assets before changing any saved icon.
+    const icons = await Promise.all(
+      store.modes.map(async (mode) => ({
+        mode,
+        base64: await imageBase64(preset.icons[mode]),
+      })),
+    )
+    for (const { mode, base64 } of icons) {
+      await invokeMutation(store.setIconFromBytes, {
+        mode,
+        bytesBase64: base64,
+      })
+    }
+  }
+
+  const applyPreset = (preset: IconSetPreset) =>
     lock(async () => {
-      setApplyingPreset(preset)
+      setApplyingPreset(preset.id)
       try {
-        // Load all assets before changing any saved icon.
-        const icons = await Promise.all(
-          Object.values(TrayIconMode).map(async (mode) => ({
-            mode,
-            base64: await imageBase64(TRAY_PRESETS[preset][mode]),
-          })),
-        )
-        for (const { mode, base64 } of icons) {
-          await invokeMutation(store.setIconFromBytes, {
-            mode,
-            bytesBase64: base64,
-          })
+        if (preset.kind === 'tone') {
+          await applyTone(preset.tone)
+        } else {
+          await uploadPreset(preset)
         }
-        setChosenMode(preset)
+        setChosenMode(preset.id)
         message(store.messages.setSuccess(), { kind: 'info' })
       } catch (error) {
         message(store.messages.setFailed(), {
@@ -440,7 +334,7 @@ function TrayIconConfigContent() {
         })
       } finally {
         // Refresh even after a failure: earlier writes may have succeeded.
-        await refreshIcons(Object.values(TrayIconMode))
+        await refreshIcons(store.modes)
         setApplyingPreset(undefined)
       }
     })
@@ -465,7 +359,7 @@ function TrayIconConfigContent() {
         console.error(error)
         message(failure, { kind: 'error', error })
       } finally {
-        await refreshIcons([mode as TrayIconMode])
+        await refreshIcons([mode])
         setPendingMode(undefined)
       }
     })
@@ -495,46 +389,27 @@ function TrayIconConfigContent() {
         const selected = await pickFile(null, IMAGE_FILTERS)
         if (!selected) return null
 
-        await setIconFromSelection(store, mode as TrayIconMode, selected)
+        await setIconFromSelection(store, mode, selected)
 
         return store.messages.setSuccess()
       },
       store.messages.setFailed(),
     )
 
-  const presetLabels = {
-    cat: m.settings_nyanpasu_tray_icon_preset_cat(),
-    mascot: m.settings_nyanpasu_tray_icon_preset_mascot(),
-  }
-
   const modeLabels = {
     normal: m.settings_nyanpasu_tray_icon_normal(),
     tun: m.settings_nyanpasu_tray_icon_tun(),
     system_proxy: m.settings_nyanpasu_tray_icon_system_proxy(),
-  }
+    transparent_proxy: m.settings_nyanpasu_tray_icon_transparent_proxy(),
+  } satisfies Record<TrayIconStateMode, string>
 
-  const library: TrayIconLibraryItem[] = (
-    Object.keys(TRAY_PRESETS) as TrayPreset[]
-  ).flatMap((preset) =>
-    Object.values(TrayIconMode).map((mode) => ({
-      id: `${preset}-${mode}`,
-      src: TRAY_PRESETS[preset][mode],
-      label: `${presetLabels[preset]} · ${modeLabels[mode]}`,
-    })),
+  const library: TrayIconLibraryItem[] = iconLibrary(store.modes).map(
+    ({ id, src, family, mode }) => ({
+      id,
+      src,
+      label: `${family()} · ${modeLabels[mode]}`,
+    }),
   )
-
-  if (!store.presets) {
-    return Object.values(TrayIconMode).map((mode) => (
-      <TrayIconItem
-        key={mode}
-        mode={mode}
-        disabled={busy}
-        onBusyChange={setIsEditing}
-        version={revisions[mode]}
-        onRefresh={refreshIcons}
-      />
-    ))
-  }
 
   return (
     <>
@@ -550,26 +425,16 @@ function TrayIconConfigContent() {
           aria-label={store.messages.label()}
           className="grid grid-cols-1 gap-3 sm:grid-cols-3"
         >
-          {(Object.keys(TRAY_PRESETS) as TrayPreset[]).map((preset) => (
+          {store.presets.map((preset) => (
             <ModeCard
-              key={preset}
-              title={presetLabels[preset]}
-              selected={activeMode === preset}
-              loading={applyingPreset === preset}
+              key={preset.id}
+              title={preset.label()}
+              selected={activeMode === preset.id}
+              loading={applyingPreset === preset.id}
               disabled={busy}
               onSelect={() => applyPreset(preset)}
             >
-              <span className="flex w-full justify-around gap-2">
-                {Object.values(TrayIconMode).map((mode) => (
-                  <MaterialShape key={mode} className="bg-surface size-12">
-                    <img
-                      src={TRAY_PRESETS[preset][mode]}
-                      alt=""
-                      className="size-7"
-                    />
-                  </MaterialShape>
-                ))}
-              </span>
+              <PresetPreviews previews={preset.previews} />
             </ModeCard>
           ))}
 
@@ -604,17 +469,21 @@ function TrayIconConfigContent() {
 
 export default function TrayIconConfig() {
   const inheritedStore = useIconSetStore()
-  const windows = useMatchesPlatform({
-    surface: 'desktop',
-    clientOs: 'windows',
-  })
-  const store = useMemo(
+
+  const linux = useMatchesPlatform({ surface: 'desktop', clientOs: 'linux' })
+
+  // Only a Linux tray shows the transparent proxy state.
+  const store = useMemo<IconSetStore>(
     () =>
-      inheritedStore === TRAY_ICON_STORE
-        ? { ...TRAY_ICON_STORE, presets: windows }
+      inheritedStore === TRAY_ICON_STORE && linux
+        ? {
+            ...TRAY_ICON_STORE,
+            modes: [...ICON_SET_MODES, 'transparent_proxy'],
+          }
         : inheritedStore,
-    [inheritedStore, windows],
+    [inheritedStore, linux],
   )
+
   return (
     <IconSetStoreProvider value={store}>
       <TrayIconConfigContent />

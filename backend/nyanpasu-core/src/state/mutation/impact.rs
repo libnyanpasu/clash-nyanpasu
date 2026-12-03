@@ -226,7 +226,8 @@ mod tests {
         application::{
             ClashCore, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
             ProxiesSelectorMode, ReleaseChannel, StatisticWidgetVariant, ThemeMode,
-            ThemeSpecVersion, ThemeVariant, TrayMenuMode, WindowCloseBehavior, WindowCloseSettings,
+            ThemeSpecVersion, ThemeVariant, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+            WindowCloseBehavior, WindowCloseSettings,
         },
         clash::config::{
             ClashConfigPatch,
@@ -262,6 +263,7 @@ mod tests {
             language: I18nLanguage::English,
             app_log_level: LoggingLevel::Info,
             tray_menu_mode: TrayMenuMode::Native,
+            tray_left_click_action: TrayLeftClickAction::OpenApp,
             ..NyanpasuAppConfig::default()
         }
     }
@@ -457,6 +459,18 @@ mod tests {
             AppCase {
                 field: "tray_menu_mode",
                 mutate: |app| app.tray_menu_mode = TrayMenuMode::Webview,
+                impact: false,
+                owners: &[EffectKind::Tray],
+            },
+            AppCase {
+                field: "tray_left_click_action",
+                mutate: |app| app.tray_left_click_action = TrayLeftClickAction::OpenMenu,
+                impact: false,
+                owners: &[EffectKind::Tray],
+            },
+            AppCase {
+                field: "tray_normal_icon_tone",
+                mutate: |app| app.tray_normal_icon_tone = TrayNormalIconTone::Black,
                 impact: false,
                 owners: &[EffectKind::Tray],
             },

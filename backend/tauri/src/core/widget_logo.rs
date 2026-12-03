@@ -100,6 +100,8 @@ fn logo_for(state: TrayIcon, stored: Option<Vec<u8>>) -> Logo {
         TrayIcon::Normal => LogoPreset::Default,
         TrayIcon::Tun => LogoPreset::Tun,
         TrayIcon::SystemProxy => LogoPreset::System,
+        // The widget has no transparent proxy logo of its own yet.
+        TrayIcon::TransparentProxy => LogoPreset::Tun,
     });
     let Some(bytes) = stored else {
         return builtin;

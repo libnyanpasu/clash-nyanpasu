@@ -7033,6 +7033,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "dirs 7.0.0",
+ "dunce",
  "ipnet",
  "keyring",
  "nyanpasu-config",

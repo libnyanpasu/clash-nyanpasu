@@ -427,9 +427,7 @@ fn install_command<C>(
         .executable
         .as_deref()
         .ok_or_else(|| CliError::failed("the path of this executable is unknown"))?;
-    let mut target = executable
-        .canonicalize()
-        .unwrap_or_else(|_| executable.to_owned());
+    let mut target = dunce::canonicalize(executable).unwrap_or_else(|_| executable.to_owned());
     if let Some(appimage) = running_appimage(services) {
         // The mount is gone once the app exits, so link a copy that stays.
         let skill = skill::locate(services.skill_dir.as_deref(), Some(&target)).ok();
@@ -1716,7 +1714,7 @@ mod tests {
         assert_eq!(plain.status, ExitStatus::Success, "{}", plain.stderr);
         assert_eq!(
             plain.stdout.trim_end(),
-            folder.canonicalize().unwrap().display().to_string()
+            dunce::canonicalize(&folder).unwrap().display().to_string()
         );
         let json = invoke(
             &harness,
@@ -1727,7 +1725,7 @@ mod tests {
         .await;
         assert_eq!(
             serde_json::from_str::<Value>(json.stdout.trim()).unwrap()["path"],
-            json!(folder.canonicalize().unwrap())
+            json!(dunce::canonicalize(&folder).unwrap())
         );
         assert!(
             harness
@@ -1802,7 +1800,7 @@ mod tests {
         .await;
         assert_eq!(run.status, ExitStatus::Success, "{}", run.stderr);
         let result: Value = serde_json::from_str(run.stdout.trim()).unwrap();
-        let target = executable.canonicalize().unwrap();
+        let target = dunce::canonicalize(&executable).unwrap();
         assert_eq!(result["link"], json!(bin.join("nyanpasu-cli")));
         assert_eq!(result["target"], json!(target));
         assert_eq!(result["already_linked"], json!(false));

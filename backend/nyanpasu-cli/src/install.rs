@@ -258,7 +258,7 @@ mod tests {
         );
         assert_eq!(
             crate::skill::locate(None, Some(&copied)).unwrap(),
-            copied_skill.canonicalize().unwrap(),
+            dunce::canonicalize(&copied_skill).unwrap(),
             "the copy finds the skill beside it"
         );
 

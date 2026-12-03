@@ -46,6 +46,12 @@ fn remove_link(path: &Path) -> io::Result<()> {
     fs::remove_dir(path).or_else(|_| fs::remove_file(path))
 }
 
+/// Whether two paths name the same place, ignoring the `\\?\` prefix Windows reports for
+/// a link created from a plain path.
+fn same_path(left: &Path, right: &Path) -> bool {
+    dunce::simplified(left) == dunce::simplified(right)
+}
+
 /// Copies a directory tree.
 pub fn copy_directory(source: &Path, destination: &Path) -> io::Result<()> {
     fs::create_dir_all(destination)?;
@@ -73,7 +79,7 @@ pub fn copy_directory(source: &Path, destination: &Path) -> io::Result<()> {
 pub fn place_link(source: &Path, destination: &Path, force: bool) -> Result<Placed, CliError> {
     match fs::symlink_metadata(destination) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
-            if fs::read_link(destination).is_ok_and(|current| current == source) {
+            if fs::read_link(destination).is_ok_and(|current| same_path(&current, source)) {
                 return Ok(Placed::AlreadyLinked);
             }
             if !force && destination.exists() {
@@ -96,5 +102,21 @@ pub fn place_link(source: &Path, destination: &Path, force: bool) -> Result<Plac
     match link(source, destination) {
         Ok(()) => Ok(Placed::Linked),
         Err(error) => Ok(Placed::Refused(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_read_back_with_a_verbatim_prefix_still_points_at_its_source() {
+        assert!(same_path(Path::new("/a/skills"), Path::new("/a/skills")));
+        assert!(!same_path(Path::new("/a/skills"), Path::new("/b/skills")));
+        #[cfg(windows)]
+        assert!(same_path(
+            Path::new(r"\\?\C:\Users\u\skills"),
+            Path::new(r"C:\Users\u\skills")
+        ));
     }
 }

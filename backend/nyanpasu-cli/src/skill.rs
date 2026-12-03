@@ -65,7 +65,9 @@ pub fn locate(override_dir: Option<&Path>, executable: Option<&Path>) -> Result<
     searched
         .iter()
         .find(|dir| dir.join("SKILL.md").is_file())
-        .map(|dir| dir.canonicalize().unwrap_or_else(|_| dir.clone()))
+        // `dunce` keeps the `\\?\` prefix of a canonical Windows path out of what users and
+        // agents read.
+        .map(|dir| dunce::canonicalize(dir).unwrap_or_else(|_| dir.clone()))
         .ok_or_else(|| {
             CliError::failed(format!(
                 "the agent skill was not found; looked in: {}",
@@ -326,12 +328,28 @@ mod tests {
 
         assert_eq!(
             locate(None, Some(&executable)).unwrap(),
-            folder.canonicalize().unwrap()
+            dunce::canonicalize(&folder).unwrap()
         );
         assert_eq!(
             locate(Some(&folder), None).unwrap(),
-            folder.canonicalize().unwrap()
+            dunce::canonicalize(&folder).unwrap()
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_located_folder_has_no_verbatim_prefix() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = skill_folder(root.path());
+        let verbatim = PathBuf::from(format!(r"\\?\{}", folder.display()));
+
+        let located = locate(Some(&verbatim), None).unwrap();
+        assert!(
+            !located.to_string_lossy().starts_with(r"\\?\"),
+            "{}",
+            located.display()
+        );
+        assert_eq!(located, dunce::canonicalize(&folder).unwrap());
     }
 
     #[test]
@@ -345,7 +363,7 @@ mod tests {
         fs::write(mac_skill.join("SKILL.md"), "mac").unwrap();
         assert_eq!(
             locate(None, Some(&mac_root.join("MacOS/nyanpasu-cli"))).unwrap(),
-            mac_skill.canonicalize().unwrap()
+            dunce::canonicalize(&mac_skill).unwrap()
         );
 
         let linux_root = root.path().join("linux/usr");
@@ -357,7 +375,7 @@ mod tests {
         fs::write(linux_skill.join("SKILL.md"), "linux").unwrap();
         assert_eq!(
             locate(None, Some(&linux_root.join("bin/nyanpasu-cli"))).unwrap(),
-            linux_skill.canonicalize().unwrap()
+            dunce::canonicalize(&linux_skill).unwrap()
         );
 
         let win_root = root.path().join("win");
@@ -366,7 +384,7 @@ mod tests {
         fs::write(win_skill.join("SKILL.md"), "win").unwrap();
         assert_eq!(
             locate(None, Some(&win_root.join("nyanpasu-cli.exe"))).unwrap(),
-            win_skill.canonicalize().unwrap()
+            dunce::canonicalize(&win_skill).unwrap()
         );
     }
 
@@ -490,7 +508,7 @@ mod tests {
 
         assert_eq!(
             locate(None, Some(&usr_bin)).unwrap(),
-            mac_skill.canonicalize().unwrap()
+            dunce::canonicalize(&mac_skill).unwrap()
         );
     }
 }

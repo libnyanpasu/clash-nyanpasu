@@ -111,6 +111,10 @@ function DnsYamlEditor() {
       title={m.settings_clash_dns_yaml_title()}
       submitLabel={m.settings_clash_dns_yaml_apply()}
       cancelLabel={m.common_cancel()}
+      onOpen={() => {
+        setText(toYaml(draft))
+        setError(null)
+      }}
       onSubmit={handleApply}
       data-slot="dns-yaml-editor"
     >

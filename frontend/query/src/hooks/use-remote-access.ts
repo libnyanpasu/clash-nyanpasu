@@ -7,6 +7,19 @@ import { invokeMutation, invokeQuery } from '../ipc/query-options'
 import { useSetting } from '../ipc/use-settings'
 import { useQueryApi } from '../provider/rpc-provider'
 
+/** The HTTP server's state, which every caller that reads the system may watch. */
+export function useHttpServerStatus() {
+  const api = useQueryApi()
+
+  const statusOptions = api.queries.getHttpServerStatus()
+
+  return useQuery({
+    queryKey: statusOptions.queryKey,
+    queryFn: async () => await invokeQuery(statusOptions),
+    refetchInterval: 2000,
+  })
+}
+
 /**
  * The HTTP server's state and its remote-access settings.
  *
@@ -19,12 +32,8 @@ export function useRemoteAccess() {
   const queryClient = useQueryClient()
   const remoteAccess = useSetting('remote_access')
 
-  const statusOptions = api.queries.getHttpServerStatus()
-  const status = useQuery({
-    queryKey: statusOptions.queryKey,
-    queryFn: async () => await invokeQuery(statusOptions),
-    refetchInterval: 2000,
-  })
+  const statusKey = api.queries.getHttpServerStatus().queryKey
+  const status = useHttpServerStatus()
 
   const certificateKey = api.queries.getRemoteAccessCertificate().queryKey
 
@@ -45,7 +54,7 @@ export function useRemoteAccess() {
     },
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: statusOptions.queryKey }),
+        queryClient.invalidateQueries({ queryKey: statusKey }),
         queryClient.invalidateQueries({
           queryKey: api.queries.getAppSettings().queryKey,
         }),
@@ -64,7 +73,7 @@ export function useRemoteAccess() {
     // The listener restarts with the new certificate, whose fingerprint the status reports.
     onSuccess: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: statusOptions.queryKey }),
+        queryClient.invalidateQueries({ queryKey: statusKey }),
         queryClient.invalidateQueries({ queryKey: certificateKey }),
       ]),
   })
@@ -89,6 +98,60 @@ export function useRemoteAccess() {
     update,
     resetCertificate,
     openInBrowser,
+  }
+}
+
+/**
+ * The local socket the command-line tool and agents connect through, and its switch. It is off by
+ * default and only the desktop app can turn it on, since the CLI reaches the app through it.
+ */
+export function useLocalSocket() {
+  const api = useQueryApi()
+  const queryClient = useQueryClient()
+  const remoteAccess = useSetting('remote_access')
+
+  const statusOptions = api.queries.getLocalSocketStatus()
+  const status = useQuery({
+    queryKey: statusOptions.queryKey,
+    queryFn: async () => await invokeQuery(statusOptions),
+    refetchInterval: 2000,
+  })
+
+  const setCommand = api.mutations.setRemoteAccess()
+  const setEnabled = useMutation({
+    mutationKey: setCommand.mutationKey,
+    // The command replaces the whole section, so only the switch is merged into the committed
+    // one and the HTTP settings stay as they are.
+    mutationFn: async (enabled: boolean) => {
+      const current = remoteAccess.value
+      if (current == null) {
+        throw new Error('The remote access settings have not loaded yet.')
+      }
+
+      return await invokeMutation(setCommand, {
+        config: { ...current, local_socket: { enabled } },
+      })
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: statusOptions.queryKey }),
+        queryClient.invalidateQueries({
+          queryKey: api.queries.getAppSettings().queryKey,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: api.queries.getAppConfig().queryKey,
+        }),
+      ]),
+  })
+
+  return {
+    status,
+    /** The committed setting, not the listener: a failed bind leaves it on. */
+    enabled:
+      remoteAccess.value == null
+        ? undefined
+        : (remoteAccess.value.local_socket?.enabled ?? false),
+    setEnabled,
   }
 }
 

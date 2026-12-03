@@ -119,7 +119,7 @@ export function ExpressivePage() {
 
       <SpecimenCard
         title="ShapeToggle (Default, Compact & Elastic)"
-        description="Morphs its MaterialShape emblem between soft polygon and cookie geometry on toggle, with built-in loading spinner and elastic flex-grow."
+        description="Morphs its MaterialShape emblem between soft polygon and cookie geometry on toggle, spins the entire scalloped emblem seamlessly while loading, and supports elastic flex-grow."
         slots={['shape-toggle', 'shape-toggle-surface', 'shape-toggle-label']}
         controls={
           <label className="flex items-center gap-2 text-xs font-medium">

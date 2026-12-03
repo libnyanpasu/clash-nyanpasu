@@ -86,6 +86,14 @@ test.for(['en', 'zh-cn'] as const)(
     const trigger = view.getByRole('button', {
       name: m.profile_card_transform_count({ count: 2 }),
     })
+    const describedBy = trigger.element().getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)?.textContent).toContain(
+      'Rule overrides',
+    )
+    expect(document.getElementById(describedBy!)?.textContent).toContain(
+      'Node ordering',
+    )
     await userEvent.hover(trigger)
     await expect
       .element(page.getByText(m.profile_card_scoped_transforms_title()))

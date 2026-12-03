@@ -19,6 +19,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react'
@@ -71,10 +72,27 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
   }
 }
 
+export function DrawerProvider({
+  open,
+  setOpen,
+  children,
+}: {
+  open: boolean
+  setOpen: (open: boolean) => void
+  children: ReactNode
+}) {
+  const value = useMemo(() => ({ open, setOpen }), [open, setOpen])
+
+  return (
+    <DrawerContext.Provider value={value}>{children}</DrawerContext.Provider>
+  )
+}
+
 export function Drawer({
   open: controlledOpen,
   defaultOpen,
   onOpenChange,
+  children,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Root>) {
   const [open, setOpen] = useControllableState({
@@ -83,12 +101,12 @@ export function Drawer({
     onChange: onOpenChange,
   })
 
-  const value = useMemo(() => ({ open, setOpen }), [open, setOpen])
-
   return (
-    <DrawerContext.Provider value={value}>
-      <DialogPrimitive.Root {...props} open={open} onOpenChange={setOpen} />
-    </DrawerContext.Provider>
+    <DrawerProvider open={open} setOpen={setOpen}>
+      <DialogPrimitive.Root {...props} open={open} onOpenChange={setOpen}>
+        {children}
+      </DialogPrimitive.Root>
+    </DrawerProvider>
   )
 }
 

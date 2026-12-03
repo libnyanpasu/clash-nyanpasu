@@ -1,17 +1,51 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import {
-  ChangeEvent,
-  ComponentProps,
   createContext,
-  DragEvent,
-  RefObject,
   useContext,
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
+  type ComponentProps,
+  type DragEvent,
+  type KeyboardEvent,
+  type RefObject,
 } from 'react'
-import { usePlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
+
+function extractFileName(value?: string | null): string | null {
+  if (!value) {
+    return null
+  }
+
+  return value.split(/[/\\]/).at(-1) || null
+}
+
+function isAcceptedFile(file: File, accept: string[]): boolean {
+  if (accept.length === 0) {
+    return true
+  }
+
+  const lowerName = file.name.toLowerCase()
+  const lowerType = file.type.toLowerCase()
+
+  return accept.some((entry) => {
+    const normalized = entry.trim().toLowerCase()
+    if (!normalized || normalized === '*' || normalized === '*/*') {
+      return true
+    }
+
+    if (normalized.startsWith('.')) {
+      return lowerName.endsWith(normalized)
+    }
+
+    if (normalized.endsWith('/*')) {
+      return lowerType.startsWith(normalized.slice(0, -1))
+    }
+
+    return lowerType === normalized
+  })
+}
 
 const FileDropZoneContext = createContext<{
   isDragging: boolean
@@ -33,36 +67,34 @@ const useFileDropZoneContext = () => {
   return context
 }
 
+export const useFileDropZone = () => useFileDropZoneContext()
+
 export const fileDropZoneVariants = cva(
   [
     'relative flex min-h-24 flex-col items-center justify-center gap-2',
-    'rounded-small border border-dashed p-4',
-    'transition-colors duration-200',
-    'cursor-pointer',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+    'rounded-large border border-dashed p-5',
+    'text-on-surface transition-colors duration-200 motion-reduce:transition-none',
+    'cursor-pointer outline-none select-none',
+    'focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2',
   ],
   {
     variants: {
       variant: {
         default: [
-          'border-outline-variant',
-          'bg-transparent',
-          'hover:border-primary/50',
-          'hover:bg-on-surface/8',
+          'border-outline-variant bg-surface-container-low/50',
+          'hover:border-primary/60 hover:bg-on-surface/8',
         ],
         outline: [
-          'border-outline-variant',
-          'bg-surface dark:bg-surface',
-          'hover:border-primary/50',
-          'hover:bg-on-surface/8',
+          'border-outline-variant bg-surface',
+          'hover:border-primary/60 hover:bg-on-surface/8',
         ],
       },
       isDragging: {
-        true: 'border-primary bg-primary-container/20',
+        true: 'border-primary bg-primary-container/24',
         false: '',
       },
       disabled: {
-        true: 'cursor-not-allowed opacity-50',
+        true: 'cursor-not-allowed opacity-38',
         false: '',
       },
     },
@@ -110,32 +142,18 @@ export function FileDropZone({
   disabled = false,
   variant,
   children,
+  onKeyDown,
   ...props
 }: FileDropZoneProps) {
-  const { clientOs } = usePlatform()
-  const isWindows = clientOs === 'windows'
   const [isDragging, setIsDragging] = useState(false)
-
   const [isLoading, setIsLoading] = useState(false)
-
-  const [fileName, setFileName] = useState<string | null>(
-    value
-      ? ((isWindows ? value.split('\\').at(-1) : value.split('/').at(-1)) ??
-          null)
-      : null,
+  const [fileName, setFileName] = useState<string | null>(() =>
+    extractFileName(value),
   )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Update fileName when value changes
   useEffect(() => {
-    if (value) {
-      const name = isWindows
-        ? value.split('\\').at(-1)
-        : value.split('/').at(-1)
-      setFileName(name || null)
-    } else {
-      setFileName(null)
-    }
+    setFileName(extractFileName(value))
   }, [value])
 
   const handleFile = async (filePath: string, file: File) => {
@@ -146,19 +164,12 @@ export function FileDropZone({
 
       const content = await file.text()
 
-      // Read file content if callback is provided
       if (onFileRead) {
         onFileRead(content)
       }
 
-      // Update file path
       onChange?.(filePath)
-
-      // Extract file name
-      const name =
-        file?.name ||
-        (isWindows ? filePath.split('\\').at(-1) : filePath.split('/').at(-1))
-      setFileName(name || null)
+      setFileName(extractFileName(file.name || filePath))
     } catch (error) {
       console.error('Failed to read file:', error)
     } finally {
@@ -177,7 +188,10 @@ export function FileDropZone({
     if (disabled) return
     e.preventDefault()
     e.stopPropagation()
-    setIsDragging(false)
+
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setIsDragging(false)
+    }
   }
 
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -197,19 +211,11 @@ export function FileDropZone({
 
     const file = files[0]
 
-    // Check file extension
-    const fileExt = file.name
-      .toLowerCase()
-      .substring(file.name.lastIndexOf('.'))
-    if (!accept.some((ext) => fileExt === ext.toLowerCase())) {
-      console.error('File type not accepted')
+    if (!isAcceptedFile(file, accept)) {
       return
     }
 
-    // In Tauri, try to get file path from the file object
-    // If not available, use FileReader API
-    const filePath = (file as File & { path?: string }).path as
-      string | undefined
+    const filePath = (file as File & { path?: string }).path
 
     await handleFile(filePath ?? file.name, file)
   }
@@ -222,19 +228,25 @@ export function FileDropZone({
     fileInputRef.current?.click()
   }
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(e)
+    if (e.defaultPrevented || disabled) return
+
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      handleClick()
+    }
+  }
+
   const handleFileInputChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
 
     const file = files[0]
-
-    // In Tauri, file input may have path property
-    const filePath = (file as File & { path?: string }).path as
-      string | undefined
+    const filePath = (file as File & { path?: string }).path
 
     await handleFile(filePath ?? file.name, file)
 
-    // Reset input
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
@@ -253,6 +265,10 @@ export function FileDropZone({
       }}
     >
       <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled || undefined}
+        data-dragging={isDragging ? 'true' : undefined}
         className={cn(
           fileDropZoneVariants({
             variant,
@@ -267,6 +283,7 @@ export function FileDropZone({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
         {...props}
       >
         <input
@@ -280,16 +297,6 @@ export function FileDropZone({
         />
 
         {children}
-
-        {/* {isLoading ? (
-          <FileDropZoneLoading />
-        ) : fileName ? (
-          (fileSelected?.(fileName) ?? (
-            <FileDropZoneFileSelected name={fileName} />
-          ))
-        ) : (
-          <FileDropZonePlaceholder accept={accept} />
-        )} */}
       </div>
     </FileDropZoneContext.Provider>
   )
@@ -315,12 +322,19 @@ export function FileDropZonePlaceholder(props: ComponentProps<'div'>) {
   return <div data-slot="file-drop-zone-placeholder" {...props} />
 }
 
-export function FileDropZoneFileSelected(props: ComponentProps<'div'>) {
+export function FileDropZoneFileSelected({
+  children,
+  ...props
+}: ComponentProps<'div'>) {
   const { fileName } = useFileDropZoneContext()
 
   if (!fileName) {
     return null
   }
 
-  return <div data-slot="file-drop-zone-file-selected" {...props} />
+  return (
+    <div data-slot="file-drop-zone-file-selected" {...props}>
+      {children ?? fileName}
+    </div>
+  )
 }

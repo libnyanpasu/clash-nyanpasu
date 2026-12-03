@@ -71,6 +71,7 @@ const alertDialogActionVariants = cva(
         glass: '',
         stroked: '',
         flat: '',
+        tonal: '',
         fab: '',
       },
       disabled: {
@@ -85,6 +86,15 @@ const alertDialogActionVariants = cva(
         disabled: false,
         className: [
           'bg-error text-on-error',
+          'hover:brightness-95 dark:hover:brightness-105',
+        ],
+      },
+      {
+        destructive: true,
+        variant: 'tonal',
+        disabled: false,
+        className: [
+          'bg-error-container text-on-error-container',
           'hover:brightness-95 dark:hover:brightness-105',
         ],
       },

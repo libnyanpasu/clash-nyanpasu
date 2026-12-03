@@ -2,10 +2,14 @@ import CloudDownloadRounded from '~icons/material-symbols/cloud-download-rounded
 import FolderCodeRounded from '~icons/material-symbols/folder-code-rounded'
 import LayersOutlineRounded from '~icons/material-symbols/layers-outline-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
-import type { ComponentProps, ReactNode } from 'react'
+import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from '@nyanpasu/ui/hover-card'
 import { m } from '@/paraglide/messages'
 import {
   getProfileSource,
@@ -66,6 +70,16 @@ export default function ProfileCardFeatures({
   const source = getProfileSource(profile)
   const transforms = scopedTransformsOf(profile)
   const transformLabel = transformLabelOf(profile)
+  const transformDetailsId = useId()
+  const [transformsOpen, setTransformsOpen] = useState(false)
+  const transformSummary = transforms
+    .map((uid, index) => {
+      const transform = profiles.find((item) => item.uid === uid)
+      return transform
+        ? `${index + 1}. ${transform.name} (${transformLabelOf(transform)})`
+        : `${index + 1}. ${uid}`
+    })
+    .join(', ')
   const sourceCount =
     isConfigItem(profile) && profile.config.type === 'composition'
       ? new Set([
@@ -113,53 +127,62 @@ export default function ProfileCardFeatures({
       )}
 
       {!compact && transforms.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              className="bg-surface-container-highest text-on-surface-variant inline-flex h-auto min-w-0 items-center gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md"
+        <>
+          <HoverCard open={transformsOpen} onOpenChange={setTransformsOpen}>
+            <HoverCardTrigger asChild>
+              <Button
+                type="button"
+                aria-expanded={transformsOpen}
+                aria-describedby={transformDetailsId}
+                onClick={() => setTransformsOpen((prev) => !prev)}
+                className="bg-surface-container-highest text-on-surface-variant inline-flex h-auto min-w-0 items-center gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md"
+              >
+                <LayersOutlineRounded className="size-3.5" aria-hidden />
+                {m.profile_card_transform_count({ count: transforms.length })}
+              </Button>
+            </HoverCardTrigger>
+            <HoverCardContent
+              side="bottom"
+              align="start"
+              className="bg-surface text-on-surface rounded-large w-72 max-w-[calc(100vw-2rem)] p-4 text-sm"
             >
-              <LayersOutlineRounded className="size-3.5" aria-hidden />
-              {m.profile_card_transform_count({ count: transforms.length })}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent
-            side="bottom"
-            align="start"
-            className="bg-surface text-on-surface rounded-large w-72 max-w-[calc(100vw-2rem)] p-4 text-sm"
-          >
-            <p className="mb-3 text-sm font-medium">
-              {m.profile_card_scoped_transforms_title()}
-            </p>
-            <ol
-              className="max-h-64 space-y-2 overflow-y-auto"
-              data-slot="profile-card-transform-details"
-            >
-              {transforms.map((uid, index) => {
-                const transform = profiles.find((item) => item.uid === uid)
+              <p className="mb-3 text-sm font-medium">
+                {m.profile_card_scoped_transforms_title()}
+              </p>
+              <ol
+                className="max-h-64 space-y-2 overflow-y-auto"
+                data-slot="profile-card-transform-details"
+              >
+                {transforms.map((uid, index) => {
+                  const transform = profiles.find((item) => item.uid === uid)
 
-                return (
-                  <li
-                    key={`${uid}-${index}`}
-                    className="flex items-start gap-2 text-sm"
-                  >
-                    <span className="text-on-surface-variant tabular-nums">
-                      {index + 1}.
-                    </span>
-                    <div className="min-w-0">
-                      <p className="break-words">{transform?.name ?? uid}</p>
-                      {transform && (
-                        <p className="text-on-surface-variant text-xs">
-                          {transformLabelOf(transform)}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
-          </TooltipContent>
-        </Tooltip>
+                  return (
+                    <li
+                      key={`${uid}-${index}`}
+                      className="flex items-start gap-2 text-sm"
+                    >
+                      <span className="text-on-surface-variant tabular-nums">
+                        {index + 1}.
+                      </span>
+                      <div className="min-w-0">
+                        <p className="break-words">{transform?.name ?? uid}</p>
+                        {transform && (
+                          <p className="text-on-surface-variant text-xs">
+                            {transformLabelOf(transform)}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            </HoverCardContent>
+          </HoverCard>
+
+          <span id={transformDetailsId} className="sr-only">
+            {transformSummary}
+          </span>
+        </>
       )}
 
       {transformLabel && <ProfileCardChip>{transformLabel}</ProfileCardChip>}

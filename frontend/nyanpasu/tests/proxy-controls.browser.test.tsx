@@ -82,6 +82,19 @@ test('keyboard focus survives a focus-card selection and pending controls cannot
   await expect
     .element(page.getByRole('switch', { name: 'Pending proxy' }))
     .toHaveAttribute('aria-busy', 'true')
+  expect(
+    document.querySelector(
+      '[data-slot="shape-toggle"][aria-busy="true"] [data-slot="material-shape"][data-spinning="true"]',
+    ),
+  ).not.toBeNull()
+  expect(
+    document.querySelector(
+      '[data-slot="shape-toggle"][aria-busy="true"] [data-slot="loading-indicator"]',
+    ),
+  ).toBeNull()
+  expect(
+    page.getByRole('switch', { name: 'Pending proxy' }).element().textContent,
+  ).toContain('◈')
   await expect
     .element(page.getByRole('button', { name: 'Global' }))
     .toBeDisabled()

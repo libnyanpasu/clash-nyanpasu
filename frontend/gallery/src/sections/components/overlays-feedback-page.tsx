@@ -15,6 +15,15 @@ import TuneRounded from '~icons/material-symbols/tune-rounded'
 import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import {
+  AdaptiveDialog,
+  AdaptiveDialogBody,
+  AdaptiveDialogClose,
+  AdaptiveDialogContent,
+  AdaptiveDialogDescription,
+  AdaptiveDialogFooter,
+  AdaptiveDialogHeader,
+  AdaptiveDialogTitle,
+  AdaptiveDialogTrigger,
   Alert,
   AlertAction,
   AlertContent,
@@ -67,6 +76,9 @@ import {
   DropdownMenuTrigger,
   FormDialogContent,
   FormDialogError,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
   Input,
   ItemAction,
   ItemGroup,
@@ -423,15 +435,17 @@ export function OverlaysFeedbackPage() {
       <PageHeader
         eyebrow="Components · Overlays & Feedback"
         title="Modals, Drawers, Menus, Tooltips & Feedback"
-        description="Persistent modal lifecycle with shared-layout origin morphing, Android 17 surface-container-high overlays, start-aligned menu items, and M3 progress/snackbar feedback."
+        description="Persistent modal lifecycle with shared-layout origin morphing, AdaptiveDialog, Android 17 surface-container-high overlays, HoverCard previews, and M3 progress/snackbar feedback."
         badges={[
           'Dialog',
           'AlertDialog',
           'Alert',
           'FormDialog',
+          'AdaptiveDialog',
           'Modal',
           'Drawer',
           'Popover',
+          'HoverCard',
           'DropdownMenu',
           'ContextMenu',
           'Tooltip',
@@ -798,6 +812,92 @@ export function OverlaysFeedbackPage() {
           </div>
         </SpecimenCard>
       </div>
+
+      <SpecimenCard
+        title="AdaptiveDialog & HoverCard"
+        description="Viewport-responsive AdaptiveDialog (Dialog on medium+, bottom Drawer on compact), and floating HoverCard previews."
+        slots={['adaptive-dialog-header', 'hover-card-content']}
+        code={`<AdaptiveDialog>
+  <AdaptiveDialogTrigger asChild>
+    <Button variant="stroked">Open AdaptiveDialog</Button>
+  </AdaptiveDialogTrigger>
+  <AdaptiveDialogContent size="md">
+    <AdaptiveDialogHeader>
+      <AdaptiveDialogTitle>Adaptive Overlay</AdaptiveDialogTitle>
+      <AdaptiveDialogDescription>Dialog on desktop, Drawer on compact.</AdaptiveDialogDescription>
+    </AdaptiveDialogHeader>
+    <AdaptiveDialogBody>...</AdaptiveDialogBody>
+    <AdaptiveDialogFooter>
+      <AdaptiveDialogClose variant="flat">Apply</AdaptiveDialogClose>
+    </AdaptiveDialogFooter>
+  </AdaptiveDialogContent>
+</AdaptiveDialog>`}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <AdaptiveDialog>
+            <AdaptiveDialogTrigger asChild>
+              <Button variant="stroked">Open AdaptiveDialog</Button>
+            </AdaptiveDialogTrigger>
+            <AdaptiveDialogContent size="md">
+              <AdaptiveDialogHeader>
+                <AdaptiveDialogTitle>Adaptive Overlay</AdaptiveDialogTitle>
+                <AdaptiveDialogDescription>
+                  Renders as a centered Dialog on medium+ viewports and
+                  automatically adapts to a swipeable bottom Drawer on compact
+                  screens.
+                </AdaptiveDialogDescription>
+              </AdaptiveDialogHeader>
+              <AdaptiveDialogBody>
+                <p className="text-on-surface-variant text-sm leading-5">
+                  Resize the window below 900px to see the same compound API
+                  switch seamlessly into a touch-friendly bottom sheet with a
+                  drag handle.
+                </p>
+              </AdaptiveDialogBody>
+              <AdaptiveDialogFooter>
+                <AdaptiveDialogClose variant="basic">
+                  Cancel
+                </AdaptiveDialogClose>
+                <AdaptiveDialogClose variant="flat">Apply</AdaptiveDialogClose>
+              </AdaptiveDialogFooter>
+            </AdaptiveDialogContent>
+          </AdaptiveDialog>
+
+          <HoverCard>
+            <HoverCardTrigger asChild>
+              <Button variant="raised">Hover Card (Solid)</Button>
+            </HoverCardTrigger>
+            <HoverCardContent surface="solid">
+              <div className="flex flex-col gap-1">
+                <span className="text-on-surface text-sm font-semibold">
+                  Mihomo Core v1.19
+                </span>
+                <span className="text-on-surface-variant text-xs leading-5">
+                  Rule-based tunnel engine supporting TUN, Fake-IP, and Sniffer
+                  pipelines.
+                </span>
+              </div>
+            </HoverCardContent>
+          </HoverCard>
+
+          <HoverCard>
+            <HoverCardTrigger asChild>
+              <Button variant="basic">Hover Card (Glass)</Button>
+            </HoverCardTrigger>
+            <HoverCardContent surface="glass">
+              <div className="flex flex-col gap-1">
+                <span className="text-on-surface text-sm font-semibold">
+                  Android 17 Frosted Preview
+                </span>
+                <span className="text-on-surface-variant text-xs leading-5">
+                  Dynamic-tinted translucency with automatic solid fallback
+                  under reduced transparency.
+                </span>
+              </div>
+            </HoverCardContent>
+          </HoverCard>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="DropdownMenu (Launcher Variant & A17 Pill Trigger)"

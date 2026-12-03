@@ -1,4 +1,4 @@
-import CloseRounded from '~icons/material-symbols/close-rounded'
+import { InputChip } from '@nyanpasu/ui/chip'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 
@@ -16,23 +16,17 @@ export default function FilterChip({
 }) {
   return (
     <span
-      className={cn(
-        'border-outline-variant text-on-surface rounded-small flex h-8 shrink-0 items-center gap-1 border pr-1 pl-3 text-sm',
-        className,
-      )}
+      className={cn('inline-flex shrink-0', className)}
       data-slot="traffic-filter-chip"
       title={title}
     >
-      <span className="max-w-56 truncate">{label}</span>
-
-      <button
-        type="button"
-        className="hover:bg-on-surface/8 rounded-small grid size-6 shrink-0 cursor-pointer place-content-center"
-        aria-label={m.traffic_filter_remove({ filter: label })}
-        onClick={onRemove}
+      <InputChip
+        className="h-8"
+        onRemove={onRemove}
+        removeLabel={m.traffic_filter_remove({ filter: label })}
       >
-        <CloseRounded className="size-4" />
-      </button>
+        <span className="block max-w-56 truncate">{label}</span>
+      </InputChip>
     </span>
   )
 }

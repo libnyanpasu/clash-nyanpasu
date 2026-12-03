@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionSwapText } from '@nyanpasu/ui/action-swap-text'
 import { Button } from '@nyanpasu/ui/button'
-import { GlassControlGroup } from '@nyanpasu/ui/glass-control-group'
+import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
 import { m } from '@/paraglide/messages'
 
 /** How long the dock confirms a saved theme before it leaves. */
@@ -69,7 +69,11 @@ export function ThemeSaveDock({
           exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
           transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
         >
-          <GlassControlGroup role="status" className="gap-1.5 pl-4">
+          <FloatingToolbar
+            role="status"
+            surface="glass"
+            className="gap-1.5 pl-4"
+          >
             <ActionSwapText
               className="text-on-surface text-sm font-medium whitespace-nowrap"
               value={status}
@@ -97,7 +101,7 @@ export function ThemeSaveDock({
               <CheckRounded className="size-4" />
               {m.common_apply()}
             </Button>
-          </GlassControlGroup>
+          </FloatingToolbar>
         </motion.div>
       )}
     </AnimatePresence>,

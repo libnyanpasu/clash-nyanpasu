@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { Button, type ButtonProps } from './button'
 import { MaterialShape } from './material-shape'
-import { CircularProgress } from './progress'
 
 export function ShapeToggle({
   active,
@@ -71,13 +70,17 @@ export function ShapeToggle({
           animate={{
             scale: reducedMotion
               ? 1
-              : active
-                ? [0.96, 1.025, 1]
-                : elastic
-                  ? 1
-                  : [0.98, 1.01, 1],
+              : loading
+                ? 0.96
+                : active
+                  ? [0.96, 1.025, 1]
+                  : elastic
+                    ? 1
+                    : [0.98, 1.01, 1],
           }}
-          whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+          whileTap={
+            reducedMotion || disabled || loading ? undefined : { scale: 0.94 }
+          }
           transition={{
             duration: reducedMotion ? 0 : 0.38,
             ease: [0.22, 1, 0.36, 1],
@@ -85,19 +88,31 @@ export function ShapeToggle({
         >
           <MaterialShape
             active={active}
-            depth={active ? 8 : 5}
+            depth={active || loading ? 8 : 5}
+            spinning={Boolean(loading)}
             className={cn(
-              'absolute inset-0 transition-[color,opacity] duration-200',
+              'absolute inset-0 transition-[color,background-color,opacity] duration-200',
               elastic
-                ? active
-                  ? 'bg-primary-container opacity-100'
-                  : 'bg-primary-container opacity-0'
+                ? loading
+                  ? active
+                    ? 'bg-on-primary-container/12 opacity-100'
+                    : 'bg-surface-container-highest opacity-100'
+                  : active
+                    ? 'bg-primary-container opacity-100'
+                    : 'bg-primary-container opacity-0'
                 : active
                   ? 'bg-primary-container'
                   : 'bg-surface-container',
             )}
           >
-            <span className="absolute inset-0 bg-current opacity-0 transition-opacity group-hover:opacity-8 group-active:opacity-14" />
+            <span
+              className={cn(
+                'absolute inset-0 bg-current opacity-0 transition-opacity',
+                !disabled &&
+                  !loading &&
+                  'group-hover:opacity-8 group-active:opacity-14',
+              )}
+            />
           </MaterialShape>
           <span
             className={cn(
@@ -105,17 +120,9 @@ export function ShapeToggle({
               active ? 'text-on-primary-container' : 'text-on-surface-variant',
             )}
           >
-            {loading ? (
-              <CircularProgress
-                className="size-full"
-                aria-hidden
-                indeterminate
-              />
-            ) : (
-              <span className="grid size-full place-items-center [&_svg]:size-full">
-                {icon}
-              </span>
-            )}
+            <span className="grid size-full place-items-center [&_svg]:size-full">
+              {icon}
+            </span>
           </span>
         </motion.span>
         <span

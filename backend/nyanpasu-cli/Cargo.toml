@@ -46,6 +46,7 @@ serde_json = '1'
 # The content digest of the agent skill, which a copied skill folder records.
 sha2 = '0.11'
 snafu = { workspace = true }
+strum = { version = '0.28', features = ['derive'] }
 tokio = { version = '1.54.1', default-features = false, features = [
   'macros',
   'rt',

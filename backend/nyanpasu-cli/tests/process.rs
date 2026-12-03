@@ -412,3 +412,39 @@ fn skill_install_prints_one_json_line_for_the_app() {
         );
     }
 }
+
+/// The app reads `skill status --json`; this pins its field names.
+#[cfg(unix)]
+#[test]
+fn skill_status_prints_every_agent_for_the_app() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = directory.path().join("home");
+    let skill = directory.path().join("skills/nyanpasu-cli");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "skill").unwrap();
+
+    let output = cli(&directory.path().join("cli.toml"))
+        .env("HOME", &home)
+        .env("NYANPASU_SKILL_DIR", &skill)
+        .args(["--json", "skill", "status"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        code(&output),
+        0,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let skill = skill.canonicalize().unwrap();
+    assert_eq!(value["skill"], json!(skill));
+    assert!(value["digest"].as_str().unwrap().starts_with("sha256:"));
+    assert_eq!(
+        value["agents"],
+        json!([
+            {"agent": "claude", "directory": home.join(".claude/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+            {"agent": "codex", "directory": home.join(".codex/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+            {"agent": "agents", "directory": home.join(".agents/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+        ])
+    );
+}

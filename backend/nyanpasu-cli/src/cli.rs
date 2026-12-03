@@ -601,6 +601,8 @@ pub struct InstallArgs {
 pub enum SkillCommand {
     /// Print the folder that holds the agent skill.
     Path,
+    /// Report, for every agent, whether its skill directory has the skill.
+    Status,
     /// Link the skill into an agent's skill directory.
     Install {
         /// The agent to install it for.
@@ -612,7 +614,7 @@ pub enum SkillCommand {
     },
 }
 
-/// An agent with a known skill directory.
+/// An agent with a known skill directory, in the order `skill status` reports them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Agent {

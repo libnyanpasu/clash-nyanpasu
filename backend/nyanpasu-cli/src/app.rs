@@ -11,7 +11,7 @@ use std::{
     path::PathBuf,
 };
 
-use clap::CommandFactory as _;
+use clap::{CommandFactory as _, ValueEnum as _};
 use nyanpasu_contracts::auth::TlsFingerprint;
 use reqwest::Url;
 use serde_json::{Value, json};
@@ -505,6 +505,33 @@ fn skill_command<C>(
                 writeln!(io.stdout, "{}", json!({"path": folder}))?;
             } else {
                 writeln!(io.stdout, "{}", folder.display())?;
+            }
+        }
+        SkillCommand::Status => {
+            let home = services
+                .home
+                .as_deref()
+                .ok_or_else(|| CliError::failed("the home directory is unknown"))?;
+            let report = skill::status(&folder, home)?;
+            if json {
+                let text = serde_json::to_string(&report).map_err(|error| {
+                    CliError::failed(format!("cannot encode the result: {error}"))
+                })?;
+                writeln!(io.stdout, "{text}")?;
+                return Ok(ExitStatus::Success);
+            }
+            for line in &report.agents {
+                let agent = line
+                    .agent
+                    .to_possible_value()
+                    .expect("every agent has a name");
+                let state: &str = line.state.into();
+                writeln!(
+                    io.stdout,
+                    "{} {state} {}",
+                    agent.get_name(),
+                    line.directory.display()
+                )?;
             }
         }
         SkillCommand::Install { agent, force } => {
@@ -1744,6 +1771,45 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn skill_status_reports_each_agent() {
+        let harness = skill_harness();
+        let folder = dunce::canonicalize(harness.services.skill_dir.clone().unwrap()).unwrap();
+        let home = harness.services.home.clone().unwrap();
+        let install = invoke(
+            &harness,
+            &Environment::default(),
+            &["skill", "install", "--agent", "codex"],
+            "",
+        )
+        .await;
+        assert_eq!(install.status, ExitStatus::Success, "{}", install.stderr);
+
+        let json = invoke(
+            &harness,
+            &Environment::default(),
+            &["--json", "skill", "status"],
+            "",
+        )
+        .await;
+        assert_eq!(json.status, ExitStatus::Success, "{}", json.stderr);
+        let report: Value = serde_json::from_str(json.stdout.trim()).unwrap();
+        assert_eq!(report["skill"], json!(folder));
+        assert!(report["digest"].as_str().unwrap().starts_with("sha256:"));
+        let codex = home.join(".codex").join("skills").join("nyanpasu-cli");
+        assert_eq!(
+            report["agents"][1],
+            json!({"agent": "codex", "directory": codex, "state": "linked", "target": folder})
+        );
+        assert_eq!(report["agents"][0]["state"], "not_installed");
+        assert_eq!(report["agents"][2]["agent"], "agents");
+
+        let text = invoke(&harness, &Environment::default(), &["skill", "status"], "").await;
+        let lines: Vec<_> = text.stdout.lines().collect();
+        assert_eq!(lines.len(), 3, "{}", text.stdout);
+        assert_eq!(lines[1], format!("codex linked {}", codex.display()));
     }
 
     #[tokio::test]

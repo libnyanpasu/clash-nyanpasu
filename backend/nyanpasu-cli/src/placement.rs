@@ -51,7 +51,7 @@ fn remove_link(path: &Path) -> io::Result<()> {
 
 /// Whether two paths name the same place, ignoring the `\\?\` prefix Windows reports for
 /// a link created from a plain path.
-fn same_path(left: &Path, right: &Path) -> bool {
+pub fn same_path(left: &Path, right: &Path) -> bool {
     dunce::simplified(left) == dunce::simplified(right)
 }
 

@@ -7060,6 +7060,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "snafu 0.9.2",
+ "strum",
  "tempfile",
  "tokio",
  "tokio-util",

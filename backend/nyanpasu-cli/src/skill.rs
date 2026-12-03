@@ -12,13 +12,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use clap::ValueEnum as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
 use crate::{
     cli::Agent,
     error::CliError,
-    placement::{Placed, copy_directory, io_failure, place_link},
+    placement::{Placed, copy_directory, io_failure, place_link, same_path},
 };
 
 /// The skill's folder name, which is also the CLI's executable name.
@@ -176,6 +177,116 @@ fn copy_skill(source: &Path, destination: &Path) -> io::Result<()> {
 fn is_own_copy(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
         && CopyMarker::read(path).is_some()
+}
+
+/// What an agent's skill directory holds under the skill's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::IntoStaticStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AgentSkillState {
+    /// Nothing.
+    NotInstalled,
+    /// A link (on Windows, a junction) to the skill folder.
+    Linked,
+    /// A copy this tool made of the skill as it is now.
+    CopyCurrent,
+    /// A copy this tool made of an older skill.
+    CopyStale,
+    /// A link to another folder that exists.
+    LinkedElsewhere,
+    /// A link whose target is gone: the app was moved or updated.
+    Dangling,
+    /// A file or folder this tool did not place, which it never replaces.
+    Conflict,
+}
+
+impl AgentSkillState {
+    /// Reads `entry` against the skill folder `skill`, whose [`digest`] is `skill_digest`.
+    ///
+    /// # Errors
+    /// Fails when the entry cannot be inspected.
+    fn read(entry: &Path, skill: &Path, skill_digest: &str) -> io::Result<Self> {
+        let metadata = match fs::symlink_metadata(entry) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Self::NotInstalled);
+            }
+            Err(error) => return Err(error),
+        };
+        if metadata.file_type().is_symlink() {
+            if same_path(&fs::read_link(entry)?, skill) {
+                return Ok(Self::Linked);
+            }
+            if !entry.exists() {
+                return Ok(Self::Dangling);
+            }
+            return Ok(Self::LinkedElsewhere);
+        }
+        if metadata.is_dir()
+            && let Some(marker) = CopyMarker::read(entry)
+        {
+            if marker.digest == skill_digest {
+                return Ok(Self::CopyCurrent);
+            }
+            return Ok(Self::CopyStale);
+        }
+        Ok(Self::Conflict)
+    }
+}
+
+/// One agent's line of `skill status`.
+#[derive(Debug, Serialize)]
+pub struct AgentSkillReport {
+    /// The agent.
+    pub agent: Agent,
+    /// The skill's entry in the agent's skill directory.
+    pub directory: PathBuf,
+    /// What the entry is.
+    pub state: AgentSkillState,
+    /// Where the entry links, when it is a link: the old location of a dangling link, or the
+    /// other folder it points at.
+    pub target: Option<PathBuf>,
+}
+
+/// What `skill status --json` prints.
+#[derive(Debug, Serialize)]
+pub struct SkillReport {
+    /// The skill folder agents link to.
+    pub skill: PathBuf,
+    /// Its [`digest`].
+    pub digest: String,
+    /// Every agent, in [`Agent`] order.
+    pub agents: Vec<AgentSkillReport>,
+}
+
+/// Reports, for every agent below `home`, whether it has the skill folder `skill`.
+///
+/// # Errors
+/// Fails when the skill or an agent's entry cannot be read.
+pub fn status(skill: &Path, home: &Path) -> Result<SkillReport, CliError> {
+    let skill_digest = digest(skill).map_err(|error| io_failure("read", skill, error))?;
+    let agents = Agent::value_variants()
+        .iter()
+        .map(|&agent| {
+            let directory = agent_directory(home, agent).join(SKILL_NAME);
+            let state = AgentSkillState::read(&directory, skill, &skill_digest)
+                .map_err(|error| io_failure("inspect", &directory, error))?;
+            let target = fs::read_link(&directory)
+                .ok()
+                .map(|target| dunce::simplified(&target).to_owned());
+            Ok(AgentSkillReport {
+                agent,
+                directory,
+                state,
+                target,
+            })
+        })
+        .collect::<Result<_, CliError>>()?;
+    Ok(SkillReport {
+        skill: skill.to_owned(),
+        digest: skill_digest,
+        agents,
+    })
 }
 
 /// What `install` did.
@@ -693,6 +804,104 @@ mod tests {
         );
         assert_eq!(link_target(&destination), source);
         assert!(source.join("SKILL.md").is_file(), "the source is intact");
+    }
+
+    /// The state `status` reports for Claude Code once `prepare` has set up its entry.
+    fn claude_state(prepare: impl FnOnce(&Path, &Path, &Path)) -> (AgentSkillState, SkillReport) {
+        let root = tempfile::tempdir().unwrap();
+        let source = skill_folder(root.path());
+        let home = root.path().join("home");
+        let agent = agent_directory(&home, Agent::Claude);
+        fs::create_dir_all(&agent).unwrap();
+        prepare(root.path(), &source, &agent.join(SKILL_NAME));
+        let report = status(&source, &home).unwrap();
+        (report.agents[0].state, report)
+    }
+
+    #[test]
+    fn status_reports_every_agent_in_order_with_the_skill_digest() {
+        let (state, report) = claude_state(|_, _, _| {});
+        assert_eq!(state, AgentSkillState::NotInstalled);
+        assert_eq!(
+            report
+                .agents
+                .iter()
+                .map(|line| line.agent)
+                .collect::<Vec<_>>(),
+            [Agent::Claude, Agent::Codex, Agent::Agents]
+        );
+        assert!(report.digest.starts_with("sha256:"), "{}", report.digest);
+        assert!(
+            report.agents[1]
+                .directory
+                .ends_with(Path::new(".codex").join("skills").join(SKILL_NAME))
+        );
+        assert!(report.agents.iter().all(|line| line.target.is_none()));
+    }
+
+    #[test]
+    fn status_tells_a_link_to_the_skill_from_one_elsewhere_or_dangling() {
+        let (state, report) = claude_state(|_, source, entry| make_link(source, entry));
+        assert_eq!(state, AgentSkillState::Linked);
+        assert_eq!(
+            report.agents[0].target.as_deref(),
+            Some(report.skill.as_path())
+        );
+
+        let (state, report) = claude_state(|root, _, entry| {
+            let other = root.join("other");
+            fs::create_dir_all(&other).unwrap();
+            make_link(&other, entry);
+        });
+        assert_eq!(state, AgentSkillState::LinkedElsewhere);
+        assert!(report.agents[0].target.as_ref().unwrap().ends_with("other"));
+
+        let (state, _) = claude_state(|root, _, entry| {
+            let moved = root.join("moved");
+            fs::create_dir_all(&moved).unwrap();
+            make_link(&moved, entry);
+            fs::remove_dir(&moved).unwrap();
+        });
+        assert_eq!(state, AgentSkillState::Dangling);
+    }
+
+    #[test]
+    fn status_compares_a_copy_with_the_skill() {
+        let (state, _) = claude_state(|_, source, entry| copy_skill(source, entry).unwrap());
+        assert_eq!(state, AgentSkillState::CopyCurrent);
+
+        let (state, _) = claude_state(|_, source, entry| {
+            copy_skill(source, entry).unwrap();
+            fs::write(source.join("SKILL.md"), "a newer skill").unwrap();
+        });
+        assert_eq!(state, AgentSkillState::CopyStale);
+    }
+
+    #[test]
+    fn status_reports_anything_else_as_a_conflict() {
+        let (state, _) = claude_state(|_, source, entry| {
+            copy_directory(source, entry).unwrap();
+        });
+        assert_eq!(
+            state,
+            AgentSkillState::Conflict,
+            "a folder without the marker"
+        );
+
+        let (state, _) = claude_state(|_, _, entry| fs::write(entry, "a file").unwrap());
+        assert_eq!(state, AgentSkillState::Conflict);
+    }
+
+    #[test]
+    fn a_state_has_one_name_for_json_and_text() {
+        for (state, name) in [
+            (AgentSkillState::NotInstalled, "not_installed"),
+            (AgentSkillState::CopyStale, "copy_stale"),
+            (AgentSkillState::LinkedElsewhere, "linked_elsewhere"),
+        ] {
+            assert_eq!(serde_json::to_value(state).unwrap(), name);
+            assert_eq!(<&str>::from(state), name);
+        }
     }
 
     #[cfg(windows)]

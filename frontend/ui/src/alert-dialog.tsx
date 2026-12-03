@@ -271,9 +271,10 @@ export function AlertDialogAction({
   const { tone } = useContext(AlertDialogContentContext)
   const isDestructive = destructive ?? tone === 'destructive'
   const resolvedVariant = variant ?? 'flat'
+  const isDisabled = Boolean(disabled)
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (loading) {
+    if (loading || isDisabled) {
       event.preventDefault()
       return
     }
@@ -282,12 +283,13 @@ export function AlertDialogAction({
   }
 
   return (
-    <AlertDialogPrimitive.Action asChild>
+    <AlertDialogPrimitive.Action asChild disabled={disabled ?? undefined}>
       {asChild ? (
         <Slot.Root
           data-slot="alert-dialog-action"
           data-destructive={isDestructive || undefined}
           aria-busy={loading || undefined}
+          aria-disabled={isDisabled || undefined}
           className={className}
           onClick={handleClick}
           {...props}
@@ -308,7 +310,7 @@ export function AlertDialogAction({
             alertDialogActionVariants({
               destructive: isDestructive,
               variant: resolvedVariant,
-              disabled: Boolean(disabled),
+              disabled: isDisabled,
             }),
             className,
           )}
@@ -342,14 +344,29 @@ export function AlertDialogCancel({
   disableRipple,
   className,
   children,
+  onClick,
   ...props
 }: AlertDialogCancelProps) {
+  const isDisabled = Boolean(disabled)
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (loading || isDisabled) {
+      event.preventDefault()
+      return
+    }
+
+    onClick?.(event)
+  }
+
   return (
-    <AlertDialogPrimitive.Cancel asChild>
+    <AlertDialogPrimitive.Cancel asChild disabled={disabled ?? undefined}>
       {asChild ? (
         <Slot.Root
           data-slot="alert-dialog-cancel"
+          aria-busy={loading || undefined}
+          aria-disabled={isDisabled || undefined}
           className={className}
+          onClick={handleClick}
           {...props}
         >
           {children}
@@ -367,6 +384,7 @@ export function AlertDialogCancel({
             'focus-visible:outline-primary focus-visible:outline-2 focus-visible:outline-offset-2',
             className,
           )}
+          onClick={handleClick}
           {...props}
         >
           {children}

@@ -5,11 +5,11 @@ import { commands, server } from 'vitest/browser'
 import '@/assets/styles/tailwind.css'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
+import { Route as DebugIndexRoute } from '@/pages/(main)/main/settings/about/developer-debug/index'
+import { Route as DebugRoute } from '@/pages/(main)/main/settings/about/developer-debug/route'
 import { Route as ClashControlRoute } from '@/pages/(main)/main/settings/clash/control/index'
 import { Route as ClashCoreRoute } from '@/pages/(main)/main/settings/clash/core/index'
 import { Route as ClashNetworkRoute } from '@/pages/(main)/main/settings/clash/network/index'
-import { Route as DebugIndexRoute } from '@/pages/(main)/main/settings/debug/index'
-import { Route as DebugRoute } from '@/pages/(main)/main/settings/debug/route'
 import { Route as SettingsRoute } from '@/pages/(main)/main/settings/route'
 import { Route as SystemProxyRoute } from '@/pages/(main)/main/settings/system/proxy/index'
 import { Route as SystemServiceRoute } from '@/pages/(main)/main/settings/system/service/index'
@@ -172,7 +172,10 @@ function createSettingsRouter() {
       getParentRoute: () => settingsRoute,
     } as never)
 
-  const debugRoute = child(DebugRoute, '/debug') as typeof mainRoute
+  const debugRoute = child(
+    DebugRoute,
+    '/about/developer-debug',
+  ) as typeof mainRoute
 
   return createRouter({
     routeTree: rootRoute.addChildren([
@@ -185,7 +188,7 @@ function createSettingsRouter() {
           child(SystemServiceRoute, '/system/service') as never,
           debugRoute.addChildren([
             DebugIndexRoute.update({
-              id: '/debug/',
+              id: '/about/developer-debug/',
               path: '/',
               getParentRoute: () => debugRoute,
             } as never) as never,

@@ -91,7 +91,7 @@ afterEach(() => {
 })
 
 test('the settings navigation groups its items under headings', async () => {
-  const view = await renderAt('/main/settings/debug')
+  const view = await renderAt('/main/settings/about/developer-debug')
 
   for (const heading of [
     m.settings_group_system(),
@@ -110,9 +110,9 @@ test('the settings navigation groups its items under headings', async () => {
 })
 
 test('an item stays selected on its child pages', async () => {
-  const view = await renderAt('/main/settings/debug/child')
+  const view = await renderAt('/main/settings/about/developer-debug/child')
 
-  const debug = item(view, m.settings_label_debug_description())
+  const debug = item(view, m.settings_label_developer_options_description())
   await expect.element(debug).toHaveAttribute('data-active', 'true')
   await expect.element(debug).toHaveAttribute('aria-current', 'page')
   await expect
@@ -140,6 +140,7 @@ test('the updates page lives under about and selects only the updates item', asy
   expect(aboutLinks.map((link) => link.getAttribute('href'))).toEqual([
     '/main/settings/about',
     '/main/settings/about/updates',
+    '/main/settings/about/developer-debug',
     '/main/settings/about/credits',
   ])
 
@@ -158,7 +159,7 @@ test('the AI item is listed only while the core ships agent skills', async () =>
     ['meow-alpha', true],
   ] as const) {
     state.core = core
-    const view = await renderAt('/main/settings/debug')
+    const view = await renderAt('/main/settings/about/developer-debug')
 
     await expect
       .element(view.getByRole('heading', { name: m.settings_group_clash() }))
@@ -172,7 +173,7 @@ test('the AI item is listed only while the core ships agent skills', async () =>
 
 test('a caller that may not read the documents a page edits is not offered it', async () => {
   const view = await renderAt(
-    '/main/settings/debug',
+    '/main/settings/about/developer-debug',
     withPermissions({ proxy: 'write', logs: 'read', traffic: 'read' }),
   )
 
@@ -191,7 +192,7 @@ test('a caller that may not read the documents a page edits is not offered it', 
 })
 
 test('Remote Access is offered to the desktop app alone', async () => {
-  const desktop = await renderAt('/main/settings/debug')
+  const desktop = await renderAt('/main/settings/about/developer-debug')
   await expect
     .element(item(desktop, m.settings_label_remote_access_description()))
     .toBeInTheDocument()
@@ -199,7 +200,7 @@ test('Remote Access is offered to the desktop app alone', async () => {
 
   // A browser token holding every permission still has no remote administration.
   const browser = await renderAt(
-    '/main/settings/debug',
+    '/main/settings/about/developer-debug',
     withPermissions({
       proxy: 'write',
       profile: 'write',
@@ -243,8 +244,8 @@ test('the WebUI does not offer Storage', async () => {
   expect(item(view, m.settings_label_storage_description()).query()).toBeNull()
 })
 
-test('Debug nav item follows build channel defaults and persisted unlock state', async () => {
-  // Release builds (alpha, beta, stable) hide Debug by default.
+test('Developer Options nav item follows build channel defaults and persisted unlock state', async () => {
+  // Release builds (alpha, beta, stable) hide Developer Options by default.
   state.isDev = false
   state.isNightly = false
 
@@ -253,24 +254,33 @@ test('Debug nav item follows build channel defaults and persisted unlock state',
     .element(item(releaseView, m.settings_label_storage_description()))
     .toBeInTheDocument()
   expect(
-    item(releaseView, m.settings_label_debug_description()).query(),
+    item(releaseView, m.settings_label_developer_options_description()).query(),
   ).toBeNull()
 
   unlockDebugPage()
   await expect
-    .element(item(releaseView, m.settings_label_debug_description()))
+    .element(
+      item(releaseView, m.settings_label_developer_options_description()),
+    )
     .toBeInTheDocument()
 
   hideDebugPage()
   await expect
-    .poll(() => item(releaseView, m.settings_label_debug_description()).query())
+    .poll(() =>
+      item(
+        releaseView,
+        m.settings_label_developer_options_description(),
+      ).query(),
+    )
     .toBeNull()
   await releaseView.unmount()
 
-  // Nightly builds show Debug by default.
+  // Nightly builds show Developer Options by default.
   state.isNightly = true
   const nightlyView = await renderAt('/main/settings/about')
   await expect
-    .element(item(nightlyView, m.settings_label_debug_description()))
+    .element(
+      item(nightlyView, m.settings_label_developer_options_description()),
+    )
     .toBeInTheDocument()
 })

@@ -10,7 +10,7 @@ import {
 } from '@nyanpasu/rpc'
 import type { ConfigurationStatus, MutationOutcome } from '@nyanpasu/rpc/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import ConfigurationStatusPage from '../src/pages/(main)/main/settings/debug/_modules/configuration-status'
+import ConfigurationStatusPage from '../src/pages/(main)/main/settings/about/developer-debug/_modules/configuration-status'
 import HotkeyManager from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/hotket-manager'
 import SystemServiceSwitch from '../src/pages/(main)/main/settings/system/service/_modules/system-service-switch'
 

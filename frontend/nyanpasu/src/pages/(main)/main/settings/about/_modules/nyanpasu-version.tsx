@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
-import { Snackbar } from '@nyanpasu/ui/snackbar'
+import { useCallback, useRef } from 'react'
 import AnimatedLogo from '@/components/logo/animated-logo'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
+import { message } from '@/utils/notification'
 import {
   advanceDebugUnlockTap,
   useDebugPageVisibility,
@@ -18,7 +18,6 @@ export default function NyanpasuVersion() {
   const { visible: isDebugVisible, unlock: unlockDebug } =
     useDebugPageVisibility()
   const tapStateRef = useRef<TapSequenceState>({ count: 0, lastTapAt: null })
-  const [toastOpen, setToastOpen] = useState(false)
 
   const handleLogoActivate = useCallback(() => {
     if (isDebugVisible) {
@@ -30,38 +29,35 @@ export default function NyanpasuVersion() {
 
     if (result.unlocked) {
       unlockDebug()
-      setToastOpen(true)
+      message(m.settings_developer_mode_enabled_message(), {
+        title: m.settings_developer_mode_enabled_title(),
+        kind: 'info',
+      })
     }
   }, [isDebugVisible, unlockDebug])
 
   return (
-    <>
-      <SettingsCard data-slot="about-version-card">
-        <SettingsCardContent className="p-3">
-          <div
-            className="flex flex-col items-center gap-3 px-5 py-6"
-            data-slot="about-version-hero"
-          >
-            <AnimatedLogo
-              className="size-32"
-              indeterminate
-              onActivate={handleLogoActivate}
-            />
+    <SettingsCard data-slot="about-version-card">
+      <SettingsCardContent className="p-3">
+        <div
+          className="flex flex-col items-center gap-3 px-5 py-6"
+          data-slot="about-version-hero"
+        >
+          <AnimatedLogo
+            className="size-32"
+            indeterminate
+            onActivate={handleLogoActivate}
+          />
 
-            <div className="text-on-surface max-w-full truncate text-xl font-semibold">
-              Clash Nyanpasu~(∠・ω&lt; )⌒☆
-            </div>
-
-            <span className="bg-surface-container-highest text-on-surface-variant rounded-full px-3 py-1 text-sm font-medium">
-              {m.settings_label_about_version({ version: currentVersion })}
-            </span>
+          <div className="text-on-surface max-w-full truncate text-xl font-semibold">
+            Clash Nyanpasu~(∠・ω&lt; )⌒☆
           </div>
-        </SettingsCardContent>
-      </SettingsCard>
 
-      <Snackbar open={toastOpen} onOpenChange={setToastOpen} duration={3000}>
-        {m.settings_debug_unlocked_toast()}
-      </Snackbar>
-    </>
+          <span className="bg-surface-container-highest text-on-surface-variant rounded-full px-3 py-1 text-sm font-medium">
+            {m.settings_label_about_version({ version: currentVersion })}
+          </span>
+        </div>
+      </SettingsCardContent>
+    </SettingsCard>
   )
 }

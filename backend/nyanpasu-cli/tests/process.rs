@@ -448,3 +448,41 @@ fn skill_status_prints_every_agent_for_the_app() {
         ])
     );
 }
+
+/// The app reads `install --check --json`; this pins its field names.
+#[cfg(unix)]
+#[test]
+fn install_check_reports_without_changing_anything() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = directory.path().join("home");
+
+    let output = cli(&directory.path().join("cli.toml"))
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .args(["--json", "install", "--check"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        code(&output),
+        0,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "executable",
+            "link",
+            "on_path",
+            "path_command",
+            "state",
+            "system_command"
+        ]
+    );
+    assert_eq!(value["state"], "not_installed");
+    assert_eq!(value["link"], json!(home.join(".local/bin/nyanpasu-cli")));
+    assert!(!home.exists(), "the check creates nothing");
+}

@@ -412,22 +412,43 @@ fn running_appimage<C>(services: &Services<C>) -> Option<&AppImage> {
         .filter(|appimage| appimage.runs(executable))
 }
 
+/// This executable, through any link it was started by.
+fn this_executable<C>(services: &Services<C>) -> Result<PathBuf, CliError> {
+    let executable = services
+        .executable
+        .as_deref()
+        .ok_or_else(|| CliError::failed("the path of this executable is unknown"))?;
+    Ok(dunce::canonicalize(executable).unwrap_or_else(|_| executable.to_owned()))
+}
+
+/// The directory `install` links into: `--dir`, else `~/.local/bin`.
+fn link_directory<C>(arguments: &InstallArgs, services: &Services<C>) -> Result<PathBuf, CliError> {
+    match &arguments.dir {
+        Some(directory) => Ok(directory.clone()),
+        None => Ok(services
+            .home
+            .as_deref()
+            .ok_or_else(|| CliError::failed("the home directory is unknown"))?
+            .join(".local")
+            .join("bin")),
+    }
+}
+
 fn install_command<C>(
     arguments: &InstallArgs,
     json: bool,
     services: &Services<C>,
     io: &mut Io<'_>,
 ) -> Result<ExitStatus, CliError> {
+    if arguments.check {
+        return check_command(arguments, json, services, io);
+    }
     if cfg!(windows) {
         return Err(CliError::Unsupported {
             message: "the Windows installer puts nyanpasu-cli on PATH".to_owned(),
         });
     }
-    let executable = services
-        .executable
-        .as_deref()
-        .ok_or_else(|| CliError::failed("the path of this executable is unknown"))?;
-    let mut target = dunce::canonicalize(executable).unwrap_or_else(|_| executable.to_owned());
+    let mut target = this_executable(services)?;
     if let Some(appimage) = running_appimage(services) {
         // The mount is gone once the app exits, so link a copy that stays.
         let skill = skill::locate(services.skill_dir.as_deref(), Some(&target)).ok();
@@ -436,15 +457,7 @@ fn install_command<C>(
             appimage.standalone_skill(&skill)?;
         }
     }
-    let directory = match &arguments.dir {
-        Some(directory) => directory.clone(),
-        None => services
-            .home
-            .as_deref()
-            .ok_or_else(|| CliError::failed("the home directory is unknown"))?
-            .join(".local")
-            .join("bin"),
-    };
+    let directory = link_directory(arguments, services)?;
     let installed = install::install(
         &target,
         &directory,
@@ -482,6 +495,40 @@ fn install_command<C>(
         "To install it for every user instead, run: {}",
         installed.system_command
     )?;
+    Ok(ExitStatus::Success)
+}
+
+/// `install --check`: whether the tool can be called by name, changing nothing.
+fn check_command<C>(
+    arguments: &InstallArgs,
+    json: bool,
+    services: &Services<C>,
+    io: &mut Io<'_>,
+) -> Result<ExitStatus, CliError> {
+    let report = install::check(
+        &this_executable(services)?,
+        &link_directory(arguments, services)?,
+        services.search_path.as_deref(),
+        running_appimage(services),
+    )?;
+    if json {
+        let text = serde_json::to_string(&report)
+            .map_err(|error| CliError::failed(format!("cannot encode the result: {error}")))?;
+        writeln!(io.stdout, "{text}")?;
+        return Ok(ExitStatus::Success);
+    }
+    let state: &str = report.state.into();
+    let place = report.link.as_deref().unwrap_or(&report.executable);
+    writeln!(io.stdout, "{state} {}", place.display())?;
+    if let Some(command) = &report.path_command {
+        writeln!(io.stdout, "To put it on PATH, run: {command}")?;
+    }
+    if let Some(command) = &report.system_command {
+        writeln!(
+            io.stdout,
+            "To install it for every user instead, run: {command}"
+        )?;
+    }
     Ok(ExitStatus::Success)
 }
 

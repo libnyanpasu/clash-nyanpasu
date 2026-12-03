@@ -595,6 +595,10 @@ pub struct InstallArgs {
     /// Replace an existing link that points somewhere else.
     #[arg(long)]
     pub force: bool,
+    /// Report whether the tool can be called by name and how to make it so, changing
+    /// nothing. Unlike installing, this works on every platform.
+    #[arg(long, conflicts_with = "force")]
+    pub check: bool,
 }
 
 #[derive(Debug, Subcommand)]

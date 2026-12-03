@@ -301,9 +301,31 @@ page-specific data selection in its route.
   content container `h-full` instead of `min-h-full`, the outlet `min-h-0`, and
   the scroll viewport `overflow-clip`. Other pages of that layout keep scrolling.
   The page is a `flex min-h-0 flex-1 flex-col overflow-hidden` column. Its header
-  is a toolbar of fixed height instead of a scrolling `PageTitle`, and every
-  region below it is `min-h-0 flex-1` with its own `ScrollArea`, like `DataPage`.
-  Do not use it for a page whose content only happens to be short.
+  is a toolbar of fixed height (`PageToolbar` from `@/components/page-toolbar`)
+  instead of a scrolling `PageTitle`, and every region below it is `min-h-0 flex-1`
+  with its own `ScrollArea`, like `DataPage`. Do not use it for a page whose
+  content only happens to be short.
+- Every routed page and narrow/mobile navigation hub must use a unified top
+  header rather than ad-hoc `<h1>` headings or placing `BackButton` /
+  `ReturnButton` in a bottom floating toolbar:
+  - **Scrolling pages and mobile navigation hubs** (including `profiles`,
+    `providers`, `rules`, `logs`, `topology`, `proxies`, `connections`, and
+    `settings`) use `PageTitle` from `@/components/page-title` inside
+    `AppContentScrollArea`. Hubs reached from `/main/more` pass
+    `backTo="/main/more"` so narrow views show a back button to More while
+    desktop hides it (`md:hidden`).
+  - **Full-height tool and data pages** (`DataPage` and `layout: 'fill'` pages
+    such as `connections/list`, `rules/list`, `logs/list`, `topology/*`,
+    `profiles/global`, and `profiles/inspect`) use `PageToolbar` from
+    `@/components/page-toolbar` at the top of the page. `DataPage` renders
+    `PageToolbar` above `DataPageSurface` and hosts `BackButton` and
+    `ReturnButton` in `headerStart`, keeping the bottom floating dock strictly for
+    filters, tabs, search, and page actions.
+  - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
+    must allow their inner wrapper to grow past the viewport height
+    (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`
+    bar remains pinned throughout the entire scroll; only `data-[layout=fill]`
+    viewports clamp the wrapper to `min-h-0! flex-1!`.
 - Place a child page in its own directory with `index.tsx`, for example
   `topology/flow/index.tsx`, instead of a flat `topology/flow.tsx`. Place
   modules used only by that page in `topology/flow/_modules/`.

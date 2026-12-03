@@ -184,7 +184,15 @@ function RouteComponent() {
   return (
     <Modal>
       <DataPage
-        title={m.navbar_label_connections()}
+        title={proxy ?? m.connections_all_connections()}
+        headerStart={
+          <>
+            {/* Back to the hub, not to a selected list it would redirect
+                back to; a link keeps the current search by default. */}
+            <BackButton search={{}} />
+            <ReturnButton />
+          </>
+        }
         toolbar={
           <ConnectionsToolbar
             tabs={
@@ -198,14 +206,6 @@ function RouteComponent() {
                 }
                 selection={selection}
               />
-            }
-            start={
-              <>
-                {/* Back to the hub, not to a selected list it would redirect
-                    back to; a link keeps the current search by default. */}
-                <BackButton search={{}} />
-                <ReturnButton />
-              </>
             }
             selection={selection}
             onSelectionChange={handleSelectionChange}

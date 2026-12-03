@@ -6,6 +6,7 @@ import {
   type NavigationListItemColor,
 } from '@nyanpasu/ui/navigation-list'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { useLinkProps } from '@tanstack/react-router'
@@ -66,6 +67,11 @@ export default function TrafficNavigate({ showMeow }: { showMeow: boolean }) {
       className="bg-surface-container-low dark:bg-surface z-50 w-full flex-1 [&>div>div]:block!"
       data-slot="traffic-navigation"
     >
+      <PageTitle
+        backTo="/main/more"
+        backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
+      />
+
       <NavigationList aria-label={m.traffic_sidebar()}>
         {TRAFFIC_PAGE_GROUPS.map(({ group, title }) => {
           const pages = TRAFFIC_PAGES.filter(

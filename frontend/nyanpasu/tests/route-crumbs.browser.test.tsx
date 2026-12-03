@@ -3,7 +3,7 @@ import '@nyanpasu/theme/styles/theme.css'
 import { expect, test } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
-import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { AppContentScrollArea, ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import {
   createMemoryHistory,
@@ -120,4 +120,49 @@ test('the string crumb targets name generated routes', () => {
   ] as const satisfies readonly (keyof FileRoutesByTo)[]
 
   expect(targets.length).toBeGreaterThan(0)
+})
+
+test('PageTitle stays pinned at the top when scrolling past one viewport height', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(414, 600)
+  onTestFinished(() => page.viewport(414, 896))
+
+  const root = createRootRoute({ component: Outlet })
+  const hub = createRoute({
+    getParentRoute: () => root,
+    path: '/hub',
+    component: () => (
+      <div className="flex h-dvh flex-col overflow-hidden">
+        <AppContentScrollArea className="flex-1">
+          <PageTitle backTo="/main/more" />
+          <div style={{ height: 2400 }} />
+        </AppContentScrollArea>
+      </div>
+    ),
+    staticData: { crumb: crumb('Connections', { hub: true }) },
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([hub]),
+    history: createMemoryHistory({ initialEntries: ['/hub'] }),
+  })
+
+  const view = await render(<RouterProvider router={router} />)
+  onTestFinished(() => view.unmount())
+
+  const viewport = document.querySelector<HTMLElement>(
+    '[data-slot="scroll-area-viewport"]',
+  )!
+  viewport.scrollTop = 1200
+
+  await expect
+    .poll(
+      () =>
+        document
+          .querySelector<HTMLElement>('[data-slot="page-title"]')
+          ?.getBoundingClientRect().top,
+    )
+    .toBe(0)
+
+  await expect.element(view.getByText('Connections')).toBeVisible()
 })

@@ -7,6 +7,7 @@ import {
   type NavigationListItemColor,
 } from '@nyanpasu/ui/navigation-list'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
@@ -99,6 +100,11 @@ function RouteComponent() {
       )}
       data-slot="logs-levels-scroll-area"
     >
+      <PageTitle
+        backTo="/main/more"
+        backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
+      />
+
       <LogsNavigation source={source} />
     </AppContentScrollArea>
   )

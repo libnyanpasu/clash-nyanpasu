@@ -1,4 +1,5 @@
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -24,6 +25,8 @@ function RouteComponent() {
       )}
       data-slot="settings-sidebar-scroll-area"
     >
+      <PageTitle />
+
       <SettingsNavigate />
     </AppContentScrollArea>
   )

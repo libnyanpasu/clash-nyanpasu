@@ -1,4 +1,5 @@
 import ArrowBackIosNewRounded from '~icons/material-symbols/arrow-back-ios-new-rounded'
+import type { ComponentProps } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
@@ -18,7 +19,13 @@ const pageLabel = (page: CrossPage) => {
 }
 
 /** Returns to the entry that jumped here; renders nothing without a ticket. */
-export function ReturnButton({ className }: { className?: string }) {
+export function ReturnButton({
+  className,
+  variant = 'raised',
+}: {
+  className?: string
+  variant?: ComponentProps<typeof Button>['variant']
+}) {
   const router = useRouter()
 
   const ticket = useLocation({ select: (location) => location.state.returnTo })
@@ -43,7 +50,7 @@ export function ReturnButton({ className }: { className?: string }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          variant="glass"
+          variant={variant}
           className={cn('shrink-0', className)}
           data-slot="return-button"
           aria-label={label}

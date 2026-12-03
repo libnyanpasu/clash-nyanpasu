@@ -267,7 +267,7 @@ const Viewer = memo(function Viewer({
 })
 
 function RouteComponent() {
-  const { q, sort = 'index' } = ParentRoute.useSearch()
+  const { proxy, q, sort = 'index' } = ParentRoute.useSearch()
 
   const navigate = ParentRoute.useNavigate()
 
@@ -305,15 +305,18 @@ function RouteComponent() {
 
   return (
     <DataPage
-      title={m.navbar_label_rules()}
-      toolbar={
-        <DataPageToolbar data-slot="rules-search">
+      title={proxy ?? m.rules_list_all_proxies()}
+      headerStart={
+        <>
           {/* The hub is the parent path; its search would be read as a legacy
               list URL, so the way back drops the list's filters. */}
           <BackButton search={{}} />
 
           <ReturnButton />
-
+        </>
+      }
+      toolbar={
+        <DataPageToolbar data-slot="rules-search">
           <SearchField
             variant="glass"
             className="min-w-0 flex-1 basis-48"

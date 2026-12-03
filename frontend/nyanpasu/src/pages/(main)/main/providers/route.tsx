@@ -6,6 +6,7 @@ import { Separator } from '@nyanpasu/ui/separator'
 import { Sidebar, SidebarContent } from '@nyanpasu/ui/sidebar'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { useClashProxiesProvider, useClashRulesProvider } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
@@ -13,6 +14,9 @@ import { createFileRoute, Link, useLocation } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/(main)/main/providers')({
   component: RouteComponent,
+  staticData: {
+    crumb: { title: () => m.navbar_label_providers(), hub: true },
+  },
 })
 
 const NavigateButton = ({

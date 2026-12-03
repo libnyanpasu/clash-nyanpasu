@@ -84,6 +84,8 @@ const Title = (props: ComponentProps<typeof motion.p>) => {
 export function PageTitle({
   title,
   actions,
+  backTo,
+  backLabel,
   className,
   ...props
 }: ComponentProps<'div'> & {
@@ -91,6 +93,10 @@ export function PageTitle({
   title?: ReactNode
   /** Controls at the end of the sticky bar, which stay while the page scrolls. */
   actions?: ReactNode
+  /** Explicit route for the mobile back button when the parent is a sibling hub. */
+  backTo?: LinkProps['to']
+  /** Accessible label for the explicit back button. */
+  backLabel?: string
 }) {
   const { isPastHeader } = useScrollArea()
   const leaf = useLeafCrumb()
@@ -118,7 +124,7 @@ export function PageTitle({
         data-slot="page-title"
         {...props}
       >
-        <BackButton />
+        <BackButton to={backTo} label={backLabel} />
 
         <AnimatePresence initial={false}>
           {showTopTitle && (

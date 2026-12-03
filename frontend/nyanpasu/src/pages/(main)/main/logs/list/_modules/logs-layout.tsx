@@ -6,6 +6,7 @@ import {
 } from '@nyanpasu/ui/segmented-button'
 import { BackButton } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
+import { LogLevel, logLevelLabel } from '../../_modules/consts'
 import { logSourceLabel, type LogsSource } from '../../_modules/log-sources'
 import {
   DataPage,
@@ -67,17 +68,26 @@ export function LogsLayout({
   actions: ReactNode
   children: ReactNode
 }) {
+  const { level } = LogsRoute.useSearch()
+  const levelTitle =
+    typeof level === 'string' &&
+    Object.values(LogLevel).some((value) => value === level)
+      ? logLevelLabel(level as LogLevel)
+      : m.logs_all_levels()
+
   return (
     <DataPage
-      title={m.navbar_label_logs()}
+      title={levelTitle}
+      headerStart={
+        <BackButton
+          className="shrink-0"
+          to="/main/logs"
+          // The hub keeps the source; a level would redirect back here.
+          search={(previous) => ({ source: previous.source })}
+        />
+      }
       toolbar={
         <DataPageToolbar data-slot="logs-toolbar">
-          <BackButton
-            className="shrink-0"
-            to="/main/logs"
-            // The hub keeps the source; a level would redirect back here.
-            search={(previous) => ({ source: previous.source })}
-          />
           {search}
           <GlassControlGroup
             className="max-w-full overflow-x-auto"

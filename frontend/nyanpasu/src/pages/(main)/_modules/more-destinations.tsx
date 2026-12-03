@@ -29,8 +29,7 @@ export const MORE_DESTINATION_GROUPS: MoreDestinationGroup[] = [
     label: m.more_group_proxy,
     destinations: [
       {
-        to: '/main/profiles/$type',
-        params: { type: 'profile' },
+        to: '/main/profiles',
         section: '/main/profiles',
         color: 'blue',
         icon: <GridViewOutlineRounded />,

@@ -281,16 +281,6 @@ export default function SettingsNavigate() {
             description={m.settings_label_remote_access_description()}
           />
         </RequireCapability>
-
-        {isDebugVisible && (
-          <SettingsNavigationItem
-            to="/main/settings/debug"
-            color="red"
-            icon={<BugReportRounded />}
-            label={m.settings_label_debug()}
-            description={m.settings_label_debug_description()}
-          />
-        )}
       </NavigationListGroup>
 
       <NavigationListGroup label={m.settings_group_about()}>
@@ -312,6 +302,16 @@ export default function SettingsNavigate() {
           label={m.settings_label_updates()}
           description={m.settings_label_updates_description()}
         />
+
+        {isDebugVisible && (
+          <SettingsNavigationItem
+            to="/main/settings/about/developer-debug"
+            color="red"
+            icon={<BugReportRounded />}
+            label={m.settings_label_developer_options()}
+            description={m.settings_label_developer_options_description()}
+          />
+        )}
 
         <SettingsNavigationItem
           to="/main/settings/about/credits"

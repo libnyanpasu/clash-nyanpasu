@@ -174,8 +174,8 @@ async function mount(onTestFinished: (fn: () => void) => void) {
   })
   const debugRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/main/settings/debug',
-    component: () => <div>Debug settings</div>,
+    path: '/main/settings/about/developer-debug',
+    component: () => <div>Developer debug settings</div>,
   })
   const providersRoute = createRoute({
     getParentRoute: () => rootRoute,

@@ -1,5 +1,16 @@
 import { useEffect } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSection,
+  ItemSectionHeader,
+  ItemSectionTitle,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
 import { ErrorMessage } from '@/components/error-message'
 import { m } from '@/paraglide/messages'
 import { commands, events, queries } from '@/services/rpc'
@@ -26,16 +37,6 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-  SettingsGroup,
-  SettingsLabel,
-} from '../../../_modules/settings-card'
 
 function healthLabel(health: ConvergenceHealth) {
   const labels = {
@@ -151,33 +152,29 @@ const StatusItem = ({
   /** The candidate the current failure kept for inspection. */
   candidate?: string | null
 }) => (
-  <SettingsCard>
-    <SettingsCardContent>
-      <ItemContainer>
-        <ItemLabel className="min-w-0">
-          <ItemLabelText>{label}</ItemLabelText>
+  <Item>
+    <ItemContent>
+      <ItemTitle>{label}</ItemTitle>
 
-          <ItemLabelDescription>{healthLabel(health)}</ItemLabelDescription>
+      <ItemDescription>{healthLabel(health)}</ItemDescription>
 
-          {summary && <ItemLabelDescription>{summary}</ItemLabelDescription>}
+      {summary && <ItemDescription>{summary}</ItemDescription>}
 
-          {message && (
-            <ItemLabelDescription className="break-all">
-              {message}
-            </ItemLabelDescription>
-          )}
-        </ItemLabel>
+      {message && (
+        <ItemDescription className="break-all">{message}</ItemDescription>
+      )}
+    </ItemContent>
 
-        <CandidateAction id={candidate} />
+    <ItemTrailing>
+      <CandidateAction id={candidate} />
 
-        {retry && (
-          <Button variant="stroked" disabled={busy} onClick={retry}>
-            {m.configuration_retry()}
-          </Button>
-        )}
-      </ItemContainer>
-    </SettingsCardContent>
-  </SettingsCard>
+      {retry && (
+        <Button variant="stroked" disabled={busy} onClick={retry}>
+          {m.configuration_retry()}
+        </Button>
+      )}
+    </ItemTrailing>
+  </Item>
 )
 
 export default function ConfigurationStatus() {
@@ -252,70 +249,80 @@ export default function ConfigurationStatus() {
 
   return (
     <div data-slot="configuration-status-container" aria-live="polite">
-      <SettingsLabel>{m.configuration_status()}</SettingsLabel>
+      <ItemSection>
+        <ItemSectionHeader>
+          <ItemSectionTitle>{m.configuration_status()}</ItemSectionTitle>
+        </ItemSectionHeader>
 
-      <SettingsGroup>
-        <SettingsCard>
-          <SettingsCardContent className="flex flex-col gap-2 text-sm">
-            <p className="text-on-surface-variant">
-              {m.configuration_committed_note()}
-            </p>
+        <ItemGroup>
+          <Item>
+            <ItemContent className="gap-2">
+              <ItemDescription>
+                {m.configuration_committed_note()}
+              </ItemDescription>
 
-            {unconfirmed && (
-              <p className="text-error" role="status">
-                {m.configuration_unconfirmed()}
-              </p>
-            )}
+              {unconfirmed && (
+                <ItemDescription className="text-error" role="status">
+                  {m.configuration_unconfirmed()}
+                </ItemDescription>
+              )}
 
-            {error && (
-              <p className="text-error" role="status">
-                {error}
-              </p>
-            )}
+              {error && (
+                <ItemDescription className="text-error" role="status">
+                  {error}
+                </ItemDescription>
+              )}
 
-            {!status && <p>{m.configuration_pending()}</p>}
+              {!status && (
+                <ItemDescription>{m.configuration_pending()}</ItemDescription>
+              )}
 
-            {status?.maintenance && <p>{status.maintenance}</p>}
-          </SettingsCardContent>
-        </SettingsCard>
+              {status?.maintenance && (
+                <ItemDescription>{status.maintenance}</ItemDescription>
+              )}
+            </ItemContent>
+          </Item>
 
-        {status && (
-          <StatusItem
-            label={m.configuration_runtime()}
-            health={status.runtime.health}
-            message={status.runtime.message}
-            candidate={status.runtime.candidate_snapshot_id}
-            retry={
-              status.runtime.health !== 'healthy' || status.maintenance
-                ? () => retry.mutate(undefined)
-                : undefined
-            }
-            busy={busy}
-          />
-        )}
+          {status && (
+            <StatusItem
+              label={m.configuration_runtime()}
+              health={status.runtime.health}
+              message={status.runtime.message}
+              candidate={status.runtime.candidate_snapshot_id}
+              retry={
+                status.runtime.health !== 'healthy' || status.maintenance
+                  ? () => retry.mutate(undefined)
+                  : undefined
+              }
+              busy={busy}
+            />
+          )}
 
-        {status?.effects.map((effect) => (
-          <StatusItem
-            key={effect.kind}
-            label={effectLabel(effect.kind)}
-            health={effect.health}
-            summary={effect.code && effectFailureMessage(effect.code)}
-            message={effect.message}
-            retry={
-              effect.health !== 'healthy'
-                ? () => retry.mutate(effect.kind)
-                : undefined
-            }
-            busy={busy}
-          />
-        ))}
-      </SettingsGroup>
+          {status?.effects.map((effect) => (
+            <StatusItem
+              key={effect.kind}
+              label={effectLabel(effect.kind)}
+              health={effect.health}
+              summary={effect.code && effectFailureMessage(effect.code)}
+              message={effect.message}
+              retry={
+                effect.health !== 'healthy'
+                  ? () => retry.mutate(effect.kind)
+                  : undefined
+              }
+              busy={busy}
+            />
+          ))}
+        </ItemGroup>
+      </ItemSection>
 
       {sources.length > 0 && (
-        <>
-          <SettingsLabel>{m.configuration_sources()}</SettingsLabel>
+        <ItemSection>
+          <ItemSectionHeader>
+            <ItemSectionTitle>{m.configuration_sources()}</ItemSectionTitle>
+          </ItemSectionHeader>
 
-          <SettingsGroup>
+          <ItemGroup>
             {sources.map((source) => (
               <StatusItem
                 key={source.profile}
@@ -325,15 +332,19 @@ export default function ConfigurationStatus() {
                 candidate={sourceCandidate(source.outcome)}
               />
             ))}
-          </SettingsGroup>
-        </>
+          </ItemGroup>
+        </ItemSection>
       )}
 
       {refused.length > 0 && (
-        <>
-          <SettingsLabel>{m.configuration_refused_changes()}</SettingsLabel>
+        <ItemSection>
+          <ItemSectionHeader>
+            <ItemSectionTitle>
+              {m.configuration_refused_changes()}
+            </ItemSectionTitle>
+          </ItemSectionHeader>
 
-          <SettingsGroup>
+          <ItemGroup>
             {refused.map((change) => (
               <StatusItem
                 key={change.origin}
@@ -343,36 +354,45 @@ export default function ConfigurationStatus() {
                 candidate={change.candidate_snapshot_id}
               />
             ))}
-          </SettingsGroup>
-        </>
+          </ItemGroup>
+        </ItemSection>
       )}
 
       {status && (status.active || operations.length > 0) && (
-        <>
-          <SettingsLabel>{m.configuration_recent_operations()}</SettingsLabel>
+        <ItemSection>
+          <ItemSectionHeader>
+            <ItemSectionTitle>
+              {m.configuration_recent_operations()}
+            </ItemSectionTitle>
+          </ItemSectionHeader>
 
-          <SettingsCard>
-            <SettingsCardContent className="flex flex-col gap-3 text-sm">
-              {status.active && (
-                <p>
-                  {m.configuration_pending()}: {status.active}
-                </p>
-              )}
-
-              {operations.map((operation) => (
-                <div key={operation.operation_id} className="break-all">
-                  <code>{operation.operation_id}</code>
-
-                  <p className="text-on-surface-variant">
-                    {operation.domain} / {operation.outcome}
+          <ItemGroup>
+            <Item>
+              <ItemContent className="gap-3">
+                {status.active && (
+                  <p className="text-sm">
+                    {m.configuration_pending()}: {status.active}
                   </p>
+                )}
 
-                  {operation.message && <p>{operation.message}</p>}
-                </div>
-              ))}
-            </SettingsCardContent>
-          </SettingsCard>
-        </>
+                {operations.map((operation) => (
+                  <div
+                    key={operation.operation_id}
+                    className="text-sm break-all"
+                  >
+                    <code>{operation.operation_id}</code>
+
+                    <p className="text-on-surface-variant">
+                      {operation.domain} / {operation.outcome}
+                    </p>
+
+                    {operation.message && <p>{operation.message}</p>}
+                  </div>
+                ))}
+              </ItemContent>
+            </Item>
+          </ItemGroup>
+        </ItemSection>
       )}
     </div>
   )

@@ -181,7 +181,7 @@ export function Viewport({
       className={cn(
         'flex min-h-0 w-full flex-1 flex-col',
         'rounded-[inherit] transition-[color,box-shadow] outline-none',
-        '[&>div]:block! [&>div]:min-h-0! [&>div]:flex-1!',
+        '[&>div]:block! [&>div]:min-h-full! [&>div]:shrink-0!',
         className,
       )}
       {...props}

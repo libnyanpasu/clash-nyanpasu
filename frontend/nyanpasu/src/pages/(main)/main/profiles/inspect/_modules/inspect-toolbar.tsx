@@ -9,12 +9,12 @@ import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
+import PageToolbar from '@/components/page-toolbar'
 import { m } from '@/paraglide/messages'
 import type { RuntimeInspection } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import type { LinkProps } from '@tanstack/react-router'
 import { RowAction, searchPillClassName } from '../../_modules/compact-controls'
-import PageToolbar from '../../_modules/page-toolbar'
 
 /** Which snapshot the page shows. */
 export type SnapshotView = 'latest' | 'applied'

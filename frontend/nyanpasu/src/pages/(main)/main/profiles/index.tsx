@@ -1,4 +1,6 @@
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
+import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -24,6 +26,11 @@ function RouteComponent() {
       )}
       data-slot="profiles-sidebar-scroll-area"
     >
+      <PageTitle
+        backTo="/main/more"
+        backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
+      />
+
       <ProfilesNavigate />
     </AppContentScrollArea>
   )

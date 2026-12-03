@@ -8,6 +8,7 @@ import {
   NavigationListItemText,
 } from '@nyanpasu/ui/navigation-list'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { useClashRules } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
@@ -86,6 +87,11 @@ export function RulesHub() {
       )}
       data-slot="rules-hub-scroll-area"
     >
+      <PageTitle
+        backTo="/main/more"
+        backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
+      />
+
       <NavigationList aria-label={m.rules_navigation()}>
         <RulesHubItem
           label={m.rules_list_all_proxies()}

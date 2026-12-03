@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import PageToolbar from '@/components/page-toolbar'
 import { cn } from '@nyanpasu/utils'
 
 export const dataPageLayoutVariants = cva(
@@ -40,11 +41,17 @@ export function DataPageToolbar({
 
 export function DataPage({
   title,
+  headerStart,
+  headerContext,
+  headerActions,
   toolbar,
   children,
 }: {
   title: string
-  toolbar: ReactNode
+  headerStart?: ReactNode
+  headerContext?: ReactNode
+  headerActions?: ReactNode
+  toolbar?: ReactNode
   children: ReactNode
 }) {
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -75,15 +82,28 @@ export function DataPage({
           } as CSSProperties
         }
       >
-        {children}
+        {children ? (
+          <>
+            <PageToolbar
+              title={title}
+              start={headerStart}
+              context={headerContext}
+              actions={headerActions}
+            />
 
-        <div
-          ref={toolbarRef}
-          className="pointer-events-none absolute inset-x-2 bottom-2 z-30 md:inset-x-3"
-          data-slot="data-page-dock"
-        >
-          {toolbar}
-        </div>
+            {children}
+          </>
+        ) : null}
+
+        {toolbar && (
+          <div
+            ref={toolbarRef}
+            className="pointer-events-none absolute inset-x-2 bottom-2 z-30 md:inset-x-3"
+            data-slot="data-page-dock"
+          >
+            {toolbar}
+          </div>
+        )}
       </section>
     </DataPageBottomInsetContext.Provider>
   )

@@ -4,6 +4,7 @@ import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
+import { PageTitle } from '@/components/page-title'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
@@ -64,7 +65,7 @@ const GroupTitle = ({ children }: PropsWithChildren) => {
   return (
     <div
       className={cn(
-        'sticky top-0 z-10 pl-1 text-lg font-semibold',
+        'sticky top-16 z-10 pl-1 text-lg font-semibold',
         'text-secondary bg-surface-container-low dark:bg-surface flex h-16 items-center justify-between',
       )}
       data-slot="providers-group-title"
@@ -264,60 +265,67 @@ function RouteComponent() {
   const handleUpdateRules = useLockFn(rulesBlockTask.execute)
 
   return (
-    <div className="flex flex-col gap-4 p-4 pt-0">
-      <Group>
-        <GroupTitle>
-          <span>{m.providers_proxies_title()}</span>
+    <>
+      <PageTitle
+        backTo="/main/more"
+        backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
+      />
 
-          <Button
-            icon
-            onClick={handleUpdateProxies}
-            loading={proxiesBlockTask.isPending}
-          >
-            <RefreshRounded />
-          </Button>
-        </GroupTitle>
+      <div className="flex flex-col gap-4 p-4 pt-0">
+        <Group>
+          <GroupTitle>
+            <span>{m.providers_proxies_title()}</span>
 
-        {proxies && proxies.length ? (
-          <GroupContent>
-            {proxies.map(([key, data]) => (
-              <Proxies key={key} data={data} />
-            ))}
-          </GroupContent>
-        ) : (
-          <EmptyState
-            className="min-h-40"
-            message={m.providers_no_proxies_message()}
-          />
-        )}
-      </Group>
+            <Button
+              icon
+              onClick={handleUpdateProxies}
+              loading={proxiesBlockTask.isPending}
+            >
+              <RefreshRounded />
+            </Button>
+          </GroupTitle>
 
-      <Group>
-        <GroupTitle>
-          <span>{m.providers_rules_title()}</span>
+          {proxies && proxies.length ? (
+            <GroupContent>
+              {proxies.map(([key, data]) => (
+                <Proxies key={key} data={data} />
+              ))}
+            </GroupContent>
+          ) : (
+            <EmptyState
+              className="min-h-40"
+              message={m.providers_no_proxies_message()}
+            />
+          )}
+        </Group>
 
-          <Button
-            icon
-            onClick={handleUpdateRules}
-            loading={rulesBlockTask.isPending}
-          >
-            <RefreshRounded />
-          </Button>
-        </GroupTitle>
+        <Group>
+          <GroupTitle>
+            <span>{m.providers_rules_title()}</span>
 
-        {rules && rules.length ? (
-          <GroupContent>
-            {rules.map(([key, data]) => (
-              <Rules key={key} data={data} />
-            ))}
-          </GroupContent>
-        ) : (
-          <EmptyState
-            className="min-h-40"
-            message={m.providers_no_rules_message()}
-          />
-        )}
-      </Group>
-    </div>
+            <Button
+              icon
+              onClick={handleUpdateRules}
+              loading={rulesBlockTask.isPending}
+            >
+              <RefreshRounded />
+            </Button>
+          </GroupTitle>
+
+          {rules && rules.length ? (
+            <GroupContent>
+              {rules.map(([key, data]) => (
+                <Rules key={key} data={data} />
+              ))}
+            </GroupContent>
+          ) : (
+            <EmptyState
+              className="min-h-40"
+              message={m.providers_no_rules_message()}
+            />
+          )}
+        </Group>
+      </div>
+    </>
   )
 }

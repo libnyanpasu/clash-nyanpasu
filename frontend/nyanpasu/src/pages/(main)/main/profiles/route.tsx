@@ -83,6 +83,8 @@ function ProfilesLayout() {
               // A fill page scrolls in its own regions. Radix sets the viewport's
               // overflow inline, so only an important class overrides it.
               'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]]:overflow-clip!',
+              'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:min-h-0!',
+              'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:flex-1!',
               // The tool pages sit on the darker ground so their grouped rows
               // read as raised surfaces.
               'data-[layout=fill]:dark:bg-surface',

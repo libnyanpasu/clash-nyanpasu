@@ -16,7 +16,6 @@ import ConnectionsFilters from './connections-filters'
 import { isFiltered, type ConnectionsSelection } from './use-connection-rows'
 
 export default function ConnectionsToolbar({
-  start,
   tabs,
   selection,
   onSelectionChange,
@@ -24,8 +23,6 @@ export default function ConnectionsToolbar({
   onSearchChange,
   onCloseAll,
 }: {
-  /** Rendered before every control, such as the way back after a jump. */
-  start?: ReactNode
   tabs?: ReactNode
   selection: ConnectionsSelection
   onSelectionChange: (selection: ConnectionsSelection) => void
@@ -39,8 +36,6 @@ export default function ConnectionsToolbar({
   // Removable filters have their own floating row beneath the controls.
   return (
     <DataPageToolbar className="@container" data-slot="connections-toolbar">
-      {start}
-
       {filtered && (
         <ConnectionsFilters
           className={cn(glassControlGroupVariants(), 'order-last basis-full')}

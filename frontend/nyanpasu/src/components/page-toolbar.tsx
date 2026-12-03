@@ -14,6 +14,7 @@ export default function PageToolbar({
   title,
   titleHidden,
   backTo,
+  start,
   context,
   actions,
   contextClassName,
@@ -26,6 +27,8 @@ export default function PageToolbar({
   titleHidden?: boolean
   /** Route the mobile back link navigates to. */
   backTo?: LinkProps['to']
+  /** Leading controls before the title, such as `BackButton` and `ReturnButton`. */
+  start?: ReactNode
   /** Page state beside the title, such as what the page applies to. */
   context?: ReactNode
   /** Controls at the end of the toolbar. */
@@ -51,6 +54,8 @@ export default function PageToolbar({
       {...props}
     >
       {backTo && <BackButton to={backTo} label={m.profile_back()} />}
+
+      {start}
 
       <h1
         className={cn(

@@ -341,3 +341,58 @@ test('AlertDialog grows out of its AlertDialogTrigger via shared Modal layout an
     .poll(() => document.querySelector('[data-slot="alert-dialog-content"]'))
     .toBeNull()
 })
+
+test('AlertDialogAction and AlertDialogCancel forward disabled state to asChild buttons', async ({
+  onTestFinished,
+}) => {
+  const onConfirm = vi.fn()
+  const onCancel = vi.fn()
+
+  mount(
+    <AlertDialog defaultOpen>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Lock Action?</AlertDialogTitle>
+          <AlertDialogDescription>Pending state.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild disabled onClick={onCancel}>
+            <button type="button" data-test="slotted-cancel">
+              Cancel
+            </button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild disabled onClick={onConfirm}>
+            <button type="button" data-test="slotted-action">
+              Confirm
+            </button>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(() => document.querySelector('[data-test="slotted-action"]'))
+    .not.toBeNull()
+
+  const cancelBtn = document.querySelector<HTMLButtonElement>(
+    '[data-test="slotted-cancel"]',
+  )!
+  const actionBtn = document.querySelector<HTMLButtonElement>(
+    '[data-test="slotted-action"]',
+  )!
+
+  expect(cancelBtn.disabled).toBe(true)
+  expect(cancelBtn.getAttribute('aria-disabled')).toBe('true')
+  expect(actionBtn.disabled).toBe(true)
+  expect(actionBtn.getAttribute('aria-disabled')).toBe('true')
+
+  cancelBtn.click()
+  actionBtn.click()
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(onConfirm).not.toHaveBeenCalled()
+  expect(
+    document.querySelector('[data-slot="alert-dialog-content"]'),
+  ).not.toBeNull()
+})

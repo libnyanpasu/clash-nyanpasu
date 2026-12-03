@@ -155,3 +155,50 @@ test('warnings use an alert dialog without a copy action', async ({
   await page.getByRole('button', { name: m.common_close() }).click()
   await expect(shown).resolves.toBeUndefined()
 })
+
+test('transient info snackbars do not dismiss an active confirmation and queued modals settle individually', async ({
+  onTestFinished,
+}) => {
+  const view = await render(
+    <Providers>
+      <p>content</p>
+    </Providers>,
+  )
+  onTestFinished(() => view.unmount())
+
+  let confirmSettled = false
+  const confirm = ask('Delete this profile?', {
+    title: 'Delete profile',
+    kind: 'warning',
+  }).then((value) => {
+    confirmSettled = true
+    return value
+  })
+
+  await expect.element(page.getByRole('alertdialog')).toBeInTheDocument()
+
+  const notice = message('Background sync completed')
+  await expect
+    .element(page.getByText('Background sync completed'))
+    .toBeInTheDocument()
+
+  const queuedWarning = message('A later warning arrived', {
+    title: 'Warning',
+    kind: 'warning',
+  })
+
+  expect(confirmSettled).toBe(false)
+  await expect
+    .element(page.getByText('Delete this profile?'))
+    .toBeInTheDocument()
+
+  await page.getByRole('button', { name: m.common_yes() }).click()
+  await expect(confirm).resolves.toBe(true)
+  await expect(notice).resolves.toBeUndefined()
+
+  await expect
+    .element(page.getByText('A later warning arrived'))
+    .toBeInTheDocument()
+  await page.getByRole('button', { name: m.common_close() }).click()
+  await expect(queuedWarning).resolves.toBeUndefined()
+})

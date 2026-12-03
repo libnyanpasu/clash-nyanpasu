@@ -85,3 +85,35 @@ test('CodeBlock highlights code asynchronously with Shiki using the custom nyanp
     container.querySelector('[data-slot="code-block-content"]')?.textContent,
   ).toBe('mixed-port: 7890\nmode: rule')
 })
+
+test('CodeBlockContent highlighted pre inherits wrapper whitespace and typography overrides', async () => {
+  const { container } = await render(
+    <CodeBlock>
+      <CodeBlockContent
+        language="yaml"
+        className="text-sm leading-6 whitespace-pre-wrap"
+      >
+        {'mixed-port: 7890\nmode: rule'}
+      </CodeBlockContent>
+    </CodeBlock>,
+  )
+
+  await expect
+    .poll(() =>
+      container.querySelector<HTMLPreElement>(
+        '[data-slot="code-block-content"][data-highlighted="true"] pre.shiki',
+      ),
+    )
+    .not.toBeNull()
+
+  const wrapper = container.querySelector<HTMLElement>(
+    '[data-slot="code-block-content"]',
+  )!
+  const pre = wrapper.querySelector<HTMLPreElement>('pre.shiki')!
+  const wrapperStyle = getComputedStyle(wrapper)
+  const preStyle = getComputedStyle(pre)
+
+  expect(preStyle.whiteSpace).toBe('pre-wrap')
+  expect(preStyle.fontSize).toBe(wrapperStyle.fontSize)
+  expect(preStyle.lineHeight).toBe(wrapperStyle.lineHeight)
+})

@@ -87,7 +87,7 @@ function LanAddressRow({
   onCopy,
 }: {
   entry: LanAddressItem
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   return (
     <li className="flex items-center gap-3" data-slot="allow-lan-address-item">
@@ -115,7 +115,7 @@ function LanAddressGroupCard({
   onCopy,
 }: {
   group: LanAddressGroup
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   return (
     <section
@@ -154,7 +154,7 @@ function LanAddressesBody({
   isSuccess: boolean
   groups: readonly LanAddressGroup[]
   hasPorts: boolean
-  onCopy: (address: string) => void
+  onCopy: (address: string) => Promise<void>
 }) {
   if (isError) {
     return (
@@ -229,11 +229,14 @@ function LanAddressesModalContent({
     [networks.data, resolved],
   )
 
-  const handleCopy = (address: string) => {
+  const handleCopy = async (address: string) => {
     setError(null)
-    writeClipboardText(address).catch((failure) =>
-      setError(formatError(failure)),
-    )
+    try {
+      await writeClipboardText(address)
+    } catch (failure) {
+      setError(formatError(failure))
+      throw failure
+    }
   }
 
   return (

@@ -136,27 +136,57 @@ type PendingFeedback =
       resolve: () => void
     }
 
-const settle = (pending: PendingFeedback, confirmed = false) => {
-  if (pending.kind === 'ask') {
-    pending.resolve(confirmed)
+type QueuedFeedback = {
+  id: number
+  request: BrowserFeedbackRequest
+  pending: PendingFeedback
+  settled: boolean
+}
+
+const settle = (entry: QueuedFeedback, confirmed = false) => {
+  if (entry.settled) {
+    return
+  }
+
+  entry.settled = true
+  if (entry.pending.kind === 'ask') {
+    entry.pending.resolve(confirmed)
   } else {
-    pending.resolve()
+    entry.pending.resolve()
   }
 }
+
+const isTransientNotice = (request: BrowserFeedbackRequest) =>
+  request.kind === 'message' &&
+  request.dialogKind === 'info' &&
+  request.details === undefined
 
 export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
   const runtime = useRuntime()
   const browser = runtime.platform.surface === 'browser'
-  const [feedback, setFeedback] = useState<BrowserFeedbackRequest | undefined>(
+
+  const [activeModal, setActiveModal] = useState<QueuedFeedback | undefined>(
     undefined,
   )
-  const [open, setOpen] = useState(false)
-  const pending = useRef<PendingFeedback | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [activeSnackbar, setActiveSnackbar] = useState<
+    QueuedFeedback | undefined
+  >(undefined)
+  const [snackbarOpen, setSnackbarOpen] = useState(false)
+
+  const nextIdRef = useRef(0)
+  const activeModalRef = useRef<QueuedFeedback | undefined>(undefined)
+  const modalQueueRef = useRef<QueuedFeedback[]>([])
+  const activeSnackbarRef = useRef<QueuedFeedback | undefined>(undefined)
+  const snackbarQueueRef = useRef<QueuedFeedback[]>([])
 
   useEffect(() => {
     if (!browser) {
       return
     }
+
+    const modalQueue = modalQueueRef.current
+    const snackbarQueue = snackbarQueueRef.current
 
     const handleFeedback = (event: Event) => {
       const detail = (event as CustomEvent<BrowserFeedbackEventDetail>).detail
@@ -164,51 +194,102 @@ export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
         return
       }
 
-      const previous = pending.current
-      if (previous) {
-        pending.current = undefined
-        settle(previous)
+      nextIdRef.current += 1
+      const entry: QueuedFeedback = {
+        id: nextIdRef.current,
+        request: detail.request,
+        pending:
+          detail.request.kind === 'ask'
+            ? {
+                kind: 'ask',
+                resolve: (confirmed) => detail.response(confirmed),
+              }
+            : {
+                kind: 'message',
+                resolve: () => detail.response(),
+              },
+        settled: false,
       }
 
-      pending.current =
-        detail.request.kind === 'ask'
-          ? {
-              kind: 'ask',
-              resolve: (confirmed) => detail.response(confirmed),
-            }
-          : {
-              kind: 'message',
-              resolve: () => detail.response(),
-            }
-      setFeedback(detail.request)
-      setOpen(true)
+      if (isTransientNotice(detail.request)) {
+        if (!activeSnackbarRef.current) {
+          activeSnackbarRef.current = entry
+          setActiveSnackbar(entry)
+          setSnackbarOpen(true)
+        } else {
+          snackbarQueue.push(entry)
+        }
+        return
+      }
+
+      if (!activeModalRef.current) {
+        activeModalRef.current = entry
+        setActiveModal(entry)
+        setModalOpen(true)
+      } else {
+        modalQueue.push(entry)
+      }
     }
 
     window.addEventListener(BROWSER_FEEDBACK_EVENT, handleFeedback)
     return () => {
       window.removeEventListener(BROWSER_FEEDBACK_EVENT, handleFeedback)
-      const active = pending.current
-      if (active) {
-        pending.current = undefined
-        settle(active)
+      if (activeModalRef.current) {
+        settle(activeModalRef.current)
+        activeModalRef.current = undefined
+      }
+      for (const queued of modalQueue.splice(0)) {
+        settle(queued)
+      }
+      if (activeSnackbarRef.current) {
+        settle(activeSnackbarRef.current)
+        activeSnackbarRef.current = undefined
+      }
+      for (const queued of snackbarQueue.splice(0)) {
+        settle(queued)
       }
     }
   }, [browser])
 
-  const close = (confirmed = false) => {
-    const active = pending.current
-    if (!active) {
+  const closeModal = (confirmed = false) => {
+    const active = activeModalRef.current
+    if (!active || active.settled) {
       return
     }
 
-    pending.current = undefined
     settle(active, confirmed)
-    setOpen(false)
+    setModalOpen(false)
+  }
+
+  const advanceModalQueue = () => {
+    const next = modalQueueRef.current.shift()
+    activeModalRef.current = next
+    setActiveModal(next)
+    setModalOpen(Boolean(next))
+  }
+
+  const closeSnackbar = () => {
+    const active = activeSnackbarRef.current
+    if (!active || active.settled) {
+      return
+    }
+
+    settle(active)
+    setSnackbarOpen(false)
+  }
+
+  const advanceSnackbarQueue = () => {
+    const next = snackbarQueueRef.current.shift()
+    activeSnackbarRef.current = next
+    setActiveSnackbar(next)
+    setSnackbarOpen(Boolean(next))
   }
 
   if (!browser) {
     return children
   }
+
+  const modalRequest = activeModal?.request
 
   return (
     <>
@@ -216,35 +297,37 @@ export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
 
       <span hidden data-browser-feedback-host />
 
-      {feedback?.kind === 'ask' ? (
+      {activeModal && modalRequest?.kind === 'ask' ? (
         <AlertDialog
-          open={open}
+          key={activeModal.id}
+          open={modalOpen}
           onOpenChange={(next) => {
-            if (!next) close()
+            if (!next) closeModal()
           }}
         >
           <AlertDialogContent
             tone={
-              feedback.dialogKind === 'error' ||
-              feedback.dialogKind === 'warning'
+              modalRequest.dialogKind === 'error' ||
+              modalRequest.dialogKind === 'warning'
                 ? 'destructive'
                 : 'default'
             }
+            onExitComplete={advanceModalQueue}
           >
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {feedback.title ?? PRODUCT_TITLE}
+                {modalRequest.title ?? PRODUCT_TITLE}
               </AlertDialogTitle>
               <AlertDialogDescription className="whitespace-pre-wrap select-text">
-                {feedback.message}
+                {modalRequest.message}
               </AlertDialogDescription>
             </AlertDialogHeader>
 
             <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => close()}>
+              <AlertDialogCancel onClick={() => closeModal()}>
                 {m.common_no()}
               </AlertDialogCancel>
-              <AlertDialogAction onClick={() => close(true)}>
+              <AlertDialogAction onClick={() => closeModal(true)}>
                 {m.common_yes()}
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -252,54 +335,53 @@ export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
         </AlertDialog>
       ) : null}
 
-      {feedback?.kind === 'message' &&
-      feedback.dialogKind === 'info' &&
-      feedback.details === undefined ? (
+      {activeSnackbar ? (
         <Snackbar
-          open={open}
+          key={activeSnackbar.id}
+          open={snackbarOpen}
           onOpenChange={(next) => {
-            if (!next) close()
+            if (!next) closeSnackbar()
           }}
+          onExitComplete={advanceSnackbarQueue}
           duration={3000}
         >
-          {feedback.message}
+          {activeSnackbar.request.message}
         </Snackbar>
       ) : null}
 
-      {feedback?.kind === 'message' &&
-      (feedback.dialogKind === 'error' ||
-        feedback.dialogKind === 'warning' ||
-        feedback.details !== undefined) ? (
+      {activeModal && modalRequest?.kind === 'message' ? (
         <AlertDialog
-          open={open}
+          key={activeModal.id}
+          open={modalOpen}
           onOpenChange={(next) => {
-            if (!next) close()
+            if (!next) closeModal()
           }}
         >
           <AlertDialogContent
             tone={
-              feedback.dialogKind === 'error' ||
-              feedback.dialogKind === 'warning'
+              modalRequest.dialogKind === 'error' ||
+              modalRequest.dialogKind === 'warning'
                 ? 'destructive'
                 : 'default'
             }
+            onExitComplete={advanceModalQueue}
           >
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {feedback.title ?? PRODUCT_TITLE}
+                {modalRequest.title ?? PRODUCT_TITLE}
               </AlertDialogTitle>
               <AlertDialogDescription className="whitespace-pre-wrap select-text">
-                {feedback.message}
+                {modalRequest.message}
               </AlertDialogDescription>
             </AlertDialogHeader>
 
             <AlertDialogFooter>
-              {feedback.details !== undefined ? (
+              {modalRequest.details !== undefined ? (
                 <AlertDialogAction
                   variant="stroked"
                   onClick={(event) => {
                     event.preventDefault()
-                    writeClipboardText(feedback.details!).catch((error) => {
+                    writeClipboardText(modalRequest.details!).catch((error) => {
                       console.error('failed to copy error details', error)
                     })
                   }}
@@ -307,7 +389,7 @@ export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
                   {m.common_copy_error_details()}
                 </AlertDialogAction>
               ) : null}
-              <AlertDialogCancel onClick={() => close()}>
+              <AlertDialogCancel onClick={() => closeModal()}>
                 {m.common_close()}
               </AlertDialogCancel>
             </AlertDialogFooter>

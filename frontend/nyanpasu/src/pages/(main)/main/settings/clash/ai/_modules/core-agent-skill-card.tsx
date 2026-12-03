@@ -68,20 +68,19 @@ export default function CoreAgentSkillCard({
           className="flex items-center gap-2"
           copyLabel={m.common_copy()}
           onCopy={async () => {
-            try {
-              await writeClipboardText(prompt)
+            await writeClipboardText(prompt)
 
-              message(m.settings_ai_skill_prompt_copied(), {
-                title: 'Success',
-                kind: 'info',
-              })
-            } catch (error) {
-              message(formatError(error), {
-                title: 'Error',
-                kind: 'error',
-                error,
-              })
-            }
+            message(m.settings_ai_skill_prompt_copied(), {
+              title: 'Success',
+              kind: 'info',
+            })
+          }}
+          onCopyError={(error) => {
+            message(formatError(error), {
+              title: 'Error',
+              kind: 'error',
+              error,
+            })
           }}
         >
           <span>{m.common_copy()}</span>

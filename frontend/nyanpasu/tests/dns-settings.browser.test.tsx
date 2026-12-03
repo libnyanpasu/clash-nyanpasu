@@ -242,3 +242,58 @@ test('a YAML value of the wrong shape is refused', async ({
     )
     .toBeInTheDocument()
 })
+
+test('reopening the YAML editor loads the latest draft and clears previous errors', async ({
+  onTestFinished,
+}) => {
+  const view = await setup(MIHOMO, {}, onTestFinished)
+  onTestFinished(() => view.unmount())
+
+  await view
+    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
+    .click()
+  await view
+    .getByRole('textbox', { name: m.settings_clash_dns_yaml_title() })
+    .fill('dns:\n  nameserver: 1.1.1.1\n')
+  await view
+    .getByRole('button', { name: m.settings_clash_dns_yaml_apply() })
+    .click()
+  await expect
+    .element(
+      view.getByText(
+        m.settings_clash_dns_yaml_wrong_shape({
+          key: 'nameserver',
+          shape: 'list',
+        }),
+      ),
+    )
+    .toBeInTheDocument()
+
+  await view.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+
+  // Update the draft via another control before reopening YAML.
+  await view
+    .getByRole('switch', { name: m.settings_clash_dns_respect_rules_label() })
+    .click()
+
+  await view
+    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
+    .click()
+  const editor = view.getByRole('textbox', {
+    name: m.settings_clash_dns_yaml_title(),
+  })
+  await expect
+    .poll(() => (editor.element() as HTMLTextAreaElement).value)
+    .toContain('respect-rules: true')
+  expect(
+    view
+      .getByText(
+        m.settings_clash_dns_yaml_wrong_shape({
+          key: 'nameserver',
+          shape: 'list',
+        }),
+      )
+      .elements(),
+  ).toHaveLength(0)
+})

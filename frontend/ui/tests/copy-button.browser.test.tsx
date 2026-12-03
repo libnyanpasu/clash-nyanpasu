@@ -61,9 +61,11 @@ test('CopyButton writes value to clipboard and reports errors via onCopyError', 
       </CopyButton>,
     )
 
-    const button = page.getByRole('button', { name: 'Copy to clipboard' })
+    const button = page.getByRole('button', { name: 'Copy Address' })
     await userEvent.click(button)
     expect(writeText).toHaveBeenCalledWith('127.0.0.1:7890')
+    await expect.element(page.getByRole('status')).toHaveTextContent('Copied')
+    await expect.element(button).toHaveAccessibleName('Copy Address')
     await expect
       .poll(() =>
         document

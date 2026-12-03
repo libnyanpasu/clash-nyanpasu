@@ -236,15 +236,16 @@ const CoreItem = ({
           {updateCoreTask.isPending && updaterStateLabel ? (
             <span className="text-emerald-700">{updaterStateLabel}</span>
           ) : isLoading ? (
-            <Skeleton
-              variant="rounded"
-              className="inline-block h-4 w-24"
-              data-slot="core-manager-skeleton"
-            >
+            <>
+              <Skeleton
+                variant="rounded"
+                className="inline-block h-4 w-24"
+                data-slot="core-manager-skeleton"
+              />
               <span className="sr-only">
                 {m.settings_clash_core_manager_card_loading()}
               </span>
-            </Skeleton>
+            </>
           ) : item.versionReadError ? (
             <span className="text-error">
               {m.settings_clash_core_manager_card_version_read_error()}
@@ -438,15 +439,16 @@ export default function CoreManagerCard() {
                   {currentCoreUpdate.stateLabel}
                 </span>
               ) : isLoading ? (
-                <Skeleton
-                  variant="rounded"
-                  className="inline-block h-4 w-16"
-                  data-slot="core-manager-skeleton"
-                >
+                <>
+                  <Skeleton
+                    variant="rounded"
+                    className="inline-block h-4 w-16"
+                    data-slot="core-manager-skeleton"
+                  />
                   <span className="sr-only">
                     {m.settings_clash_core_manager_card_loading()}
                   </span>
-                </Skeleton>
+                </>
               ) : currentCore?.versionReadError ? (
                 <span className="text-error">
                   {m.settings_clash_core_manager_card_version_read_error()}

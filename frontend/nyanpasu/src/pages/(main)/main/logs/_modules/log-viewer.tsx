@@ -244,18 +244,21 @@ export const LogRecord = memo(function LogRecord({
     setLoadedRaw(null)
     setDetailError(false)
     const pending = loadRaw()
-    loadingRawRef.current = pending.then((value) =>
-      typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+    const formatted = pending.then(
+      (value) =>
+        typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+      (error) => {
+        if (loadingRawRef.current === formatted) {
+          loadingRawRef.current = null
+        }
+        throw error
+      },
     )
-    pending
+    loadingRawRef.current = formatted
+    formatted
       .then(
-        (value) => {
-          if (!disposed)
-            setLoadedRaw(
-              typeof value === 'string'
-                ? value
-                : JSON.stringify(value, null, 2),
-            )
+        (text) => {
+          if (!disposed) setLoadedRaw(text)
         },
         () => {
           if (!disposed) setDetailError(true)
@@ -305,8 +308,9 @@ export const LogRecord = memo(function LogRecord({
                     : rawText()
                 await writeClipboardText(text)
                 setCopyError(false)
-              } catch {
+              } catch (error) {
                 setCopyError(true)
+                throw error
               }
             }}
           />

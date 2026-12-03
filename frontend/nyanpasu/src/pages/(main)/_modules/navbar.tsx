@@ -10,14 +10,6 @@ import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import { ComponentProps, ReactElement, useMemo } from 'react'
 import AnimatedTabs, { AnimatedTabsItem } from '@nyanpasu/ui/animated-tabs'
-import { Button } from '@nyanpasu/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
 import { useClashProxies } from '@nyanpasu/query'
@@ -28,6 +20,7 @@ import {
   type LinkComponentProps,
   type RegisteredRouter,
 } from '@tanstack/react-router'
+import { MORE_SECTIONS } from './more-destinations'
 
 function NavbarButton<
   const TFrom extends string = string,
@@ -40,7 +33,7 @@ function NavbarButton<
 }: LinkComponentProps<'a', RegisteredRouter, TFrom, TTo, TMaskFrom, TMaskTo> & {
   // Keeps the button active on every subpage of this route, not only the
   // subpage the link opens.
-  section?: keyof FileRoutesByTo
+  section?: keyof FileRoutesByTo | (keyof FileRoutesByTo)[]
 }) {
   const matchRoute = useMatchRoute()
 
@@ -53,11 +46,24 @@ function NavbarButton<
     TMaskTo
   >
 
-  const isActive = !!matchRoute(
-    (section
-      ? { to: section, fuzzy: true }
-      : { ...linkProps, fuzzy: true }) as Parameters<typeof matchRoute>[0],
-  )
+  const sectionTargets = section
+    ? Array.isArray(section)
+      ? section
+      : [section]
+    : []
+
+  const isActive =
+    !!matchRoute({
+      ...linkProps,
+      fuzzy: true,
+    } as Parameters<typeof matchRoute>[0]) ||
+    sectionTargets.some(
+      (target) =>
+        !!matchRoute({
+          to: target,
+          fuzzy: true,
+        }),
+    )
 
   return (
     <AnimatedTabsItem
@@ -249,64 +255,13 @@ export const MobileNavbar = () => {
         {m.navbar_label_settings()}
       </MoblieNavbarContainer>
 
-      <DropdownMenu variant="launcher">
-        <MoblieNavbarContainer>
-          <DropdownMenuTrigger asChild>
-            <Button
-              className="min-w-0 flex-1 bg-transparent! px-4 text-current"
-              variant="flat"
-            >
-              <MenuRounded className="size-5" />
-            </Button>
-          </DropdownMenuTrigger>
+      <MoblieNavbarContainer>
+        <NavbarButton to="/main/more" section={MORE_SECTIONS}>
+          <MenuRounded />
+        </NavbarButton>
 
-          {m.navbar_label_more()}
-        </MoblieNavbarContainer>
-
-        <DropdownMenuContent>
-          <DropdownMenuGroup>
-            <DropdownMenuItem asChild>
-              <Link
-                to="/main/profiles/$type"
-                params={{
-                  type: 'profile',
-                }}
-              >
-                <GridViewOutlineRounded />
-                <span>{m.navbar_label_profiles()}</span>
-              </Link>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem asChild>
-              <Link to="/main/topology">
-                <SchemaRounded />
-                <span>{m.topology_title()}</span>
-              </Link>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem asChild>
-              <Link to="/main/rules">
-                <DesignServicesRounded />
-                <span>{m.navbar_label_rules()}</span>
-              </Link>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem asChild>
-              <Link to="/main/logs">
-                <TerminalRounded />
-                <span>{m.navbar_label_logs()}</span>
-              </Link>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem asChild>
-              <Link to="/main/providers">
-                <Apps />
-                <span>{m.navbar_label_providers()}</span>
-              </Link>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        {m.navbar_label_more()}
+      </MoblieNavbarContainer>
     </AnimatedTabs>
   )
 }

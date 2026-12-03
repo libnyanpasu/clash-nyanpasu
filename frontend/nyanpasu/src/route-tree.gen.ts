@@ -31,6 +31,7 @@ import { Route as editorEditorProfileIndexRouteImport } from './pages/(editor)/e
 import { Route as mainMainConnectionsIndexRouteImport } from './pages/(main)/main/connections/index'
 import { Route as mainMainDashboardIndexRouteImport } from './pages/(main)/main/dashboard/index'
 import { Route as mainMainLogsIndexRouteImport } from './pages/(main)/main/logs/index'
+import { Route as mainMainMoreIndexRouteImport } from './pages/(main)/main/more/index'
 import { Route as mainMainProfilesIndexRouteImport } from './pages/(main)/main/profiles/index'
 import { Route as mainMainProfilesGlobalRouteRouteImport } from './pages/(main)/main/profiles/global/route'
 import { Route as mainMainProfilesInspectRouteRouteImport } from './pages/(main)/main/profiles/inspect/route'
@@ -199,6 +200,11 @@ const mainMainLogsIndexRoute = mainMainLogsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => mainMainLogsRouteRoute,
+} as any)
+const mainMainMoreIndexRoute = mainMainMoreIndexRouteImport.update({
+  id: '/main/more/',
+  path: '/main/more/',
+  getParentRoute: () => mainRouteRoute,
 } as any)
 const mainMainProfilesIndexRoute = mainMainProfilesIndexRouteImport.update({
   id: '/',
@@ -541,6 +547,7 @@ export interface FileRoutesByFullPath {
   '/main/connections/': typeof mainMainConnectionsIndexRoute
   '/main/dashboard/': typeof mainMainDashboardIndexRoute
   '/main/logs/': typeof mainMainLogsIndexRoute
+  '/main/more/': typeof mainMainMoreIndexRoute
   '/main/profiles/': typeof mainMainProfilesIndexRoute
   '/main/providers/': typeof mainMainProvidersIndexRoute
   '/main/proxies/': typeof mainMainProxiesIndexRoute
@@ -604,6 +611,7 @@ export interface FileRoutesByTo {
   '/main/connections': typeof mainMainConnectionsIndexRoute
   '/main/dashboard': typeof mainMainDashboardIndexRoute
   '/main/logs': typeof mainMainLogsIndexRoute
+  '/main/more': typeof mainMainMoreIndexRoute
   '/main/profiles': typeof mainMainProfilesIndexRoute
   '/main/providers': typeof mainMainProvidersIndexRoute
   '/main/proxies': typeof mainMainProxiesIndexRoute
@@ -680,6 +688,7 @@ export interface FileRoutesById {
   '/(main)/main/connections/': typeof mainMainConnectionsIndexRoute
   '/(main)/main/dashboard/': typeof mainMainDashboardIndexRoute
   '/(main)/main/logs/': typeof mainMainLogsIndexRoute
+  '/(main)/main/more/': typeof mainMainMoreIndexRoute
   '/(main)/main/profiles/': typeof mainMainProfilesIndexRoute
   '/(main)/main/providers/': typeof mainMainProvidersIndexRoute
   '/(main)/main/proxies/': typeof mainMainProxiesIndexRoute
@@ -759,6 +768,7 @@ export interface FileRouteTypes {
     | '/main/connections/'
     | '/main/dashboard/'
     | '/main/logs/'
+    | '/main/more/'
     | '/main/profiles/'
     | '/main/providers/'
     | '/main/proxies/'
@@ -822,6 +832,7 @@ export interface FileRouteTypes {
     | '/main/connections'
     | '/main/dashboard'
     | '/main/logs'
+    | '/main/more'
     | '/main/profiles'
     | '/main/providers'
     | '/main/proxies'
@@ -897,6 +908,7 @@ export interface FileRouteTypes {
     | '/(main)/main/connections/'
     | '/(main)/main/dashboard/'
     | '/(main)/main/logs/'
+    | '/(main)/main/more/'
     | '/(main)/main/profiles/'
     | '/(main)/main/providers/'
     | '/(main)/main/proxies/'
@@ -1109,6 +1121,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/main/logs/'
       preLoaderRoute: typeof mainMainLogsIndexRouteImport
       parentRoute: typeof mainMainLogsRouteRoute
+    }
+    '/(main)/main/more/': {
+      id: '/(main)/main/more/'
+      path: '/main/more'
+      fullPath: '/main/more/'
+      preLoaderRoute: typeof mainMainMoreIndexRouteImport
+      parentRoute: typeof mainRouteRoute
     }
     '/(main)/main/profiles/': {
       id: '/(main)/main/profiles/'
@@ -1769,6 +1788,7 @@ interface mainRouteRouteChildren {
   mainMainSettingsRouteRoute: typeof mainMainSettingsRouteRouteWithChildren
   mainMainTopologyRouteRoute: typeof mainMainTopologyRouteRouteWithChildren
   mainMainIndexRoute: typeof mainMainIndexRoute
+  mainMainMoreIndexRoute: typeof mainMainMoreIndexRoute
 }
 
 const mainRouteRouteChildren: mainRouteRouteChildren = {
@@ -1782,6 +1802,7 @@ const mainRouteRouteChildren: mainRouteRouteChildren = {
   mainMainSettingsRouteRoute: mainMainSettingsRouteRouteWithChildren,
   mainMainTopologyRouteRoute: mainMainTopologyRouteRouteWithChildren,
   mainMainIndexRoute: mainMainIndexRoute,
+  mainMainMoreIndexRoute: mainMainMoreIndexRoute,
 }
 
 const mainRouteRouteWithChildren = mainRouteRoute._addFileChildren(

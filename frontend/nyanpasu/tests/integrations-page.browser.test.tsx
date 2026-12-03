@@ -676,7 +676,7 @@ test('the WebUI shows the server without tokens or links to the remote access pa
     .toContain(`curl -sS ${window.location.origin}/bridge/rpc`)
 })
 
-test('the page shows the tool on the desktop alone', async ({
+test('the desktop page writes to this computer and the WebUI only gives commands', async ({
   onTestFinished,
 }) => {
   const Page = Route.options.component!
@@ -684,21 +684,100 @@ test('the page shows the tool on the desktop alone', async ({
   const desktop = await mount(onTestFinished, <Page />)
   await expect.element(socketSwitch(desktop.view)).toBeVisible()
   await expect
+    .element(desktop.view.getByText(m.settings_integrations_agent_label()))
+    .toBeVisible()
+  await expect
     .element(desktop.view.getByText(m.settings_integrations_http_label()))
     .toBeVisible()
+  expect(
+    desktop.view
+      .getByText(m.settings_integrations_remote_connect_title())
+      .query(),
+  ).toBeNull()
   await desktop.view.unmount()
 
   const web = await mount(onTestFinished, <Page />, { platform: browser })
   await expect
+    .element(web.view.getByText(m.settings_integrations_remote_connect_title()))
+    .toBeVisible()
+  await expect
+    .element(web.view.getByText(m.settings_integrations_manual_skill_title()))
+    .toBeVisible()
+  await expect
+    .element(web.view.getByText(m.settings_integrations_mcp_planned()))
+    .toBeVisible()
+  await expect
     .element(web.view.getByText(m.settings_integrations_http_label()))
     .toBeVisible()
-  expect(
-    web.view.getByText(m.settings_integrations_cli_label()).query(),
-  ).toBeNull()
-  expect(web.testRpc.invoke).not.toHaveBeenCalledWith(
+  // Nothing that writes to the host: no switch, no install, no agent rows.
+  expect(web.view.getByRole('switch').query()).toBeNull()
+  for (const name of [
+    m.settings_integrations_cli_install(),
+    m.settings_integrations_agent_install(),
+  ]) {
+    expect(web.view.getByRole('button', { name }).query()).toBeNull()
+  }
+  for (const method of [
     'get_local_socket_status',
-    expect.anything(),
+    'get_cli_integration',
+    'get_core_agent_skills',
+  ]) {
+    expect(web.testRpc.invoke).not.toHaveBeenCalledWith(
+      method,
+      expect.anything(),
+    )
+  }
+})
+
+const commandOf = (view: View, slot: string) =>
+  view.container.querySelector(
+    `[data-slot="${slot}"] [data-slot="command-card-code"]`,
+  )?.textContent
+
+test('the WebUI connects the CLI at the page origin with the token on stdin', async ({
+  onTestFinished,
+}) => {
+  const Page = Route.options.component!
+  const { view } = await mount(onTestFinished, <Page />, { platform: browser })
+
+  const command = [
+    'nyanpasu-cli context add home \\',
+    `  --url ${window.location.origin} \\`,
+    '  --token-stdin',
+  ].join('\n')
+  await expect
+    .poll(() => commandOf(view, 'integrations-remote-connect-card'))
+    .toBe(command)
+  expect(commandOf(view, 'integrations-manual-skill-card')).toBe(
+    'nyanpasu-cli skill install --agent claude',
   )
+
+  const card = view.container.querySelector(
+    '[data-slot="integrations-remote-connect-card"]',
+  ) as HTMLElement
+  card.querySelector<HTMLButtonElement>('[data-slot="copy-button"]')!.click()
+  await expect.poll(() => dialogs.copy.mock.calls.at(-1)).toEqual([command])
+})
+
+test('over HTTPS the WebUI pins the certificate authority', async ({
+  onTestFinished,
+}) => {
+  const Page = Route.options.component!
+  const fingerprint = '3F:A1:00:9C'
+  const { view } = await mount(onTestFinished, <Page />, {
+    platform: browser,
+    handlers: {
+      get_http_server_status: () => ({
+        ...httpOn,
+        url: 'https://127.0.0.1:38457/',
+        tls: { fingerprint, not_after_ms: 0 },
+      }),
+    },
+  })
+
+  await expect
+    .poll(() => commandOf(view, 'integrations-remote-connect-card'))
+    .toContain(`  --fingerprint ${fingerprint} --token-stdin`)
 })
 
 const agentRow = (view: View, agent: SkillAgent) =>

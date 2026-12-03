@@ -1,52 +1,84 @@
 import { ItemDescription } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
-import { useIsAppImage } from '@nyanpasu/query'
-import type { CliInstallation } from '@nyanpasu/rpc/types'
+import type { CliPathReport } from '@nyanpasu/rpc/types'
 import CommandCard from './command-card'
 
-/**
- * What to do after linking the tool: add its folder to `PATH` when the shell does not search it,
- * refresh an AppImage's copy after an update, or link it for every user instead.
- */
-export default function CliPathCard({
-  installation,
-}: {
-  installation: CliInstallation | undefined
-}) {
-  const { data: isAppImage } = useIsAppImage()
+function PathNote({ report }: { report: CliPathReport }) {
+  // An app started from Finder does not see the terminal's PATH, so macOS cannot tell.
+  if (report.on_path == null) {
+    return (
+      <ItemDescription data-slot="integrations-cli-path-unknown">
+        {m.settings_integrations_cli_path_unknown()}
+      </ItemDescription>
+    )
+  }
 
-  if (!installation) {
+  return (
+    <ItemDescription
+      className="text-warn select-text"
+      data-slot="integrations-cli-not-on-path"
+      role="note"
+    >
+      {m.settings_integrations_cli_not_on_path({
+        link: report.link ?? report.executable,
+      })}
+    </ItemDescription>
+  )
+}
+
+/**
+ * What makes the tool callable by name when it is not yet: on Windows the PowerShell line that adds
+ * the app's folder to the user `PATH` (the app never changes `PATH` itself); after linking
+ * elsewhere, the line that puts the link's folder on `PATH` and the command that links it for every
+ * user instead.
+ */
+export default function CliPathCards({
+  report,
+}: {
+  report: CliPathReport | undefined
+}) {
+  if (!report?.path_command && !report?.system_command) {
+    return null
+  }
+
+  if (report.state === 'not_installed' && report.link == null) {
+    return (
+      <CommandCard
+        data-slot="integrations-cli-path-card"
+        title={m.settings_integrations_cli_add_to_path_title()}
+        description={m.settings_integrations_cli_path_windows()}
+        command={report.path_command ?? ''}
+        copiedMessage={m.settings_integrations_cli_copied()}
+      />
+    )
+  }
+
+  if (report.state !== 'linked' || report.on_path === true) {
     return null
   }
 
   return (
-    <CommandCard
-      data-slot="integrations-cli-path-card"
-      title={m.settings_integrations_cli_path_title()}
-      command={installation.system_command}
-      copiedMessage={m.settings_integrations_cli_copied()}
-    >
-      {!installation.on_path && (
-        <ItemDescription
-          className="text-warn select-text"
-          data-slot="integrations-cli-not-on-path"
-          role="note"
+    <>
+      {report.path_command != null && (
+        <CommandCard
+          data-slot="integrations-cli-path-card"
+          title={m.settings_integrations_cli_path_title()}
+          command={report.path_command}
+          copiedMessage={m.settings_integrations_cli_copied()}
         >
-          {m.settings_integrations_cli_not_on_path({
-            link: installation.link,
-          })}
-        </ItemDescription>
+          <PathNote report={report} />
+        </CommandCard>
       )}
 
-      {isAppImage && (
-        <ItemDescription data-slot="integrations-cli-appimage">
-          {m.settings_integrations_cli_appimage()}
-        </ItemDescription>
+      {report.system_command != null && (
+        <CommandCard
+          data-slot="integrations-cli-system-card"
+          title={m.settings_integrations_cli_system_title()}
+          description={m.settings_integrations_cli_system_command()}
+          command={report.system_command}
+          copiedMessage={m.settings_integrations_cli_copied()}
+        />
       )}
-
-      <ItemDescription>
-        {m.settings_integrations_cli_system_command()}
-      </ItemDescription>
-    </CommandCard>
+    </>
   )
 }

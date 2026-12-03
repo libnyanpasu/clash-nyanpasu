@@ -19,7 +19,6 @@ import SettingsNavigate from '../src/pages/(main)/main/settings/_modules/setting
 import { AllPermissions, withPermissions } from './all-permissions'
 
 const state = vi.hoisted(() => ({
-  core: 'mihomo',
   isDev: true,
   isNightly: false,
 }))
@@ -31,20 +30,7 @@ vi.mock('../src/pages/(main)/main/settings/_modules/debug-build-env', () => ({
   }),
 }))
 
-// The skills each core ships, as the backend lists them.
-const agentSkills: Record<string, { name: string }[]> = {
-  mihomo: [],
-  meow: [{ name: 'meow-cli' }],
-  'meow-alpha': [{ name: 'meow-cli' }],
-}
-
 vi.mock('@/assets/image/logo.svg?react', () => ({ default: () => null }))
-vi.mock('@nyanpasu/query', async (original) => ({
-  ...(await original<typeof import('@nyanpasu/query')>()),
-  useSetting: () => ({ value: state.core }),
-  useCoreAgentSkills: (core: string) => ({ data: agentSkills[core] }),
-  useCoreAgentSkillsSummary: (core: string) => ({ data: agentSkills[core] }),
-}))
 
 const desktop: PlatformInfo = { surface: 'desktop', clientOs: 'windows' }
 const browser: PlatformInfo = { surface: 'browser', clientOs: 'windows' }
@@ -78,7 +64,6 @@ const item = (
 ) => view.getByRole('link', { name: label, exact: false })
 
 beforeEach(() => {
-  state.core = 'mihomo'
   state.isDev = true
   state.isNightly = false
   window.localStorage.removeItem(DEBUG_PAGE_UNLOCKED_STORAGE_KEY)
@@ -152,23 +137,17 @@ test('the updates page lives under about and selects only the updates item', asy
     .toHaveAttribute('data-active', 'false')
 })
 
-test('the AI item is listed only while the core ships agent skills', async () => {
-  for (const [core, listed] of [
-    ['mihomo', false],
-    ['meow', true],
-    ['meow-alpha', true],
-  ] as const) {
-    state.core = core
-    const view = await renderAt('/main/settings/about/developer-debug')
+test('the core skills live on the Integrations page, not under Clash', async () => {
+  const view = await renderAt('/main/settings/about/developer-debug')
 
-    await expect
-      .element(view.getByRole('heading', { name: m.settings_group_clash() }))
-      .toBeInTheDocument()
-    const ai = item(view, m.settings_label_ai_description()).query()
-    expect(ai !== null, core).toBe(listed)
+  await expect
+    .element(view.getByRole('heading', { name: m.settings_group_clash() }))
+    .toBeInTheDocument()
+  expect(
+    view.container.querySelector('a[href^="/main/settings/clash/ai"]'),
+  ).toBeNull()
 
-    await view.unmount()
-  }
+  await view.unmount()
 })
 
 test('a caller that may not read the documents a page edits is not offered it', async () => {

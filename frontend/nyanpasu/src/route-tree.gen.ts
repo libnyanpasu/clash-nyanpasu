@@ -63,7 +63,6 @@ import { Route as mainMainProfilesFolderFolderIdIndexRouteImport } from './pages
 import { Route as mainMainSettingsAboutCreditsIndexRouteImport } from './pages/(main)/main/settings/about/credits/index'
 import { Route as mainMainSettingsAboutDeveloperDebugIndexRouteImport } from './pages/(main)/main/settings/about/developer-debug/index'
 import { Route as mainMainSettingsAboutUpdatesIndexRouteImport } from './pages/(main)/main/settings/about/updates/index'
-import { Route as mainMainSettingsClashAiIndexRouteImport } from './pages/(main)/main/settings/clash/ai/index'
 import { Route as mainMainSettingsClashControlIndexRouteImport } from './pages/(main)/main/settings/clash/control/index'
 import { Route as mainMainSettingsClashCoreManagerIndexRouteImport } from './pages/(main)/main/settings/clash/core-manager/index'
 import { Route as mainMainSettingsClashCoreIndexRouteImport } from './pages/(main)/main/settings/clash/core/index'
@@ -387,12 +386,6 @@ const mainMainSettingsAboutUpdatesIndexRoute =
     path: '/updates/',
     getParentRoute: () => mainMainSettingsAboutRouteRoute,
   } as any)
-const mainMainSettingsClashAiIndexRoute =
-  mainMainSettingsClashAiIndexRouteImport.update({
-    id: '/clash/ai/',
-    path: '/clash/ai/',
-    getParentRoute: () => mainMainSettingsRouteRoute,
-  } as any)
 const mainMainSettingsClashControlIndexRoute =
   mainMainSettingsClashControlIndexRouteImport.update({
     id: '/clash/control/',
@@ -581,7 +574,6 @@ export interface FileRoutesByFullPath {
   '/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
   '/main/settings/about/developer-debug/': typeof mainMainSettingsAboutDeveloperDebugIndexRoute
   '/main/settings/about/updates/': typeof mainMainSettingsAboutUpdatesIndexRoute
-  '/main/settings/clash/ai/': typeof mainMainSettingsClashAiIndexRoute
   '/main/settings/clash/control/': typeof mainMainSettingsClashControlIndexRoute
   '/main/settings/clash/core-manager/': typeof mainMainSettingsClashCoreManagerIndexRoute
   '/main/settings/clash/core/': typeof mainMainSettingsClashCoreIndexRoute
@@ -644,7 +636,6 @@ export interface FileRoutesByTo {
   '/main/settings/about/credits': typeof mainMainSettingsAboutCreditsIndexRoute
   '/main/settings/about/developer-debug': typeof mainMainSettingsAboutDeveloperDebugIndexRoute
   '/main/settings/about/updates': typeof mainMainSettingsAboutUpdatesIndexRoute
-  '/main/settings/clash/ai': typeof mainMainSettingsClashAiIndexRoute
   '/main/settings/clash/control': typeof mainMainSettingsClashControlIndexRoute
   '/main/settings/clash/core-manager': typeof mainMainSettingsClashCoreManagerIndexRoute
   '/main/settings/clash/core': typeof mainMainSettingsClashCoreIndexRoute
@@ -724,7 +715,6 @@ export interface FileRoutesById {
   '/(main)/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
   '/(main)/main/settings/about/developer-debug/': typeof mainMainSettingsAboutDeveloperDebugIndexRoute
   '/(main)/main/settings/about/updates/': typeof mainMainSettingsAboutUpdatesIndexRoute
-  '/(main)/main/settings/clash/ai/': typeof mainMainSettingsClashAiIndexRoute
   '/(main)/main/settings/clash/control/': typeof mainMainSettingsClashControlIndexRoute
   '/(main)/main/settings/clash/core-manager/': typeof mainMainSettingsClashCoreManagerIndexRoute
   '/(main)/main/settings/clash/core/': typeof mainMainSettingsClashCoreIndexRoute
@@ -805,7 +795,6 @@ export interface FileRouteTypes {
     | '/main/settings/about/credits/'
     | '/main/settings/about/developer-debug/'
     | '/main/settings/about/updates/'
-    | '/main/settings/clash/ai/'
     | '/main/settings/clash/control/'
     | '/main/settings/clash/core-manager/'
     | '/main/settings/clash/core/'
@@ -868,7 +857,6 @@ export interface FileRouteTypes {
     | '/main/settings/about/credits'
     | '/main/settings/about/developer-debug'
     | '/main/settings/about/updates'
-    | '/main/settings/clash/ai'
     | '/main/settings/clash/control'
     | '/main/settings/clash/core-manager'
     | '/main/settings/clash/core'
@@ -947,7 +935,6 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/about/credits/'
     | '/(main)/main/settings/about/developer-debug/'
     | '/(main)/main/settings/about/updates/'
-    | '/(main)/main/settings/clash/ai/'
     | '/(main)/main/settings/clash/control/'
     | '/(main)/main/settings/clash/core-manager/'
     | '/(main)/main/settings/clash/core/'
@@ -1359,13 +1346,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsAboutUpdatesIndexRouteImport
       parentRoute: typeof mainMainSettingsAboutRouteRoute
     }
-    '/(main)/main/settings/clash/ai/': {
-      id: '/(main)/main/settings/clash/ai/'
-      path: '/clash/ai'
-      fullPath: '/main/settings/clash/ai/'
-      preLoaderRoute: typeof mainMainSettingsClashAiIndexRouteImport
-      parentRoute: typeof mainMainSettingsRouteRoute
-    }
     '/(main)/main/settings/clash/control/': {
       id: '/(main)/main/settings/clash/control/'
       path: '/clash/control'
@@ -1719,7 +1699,6 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsNyanpasuInterfaceRouteRoute: typeof mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren
   mainMainSettingsSystemProxyRouteRoute: typeof mainMainSettingsSystemProxyRouteRouteWithChildren
   mainMainSettingsSyncIndexRoute: typeof mainMainSettingsSyncIndexRoute
-  mainMainSettingsClashAiIndexRoute: typeof mainMainSettingsClashAiIndexRoute
   mainMainSettingsClashControlIndexRoute: typeof mainMainSettingsClashControlIndexRoute
   mainMainSettingsClashCoreManagerIndexRoute: typeof mainMainSettingsClashCoreManagerIndexRoute
   mainMainSettingsClashCoreIndexRoute: typeof mainMainSettingsClashCoreIndexRoute
@@ -1745,7 +1724,6 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
   mainMainSettingsSystemProxyRouteRoute:
     mainMainSettingsSystemProxyRouteRouteWithChildren,
   mainMainSettingsSyncIndexRoute: mainMainSettingsSyncIndexRoute,
-  mainMainSettingsClashAiIndexRoute: mainMainSettingsClashAiIndexRoute,
   mainMainSettingsClashControlIndexRoute:
     mainMainSettingsClashControlIndexRoute,
   mainMainSettingsClashCoreManagerIndexRoute:

@@ -1,4 +1,3 @@
-import AutoAwesomeRounded from '~icons/material-symbols/auto-awesome-rounded'
 import BugReportRounded from '~icons/material-symbols/bug-report-rounded'
 import CloudSyncRounded from '~icons/material-symbols/cloud-sync-rounded'
 import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
@@ -36,7 +35,6 @@ import {
 } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { PlatformDesktop } from '@nyanpasu/platform/react'
-import { useCoreAgentSkillsSummary, useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { Link, useLinkProps } from '@tanstack/react-router'
@@ -102,12 +100,6 @@ function SettingsNavigationItem({
 export default function SettingsNavigate() {
   const { hasPermission } = useCapabilities()
   const { visible: isDebugVisible } = useDebugPageVisibility()
-  const { value: currentCore } = useSetting('core')
-  const { data: agentSkills } = useCoreAgentSkillsSummary(currentCore)
-
-  // The AI page hands agents the skills the current core ships.
-  const hasAgentSkills = !!agentSkills?.length
-
   // These pages edit the core's control plane, the service and the runtime
   // from full documents, so each is listed only for a caller that reads them.
   const canReadSystem = hasPermission('system:read')
@@ -192,16 +184,6 @@ export default function SettingsNavigate() {
             icon={<DataObjectRounded />}
             label={m.settings_label_runtime()}
             description={m.settings_label_runtime_description()}
-          />
-        )}
-
-        {canReadSystem && hasAgentSkills && (
-          <SettingsNavigationItem
-            to="/main/settings/clash/ai"
-            color="green"
-            icon={<AutoAwesomeRounded />}
-            label={m.settings_label_ai()}
-            description={m.settings_label_ai_description()}
           />
         )}
       </NavigationListGroup>

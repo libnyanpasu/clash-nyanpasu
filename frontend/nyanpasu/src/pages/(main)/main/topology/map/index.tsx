@@ -8,6 +8,7 @@ import GeographyView from './_modules/geography-view'
 
 export const Route = createFileRoute('/(main)/main/topology/map/')({
   component: TrafficMapPage,
+  staticData: { crumb: { title: () => m.topology_geo_map() } },
 })
 
 function TrafficMapPage() {

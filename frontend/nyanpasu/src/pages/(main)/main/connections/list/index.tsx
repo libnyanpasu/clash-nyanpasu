@@ -114,7 +114,7 @@ function RouteComponent() {
         from: 'connections',
         originFocus: detail.rowId,
         to: {
-          to: '/main/topology',
+          to: '/main/topology/overview',
           search: { filters: [{ d: 'rule', v: detail.ruleLabel }] },
         },
       }),

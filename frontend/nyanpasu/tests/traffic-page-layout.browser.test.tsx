@@ -3,6 +3,7 @@ import '@/assets/styles/tailwind.css'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { dimensionName, usageLabel } from '@/utils/traffic-usage'
@@ -31,20 +32,24 @@ import {
   TestQueryProvider as QueryClientProvider,
 } from './query-provider'
 import '../src/utils/language'
-import { Route as overviewRoute } from '../src/pages/(main)/main/topology'
+import { Route as indexRoute } from '../src/pages/(main)/main/topology'
 import type { TrafficSearch } from '../src/pages/(main)/main/topology/_modules/search'
 import { TRAFFIC_VIEW_KV_KEY } from '../src/pages/(main)/main/topology/_modules/view-settings'
 import { Route as rankingsRoute } from '../src/pages/(main)/main/topology/$dimension'
 import { Route as flowRoute } from '../src/pages/(main)/main/topology/flow'
 import { Route as mapRoute } from '../src/pages/(main)/main/topology/map'
 import { Route as meowRoute } from '../src/pages/(main)/main/topology/meow'
+import { Route as overviewRoute } from '../src/pages/(main)/main/topology/overview'
 import { Route as trafficRoute } from '../src/pages/(main)/main/topology/route'
 
 vi.mock('./icon-stub', () => ({
   default: (props: object) => <svg {...props} />,
 }))
 
-beforeEach(() => vi.stubGlobal('isTauri', true))
+beforeEach(async () => {
+  vi.stubGlobal('isTauri', true)
+  await page.viewport(1280, 900)
+})
 afterEach(() => vi.unstubAllGlobals())
 
 const backend = vi.hoisted(() => ({
@@ -270,7 +275,8 @@ async function open(
   )
   const routeTree = rootRoute.addChildren([
     topologyRoute.addChildren([
-      createTestRoute(overviewRoute, '/', '/', topologyRoute),
+      createTestRoute(indexRoute, '/', '/', topologyRoute),
+      createTestRoute(overviewRoute, '/overview/', '/overview/', topologyRoute),
       createTestRoute(flowRoute, '/flow/', '/flow/', topologyRoute),
       createTestRoute(mapRoute, '/map/', '/map/', topologyRoute),
       createTestRoute(meowRoute, '/meow/', '/meow/', topologyRoute),

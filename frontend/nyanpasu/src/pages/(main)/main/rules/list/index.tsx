@@ -214,7 +214,7 @@ const Viewer = memo(function Viewer({
         from: 'rules',
         originFocus: label,
         to: {
-          to: '/main/topology',
+          to: '/main/topology/overview',
           search: {
             range: 'all',
             scope: 'all',

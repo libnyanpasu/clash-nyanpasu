@@ -32,6 +32,7 @@ const CardGraph = lazy(() => import('./_modules/card-graph'))
 
 export const Route = createFileRoute('/(main)/main/topology/flow/')({
   component: TrafficFlowPage,
+  staticData: { crumb: { title: () => m.topology_flow() } },
 })
 
 const limitName = (limit: Limit) =>

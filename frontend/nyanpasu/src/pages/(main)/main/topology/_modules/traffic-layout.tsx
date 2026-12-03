@@ -13,20 +13,16 @@ import {
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
-import { useCapabilities } from '@/components/auth/capabilities'
+import { BackButton } from '@/components/page-title'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { useMockTrafficNow } from '@/hooks/use-mock-traffic'
 import { m } from '@/paraglide/messages'
 import { usageAmount } from '@/utils/traffic-usage'
-import {
-  isMeowCore,
-  useLocalIpProbe,
-  useSetting,
-  useTrafficReport,
-} from '@nyanpasu/query'
+import { useIsMobile } from '@nyanpasu/hooks'
+import { useLocalIpProbe, useSetting, useTrafficReport } from '@nyanpasu/query'
 import { type ReportRequest } from '@nyanpasu/rpc/types'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import {
   DataPage,
   dataPageLayoutVariants,
@@ -47,6 +43,7 @@ import {
   RANKINGS,
   TRAFFIC_PAGES,
   TrafficPageContext,
+  useMeowTrafficCore,
   withoutTrafficView,
   type TrafficView,
 } from './traffic-context'
@@ -142,29 +139,36 @@ const TrafficSidebar = memo(function TrafficSidebar({
 })
 
 export default function TrafficLayout({
-  view,
   search,
   onSearchChange,
   onViewConnections,
   toolbarStart,
 }: {
-  view: TrafficView
   search: TrafficSearch
   onSearchChange: (update: Partial<TrafficSearch>) => void
   onViewConnections?: () => void
   toolbarStart?: ReactNode
 }) {
+  const isMobile = useIsMobile()
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  })
+  const normalizedPathname = pathname.replace(/\/$/, '')
+  const index = normalizedPathname === '/main/topology'
+  const ranking = RANKINGS.find(
+    ({ dimension }) => normalizedPathname === `/main/topology/${dimension}`,
+  )
+  const page =
+    TRAFFIC_PAGES.find((item) => item.to === normalizedPathname) ??
+    TRAFFIC_PAGES.find((item) => ranking && item.view === ranking.dimension) ??
+    (index ? undefined : TRAFFIC_PAGES[0])
+  const view = page?.view ?? 'overview'
+
   // The parent layout stays mounted across child routes, preserving pause state.
   const [paused, setPaused] = useState(false)
   const { value: retention } = useSetting('traffic_retention')
-  const { canCall } = useCapabilities()
-  const canReadMeow =
-    canCall('get_app_settings') &&
-    canCall('get_meow_statistics') &&
-    canCall('query_meow_traffic_ledger')
-  const { value: core } = useSetting('core', { enabled: canReadMeow })
-  const meowCore = canReadMeow && isMeowCore(core) ? core : undefined
-  const meowView = view === 'meow'
+  const meowCore = useMeowTrafficCore()
+  const meowView = page?.view === 'meow'
   const labelOf = useUsageLabelOf()
   const { range, scope, filters, layers, metric, limit } = search
 
@@ -183,12 +187,12 @@ export default function TrafficLayout({
     [query, metric, view, layers, limit],
   )
 
-  const mockNow = useMockTrafficNow(paused || meowView)
-  useLocalIpProbe(!meowView && mockNow === null)
+  const mockNow = useMockTrafficNow(paused || meowView || index)
+  useLocalIpProbe(!index && !meowView && mockNow === null)
 
   const { data: recorded, isError: failed } = useTrafficReport(request, {
     refetchInterval: paused ? false : pollInterval(range),
-    enabled: !meowView && mockNow === null,
+    enabled: !index && !meowView && mockNow === null,
   })
   const mocked = useMemo(
     () =>
@@ -203,7 +207,7 @@ export default function TrafficLayout({
     !!report &&
     report.total.connections === 0 &&
     report.total.bytes.upload + report.total.bytes.download === 0
-  const title = TRAFFIC_PAGES.find((page) => page.view === view)!.title()
+  const title = page?.title() ?? m.topology_title()
   // Kept across renders, so a switch between pages re-renders only what reads
   // the view.
   const pageContext = useMemo(
@@ -239,43 +243,57 @@ export default function TrafficLayout({
       <TrafficViewSettingsProvider>
         <SidebarProvider defaultOpen={false}>
           <div className={dataPageLayoutVariants()} data-slot="traffic-page">
-            <TrafficSidebar view={view} showMeow={meowCore !== undefined} />
-            <DataPage
-              title={m.topology_title()}
-              toolbar={
-                meowView ? (
-                  <DataPageToolbar>{toolbarStart}</DataPageToolbar>
-                ) : (
-                  <TrafficToolbar>{toolbarStart}</TrafficToolbar>
-                )
-              }
-            >
-              <TrafficSurface>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <h1 className="m-0! text-lg! font-medium">{title}</h1>
-                  {view !== 'overview' && !meowView && report && !isError && (
-                    <p className="text-on-surface-variant text-xs tabular-nums">
-                      {usageAmount(report.total, 'bytes')} ·{' '}
-                      {usageAmount(report.total, 'connections')}
-                    </p>
-                  )}
-                </div>
-                {isError ? (
-                  <Notice error>{m.traffic_unavailable()}</Notice>
-                ) : (
-                  <AnimatedOutletPreset
-                    className="relative flex min-w-0 flex-1 flex-col gap-3"
-                    // A page sliding out keeps the report it showed, rather than
-                    // re-rendering with the next page's.
-                    renderOutlet={(outlet) => (
-                      <TrafficPageContext value={pageContext}>
-                        {outlet}
-                      </TrafficPageContext>
+            {!isMobile && (
+              <TrafficSidebar view={view} showMeow={meowCore !== undefined} />
+            )}
+            {index ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <AnimatedOutletPreset className="relative flex min-w-0 flex-1 flex-col" />
+              </div>
+            ) : (
+              <DataPage
+                title={m.topology_title()}
+                toolbar={
+                  meowView ? (
+                    <DataPageToolbar>
+                      <BackButton search={withoutTrafficView} />
+                      {toolbarStart}
+                    </DataPageToolbar>
+                  ) : (
+                    <TrafficToolbar>
+                      <BackButton search={withoutTrafficView} />
+                      {toolbarStart}
+                    </TrafficToolbar>
+                  )
+                }
+              >
+                <TrafficSurface>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <h1 className="m-0! text-lg! font-medium">{title}</h1>
+                    {view !== 'overview' && !meowView && report && !isError && (
+                      <p className="text-on-surface-variant text-xs tabular-nums">
+                        {usageAmount(report.total, 'bytes')} ·{' '}
+                        {usageAmount(report.total, 'connections')}
+                      </p>
                     )}
-                  />
-                )}
-              </TrafficSurface>
-            </DataPage>
+                  </div>
+                  {isError ? (
+                    <Notice error>{m.traffic_unavailable()}</Notice>
+                  ) : (
+                    <AnimatedOutletPreset
+                      className="relative flex min-w-0 flex-1 flex-col gap-3"
+                      // A page sliding out keeps the report it showed, rather than
+                      // re-rendering with the next page's.
+                      renderOutlet={(outlet) => (
+                        <TrafficPageContext value={pageContext}>
+                          {outlet}
+                        </TrafficPageContext>
+                      )}
+                    />
+                  )}
+                </TrafficSurface>
+              </DataPage>
+            )}
           </div>
         </SidebarProvider>
       </TrafficViewSettingsProvider>

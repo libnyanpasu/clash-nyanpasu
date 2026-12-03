@@ -60,6 +60,7 @@ import { Route as mainMainTopologyDimensionIndexRouteImport } from './pages/(mai
 import { Route as mainMainTopologyFlowIndexRouteImport } from './pages/(main)/main/topology/flow/index'
 import { Route as mainMainTopologyMapIndexRouteImport } from './pages/(main)/main/topology/map/index'
 import { Route as mainMainTopologyMeowIndexRouteImport } from './pages/(main)/main/topology/meow/index'
+import { Route as mainMainTopologyOverviewIndexRouteImport } from './pages/(main)/main/topology/overview/index'
 import { Route as trayMenuTrayMenuProxiesGroupNameRouteImport } from './pages/(tray-menu)/tray-menu/proxies/group/$name'
 import { Route as mainMainProfilesTypeDetailUidRouteImport } from './pages/(main)/main/profiles/$type/detail/$uid'
 import { Route as mainMainProfilesFolderFolderIdIndexRouteImport } from './pages/(main)/main/profiles/folder/$folderId/index'
@@ -369,6 +370,12 @@ const mainMainTopologyMeowIndexRoute =
     path: '/meow/',
     getParentRoute: () => mainMainTopologyRouteRoute,
   } as any)
+const mainMainTopologyOverviewIndexRoute =
+  mainMainTopologyOverviewIndexRouteImport.update({
+    id: '/overview/',
+    path: '/overview/',
+    getParentRoute: () => mainMainTopologyRouteRoute,
+  } as any)
 const trayMenuTrayMenuProxiesGroupNameRoute =
   trayMenuTrayMenuProxiesGroupNameRouteImport.update({
     id: '/$name',
@@ -585,6 +592,7 @@ export interface FileRoutesByFullPath {
   '/main/topology/flow/': typeof mainMainTopologyFlowIndexRoute
   '/main/topology/map/': typeof mainMainTopologyMapIndexRoute
   '/main/topology/meow/': typeof mainMainTopologyMeowIndexRoute
+  '/main/topology/overview/': typeof mainMainTopologyOverviewIndexRoute
   '/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/main/profiles/folder/$folderId/': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
@@ -649,6 +657,7 @@ export interface FileRoutesByTo {
   '/main/topology/flow': typeof mainMainTopologyFlowIndexRoute
   '/main/topology/map': typeof mainMainTopologyMapIndexRoute
   '/main/topology/meow': typeof mainMainTopologyMeowIndexRoute
+  '/main/topology/overview': typeof mainMainTopologyOverviewIndexRoute
   '/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/main/profiles/folder/$folderId': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/main/settings/about/credits': typeof mainMainSettingsAboutCreditsIndexRoute
@@ -730,6 +739,7 @@ export interface FileRoutesById {
   '/(main)/main/topology/flow/': typeof mainMainTopologyFlowIndexRoute
   '/(main)/main/topology/map/': typeof mainMainTopologyMapIndexRoute
   '/(main)/main/topology/meow/': typeof mainMainTopologyMeowIndexRoute
+  '/(main)/main/topology/overview/': typeof mainMainTopologyOverviewIndexRoute
   '/(main)/main/profiles/$type/detail/$uid': typeof mainMainProfilesTypeDetailUidRoute
   '/(main)/main/profiles/folder/$folderId/': typeof mainMainProfilesFolderFolderIdIndexRoute
   '/(main)/main/settings/about/credits/': typeof mainMainSettingsAboutCreditsIndexRoute
@@ -812,6 +822,7 @@ export interface FileRouteTypes {
     | '/main/topology/flow/'
     | '/main/topology/map/'
     | '/main/topology/meow/'
+    | '/main/topology/overview/'
     | '/main/profiles/$type/detail/$uid'
     | '/main/profiles/folder/$folderId/'
     | '/main/settings/about/credits/'
@@ -876,6 +887,7 @@ export interface FileRouteTypes {
     | '/main/topology/flow'
     | '/main/topology/map'
     | '/main/topology/meow'
+    | '/main/topology/overview'
     | '/main/profiles/$type/detail/$uid'
     | '/main/profiles/folder/$folderId'
     | '/main/settings/about/credits'
@@ -956,6 +968,7 @@ export interface FileRouteTypes {
     | '/(main)/main/topology/flow/'
     | '/(main)/main/topology/map/'
     | '/(main)/main/topology/meow/'
+    | '/(main)/main/topology/overview/'
     | '/(main)/main/profiles/$type/detail/$uid'
     | '/(main)/main/profiles/folder/$folderId/'
     | '/(main)/main/settings/about/credits/'
@@ -1348,6 +1361,13 @@ declare module '@tanstack/react-router' {
       path: '/meow'
       fullPath: '/main/topology/meow/'
       preLoaderRoute: typeof mainMainTopologyMeowIndexRouteImport
+      parentRoute: typeof mainMainTopologyRouteRoute
+    }
+    '/(main)/main/topology/overview/': {
+      id: '/(main)/main/topology/overview/'
+      path: '/overview'
+      fullPath: '/main/topology/overview/'
+      preLoaderRoute: typeof mainMainTopologyOverviewIndexRouteImport
       parentRoute: typeof mainMainTopologyRouteRoute
     }
     '/(tray-menu)/tray-menu/proxies/group/$name': {
@@ -1807,6 +1827,7 @@ interface mainMainTopologyRouteRouteChildren {
   mainMainTopologyFlowIndexRoute: typeof mainMainTopologyFlowIndexRoute
   mainMainTopologyMapIndexRoute: typeof mainMainTopologyMapIndexRoute
   mainMainTopologyMeowIndexRoute: typeof mainMainTopologyMeowIndexRoute
+  mainMainTopologyOverviewIndexRoute: typeof mainMainTopologyOverviewIndexRoute
 }
 
 const mainMainTopologyRouteRouteChildren: mainMainTopologyRouteRouteChildren = {
@@ -1815,6 +1836,7 @@ const mainMainTopologyRouteRouteChildren: mainMainTopologyRouteRouteChildren = {
   mainMainTopologyFlowIndexRoute: mainMainTopologyFlowIndexRoute,
   mainMainTopologyMapIndexRoute: mainMainTopologyMapIndexRoute,
   mainMainTopologyMeowIndexRoute: mainMainTopologyMeowIndexRoute,
+  mainMainTopologyOverviewIndexRoute: mainMainTopologyOverviewIndexRoute,
 }
 
 const mainMainTopologyRouteRouteWithChildren =

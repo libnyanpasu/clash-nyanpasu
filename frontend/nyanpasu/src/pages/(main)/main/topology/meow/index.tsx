@@ -6,6 +6,7 @@ import MeowTraffic from './_modules/meow-traffic'
 
 export const Route = createFileRoute('/(main)/main/topology/meow/')({
   component: MeowTrafficPage,
+  staticData: { crumb: { title: () => m.meow_traffic_title() } },
 })
 
 function MeowTrafficPage() {

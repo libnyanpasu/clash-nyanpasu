@@ -141,6 +141,7 @@ nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = 
   'local-client'
 ] }
 tempfile = '3.9.0'
+strum = { workspace = true }
 tokio = { workspace = true, features = ['test-util'] }
 nyanpasu-core = { path = '../nyanpasu-core', default-features = false, features = [
   'test-support'

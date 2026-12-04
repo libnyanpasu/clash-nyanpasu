@@ -425,12 +425,6 @@ behavior verification; do not mix it into feature work.
    string-bucket error variants with domain variants.
 8. **Documentation.** Document exported cross-crate APIs crate by crate. Only a crate
    that is clean may opt into `missing_docs`.
-9. **Hand-written variant lists.** `const ALL` arrays restate the variants of
-   `IpLookupProvider` (`nyanpasu-config/src/application/public_ip_probe.rs`),
-   `JournalLocation` (`nyanpasu-profile-io/src/fs_service.rs`), `EventName`
-   (`nyanpasu-rpc-protocol/src/event.rs`), `Dimension` (`nyanpasu-traffic/src/model.rs`)
-   and, in its tests, `I18nLanguage` (`nyanpasu-config/src/application/i18n.rs`).
-   Derive them with strum (section 5.2).
 
 A migration change is complete when its area meets the rule, the relevant behavior
 tests pass, and no compatibility wrapper was added to avoid updating callers.

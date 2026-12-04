@@ -98,6 +98,7 @@ include_url_macro = { git = 'https://github.com/libnyanpasu/include_url_macro', 
 # --- registry ---
 thiserror = '2'
 snafu = '0.9'
+strum = { version = '0.28', features = ['derive'] }
 interprocess = '2.4.8'
 tracing = '0.1'
 boa_engine = { version = '0.22', features = ['annex-b'] }

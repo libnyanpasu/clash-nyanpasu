@@ -7,6 +7,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use strum::VariantArray;
 
 use crate::query::Usage;
 
@@ -130,7 +131,8 @@ impl Dimensions {
 }
 
 /// A way to slice usage: ranking, filtering and topology layers all name dimensions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+// Variant order defines the TSDB schema label indices (`Dimension as usize`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, VariantArray)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Dimension {
@@ -153,22 +155,6 @@ pub enum Dimension {
 }
 
 impl Dimension {
-    pub const ALL: [Dimension; 13] = [
-        Dimension::Origin,
-        Dimension::Process,
-        Dimension::Source,
-        Dimension::Inbound,
-        Dimension::Target,
-        Dimension::Protocol,
-        Dimension::Rule,
-        Dimension::Chain,
-        Dimension::Exit,
-        Dimension::Profile,
-        Dimension::SourceRegion,
-        Dimension::DestinationRegion,
-        Dimension::DestinationBasis,
-    ];
-
     pub fn name(self) -> &'static str {
         match self {
             Dimension::Origin => "origin",
@@ -598,9 +584,10 @@ mod tests {
 
     #[test]
     fn every_dimension_has_a_distinct_name() {
-        let names: std::collections::HashSet<_> = Dimension::ALL.iter().map(|d| d.name()).collect();
-        assert_eq!(names.len(), Dimension::ALL.len());
-        for (i, dimension) in Dimension::ALL.into_iter().enumerate() {
+        let names: std::collections::HashSet<_> =
+            Dimension::VARIANTS.iter().map(|d| d.name()).collect();
+        assert_eq!(names.len(), Dimension::VARIANTS.len());
+        for (i, &dimension) in Dimension::VARIANTS.iter().enumerate() {
             assert_eq!(dimension as usize, i);
         }
     }

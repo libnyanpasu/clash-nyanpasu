@@ -646,6 +646,7 @@ mod tests {
     #[test]
     fn protocol_event_names_match_desktop_names() {
         use nyanpasu_rpc_protocol::EventName;
+        use strum::VariantArray as _;
         use tauri_specta::Event as _;
 
         use crate::{adapters::events, ipc, window};
@@ -708,8 +709,9 @@ mod tests {
                 events::SyncStatusChanged::NAME,
             ),
         ];
-        assert_eq!(EventName::ALL.len(), desktop_names.len());
-        for (event, (expected_event, desktop_name)) in EventName::ALL.into_iter().zip(desktop_names)
+        assert_eq!(EventName::VARIANTS.len(), desktop_names.len());
+        for (&event, (expected_event, desktop_name)) in
+            EventName::VARIANTS.iter().zip(desktop_names)
         {
             assert_eq!(event, expected_event);
             assert_eq!(event.as_str(), desktop_name);

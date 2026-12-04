@@ -1,6 +1,7 @@
 use crate::Dimension;
 use nyanpasu_tsdb::*;
 use std::time::Duration;
+use strum::VariantArray as _;
 
 pub(super) const MINUTE: TierId = TierId(0);
 pub(super) const HOUR: TierId = TierId(1);
@@ -11,8 +12,8 @@ pub(super) const MINUTE_MS: i64 = 60_000;
 pub(super) const HOUR_MS: i64 = 3_600_000;
 
 pub(super) fn schema() -> Schema {
-    let mut labels: Vec<_> = Dimension::ALL
-        .into_iter()
+    let mut labels: Vec<_> = Dimension::VARIANTS
+        .iter()
         .map(|d| LabelSpec { name: d.name() })
         .collect();
     labels.extend([LabelSpec { name: "rule_key" }, LabelSpec { name: "chains" }]);

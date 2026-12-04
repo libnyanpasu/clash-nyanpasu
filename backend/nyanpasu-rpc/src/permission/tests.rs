@@ -3,6 +3,7 @@ use nyanpasu_rpc_protocol::{
     CommandEffect, CommandKind, EventName, RpcTarget, ShellCapability,
     permission::{PermissionSource, RESOURCES, ResourceKind, ResourceMetadata},
 };
+use strum::VariantArray as _;
 
 use super::{Authority, CONNECTION_DETAILS, ICON_FETCH, LOGS_ARCHIVE, declared};
 
@@ -118,7 +119,7 @@ fn transports_admit_declared_routes_and_streams() {
         declared(CONNECTION_DETAILS).targets,
         &[RpcTarget::Http, RpcTarget::Local]
     );
-    for event in EventName::ALL {
+    for &event in EventName::VARIANTS {
         assert_eq!(event.resource().kind, ResourceKind::Event);
     }
 }

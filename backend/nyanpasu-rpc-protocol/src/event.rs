@@ -1,53 +1,37 @@
 //! Stable shared event identities, independent of desktop wrappers.
 
+use strum::VariantArray;
+
 use crate::permission::{self, ResourceKind, ResourceMetadata};
 
 /// A shared event a shell publishes to its frontends. The names are the
 /// Tauri event names the generated bindings listen on; the desktop shell
 /// checks that the two lists agree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+///
+/// Variants are declared in desktop bridge registration order so
+/// [`VariantArray::VARIANTS`] preserves that order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
 pub enum EventName {
     AppUpdateStateChanged,
     AppUpdateSummaryChanged,
     ClashWs,
-    ConfigurationStatusChanged,
-    ConfigurationStatusSummaryChanged,
     CoreLogsChanged,
-    CoreLogsSummaryChanged,
+    ConfigurationStatusChanged,
     CoreStatusChanged,
-    CoreStatusSummaryChanged,
     SchemeRequestReceived,
     ServiceStatusChanged,
-    ServiceStatusSummaryChanged,
-    StateChanged,
-    SyncStatusChanged,
-    StorageResync,
     StorageValueChanged,
+    StorageResync,
     WindowMessage,
+    StateChanged,
+    ConfigurationStatusSummaryChanged,
+    CoreStatusSummaryChanged,
+    ServiceStatusSummaryChanged,
+    CoreLogsSummaryChanged,
+    SyncStatusChanged,
 }
 
 impl EventName {
-    /// All shared identities in desktop bridge registration order.
-    pub const ALL: [Self; 17] = [
-        Self::AppUpdateStateChanged,
-        Self::AppUpdateSummaryChanged,
-        Self::ClashWs,
-        Self::CoreLogsChanged,
-        Self::ConfigurationStatusChanged,
-        Self::CoreStatusChanged,
-        Self::SchemeRequestReceived,
-        Self::ServiceStatusChanged,
-        Self::StorageValueChanged,
-        Self::StorageResync,
-        Self::WindowMessage,
-        Self::StateChanged,
-        Self::ConfigurationStatusSummaryChanged,
-        Self::CoreStatusSummaryChanged,
-        Self::ServiceStatusSummaryChanged,
-        Self::CoreLogsSummaryChanged,
-        Self::SyncStatusChanged,
-    ];
-
     /// The existing event name used on every frontend transport.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -80,7 +64,10 @@ impl EventName {
 
     /// Look up an event identity by its wire event name.
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|event| event.as_str() == name)
+        Self::VARIANTS
+            .iter()
+            .copied()
+            .find(|event| event.as_str() == name)
     }
 }
 
@@ -104,8 +91,8 @@ mod tests {
                 return Err(format!("`{row}` is declared twice"));
             }
         }
-        match EventName::ALL
-            .into_iter()
+        match EventName::VARIANTS
+            .iter()
             .find(|event| !seen.contains(event.as_str()))
         {
             Some(event) => Err(format!("`{}` has no resource row", event.as_str())),
@@ -152,8 +139,9 @@ mod tests {
     #[test]
     fn event_requirements_are_pinned() {
         let by = |filter: &dyn Fn(&crate::permission::ResourceMetadata) -> bool| {
-            EventName::ALL
-                .into_iter()
+            EventName::VARIANTS
+                .iter()
+                .copied()
                 .filter(|event| filter(event.resource()))
                 .map(EventName::as_str)
                 .collect::<Vec<_>>()
@@ -182,18 +170,22 @@ mod tests {
     #[test]
     fn event_targets_keep_desktop_only_signals_off_remote_transports() {
         let by_target = |target| {
-            EventName::ALL
-                .into_iter()
+            EventName::VARIANTS
+                .iter()
+                .copied()
                 .filter(|event| event.resource().targets.contains(&target))
                 .map(EventName::as_str)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(by_target(RpcTarget::Desktop).len(), EventName::ALL.len());
+        assert_eq!(
+            by_target(RpcTarget::Desktop).len(),
+            EventName::VARIANTS.len()
+        );
         let http = by_target(RpcTarget::Http);
         assert!(!http.contains(&"window-message-event"));
         assert!(!http.contains(&"scheme-request-received-event"));
         assert!(!http.contains(&"sync-status-changed-event"));
-        assert_eq!(http.len(), EventName::ALL.len() - 3);
+        assert_eq!(http.len(), EventName::VARIANTS.len() - 3);
 
         let local = by_target(RpcTarget::Local);
         assert_eq!(
@@ -211,11 +203,15 @@ mod tests {
 
     #[test]
     fn event_names_roundtrip_and_are_unique() {
-        let mut names: Vec<_> = EventName::ALL.into_iter().map(EventName::as_str).collect();
+        let mut names: Vec<_> = EventName::VARIANTS
+            .iter()
+            .copied()
+            .map(EventName::as_str)
+            .collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), EventName::ALL.len());
-        for event in EventName::ALL {
+        assert_eq!(names.len(), EventName::VARIANTS.len());
+        for &event in EventName::VARIANTS {
             assert_eq!(EventName::from_name(event.as_str()), Some(event));
         }
         assert_eq!(EventName::from_name("not-an-event"), None);

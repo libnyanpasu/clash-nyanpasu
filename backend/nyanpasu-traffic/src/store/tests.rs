@@ -5,6 +5,7 @@ use nyanpasu_tsdb::{
     storage::memory::{MemoryDisk, MemoryStorage},
 };
 use std::sync::Arc;
+use strum::VariantArray as _;
 
 const NOW: i64 = 1_700_000_000_000;
 
@@ -353,7 +354,7 @@ fn request(
             filters,
         },
         metric,
-        rankings: Dimension::ALL.into(),
+        rankings: Dimension::VARIANTS.to_vec(),
         ranking_limit: 3,
         topology: Some(TopologyRequest {
             layers: vec![
@@ -454,7 +455,7 @@ fn stored_and_session_queries_equal_the_session_only_path() {
                         );
                     }
                     let request = request(scope, filters.clone(), metric, None);
-                    for dimension in Dimension::ALL {
+                    for &dimension in Dimension::VARIANTS {
                         let mut cursor = None;
                         for _ in 0..count {
                             let page = db

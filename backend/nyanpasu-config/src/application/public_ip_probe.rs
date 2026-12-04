@@ -4,6 +4,7 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use strum::VariantArray;
 
 /// Which address families a transport answered over.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, Type)]
@@ -111,7 +112,8 @@ where
 /// HTTP services that answer with the caller's address. Each one receives
 /// the address and ordinary request metadata, so none is used until the user
 /// accepts its privacy notice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
+// Variant order is the display order shown to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type, VariantArray)]
 #[serde(rename_all = "snake_case")]
 pub enum IpLookupProvider {
     Dnspod,
@@ -121,8 +123,6 @@ pub enum IpLookupProvider {
 }
 
 impl IpLookupProvider {
-    pub const ALL: [Self; 4] = [Self::Dnspod, Self::IpSb, Self::Ipify, Self::IdentMe];
-
     /// Endpoints that answer with the address as plain text. Each host
     /// resolves in one family only, so a request leaves over that family.
     pub fn ipv4_url(self) -> &'static str {
@@ -271,7 +271,7 @@ mod tests {
         let ipify = [IpLookupProvider::Ipify, IpLookupProvider::Ipify];
 
         assert_eq!(
-            validate_public_ip_probe_sources(&servers, &IpLookupProvider::ALL),
+            validate_public_ip_probe_sources(&servers, IpLookupProvider::VARIANTS),
             Ok(())
         );
         assert!(validate_public_ip_probe_sources(&[], &ipify).is_err());

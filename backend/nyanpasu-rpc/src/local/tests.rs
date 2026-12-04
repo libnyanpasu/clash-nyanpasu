@@ -17,6 +17,7 @@ use nyanpasu_rpc_protocol::{
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
+use strum::VariantArray as _;
 use tokio::{
     sync::{Notify, watch},
     task::JoinHandle,
@@ -541,7 +542,7 @@ async fn local_non_full_value_streams_are_rejected() {
         &["events"],
     )
     .await;
-    for event in EventName::ALL {
+    for &event in EventName::VARIANTS {
         if nyanpasu_rpc_protocol::session::RECOVERABLE_EVENTS.contains(&event) {
             continue;
         }
@@ -560,7 +561,7 @@ async fn local_non_full_value_streams_are_rejected() {
     assert_eq!(source.snapshots.load(Ordering::SeqCst), 0);
     assert_eq!(
         terminal_record_count(&fixture),
-        EventName::ALL.len() - nyanpasu_rpc_protocol::session::RECOVERABLE_EVENTS.len()
+        EventName::VARIANTS.len() - nyanpasu_rpc_protocol::session::RECOVERABLE_EVENTS.len()
     );
     peer.finish().await;
     fixture.shutdown().await;

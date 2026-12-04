@@ -68,7 +68,6 @@
     },
     "panic": "이 문제를 Github 이슈 트래커에 신고해 주세요.",
     "migrate": "이전 버전의 설정 파일이 감지되었습니다. 새 버전으로 마이그레이션하시겠습니까?\n경고: 기존 설정이 있는 경우 덮어쓰게 됩니다",
-    "custom_app_dir_migrate": "앱 디렉터리를 %{path}(으)로 지정합니다\n현재 앱 디렉터리를 새 위치로 이동할까요?",
     "warning": {
       "enable_tun_with_no_permission": "TUN 모드는 관리자 권한 또는 서비스 모드가 필요하지만 둘 다 활성화되어 있지 않습니다. TUN 모드가 정상적으로 작동하지 않을 수 있습니다."
     },
@@ -122,6 +121,10 @@
         "description": "앱 로그를 사용할 수 없습니다.",
         "recovery": "로그 위치의 권한과 디스크 여유 공간을 확인하세요."
       },
+      "storage_location": {
+        "description": "저장 위치 설정을 사용할 수 없습니다.",
+        "recovery": "아래에 표시된 환경 변수나 storage-location.yaml을 수정하거나 삭제한 뒤 다시 시작하세요."
+      },
       "permission": {
         "description": "필요한 파일 또는 디렉터리에 대한 접근이 거부되었습니다.",
         "recovery": "아래 경로의 권한을 확인하고 현재 계정으로 읽고 쓸 수 있도록 하세요."
@@ -134,6 +137,46 @@
         "description": "내부 오류로 인해 시작하지 못했습니다.",
         "recovery": "세부 정보를 복사하고 버전 및 로그와 함께 문제를 제출하세요."
       }
+    },
+    "storage_location": {
+      "config_dir": "설정 디렉터리",
+      "data_dir": "데이터 디렉터리",
+      "unavailable": "%{dir} %{path}을(를) 사용할 수 없습니다. %{file}에서 지정되었습니다.\n\n이동식 드라이브에 있다면 드라이브를 연결한 뒤 \"다시 시도\"를 선택하세요. Clash Nyanpasu는 빈 디렉터리로 대신 시작하지 않습니다.",
+      "retry": "다시 시도"
+    },
+    "relocation": {
+      "heading_config": "설정 디렉터리를 옮기는 중",
+      "heading_data": "데이터 디렉터리를 옮기는 중",
+      "heading_both": "설정 및 데이터 디렉터리를 옮기는 중",
+      "config": "설정",
+      "data": "데이터",
+      "check_space": "여유 공간 확인",
+      "copy_config": "설정 파일 복사",
+      "copy_data": "데이터 파일 복사",
+      "verify": "복사본 확인",
+      "switch": "새 위치로 전환",
+      "cleanup": "이전 위치 정리",
+      "cancel": "취소",
+      "cancelling": "취소하는 중…",
+      "no_cancel": "이 단계는 취소할 수 없습니다. 이 창을 닫지 마세요.",
+      "failed_heading": "저장 위치가 변경되지 않았습니다",
+      "reason": "이유",
+      "cleanup_done": "정리",
+      "interrupted": "이동 작업이 결과 없이 종료되었습니다.",
+      "view_log": "로그 보기",
+      "continue_startup": "계속 시작",
+      "open_failed": "로그를 열 수 없습니다",
+      "failure": {
+        "insufficient_space": "%{path} 드라이브의 여유 공간이 부족합니다: %{required} 필요, %{available} 사용 가능.",
+        "target_not_empty": "새 폴더 %{path}이(가) 비어 있지 않습니다.",
+        "copy": "%{path}을(를) 복사할 수 없습니다: %{message}",
+        "verify": "%{path}의 복사본이 원본과 일치하지 않습니다.",
+        "commit": "%{path}에 새 위치를 저장할 수 없습니다: %{message}",
+        "interrupted": "이동이 두 번 중단되어 다시 시도하지 않았습니다.",
+        "stale": "그 사이에 디렉터리가 다른 곳으로 이동되었습니다."
+      },
+      "rolled_back": "새 위치에 복사한 파일을 삭제했습니다. 두 디렉터리 모두 원래 위치에 있습니다.",
+      "unchanged": "변경된 파일이 없습니다."
     }
   },
   "setting": {

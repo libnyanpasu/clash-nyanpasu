@@ -68,7 +68,6 @@
     },
     "panic": "請將此問題回報至 Nyanpasu 的 GitHub Issues。",
     "migrate": "檢測到舊版本設定，是否遷移到新版本？\n警告：此操作會覆蓋掉現有設定。",
-    "custom_app_dir_migrate": "你將要更改 App 目錄至 %{path}。\n需要將現有資料遷移到新目錄嗎？",
     "warning": {
       "enable_tun_with_no_permission": "開啟 TUN 模式需要系統管理員權限或服務模式，目前都未啟用，因此 TUN 模式將無法正常工作。"
     },
@@ -122,6 +121,10 @@
         "description": "應用程式記錄無法使用。",
         "recovery": "請檢查記錄位置的權限和剩餘磁碟空間。"
       },
+      "storage_location": {
+        "description": "儲存位置設定無法使用。",
+        "recovery": "請更正或刪除下方指出的環境變數或 storage-location.yaml，然後重新啟動。"
+      },
       "permission": {
         "description": "存取所需檔案或目錄遭拒。",
         "recovery": "請檢查下方路徑的權限，確保目前帳戶可以讀寫。"
@@ -134,6 +137,46 @@
         "description": "內部錯誤導致應用程式無法啟動。",
         "recovery": "請複製詳細資訊，並附上版本與記錄回報問題。"
       }
+    },
+    "storage_location": {
+      "config_dir": "設定目錄",
+      "data_dir": "資料目錄",
+      "unavailable": "%{dir} %{path} 無法使用。它由 %{file} 指定。\n\n如果它在可移除式磁碟上，請連接磁碟後選擇「重試」。Clash Nyanpasu 不會以空目錄代替它啟動。",
+      "retry": "重試"
+    },
+    "relocation": {
+      "heading_config": "正在移動設定目錄",
+      "heading_data": "正在移動資料目錄",
+      "heading_both": "正在移動設定和資料目錄",
+      "config": "設定",
+      "data": "資料",
+      "check_space": "檢查空間",
+      "copy_config": "複製設定",
+      "copy_data": "複製資料",
+      "verify": "校驗",
+      "switch": "切換",
+      "cleanup": "清理原位置",
+      "cancel": "取消",
+      "cancelling": "正在取消…",
+      "no_cancel": "此步驟無法取消，請勿關閉此視窗。",
+      "failed_heading": "儲存位置沒有變更",
+      "reason": "原因",
+      "cleanup_done": "已做的清理",
+      "interrupted": "遷移程序意外結束，沒有給出結果。",
+      "view_log": "檢視日誌",
+      "continue_startup": "繼續啟動",
+      "open_failed": "無法開啟日誌",
+      "failure": {
+        "insufficient_space": "%{path} 所在磁碟的可用空間不足：需要 %{required}，可用 %{available}。",
+        "target_not_empty": "新資料夾 %{path} 不是空的。",
+        "copy": "無法複製 %{path}：%{message}",
+        "verify": "%{path} 的副本與原檔案不一致。",
+        "commit": "無法在 %{path} 中儲存新位置：%{message}",
+        "interrupted": "遷移已被中斷兩次，不再重試。",
+        "stale": "期間有目錄被移動到了別處。"
+      },
+      "rolled_back": "已刪除複製到新位置的檔案，兩個目錄都留在原位置。",
+      "unchanged": "沒有變更任何檔案。"
     }
   },
   "setting": {

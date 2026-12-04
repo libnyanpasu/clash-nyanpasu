@@ -130,6 +130,86 @@ backtrace:
     });
 }
 
+/// Runs a relocation scheduled from the storage page before any store opens. Only the
+/// primary instance owns the directories it moves. The launch then goes on with the
+/// directories it resolves now; `Err` is the exit code when it must not.
+fn relocate_storage(
+    paths: nyanpasu_paths::PathResolver,
+    launches: Option<nyanpasu_single_instance::instance::Launches>,
+    runtime: &tokio::runtime::Handle,
+) -> Result<
+    (
+        nyanpasu_paths::PathResolver,
+        Option<nyanpasu_single_instance::instance::Launches>,
+    ),
+    std::process::ExitCode,
+> {
+    use init::relocation::{Claimed, Relocation, Resume};
+    if launches.is_none() {
+        return Ok((paths, launches));
+    }
+    match init::relocation::run_pending_relocation(&paths) {
+        Ok(Relocation::NotPending) => return Ok((paths, launches)),
+        Ok(Relocation::Finished(result)) => eprintln!("storage relocation finished: {result:?}"),
+        Ok(Relocation::NoResult(status)) => {
+            eprintln!("the storage relocation ended without a result: {status}");
+        }
+        // Nothing switches without the child; the relocation waits for the next launch.
+        Err(error) => {
+            eprintln!("{}", snafu::Report::from_error(&error));
+            return Ok((paths, launches));
+        }
+    }
+    let Some(moved) = startup_failure::discover_paths(
+        host_paths::discover,
+        startup_failure::ask_retry_unavailable_dir,
+    ) else {
+        return Err(std::process::ExitCode::FAILURE);
+    };
+    let resume = init::relocation::hand_over(
+        launches,
+        paths.app_config_dir(),
+        moved.app_config_dir(),
+        || {
+            let _ = nyanpasu_paths::create_dir_all(moved.app_config_dir());
+            match runtime.block_on(desktop::instance::acquire(
+                host_paths::INSTANCE_NAMESPACE,
+                moved.app_config_dir().as_std_path(),
+            )) {
+                Ok(desktop::instance::Acquired::Primary(launches)) => Claimed::Primary(launches),
+                Ok(desktop::instance::Acquired::HandedOff) => Claimed::HandedOff,
+                Ok(desktop::instance::Acquired::Unchecked(error)) => {
+                    eprintln!(
+                        "single-instance check unavailable; continuing: {}",
+                        snafu::Report::from_error(&error)
+                    );
+                    Claimed::Unchecked
+                }
+                Err(error) => {
+                    eprintln!("{}", snafu::Report::from_error(&error));
+                    Claimed::Failed
+                }
+            }
+        },
+        |launches, queued| launches.take_over(queued),
+    );
+    let launches = match resume {
+        Resume::Continue(launches) => launches,
+        Resume::HandedOff => return Err(std::process::ExitCode::SUCCESS),
+        Resume::Failed => return Err(std::process::ExitCode::FAILURE),
+    };
+    if let Err(error) = moved.create_base_dirs() {
+        startup_failure::show_one_shot(
+            startup_failure::FailureKind::Directories,
+            Some(error.path.clone().into_std_path_buf()),
+            &error,
+            None,
+        );
+        return Err(std::process::ExitCode::FAILURE);
+    }
+    Ok((moved, launches))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> std::process::ExitCode {
     // Nothing before the logger reaches a trace, so its share is logged.
@@ -137,24 +217,11 @@ pub fn run() -> std::process::ExitCode {
     rust_i18n::set_locale(utils::help::detect_system_i18n_key());
     // The one resolver: every later stage is given it, none looks the directories up again.
     // Every stage needs both roots, so a host that has none ends the process here.
-    let paths = match host_paths::discover() {
-        Ok(paths) => paths,
-        Err(error) => {
-            let path = match &error {
-                nyanpasu_paths::DiscoverError::NotUtf8 { path, .. } => Some(path.clone()),
-                nyanpasu_paths::DiscoverError::PortableInstallDir {
-                    source: nyanpasu_paths::InstallDirError::NotUtf8 { path },
-                } => Some(path.clone()),
-                _ => None,
-            };
-            startup_failure::show_one_shot(
-                startup_failure::FailureKind::Directories,
-                path,
-                &error,
-                None,
-            );
-            return std::process::ExitCode::FAILURE;
-        }
+    let Some(paths) = startup_failure::discover_paths(
+        host_paths::discover,
+        startup_failure::ask_retry_unavailable_dir,
+    ) else {
+        return std::process::ExitCode::FAILURE;
     };
     let mut profilers = utils::profiling::Profilers::default();
     #[cfg(feature = "dhat-heap")]
@@ -217,6 +284,11 @@ pub fn run() -> std::process::ExitCode {
         );
         return std::process::ExitCode::FAILURE;
     }
+
+    let (paths, launches) = match relocate_storage(paths, launches, &runtime) {
+        Ok(resumed) => resumed,
+        Err(code) => return code,
+    };
 
     if launches.is_some()
         && let Err(e) = init::run_pending_migrations(&paths)

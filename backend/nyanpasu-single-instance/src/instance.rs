@@ -8,6 +8,7 @@
 //! peer never waits for the primary to finish starting.
 
 use std::{
+    collections::VecDeque,
     io,
     path::{Path, PathBuf},
     time::Duration,
@@ -165,13 +166,19 @@ impl Primary {
     pub fn into_launches(self) -> Launches {
         let (sender, receiver) = mpsc::unbounded_channel();
         let task = tokio::spawn(accept_launches(self.listener, sender));
-        Launches { receiver, task }
+        Launches {
+            earlier: VecDeque::new(),
+            receiver,
+            task,
+        }
     }
 }
 
 /// Launches handed over by later processes, oldest first.
 #[derive(Debug)]
 pub struct Launches {
+    /// Launches taken over from an endpoint this one replaced, received first.
+    earlier: VecDeque<Launch>,
     receiver: mpsc::UnboundedReceiver<Launch>,
     task: JoinHandle<()>,
 }
@@ -179,7 +186,23 @@ pub struct Launches {
 impl Launches {
     /// The next launch; `None` once accepting has stopped and the queue is empty.
     pub async fn recv(&mut self) -> Option<Launch> {
+        if let Some(launch) = self.earlier.pop_front() {
+            return Some(launch);
+        }
         self.receiver.recv().await
+    }
+
+    /// Takes over the launches `previous` accepted and that were not received yet, to be
+    /// received before this value's own, then stops `previous` accepting. A launch still
+    /// being read from its connection at that moment is lost.
+    pub fn take_over(&mut self, mut previous: Launches) {
+        previous.task.abort();
+        let mut taken = std::mem::take(&mut previous.earlier);
+        while let Ok(launch) = previous.receiver.try_recv() {
+            taken.push_back(launch);
+        }
+        taken.append(&mut self.earlier);
+        self.earlier = taken;
     }
 }
 

@@ -6,6 +6,7 @@ command | ask_native_dialog | system:write | system.os |  |  | desktop | tauri/s
 command | cancel_app_update_download | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
 command | change_clash_core | system:write | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | check_app_update | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
+command | check_storage_relocation | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | clash_api_delete_connections | proxy:write | proxy.connections |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
 command | clash_api_flush_dns_cache | proxy:write | proxy.dns |  |  | desktop,http | nyanpasu-rpc/src/commands/proxy/dns.rs
 command | clash_api_flush_fake_ip_cache | proxy:write | proxy.dns |  |  | desktop,http | nyanpasu-rpc/src/commands/proxy/dns.rs
@@ -41,6 +42,7 @@ command | delete_config_backup | settings:write | settings.backup |  |  | deskto
 command | delete_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | disable_sync | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | discard_app_update_package | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
+command | dismiss_storage_notice | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | download_app_update | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
 command | enable_sync | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | enhance_profiles | profile:write | profile.store |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
@@ -70,7 +72,6 @@ command | get_core_log_status_summary | logs:read | logs.core |  |  | desktop,ht
 command | get_core_status | system:read | system.core | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_core_status_summary | system:read | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_core_version | system:read | system.core |  |  | desktop | tauri/src/ipc.rs
-command | get_custom_app_dir | system:read | system.os | sensitive |  | desktop | tauri/src/ipc.rs
 command | get_hotkey_functions | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_hotkeys | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/storage.rs
 command | get_http_server_status | system:read | system.status |  |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
@@ -98,6 +99,7 @@ command | get_service_install_prompt | system:read | system.service | sensitive 
 command | get_service_status_summary | system:read | system.service |  |  | desktop,http | nyanpasu-rpc/src/commands/status.rs
 command | get_storage_item | settings:read | settings.storage | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/storage.rs
 command | get_storage_locations | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
+command | get_storage_relocation | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | get_sync_provider_kinds | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | get_sync_settings | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | get_sync_status | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
@@ -142,6 +144,7 @@ command | open_core_dir | system:write | system.core |  |  | desktop | tauri/src
 command | open_log_session | logs:read | logs.app |  | read | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | open_logs_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | open_native_file_dialog | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
+command | open_native_folder_dialog | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | open_profile | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | open_remote_access_certificate | remote:write | remote |  |  | desktop | tauri/src/ipc/remote.rs
 command | open_that | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
@@ -186,14 +189,15 @@ command | restart_sidecar | system:write | system.core |  |  | desktop,http,loca
 command | restore_sync_snapshot | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | retry_configuration_effect | system:write | system.status |  |  | desktop,http | nyanpasu-rpc/src/commands/status.rs
 command | retry_configuration_runtime | system:write | system.status |  |  | desktop,http | nyanpasu-rpc/src/commands/status.rs
+command | retry_storage_cleanup | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | revoke_remote_access_token | remote:write | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | revoke_remote_browser_session | remote:write | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | rpc_describe | meta:read | meta |  |  | desktop,http,local | nyanpasu-rpc/src/commands/describe.rs
 command | save_profile_file | profile:write | profile.content |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | save_window_size_state | system:write | system.window |  |  | desktop | tauri/src/ipc.rs
+command | schedule_storage_relocation | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | select_proxy | proxy:write | proxy.groups |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
 command | set_clash_ws_recording | traffic:write | traffic.connections |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
-command | set_custom_app_dir | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | set_global_transforms | profile:write | profile.store |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | set_hotkeys | system:write | system.hotkeys |  |  | desktop | nyanpasu-rpc/src/commands/storage.rs
 command | set_profile_file_opener | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs

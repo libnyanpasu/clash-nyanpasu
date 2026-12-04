@@ -68,7 +68,6 @@
     },
     "panic": "Please report this issue to Github issue tracker.",
     "migrate": "Old version config file detected. Migrate to new version or not?\nWARNING: This will override your current config if exists",
-    "custom_app_dir_migrate": "You will set custom app dir to %{path}\nShall we move the current app dir to the new one?",
     "warning": {
       "enable_tun_with_no_permission": "TUN mode requires admin permission or service mode, neither is enabled, TUN mode will not work properly."
     },
@@ -122,6 +121,10 @@
         "description": "Application logging is unavailable.",
         "recovery": "Check permissions and free disk space at the log location."
       },
+      "storage_location": {
+        "description": "A storage location setting cannot be used.",
+        "recovery": "Correct or remove the environment variable or storage-location.yaml named below, then restart."
+      },
       "permission": {
         "description": "Access to a required file or directory was denied.",
         "recovery": "Check permissions for the path below and ensure your account can read and write it."
@@ -134,6 +137,46 @@
         "description": "An internal error prevented startup.",
         "recovery": "Copy the details and submit an issue with the version and logs."
       }
+    },
+    "storage_location": {
+      "config_dir": "config directory",
+      "data_dir": "data directory",
+      "unavailable": "The %{dir} %{path} is not available. It was set in %{file}.\n\nIf it is on a removable drive, connect the drive and choose Retry. Clash Nyanpasu does not start with an empty directory in its place.",
+      "retry": "Retry"
+    },
+    "relocation": {
+      "heading_config": "Moving the config directory",
+      "heading_data": "Moving the data directory",
+      "heading_both": "Moving the config and data directories",
+      "config": "Config",
+      "data": "Data",
+      "check_space": "Check free space",
+      "copy_config": "Copy the config files",
+      "copy_data": "Copy the data files",
+      "verify": "Verify the copies",
+      "switch": "Switch to the new location",
+      "cleanup": "Clean up the old location",
+      "cancel": "Cancel",
+      "cancelling": "Cancelling…",
+      "no_cancel": "This step can't be cancelled. Keep this window open.",
+      "failed_heading": "Storage location was not changed",
+      "reason": "Reason",
+      "cleanup_done": "Cleanup",
+      "interrupted": "The relocation stopped without a result.",
+      "view_log": "View log",
+      "continue_startup": "Continue startup",
+      "open_failed": "Could not open the log",
+      "failure": {
+        "insufficient_space": "Not enough free space on the drive of %{path}: %{required} needed, %{available} available.",
+        "target_not_empty": "The new folder %{path} is not empty.",
+        "copy": "Could not copy %{path}: %{message}",
+        "verify": "The copy of %{path} does not match the original.",
+        "commit": "Could not save the new location in %{path}: %{message}",
+        "interrupted": "The relocation was interrupted twice, so it was not tried again.",
+        "stale": "A directory was moved elsewhere in the meantime."
+      },
+      "rolled_back": "Files copied to the new location were removed; both directories stay where they were.",
+      "unchanged": "No files were changed."
     }
   },
   "setting": {

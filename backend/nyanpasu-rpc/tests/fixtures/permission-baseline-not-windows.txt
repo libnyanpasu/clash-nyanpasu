@@ -1,4 +1,3 @@
 # The baseline rows of the commands declared differently outside Windows; edit by hand.
 # kind | name | permission | sensitive | effect | targets | capabilities | optional_capabilities
 command | invoke_uwp_tool | system:write |  | mutation | desktop |  |
-command | set_custom_app_dir | system:write |  | mutation | desktop |  |

@@ -49,6 +49,7 @@ pub(crate) fn text(kind: FailureKind, locale: &str) -> StartupFailureText {
         FailureKind::JobsDatabase => "jobs_database",
         FailureKind::WebView2 => "web_view2",
         FailureKind::Logging => "logging",
+        FailureKind::StorageLocation => "storage_location",
         FailureKind::Permission => "permission",
         FailureKind::Busy => "busy",
         FailureKind::Internal => "internal",

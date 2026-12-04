@@ -9,6 +9,7 @@ pub(crate) mod elevation;
 pub(crate) mod event_delivery;
 pub(crate) mod events;
 pub(crate) mod hotkey;
+pub(crate) mod legacy_config_dir;
 pub(crate) mod main_thread;
 pub(crate) mod script_extensions;
 pub(crate) mod ui_effects;

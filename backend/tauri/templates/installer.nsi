@@ -528,8 +528,16 @@ Function un.ConfirmShow ; Add add a `Delete app data` check box
   IntOp $7 $7 / 96
   System::Call 'user32::CreateWindowEx(i r3, w "${__NSD_CheckBox_CLASS}", w "$(deleteAppData)", i ${__NSD_CheckBox_STYLE}, i r4, i r5, i r6, i r7, p r1, i0, i0, i0) i .s'
   Pop $DeleteAppDataCheckbox
-  SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
-  SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
+  SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $8
+  SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $8 1
+  ; Clash Nyanpasu: a config or data directory moved elsewhere is not deleted.
+  IntOp $5 125 * $2
+  IntOp $5 $5 / 96
+  IntOp $7 40 * $2
+  IntOp $7 $7 / 96
+  System::Call 'user32::CreateWindowEx(i ${__NSD_Label_EXSTYLE}, w "${__NSD_Label_CLASS}", w "$(deleteAppDataMovedNote)", i ${__NSD_Label_STYLE}, i r4, i r5, i r6, i r7, p r1, i0, i0, i0) i .s'
+  Pop $9
+  SendMessage $9 ${WM_SETFONT} $8 1
 FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
 Function un.ConfirmLeave
@@ -556,36 +564,42 @@ FunctionEnd
   LangString cliOptionsSubtitle ${LANG_ENGLISH} "Configure shell access to nyanpasu-cli."
   LangString cliOptionsDescription ${LANG_ENGLISH} "Add Clash Nyanpasu's installation folder to PATH so you and AI agents can invoke nyanpasu-cli directly from PowerShell, Command Prompt, and Windows Terminal."
   LangString addToPathCheckbox ${LANG_ENGLISH} "Add nyanpasu-cli to PATH (recommended)"
+  LangString deleteAppDataMovedNote ${LANG_ENGLISH} "Directories you moved to another location in Storage settings are not deleted."
 !endif
 !ifdef LANG_JAPANESE
   LangString cliOptionsTitle ${LANG_JAPANESE} "コマンドラインツール"
   LangString cliOptionsSubtitle ${LANG_JAPANESE} "nyanpasu-cli へのシェルアクセスを設定します。"
   LangString cliOptionsDescription ${LANG_JAPANESE} "Clash Nyanpasu のインストールフォルダーを PATH に追加し、PowerShell やコマンドプロンプトから nyanpasu-cli を直接呼び出せるようにします。"
   LangString addToPathCheckbox ${LANG_JAPANESE} "nyanpasu-cli を PATH に追加する（推奨）"
+  LangString deleteAppDataMovedNote ${LANG_JAPANESE} "ストレージ設定で別の場所へ移動したディレクトリは削除されません。"
 !endif
 !ifdef LANG_KOREAN
   LangString cliOptionsTitle ${LANG_KOREAN} "명령줄 도구"
   LangString cliOptionsSubtitle ${LANG_KOREAN} "nyanpasu-cli 셸 접근을 구성합니다."
   LangString cliOptionsDescription ${LANG_KOREAN} "PowerShell 및 명령 프롬프트에서 nyanpasu-cli를 바로 실행할 수 있도록 Clash Nyanpasu 설치 폴더를 PATH에 추가합니다."
   LangString addToPathCheckbox ${LANG_KOREAN} "nyanpasu-cli를 PATH에 추가 (권장)"
+  LangString deleteAppDataMovedNote ${LANG_KOREAN} "저장소 설정에서 다른 위치로 옮긴 디렉터리는 삭제되지 않습니다."
 !endif
 !ifdef LANG_RUSSIAN
   LangString cliOptionsTitle ${LANG_RUSSIAN} "Инструмент командной строки"
   LangString cliOptionsSubtitle ${LANG_RUSSIAN} "Настройка доступа к nyanpasu-cli из терминала."
   LangString cliOptionsDescription ${LANG_RUSSIAN} "Добавить каталог установки Clash Nyanpasu в PATH для прямого вызова nyanpasu-cli из PowerShell и командной строки."
   LangString addToPathCheckbox ${LANG_RUSSIAN} "Добавить nyanpasu-cli в PATH (рекомендуется)"
+  LangString deleteAppDataMovedNote ${LANG_RUSSIAN} "Каталоги, перемещённые в другое место в настройках хранилища, не удаляются."
 !endif
 !ifdef LANG_SIMPCHINESE
   LangString cliOptionsTitle ${LANG_SIMPCHINESE} "命令行工具"
   LangString cliOptionsSubtitle ${LANG_SIMPCHINESE} "配置终端对 nyanpasu-cli 的访问。"
   LangString cliOptionsDescription ${LANG_SIMPCHINESE} "将 Clash Nyanpasu 安装目录添加到系统 PATH，以便在 PowerShell、命令提示符等终端中直接运行 nyanpasu-cli。"
   LangString addToPathCheckbox ${LANG_SIMPCHINESE} "将 nyanpasu-cli 添加到 PATH（推荐）"
+  LangString deleteAppDataMovedNote ${LANG_SIMPCHINESE} "在存储设置中移动到其他位置的目录不会被删除。"
 !endif
 !ifdef LANG_TRADCHINESE
   LangString cliOptionsTitle ${LANG_TRADCHINESE} "命令列工具"
   LangString cliOptionsSubtitle ${LANG_TRADCHINESE} "設定終端機對 nyanpasu-cli 的存取。"
   LangString cliOptionsDescription ${LANG_TRADCHINESE} "將 Clash Nyanpasu 安裝目錄新增至系統 PATH，以便在 PowerShell 與命令提示字元中直接執行 nyanpasu-cli。"
   LangString addToPathCheckbox ${LANG_TRADCHINESE} "將 nyanpasu-cli 新增至 PATH（建議）"
+  LangString deleteAppDataMovedNote ${LANG_TRADCHINESE} "在儲存設定中移動到其他位置的目錄不會被刪除。"
 !endif
 
 ; ===== Clash Nyanpasu customizations: macros =====

@@ -173,26 +173,6 @@ pub async fn flush_system_dns_cache(client: State<'_, NyanpasuClient>) -> Result
     Ok(())
 }
 
-#[cfg(windows)]
-#[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[tauri::command]
-#[specta::specta]
-pub fn get_custom_app_dir() -> Result<Option<String>> {
-    match nyanpasu_paths::registry::custom_config_dir(crate::host_paths::APP_NAME) {
-        Ok(Some(path)) => Ok(Some(path.into_string())),
-        Ok(None) => Ok(None),
-        Err(err) => Err(IpcError::from(anyhow::Error::from(err))),
-    }
-}
-
-#[cfg(not(windows))]
-#[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[tauri::command]
-#[specta::specta]
-pub fn get_custom_app_dir() -> Result<Option<String>> {
-    Ok(None)
-}
-
 /// Links the bundled `nyanpasu-cli` onto the user's `PATH`, for the macOS app and the AppImage.
 #[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
 #[tauri::command]
@@ -326,6 +306,31 @@ pub async fn open_native_file_dialog(
         .map_err(Into::into)
 }
 
+/// Asks the user to pick a folder; `None` when the dialog was dismissed.
+#[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub async fn open_native_folder_dialog(
+    app_handle: AppHandle,
+    title: Option<String>,
+) -> Result<Option<String>> {
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    let mut dialog = app_handle.dialog().file();
+    if let Some(title) = title {
+        dialog = dialog.set_title(title);
+    }
+    dialog.pick_folder(move |selected| {
+        let path = selected
+            .and_then(|selected| selected.into_path().ok())
+            .map(|path| path.to_string_lossy().into_owned());
+        let _ = sender.send(path);
+    });
+    receiver
+        .await
+        .map_err(|error| error.to_string())
+        .map_err(Into::into)
+}
+
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
 #[specta::specta]
@@ -361,56 +366,6 @@ pub fn report_issue(
     page: nyanpasu_diagnose::report::PageCapabilities,
 ) -> Result {
     crate::utils::collect::report_issue((*paths).clone(), (*client).clone(), page)?;
-    Ok(())
-}
-
-#[cfg(windows)]
-#[nyanpasu_rpc::rpc(capabilities(dialog, lifecycle, elevation), expose = [])]
-#[tauri::command]
-#[specta::specta]
-pub async fn set_custom_app_dir(app_handle: tauri::AppHandle, path: String) -> Result {
-    use crate::utils::{self, dialog::migrate_dialog};
-    use rust_i18n::t;
-
-    let path_str = path.clone();
-
-    // show a dialog to ask whether to migrate the data
-    let res =
-        tauri::async_runtime::spawn_blocking(move || {
-            let msg = t!("dialog.custom_app_dir_migrate", path = path_str).to_string();
-
-            if migrate_dialog(&msg) {
-                let app_exe = tauri::utils::platform::current_exe()?;
-                let app_exe = dunce::canonicalize(app_exe)?.to_string_lossy().to_string();
-                std::process::Command::new("powershell")
-                    .arg("-Command")
-                    .arg(
-                    format!(
-                        r#"Start-Process '{}' -ArgumentList 'migrate-home-dir','"{}"' -Verb runAs"#,
-                        app_exe.as_str(),
-                        path_str.as_str()
-                    )
-                    .as_str(),
-                ).spawn().unwrap().wait()?;
-                utils::help::quit_application(&app_handle);
-            } else {
-                nyanpasu_paths::registry::set_custom_config_dir(
-                    crate::host_paths::APP_NAME,
-                    camino::Utf8Path::new(&path_str),
-                )?;
-            }
-            Ok::<_, anyhow::Error>(())
-        })
-        .await;
-    (res.map_err(IpcError::unknown)?)?;
-    Ok(())
-}
-
-#[cfg(not(windows))]
-#[nyanpasu_rpc::rpc(expose = [])]
-#[tauri::command]
-#[specta::specta]
-pub async fn set_custom_app_dir(_path: String) -> Result {
     Ok(())
 }
 

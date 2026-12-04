@@ -145,6 +145,21 @@ test('a page sliding out stays the page it was and is not re-rendered', async ({
   await expect.poll(() => page('a')).toBeNull()
 })
 
+test('only the page sliding out is marked as leaving', async ({
+  onTestFinished,
+}) => {
+  const { router, page } = mount(() => <AnimatedOutletPreset />, onTestFinished)
+  await expect.poll(() => page('a')).toBeTruthy()
+  expect(page('a')!.closest('[data-outlet-leaving]')).toBeNull()
+
+  await router.navigate({ to: '/b' as never })
+
+  await expect.poll(() => page('b')).toBeTruthy()
+  expect(page('a')!.closest('[data-outlet-leaving]')).not.toBeNull()
+  expect(page('b')!.closest('[data-outlet-leaving]')).toBeNull()
+  await expect.poll(() => page('a')).toBeNull()
+})
+
 test('a page sliding out keeps the wrapper it had', async ({
   onTestFinished,
 }) => {

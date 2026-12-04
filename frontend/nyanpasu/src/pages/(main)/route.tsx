@@ -23,8 +23,10 @@ const AppContent = () => {
         // Pages keep their content and bottom docks clear of the navbar
         // (--app-bottom-inset, set while it shows). A scrolling page instead
         // pads its scroll content, so the content scrolls on under the glass.
+        // A leaving page keeps the size it had, so only the pages that stay
+        // decide: the entering page then has its final size for the slide.
         'pb-(--app-bottom-inset)',
-        'has-[[data-app-content-scroll-area]:not([data-layout=fill])]:pb-0',
+        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-outlet-leaving]_*)]:pb-0',
         '[&_[data-app-content-scroll-area]:not([data-layout=fill])>[data-slot=scroll-area-viewport]>div]:pb-(--app-bottom-inset)',
       )}
       data-slot="app-content"

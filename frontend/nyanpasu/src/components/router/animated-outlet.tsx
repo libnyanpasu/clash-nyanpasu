@@ -202,6 +202,8 @@ export function AnimatedOutlet({
         }
         onAnimationComplete?.(definition)
       }}
+      // Lets the layout tell a page that leaves from the one that stays.
+      data-outlet-leaving={isPresent ? undefined : ''}
       {...props}
     >
       <RouterContextProvider router={renderedRouter}>

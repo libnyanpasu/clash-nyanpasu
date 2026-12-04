@@ -204,8 +204,8 @@ importers:
         specifier: 4.7.1
         version: 4.7.1(prettier@3.10.2)(supports-color@7.2.0)
       '@inlang/paraglide-js':
-        specifier: 3.2.2
-        version: 3.2.2(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
+        specifier: 3.3.0
+        version: 3.3.0(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -418,8 +418,8 @@ importers:
         specifier: 7.0.10
         version: 7.0.10(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       '@inlang/paraglide-js':
-        specifier: 3.2.2
-        version: 3.2.2(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
+        specifier: 3.3.0
+        version: 3.3.0(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
       '@juggle/resize-observer':
         specifier: 3.4.0
         version: 3.4.0
@@ -1785,8 +1785,8 @@ packages:
   '@iconify/utils@3.1.7':
     resolution: {integrity: sha512-JZHlwdID+dy+lTgbYC8NEC4zeugqeYsc6jewvzb4c58kHauJn+X7rNwQjxz5p2qSjqaEeQoLkCIQ9v/H4PK0/w==}
 
-  '@inlang/paraglide-js@3.2.2':
-    resolution: {integrity: sha512-YoQ2aHmzSgC+yfUgKwcJew3F0lFfwLJsriGCbwQHiJfjKGNjhQnbRr0OXoxsy2ulY2/gK8vYpiphuTv2J0wf5Q==}
+  '@inlang/paraglide-js@3.3.0':
+    resolution: {integrity: sha512-pb1QTF6K7RUSS81OxJWVNqQWbn6EqflMB8CIJUOnrj/CPhcvzX/cHnMRA21v5OouxueCl+TTN+gIZJUyMY5eJA==}
     hasBin: true
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
@@ -5064,6 +5064,10 @@ packages:
 
   dotenv@16.4.5:
     resolution: {integrity: sha512-ZmdL2rui+eB2YwhsWzjInR8LldtZHGDoQ1ugH85ppHKwpUHL7j7rN0Ti9NCnGiQbhaZ11FpR+7ao1dNsmduNUg==}
+    engines: {node: '>=12'}
+
+  dotenv@16.6.1:
+    resolution: {integrity: sha512-uBq4egWHTcTt33a72vpSG0z3HnPuIl6NqYcTrKEg2azoEyl2hpW0zqlxysq2pK9HlDIHyHyakeYaYnSAwd8bow==}
     engines: {node: '>=12'}
 
   ejs@3.1.10:
@@ -8407,15 +8411,17 @@ snapshots:
       '@iconify/types': 2.0.0
       import-meta-resolve: 4.2.0
 
-  '@inlang/paraglide-js@3.2.2(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))':
+  '@inlang/paraglide-js@3.3.0(typescript@7.0.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))':
     dependencies:
       '@inlang/recommend-sherlock': 0.2.1
       '@inlang/sdk': 4.2.0
       commander: 11.1.0
       consola: 3.4.0
+      dotenv: 16.6.1
       jiti: 2.7.0
       json5: 2.2.3
       magic-string: 0.30.21
+      semver: 7.8.6
       unplugin: 2.3.11
       urlpattern-polyfill: 10.1.0
       valibot: 1.4.2(typescript@7.0.2)
@@ -11314,6 +11320,8 @@ snapshots:
   dotenv-expand@8.0.3: {}
 
   dotenv@16.4.5: {}
+
+  dotenv@16.6.1: {}
 
   ejs@3.1.10:
     dependencies:

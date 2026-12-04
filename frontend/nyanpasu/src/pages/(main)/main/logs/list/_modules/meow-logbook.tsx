@@ -80,14 +80,12 @@ export default function MeowLogbook({ core }: { core: MeowCore }) {
       actions={
         <>
           <Button
-            variant="glass"
             disabled={before === null}
             onClick={() => setHistory((previous) => previous.slice(0, -1))}
           >
             {m.logs_logbook_newer()}
           </Button>
           <Button
-            variant="glass"
             disabled={cursor === undefined || logbook.isError}
             onClick={() => {
               if (cursor !== undefined)

@@ -36,7 +36,6 @@ export function LogFileMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="glass"
           aria-label={m.logs_file_label()}
           title={fileName}
           className={logFileMenuTriggerVariants()}
@@ -46,7 +45,7 @@ export function LogFileMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
+        side="bottom"
         align="end"
         sideOffset={8}
         collisionPadding={8}

@@ -14,6 +14,7 @@ import {
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
 import { BackButton } from '@/components/page-title'
+import PageToolbar from '@/components/page-toolbar'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { useMockTrafficNow } from '@/hooks/use-mock-traffic'
@@ -27,7 +28,6 @@ import {
   DataPage,
   dataPageLayoutVariants,
   DataPageSurface,
-  DataPageToolbar,
   useDataPageBottomInset,
 } from '../../_modules/data-page'
 import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
@@ -39,6 +39,7 @@ import {
   toTopologyRequest,
   type TrafficSearch,
 } from './search'
+import TrafficActions from './traffic-actions'
 import {
   RANKINGS,
   TRAFFIC_PAGES,
@@ -253,30 +254,32 @@ export default function TrafficLayout({
             ) : (
               <DataPage
                 title={title}
-                toolbar={
-                  meowView ? (
-                    <DataPageToolbar>
-                      <BackButton variant="glass" search={withoutTrafficView} />
-                      {toolbarStart}
-                    </DataPageToolbar>
-                  ) : (
-                    <TrafficToolbar>
-                      <BackButton variant="glass" search={withoutTrafficView} />
-                      {toolbarStart}
-                    </TrafficToolbar>
-                  )
+                header={
+                  <PageToolbar
+                    title={title}
+                    start={
+                      <>
+                        <BackButton search={withoutTrafficView} />
+                        {toolbarStart}
+                      </>
+                    }
+                    context={
+                      view !== 'overview' &&
+                      !meowView &&
+                      report &&
+                      !isError && (
+                        <p className="text-on-surface-variant text-xs tabular-nums">
+                          {usageAmount(report.total, 'bytes')} ·{' '}
+                          {usageAmount(report.total, 'connections')}
+                        </p>
+                      )
+                    }
+                    actions={meowView ? undefined : <TrafficActions />}
+                  />
                 }
+                toolbar={meowView ? undefined : <TrafficToolbar />}
               >
                 <TrafficSurface>
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                    <h1 className="m-0! text-lg! font-medium">{title}</h1>
-                    {view !== 'overview' && !meowView && report && !isError && (
-                      <p className="text-on-surface-variant text-xs tabular-nums">
-                        {usageAmount(report.total, 'bytes')} ·{' '}
-                        {usageAmount(report.total, 'connections')}
-                      </p>
-                    )}
-                  </div>
                   {isError ? (
                     <Notice error>{m.traffic_unavailable()}</Notice>
                   ) : (

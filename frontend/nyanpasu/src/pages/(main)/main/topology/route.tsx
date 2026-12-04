@@ -77,7 +77,7 @@ function RouteComponent() {
       }),
     [crossNavigate, scope, range, filters],
   )
-  const toolbarStart = useMemo(() => <ReturnButton />, [])
+  const toolbarStart = useMemo(() => <ReturnButton variant="raised" />, [])
 
   return (
     <TrafficLayout

@@ -5,6 +5,7 @@ import {
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
 import { BackButton } from '@/components/page-title'
+import PageToolbar from '@/components/page-toolbar'
 import { m } from '@/paraglide/messages'
 import { LogLevel, logLevelLabel } from '../../_modules/consts'
 import { logSourceLabel, type LogsSource } from '../../_modules/log-sources'
@@ -78,27 +79,27 @@ export function LogsLayout({
   return (
     <DataPage
       title={levelTitle}
+      header={
+        <PageToolbar
+          title={levelTitle}
+          start={
+            <BackButton
+              to="/main/logs"
+              // The hub keeps the source; a level would redirect back here.
+              search={(previous) => ({ source: previous.source })}
+            />
+          }
+          actions={actions}
+        />
+      }
       toolbar={
         <DataPageToolbar data-slot="logs-toolbar">
-          <BackButton
-            variant="glass"
-            className="shrink-0"
-            to="/main/logs"
-            // The hub keeps the source; a level would redirect back here.
-            search={(previous) => ({ source: previous.source })}
-          />
           {search}
           <GlassControlGroup
             className="max-w-full overflow-x-auto"
             data-slot="data-page-controls"
           >
             <LogsSourceTabs source={source} showLogbook={showLogbook} />
-          </GlassControlGroup>
-          <GlassControlGroup
-            className="max-w-full flex-wrap"
-            data-slot="logs-actions"
-          >
-            {actions}
           </GlassControlGroup>
         </DataPageToolbar>
       }

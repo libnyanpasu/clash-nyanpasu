@@ -5,6 +5,7 @@ import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { BackButton } from '@/components/page-title'
+import PageToolbar from '@/components/page-toolbar'
 import {
   RegisterContextMenu,
   RegisterContextMenuContent,
@@ -27,6 +28,7 @@ import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
 import ClosedViewer from './_modules/closed-viewer'
+import ConnectionsActions from './_modules/connections-actions'
 import ConnectionsToolbar from './_modules/connections-toolbar'
 import ConnectionsStatusTabs from './_modules/status-tabs'
 import type { ConnectionDetail } from './_modules/table-row'
@@ -181,20 +183,36 @@ function RouteComponent() {
     </ScrollArea>
   )
 
+  const title = proxy ?? m.connections_all_connections()
+
   return (
     <Modal>
       <DataPage
-        title={proxy ?? m.connections_all_connections()}
-        toolbar={
-          <ConnectionsToolbar
+        title={title}
+        header={
+          <PageToolbar
+            title={title}
             start={
               <>
                 {/* Back to the hub, not to a selected list it would redirect
                     back to; a link keeps the current search by default. */}
-                <BackButton variant="glass" search={{}} />
-                <ReturnButton />
+                <BackButton search={{}} />
+                <ReturnButton variant="raised" />
               </>
             }
+            actions={
+              <ConnectionsActions
+                onCloseAll={
+                  scope === 'closed' || !canProxy
+                    ? undefined
+                    : handleCloseAllConnections
+                }
+              />
+            }
+          />
+        }
+        toolbar={
+          <ConnectionsToolbar
             tabs={
               <ConnectionsStatusTabs
                 value={scope}
@@ -211,11 +229,6 @@ function RouteComponent() {
             onSelectionChange={handleSelectionChange}
             search={search}
             onSearchChange={setSearch}
-            onCloseAll={
-              scope === 'closed' || !canProxy
-                ? undefined
-                : handleCloseAllConnections
-            }
           />
         }
       >

@@ -307,7 +307,7 @@ page-specific data selection in its route.
   content only happens to be short.
 - Scrolling pages and mobile navigation hubs must use `PageTitle` from
   `@/components/page-title` inside `AppContentScrollArea` rather than ad-hoc
-  `<h1>` headings; full-height tool pages without a bottom dock use
+  `<h1>` headings; full-height tool pages, including `DataPage` views, use
   `PageToolbar` from `@/components/page-toolbar`:
   - **Scrolling pages and mobile navigation hubs** (including `more`,
     `profiles`, `providers`, `rules`, `logs`, `topology`, `proxies`,
@@ -318,10 +318,11 @@ page-specific data selection in its route.
   - **Full-height tool pages with a top toolbar** (`profiles/global` and
     `profiles/inspect`) use `PageToolbar` from `@/components/page-toolbar` at
     the top of the page.
-  - **`DataPage` views with a bottom floating dock** (`connections/list`,
-    `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar` at the top
-    and keep `BackButton` and `ReturnButton` inside their bottom floating
-    `DataPageToolbar` dock alongside filters, tabs, search, and page actions.
+  - **`DataPage` views** (`connections/list`, `rules/list`, `logs/list`, and
+    `topology/*`) pass a `PageToolbar` as the `DataPage` `header`, holding
+    `BackButton`, `ReturnButton`, the title and the page actions. Their bottom
+    floating `DataPageToolbar` dock holds only what the rows are searched and
+    filtered by: search, tabs, and filter chips.
   - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
     has its own way back, so the floating navbar slides away and the page's
     bottom dock takes its place and margins.

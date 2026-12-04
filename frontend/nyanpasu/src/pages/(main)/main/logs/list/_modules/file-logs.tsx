@@ -177,7 +177,6 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
               onClick={() => setDraft({ target, from, to })}
             >
               <Button
-                variant="glass"
                 icon
                 aria-label={m.logs_filters()}
                 title={m.logs_filters()}

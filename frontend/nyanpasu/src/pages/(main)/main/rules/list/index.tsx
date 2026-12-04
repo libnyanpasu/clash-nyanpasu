@@ -5,6 +5,7 @@ import {
 } from '@nyanpasu/ui/scroll-area'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { BackButton } from '@/components/page-title'
+import PageToolbar from '@/components/page-toolbar'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { ReturnButton } from '@/components/router/return-button'
 import {
@@ -326,17 +327,27 @@ function RouteComponent() {
 
   const isCompact = useIsMobile()
 
+  const title = proxy ?? m.rules_list_all_proxies()
+
   return (
     <DataPage
-      title={proxy ?? m.rules_list_all_proxies()}
+      title={title}
+      header={
+        <PageToolbar
+          title={title}
+          start={
+            <>
+              {/* The hub is the parent path; its search would be read as a
+                  legacy list URL, so the way back drops the list's filters. */}
+              <BackButton search={{}} />
+
+              <ReturnButton variant="raised" />
+            </>
+          }
+        />
+      }
       toolbar={
         <DataPageToolbar data-slot="rules-search">
-          {/* The hub is the parent path; its search would be read as a legacy
-              list URL, so the way back drops the list's filters. */}
-          <BackButton variant="glass" search={{}} />
-
-          <ReturnButton />
-
           <SearchField
             variant="glass"
             className="min-w-0 flex-1 basis-48"

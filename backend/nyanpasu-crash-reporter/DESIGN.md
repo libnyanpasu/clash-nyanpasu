@@ -42,6 +42,25 @@ dialogs for pre-builder environment failures and as a fallback if Slint fails.
   `NYANPASU_STARTUP_PREVIEW_DIR` to save the English and Simplified Chinese
   light/dark PNGs for migration, user config, runtime directory and internal
   failures. Paths are deliberately mixed Latin/CJK, independent of OS language.
+- `src/relocation.rs` and `ui/relocation.slint`: the storage relocation progress
+  window, shown by the host's relocation child while the application is not yet
+  running. The host supplies the moves (one or two "from → to" rows), the ordered
+  steps it will run and the localized text; the heading follows which roots move.
+  A worker thread of the host sends `RelocationProgress` events, which a named
+  forwarding thread applies on the UI thread in order. A step marks every earlier
+  step done and resets the byte progress (indeterminate until `Bytes` arrives).
+  Cancel, and closing the window, send one request on the host's channel before
+  `Switch`; from `Switch` on both are refused, because the host is committing or
+  cleaning up. `Finished` closes the window. `Failed` replaces the steps with the
+  result first ("storage location was not changed"), the reason and what the
+  host undid, with "View log" and "Continue startup"; closing then continues too.
+  A worker that disconnects without either is shown as a failure. The window
+  never touches the files: copying, rollback and the commit belong to the host.
+- `src/relocation_render_tests.rs`: runs on the existing headless UI thread for
+  config-only, data-only and both, each copying, switching, cleanup and failed,
+  in English and Simplified Chinese, both themes, scales 1/2 and the minimum
+  size, asserting that content stays inside the padding; and the cancel, close
+  and failure actions. Set `NYANPASU_RELOCATION_PREVIEW_DIR` to save the PNGs.
 
 The startup details use the same `LogView`. Unlike Slint's read-only `TextEdit`,
 it has no cursor that scrolls to the end of new text, so neither window resets

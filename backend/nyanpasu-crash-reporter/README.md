@@ -24,4 +24,11 @@ and failed states. A deterministic sparse-font test checks that every regression
 character paints ink through CJK fallback. Set `NYANPASU_DIAGNOSE_PREVIEW_DIR` to
 write light/dark PNGs for all six locales from the rendering test.
 
+`show_relocation(RelocationText, RelocationPlan, Receiver<RelocationProgress>, Sender<()>)`
+shows the progress of a storage relocation that the host runs on a worker thread:
+the planned steps, bytes and current file, a cancel that is refused once the
+switch starts, and a failure view with the host's reason and cleanup. Set
+`NYANPASU_RELOCATION_PREVIEW_DIR` to write its light/dark PNGs from the rendering
+test.
+
 See [DESIGN.md](DESIGN.md) for ownership and rendering choices.

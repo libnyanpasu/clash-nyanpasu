@@ -24,7 +24,14 @@ import {
 
 export const Route = createFileRoute('/(main)/main/settings/about/credits/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_about_credits_title() } },
+  staticData: {
+    crumb: {
+      title: () => m.settings_about_credits_title(),
+      // Listed beside About in the settings navigation, so it returns to the
+      // settings hub rather than to the route it is nested under.
+      parent: () => ({ to: '/main/settings' }),
+    },
+  },
 })
 
 function CreditsBrowser({ credits }: { credits: OpenSourceCredits }) {

@@ -6,6 +6,7 @@ import { SubscriptionCard } from './_modules/subscription-card'
 
 export const Route = createFileRoute('/(main)/main/providers/proxies/$key')({
   component: RouteComponent,
+  staticData: { crumb: { title: ({ params }) => params.key } },
 })
 
 function RouteComponent() {

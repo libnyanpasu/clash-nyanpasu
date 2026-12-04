@@ -348,6 +348,13 @@ page-specific data selection in its route.
   state and cross-navigation return ticket. Keep shared query and polling owners
   in the parent so child navigation does not reset pause state or duplicate
   subscriptions. Redirect existing shared URLs when paths change.
+- The back button goes to the page's semantic parent: the nearest earlier
+  `crumb` on the route chain. When a page is reached from somewhere other than
+  the route it is nested under, such as a settings page listed beside its
+  URL parent in the navigation, declare `crumb.parent` so Back returns to where
+  the user came from. A routed detail page needs a `crumb` of its own; without
+  one it has no parent and shows no Back. Do not use `history.back()` for a
+  static parent, and do not pass `backTo` to reach a crumb parent.
 - Regenerate the route tree through the app's existing Vite route plugin; never
   hand-edit generated route declarations.
 

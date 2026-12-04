@@ -58,9 +58,27 @@ function createTree(path: string) {
     component: pageComponent(),
     staticData: { crumb: crumb('Proxy Guard') },
   })
+  const about = createRoute({
+    getParentRoute: () => settings,
+    path: 'about',
+    component: Outlet,
+    staticData: { crumb: crumb('About') },
+  })
+  const credits = createRoute({
+    getParentRoute: () => about,
+    path: 'credits',
+    component: pageComponent(),
+    staticData: {
+      crumb: crumb('Licenses', { parent: () => ({ to: '/settings' }) }),
+    },
+  })
   const router = createRouter({
     routeTree: root.addChildren([
-      settings.addChildren([general, proxy.addChildren([guard])]),
+      settings.addChildren([
+        general,
+        proxy.addChildren([guard]),
+        about.addChildren([credits]),
+      ]),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   })
@@ -88,6 +106,23 @@ test('a subpage shows the crumb title and a semantic parent link on desktop', as
   await view.unmount()
 })
 
+test('a page nested under a sibling route returns to its declared parent', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(414, 896)
+
+  const router = createTree('/settings/about/credits')
+
+  const view = await render(<RouterProvider router={router} />)
+  onTestFinished(() => view.unmount())
+
+  const back = view.getByRole('link', {
+    name: m.navigation_return_to({ page: 'Settings' }),
+  })
+  await expect.element(back).toBeVisible()
+  expect(back.element().getAttribute('href')).toBe('/settings')
+})
+
 test('a page directly under a hub hides Back on desktop', async ({
   onTestFinished,
 }) => {
@@ -113,6 +148,7 @@ test('a page directly under a hub hides Back on desktop', async ({
 test('the string crumb targets name generated routes', () => {
   const targets = [
     '/main/profiles/$type',
+    '/main/settings',
     '/main/settings/system/proxy/guard',
     '/main/settings/system/proxy/network-rules',
     '/main/settings/nyanpasu/interface/presets',

@@ -59,7 +59,7 @@ uuid = { version = '1', features = ['v4'] }
 [target.'cfg(windows)'.dependencies]
 # The agent skill is placed as a directory junction, which needs no privilege; std has no API
 # that creates one.
-junction = '1'
+junction = '2'
 windows-sys = { version = '0.61', features = [
   'Win32_Foundation',
   'Win32_Security',

@@ -409,5 +409,6 @@ fn window_renders_in_both_schemes_and_scales() {
     window.window().take_snapshot().unwrap();
     report_pane_scrolls_selects_and_copies(&clock, &clipboard);
     crate::startup_failure_render_tests::render_and_exercise_actions(&clock);
+    crate::relocation_render_tests::render_relocation_states(&clock);
     cjk_glyphs_survive_a_sparse_system_fallback();
 }

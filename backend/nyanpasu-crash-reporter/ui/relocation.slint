@@ -1,0 +1,186 @@
+import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
+
+// One "from → to" line of the plan: a directory's label and its two locations.
+export struct RelocationRow {
+    label: string,
+    source: string,
+    target: string,
+}
+
+// One step of the plan. `state` is 0 pending, 1 running, 2 done.
+export struct RelocationStepRow {
+    label: string,
+    state: int,
+}
+
+component StepMark inherits Rectangle {
+    in property <int> state;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: root.state == 0 ? 1.5px : 0;
+    border-color: Palette.foreground.with-alpha(0.45);
+    background: root.state == 0 ? transparent : Palette.accent-background;
+    // Drawn, not a glyph: the check must not depend on the fallback fonts.
+    if root.state == 2: Path {
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        commands: "M 2 6.5 L 5 9.5 L 10.5 3";
+        stroke: Palette.accent-foreground;
+        stroke-width: 1.75px;
+        fill: transparent;
+    }
+    if root.state == 1: Rectangle {
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Palette.accent-foreground;
+    }
+}
+
+export component RelocationWindow inherits Window {
+    title: root.heading;
+    icon: @image-url("../../tauri/icons/128x128.png");
+    out property <length> opening-width: 600px;
+    out property <length> opening-height: 520px;
+    preferred-width: opening-width;
+    preferred-height: opening-height;
+    min-width: 520px;
+    min-height: 480px;
+    background: Palette.background;
+    default-font-size: 14px;
+
+    in property <string> heading;
+    in property <[RelocationRow]> rows;
+    in property <[RelocationStepRow]> steps;
+    in property <string> monospace-font;
+    // The running step's detail: bytes copied and the current file.
+    in property <string> progress-label;
+    in property <string> current-file;
+    // Negative while the running step reports no byte totals.
+    in property <float> progress: -1;
+    in property <bool> can-cancel;
+    in property <bool> cancelling;
+    in property <string> cancel-label;
+    in property <string> cancelling-label;
+    // Shown while cancelling is no longer possible, so closing is refused.
+    in property <string> no-cancel-note;
+    // The failure view replaces the steps: result first, then reason and cleanup.
+    in property <bool> failed;
+    in property <string> failed-heading;
+    in property <string> reason-label;
+    in property <string> reason;
+    in property <string> cleanup-label;
+    in property <string> cleanup;
+    in property <bool> has-log;
+    in property <string> view-log-label;
+    in property <string> continue-label;
+    in property <string> status;
+    callback cancel;
+    callback view-log;
+    callback continue-startup;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            if root.failed: Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 16px;
+                background: Palette.color-scheme == ColorScheme.dark ? #FF99A4 : #C42B1C;
+                Text {
+                    text: "!";
+                    font-size: 24px;
+                    font-weight: 700;
+                    color: Palette.color-scheme == ColorScheme.dark ? black : white;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.failed ? root.failed-heading : root.heading;
+                color: Palette.foreground;
+                font-size: 20px;
+                font-weight: 600;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+        VerticalLayout {
+            spacing: 8px;
+            for row in root.rows: VerticalLayout {
+                spacing: 2px;
+                Text { text: row.label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+                Text { text: row.source; color: Palette.foreground; font-family: root.monospace-font; font-size: 12px; wrap: word-wrap; }
+                Text { text: "→ " + row.target; color: Palette.foreground; font-family: root.monospace-font; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        if !root.failed: VerticalLayout {
+            spacing: 10px;
+            for step in root.steps: HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    StepMark { state: step.state; }
+                }
+                Text {
+                    text: step.label;
+                    color: step.state == 0 ? Palette.foreground.with-alpha(0.55) : Palette.foreground;
+                    font-weight: step.state == 1 ? 600 : 400;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        if !root.failed: VerticalLayout {
+            spacing: 6px;
+            if root.progress >= 0: ProgressIndicator { progress: root.progress; }
+            if root.progress < 0: ProgressIndicator { indeterminate: true; }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.progress-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; horizontal-stretch: 0; }
+                Text { text: root.current-file; color: Palette.foreground.with-alpha(0.65); font-family: root.monospace-font; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+        if root.failed: VerticalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: root.reason-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+                Text { text: root.reason; color: Palette.foreground; wrap: word-wrap; }
+            }
+            if root.cleanup != "": VerticalLayout {
+                spacing: 4px;
+                Text { text: root.cleanup-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+                Text { text: root.cleanup; color: Palette.foreground; wrap: word-wrap; }
+            }
+        }
+        // Takes the remaining height so the buttons stay at the bottom.
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.status != "" ? root.status
+                    : (!root.failed && !root.can-cancel && !root.cancelling) ? root.no-cancel-note : "";
+                color: root.status != "" ? (Palette.color-scheme == ColorScheme.dark ? #FFCC66 : #8A5700) : Palette.foreground.with-alpha(0.65);
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                font-size: 12px;
+            }
+            if !root.failed: Button {
+                text: root.cancelling ? root.cancelling-label : root.cancel-label;
+                enabled: root.can-cancel && !root.cancelling;
+                clicked => { root.cancel(); }
+            }
+            if root.failed && root.has-log: Button { text: root.view-log-label; clicked => { root.view-log(); } }
+            if root.failed: Button { text: root.continue-label; primary: true; clicked => { root.continue-startup(); } }
+        }
+    }
+}

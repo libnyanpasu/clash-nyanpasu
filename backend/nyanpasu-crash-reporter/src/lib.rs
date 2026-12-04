@@ -1,12 +1,19 @@
 //! A scrollable crash report window, run in a process separate from the panic.
 
 mod platform;
+mod relocation;
+#[cfg(test)]
+mod relocation_render_tests;
 #[cfg(test)]
 mod render_tests;
 mod report;
 mod startup_failure;
 #[cfg(test)]
 mod startup_failure_render_tests;
+pub use relocation::{
+    RelocationMove, RelocationPlan, RelocationProgress, RelocationRoot, RelocationStep,
+    RelocationText, show_relocation,
+};
 pub use startup_failure::{StartupFailureInput, StartupFailureText, show_startup_failure};
 #[cfg(test)]
 mod tests;

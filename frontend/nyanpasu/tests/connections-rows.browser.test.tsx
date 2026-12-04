@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
@@ -10,6 +11,9 @@ import { QueryClient } from '@tanstack/react-query'
 import ActiveViewer from '../src/pages/(main)/main/connections/list/_modules/active-viewer'
 import { mockActiveConnections } from '../src/pages/(main)/main/connections/list/_modules/mock-connections'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
+
+// Tables show from the md breakpoint up; narrower windows list cards.
+beforeEach(() => page.viewport(1280, 800))
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ isMinimized: async () => false }),
@@ -122,4 +126,36 @@ test('a row whose traffic did not change still moves its relative time on', asyn
   stream.publish(sample(started))
 
   await expect.poll(() => rowText(container)).toContain('5 minutes ago')
+})
+
+test('a narrow window lists cards that follow each new sample and open details', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(600, 800)
+  onTestFinished(() => page.viewport(1280, 800))
+
+  const [connection] = mockActiveConnections(0) as [ClashConnection_Serialize]
+  stream.publish(sample(connection, { download: 1024 }))
+
+  const container = renderActiveViewer(onTestFinished)
+
+  const card = () =>
+    container.querySelector('[data-slot="connection-card"]')?.textContent ?? ''
+
+  await expect.poll(() => card()).toContain(parseTraffic(1024).join(' '))
+  expect(container.querySelector('table')).toBeNull()
+
+  stream.publish(sample(connection, { download: 5 * 1024 * 1024 }))
+
+  await expect
+    .poll(() => card())
+    .toContain(parseTraffic(5 * 1024 * 1024).join(' '))
+
+  container
+    .querySelector<HTMLElement>('[data-slot="connection-card-open"]')!
+    .click()
+
+  await expect
+    .poll(() => document.querySelector('[data-adaptive-mode="drawer"]'))
+    .not.toBeNull()
 })

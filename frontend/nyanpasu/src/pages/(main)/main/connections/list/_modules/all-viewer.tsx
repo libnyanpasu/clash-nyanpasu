@@ -4,6 +4,7 @@ import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import type { ClosedConnection } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
@@ -15,6 +16,8 @@ import {
   TextCell,
   TrafficCell,
 } from './cells'
+import { ConnectionCard } from './connection-card'
+import ConnectionsCardList from './connections-card-list'
 import ConnectionsTable, {
   type ConnectionColumn,
   type RowProps,
@@ -247,6 +250,40 @@ const AllViewer = memo(function AllViewer({
     [],
   )
 
+  const isCompact = useIsMobile()
+
+  const renderCard = useCallback(
+    (row: AnyConnectionRow, focused: boolean) => (
+      <ConnectionCard
+        host={hostOf(row)}
+        chains={chainsOf(row)}
+        rule={ruleOf(row)}
+        process={processOf(row)}
+        startMs={startOf(row)}
+        closedMs={closedAtOf(row)}
+        download={downloadOf(row)}
+        upload={uploadOf(row)}
+        downloadSpeed={downloadSpeedOf(row)}
+        uploadSpeed={uploadSpeedOf(row)}
+        search={search}
+        focused={focused}
+        onViewDetails={() =>
+          setDetailTarget(
+            row.kind === 'active'
+              ? { kind: 'active', key: row.key, id: row.active.id }
+              : { kind: 'closed', key: row.key, row: row.closed },
+          )
+        }
+        onCloseConnection={
+          row.kind === 'active' && canProxy
+            ? () => deleteConnectionsRef.current(row.active.id)
+            : undefined
+        }
+      />
+    ),
+    [canProxy, search],
+  )
+
   const columns = useMemo(
     () =>
       [
@@ -439,25 +476,38 @@ const AllViewer = memo(function AllViewer({
     [search],
   )
 
+  const emptyMessage = error
+    ? m.connections_closed_unavailable()
+    : hasNextPage
+      ? m.connections_closed_loading()
+      : m.connections_empty_message()
+
   return (
     <>
-      <ConnectionsTable
-        settingsKey="connections-columns-all"
-        columns={columns}
-        data={rows}
-        getRowId={rowKey}
-        renderRow={renderRow}
-        isRowEqual={sameRow}
-        emptyMessage={
-          error
-            ? m.connections_closed_unavailable()
-            : hasNextPage
-              ? m.connections_closed_loading()
-              : m.connections_empty_message()
-        }
-        onEndReached={onEndReached}
-        focusRowId={focusRowId}
-      />
+      {isCompact ? (
+        <ConnectionsCardList
+          columns={columns}
+          data={rows}
+          getRowId={rowKey}
+          renderCard={renderCard}
+          isRowEqual={sameRow}
+          emptyMessage={emptyMessage}
+          onEndReached={onEndReached}
+          focusRowId={focusRowId}
+        />
+      ) : (
+        <ConnectionsTable
+          settingsKey="connections-columns-all"
+          columns={columns}
+          data={rows}
+          getRowId={rowKey}
+          renderRow={renderRow}
+          isRowEqual={sameRow}
+          emptyMessage={emptyMessage}
+          onEndReached={onEndReached}
+          focusRowId={focusRowId}
+        />
+      )}
 
       <RowsTickContext.Provider value={connections}>
         <ConnectionDetailModal

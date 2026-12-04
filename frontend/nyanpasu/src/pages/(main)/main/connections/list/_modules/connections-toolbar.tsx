@@ -10,6 +10,7 @@ import { ModalTrigger } from '@nyanpasu/ui/modal'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { DataPageToolbar } from '../../../_modules/data-page'
 import ConnectionsFilters from './connections-filters'
@@ -35,6 +36,9 @@ export default function ConnectionsToolbar({
   onCloseAll?: () => void
 }) {
   const filtered = isFiltered(selection)
+
+  // Cards have no columns to arrange.
+  const isCompact = useIsMobile()
 
   // Removable filters have their own floating row beneath the controls.
   return (
@@ -73,21 +77,23 @@ export default function ConnectionsToolbar({
         className="ml-auto shrink-0"
         data-slot="connections-actions"
       >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <ModalTrigger asChild>
-              <Button
-                variant="glass"
-                aria-label={m.connections_column_settings()}
-                icon
-              >
-                <ViewColumnRounded />
-              </Button>
-            </ModalTrigger>
-          </TooltipTrigger>
+        {!isCompact && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ModalTrigger asChild>
+                <Button
+                  variant="glass"
+                  aria-label={m.connections_column_settings()}
+                  icon
+                >
+                  <ViewColumnRounded />
+                </Button>
+              </ModalTrigger>
+            </TooltipTrigger>
 
-          <TooltipContent>{m.connections_column_settings()}</TooltipContent>
-        </Tooltip>
+            <TooltipContent>{m.connections_column_settings()}</TooltipContent>
+          </Tooltip>
+        )}
 
         {onCloseAll && (
           <Tooltip>

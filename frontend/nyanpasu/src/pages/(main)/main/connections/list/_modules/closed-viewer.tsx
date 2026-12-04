@@ -3,6 +3,7 @@ import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { type ClosedConnection } from '@nyanpasu/rpc/types'
 import {
   ChainCell,
@@ -12,6 +13,8 @@ import {
   TextCell,
   TrafficCell,
 } from './cells'
+import { ConnectionCard } from './connection-card'
+import ConnectionsCardList from './connections-card-list'
 import ConnectionsTable, {
   type ConnectionColumn,
   type RowProps,
@@ -73,6 +76,27 @@ const ClosedViewer = memo(function ClosedViewer({
       <TableRow {...props} onViewDetails={() => setDetailRow(row)} />
     ),
     [],
+  )
+
+  const isCompact = useIsMobile()
+
+  const renderCard = useCallback(
+    (row: ClosedConnection, focused: boolean) => (
+      <ConnectionCard
+        host={row.dimensions.target}
+        chains={row.dimensions.chains}
+        rule={row.dimensions.rule}
+        process={processName(row.dimensions.process)}
+        startMs={row.started_at}
+        closedMs={row.closed_at}
+        download={row.bytes.download}
+        upload={row.bytes.upload}
+        search={search}
+        focused={focused}
+        onViewDetails={() => setDetailRow(row)}
+      />
+    ),
+    [search],
   )
 
   const columns = useMemo(
@@ -207,25 +231,38 @@ const ClosedViewer = memo(function ClosedViewer({
     [search],
   )
 
+  const emptyMessage = error
+    ? m.connections_closed_unavailable()
+    : hasNextPage
+      ? m.connections_closed_loading()
+      : m.connections_empty_message()
+
   return (
     <>
-      <ConnectionsTable
-        settingsKey="connections-columns-closed"
-        columns={columns}
-        data={rows}
-        getRowId={closedConnectionId}
-        renderRow={renderRow}
-        isRowEqual={sameRecord}
-        emptyMessage={
-          error
-            ? m.connections_closed_unavailable()
-            : hasNextPage
-              ? m.connections_closed_loading()
-              : m.connections_empty_message()
-        }
-        onEndReached={onEndReached}
-        focusRowId={focusRowId}
-      />
+      {isCompact ? (
+        <ConnectionsCardList
+          columns={columns}
+          data={rows}
+          getRowId={closedConnectionId}
+          renderCard={renderCard}
+          isRowEqual={sameRecord}
+          emptyMessage={emptyMessage}
+          onEndReached={onEndReached}
+          focusRowId={focusRowId}
+        />
+      ) : (
+        <ConnectionsTable
+          settingsKey="connections-columns-closed"
+          columns={columns}
+          data={rows}
+          getRowId={closedConnectionId}
+          renderRow={renderRow}
+          isRowEqual={sameRecord}
+          emptyMessage={emptyMessage}
+          onEndReached={onEndReached}
+          focusRowId={focusRowId}
+        />
+      )}
 
       <RowsTickContext.Provider value={rows}>
         <ConnectionDetailModal

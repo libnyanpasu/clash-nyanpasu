@@ -3,18 +3,18 @@ import CloseRounded from '~icons/material-symbols/close-rounded'
 import { sentenceCase } from 'change-case'
 import { isValid, parseISO } from 'date-fns'
 import { ComponentProps, memo } from 'react'
+import {
+  AdaptiveDialog,
+  AdaptiveDialogBody,
+  AdaptiveDialogClose,
+  AdaptiveDialogContent,
+  AdaptiveDialogFooter,
+  AdaptiveDialogHeader,
+  AdaptiveDialogTitle,
+} from '@nyanpasu/ui/adaptive-dialog'
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@nyanpasu/ui/dialog'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import {
   RegisterContextMenu,
@@ -270,7 +270,7 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
   })
 
   return (
-    <Dialog
+    <AdaptiveDialog
       open={detail !== undefined}
       onOpenChange={(open) => {
         if (!open) {
@@ -278,20 +278,22 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
         }
       }}
     >
-      <DialogContent divider size="xl">
+      <AdaptiveDialogContent divider size="xl">
         {detail && (
           <>
-            <DialogHeader className="flex-row items-center gap-2">
-              <DialogTitle>{m.connections_view_details()}</DialogTitle>
+            <AdaptiveDialogHeader className="flex-row items-center gap-2">
+              <AdaptiveDialogTitle>
+                {m.connections_view_details()}
+              </AdaptiveDialogTitle>
 
               {detail.closed && (
                 <Badge size="sm" variant="neutral">
                   {m.connections_tab_closed()}
                 </Badge>
               )}
-            </DialogHeader>
+            </AdaptiveDialogHeader>
 
-            <DialogBody className="p-0">
+            <AdaptiveDialogBody className="p-0">
               <ScrollArea className="max-h-[70vh] select-text">
                 <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 p-4">
                   {detail.fields.map(([key, value]) => (
@@ -311,9 +313,9 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
                   )}
                 </div>
               </ScrollArea>
-            </DialogBody>
+            </AdaptiveDialogBody>
 
-            <DialogFooter className="gap-2">
+            <AdaptiveDialogFooter className="gap-2">
               {/* The jumps sit apart at the start while closing stays at the
                   end. A jump closes the dialog first, so it does not stay over
                   the next page. */}
@@ -354,12 +356,14 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
                 </Button>
               )}
 
-              <DialogClose variant="flat">{m.common_close()}</DialogClose>
-            </DialogFooter>
+              <AdaptiveDialogClose variant="flat">
+                {m.common_close()}
+              </AdaptiveDialogClose>
+            </AdaptiveDialogFooter>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </AdaptiveDialogContent>
+    </AdaptiveDialog>
   )
 })
 

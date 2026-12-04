@@ -41,13 +41,14 @@ import {
 import { RowsTickContext } from './cells'
 import { useColumnSettings } from './column-settings'
 import ColumnSettingsModal from './column-settings-modal'
+import { useEndReached } from './use-end-reached'
 
 type ConnectionColumnMeta = {
   // Numbers line up at the end so their magnitudes compare at a glance.
   align?: 'end'
 }
 
-const features = tableFeatures({
+export const connectionTableFeatures = tableFeatures({
   rowSortingFeature,
   columnSizingFeature,
   columnResizingFeature,
@@ -59,7 +60,7 @@ const features = tableFeatures({
 
 // The header is a plain label so the column settings can name hidden columns.
 export type ConnectionColumn<TRow extends RowData> = ColumnDef<
-  typeof features,
+  typeof connectionTableFeatures,
   TRow
 > & {
   id: string
@@ -77,18 +78,15 @@ const COLUMN_SIZING_STORAGE_KEY = 'connections-column-sizing-v2'
 // Rows have a fixed height (the cells' h-11), so the virtualizer measures nothing.
 const ROW_HEIGHT = 44
 
-// Rows closer than this to the end load the next page.
-const END_REACHED_THRESHOLD = 20
-
 const rowKey = (row: { id: string }) => row.id
 
 const sameItems = <T,>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((item, index) => item === b[index])
 
 type BodyRowProps<TRow extends RowData> = {
-  row: Row<typeof features, TRow>
+  row: Row<typeof connectionTableFeatures, TRow>
   // Compared only: the visible columns, in order, and their widths.
-  columns: ReadonlyArray<Column<typeof features, TRow>>
+  columns: ReadonlyArray<Column<typeof connectionTableFeatures, TRow>>
   widths: readonly number[]
   // Highlighted as the row the page was returned to.
   focused: boolean
@@ -186,7 +184,7 @@ function ConnectionsTable<TRow extends RowData>({
   const viewportElement = useScrollAreaViewportElement()
 
   const table = useTable({
-    features,
+    features: connectionTableFeatures,
     data,
     columns,
     // Row identity must follow the connection, not its position in the
@@ -222,17 +220,7 @@ function ConnectionsTable<TRow extends RowData>({
 
   const lastVirtualIndex = virtualItems.at(-1)?.index
 
-  // An empty table is at its end too: a filter that matches nothing loaded so
-  // far keeps loading until it finds a match or runs out of pages.
-  useEffect(() => {
-    if (
-      rows.length === 0 ||
-      (lastVirtualIndex !== undefined &&
-        lastVirtualIndex >= rows.length - END_REACHED_THRESHOLD)
-    ) {
-      onEndReached?.()
-    }
-  }, [lastVirtualIndex, rows.length, onEndReached])
+  useEndReached(rows.length, lastVirtualIndex, onEndReached)
 
   // Rows arrive after the table mounts, so the focus waits for its row; pages
   // are not loaded to find it.

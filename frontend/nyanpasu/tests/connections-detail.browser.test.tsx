@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
@@ -22,6 +23,8 @@ import { TestQueryProvider as QueryClientProvider } from './query-provider'
 
 // Generated commands take the desktop IPC path that `mockIPC` serves.
 beforeEach(() => vi.stubGlobal('isTauri', true))
+// Tables show from the md breakpoint up; narrower windows list cards.
+beforeEach(() => page.viewport(1280, 800))
 afterEach(() => vi.unstubAllGlobals())
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({

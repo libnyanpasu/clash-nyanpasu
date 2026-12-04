@@ -1,7 +1,10 @@
+import '@nyanpasu/theme/styles/theme.css'
+import '@/assets/styles/tailwind.css'
 import { ReactNode, useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
+import { Switch } from '@nyanpasu/ui/switch'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import type {
@@ -135,6 +138,41 @@ test('a lookup provider is enabled only after its privacy notice is accepted', a
   await ipify.click()
   await expect.element(ipify).not.toBeChecked()
   expect(backend.save.mock.lastCall).toEqual(['ip_lookup_providers', []])
+})
+
+test('lookup provider switches render with the same track colors as standalone Switch', async ({
+  onTestFinished,
+}) => {
+  backend.settings = { ip_lookup_providers: ['dnspod'] as IpLookupProvider[] }
+  const view = await render(
+    <Providers>
+      <Switch aria-label="Reference on" checked />
+      <Switch aria-label="Reference off" checked={false} />
+      <IpLookupProviderList />
+    </Providers>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  const dnspod = view.getByRole('switch', { name: 'DNSPod' })
+  const ipify = view.getByRole('switch', { name: 'ipify' })
+  const referenceOn = view.getByRole('switch', { name: 'Reference on' })
+  const referenceOff = view.getByRole('switch', { name: 'Reference off' })
+
+  await expect.element(dnspod).toBeChecked()
+  await expect.element(ipify).not.toBeChecked()
+
+  const dnspodStyle = getComputedStyle(dnspod.element())
+  const ipifyStyle = getComputedStyle(ipify.element())
+  const referenceOnStyle = getComputedStyle(referenceOn.element())
+  const referenceOffStyle = getComputedStyle(referenceOff.element())
+
+  expect(dnspodStyle.backgroundColor).toBe(referenceOnStyle.backgroundColor)
+  expect(dnspodStyle.borderColor).toBe(referenceOnStyle.borderColor)
+  expect(ipifyStyle.backgroundColor).toBe(referenceOffStyle.backgroundColor)
+  expect(ipifyStyle.borderColor).toBe(referenceOffStyle.borderColor)
 })
 
 test('a built-in server can be turned off but not removed', async ({

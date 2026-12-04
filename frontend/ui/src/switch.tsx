@@ -62,8 +62,9 @@ export const Switch = ({
         'focus-visible:ring-primary focus-visible:ring-offset-surface focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
         'disabled:cursor-not-allowed disabled:opacity-38',
         'border-2 transition-colors duration-150 motion-reduce:transition-none',
-        'data-[state=unchecked]:border-outline data-[state=checked]:border-transparent',
-        'data-[state=checked]:bg-primary data-[state=unchecked]:bg-surface-container-highest',
+        isChecked
+          ? 'bg-primary border-transparent'
+          : 'border-outline bg-surface-container-highest',
         className,
       )}
       {...props}

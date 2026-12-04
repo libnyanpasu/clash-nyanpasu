@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 /// Which of the two base directories an error or a measurement is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "StorageRoot", rename_all = "snake_case")]
 pub enum Root {
@@ -48,6 +48,10 @@ pub enum DiscoverError {
     NoPlatformDefault { root: Root },
     #[snafu(display("the {root} dir is not valid UTF-8: {}", path.display()))]
     NotUtf8 { root: Root, path: PathBuf },
+    #[snafu(display("a storage location source is not usable"))]
+    StorageLocation {
+        source: crate::location::StorageLocationError,
+    },
 }
 
 #[derive(Debug, Snafu)]

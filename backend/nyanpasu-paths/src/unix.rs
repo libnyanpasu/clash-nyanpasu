@@ -1,16 +1,33 @@
 use crate::{DiscoverError, HostInputs, Root, suggested};
 use camino::Utf8PathBuf;
 
-/// The OS defaults. There is no portable layout off Windows.
-pub(super) fn base_dirs(inputs: &HostInputs) -> Result<(Utf8PathBuf, Utf8PathBuf), DiscoverError> {
-    let name = directory_name(&inputs.app_name);
-    Ok((
+type Dirs = (Utf8PathBuf, Utf8PathBuf);
+
+/// The OS defaults of the config and data dirs.
+pub(super) fn default_dirs(
+    app_name: &str,
+) -> (
+    Result<Utf8PathBuf, DiscoverError>,
+    Result<Utf8PathBuf, DiscoverError>,
+) {
+    let name = directory_name(app_name);
+    (
         suggested(
             Root::Config,
             nyanpasu_utils::dirs::suggest_config_dir(&name),
-        )?,
-        suggested(Root::Data, nyanpasu_utils::dirs::suggest_data_dir(&name))?,
-    ))
+        ),
+        suggested(Root::Data, nyanpasu_utils::dirs::suggest_data_dir(&name)),
+    )
+}
+
+/// There is no portable layout off Windows.
+pub(super) fn portable_dirs(_inputs: &HostInputs) -> Result<Option<Dirs>, DiscoverError> {
+    Ok(None)
+}
+
+/// Only Windows versions wrote a custom config dir to the registry.
+pub(super) fn legacy_config_dir(_app_name: &str) -> Option<Utf8PathBuf> {
+    None
 }
 
 pub(super) fn executable_name(name: &str) -> String {

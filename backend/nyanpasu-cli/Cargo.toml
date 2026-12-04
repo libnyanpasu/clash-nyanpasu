@@ -86,6 +86,8 @@ nyanpasu-config = { path = '../nyanpasu-config', default-features = false, featu
   'nesting'
 ] }
 nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = false }
+camino = '1.1.9'
+nyanpasu-paths = { path = '../nyanpasu-paths', features = ['test-support'] }
 tempfile = '3'
 # `start_paused` for the bounded waits of the MCP server.
 tokio = { workspace = true, features = ['test-util'] }

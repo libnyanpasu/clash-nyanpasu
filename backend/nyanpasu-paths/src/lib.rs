@@ -3,10 +3,10 @@
 //! [`PathResolver`] is the one path value the application passes around. It holds
 //! the resolved roots and the install-dir outcome; every other path is a pure
 //! function of that context. The only discovery step is [`PathResolver::discover`],
-//! which asks the OS for the roots once and creates nothing.
+//! which resolves each root from its sources once and creates nothing.
 
 use camino::{Utf8Path, Utf8PathBuf};
-use snafu::OptionExt as _;
+use snafu::{OptionExt as _, ResultExt as _};
 use std::{
     collections::BTreeMap,
     io,
@@ -16,6 +16,7 @@ use std::{
 
 mod error;
 pub mod layout;
+pub mod location;
 mod logical;
 #[cfg(windows)]
 pub use error::RegistryError;
@@ -23,6 +24,10 @@ pub use error::{CreateDirError, DiscoverError, InstallDirError, Root};
 pub use layout::{
     EnumerateError, ItemCodec, Membership, PathClass, PathEntry, ResolvedManifest, Skipped,
     SyncDocumentKind, SyncEnumeration, SyncItem, SyncRule,
+};
+pub use location::{
+    DirSource, LOCATION_FILE, LocationFile, ResolvedDir, ShadowedSource, StorageEnvironment,
+    StorageLocationError,
 };
 pub use logical::{LogicalPath, LogicalPathError};
 #[cfg(windows)]
@@ -33,6 +38,8 @@ mod platform;
 mod platform;
 #[cfg(windows)]
 pub mod registry;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod usage;
 
 pub const CLASH_CFG_GUARD_OVERRIDES: &str = "clash-guard-overrides.yaml";
@@ -60,12 +67,16 @@ pub struct HostInputs {
     pub portable: bool,
     /// Binaries a development build runs from, keyed by executable name.
     pub development_binaries: BTreeMap<String, Utf8PathBuf>,
+    /// The storage variables the frontend read, normally
+    /// [`StorageEnvironment::from_process`].
+    pub environment: StorageEnvironment,
 }
 
 #[derive(Debug)]
 struct Context {
-    config_dir: Utf8PathBuf,
-    data_dir: Utf8PathBuf,
+    config: ResolvedDir,
+    data: ResolvedDir,
+    location_file: Utf8PathBuf,
     install_dir: Result<Utf8PathBuf, InstallDirError>,
     development_binaries: BTreeMap<String, Utf8PathBuf>,
 }
@@ -75,36 +86,93 @@ struct Context {
 pub struct PathResolver(Arc<Context>);
 
 impl PathResolver {
-    /// Resolve the config and data roots from the host. Windows picks portable layout, then
-    /// the registry's custom config dir, then the OS default; data never uses the registry.
-    /// Nothing is created: see [`PathResolver::create_base_dirs`].
+    /// Resolve the config and data roots from the host, each by its first source: portable
+    /// layout, environment variable, location file, the legacy registry value (config only,
+    /// Windows) and the OS default; see [`location`]. Nothing is created: see
+    /// [`PathResolver::create_base_dirs`].
+    ///
+    /// # Errors
+    /// A root without a platform default or UTF-8 path, a portable layout without an
+    /// install dir, and an explicit source naming an unusable directory: an invalid
+    /// variable, a broken location file, or a location-file directory that does not exist.
     pub fn discover(inputs: HostInputs) -> Result<Self, DiscoverError> {
-        let (config_dir, data_dir) = platform::base_dirs(&inputs)?;
+        let (default_config, default_data) = platform::default_dirs(&inputs.app_name);
+        let portable = platform::portable_dirs(&inputs)?;
+        // A portable package keeps working on a host without OS defaults.
+        let (default_config, default_data) = match (&portable, default_config, default_data) {
+            (_, Ok(config), Ok(data)) => (config, data),
+            (Some((config, data)), _, _) => (config.clone(), data.clone()),
+            (None, Err(error), _) | (None, _, Err(error)) => return Err(error),
+        };
+        let sources = location::Sources {
+            app_name: &inputs.app_name,
+            portable,
+            environment: &inputs.environment,
+            location_file: default_config.join(LOCATION_FILE),
+            legacy_config: platform::legacy_config_dir(&inputs.app_name),
+            default_config,
+            default_data,
+        };
+        Self::from_sources(&sources, inputs.install_dir, inputs.development_binaries)
+            .context(error::discover_error::StorageLocationSnafu)
+    }
+
+    fn from_sources(
+        sources: &location::Sources<'_>,
+        install_dir: Result<Utf8PathBuf, InstallDirError>,
+        development_binaries: BTreeMap<String, Utf8PathBuf>,
+    ) -> Result<Self, StorageLocationError> {
+        let (config, data) = location::resolve(sources)?;
         Ok(Self(Arc::new(Context {
-            config_dir,
-            data_dir,
-            install_dir: inputs.install_dir,
-            development_binaries: inputs.development_binaries,
+            config,
+            data,
+            location_file: sources.location_file.clone(),
+            install_dir,
+            development_binaries,
         })))
     }
 
     /// Explicit roots, for tests and tools that do not run from an installed executable.
-    /// The install dir is unknown.
+    /// Each root is its own default, and the install dir is unknown.
     pub fn with_base_dirs(config_dir: Utf8PathBuf, data_dir: Utf8PathBuf) -> Self {
         Self(Arc::new(Context {
-            config_dir,
-            data_dir,
+            location_file: config_dir.join(LOCATION_FILE),
+            config: ResolvedDir::explicit(config_dir),
+            data: ResolvedDir::explicit(data_dir),
             install_dir: Err(InstallDirError::Unknown),
             development_binaries: BTreeMap::new(),
         }))
     }
 
     pub fn app_config_dir(&self) -> &Utf8Path {
-        &self.0.config_dir
+        &self.0.config.path
     }
 
     pub fn app_data_dir(&self) -> &Utf8Path {
-        &self.0.data_dir
+        &self.0.data.path
+    }
+
+    /// How the config dir was chosen.
+    pub fn config_location(&self) -> &ResolvedDir {
+        &self.0.config
+    }
+
+    /// How the data dir was chosen.
+    pub fn data_location(&self) -> &ResolvedDir {
+        &self.0.data
+    }
+
+    /// How `root` was chosen.
+    pub fn location(&self, root: Root) -> &ResolvedDir {
+        match root {
+            Root::Config => &self.0.config,
+            Root::Data => &self.0.data,
+        }
+    }
+
+    /// The location file, in the default config dir.
+    pub fn location_file(&self) -> &Utf8Path {
+        &self.0.location_file
     }
 
     /// The directory the executable lives in; sidecars are placed here.
@@ -116,63 +184,63 @@ impl PathResolver {
     }
 
     pub fn app_profiles_dir(&self) -> Utf8PathBuf {
-        self.0.config_dir.join("profiles")
+        self.app_config_dir().join("profiles")
     }
 
     pub fn profiles_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join(PROFILE_YAML)
+        self.app_config_dir().join(PROFILE_YAML)
     }
 
     pub fn nyanpasu_config_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join(NYANPASU_CONFIG)
+        self.app_config_dir().join(NYANPASU_CONFIG)
     }
 
     pub fn application_config_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join("application.yaml")
+        self.app_config_dir().join("application.yaml")
     }
 
     pub fn session_state_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join("session-state.yaml")
+        self.app_config_dir().join("session-state.yaml")
     }
 
     pub fn clash_config_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join("clash-config.yaml")
+        self.app_config_dir().join("clash-config.yaml")
     }
 
     pub fn clash_guard_overrides_path(&self) -> Utf8PathBuf {
-        self.0.config_dir.join(CLASH_CFG_GUARD_OVERRIDES)
+        self.app_config_dir().join(CLASH_CFG_GUARD_OVERRIDES)
     }
 
     pub fn storage_path(&self) -> Utf8PathBuf {
-        self.0.data_dir.join(STORAGE_DB)
+        self.app_data_dir().join(STORAGE_DB)
     }
 
     pub fn jobs_path(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("jobs.redb")
+        self.app_data_dir().join("jobs.redb")
     }
 
     pub fn backups_dir(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("backups")
+        self.app_data_dir().join("backups")
     }
 
     pub fn clash_pid_path(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("clash.pid")
+        self.app_data_dir().join("clash.pid")
     }
 
     pub fn app_logs_dir(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("logs")
+        self.app_data_dir().join("logs")
     }
 
     pub fn cache_dir(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("cache")
+        self.app_data_dir().join("cache")
     }
 
     pub fn scripts_dir(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("scripts")
+        self.app_data_dir().join("scripts")
     }
 
     pub fn remote_access_dir(&self) -> Utf8PathBuf {
-        self.0.data_dir.join("remote-access")
+        self.app_data_dir().join("remote-access")
     }
 
     pub fn remote_access_secrets_path(&self) -> Utf8PathBuf {
@@ -184,7 +252,7 @@ impl PathResolver {
     /// its binary name. It lives in the data dir, not beside the core: agents link the skill,
     /// and this path stays the same across application updates.
     pub fn core_data_dir(&self, core_binary_name: &str) -> Utf8PathBuf {
-        self.0.data_dir.join("cores").join(core_binary_name)
+        self.app_data_dir().join("cores").join(core_binary_name)
     }
 
     /// Create the config dir, then the data dir, failing on either. The profiles, logs and
@@ -209,7 +277,7 @@ impl PathResolver {
     pub fn find_binary_path(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
         let context = &*self.0;
         [
-            Some(context.data_dir.join(executable_name)),
+            Some(context.data.path.join(executable_name)),
             context
                 .install_dir
                 .as_ref()
@@ -235,8 +303,8 @@ impl PathResolver {
         name: impl AsRef<str>,
     ) -> Result<Utf8PathBuf, InstallDirError> {
         let name = platform::executable_name(name.as_ref());
-        if self.0.data_dir.join(&name).exists() {
-            return Ok(self.0.data_dir.clone());
+        if self.app_data_dir().join(&name).exists() {
+            return Ok(self.app_data_dir().to_owned());
         }
         Ok(self.app_install_dir()?.join(name))
     }
@@ -343,8 +411,9 @@ mod tests {
             std::fs::create_dir_all(dir).unwrap();
         }
         let resolver = PathResolver(Arc::new(Context {
-            config_dir: utf8(&root.path().join("config")),
-            data_dir: data.clone(),
+            config: ResolvedDir::explicit(utf8(&root.path().join("config"))),
+            data: ResolvedDir::explicit(data.clone()),
+            location_file: utf8(&root.path().join("config")).join(LOCATION_FILE),
             install_dir: Ok(install.clone()),
             development_binaries: BTreeMap::from([("core".into(), development.join("core"))]),
         }));
@@ -379,8 +448,9 @@ mod tests {
         );
         std::fs::create_dir_all(&data).unwrap();
         let resolver = PathResolver(Arc::new(Context {
-            config_dir: utf8(&root.path().join("config")),
-            data_dir: data.clone(),
+            config: ResolvedDir::explicit(utf8(&root.path().join("config"))),
+            data: ResolvedDir::explicit(data.clone()),
+            location_file: utf8(&root.path().join("config")).join(LOCATION_FILE),
             install_dir: Ok(install.clone()),
             development_binaries: BTreeMap::new(),
         }));

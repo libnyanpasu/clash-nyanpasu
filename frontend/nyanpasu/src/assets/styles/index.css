@@ -6,6 +6,15 @@
   color-scheme: dark;
 }
 
+/*
+ * The height the floating narrow-window navbar covers at the bottom of the
+ * window: its 4rem bar and the 1rem gap below it. Bottom-anchored content
+ * keeps clear of it through this variable, which is unset without the navbar.
+ */
+:root:has([data-slot='app-navbar-mobile']) {
+  --app-bottom-inset: calc(5rem + env(safe-area-inset-bottom));
+}
+
 body {
   margin: 0;
   overflow: hidden;

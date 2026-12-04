@@ -90,24 +90,6 @@ const NavbarLabel = ({ className, ...props }: ComponentProps<'span'>) => {
   )
 }
 
-const MoblieNavbarContainer = ({
-  className,
-  ...props
-}: ComponentProps<'div'>) => {
-  return (
-    <div
-      className={cn(
-        'flex flex-col items-center gap-1',
-        'min-w-0 flex-1',
-        // '**:data-[slot=animated-tabs-item]:py-1!',
-        className,
-      )}
-      data-slot="mobile-navbar-container"
-      {...props}
-    />
-  )
-}
-
 // The proxies query changes with every delay result, so it is read here
 // rather than in the navbar: only this button renders on such a change, and
 // the memoized element skips even that unless the first group changes.
@@ -217,51 +199,41 @@ export const MobileNavbar = () => {
   return (
     <AnimatedTabs
       className={cn(
-        'h-full w-full bg-transparent! py-2',
+        'h-full w-full bg-transparent!',
         '**:data-[slot=animated-tabs-indicator]:bg-primary-container',
+        '[&_[data-slot=animated-tabs-item]_svg]:size-6',
       )}
       variant="pill"
-      size="sm"
     >
-      <MoblieNavbarContainer>
-        <NavbarButton to="/main/dashboard">
-          <DashboardRounded />
-        </NavbarButton>
+      <NavbarButton
+        to="/main/dashboard"
+        aria-label={m.navbar_label_dashboard()}
+      >
+        <DashboardRounded />
+      </NavbarButton>
 
-        {m.navbar_label_dashboard()}
-      </MoblieNavbarContainer>
+      <NavbarButton to="/main/proxies" aria-label={m.navbar_label_proxies()}>
+        <Public />
+      </NavbarButton>
 
-      <MoblieNavbarContainer>
-        <NavbarButton to="/main/proxies">
-          <Public />
-        </NavbarButton>
+      <NavbarButton
+        to="/main/connections"
+        aria-label={m.navbar_label_connections()}
+      >
+        <SettingsEthernetRounded />
+      </NavbarButton>
 
-        {m.navbar_label_proxies()}
-      </MoblieNavbarContainer>
+      <NavbarButton to="/main/settings" aria-label={m.navbar_label_settings()}>
+        <SettingsRounded />
+      </NavbarButton>
 
-      <MoblieNavbarContainer>
-        <NavbarButton to="/main/connections">
-          <SettingsEthernetRounded />
-        </NavbarButton>
-
-        {m.navbar_label_connections()}
-      </MoblieNavbarContainer>
-
-      <MoblieNavbarContainer>
-        <NavbarButton to="/main/settings">
-          <SettingsRounded />
-        </NavbarButton>
-
-        {m.navbar_label_settings()}
-      </MoblieNavbarContainer>
-
-      <MoblieNavbarContainer>
-        <NavbarButton to="/main/more" section={MORE_SECTIONS}>
-          <MenuRounded />
-        </NavbarButton>
-
-        {m.navbar_label_more()}
-      </MoblieNavbarContainer>
+      <NavbarButton
+        to="/main/more"
+        section={MORE_SECTIONS}
+        aria-label={m.navbar_label_more()}
+      >
+        <MenuRounded />
+      </NavbarButton>
     </AnimatedTabs>
   )
 }

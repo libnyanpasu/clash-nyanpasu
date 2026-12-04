@@ -316,6 +316,8 @@ export function AppContentScrollArea({
               className,
             )}
             data-slot="app-content-scroll-area"
+            // Callers rename the slot; this marks the app's content surface.
+            data-app-content-scroll-area=""
             type="scroll"
             scrollHideDelay={600}
             data-scrolling={String(isScrolling)}

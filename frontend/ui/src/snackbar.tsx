@@ -169,7 +169,9 @@ export function SnackbarProvider({
         <ToastPrimitive.Viewport
           data-slot="snackbar-viewport"
           className={cn(
-            'pointer-events-none fixed inset-x-0 bottom-0 z-50',
+            'pointer-events-none fixed inset-x-0 z-50',
+            // Clears the app's floating bottom chrome when there is one.
+            'bottom-[var(--app-bottom-inset,0px)]',
             'flex flex-col items-center gap-2 p-4 outline-none',
           )}
         />

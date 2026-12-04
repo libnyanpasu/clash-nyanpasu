@@ -101,8 +101,8 @@ function ImportButtonContent({
         'absolute right-4 ml-auto w-fit',
         // The top position is calculated based on the viewport height and the heights of other components (header, tabs, etc.)
         // DO NOT change these values unless you know what you are doing
-        'top-[calc(100vh-40px-64px-72px)]',
-        'sm:top-[calc(100vh-40px-48px-72px)]',
+        // Narrow windows clear the floating navbar; wide ones the 48px top navbar.
+        'top-[calc(100vh-40px-72px-var(--app-bottom-inset,48px))]',
         'transition-[bottom] duration-500',
         'group-data-[scroll-direction=down]/profiles-content:-bottom-18',
       )}

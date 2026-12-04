@@ -65,7 +65,6 @@ export function LogClearButton({
 }) {
   return (
     <Button
-      variant="glass"
       icon
       disabled={disabled}
       aria-disabled={disabled}

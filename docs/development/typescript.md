@@ -292,7 +292,11 @@ page-specific data selection in its route.
   with `flex-1`. Carry this height chain through scroll-area content wrappers;
   `h-full` on a child of an auto-height parent is insufficient. Keep long content
   scrollable rather than fixing every page to the viewport height. See the
-  component's JSDoc for the layout contract.
+  component's JSDoc for the layout contract. A layout that frames the routed
+  page differently per page (through `renderOutlet` or a branch around the
+  outlet) decides the frame from `useMatches`, not the location: the location
+  changes a render before the outlet switches pages, so a page sliding out
+  would otherwise slide out in the next page's frame.
 - A tool page may opt in to the fill layout instead of scrolling as a whole, but
   only when every region of the page scrolls internally. It declares
   `staticData: { layout: 'fill' }` on its route (the option is typed in
@@ -317,11 +321,23 @@ page-specific data selection in its route.
     desktop hides it (`md:hidden`).
   - **Full-height tool pages with a top toolbar** (`profiles/global` and
     `profiles/inspect`) use `PageToolbar` from `@/components/page-toolbar` at
-    the top of the page.
+    the top of the page. A narrow `profiles/global` stacks its columns in one
+    scroll area and puts a `PageTitle` at its top instead, so the title
+    scrolls away with them.
   - **`DataPage` views with a bottom floating dock** (`connections/list`,
-    `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar` at the top
-    and keep `BackButton` and `ReturnButton` inside their bottom floating
-    `DataPageToolbar` dock alongside filters, tabs, search, and page actions.
+    `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar`. On a wide
+    window they keep `BackButton` and `ReturnButton` inside their bottom
+    floating `DataPageToolbar` dock alongside filters, tabs, search, and page
+    actions. On a narrow window the way back, `ReturnButton` and the page
+    actions move into a `PageTitle` at the top of the list's own scroll area,
+    so its large title scrolls away with the cards, and the dock keeps search,
+    tabs, filters and an action on the whole list, such as closing all
+    connections. A virtual list below the title offsets its rows by
+    `useScrollMargin`, and a control it owns, such as its sort menu, renders
+    into a slot in the title's actions.
+  - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
+    has its own way back, so the floating navbar slides away and the page's
+    bottom dock takes its place and margins.
   - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`

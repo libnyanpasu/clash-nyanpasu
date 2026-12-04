@@ -45,6 +45,7 @@ import {
 } from '@nyanpasu/rpc/types'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
+import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../../route'
 import { LogFileMenu } from './log-file-menu'
 import {
@@ -57,7 +58,7 @@ import {
   useEnteringRows,
   useSlowLoading,
 } from './log-viewer'
-import { LogsLayout } from './logs-layout'
+import { LogsLayout, LogsPageTitle } from './logs-layout'
 
 function errorMessage(error: LogError) {
   switch (error) {
@@ -177,7 +178,6 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
               onClick={() => setDraft({ target, from, to })}
             >
               <Button
-                variant="glass"
                 icon
                 aria-label={m.logs_filters()}
                 title={m.logs_filters()}
@@ -323,6 +323,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
           </div>
         )}
         <ScrollArea className="min-h-0 flex-1">
+          <LogsPageTitle />
           <FileRows
             key={`${file}:${JSON.stringify(filter)}`}
             logs={logs}
@@ -380,10 +381,13 @@ function FileRows({
     delta: number
     firstId: string | undefined
   } | null>(null)
+  // A narrow window's page title scrolls above the rows.
+  const { ref: list, scrollMargin } = useScrollMargin(viewportElement)
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => viewportElement,
     estimateSize: () => 110,
+    scrollMargin,
     paddingEnd: bottomInset,
     scrollPaddingEnd: bottomInset,
     overscan: 5,
@@ -483,7 +487,7 @@ function FileRows({
           }
         />
       )}
-      <div className="relative" style={{ height: totalSize }}>
+      <div ref={list} className="relative" style={{ height: totalSize }}>
         {showRows &&
           virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index]
@@ -495,7 +499,7 @@ function FileRows({
                 data-index={item.index}
                 entering={isEntering(row)}
                 style={{
-                  transform: `translateY(${item.start}px)`,
+                  transform: `translateY(${item.start - scrollMargin}px)`,
                 }}
               >
                 <FileLogRecord

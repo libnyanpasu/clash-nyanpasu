@@ -1,4 +1,4 @@
-import type { ComponentType, PropsWithChildren } from 'react'
+import type { ComponentType, PropsWithChildren, ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { createQueryBindings } from '@nyanpasu/query'
@@ -47,6 +47,8 @@ vi.mock('../src/pages/(main)/main/logs/route', () => ({
 
 vi.mock('@/components/page-title', () => ({
   BackButton: () => null,
+  // A narrow window has the page actions in the page title.
+  PageTitle: ({ actions }: { actions?: ReactNode }) => actions,
 }))
 
 vi.mock('../src/components/providers/context-menu-provider', () => ({

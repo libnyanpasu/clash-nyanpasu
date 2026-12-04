@@ -1,11 +1,12 @@
-import { memo, type ReactNode } from 'react'
+import { createContext, memo, use, type ReactNode } from 'react'
 import { GlassControlGroup } from '@nyanpasu/ui/glass-control-group'
 import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
-import { BackButton } from '@/components/page-title'
+import { BackButton, PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { LogLevel, logLevelLabel } from '../../_modules/consts'
 import { logSourceLabel, type LogsSource } from '../../_modules/log-sources'
 import {
@@ -55,6 +56,15 @@ const LogsSourceTabs = memo(function LogsSourceTabs({
   )
 })
 
+// The page title of a narrow window, which scrolls with the logs, so each
+// source places it at the top of its own scroll area.
+const LogsPageTitleContext = createContext<ReactNode>(null)
+
+/** The narrow-window page title; nothing on a wide window. */
+export function LogsPageTitle() {
+  return use(LogsPageTitleContext)
+}
+
 export function LogsLayout({
   source,
   showLogbook = false,
@@ -75,18 +85,27 @@ export function LogsLayout({
       ? logLevelLabel(level as LogLevel)
       : m.logs_all_levels()
 
+  // A narrow window has the way back and the actions in the page title.
+  const isCompact = useIsMobile()
+
+  // The hub keeps the source; a level would redirect back here.
+  const backSearch = (previous: { source?: LogsSource }) => ({
+    source: previous.source,
+  })
+
   return (
     <DataPage
       title={levelTitle}
       toolbar={
         <DataPageToolbar data-slot="logs-toolbar">
-          <BackButton
-            variant="glass"
-            className="shrink-0"
-            to="/main/logs"
-            // The hub keeps the source; a level would redirect back here.
-            search={(previous) => ({ source: previous.source })}
-          />
+          {!isCompact && (
+            <BackButton
+              variant="glass"
+              className="shrink-0"
+              to="/main/logs"
+              search={backSearch}
+            />
+          )}
           {search}
           <GlassControlGroup
             className="max-w-full overflow-x-auto"
@@ -94,16 +113,31 @@ export function LogsLayout({
           >
             <LogsSourceTabs source={source} showLogbook={showLogbook} />
           </GlassControlGroup>
-          <GlassControlGroup
-            className="max-w-full flex-wrap"
-            data-slot="logs-actions"
-          >
-            {actions}
-          </GlassControlGroup>
+          {!isCompact && (
+            <GlassControlGroup
+              className="max-w-full flex-wrap"
+              data-slot="logs-actions"
+            >
+              {actions}
+            </GlassControlGroup>
+          )}
         </DataPageToolbar>
       }
     >
-      <DataPageSurface>{children}</DataPageSurface>
+      <LogsPageTitleContext
+        value={
+          isCompact && (
+            <PageTitle
+              title={levelTitle}
+              backTo="/main/logs"
+              backSearch={backSearch}
+              actions={actions}
+            />
+          )
+        }
+      >
+        <DataPageSurface>{children}</DataPageSurface>
+      </LogsPageTitleContext>
     </DataPage>
   )
 }

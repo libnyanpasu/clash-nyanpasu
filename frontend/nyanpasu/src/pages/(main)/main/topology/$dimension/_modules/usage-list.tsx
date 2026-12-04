@@ -1,12 +1,4 @@
-import {
-  memo,
-  useDeferredValue,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef } from 'react'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import {
   useScrollAreaViewport,
@@ -25,6 +17,7 @@ import { mockTrafficGroups } from '../../_modules/mock-traffic'
 import Notice from '../../_modules/notice'
 import RankingRow, { RankingRowTooltip } from '../../_modules/ranking-row'
 import { useTrafficPage } from '../../_modules/traffic-context'
+import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 
 // A row's height before any is measured, and the space between rows.
 const ROW_ESTIMATE = 36
@@ -114,9 +107,8 @@ function UsageRows({
 }) {
   const viewport = useScrollAreaViewportElement()
 
-  const list = useRef<HTMLDivElement>(null)
-
-  const [scrollMargin, setScrollMargin] = useState(0)
+  // The list starts below the page's heading, toolbar and dimension tabs.
+  const { ref: list, scrollMargin } = useScrollMargin(viewport)
 
   // The rows wrap onto a second line in a narrow card, but at one width they
   // are all as tall, so the last measured row stands in for the rows not
@@ -135,34 +127,6 @@ function UsageRows({
     overscan: 2,
     scrollMargin,
   })
-
-  // The list starts below the page's heading, toolbar and dimension tabs,
-  // which change height when the window resizes or a filter chip comes or
-  // goes, so the offset is measured again whenever the page content resizes.
-  useLayoutEffect(() => {
-    const element = list.current
-    const content = viewport?.firstElementChild
-
-    if (!element || !viewport || !content) {
-      return
-    }
-
-    const measure = () =>
-      setScrollMargin(
-        element.getBoundingClientRect().top -
-          viewport.getBoundingClientRect().top +
-          viewport.scrollTop,
-      )
-
-    measure()
-
-    const observer = new ResizeObserver(measure)
-
-    observer.observe(viewport)
-    observer.observe(content)
-
-    return () => observer.disconnect()
-  }, [viewport])
 
   // The rows render in the pass after the page, which keeps their place at
   // the list's estimated height, so opening the page is not one long task.

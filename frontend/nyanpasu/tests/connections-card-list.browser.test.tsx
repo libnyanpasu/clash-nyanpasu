@@ -5,6 +5,10 @@ import { expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import {
+  CardSortMenuSlot,
+  CardSortSlotProvider,
+} from '../src/pages/(main)/main/connections/list/_modules/card-sort-slot'
 import { ConnectionCard } from '../src/pages/(main)/main/connections/list/_modules/connection-card'
 import ConnectionsCardList from '../src/pages/(main)/main/connections/list/_modules/connections-card-list'
 import type { ConnectionColumn } from '../src/pages/(main)/main/connections/list/_modules/connections-table'
@@ -52,34 +56,39 @@ function mountList({
 
   root.render(
     <Modal>
-      <ScrollArea className="h-[40rem]">
-        <ConnectionsCardList
-          columns={columns}
-          data={data}
-          getRowId={rowId}
-          renderCard={(row, focused) => (
-            <ConnectionCard
-              host={row.host}
-              chains={['node', 'group']}
-              rule={{ kind: 'MATCH', payload: '' }}
-              process="curl"
-              startMs={Date.now()}
-              download={row.download}
-              upload={0}
-              downloadSpeed={0}
-              uploadSpeed={0}
-              search=""
-              focused={focused}
-              onViewDetails={() => onViewDetails(row)}
-              onCloseConnection={
-                onCloseConnection && (() => onCloseConnection(row))
-              }
-            />
-          )}
-          emptyMessage="No connections"
-          focusRowId={focusRowId}
-        />
-      </ScrollArea>
+      <CardSortSlotProvider>
+        {/* The page title the sort menu shows in. */}
+        <CardSortMenuSlot />
+
+        <ScrollArea className="h-[40rem]">
+          <ConnectionsCardList
+            columns={columns}
+            data={data}
+            getRowId={rowId}
+            renderCard={(row, focused) => (
+              <ConnectionCard
+                host={row.host}
+                chains={['node', 'group']}
+                rule={{ kind: 'MATCH', payload: '' }}
+                process="curl"
+                startMs={Date.now()}
+                download={row.download}
+                upload={0}
+                downloadSpeed={0}
+                uploadSpeed={0}
+                search=""
+                focused={focused}
+                onViewDetails={() => onViewDetails(row)}
+                onCloseConnection={
+                  onCloseConnection && (() => onCloseConnection(row))
+                }
+              />
+            )}
+            emptyMessage="No connections"
+            focusRowId={focusRowId}
+          />
+        </ScrollArea>
+      </CardSortSlotProvider>
     </Modal>,
   )
 

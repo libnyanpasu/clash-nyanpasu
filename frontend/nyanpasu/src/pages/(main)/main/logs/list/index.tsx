@@ -46,6 +46,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { LogLevel, logLevelLabel } from '../_modules/consts'
 import { useDataPageBottomInset } from '../../_modules/data-page'
+import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../route'
 import FileLogs from './_modules/file-logs'
 import {
@@ -58,7 +59,7 @@ import {
   useEnteringRows,
   useSlowLoading,
 } from './_modules/log-viewer'
-import { LogsLayout } from './_modules/logs-layout'
+import { LogsLayout, LogsPageTitle } from './_modules/logs-layout'
 import MeowLogbook from './_modules/meow-logbook'
 
 export const Route = createFileRoute('/(main)/main/logs/list/')({
@@ -156,11 +157,14 @@ function Viewer({
     delta: number
     firstId: CoreLogCursor | undefined
   } | null>(null)
+  // A narrow window's page title scrolls above the rows.
+  const { ref: list, scrollMargin } = useScrollMargin(viewportElement)
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => viewportElement,
     getItemKey: (index) => coreLogRowKey(rows[index]),
     estimateSize: () => 110,
+    scrollMargin,
     paddingEnd: bottomInset,
     scrollPaddingEnd: bottomInset,
     overscan: 5,
@@ -284,6 +288,7 @@ function Viewer({
         />
       )}
       <div
+        ref={list}
         className="relative"
         data-slot="logs-virtual-list"
         style={{ height: totalSize }}
@@ -299,7 +304,9 @@ function Viewer({
                 ref={rowVirtualizer.measureElement}
                 data-index={item.index}
                 entering={isEntering(row)}
-                style={{ transform: `translateY(${item.start}px)` }}
+                style={{
+                  transform: `translateY(${item.start - scrollMargin}px)`,
+                }}
               >
                 <CoreRecord
                   row={row}
@@ -394,6 +401,7 @@ function KernelLogs({ showLogbook }: { showLogbook: boolean }) {
         <RegisterContextMenu>
           <RegisterContextMenuTrigger asChild>
             <ScrollArea className="min-h-0 flex-1">
+              <LogsPageTitle />
               <Viewer
                 key={`${level}:${debounced}`}
                 logs={logs}

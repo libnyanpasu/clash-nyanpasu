@@ -105,8 +105,10 @@ const Title = (props: ComponentProps<typeof motion.p>) => {
 
 export function PageTitle({
   title,
+  start,
   actions,
   backTo,
+  backSearch,
   backLabel,
   onBack,
   className,
@@ -114,10 +116,14 @@ export function PageTitle({
 }: ComponentProps<'div'> & {
   /** Overrides the crumb title for a name that only the loaded data knows. */
   title?: ReactNode
+  /** Controls after the back button, such as `ReturnButton`. */
+  start?: ReactNode
   /** Controls at the end of the sticky bar, which stay while the page scrolls. */
   actions?: ReactNode
   /** Explicit route for the mobile back button when the parent is a sibling hub. */
   backTo?: LinkProps['to']
+  /** The search the back link opens its target with; by default it keeps the current one. */
+  backSearch?: LinkProps['search']
   /** Accessible label for the explicit back button. */
   backLabel?: string
   /** Custom back handler when returning through history instead of a static parent link. */
@@ -139,7 +145,8 @@ export function PageTitle({
     <>
       <div
         className={cn(
-          'group sticky top-0 z-50',
+          // A flex column parent must not squeeze the title below its height.
+          'group sticky top-0 z-50 shrink-0',
           'bg-surface-container-low dark:bg-surface',
           'flex items-center gap-4',
           'h-16 px-4 md:px-6',
@@ -149,7 +156,14 @@ export function PageTitle({
         data-slot="page-title"
         {...props}
       >
-        <BackButton to={backTo} label={backLabel} onBack={onBack} />
+        <BackButton
+          to={backTo}
+          search={backSearch}
+          label={backLabel}
+          onBack={onBack}
+        />
+
+        {start}
 
         <AnimatePresence initial={false}>
           {showTopTitle && (
@@ -171,7 +185,7 @@ export function PageTitle({
       </div>
 
       <div
-        className="group relative z-20 flex h-24 px-6 pt-10 pb-4"
+        className="group relative z-20 flex h-24 shrink-0 px-6 pt-10 pb-4"
         data-slot="page-title"
         data-show-title={!showTopTitle}
       >

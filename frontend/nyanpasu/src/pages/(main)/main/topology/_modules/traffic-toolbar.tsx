@@ -2,7 +2,7 @@ import ArrowDropDownRounded from '~icons/material-symbols/arrow-drop-down-rounde
 import LanOutlineRounded from '~icons/material-symbols/lan-outline-rounded'
 import PauseRounded from '~icons/material-symbols/pause-rounded'
 import PlayArrowRounded from '~icons/material-symbols/play-arrow-rounded'
-import { memo, type PropsWithChildren } from 'react'
+import { memo, type ComponentProps, type PropsWithChildren } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DropdownMenu,
@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { beyondRetention } from '@/utils/traffic-retention'
 import { dimensionName } from '@/utils/traffic-usage'
+import { useIsMobile } from '@nyanpasu/hooks'
 import type { Metric, TrafficRange, TrafficScope } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { DataPageToolbar } from '../../_modules/data-page'
@@ -45,18 +46,62 @@ const METRICS = {
   connections: m.traffic_metric_connections,
 } satisfies Record<Metric, () => string>
 
+/** Viewing the connections and pausing the updates, which read only the page context. */
+export const TrafficActions = memo(function TrafficActions({
+  variant,
+}: {
+  variant?: ComponentProps<typeof Button>['variant']
+}) {
+  const { paused, onPausedChange, onViewConnections } = useTrafficPage()
+
+  return (
+    <>
+      {onViewConnections && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={variant}
+              icon
+              aria-label={m.traffic_view_connections()}
+              data-slot="traffic-view-connections"
+              onClick={onViewConnections}
+            >
+              <LanOutlineRounded />
+            </Button>
+          </TooltipTrigger>
+
+          <TooltipContent>{m.traffic_view_connections()}</TooltipContent>
+        </Tooltip>
+      )}
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant={variant}
+            icon
+            aria-label={paused ? m.topology_resume() : m.topology_pause()}
+            aria-pressed={paused}
+            onClick={() => onPausedChange(!paused)}
+          >
+            {paused ? <PlayArrowRounded /> : <PauseRounded />}
+          </Button>
+        </TooltipTrigger>
+
+        <TooltipContent>
+          {paused ? m.topology_resume() : m.topology_pause()}
+        </TooltipContent>
+      </Tooltip>
+    </>
+  )
+})
+
 /** Reads only the page context, so a switch between pages skips it. */
 export default memo(function TrafficToolbar({ children }: PropsWithChildren) {
-  const {
-    search,
-    retention,
-    paused,
-    labelOf,
-    onSearchChange,
-    onPausedChange,
-    onViewConnections,
-  } = useTrafficPage()
+  const { search, retention, labelOf, onSearchChange } = useTrafficPage()
   const { scope, metric, range, filters } = search
+
+  // A narrow window has the actions in the page title.
+  const isCompact = useIsMobile()
 
   const removeFilter = (filter: SearchFilter) =>
     onSearchChange({ filters: filters.filter((item) => item !== filter) })
@@ -182,43 +227,11 @@ export default memo(function TrafficToolbar({ children }: PropsWithChildren) {
           </DropdownMenu>
         </GlassControlGroup>
 
-        <GlassControlGroup data-slot="traffic-actions">
-          {onViewConnections && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="glass"
-                  icon
-                  aria-label={m.traffic_view_connections()}
-                  data-slot="traffic-view-connections"
-                  onClick={onViewConnections}
-                >
-                  <LanOutlineRounded />
-                </Button>
-              </TooltipTrigger>
-
-              <TooltipContent>{m.traffic_view_connections()}</TooltipContent>
-            </Tooltip>
-          )}
-
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="glass"
-                icon
-                aria-label={paused ? m.topology_resume() : m.topology_pause()}
-                aria-pressed={paused}
-                onClick={() => onPausedChange(!paused)}
-              >
-                {paused ? <PlayArrowRounded /> : <PauseRounded />}
-              </Button>
-            </TooltipTrigger>
-
-            <TooltipContent>
-              {paused ? m.topology_resume() : m.topology_pause()}
-            </TooltipContent>
-          </Tooltip>
-        </GlassControlGroup>
+        {!isCompact && (
+          <GlassControlGroup data-slot="traffic-actions">
+            <TrafficActions variant="glass" />
+          </GlassControlGroup>
+        )}
       </div>
 
       {filters.length > 0 && (

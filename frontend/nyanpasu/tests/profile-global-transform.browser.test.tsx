@@ -530,6 +530,9 @@ test('a chain row traces its global step in Inspect', async ({
 test('the source and the profile transforms link to their detail pages', async ({
   onTestFinished,
 }) => {
+  // The header shows what the chain applies to on a wide window.
+  await page.viewport(1280, 900)
+  onTestFinished(() => page.viewport(414, 896))
   const ui = await open()
   onTestFinished(finish(ui))
 
@@ -556,6 +559,9 @@ test('the source and the profile transforms link to their detail pages', async (
 test('without an active config the pipeline says so and lists no source', async ({
   onTestFinished,
 }) => {
+  // The header shows what the chain applies to on a wide window.
+  await page.viewport(1280, 900)
+  onTestFinished(() => page.viewport(414, 896))
   const ui = await open({ active: false })
   onTestFinished(finish(ui))
 

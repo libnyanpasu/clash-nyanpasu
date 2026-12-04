@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import {
   createMemoryHistory,
@@ -21,7 +22,10 @@ import {
 } from '../src/pages/(main)/main/logs/_modules/consts'
 import { type LogsSource } from '../src/pages/(main)/main/logs/_modules/log-sources'
 import { Route as LogsListRoute } from '../src/pages/(main)/main/logs/list'
-import { LogsLayout } from '../src/pages/(main)/main/logs/list/_modules/logs-layout'
+import {
+  LogsLayout,
+  LogsPageTitle,
+} from '../src/pages/(main)/main/logs/list/_modules/logs-layout'
 import { Route as LogsRoute } from '../src/pages/(main)/main/logs/route'
 
 // The outlet freezes the clash streams of a leaving page; none run here.
@@ -212,7 +216,12 @@ test('the viewer back link returns to the hub with its source', async ({
       search={<span>search</span>}
       actions={<span>actions</span>}
     >
-      <p>viewer</p>
+      {/* A narrow window has the way back in the page title, which each
+          source places at the top of its scroll area. */}
+      <ScrollArea>
+        <LogsPageTitle />
+        <p>viewer</p>
+      </ScrollArea>
     </LogsLayout>
   )
   const list = LogsListRoute.update({

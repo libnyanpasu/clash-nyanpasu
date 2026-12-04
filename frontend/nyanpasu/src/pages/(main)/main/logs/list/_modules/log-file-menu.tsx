@@ -36,7 +36,6 @@ export function LogFileMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="glass"
           aria-label={m.logs_file_label()}
           title={fileName}
           className={logFileMenuTriggerVariants()}

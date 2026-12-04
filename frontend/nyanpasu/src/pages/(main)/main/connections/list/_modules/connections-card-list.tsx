@@ -1,6 +1,7 @@
 import ArrowUpwardRounded from '~icons/material-symbols/arrow-upward-rounded'
 import SortRounded from '~icons/material-symbols/sort-rounded'
 import { memo, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DropdownMenu,
@@ -16,6 +17,8 @@ import { useTable, type RowData } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
 import { useFocusHighlight } from '../../../_modules/focus-highlight'
+import { useScrollMargin } from '../../../_modules/use-scroll-margin'
+import { useCardSortSlot } from './card-sort-slot'
 import { RowsTickContext } from './cells'
 import {
   connectionTableFeatures,
@@ -23,8 +26,8 @@ import {
 } from './connections-table'
 import { useEndReached } from './use-end-reached'
 
-// The sticky sort bar's height; the first card starts below it.
-const SORT_BAR_HEIGHT = 40
+// The page title's sticky bar, above the cards.
+const PAGE_TITLE_BAR_HEIGHT = 64
 
 // A card's height before it is measured, and the space between two cards.
 const CARD_HEIGHT_ESTIMATE = 172
@@ -97,16 +100,19 @@ function ConnectionsCardList<TRow extends RowData>({
     .getAllLeafColumns()
     .filter((column) => column.getCanSort())
 
-  const sortedColumn = sortableColumns.find((column) => column.getIsSorted())
+  const sortSlot = useCardSortSlot()
 
   const bottomInset = useDataPageBottomInset()
+
+  // The page title scrolls above the cards.
+  const { ref: cards, scrollMargin } = useScrollMargin(viewportElement)
 
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     gap: CARD_GAP,
-    scrollMargin: SORT_BAR_HEIGHT,
+    scrollMargin,
     paddingEnd: bottomInset,
-    scrollPaddingStart: SORT_BAR_HEIGHT,
+    scrollPaddingStart: PAGE_TITLE_BAR_HEIGHT,
     scrollPaddingEnd: bottomInset,
     getScrollElement: () => viewportElement,
     estimateSize: () => CARD_HEIGHT_ESTIMATE,
@@ -142,67 +148,51 @@ function ConnectionsCardList<TRow extends RowData>({
 
   return (
     <div className="min-h-full" data-slot="connections-card-list">
-      <div
-        className={cn(
-          'bg-surface-container-low dark:bg-surface sticky top-0 z-20',
-          'flex items-center px-3',
+      {sortSlot &&
+        createPortal(
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                icon
+                aria-label={m.connections_card_sort()}
+                data-slot="connections-card-sort"
+              >
+                <SortRounded className="size-5" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent align="end">
+              {sortableColumns.map((column) => {
+                const sorted = column.getIsSorted()
+
+                return (
+                  <DropdownMenuItem
+                    key={column.id}
+                    onSelect={() => column.toggleSorting()}
+                  >
+                    {sorted ? (
+                      <ArrowUpwardRounded
+                        className={cn(
+                          'size-4',
+                          sorted === 'desc' && 'rotate-180',
+                        )}
+                        aria-hidden
+                      />
+                    ) : (
+                      <span className="size-4" aria-hidden />
+                    )}
+
+                    <span>{headerOf(column.id)}</span>
+                  </DropdownMenuItem>
+                )
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>,
+          sortSlot,
         )}
-        style={{ height: SORT_BAR_HEIGHT }}
-        data-slot="connections-card-sort"
-      >
-        <DropdownMenu align="start">
-          <DropdownMenuTrigger asChild>
-            <Button variant="tonal" size="xs" className="min-w-0 gap-1.5 px-3">
-              <SortRounded className="size-4" aria-hidden />
-
-              <span className="truncate">
-                {sortedColumn
-                  ? headerOf(sortedColumn.id)
-                  : m.connections_card_sort()}
-              </span>
-
-              {sortedColumn && (
-                <ArrowUpwardRounded
-                  className={cn(
-                    'size-3.5',
-                    sortedColumn.getIsSorted() === 'desc' && 'rotate-180',
-                  )}
-                  aria-hidden
-                />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-
-          <DropdownMenuContent align="start">
-            {sortableColumns.map((column) => {
-              const sorted = column.getIsSorted()
-
-              return (
-                <DropdownMenuItem
-                  key={column.id}
-                  onSelect={() => column.toggleSorting()}
-                >
-                  {sorted ? (
-                    <ArrowUpwardRounded
-                      className={cn(
-                        'size-4',
-                        sorted === 'desc' && 'rotate-180',
-                      )}
-                      aria-hidden
-                    />
-                  ) : (
-                    <span className="size-4" aria-hidden />
-                  )}
-
-                  <span>{headerOf(column.id)}</span>
-                </DropdownMenuItem>
-              )
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
 
       <div
+        ref={cards}
         className="relative mx-3"
         style={{ height: rowVirtualizer.getTotalSize() }}
       >
@@ -221,7 +211,7 @@ function ConnectionsCardList<TRow extends RowData>({
                 data-index={virtualRow.index}
                 className="absolute top-0 left-0 w-full"
                 style={{
-                  transform: `translateY(${virtualRow.start - SORT_BAR_HEIGHT}px)`,
+                  transform: `translateY(${virtualRow.start - scrollMargin}px)`,
                 }}
               >
                 <CardRow

@@ -14,7 +14,7 @@ import type { MeowLogbookEntry } from '@nyanpasu/rpc/types'
 import { Button } from '@nyanpasu/ui'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
 import { logPanelVariants, LogRecord } from './log-viewer'
-import { LogsLayout } from './logs-layout'
+import { LogsLayout, LogsPageTitle } from './logs-layout'
 
 // The API accepts a category prefix, so new events in these categories are included.
 const eventCategories = [
@@ -80,14 +80,12 @@ export default function MeowLogbook({ core }: { core: MeowCore }) {
       actions={
         <>
           <Button
-            variant="glass"
             disabled={before === null}
             onClick={() => setHistory((previous) => previous.slice(0, -1))}
           >
             {m.logs_logbook_newer()}
           </Button>
           <Button
-            variant="glass"
             disabled={cursor === undefined || logbook.isError}
             onClick={() => {
               if (cursor !== undefined)
@@ -130,6 +128,7 @@ function LogbookRows({ entries }: { entries: MeowLogbookEntry[] }) {
   const paddingBottom = useDataPageBottomInset()
   return (
     <ScrollArea className="min-h-0 flex-1">
+      <LogsPageTitle />
       <div style={{ paddingBottom }}>
         {entries.map((entry) => (
           <LogRecord

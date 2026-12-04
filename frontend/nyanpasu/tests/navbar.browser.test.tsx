@@ -15,6 +15,7 @@ import { MORE_DESTINATION_GROUPS } from '../src/pages/(main)/_modules/more-desti
 import {
   DefaultNavbar,
   MobileNavbar,
+  MobileNavbarDock,
 } from '../src/pages/(main)/_modules/navbar'
 import { Route as ConnectionsRoute } from '../src/pages/(main)/main/connections/route'
 import { Route as ProxiesRoute } from '../src/pages/(main)/main/proxies/route'
@@ -250,4 +251,47 @@ test('mobile more destinations link profiles to the profiles navigation menu', (
 
   expect(profilesDestination?.to).toBe('/main/profiles')
   expect(profilesDestination?.params).toBeUndefined()
+})
+
+test('the mobile navbar slides away on a subpage and returns on its hub', async () => {
+  proxies.publish(snapshot(0))
+  const root = createRootRoute({
+    component: () => (
+      <>
+        <MobileNavbarDock />
+        <Outlet />
+      </>
+    ),
+  })
+  const connections = createRoute({
+    getParentRoute: () => root,
+    path: '/main/connections',
+    component: Outlet,
+    staticData: { crumb: { title: () => 'Connections', hub: true } },
+  })
+  const list = createRoute({
+    getParentRoute: () => connections,
+    path: 'list',
+    staticData: { crumb: { title: () => 'All' } },
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([connections.addChildren([list])]),
+    history: createMemoryHistory({ initialEntries: ['/main/connections'] }),
+  })
+  const view = await render(<RouterProvider router={router} />)
+  const dock = () =>
+    view.container.querySelector<HTMLElement>(
+      '[data-slot="app-navbar-mobile"]',
+    )!
+
+  await expect.poll(() => dock()?.hasAttribute('data-hidden')).toBe(false)
+  expect(dock().inert).toBe(false)
+
+  await router.navigate({ to: '/main/connections/list' })
+  await expect.poll(() => dock().hasAttribute('data-hidden')).toBe(true)
+  expect(dock().inert).toBe(true)
+
+  await router.navigate({ to: '/main/connections' })
+  await expect.poll(() => dock().hasAttribute('data-hidden')).toBe(false)
+  await view.unmount()
 })

@@ -2,12 +2,11 @@ import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { useIsMobile } from '@nyanpasu/hooks'
-import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { createFileRoute } from '@tanstack/react-router'
 import Header from './_modules/header'
-import { DefaultNavbar, MobileNavbar } from './_modules/navbar'
+import { DefaultNavbar, MobileNavbarDock } from './_modules/navbar'
 
 export const Route = createFileRoute('/(main)')({
   component: RouteComponent,
@@ -23,8 +22,10 @@ const AppContent = () => {
         // Pages keep their content and bottom docks clear of the navbar
         // (--app-bottom-inset, set while it shows). A scrolling page instead
         // pads its scroll content, so the content scrolls on under the glass.
+        // A leaving page keeps the size it had, so only the pages that stay
+        // decide: the entering page then has its final size for the slide.
         'pb-(--app-bottom-inset)',
-        'has-[[data-app-content-scroll-area]:not([data-layout=fill])]:pb-0',
+        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-outlet-leaving]_*)]:pb-0',
         '[&_[data-app-content-scroll-area]:not([data-layout=fill])>[data-slot=scroll-area-viewport]>div]:pb-(--app-bottom-inset)',
       )}
       data-slot="app-content"
@@ -67,18 +68,7 @@ function RouteComponent() {
 
             <AppContent />
 
-            {isMobile && (
-              <div
-                className={cn(
-                  'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
-                  'h-16 p-2',
-                  glassSurfaceVariants(),
-                )}
-                data-slot="app-navbar-mobile"
-              >
-                <MobileNavbar />
-              </div>
-            )}
+            {isMobile && <MobileNavbarDock />}
           </div>
         </div>
       </ContextMenuProvider>

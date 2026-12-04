@@ -23,6 +23,7 @@ import {
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import parseTraffic from '@/utils/parse-traffic'
+import { useIsMobile } from '@nyanpasu/hooks'
 import {
   useMeowStatistics,
   useMeowTrafficLedger,
@@ -331,6 +332,49 @@ function TrafficTotals({
   )
 }
 
+/** A row's name, a link to its details when it has them, and its requests. */
+function TrafficName({
+  row: { name, requests, via_upload, via_download },
+  group,
+  onOpen,
+}: {
+  row: Usage
+  group?: MeowTrafficGroup
+  onOpen?: (name: string) => void
+}) {
+  const label = group ? nameOf(name, group) : name
+  const via = (via_upload ?? 0) > 0 || (via_download ?? 0) > 0
+
+  return (
+    <>
+      {onOpen ? (
+        <button
+          type="button"
+          className="text-primary focus-visible:ring-primary rounded-extra-small inline-flex max-w-full items-center gap-1 text-start hover:underline focus-visible:ring-2"
+          onClick={() => onOpen(name)}
+        >
+          <span className="truncate" title={label}>
+            {label}
+          </span>
+          <ChevronRightRounded className="size-4 shrink-0" aria-hidden />
+        </button>
+      ) : (
+        <span className="block truncate" title={label}>
+          {label}
+        </span>
+      )}
+      {requests !== undefined && (
+        <span className="text-on-surface-variant block text-xs font-normal">
+          {m.meow_traffic_requests({
+            count: requests.toLocaleString(getLocale()),
+          })}
+          {via && ` · ${m.meow_traffic_via_hop()}`}
+        </span>
+      )}
+    </>
+  )
+}
+
 function TrafficRows({
   group,
   title,
@@ -348,6 +392,11 @@ function TrafficRows({
   const pageCount = Math.ceil(rows.length / ROWS_PER_PAGE)
   const shownPage = Math.min(page, Math.max(0, pageCount - 1))
   const start = shownPage * ROWS_PER_PAGE
+  const shown = rows.slice(start, start + ROWS_PER_PAGE)
+
+  // A narrow window lists cards instead of a table that scrolls sideways.
+  const isCompact = useIsMobile()
+
   if (rows.length === 0) return <EmptyState message={m.traffic_empty()} />
 
   return (
@@ -386,88 +435,91 @@ function TrafficRows({
           </div>
         )}
       </div>
-      <div className="overflow-x-auto">
-        <table aria-label={title} className="w-full border-collapse text-sm">
-          <thead className="bg-surface-container/60 text-on-surface-variant text-xs">
-            <tr>
-              <th scope="col" className="px-4 py-2.5 text-left font-medium">
-                {m.meow_traffic_name()}
-              </th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                {m.connections_field_download()}
-              </th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                {m.connections_field_upload()}
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">
-                {m.traffic_stat_total()}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-outline-variant/45 divide-y">
-            {rows
-              .slice(start, start + ROWS_PER_PAGE)
-              .map(
-                ({
-                  name,
-                  upload,
-                  download,
-                  requests,
-                  via_upload,
-                  via_download,
-                }) => {
-                  const label = group ? nameOf(name, group) : name
-                  const via = (via_upload ?? 0) > 0 || (via_download ?? 0) > 0
-                  return (
-                    <tr key={name}>
-                      <th
-                        scope="row"
-                        className="max-w-72 px-4 py-2.5 text-left font-medium"
-                      >
-                        {onOpen ? (
-                          <button
-                            type="button"
-                            className="text-primary focus-visible:ring-primary rounded-extra-small inline-flex max-w-full items-center gap-1 text-start hover:underline focus-visible:ring-2"
-                            onClick={() => onOpen(name)}
-                          >
-                            <span className="truncate" title={label}>
-                              {label}
-                            </span>
-                            <ChevronRightRounded
-                              className="size-4 shrink-0"
-                              aria-hidden
-                            />
-                          </button>
-                        ) : (
-                          <span className="block truncate" title={label}>
-                            {label}
-                          </span>
-                        )}
-                        {requests !== undefined && (
-                          <span className="text-on-surface-variant block text-xs font-normal">
-                            {m.meow_traffic_requests({
-                              count: requests.toLocaleString(getLocale()),
-                            })}
-                            {via && ` · ${m.meow_traffic_via_hop()}`}
-                          </span>
-                        )}
-                      </th>
-                      <td className="px-3 text-right whitespace-nowrap tabular-nums">
-                        {parseTraffic(download).join(' ')}
-                      </td>
-                      <td className="px-3 text-right whitespace-nowrap tabular-nums">
-                        {parseTraffic(upload).join(' ')}
-                      </td>
-                      <td className="px-4 text-right font-medium whitespace-nowrap tabular-nums">
-                        {parseTraffic(upload + download).join(' ')}
-                      </td>
-                    </tr>
-                  )
-                },
-              )}
-          </tbody>
-        </table>
-      </div>
+      {isCompact ? (
+        <ul
+          aria-label={title}
+          className="divide-outline-variant/45 m-0 flex list-none flex-col divide-y p-0"
+          data-slot="meow-traffic-cards"
+        >
+          {shown.map((row) => (
+            <li
+              key={row.name}
+              className="flex flex-col gap-1.5 px-4 py-3 text-sm"
+              data-slot="meow-traffic-card"
+            >
+              <div className="font-medium">
+                <TrafficName row={row} group={group} onOpen={onOpen} />
+              </div>
+
+              <dl className="text-on-surface-variant m-0 grid grid-cols-3 gap-2 text-xs">
+                {[
+                  {
+                    label: m.connections_field_download(),
+                    bytes: row.download,
+                  },
+                  { label: m.connections_field_upload(), bytes: row.upload },
+                  {
+                    label: m.traffic_stat_total(),
+                    bytes: row.upload + row.download,
+                  },
+                ].map(({ label, bytes }) => (
+                  <div key={label} className="min-w-0">
+                    <dt>{label}</dt>
+                    <dd className="text-on-surface m-0 text-sm tabular-nums">
+                      {parseTraffic(bytes).join(' ')}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="overflow-x-auto">
+          <table aria-label={title} className="w-full border-collapse text-sm">
+            <thead className="bg-surface-container/60 text-on-surface-variant text-xs">
+              <tr>
+                <th scope="col" className="px-4 py-2.5 text-left font-medium">
+                  {m.meow_traffic_name()}
+                </th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  {m.connections_field_download()}
+                </th>
+                <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                  {m.connections_field_upload()}
+                </th>
+                <th scope="col" className="px-4 py-2.5 text-right font-medium">
+                  {m.traffic_stat_total()}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-outline-variant/45 divide-y">
+              {shown.map((row) => {
+                const { name, upload, download } = row
+                return (
+                  <tr key={name}>
+                    <th
+                      scope="row"
+                      className="max-w-72 px-4 py-2.5 text-left font-medium"
+                    >
+                      <TrafficName row={row} group={group} onOpen={onOpen} />
+                    </th>
+                    <td className="px-3 text-right whitespace-nowrap tabular-nums">
+                      {parseTraffic(download).join(' ')}
+                    </td>
+                    <td className="px-3 text-right whitespace-nowrap tabular-nums">
+                      {parseTraffic(upload).join(' ')}
+                    </td>
+                    <td className="px-4 text-right font-medium whitespace-nowrap tabular-nums">
+                      {parseTraffic(upload + download).join(' ')}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Card>
   )
 }

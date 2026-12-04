@@ -4,7 +4,7 @@ import {
   useScrollAreaViewportElement,
 } from '@nyanpasu/ui/scroll-area'
 import { SearchField } from '@nyanpasu/ui/search-field'
-import { BackButton } from '@/components/page-title'
+import { BackButton, PageTitle } from '@/components/page-title'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { ReturnButton } from '@/components/router/return-button'
 import {
@@ -31,6 +31,7 @@ import {
 } from '../../_modules/data-page'
 import { useFocusHighlight } from '../../_modules/focus-highlight'
 import { ruleLabel } from '../../_modules/traffic-filters'
+import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import { Route as ParentRoute } from '../route'
 import { rankByValue } from './_modules/rank-by-value'
@@ -189,8 +190,12 @@ const Viewer = memo(function Viewer({
 
   const bottomInset = useDataPageBottomInset()
 
+  // On a narrow window the page title and sort chips scroll above the cards.
+  const { ref: container, scrollMargin } = useScrollMargin(viewportElement)
+
   const rowVirtualizer = useVirtualizer({
     count: items.length,
+    scrollMargin,
     // Cards differ in height, so they are measured; rows have a fixed one.
     gap: isCompact ? RULE_CARD_GAP : 0,
     paddingEnd: bottomInset,
@@ -247,6 +252,7 @@ const Viewer = memo(function Viewer({
 
   return (
     <div
+      ref={container}
       className={cn('relative', isCompact ? 'mx-3' : 'w-full')}
       data-slot="rules-virtual-container"
       style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
@@ -273,7 +279,9 @@ const Viewer = memo(function Viewer({
             ref={isCompact ? rowVirtualizer.measureElement : undefined}
             data-index={virtualRow.index}
             className="absolute inset-x-0 top-0 select-text"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
+            style={{
+              transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+            }}
           >
             {isCompact ? (
               <RuleCard {...itemProps} />
@@ -326,16 +334,23 @@ function RouteComponent() {
 
   const isCompact = useIsMobile()
 
+  const title = proxy ?? m.rules_list_all_proxies()
+
   return (
     <DataPage
-      title={proxy ?? m.rules_list_all_proxies()}
+      title={title}
       toolbar={
         <DataPageToolbar data-slot="rules-search">
-          {/* The hub is the parent path; its search would be read as a legacy
-              list URL, so the way back drops the list's filters. */}
-          <BackButton variant="glass" search={{}} />
+          {/* A narrow window has them in the page title. The hub is the
+              parent path; its search would be read as a legacy list URL, so
+              the way back drops the list's filters. */}
+          {!isCompact && (
+            <>
+              <BackButton variant="glass" search={{}} />
 
-          <ReturnButton />
+              <ReturnButton />
+            </>
+          )}
 
           <SearchField
             variant="glass"
@@ -351,13 +366,17 @@ function RouteComponent() {
     >
       <DataPageSurface className="@container overflow-hidden">
         {isCompact ? (
-          <>
+          <ScrollArea className="min-h-0 flex-1" type="hover">
+            <PageTitle
+              title={title}
+              backSearch={{}}
+              start={<ReturnButton variant="raised" />}
+            />
+
             <RulesSortChips sort={sort} onSortChange={handleSortChange} />
 
-            <ScrollArea className="min-h-0 flex-1" type="hover">
-              {showRules && <Viewer search={deferredSearch} sort={sort} />}
-            </ScrollArea>
-          </>
+            {showRules && <Viewer search={deferredSearch} sort={sort} />}
+          </ScrollArea>
         ) : (
           <ScrollArea className="min-h-0 flex-1" scrollbars="horizontal">
             <div className="flex h-full min-h-0 min-w-[35rem] flex-1 flex-col">

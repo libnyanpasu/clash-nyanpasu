@@ -4,7 +4,7 @@ import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { useCapabilities } from '@/components/auth/capabilities'
-import { BackButton } from '@/components/page-title'
+import { BackButton, PageTitle } from '@/components/page-title'
 import {
   RegisterContextMenu,
   RegisterContextMenuContent,
@@ -17,7 +17,7 @@ import {
   useEntryFocus,
 } from '@/components/router/use-cross-navigate'
 import { m } from '@/paraglide/messages'
-import { useLockFn } from '@nyanpasu/hooks'
+import { useIsMobile, useLockFn } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -26,6 +26,10 @@ import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
+import {
+  CardSortMenuSlot,
+  CardSortSlotProvider,
+} from './_modules/card-sort-slot'
 import ClosedViewer from './_modules/closed-viewer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
 import ConnectionsStatusTabs from './_modules/status-tabs'
@@ -135,6 +139,14 @@ function RouteComponent() {
     await deleteConnections.mutateAsync(null)
   })
 
+  const canCloseAll = scope !== 'closed' && canProxy
+
+  // A narrow window has the way back and the page actions in the page title,
+  // which scrolls with the cards.
+  const isCompact = useIsMobile()
+
+  const title = proxy ?? m.connections_all_connections()
+
   // Keyed by tab so switching starts the other table at the top.
   const scrollArea = (
     <ScrollArea
@@ -149,6 +161,18 @@ function RouteComponent() {
       scrollbars="both"
       type="hover"
     >
+      {isCompact && (
+        <PageTitle
+          title={title}
+          // Back to the hub, not to a selected list it would redirect back
+          // to; a link keeps the current search by default.
+          backSearch={{}}
+          start={<ReturnButton variant="raised" />}
+          // The card list places its sort menu here.
+          actions={<CardSortMenuSlot />}
+        />
+      )}
+
       {showTable &&
         (scope === 'all' ? (
           <AllViewer
@@ -183,61 +207,62 @@ function RouteComponent() {
 
   return (
     <Modal>
-      <DataPage
-        title={proxy ?? m.connections_all_connections()}
-        toolbar={
-          <ConnectionsToolbar
-            start={
-              <>
-                {/* Back to the hub, not to a selected list it would redirect
-                    back to; a link keeps the current search by default. */}
-                <BackButton variant="glass" search={{}} />
-                <ReturnButton />
-              </>
-            }
-            tabs={
-              <ConnectionsStatusTabs
-                value={scope}
-                onValueChange={(next) =>
-                  navigate({
-                    search: (previous) => ({ ...previous, scope: next }),
-                    state: keepReturn,
-                  })
-                }
-                selection={selection}
-              />
-            }
-            selection={selection}
-            onSelectionChange={handleSelectionChange}
-            search={search}
-            onSearchChange={setSearch}
-            onCloseAll={
-              scope === 'closed' || !canProxy
-                ? undefined
-                : handleCloseAllConnections
-            }
-          />
-        }
-      >
-        <DataPageSurface>
-          {scope === 'closed' || !canProxy ? (
-            scrollArea
-          ) : (
-            <RegisterContextMenu>
-              <RegisterContextMenuTrigger asChild>
-                {scrollArea}
-              </RegisterContextMenuTrigger>
+      <CardSortSlotProvider>
+        <DataPage
+          title={title}
+          toolbar={
+            <ConnectionsToolbar
+              start={
+                !isCompact && (
+                  <>
+                    {/* Back to the hub, not to a selected list it would
+                      redirect back to; a link keeps the current search by
+                      default. */}
+                    <BackButton variant="glass" search={{}} />
+                    <ReturnButton />
+                  </>
+                )
+              }
+              tabs={
+                <ConnectionsStatusTabs
+                  value={scope}
+                  onValueChange={(next) =>
+                    navigate({
+                      search: (previous) => ({ ...previous, scope: next }),
+                      state: keepReturn,
+                    })
+                  }
+                  selection={selection}
+                />
+              }
+              selection={selection}
+              onSelectionChange={handleSelectionChange}
+              search={search}
+              onSearchChange={setSearch}
+              onCloseAll={canCloseAll ? handleCloseAllConnections : undefined}
+            />
+          }
+        >
+          <DataPageSurface>
+            {!canCloseAll ? (
+              scrollArea
+            ) : (
+              <RegisterContextMenu>
+                <RegisterContextMenuTrigger asChild>
+                  {scrollArea}
+                </RegisterContextMenuTrigger>
 
-              <RegisterContextMenuContent>
-                <ContextMenuItem onSelect={() => handleCloseAllConnections()}>
-                  <CloseRounded className="size-4" />
-                  <span>{m.connections_close_all_connections()}</span>
-                </ContextMenuItem>
-              </RegisterContextMenuContent>
-            </RegisterContextMenu>
-          )}
-        </DataPageSurface>
-      </DataPage>
+                <RegisterContextMenuContent>
+                  <ContextMenuItem onSelect={() => handleCloseAllConnections()}>
+                    <CloseRounded className="size-4" />
+                    <span>{m.connections_close_all_connections()}</span>
+                  </ContextMenuItem>
+                </RegisterContextMenuContent>
+              </RegisterContextMenu>
+            )}
+          </DataPageSurface>
+        </DataPage>
+      </CardSortSlotProvider>
     </Modal>
   )
 }

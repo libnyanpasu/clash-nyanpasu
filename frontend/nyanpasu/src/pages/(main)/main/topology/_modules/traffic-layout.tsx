@@ -247,7 +247,7 @@ export default function TrafficLayout({
             )}
             {index ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <AnimatedOutletPreset className="relative flex min-w-0 flex-1 flex-col" />
+                <AnimatedOutletPreset className="relative flex min-h-0 min-w-0 flex-1 flex-col" />
               </div>
             ) : (
               <DataPage

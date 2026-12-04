@@ -68,7 +68,7 @@ workflows:
     '.github/workflows/plumber.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.4.0'
-        - 'getplumber/plumber@v0.7.23'
+        - 'getplumber/plumber@v0.7.28'
     '.github/workflows/publish.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.4.0'
@@ -143,9 +143,9 @@ dependencies:
         commit: 'sha1-4b6fa09d0d1ef9740a0c332e31b9ae336f97efa0'
         owner_id: 110581826
         repo_id: 321270638
-    'getplumber/plumber@v0.7.23':
-        ref: 'v0.7.23'
-        commit: 'sha1-ec8cb3a7edd6a324b33e85109b627b2df6023d94'
+    'getplumber/plumber@v0.7.28':
+        ref: 'v0.7.28'
+        commit: 'sha1-f4a17c9125bcd3e401eb2400e025e53844c1e80f'
         owner_id: 255179076
         repo_id: 1137327132
         uses:

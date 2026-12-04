@@ -306,17 +306,14 @@ function RouteComponent() {
   return (
     <DataPage
       title={proxy ?? m.rules_list_all_proxies()}
-      headerStart={
-        <>
-          {/* The hub is the parent path; its search would be read as a legacy
-              list URL, so the way back drops the list's filters. */}
-          <BackButton search={{}} />
-
-          <ReturnButton />
-        </>
-      }
       toolbar={
         <DataPageToolbar data-slot="rules-search">
+          {/* The hub is the parent path; its search would be read as a legacy
+              list URL, so the way back drops the list's filters. */}
+          <BackButton variant="glass" search={{}} />
+
+          <ReturnButton />
+
           <SearchField
             variant="glass"
             className="min-w-0 flex-1 basis-48"

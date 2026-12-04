@@ -305,22 +305,23 @@ page-specific data selection in its route.
   instead of a scrolling `PageTitle`, and every region below it is `min-h-0 flex-1`
   with its own `ScrollArea`, like `DataPage`. Do not use it for a page whose
   content only happens to be short.
-- Every routed page and narrow/mobile navigation hub must use a unified top
-  header rather than ad-hoc `<h1>` headings or placing `BackButton` /
-  `ReturnButton` in a bottom floating toolbar:
-  - **Scrolling pages and mobile navigation hubs** (including `profiles`,
-    `providers`, `rules`, `logs`, `topology`, `proxies`, `connections`, and
-    `settings`) use `PageTitle` from `@/components/page-title` inside
-    `AppContentScrollArea`. Hubs reached from `/main/more` pass
-    `backTo="/main/more"` so narrow views show a back button to More while
+- Scrolling pages and mobile navigation hubs must use `PageTitle` from
+  `@/components/page-title` inside `AppContentScrollArea` rather than ad-hoc
+  `<h1>` headings; full-height tool pages without a bottom dock use
+  `PageToolbar` from `@/components/page-toolbar`:
+  - **Scrolling pages and mobile navigation hubs** (including `more`,
+    `profiles`, `providers`, `rules`, `logs`, `topology`, `proxies`,
+    `connections`, `settings`, and profile detail) use `PageTitle` inside
+    `AppContentScrollArea` (or `ScrollArea`). Hubs reached from `/main/more`
+    pass `backTo="/main/more"` so narrow views show a back button to More while
     desktop hides it (`md:hidden`).
-  - **Full-height tool and data pages** (`DataPage` and `layout: 'fill'` pages
-    such as `connections/list`, `rules/list`, `logs/list`, `topology/*`,
-    `profiles/global`, and `profiles/inspect`) use `PageToolbar` from
-    `@/components/page-toolbar` at the top of the page. `DataPage` renders
-    `PageToolbar` above `DataPageSurface` and hosts `BackButton` and
-    `ReturnButton` in `headerStart`, keeping the bottom floating dock strictly for
-    filters, tabs, search, and page actions.
+  - **Full-height tool pages with a top toolbar** (`profiles/global` and
+    `profiles/inspect`) use `PageToolbar` from `@/components/page-toolbar` at
+    the top of the page.
+  - **`DataPage` views with a bottom floating dock** (`connections/list`,
+    `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar` at the top
+    and keep `BackButton` and `ReturnButton` inside their bottom floating
+    `DataPageToolbar` dock alongside filters, tabs, search, and page actions.
   - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`

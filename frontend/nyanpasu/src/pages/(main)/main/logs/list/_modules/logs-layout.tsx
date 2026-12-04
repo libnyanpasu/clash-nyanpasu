@@ -78,16 +78,15 @@ export function LogsLayout({
   return (
     <DataPage
       title={levelTitle}
-      headerStart={
-        <BackButton
-          className="shrink-0"
-          to="/main/logs"
-          // The hub keeps the source; a level would redirect back here.
-          search={(previous) => ({ source: previous.source })}
-        />
-      }
       toolbar={
         <DataPageToolbar data-slot="logs-toolbar">
+          <BackButton
+            variant="glass"
+            className="shrink-0"
+            to="/main/logs"
+            // The hub keeps the source; a level would redirect back here.
+            search={(previous) => ({ source: previous.source })}
+          />
           {search}
           <GlassControlGroup
             className="max-w-full overflow-x-auto"

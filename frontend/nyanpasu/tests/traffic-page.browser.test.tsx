@@ -1548,12 +1548,16 @@ test('the toolbar shows the connections on demand and starts with its slot', asy
   await view.getByRole('button', { name: m.traffic_view_connections() }).click()
   expect(onViewConnections).toHaveBeenCalledTimes(1)
 
-  // The slot leads the top page toolbar, before the title.
+  // The slot leads the controls, before the scope.
   const start = view.getByTestId('toolbar-start').element()
-  const title = document.querySelector('[data-slot="page-toolbar-title"]')
-  expect(start.closest('[data-slot="page-toolbar"]')).not.toBeNull()
+  const scope = view
+    .getByRole('radiogroup', { name: m.traffic_scope_label() })
+    .element()
+  const scopeGroup = scope.closest('[data-slot="traffic-scope"]')
+  expect(start.closest('[data-slot=traffic-toolbar]')).not.toBeNull()
   expect(start.parentElement!.firstElementChild).toBe(start)
-  expect(start.nextElementSibling).toBe(title)
+  expect(scopeGroup?.contains(scope)).toBe(true)
+  expect(start.nextElementSibling).toBe(scopeGroup)
 })
 
 test('desktop traffic URLs redirect to the overview and keep traffic state', async ({
@@ -1962,7 +1966,7 @@ test('a view switch keeps the figures but never draws the other columns', async 
     ),
   ).toHaveLength(0)
   const totalSummary = document.querySelector(
-    '[data-slot="page-toolbar-context"] > p',
+    '[data-slot="traffic-content"] > div > p',
   )
   expect(totalSummary?.textContent).toContain('5.00 KiB')
   expect(totalSummary?.textContent).toContain(

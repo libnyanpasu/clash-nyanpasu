@@ -185,16 +185,16 @@ function RouteComponent() {
     <Modal>
       <DataPage
         title={proxy ?? m.connections_all_connections()}
-        headerStart={
-          <>
-            {/* Back to the hub, not to a selected list it would redirect
-                back to; a link keeps the current search by default. */}
-            <BackButton search={{}} />
-            <ReturnButton />
-          </>
-        }
         toolbar={
           <ConnectionsToolbar
+            start={
+              <>
+                {/* Back to the hub, not to a selected list it would redirect
+                    back to; a link keeps the current search by default. */}
+                <BackButton variant="glass" search={{}} />
+                <ReturnButton />
+              </>
+            }
             tabs={
               <ConnectionsStatusTabs
                 value={scope}

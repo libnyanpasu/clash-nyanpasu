@@ -114,7 +114,7 @@ export function PageTitle({
     <>
       <div
         className={cn(
-          'group sticky top-0 z-10',
+          'group sticky top-0 z-50',
           'bg-surface-container-low dark:bg-surface',
           'flex items-center gap-4',
           'h-16 px-4 md:px-6',

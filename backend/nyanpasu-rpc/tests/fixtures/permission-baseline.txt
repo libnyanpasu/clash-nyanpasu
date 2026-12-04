@@ -6,6 +6,7 @@ command | ask_native_dialog | system:write |  | mutation | desktop | dialog |
 command | cancel_app_update_download | system:write |  | mutation | desktop | app_update |
 command | change_clash_core | system:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | check_app_update | system:write |  | mutation | desktop | app_update |
+command | check_storage_relocation | system:read | sensitive | query | desktop |  |
 command | clash_api_delete_connections | proxy:write |  | mutation | desktop,http,local |  |
 command | clash_api_flush_dns_cache | proxy:write |  | mutation | desktop,http |  |
 command | clash_api_flush_fake_ip_cache | proxy:write |  | mutation | desktop,http |  |
@@ -41,6 +42,7 @@ command | delete_config_backup | settings:write |  | mutation | desktop |  |
 command | delete_profile | profile:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | disable_sync | settings:write |  | mutation | desktop |  |
 command | discard_app_update_package | system:write |  | mutation | desktop | app_update |
+command | dismiss_storage_notice | system:write |  | mutation | desktop |  |
 command | download_app_update | system:write |  | mutation | desktop | app_update |
 command | enable_sync | settings:write |  | mutation | desktop |  |
 command | enhance_profiles | profile:write |  | mutation | desktop,http |  | elevation,os_integration,presentation
@@ -70,7 +72,6 @@ command | get_core_log_status_summary | logs:read |  | query | desktop,http |  |
 command | get_core_status | system:read | sensitive | query | desktop,http,local |  |
 command | get_core_status_summary | system:read |  | query | desktop,http,local |  |
 command | get_core_version | system:read |  | query | desktop |  |
-command | get_custom_app_dir | system:read | sensitive | query | desktop |  |
 command | get_hotkey_functions | system:read |  | query | desktop,http |  |
 command | get_hotkeys | system:read |  | query | desktop,http |  |
 command | get_http_server_status | system:read |  | query | desktop,http,local | http_server |
@@ -98,6 +99,7 @@ command | get_service_install_prompt | system:read | sensitive | query | desktop
 command | get_service_status_summary | system:read |  | query | desktop,http |  |
 command | get_storage_item | settings:read | sensitive | query | desktop,http,local |  |
 command | get_storage_locations | system:read | sensitive | query | desktop |  |
+command | get_storage_relocation | system:read | sensitive | query | desktop |  |
 command | get_sync_provider_kinds | settings:read |  | query | desktop |  |
 command | get_sync_settings | settings:read | sensitive | query | desktop |  |
 command | get_sync_status | settings:read |  | query | desktop |  |
@@ -142,6 +144,7 @@ command | open_core_dir | system:write |  | mutation | desktop | opener |
 command | open_log_session | logs:read |  | mutation | desktop,http,local |  |
 command | open_logs_dir | system:write |  | mutation | desktop | opener |
 command | open_native_file_dialog | system:write |  | mutation | desktop | dialog |
+command | open_native_folder_dialog | system:write |  | mutation | desktop | dialog |
 command | open_profile | system:write |  | mutation | desktop | opener |
 command | open_remote_access_certificate | remote:write |  | mutation | desktop | opener |
 command | open_that | system:write |  | mutation | desktop | opener |
@@ -186,14 +189,15 @@ command | restart_sidecar | system:write |  | mutation | desktop,http,local |  |
 command | restore_sync_snapshot | settings:write |  | mutation | desktop |  |
 command | retry_configuration_effect | system:write |  | mutation | desktop,http |  | hotkey,os_integration,presentation
 command | retry_configuration_runtime | system:write |  | mutation | desktop,http |  | elevation,os_integration,presentation
+command | retry_storage_cleanup | system:write |  | mutation | desktop |  |
 command | revoke_remote_access_token | remote:write |  | mutation | desktop,local |  |
 command | revoke_remote_browser_session | remote:write |  | mutation | desktop,local |  |
 command | rpc_describe | meta:read |  | query | desktop,http,local |  |
 command | save_profile_file | profile:write |  | mutation | desktop,http |  | elevation,os_integration,presentation
 command | save_window_size_state | system:write |  | mutation | desktop | window |
+command | schedule_storage_relocation | system:write |  | mutation | desktop | lifecycle |
 command | select_proxy | proxy:write |  | mutation | desktop,http,local |  | presentation
 command | set_clash_ws_recording | traffic:write |  | mutation | desktop,http |  |
-command | set_custom_app_dir | system:write |  | mutation | desktop | dialog,lifecycle,elevation |
 command | set_global_transforms | profile:write |  | mutation | desktop,http |  | elevation,os_integration,presentation
 command | set_hotkeys | system:write |  | mutation | desktop |  | hotkey
 command | set_profile_file_opener | system:write |  | mutation | desktop | opener |

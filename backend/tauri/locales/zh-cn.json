@@ -68,7 +68,6 @@
     },
     "panic": "请将此问题汇报到 GitHub Issues。",
     "migrate": "检测到旧版本配置文件，是否迁移到新版本?\n警告：此操作会覆盖掉现有配置文件！",
-    "custom_app_dir_migrate": "你将要更改应用目录至 %{path}。\n需要将现有数据迁移到新目录吗？",
     "warning": {
       "enable_tun_with_no_permission": "TUN 模式需要授予管理员权限或启用服务模式，当前都未开启，因此 TUN 模式将无法正常工作。"
     },
@@ -122,6 +121,10 @@
         "description": "应用日志不可用。",
         "recovery": "请检查日志位置的权限和剩余磁盘空间。"
       },
+      "storage_location": {
+        "description": "存储位置设置无法使用。",
+        "recovery": "请更正或删除下方指出的环境变量或 storage-location.yaml，然后重新启动。"
+      },
       "permission": {
         "description": "访问所需文件或目录被拒绝。",
         "recovery": "请检查下方路径的权限，确保当前账户可以读写。"
@@ -134,6 +137,46 @@
         "description": "内部错误阻止了应用启动。",
         "recovery": "请复制详情，并附上版本与日志提交问题。"
       }
+    },
+    "storage_location": {
+      "config_dir": "配置目录",
+      "data_dir": "数据目录",
+      "unavailable": "%{dir} %{path} 不可用。它由 %{file} 指定。\n\n如果它在可移动磁盘上，请连接磁盘后选择「重试」。Clash Nyanpasu 不会用空目录代替它启动。",
+      "retry": "重试"
+    },
+    "relocation": {
+      "heading_config": "正在移动配置目录",
+      "heading_data": "正在移动数据目录",
+      "heading_both": "正在移动配置和数据目录",
+      "config": "配置",
+      "data": "数据",
+      "check_space": "检查空间",
+      "copy_config": "复制配置",
+      "copy_data": "复制数据",
+      "verify": "校验",
+      "switch": "切换",
+      "cleanup": "清理原位置",
+      "cancel": "取消",
+      "cancelling": "正在取消…",
+      "no_cancel": "此步骤不能取消，请勿关闭此窗口。",
+      "failed_heading": "存储位置没有更改",
+      "reason": "原因",
+      "cleanup_done": "已做的清理",
+      "interrupted": "迁移进程意外结束，没有给出结果。",
+      "view_log": "查看日志",
+      "continue_startup": "继续启动",
+      "open_failed": "无法打开日志",
+      "failure": {
+        "insufficient_space": "%{path} 所在磁盘的可用空间不足：需要 %{required}，可用 %{available}。",
+        "target_not_empty": "新文件夹 %{path} 不是空的。",
+        "copy": "无法复制 %{path}：%{message}",
+        "verify": "%{path} 的副本与原文件不一致。",
+        "commit": "无法在 %{path} 中保存新位置：%{message}",
+        "interrupted": "迁移已被中断两次，不再重试。",
+        "stale": "期间有目录被移动到了别处。"
+      },
+      "rolled_back": "已删除复制到新位置的文件，两个目录都留在原位置。",
+      "unchanged": "没有更改任何文件。"
     }
   },
   "setting": {

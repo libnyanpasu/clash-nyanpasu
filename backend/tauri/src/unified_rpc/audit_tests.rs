@@ -73,12 +73,6 @@ fn tauri_sensitive_commands_summaries_and_native_outcome_projection() {
     let system_write = Permission::new(Resource::System, Access::Write);
     let expected = [
         (
-            "get_custom_app_dir",
-            CommandEffect::Query,
-            system_read,
-            true,
-        ),
-        (
             "get_app_update_state",
             CommandEffect::Query,
             system_read,

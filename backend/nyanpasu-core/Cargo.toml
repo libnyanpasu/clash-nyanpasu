@@ -137,7 +137,10 @@ tracing-subscriber = { version = '0.3', features = [
 pretty_assertions = '1.4.0'
 mockall = '0.15'
 axum = { version = '0.8', features = ['ws'] }
-nyanpasu-paths = { path = '../nyanpasu-paths', features = ['specta'] }
+nyanpasu-paths = { path = '../nyanpasu-paths', features = [
+  'specta',
+  'test-support'
+] }
 serde_json = { version = '1', features = ['preserve_order'] }
 tokio = { workspace = true, features = ['full', 'test-util'] }
 tempfile = '3'

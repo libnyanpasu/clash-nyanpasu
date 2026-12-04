@@ -13,18 +13,6 @@ pub fn panic_dialog(msg: &str) {
         .show();
 }
 
-pub fn migrate_dialog(msg: &str) -> bool {
-    matches!(
-        MessageDialog::new()
-            .set_level(MessageLevel::Warning)
-            .set_title("Clash Nyanpasu Migration")
-            .set_buttons(MessageButtons::YesNo)
-            .set_description(msg)
-            .show(),
-        MessageDialogResult::Yes
-    )
-}
-
 pub fn error_dialog<T: Into<String>>(msg: T) {
     MessageDialog::new()
         .set_level(MessageLevel::Error)

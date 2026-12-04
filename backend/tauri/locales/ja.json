@@ -68,7 +68,6 @@
     },
     "panic": "この問題を GitHub の Issue トラッカーに報告してください。",
     "migrate": "古いバージョンの設定ファイルが見つかりました。新しいバージョンに移行しますか？\n警告：既存の設定がある場合は、現在の設定が上書きされます",
-    "custom_app_dir_migrate": "アプリのディレクトリを %{path} に設定します。\n現在のアプリのディレクトリを新しい場所に移動しますか？",
     "warning": {
       "enable_tun_with_no_permission": "TUN モードには管理者権限またはサービスモードが必要です。どちらも有効になっていないため、TUN モードは正しく動作しません。"
     },
@@ -122,6 +121,10 @@
         "description": "アプリのログを使用できません。",
         "recovery": "ログ保存先の権限とディスクの空き容量を確認してください。"
       },
+      "storage_location": {
+        "description": "保存場所の設定を使用できません。",
+        "recovery": "下に示す環境変数または storage-location.yaml を修正または削除してから、再起動してください。"
+      },
       "permission": {
         "description": "必要なファイルまたはディレクトリへのアクセスが拒否されました。",
         "recovery": "以下のパスの権限を確認し、現在のアカウントで読み書きできるようにしてください。"
@@ -134,6 +137,46 @@
         "description": "内部エラーにより起動できませんでした。",
         "recovery": "詳細をコピーし、バージョンとログを添えて問題を報告してください。"
       }
+    },
+    "storage_location": {
+      "config_dir": "設定ディレクトリ",
+      "data_dir": "データディレクトリ",
+      "unavailable": "%{dir} %{path} を利用できません。%{file} で指定されています。\n\nリムーバブルドライブ上にある場合は、ドライブを接続してから「再試行」を選んでください。Clash Nyanpasu は空のディレクトリで代わりに起動しません。",
+      "retry": "再試行"
+    },
+    "relocation": {
+      "heading_config": "設定ディレクトリを移動しています",
+      "heading_data": "データディレクトリを移動しています",
+      "heading_both": "設定とデータのディレクトリを移動しています",
+      "config": "設定",
+      "data": "データ",
+      "check_space": "空き容量を確認",
+      "copy_config": "設定ファイルをコピー",
+      "copy_data": "データファイルをコピー",
+      "verify": "コピーを検証",
+      "switch": "新しい場所に切り替え",
+      "cleanup": "元の場所を整理",
+      "cancel": "キャンセル",
+      "cancelling": "キャンセルしています…",
+      "no_cancel": "この手順はキャンセルできません。このウィンドウを閉じないでください。",
+      "failed_heading": "保存場所は変更されませんでした",
+      "reason": "理由",
+      "cleanup_done": "後片付け",
+      "interrupted": "移動処理が結果を返さずに終了しました。",
+      "view_log": "ログを表示",
+      "continue_startup": "起動を続ける",
+      "open_failed": "ログを開けませんでした",
+      "failure": {
+        "insufficient_space": "%{path} のドライブの空き容量が足りません：%{required} 必要、%{available} 使用可能。",
+        "target_not_empty": "新しいフォルダー %{path} は空ではありません。",
+        "copy": "%{path} をコピーできませんでした：%{message}",
+        "verify": "%{path} のコピーが元のファイルと一致しません。",
+        "commit": "%{path} に新しい場所を保存できませんでした：%{message}",
+        "interrupted": "移動が 2 回中断されたため、再試行しませんでした。",
+        "stale": "その間にディレクトリが別の場所へ移動されました。"
+      },
+      "rolled_back": "新しい場所にコピーしたファイルは削除しました。両方のディレクトリは元の場所のままです。",
+      "unchanged": "ファイルは変更されていません。"
     }
   },
   "setting": {

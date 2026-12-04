@@ -1,9 +1,6 @@
-use fs_extra::dir::CopyOptions;
 use nyanpasu_migration::modules::profiles::ProfilesFormat;
 use nyanpasu_paths::PathResolver;
 use nyanpasu_persistence::format::Format;
-#[cfg(windows)]
-use runas::Command as RunasCommand;
 use snafu::ResultExt as _;
 use std::{
     fs::{self, File},
@@ -15,6 +12,7 @@ use std::{
 };
 use tauri::utils::platform::current_exe;
 pub mod logging;
+pub(crate) mod relocation;
 
 #[cfg(test)]
 mod tests;
@@ -284,28 +282,5 @@ pub fn init_resources(app_dir: &Path, res_dir: Option<&Path>) -> std::result::Re
         };
     }
 
-    Ok(())
-}
-
-pub fn do_config_migration(old_app_dir: &PathBuf, app_dir: &PathBuf) -> anyhow::Result<()> {
-    let copy_option = CopyOptions::new();
-    let copy_option = copy_option.overwrite(true);
-    let copy_option = copy_option.content_only(true);
-    if let Err(e) = fs_extra::dir::move_dir(old_app_dir, app_dir, &copy_option) {
-        match e.kind {
-            #[cfg(windows)]
-            fs_extra::error::ErrorKind::PermissionDenied => {
-                // It seems that clash-verge-service is running, so kill it.
-                let status = RunasCommand::new("cmd")
-                    .args(&["/C", "taskkill", "/IM", "clash-verge-service.exe", "/F"])
-                    .status()?;
-                if !status.success() {
-                    anyhow::bail!("failed to kill clash-verge-service.exe")
-                }
-                fs::rename(old_app_dir, app_dir)?;
-            }
-            _ => return Err(e.into()),
-        };
-    }
     Ok(())
 }

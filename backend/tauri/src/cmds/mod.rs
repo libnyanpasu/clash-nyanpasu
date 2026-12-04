@@ -6,11 +6,13 @@ use migrate::MigrateOpts;
 use nyanpasu_config::application::I18nLanguage;
 use nyanpasu_paths::PathResolver;
 use nyanpasu_widget_protocol::StatisticWidgetVariant;
+use relocate::RelocateOpts;
 use serde::Deserialize as _;
 use tauri::utils::platform::current_exe;
 
 mod migrate;
 mod panic_dialog;
+pub(crate) mod relocate;
 pub(crate) mod startup_failed;
 
 #[derive(Parser, Debug)]
@@ -28,10 +30,10 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Migrate home directory to another path.
-    MigrateHomeDir { target_path: String },
     /// do migration
     Migrate(MigrateOpts),
+    /// Run a scheduled storage relocation, with its progress window.
+    RelocateStorage(RelocateOpts),
 
     /// Collect the environment variables.
     Collect,
@@ -92,8 +94,8 @@ fn dispatch(
             Commands::Migrate(opts) => {
                 migrate::parse(opts, paths);
             }
-            Commands::MigrateHomeDir { target_path } => {
-                migrate::migrate_home_dir_handler(target_path, paths).unwrap();
+            Commands::RelocateStorage(opts) => {
+                relocate::parse(opts, paths);
             }
             Commands::Launch { args } => {
                 // Start once the old process has released the instance, so the
@@ -218,6 +220,20 @@ mod tests {
                 assert_eq!(options.language, Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn storage_relocation_is_a_subcommand_with_a_result_file_and_a_log() {
+        let cli = Cli::try_parse_from([
+            "clash-nyanpasu",
+            "relocate-storage",
+            "--result-file",
+            "result.json",
+            "--log",
+            "relocation.log",
+        ])
+        .unwrap();
+        assert!(matches!(cli.command, Some(Commands::RelocateStorage(_))));
     }
 
     #[test]

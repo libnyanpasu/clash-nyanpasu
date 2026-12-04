@@ -1,12 +1,13 @@
-//! The custom config dir the next launch uses. It is persisted for the next start and read
-//! on demand, not a directory of this process.
+//! The custom config dir older versions kept in the registry. It is still read as the
+//! lowest explicit source of the config dir, and cleared once a relocation has absorbed it
+//! into the location file.
 
 use crate::{
     RegistryError,
     error::registry_error::{NotUtf8Snafu, OpenSnafu, ReadSnafu, WriteSnafu},
     platform,
 };
-use camino::{Utf8Path, Utf8PathBuf};
+use camino::Utf8PathBuf;
 use snafu::ResultExt as _;
 use std::{ffi::OsString, io::ErrorKind};
 use winreg::{RegKey, enums::*};
@@ -32,8 +33,17 @@ pub fn custom_config_dir(app_name: &str) -> Result<Option<Utf8PathBuf>, Registry
     Ok((path.is_absolute()).then_some(path))
 }
 
-pub fn set_custom_config_dir(app_name: &str, path: &Utf8Path) -> Result<(), RegistryError> {
+/// Removes the custom config dir, so the next launch no longer reads it. A key or value
+/// that is already gone counts as removed.
+pub fn clear_custom_config_dir(app_name: &str) -> Result<(), RegistryError> {
     let hcu = RegKey::predef(HKEY_CURRENT_USER);
-    let (key, _) = hcu.create_subkey(key_name(app_name)).context(OpenSnafu)?;
-    key.set_value("AppDir", &path.as_str()).context(WriteSnafu)
+    let key = match hcu.open_subkey_with_flags(key_name(app_name), KEY_SET_VALUE) {
+        Ok(key) => key,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).context(OpenSnafu),
+    };
+    match key.delete_value("AppDir") {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        result => result.context(WriteSnafu),
+    }
 }

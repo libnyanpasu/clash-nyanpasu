@@ -1919,7 +1919,6 @@ dependencies = [
  "fast_image_resize",
  "flexi_logger",
  "fs-err",
- "fs_extra",
  "futures",
  "futures-util",
  "glob",

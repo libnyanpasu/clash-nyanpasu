@@ -26,6 +26,8 @@ pub(crate) enum FailureKind {
     JobsDatabase,
     WebView2,
     Logging,
+    /// An environment variable or the location file names a directory that cannot be used.
+    StorageLocation,
     Permission,
     Busy,
     Internal,
@@ -318,6 +320,80 @@ pub(crate) fn show_internal(
     logging.record_startup_failure(failure.detail.clone());
     show(&Report::new(failure, paths));
     logging.finish_blocking();
+}
+
+/// Resolves the directories. While the location file names a directory that is missing,
+/// such as one on an unplugged drive, `retry` decides whether to look again; the app never
+/// starts with an empty directory in its place. Any other failure is shown, and `None`
+/// returned.
+pub(crate) fn discover_paths(
+    mut discover: impl FnMut() -> Result<PathResolver, nyanpasu_paths::DiscoverError>,
+    mut retry: impl FnMut(&nyanpasu_paths::location::StorageLocationError) -> bool,
+) -> Option<PathResolver> {
+    use nyanpasu_paths::{DiscoverError, InstallDirError, location::StorageLocationError};
+    loop {
+        let error = match discover() {
+            Ok(paths) => return Some(paths),
+            Err(error) => error,
+        };
+        let (kind, path) = match &error {
+            DiscoverError::StorageLocation {
+                source: source @ StorageLocationError::DirUnavailable { .. },
+            } => {
+                if retry(source) {
+                    continue;
+                }
+                return None;
+            }
+            DiscoverError::StorageLocation { source } => {
+                (FailureKind::StorageLocation, source.path())
+            }
+            DiscoverError::NotUtf8 { path, .. } => (FailureKind::Directories, Some(path.clone())),
+            DiscoverError::PortableInstallDir {
+                source: InstallDirError::NotUtf8 { path },
+            } => (FailureKind::Directories, Some(path.clone())),
+            _ => (FailureKind::Directories, None),
+        };
+        show_one_shot(kind, path, &error, None);
+        return None;
+    }
+}
+
+/// Asks whether to look for a missing directory again, naming it and the file that set it.
+pub(crate) fn ask_retry_unavailable_dir(
+    error: &nyanpasu_paths::location::StorageLocationError,
+) -> bool {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+    use rust_i18n::t;
+    let nyanpasu_paths::location::StorageLocationError::DirUnavailable { root, file, path } = error
+    else {
+        return false;
+    };
+    let dir = match root {
+        nyanpasu_paths::Root::Config => t!("dialog.storage_location.config_dir"),
+        nyanpasu_paths::Root::Data => t!("dialog.storage_location.data_dir"),
+    };
+    let message = t!(
+        "dialog.storage_location.unavailable",
+        dir = dir,
+        path = path,
+        file = file
+    );
+    tracing::error!(%root, %path, %file, "a relocated directory is unavailable");
+    eprintln!("{message}");
+    let retry = t!("dialog.storage_location.retry").into_owned();
+    let exit = t!("dialog.startup_failure.exit").into_owned();
+    match MessageDialog::new()
+        .set_level(MessageLevel::Error)
+        .set_title("Clash Nyanpasu")
+        .set_description(message)
+        .set_buttons(MessageButtons::OkCancelCustom(retry.clone(), exit))
+        .show()
+    {
+        MessageDialogResult::Ok => true,
+        MessageDialogResult::Custom(label) => label == retry,
+        _ => false,
+    }
 }
 
 /// Presents pre-Tauri failures without starting a reporter or event loop.

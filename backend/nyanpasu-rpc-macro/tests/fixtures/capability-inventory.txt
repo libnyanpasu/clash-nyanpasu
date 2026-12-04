@@ -8,6 +8,7 @@ ask_native_dialog | desktop | dialog | - | mutation | system:write
 cancel_app_update_download | desktop | app_update | - | mutation | system:write
 change_clash_core | desktop,http,local | - | elevation,os_integration,presentation | mutation | system:write
 check_app_update | desktop | app_update | - | mutation | system:write
+check_storage_relocation | desktop | - | - | query | system:read
 clash_api_delete_connections | desktop,http,local | - | - | mutation | proxy:write
 clash_api_flush_dns_cache | desktop,http | - | - | mutation | proxy:write
 clash_api_flush_fake_ip_cache | desktop,http | - | - | mutation | proxy:write
@@ -43,6 +44,7 @@ delete_config_backup | desktop | - | - | mutation | settings:write
 delete_profile | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
 disable_sync | desktop | - | - | mutation | settings:write
 discard_app_update_package | desktop | app_update | - | mutation | system:write
+dismiss_storage_notice | desktop | - | - | mutation | system:write
 download_app_update | desktop | app_update | - | mutation | system:write
 enable_sync | desktop | - | - | mutation | settings:write
 enhance_profiles | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write
@@ -72,7 +74,6 @@ get_core_log_status_summary | desktop,http | - | - | query | logs:read
 get_core_status | desktop,http,local | - | - | query | system:read
 get_core_status_summary | desktop,http,local | - | - | query | system:read
 get_core_version | desktop | - | - | query | system:read
-get_custom_app_dir | desktop | - | - | query | system:read
 get_hotkey_functions | desktop,http | - | - | query | system:read
 get_hotkeys | desktop,http | - | - | query | system:read
 get_http_server_status | desktop,http,local | http_server | - | query | system:read
@@ -100,6 +101,7 @@ get_service_install_prompt | desktop,http | - | - | query | system:read
 get_service_status_summary | desktop,http | - | - | query | system:read
 get_storage_item | desktop,http,local | - | - | query | settings:read
 get_storage_locations | desktop | - | - | query | system:read
+get_storage_relocation | desktop | - | - | query | system:read
 get_sync_provider_kinds | desktop | - | - | query | settings:read
 get_sync_settings | desktop | - | - | query | settings:read
 get_sync_status | desktop | - | - | query | settings:read
@@ -144,6 +146,7 @@ open_core_dir | desktop | opener | - | mutation | system:write
 open_log_session | desktop,http,local | - | - | mutation | logs:read
 open_logs_dir | desktop | opener | - | mutation | system:write
 open_native_file_dialog | desktop | dialog | - | mutation | system:write
+open_native_folder_dialog | desktop | dialog | - | mutation | system:write
 open_profile | desktop | opener | - | mutation | system:write
 open_remote_access_certificate | desktop | opener | - | mutation | remote:write
 open_that | desktop | opener | - | mutation | system:write
@@ -188,14 +191,15 @@ restart_sidecar | desktop,http,local | - | elevation,os_integration,presentation
 restore_sync_snapshot | desktop | - | - | mutation | settings:write
 retry_configuration_effect | desktop,http | - | hotkey,os_integration,presentation | mutation | system:write
 retry_configuration_runtime | desktop,http | - | elevation,os_integration,presentation | mutation | system:write
+retry_storage_cleanup | desktop | - | - | mutation | system:write
 revoke_remote_access_token | desktop,local | - | - | mutation | remote:write
 revoke_remote_browser_session | desktop,local | - | - | mutation | remote:write
 rpc_describe | desktop,http,local | - | - | query | meta:read
 save_profile_file | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write
 save_window_size_state | desktop | window | - | mutation | system:write
+schedule_storage_relocation | desktop | lifecycle | - | mutation | system:write
 select_proxy | desktop,http,local | - | presentation | mutation | proxy:write
 set_clash_ws_recording | desktop,http | - | - | mutation | traffic:write
-set_custom_app_dir | desktop | - | - | mutation | system:write
 set_global_transforms | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write
 set_hotkeys | desktop | - | hotkey | mutation | system:write
 set_profile_file_opener | desktop | opener | - | mutation | system:write
@@ -233,7 +237,6 @@ write_clipboard_text | desktop | clipboard | - | mutation | system:write
 
 [windows]
 + invoke_uwp_tool | desktop | elevation | - | mutation | system:write
-+ set_custom_app_dir | desktop | dialog,lifecycle,elevation | - | mutation | system:write
 
 [linux]
 

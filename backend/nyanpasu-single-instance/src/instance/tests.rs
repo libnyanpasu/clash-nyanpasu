@@ -59,6 +59,29 @@ async fn launches_reach_the_primary_in_order_and_are_acknowledged() {
 }
 
 #[tokio::test]
+async fn launches_queued_at_a_replaced_endpoint_are_received_first() {
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let old = primary(old_root.path()).await.into_launches();
+    let mut new = primary(new_root.path()).await.into_launches();
+    let old_peer = peer(old_root.path()).await;
+    for url in ["clash://first", "clash://second"] {
+        old_peer.notify(&launch(url)).await.unwrap();
+    }
+    peer(new_root.path())
+        .await
+        .notify(&launch("clash://third"))
+        .await
+        .unwrap();
+
+    new.take_over(old);
+
+    for url in ["clash://first", "clash://second", "clash://third"] {
+        assert_eq!(new.recv().await, Some(launch(url)));
+    }
+}
+
+#[tokio::test]
 async fn dropping_the_launches_releases_the_endpoint() {
     let root = tempfile::tempdir().unwrap();
     let launches = primary(root.path()).await.into_launches();

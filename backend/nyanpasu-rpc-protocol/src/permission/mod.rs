@@ -135,6 +135,7 @@ mod tests {
         assert_eq!(
             names(|command| command.sensitive),
             [
+                "check_storage_relocation",
                 "clash_api_get_configs",
                 "get_all_storage_items",
                 "get_app_config",
@@ -148,7 +149,6 @@ mod tests {
                 "get_core_log",
                 "get_core_log_status",
                 "get_core_status",
-                "get_custom_app_dir",
                 "get_meow_statistics",
                 "get_network_automation_status",
                 "get_postprocessing_output",
@@ -162,6 +162,7 @@ mod tests {
                 "get_service_install_prompt",
                 "get_storage_item",
                 "get_storage_locations",
+                "get_storage_relocation",
                 "get_sync_settings",
                 "get_transparent_proxy_diagnostics",
                 "get_transparent_proxy_status",

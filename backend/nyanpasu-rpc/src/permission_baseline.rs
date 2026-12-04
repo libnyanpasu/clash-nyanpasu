@@ -23,6 +23,7 @@ use nyanpasu_rpc_protocol::{
     CommandEffect, EventName, RpcTarget,
     permission::{RESOURCES, ResourceKind},
 };
+use strum::VariantArray as _;
 
 const BASELINE: &str = "tests/fixtures/permission-baseline.txt";
 /// The baseline is exported on Windows. These rows replace the commands whose declarations differ
@@ -375,7 +376,7 @@ fn baseline_covers_every_resource_once() {
         .map(|command| command.name.to_owned())
         .collect();
     assert_eq!(names(Kind::Command), commands);
-    let events: BTreeSet<_> = EventName::ALL
+    let events: BTreeSet<_> = EventName::VARIANTS
         .iter()
         .map(|event| event.as_str().to_owned())
         .collect();

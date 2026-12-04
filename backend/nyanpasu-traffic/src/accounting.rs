@@ -543,6 +543,7 @@ fn drain_usage(pending: &mut Pending) -> Vec<(u32, Arc<Dimensions>, Usage)> {
 mod tests {
     use super::*;
     use crate::query::{ReportRequest, TrafficReport, report};
+    use strum::VariantArray as _;
 
     fn sequence_source() -> impl FnMut() -> EventSeq {
         let mut next = 0;
@@ -1694,7 +1695,7 @@ mod tests {
                     filters: Vec::new(),
                 },
                 metric: Metric::Bytes,
-                rankings: Dimension::ALL.to_vec(),
+                rankings: Dimension::VARIANTS.to_vec(),
                 ranking_limit: 200,
                 topology: None,
             },

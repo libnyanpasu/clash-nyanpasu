@@ -6,6 +6,7 @@ use nyanpasu_traffic::*;
 use nyanpasu_tsdb::{Profile, storage::redb::RedbStorage};
 use serde_json::{Value, json};
 use std::path::Path;
+use strum::VariantArray as _;
 
 fn open(path: &Path, profile: &Profile) -> store::Opened<RedbStorage> {
     TrafficDb::open(
@@ -21,7 +22,7 @@ fn capture(db: &TrafficDb<RedbStorage>, session: &Session) -> Vec<u8> {
     let mut by_keys = Vec::new();
     for request in fixture::requests() {
         reports.push(db.report(session, &request, NOW).unwrap());
-        for dimension in Dimension::ALL {
+        for &dimension in Dimension::VARIANTS {
             let mut cursor = None;
             let mut walked = Vec::new();
             loop {
@@ -102,7 +103,7 @@ fn without_filtered_dimensions(json: &[u8]) -> Vec<u8> {
             .unwrap()
             .retain(|r| !filtered(i, &r["dimension"]));
     }
-    let dimensions: Vec<_> = Dimension::ALL
+    let dimensions: Vec<_> = Dimension::VARIANTS
         .iter()
         .map(|d| serde_json::to_value(d).unwrap())
         .collect();

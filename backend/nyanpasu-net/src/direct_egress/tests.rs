@@ -16,6 +16,7 @@ use nyanpasu_contracts::net::{
     DirectEgressProbe, EgressAnswer, EgressSource, ProbePermission, ProbeSources, StunAttempt,
     StunTransport,
 };
+use strum::VariantArray as _;
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
     net::{TcpListener, UdpSocket},
@@ -968,7 +969,7 @@ async fn an_unreachable_echo_is_no_answer() {
 
 #[test]
 fn every_provider_has_an_endpoint_per_family() {
-    for provider in IpLookupProvider::ALL {
+    for &provider in IpLookupProvider::VARIANTS {
         assert!(provider.ipv4_url().starts_with("https://"), "{provider:?}");
         assert!(provider.ipv6_url().starts_with("https://"), "{provider:?}");
     }

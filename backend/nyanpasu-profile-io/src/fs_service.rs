@@ -13,6 +13,7 @@ use atomicwrites::{AtomicFile, OverwriteBehavior, replace_atomic};
 use nyanpasu_config::profile::{ExternalProfilePath, ManagedProfilePath, Profiles};
 use serde::{Deserialize, Serialize};
 use snafu::{OptionExt, ResultExt, ensure};
+use strum::VariantArray;
 
 use crate::{materialization, materialization::MATERIALIZATION_ROOT};
 
@@ -297,7 +298,7 @@ struct MaterializationJournal {
     hash: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, VariantArray)]
 enum JournalLocation {
     StatePrepared,
     StatePromoting,
@@ -309,16 +310,6 @@ enum JournalLocation {
 }
 
 impl JournalLocation {
-    const ALL: [Self; 7] = [
-        Self::StatePrepared,
-        Self::StatePromoting,
-        Self::StateCompensating,
-        Self::FilePrepared,
-        Self::FilePromoting,
-        Self::FilePromoted,
-        Self::FileCompensating,
-    ];
-
     fn directory(self) -> &'static str {
         match self {
             Self::StatePrepared => "journal/state-first/prepared",
@@ -1038,7 +1029,7 @@ impl ProfileFileService {
         {
             return true;
         }
-        JournalLocation::ALL.iter().any(|location| {
+        JournalLocation::VARIANTS.iter().any(|location| {
             std::fs::symlink_metadata(Self::journal_path(root, *location, operation_id)).is_ok()
         })
     }
@@ -1099,7 +1090,7 @@ impl ProfileFileService {
             OperationIdInvalidSnafu
         );
         let mut found = Vec::new();
-        for location in JournalLocation::ALL {
+        for &location in JournalLocation::VARIANTS {
             let path = Self::journal_path(root, location, operation_id);
             match std::fs::symlink_metadata(&path) {
                 Ok(metadata) => {
@@ -1373,7 +1364,7 @@ impl ProfileFileService {
     }
 
     fn has_materialization_journal(root: &Path, operation_id: &str) -> bool {
-        JournalLocation::ALL.iter().any(|location| {
+        JournalLocation::VARIANTS.iter().any(|location| {
             std::fs::symlink_metadata(Self::journal_path(root, *location, operation_id)).is_ok()
         })
     }
@@ -1823,7 +1814,7 @@ impl ProfileMaterializationPort for ProfileFileService {
             ));
         }
 
-        for location in JournalLocation::ALL {
+        for &location in JournalLocation::VARIANTS {
             let operation_ids = match Self::list_operation_ids(&root.join(location.directory())) {
                 Ok(operation_ids) => operation_ids,
                 Err(error) => {

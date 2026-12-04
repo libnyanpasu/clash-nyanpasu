@@ -1,6 +1,7 @@
 use language_tags::LanguageTag;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use strum::VariantArray;
 
 /// UI language of the application.
 ///
@@ -9,7 +10,7 @@ use specta::Type;
 /// paraglide runtime under `frontend/nyanpasu/src/paraglide`, and the date-fns
 /// locale mapping. All of those use lowercase keys, so this enum does too. Legacy
 /// mixed-case spellings are still accepted on read through `serde(alias)`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type, VariantArray)]
 pub enum I18nLanguage {
     #[serde(rename = "en", alias = "en-US")]
     English,
@@ -145,19 +146,10 @@ mod tests {
         assert!(!is_simplified_chinese(&tag("zh-Hant-TW")));
     }
 
-    const ALL: [I18nLanguage; 6] = [
-        I18nLanguage::English,
-        I18nLanguage::Japanese,
-        I18nLanguage::Korean,
-        I18nLanguage::Russian,
-        I18nLanguage::SimplifiedChinese,
-        I18nLanguage::TraditionalChinese,
-    ];
-
     #[test]
     fn as_str_matches_serialized_form() {
-        for lang in ALL {
-            let serialized = serde_json::to_string(&lang).unwrap();
+        for lang in I18nLanguage::VARIANTS {
+            let serialized = serde_json::to_string(lang).unwrap();
             assert_eq!(serialized, format!("\"{}\"", lang.as_str()));
         }
     }
@@ -166,7 +158,7 @@ mod tests {
     fn canonical_keys_are_lowercase() {
         // The keys must stay byte-identical to `backend/tauri/locales/<key>.json`
         // and to the paraglide locale list, both of which are lowercase.
-        for lang in ALL {
+        for lang in I18nLanguage::VARIANTS {
             assert_eq!(lang.as_str(), lang.as_str().to_ascii_lowercase());
         }
     }

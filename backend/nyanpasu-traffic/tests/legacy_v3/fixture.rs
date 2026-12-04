@@ -2,6 +2,7 @@
 use ::redb::{Database, TableDefinition};
 use nyanpasu_traffic::*;
 use std::{collections::BTreeMap, path::Path};
+use strum::VariantArray as _;
 
 pub const NOW: i64 = 1_700_006_400_000; // An exact hour, fixed for every query.
 pub const CLOSED_COUNT: usize = 2048;
@@ -239,7 +240,7 @@ pub fn requests() -> Vec<ReportRequest> {
                     } else {
                         Metric::Connections
                     },
-                    rankings: Dimension::ALL.into(),
+                    rankings: Dimension::VARIANTS.to_vec(),
                     ranking_limit: 5,
                     topology: Some(TopologyRequest {
                         layers: vec![

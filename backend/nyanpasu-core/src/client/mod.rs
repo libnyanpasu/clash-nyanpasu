@@ -128,6 +128,7 @@ use nyanpasu_updater::{BackendFactory, BackendFactoryError, PreparedCoreBinary};
 use snafu::ResultExt as _;
 use std::{path::PathBuf, sync::Arc};
 use struct_patch::Patch as _;
+use strum::VariantArray as _;
 
 pub use error::{ClashReadError, ClientError, CoreLogReadError, ProfileSyncReadError, Result};
 pub use event_sink::{StateChanged, UiEventSink};
@@ -1466,7 +1467,11 @@ impl NyanpasuClient {
 
     /// Every HTTP lookup provider the user may accept, in display order.
     pub fn ip_lookup_providers(&self) -> Vec<IpLookupProviderInfo> {
-        IpLookupProvider::ALL.into_iter().map(Into::into).collect()
+        IpLookupProvider::VARIANTS
+            .iter()
+            .copied()
+            .map(Into::into)
+            .collect()
     }
 
     /// Asks a STUN server the user is adding over each transport and family,

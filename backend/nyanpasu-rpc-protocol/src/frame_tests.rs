@@ -1,5 +1,6 @@
 use nyanpasu_config::profile::Profiles;
 use serde_json::{Value, json};
+use strum::VariantArray as _;
 
 use crate::{
     RpcError,
@@ -915,7 +916,7 @@ fn canonical_local_examples_decode_as_real_command_results() {
 
 #[test]
 fn local_session_bounds_streams_and_correlates_control_errors() {
-    for event in crate::EventName::ALL {
+    for &event in crate::EventName::VARIANTS {
         let mut session = ready();
         let result = session
             .receive(&Frame::Subscribe {

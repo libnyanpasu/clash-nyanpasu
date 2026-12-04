@@ -16,6 +16,7 @@ pub mod fs;
 mod legacy_schema;
 pub mod modules;
 pub mod registry;
+pub mod relocation;
 pub mod runner;
 pub mod session_state;
 pub mod store;

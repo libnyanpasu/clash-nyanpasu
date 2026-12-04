@@ -8,7 +8,7 @@ authors.workspace = true
 
 [features]
 default = []
-specta = ['dep:specta']
+specta = ['dep:specta', 'nyanpasu-paths/specta']
 test-support = []
 
 [dependencies]
@@ -23,6 +23,8 @@ nyanpasu-macro = { path = '../nyanpasu-macro' }
 anyhow = '1'
 camino = '1.1.9'
 fs-err.workspace = true
+fs4.workspace = true
+fs_extra = '1.3'
 jiff = '1'
 once_cell = '1.19.0'
 semver = { version = '1.0', features = ['serde'] }
@@ -33,10 +35,14 @@ snafu.workspace = true
 specta = { version = '^2.0.0-rc.28', optional = true }
 thiserror.workspace = true
 tracing.workspace = true
-uuid = { version = '1.7.0', features = ['v4'] }
+uuid = { version = '1.7.0', features = ['v4', 'serde'] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = '0.61', features = ['Win32_Storage_FileSystem'] }
 
 [dev-dependencies]
 pretty_assertions = '1.4.0'
+nyanpasu-paths = { path = '../nyanpasu-paths', features = ['test-support'] }
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false, features = [
   'test-support'
 ] }

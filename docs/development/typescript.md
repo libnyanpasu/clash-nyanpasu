@@ -317,7 +317,9 @@ page-specific data selection in its route.
     desktop hides it (`md:hidden`).
   - **Full-height tool pages with a top toolbar** (`profiles/global` and
     `profiles/inspect`) use `PageToolbar` from `@/components/page-toolbar` at
-    the top of the page.
+    the top of the page. A narrow `profiles/global` stacks its columns in one
+    scroll area and puts a `PageTitle` at its top instead, so the title
+    scrolls away with them.
   - **`DataPage` views with a bottom floating dock** (`connections/list`,
     `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar`. On a wide
     window they keep `BackButton` and `ReturnButton` inside their bottom

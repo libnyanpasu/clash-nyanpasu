@@ -6,8 +6,10 @@ import { useCallback, useMemo } from 'react'
 import { Badge, BadgeDot } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import PageToolbar from '@/components/page-toolbar'
 import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { isConfigItem, scopedTransformsOf, useProfile } from '@nyanpasu/query'
 import { createFileRoute, useBlocker } from '@tanstack/react-router'
 import LeaveDialog from '../_modules/leave-dialog'
@@ -80,55 +82,59 @@ function RouteComponent() {
     withResolver: true,
   })
 
+  const unapplied = chain.dataReady && chain.isChanged && (
+    <Badge
+      role="status"
+      variant="tertiary"
+      size="md"
+      data-slot="profile-global-unapplied"
+      className="h-7 font-semibold"
+    >
+      <BadgeDot variant="tertiary" />
+      {m.profile_global_unapplied()}
+    </Badge>
+  )
+
+  // A narrow window stacks the columns in one scroll area, which carries the
+  // page title so that it scrolls away with them.
+  const isCompact = useIsMobile()
+
   return (
     <section
       data-slot="profile-global-transforms"
       className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <PageToolbar
-        title={m.profile_global_transform_title()}
-        backTo="/main/profiles"
-        context={
-          <p
-            data-slot="profile-global-context"
-            className="text-on-surface-variant rounded-small flex h-8 min-w-0 items-center gap-1.5 px-3 text-[13px] shadow-[inset_0_0_0_1px_var(--color-outline-variant)] max-md:hidden"
-          >
-            <DescriptionOutlineRounded
-              className="size-4 shrink-0"
-              aria-hidden
-            />
+      {!isCompact && (
+        <PageToolbar
+          title={m.profile_global_transform_title()}
+          backTo="/main/profiles"
+          context={
+            <p
+              data-slot="profile-global-context"
+              className="text-on-surface-variant rounded-small flex h-8 min-w-0 items-center gap-1.5 px-3 text-[13px] shadow-[inset_0_0_0_1px_var(--color-outline-variant)] max-md:hidden"
+            >
+              <DescriptionOutlineRounded
+                className="size-4 shrink-0"
+                aria-hidden
+              />
 
-            {active ? (
-              <span className="truncate">
-                {m.profile_global_applies_to()}{' '}
-                <strong className="text-on-surface font-semibold">
-                  {active.name}
-                </strong>
-              </span>
-            ) : (
-              <span className="truncate">
-                {m.profile_global_context_none()}
-              </span>
-            )}
-          </p>
-        }
-        actions={
-          <>
-            {chain.dataReady && chain.isChanged && (
-              <Badge
-                role="status"
-                variant="tertiary"
-                size="md"
-                data-slot="profile-global-unapplied"
-                className="h-7 font-semibold"
-              >
-                <BadgeDot variant="tertiary" />
-                {m.profile_global_unapplied()}
-              </Badge>
-            )}
-          </>
-        }
-      />
+              {active ? (
+                <span className="truncate">
+                  {m.profile_global_applies_to()}{' '}
+                  <strong className="text-on-surface font-semibold">
+                    {active.name}
+                  </strong>
+                </span>
+              ) : (
+                <span className="truncate">
+                  {m.profile_global_context_none()}
+                </span>
+              )}
+            </p>
+          }
+          actions={unapplied}
+        />
+      )}
 
       {/* One scroll region while the columns are stacked; from the wide layout
           on, each column scrolls on its own and this area only clips. */}
@@ -136,6 +142,14 @@ function RouteComponent() {
         data-slot="profile-global-body"
         className="min-h-0 flex-1 @[56rem]:[&>[data-slot=scroll-area-viewport]]:overflow-clip!"
       >
+        {isCompact && (
+          <PageTitle
+            title={m.profile_global_transform_title()}
+            backTo="/main/profiles"
+            actions={unapplied}
+          />
+        )}
+
         <div className="flex flex-col @[56rem]:h-full @[56rem]:flex-row">
           <Pipeline
             active={active}

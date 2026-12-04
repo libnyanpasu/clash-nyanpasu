@@ -1731,6 +1731,13 @@ test('the mobile hub groups its pages and opens one with the traffic state', asy
     .poll(() => router.state.location.pathname.replace(/\/$/, ''))
     .toBe('/main/topology')
   expect(router.state.location.search).toEqual(expect.objectContaining(search))
+  // The page slides out back to the hub in its own frame, rather than
+  // vanishing or turning into the hub first.
+  await expect
+    .poll(() =>
+      document.querySelector('[data-outlet-leaving] [data-slot="page-title"]'),
+    )
+    .not.toBeNull()
 
   const navigation = view.getByRole('navigation', { name: m.traffic_sidebar() })
 
@@ -1743,7 +1750,9 @@ test('the mobile hub groups its pages and opens one with the traffic state', asy
       .element(navigation.getByRole('heading', { name: label }))
       .toBeInTheDocument()
   }
-  expect(document.querySelector('[data-slot="traffic-toolbar"]')).toBeNull()
+  await expect
+    .poll(() => document.querySelector('[data-slot="traffic-toolbar"]'))
+    .toBeNull()
   expect(
     view.getByRole('complementary', { name: m.traffic_sidebar() }).query(),
   ).toBeNull()

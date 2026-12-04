@@ -22,7 +22,7 @@ import { usageAmount } from '@/utils/traffic-usage'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { useLocalIpProbe, useSetting, useTrafficReport } from '@nyanpasu/query'
 import { type ReportRequest } from '@nyanpasu/rpc/types'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useMatches } from '@tanstack/react-router'
 import {
   DataPage,
   dataPageLayoutVariants,
@@ -155,8 +155,10 @@ export default function TrafficLayout({
   toolbarStart?: ReactNode
 }) {
   const isMobile = useIsMobile()
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
+  // The routed page, not the location: the location changes a render before
+  // the outlet switches pages, and the page sliding out must keep its frame.
+  const pathname = useMatches({
+    select: (matches) => matches.at(-1)?.pathname ?? '',
   })
   const normalizedPathname = pathname.replace(/\/$/, '')
   const index = normalizedPathname === '/main/topology'
@@ -243,6 +245,57 @@ export default function TrafficLayout({
     ],
   )
 
+  // A subpage of the hub, with the routed page's content in it.
+  const renderSubpage = (content: ReactNode) => (
+    <DataPage
+      title={title}
+      toolbar={
+        // A narrow window has the way back in the page title.
+        meowView ? (
+          !isMobile && (
+            <DataPageToolbar>
+              <BackButton variant="glass" search={withoutTrafficView} />
+              {toolbarStart}
+            </DataPageToolbar>
+          )
+        ) : (
+          <TrafficToolbar>
+            {!isMobile && (
+              <>
+                <BackButton variant="glass" search={withoutTrafficView} />
+                {toolbarStart}
+              </>
+            )}
+          </TrafficToolbar>
+        )
+      }
+    >
+      <TrafficSurface
+        header={
+          isMobile && (
+            <PageTitle
+              title={title}
+              backSearch={withoutTrafficView}
+              start={toolbarStart}
+              actions={!meowView && <TrafficActions />}
+            />
+          )
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 empty:hidden">
+          {!isMobile && <h1 className="m-0! text-lg! font-medium">{title}</h1>}
+          {view !== 'overview' && !meowView && report && !isError && (
+            <p className="text-on-surface-variant text-xs tabular-nums">
+              {usageAmount(report.total, 'bytes')} ·{' '}
+              {usageAmount(report.total, 'connections')}
+            </p>
+          )}
+        </div>
+        {isError ? <Notice error>{m.traffic_unavailable()}</Notice> : content}
+      </TrafficSurface>
+    </DataPage>
+  )
+
   return (
     <TrafficPageContext value={pageContext}>
       <TrafficViewSettingsProvider>
@@ -251,79 +304,40 @@ export default function TrafficLayout({
             {!isMobile && (
               <TrafficSidebar view={view} showMeow={meowCore !== undefined} />
             )}
-            {index ? (
+            {isMobile ? (
+              // The hub and its pages slide as whole pages, the way back
+              // included; each keeps the frame it had while it slides.
+              <AnimatedOutletPreset
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                renderOutlet={(outlet) => (
+                  <TrafficPageContext value={pageContext}>
+                    {index
+                      ? outlet
+                      : renderSubpage(
+                          <div className="relative flex min-w-0 flex-1 flex-col gap-3">
+                            {outlet}
+                          </div>,
+                        )}
+                  </TrafficPageContext>
+                )}
+              />
+            ) : index ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <AnimatedOutletPreset className="relative flex min-h-0 min-w-0 flex-1 flex-col" />
               </div>
             ) : (
-              <DataPage
-                title={title}
-                toolbar={
-                  // A narrow window has the way back in the page title.
-                  meowView ? (
-                    !isMobile && (
-                      <DataPageToolbar>
-                        <BackButton
-                          variant="glass"
-                          search={withoutTrafficView}
-                        />
-                        {toolbarStart}
-                      </DataPageToolbar>
-                    )
-                  ) : (
-                    <TrafficToolbar>
-                      {!isMobile && (
-                        <>
-                          <BackButton
-                            variant="glass"
-                            search={withoutTrafficView}
-                          />
-                          {toolbarStart}
-                        </>
-                      )}
-                    </TrafficToolbar>
-                  )
-                }
-              >
-                <TrafficSurface
-                  header={
-                    isMobile && (
-                      <PageTitle
-                        title={title}
-                        backSearch={withoutTrafficView}
-                        start={toolbarStart}
-                        actions={!meowView && <TrafficActions />}
-                      />
-                    )
-                  }
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 empty:hidden">
-                    {!isMobile && (
-                      <h1 className="m-0! text-lg! font-medium">{title}</h1>
-                    )}
-                    {view !== 'overview' && !meowView && report && !isError && (
-                      <p className="text-on-surface-variant text-xs tabular-nums">
-                        {usageAmount(report.total, 'bytes')} ·{' '}
-                        {usageAmount(report.total, 'connections')}
-                      </p>
-                    )}
-                  </div>
-                  {isError ? (
-                    <Notice error>{m.traffic_unavailable()}</Notice>
-                  ) : (
-                    <AnimatedOutletPreset
-                      className="relative flex min-w-0 flex-1 flex-col gap-3"
-                      // A page sliding out keeps the report it showed, rather than
-                      // re-rendering with the next page's.
-                      renderOutlet={(outlet) => (
-                        <TrafficPageContext value={pageContext}>
-                          {outlet}
-                        </TrafficPageContext>
-                      )}
-                    />
+              renderSubpage(
+                <AnimatedOutletPreset
+                  className="relative flex min-w-0 flex-1 flex-col gap-3"
+                  // A page sliding out keeps the report it showed, rather than
+                  // re-rendering with the next page's.
+                  renderOutlet={(outlet) => (
+                    <TrafficPageContext value={pageContext}>
+                      {outlet}
+                    </TrafficPageContext>
                   )}
-                </TrafficSurface>
-              </DataPage>
+                />,
+              )
             )}
           </div>
         </SidebarProvider>

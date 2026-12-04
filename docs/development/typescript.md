@@ -292,7 +292,11 @@ page-specific data selection in its route.
   with `flex-1`. Carry this height chain through scroll-area content wrappers;
   `h-full` on a child of an auto-height parent is insufficient. Keep long content
   scrollable rather than fixing every page to the viewport height. See the
-  component's JSDoc for the layout contract.
+  component's JSDoc for the layout contract. A layout that frames the routed
+  page differently per page (through `renderOutlet` or a branch around the
+  outlet) decides the frame from `useMatches`, not the location: the location
+  changes a render before the outlet switches pages, so a page sliding out
+  would otherwise slide out in the next page's frame.
 - A tool page may opt in to the fill layout instead of scrolling as a whole, but
   only when every region of the page scrolls internally. It declares
   `staticData: { layout: 'fill' }` on its route (the option is typed in

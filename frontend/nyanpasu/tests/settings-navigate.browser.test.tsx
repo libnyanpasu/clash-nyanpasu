@@ -235,6 +235,34 @@ test('Storage appears in the Nyanpasu group and highlights when active', async (
   await expect.element(storageLink).toHaveAttribute('aria-current', 'page')
 })
 
+test('Integrations follows Remote Access and is offered to the WebUI too', async () => {
+  const view = await renderAt('/main/settings/nyanpasu/integrations')
+
+  const nyanpasuGroup = view.getByRole('group', {
+    name: m.settings_group_nyanpasu(),
+  })
+  const links = Array.from(nyanpasuGroup.element().querySelectorAll('a')).map(
+    (link) => link.getAttribute('href'),
+  )
+  expect(links.slice(-2)).toEqual([
+    '/main/settings/nyanpasu/remote-access',
+    '/main/settings/nyanpasu/integrations',
+  ])
+  await expect
+    .element(item(view, m.settings_label_integrations_description()))
+    .toHaveAttribute('aria-current', 'page')
+  await view.unmount()
+
+  const browserView = await renderAt(
+    '/main/settings/about',
+    withPermissions({ system: 'read' }),
+    browser,
+  )
+  await expect
+    .element(item(browserView, m.settings_label_integrations_description()))
+    .toBeInTheDocument()
+})
+
 test('the WebUI does not offer Storage', async () => {
   const view = await renderAt('/main/settings/about', AllPermissions, browser)
 

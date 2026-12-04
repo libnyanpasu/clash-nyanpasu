@@ -74,6 +74,7 @@ import { Route as mainMainSettingsClashCoreIndexRouteImport } from './pages/(mai
 import { Route as mainMainSettingsClashDnsIndexRouteImport } from './pages/(main)/main/settings/clash/dns/index'
 import { Route as mainMainSettingsClashNetworkIndexRouteImport } from './pages/(main)/main/settings/clash/network/index'
 import { Route as mainMainSettingsClashRuntimeIndexRouteImport } from './pages/(main)/main/settings/clash/runtime/index'
+import { Route as mainMainSettingsNyanpasuIntegrationsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/integrations/index'
 import { Route as mainMainSettingsNyanpasuInterfaceIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/index'
 import { Route as mainMainSettingsNyanpasuLogsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/logs/index'
 import { Route as mainMainSettingsNyanpasuPublicIpIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/public-ip/index'
@@ -454,6 +455,12 @@ const mainMainSettingsClashRuntimeIndexRoute =
     path: '/clash/runtime/',
     getParentRoute: () => mainMainSettingsRouteRoute,
   } as any)
+const mainMainSettingsNyanpasuIntegrationsIndexRoute =
+  mainMainSettingsNyanpasuIntegrationsIndexRouteImport.update({
+    id: '/nyanpasu/integrations/',
+    path: '/nyanpasu/integrations/',
+    getParentRoute: () => mainMainSettingsRouteRoute,
+  } as any)
 const mainMainSettingsNyanpasuInterfaceIndexRoute =
   mainMainSettingsNyanpasuInterfaceIndexRouteImport.update({
     id: '/',
@@ -611,6 +618,7 @@ export interface FileRoutesByFullPath {
   '/main/settings/clash/dns/': typeof mainMainSettingsClashDnsIndexRoute
   '/main/settings/clash/network/': typeof mainMainSettingsClashNetworkIndexRoute
   '/main/settings/clash/runtime/': typeof mainMainSettingsClashRuntimeIndexRoute
+  '/main/settings/nyanpasu/integrations/': typeof mainMainSettingsNyanpasuIntegrationsIndexRoute
   '/main/settings/nyanpasu/interface/': typeof mainMainSettingsNyanpasuInterfaceIndexRoute
   '/main/settings/nyanpasu/logs/': typeof mainMainSettingsNyanpasuLogsIndexRoute
   '/main/settings/nyanpasu/public-ip/': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
@@ -677,6 +685,7 @@ export interface FileRoutesByTo {
   '/main/settings/clash/dns': typeof mainMainSettingsClashDnsIndexRoute
   '/main/settings/clash/network': typeof mainMainSettingsClashNetworkIndexRoute
   '/main/settings/clash/runtime': typeof mainMainSettingsClashRuntimeIndexRoute
+  '/main/settings/nyanpasu/integrations': typeof mainMainSettingsNyanpasuIntegrationsIndexRoute
   '/main/settings/nyanpasu/interface': typeof mainMainSettingsNyanpasuInterfaceIndexRoute
   '/main/settings/nyanpasu/logs': typeof mainMainSettingsNyanpasuLogsIndexRoute
   '/main/settings/nyanpasu/public-ip': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
@@ -760,6 +769,7 @@ export interface FileRoutesById {
   '/(main)/main/settings/clash/dns/': typeof mainMainSettingsClashDnsIndexRoute
   '/(main)/main/settings/clash/network/': typeof mainMainSettingsClashNetworkIndexRoute
   '/(main)/main/settings/clash/runtime/': typeof mainMainSettingsClashRuntimeIndexRoute
+  '/(main)/main/settings/nyanpasu/integrations/': typeof mainMainSettingsNyanpasuIntegrationsIndexRoute
   '/(main)/main/settings/nyanpasu/interface/': typeof mainMainSettingsNyanpasuInterfaceIndexRoute
   '/(main)/main/settings/nyanpasu/logs/': typeof mainMainSettingsNyanpasuLogsIndexRoute
   '/(main)/main/settings/nyanpasu/public-ip/': typeof mainMainSettingsNyanpasuPublicIpIndexRoute
@@ -844,6 +854,7 @@ export interface FileRouteTypes {
     | '/main/settings/clash/dns/'
     | '/main/settings/clash/network/'
     | '/main/settings/clash/runtime/'
+    | '/main/settings/nyanpasu/integrations/'
     | '/main/settings/nyanpasu/interface/'
     | '/main/settings/nyanpasu/logs/'
     | '/main/settings/nyanpasu/public-ip/'
@@ -910,6 +921,7 @@ export interface FileRouteTypes {
     | '/main/settings/clash/dns'
     | '/main/settings/clash/network'
     | '/main/settings/clash/runtime'
+    | '/main/settings/nyanpasu/integrations'
     | '/main/settings/nyanpasu/interface'
     | '/main/settings/nyanpasu/logs'
     | '/main/settings/nyanpasu/public-ip'
@@ -992,6 +1004,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/clash/dns/'
     | '/(main)/main/settings/clash/network/'
     | '/(main)/main/settings/clash/runtime/'
+    | '/(main)/main/settings/nyanpasu/integrations/'
     | '/(main)/main/settings/nyanpasu/interface/'
     | '/(main)/main/settings/nyanpasu/logs/'
     | '/(main)/main/settings/nyanpasu/public-ip/'
@@ -1473,6 +1486,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsClashRuntimeIndexRouteImport
       parentRoute: typeof mainMainSettingsRouteRoute
     }
+    '/(main)/main/settings/nyanpasu/integrations/': {
+      id: '/(main)/main/settings/nyanpasu/integrations/'
+      path: '/nyanpasu/integrations'
+      fullPath: '/main/settings/nyanpasu/integrations/'
+      preLoaderRoute: typeof mainMainSettingsNyanpasuIntegrationsIndexRouteImport
+      parentRoute: typeof mainMainSettingsRouteRoute
+    }
     '/(main)/main/settings/nyanpasu/interface/': {
       id: '/(main)/main/settings/nyanpasu/interface/'
       path: '/'
@@ -1790,6 +1810,7 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsClashDnsIndexRoute: typeof mainMainSettingsClashDnsIndexRoute
   mainMainSettingsClashNetworkIndexRoute: typeof mainMainSettingsClashNetworkIndexRoute
   mainMainSettingsClashRuntimeIndexRoute: typeof mainMainSettingsClashRuntimeIndexRoute
+  mainMainSettingsNyanpasuIntegrationsIndexRoute: typeof mainMainSettingsNyanpasuIntegrationsIndexRoute
   mainMainSettingsNyanpasuLogsIndexRoute: typeof mainMainSettingsNyanpasuLogsIndexRoute
   mainMainSettingsNyanpasuPublicIpIndexRoute: typeof mainMainSettingsNyanpasuPublicIpIndexRoute
   mainMainSettingsNyanpasuRemoteAccessIndexRoute: typeof mainMainSettingsNyanpasuRemoteAccessIndexRoute
@@ -1819,6 +1840,8 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
     mainMainSettingsClashNetworkIndexRoute,
   mainMainSettingsClashRuntimeIndexRoute:
     mainMainSettingsClashRuntimeIndexRoute,
+  mainMainSettingsNyanpasuIntegrationsIndexRoute:
+    mainMainSettingsNyanpasuIntegrationsIndexRoute,
   mainMainSettingsNyanpasuLogsIndexRoute:
     mainMainSettingsNyanpasuLogsIndexRoute,
   mainMainSettingsNyanpasuPublicIpIndexRoute:

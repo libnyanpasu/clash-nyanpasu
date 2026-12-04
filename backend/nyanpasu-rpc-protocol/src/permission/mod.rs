@@ -141,6 +141,7 @@ mod tests {
                 "get_app_update_state",
                 "get_clash_config",
                 "get_clash_info",
+                "get_cli_integration",
                 "get_configuration_status",
                 "get_core_agent_skills",
                 "get_core_dir",

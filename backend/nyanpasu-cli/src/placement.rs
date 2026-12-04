@@ -1,5 +1,6 @@
 //! Placing the CLI's own files where the user or an agent looks for them: a symlink to
-//! the executable on `PATH`, a symlink to the skill folder in an agent's directory.
+//! the executable on `PATH`, a symlink (on Windows, a directory junction) to the skill folder
+//! in an agent's directory.
 
 use std::{fs, io, path::Path};
 
@@ -29,7 +30,9 @@ fn link(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(windows)]
 fn link(source: &Path, destination: &Path) -> io::Result<()> {
     if source.is_dir() {
-        std::os::windows::fs::symlink_dir(source, destination)
+        // A junction, unlike a directory symlink, needs neither elevation nor developer mode.
+        // std reads it back as a symlink, so `place_link` recognises it.
+        junction::create(source, destination)
     } else {
         std::os::windows::fs::symlink_file(source, destination)
     }
@@ -44,6 +47,12 @@ fn remove_link(path: &Path) -> io::Result<()> {
 fn remove_link(path: &Path) -> io::Result<()> {
     // A directory symlink is removed as a directory on Windows.
     fs::remove_dir(path).or_else(|_| fs::remove_file(path))
+}
+
+/// Whether two paths name the same place, ignoring the `\\?\` prefix Windows reports for
+/// a link created from a plain path.
+pub fn same_path(left: &Path, right: &Path) -> bool {
+    dunce::simplified(left) == dunce::simplified(right)
 }
 
 /// Copies a directory tree.
@@ -73,7 +82,7 @@ pub fn copy_directory(source: &Path, destination: &Path) -> io::Result<()> {
 pub fn place_link(source: &Path, destination: &Path, force: bool) -> Result<Placed, CliError> {
     match fs::symlink_metadata(destination) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
-            if fs::read_link(destination).is_ok_and(|current| current == source) {
+            if fs::read_link(destination).is_ok_and(|current| same_path(&current, source)) {
                 return Ok(Placed::AlreadyLinked);
             }
             if !force && destination.exists() {
@@ -96,5 +105,21 @@ pub fn place_link(source: &Path, destination: &Path, force: bool) -> Result<Plac
     match link(source, destination) {
         Ok(()) => Ok(Placed::Linked),
         Err(error) => Ok(Placed::Refused(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_read_back_with_a_verbatim_prefix_still_points_at_its_source() {
+        assert!(same_path(Path::new("/a/skills"), Path::new("/a/skills")));
+        assert!(!same_path(Path::new("/a/skills"), Path::new("/b/skills")));
+        #[cfg(windows)]
+        assert!(same_path(
+            Path::new(r"\\?\C:\Users\u\skills"),
+            Path::new(r"C:\Users\u\skills")
+        ));
     }
 }

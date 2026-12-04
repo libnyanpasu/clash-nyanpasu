@@ -71,7 +71,11 @@ export default function CommandCard({
         </div>
 
         <CodeBlock className="select-text">
-          <CodeBlockContent data-slot="command-card-code">
+          {/* Long paths and prompts wrap; the copied text keeps its own line breaks. */}
+          <CodeBlockContent
+            data-slot="command-card-code"
+            className="wrap-anywhere whitespace-pre-wrap"
+          >
             {command}
           </CodeBlockContent>
         </CodeBlock>

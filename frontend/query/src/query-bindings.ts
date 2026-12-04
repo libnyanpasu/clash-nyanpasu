@@ -444,6 +444,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['isAppimage', ...args],
         queryFn: () => commands.isAppimage(...args),
       }),
+    getCliIntegration: (
+      ...args: Parameters<typeof commands.getCliIntegration>
+    ) =>
+      queryOptions({
+        queryKey: ['getCliIntegration', ...args],
+        queryFn: () => commands.getCliIntegration(...args),
+      }),
     getServiceInstallPrompt: (
       ...args: Parameters<typeof commands.getServiceInstallPrompt>
     ) =>
@@ -876,6 +883,9 @@ export function createQueryBindings(rpc: RpcClient) {
       'isAppimage',
       ...args,
     ],
+    getCliIntegration: (
+      ...args: Partial<Parameters<typeof commands.getCliIntegration>>
+    ) => ['getCliIntegration', ...args],
     getServiceInstallPrompt: (
       ...args: Partial<Parameters<typeof commands.getServiceInstallPrompt>>
     ) => ['getServiceInstallPrompt', ...args],
@@ -1216,6 +1226,14 @@ export function createQueryBindings(rpc: RpcClient) {
       mutationOptions({
         mutationKey: ['installCli'],
         mutationFn: () => commands.installCli(),
+      }),
+    installAgentSkill: () =>
+      mutationOptions({
+        mutationKey: ['installAgentSkill'],
+        mutationFn: (input: {
+          agent: Parameters<typeof commands.installAgentSkill>[0]
+          force: Parameters<typeof commands.installAgentSkill>[1]
+        }) => commands.installAgentSkill(input.agent, input.force),
       }),
     restartSidecar: () =>
       mutationOptions({
@@ -1852,6 +1870,7 @@ export function createQueryBindings(rpc: RpcClient) {
     exportRemoteAccessAuthority: () => ['exportRemoteAccessAuthority'],
     openCoreDir: () => ['openCoreDir'],
     installCli: () => ['installCli'],
+    installAgentSkill: () => ['installAgentSkill'],
     restartSidecar: () => ['restartSidecar'],
     patchAppConfig: () => ['patchAppConfig'],
     patchSystemSettings: () => ['patchSystemSettings'],

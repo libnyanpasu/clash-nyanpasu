@@ -52,7 +52,6 @@ vi.mock('@/components/providers/nyanpasu-update-provider', () => ({
 vi.mock('@nyanpasu/query', async (original) => ({
   ...(await original<typeof import('@nyanpasu/query')>()),
   useSetting: () => ({ value: 'mihomo' }),
-  useCoreAgentSkillsSummary: () => ({ data: [] }),
 }))
 vi.mock(
   '../src/pages/(main)/main/settings/about/developer-debug/_modules/configuration-status',

@@ -376,3 +376,113 @@ fn contexts_survive_between_invocations_and_hold_no_secret_in_the_file() {
         assert_eq!(mode & 0o777, 0o600);
     }
 }
+
+/// The app reads `skill install --json`. The home directory comes from `HOME` only on Unix, so
+/// the test never reaches the real agent folders.
+#[cfg(unix)]
+#[test]
+fn skill_install_prints_one_json_line_for_the_app() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = directory.path().join("home");
+    let skill = directory.path().join("skills/nyanpasu-cli");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "skill").unwrap();
+
+    for outcome in ["linked", "already_linked"] {
+        let output = cli(&directory.path().join("cli.toml"))
+            .env("HOME", &home)
+            .env("NYANPASU_SKILL_DIR", &skill)
+            .args(["--json", "skill", "install", "--agent", "claude"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            code(&output),
+            0,
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "agent": "claude",
+                "directory": home.join(".claude/skills/nyanpasu-cli"),
+                "outcome": outcome,
+            })
+        );
+    }
+}
+
+/// The app reads `skill status --json`; this pins its field names.
+#[cfg(unix)]
+#[test]
+fn skill_status_prints_every_agent_for_the_app() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = directory.path().join("home");
+    let skill = directory.path().join("skills/nyanpasu-cli");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "skill").unwrap();
+
+    let output = cli(&directory.path().join("cli.toml"))
+        .env("HOME", &home)
+        .env("NYANPASU_SKILL_DIR", &skill)
+        .args(["--json", "skill", "status"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        code(&output),
+        0,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let skill = skill.canonicalize().unwrap();
+    assert_eq!(value["skill"], json!(skill));
+    assert!(value["digest"].as_str().unwrap().starts_with("sha256:"));
+    assert_eq!(
+        value["agents"],
+        json!([
+            {"agent": "claude", "directory": home.join(".claude/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+            {"agent": "codex", "directory": home.join(".codex/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+            {"agent": "agents", "directory": home.join(".agents/skills/nyanpasu-cli"), "state": "not_installed", "target": null},
+        ])
+    );
+}
+
+/// The app reads `install --check --json`; this pins its field names.
+#[cfg(unix)]
+#[test]
+fn install_check_reports_without_changing_anything() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = directory.path().join("home");
+
+    let output = cli(&directory.path().join("cli.toml"))
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .args(["--json", "install", "--check"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        code(&output),
+        0,
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "executable",
+            "link",
+            "on_path",
+            "path_command",
+            "state",
+            "system_command"
+        ]
+    );
+    assert_eq!(value["state"], "not_installed");
+    assert_eq!(value["link"], json!(home.join(".local/bin/nyanpasu-cli")));
+    assert!(!home.exists(), "the check creates nothing");
+}

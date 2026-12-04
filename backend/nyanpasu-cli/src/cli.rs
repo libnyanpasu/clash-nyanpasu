@@ -9,6 +9,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use ipnet::Ipv4Net;
 use nyanpasu_contracts::auth::TlsFingerprint;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use nyanpasu_contracts::auth::Grant;
@@ -594,12 +595,18 @@ pub struct InstallArgs {
     /// Replace an existing link that points somewhere else.
     #[arg(long)]
     pub force: bool,
+    /// Report whether the tool can be called by name and how to make it so, changing
+    /// nothing. Unlike installing, this works on every platform.
+    #[arg(long, conflicts_with = "force")]
+    pub check: bool,
 }
 
 #[derive(Debug, Subcommand)]
 pub enum SkillCommand {
     /// Print the folder that holds the agent skill.
     Path,
+    /// Report, for every agent, whether its skill directory has the skill.
+    Status,
     /// Link the skill into an agent's skill directory.
     Install {
         /// The agent to install it for.
@@ -611,8 +618,9 @@ pub enum SkillCommand {
     },
 }
 
-/// An agent with a known skill directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+/// An agent with a known skill directory, in the order `skill status` reports them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Agent {
     /// Claude Code: `~/.claude/skills`.
     Claude,

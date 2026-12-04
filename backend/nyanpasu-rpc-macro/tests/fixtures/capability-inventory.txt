@@ -59,6 +59,7 @@ get_clash_config | desktop,http | - | - | query | settings:read
 get_clash_info | desktop,http | - | - | query | settings:read
 get_clash_settings | desktop,http,local | - | - | query | settings:read
 get_clash_ws_snapshot | desktop,http | - | - | query | traffic:read
+get_cli_integration | desktop | os_integration | - | query | system:read
 get_config_features | desktop,http | - | - | query | system:read
 get_configuration_status | desktop,http,local | - | - | query | system:read
 get_configuration_status_summary | desktop,http,local | - | - | query | system:read
@@ -116,6 +117,7 @@ inspect_runtime | desktop,http | - | - | query | profile:read
 inspect_runtime_node | desktop,http | - | - | query | profile:read
 inspect_updater | desktop,http | - | - | query | system:read
 inspect_updater_summary | desktop,http | - | - | query | system:read
+install_agent_skill | desktop | os_integration | - | mutation | system:write
 install_app_update | desktop | app_update | - | mutation | system:write
 install_cli | desktop | os_integration | - | mutation | system:write
 install_service | desktop | elevation | presentation | mutation | system:write

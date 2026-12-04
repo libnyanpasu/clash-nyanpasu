@@ -145,7 +145,8 @@ export function PageTitle({
     <>
       <div
         className={cn(
-          'group sticky top-0 z-50',
+          // A flex column parent must not squeeze the title below its height.
+          'group sticky top-0 z-50 shrink-0',
           'bg-surface-container-low dark:bg-surface',
           'flex items-center gap-4',
           'h-16 px-4 md:px-6',
@@ -184,7 +185,7 @@ export function PageTitle({
       </div>
 
       <div
-        className="group relative z-20 flex h-24 px-6 pt-10 pb-4"
+        className="group relative z-20 flex h-24 shrink-0 px-6 pt-10 pb-4"
         data-slot="page-title"
         data-show-title={!showTopTitle}
       >

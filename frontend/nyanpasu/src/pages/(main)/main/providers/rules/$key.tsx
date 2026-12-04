@@ -5,6 +5,7 @@ import { InfoCard } from './_modules/info-card'
 
 export const Route = createFileRoute('/(main)/main/providers/rules/$key')({
   component: RouteComponent,
+  staticData: { crumb: { title: ({ params }) => params.key } },
 })
 
 function RouteComponent() {

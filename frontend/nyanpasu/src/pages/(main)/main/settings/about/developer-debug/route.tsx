@@ -11,7 +11,14 @@ export const Route = createFileRoute(
     }
   },
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_developer_options() } },
+  staticData: {
+    crumb: {
+      title: () => m.settings_label_developer_options(),
+      // Listed beside About in the settings navigation, so it returns to the
+      // settings hub rather than to the route it is nested under.
+      parent: () => ({ to: '/main/settings' }),
+    },
+  },
 })
 
 function RouteComponent() {

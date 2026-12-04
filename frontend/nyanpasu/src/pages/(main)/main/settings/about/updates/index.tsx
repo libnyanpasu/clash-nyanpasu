@@ -9,7 +9,14 @@ import UpdateStatusCard from './_modules/update-status-card'
 
 export const Route = createFileRoute('/(main)/main/settings/about/updates/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_updates() } },
+  staticData: {
+    crumb: {
+      title: () => m.settings_label_updates(),
+      // Listed beside About in the settings navigation, so it returns to the
+      // settings hub rather than to the route it is nested under.
+      parent: () => ({ to: '/main/settings' }),
+    },
+  },
 })
 
 // Cards keep their own height; the columns pack them without row gaps.

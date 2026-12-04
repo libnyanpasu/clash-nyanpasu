@@ -23,6 +23,7 @@ import {
   type AnyRoute,
 } from '@tanstack/react-router'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import { Route as MoreRoute } from '../src/pages/(main)/main/more/index'
 import { Route as ProfilesIndexRoute } from '../src/pages/(main)/main/profiles/index'
 import { Route as ProfilesRoute } from '../src/pages/(main)/main/profiles/route'
 import { Route as ProvidersIndexRoute } from '../src/pages/(main)/main/providers/index'
@@ -165,6 +166,12 @@ const rootRoute = createRootRoute({
   ),
 })
 
+const moreRoute = MoreRoute.update({
+  id: '/main/more/',
+  path: '/main/more',
+  getParentRoute: () => rootRoute,
+} as never)
+
 const profilesRoute = ProfilesRoute.update({
   id: '/main/profiles',
   path: '/main/profiles',
@@ -212,6 +219,7 @@ async function open(width: number, initialEntry: string) {
 
   const router = createRouter({
     routeTree: rootRoute.addChildren([
+      moreRoute,
       profilesRoute.addChildren([profilesIndexRoute]),
       providersRoute.addChildren([providersIndexRoute]),
       settingsRoute.addChildren([
@@ -279,7 +287,11 @@ async function scrollToEnd(selector: string) {
     rect.top + rect.height / 2,
   )
 
-  return { top: rect.top, covered: !bar!.contains(centre) }
+  return {
+    top: rect.top,
+    covered: !bar!.contains(centre),
+    collapsed: bar!.getAttribute('data-show-title') === 'true',
+  }
 }
 
 test('the profiles hub keeps its header pinned while it scrolls', async ({
@@ -295,12 +307,13 @@ test('the profiles hub keeps its header pinned while it scrolls', async ({
     .poll(() => document.querySelector('[data-slot="page-title"]'))
     .not.toBeNull()
 
-  const { top, covered } = await scrollToEnd(
+  const { top, covered, collapsed } = await scrollToEnd(
     '[data-slot="profiles-sidebar-scroll-area"]',
   )
 
   expect(top).toBe(0)
   expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
 })
 
 test('the providers hub keeps its header pinned while it scrolls', async ({
@@ -316,12 +329,13 @@ test('the providers hub keeps its header pinned while it scrolls', async ({
     .poll(() => document.querySelector('[data-slot="providers-group-title"]'))
     .not.toBeNull()
 
-  const { top, covered } = await scrollToEnd(
+  const { top, covered, collapsed } = await scrollToEnd(
     '[data-slot="providers-content-scroll-area"]',
   )
 
   expect(top).toBe(0)
   expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
 })
 
 test('the developer options header stays above the sticky switch', async ({
@@ -342,10 +356,37 @@ test('the developer options header stays above the sticky switch', async ({
     )
     .not.toBeNull()
 
-  const { top, covered } = await scrollToEnd(
+  const { top, covered, collapsed } = await scrollToEnd(
     '[data-slot="settings-content-scroll-area"]',
   )
 
   expect(top).toBe(0)
   expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
+})
+
+test('the more page keeps its unified header pinned while it scrolls', async ({
+  onTestFinished,
+}) => {
+  const { view, queries } = await open(414, '/main/more')
+  onTestFinished(async () => {
+    await view.unmount()
+    queries.clear()
+  })
+
+  await expect
+    .poll(() =>
+      document.querySelector(
+        '[data-slot="more-scroll-area"] [data-slot="page-title"]',
+      ),
+    )
+    .not.toBeNull()
+
+  const { top, covered, collapsed } = await scrollToEnd(
+    '[data-slot="more-scroll-area"]',
+  )
+
+  expect(top).toBe(0)
+  expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
 })

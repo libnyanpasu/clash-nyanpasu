@@ -265,11 +265,18 @@ test('the header is separate from the overview card and goes back through histor
       container.querySelector('[data-slot="profile-detail-overview"]'),
     )
     .not.toBeNull()
-  const header = container.querySelector('[data-slot="profile-detail-header"]')!
+  const headers = Array.from(
+    container.querySelectorAll('[data-slot="page-title"]'),
+  )
   const card = container.querySelector('[data-slot="profile-detail-overview"]')!
-  expect(header.contains(card)).toBe(false)
-  expect(card.contains(header)).toBe(false)
-  expect(header.textContent).toContain(remote.name)
+  expect(headers.length).toBeGreaterThan(0)
+  for (const header of headers) {
+    expect(header.contains(card)).toBe(false)
+    expect(card.contains(header)).toBe(false)
+  }
+  expect(headers.map((header) => header.textContent).join('')).toContain(
+    remote.name,
+  )
   expect(card.textContent).not.toContain(remote.name)
 
   await page
@@ -290,7 +297,7 @@ test('the back button falls back to the list without history', async ({
   })
 
   await expect
-    .poll(() => container.querySelector('[data-slot="profile-detail-header"]'))
+    .poll(() => container.querySelector('[data-slot="page-title"]'))
     .not.toBeNull()
   await page
     .getByRole('button', {
@@ -468,7 +475,9 @@ test('a transform lists where it runs and offers no preview or activation', asyn
   const card = container.querySelector('[data-slot="profile-detail-overview"]')!
   expect(card.textContent).not.toContain(transform.name)
   expect(
-    container.querySelector('[data-slot="profile-detail-header"]')?.textContent,
+    Array.from(container.querySelectorAll('[data-slot="page-title"]'))
+      .map((header) => header.textContent)
+      .join(''),
   ).toContain(transform.name)
   expect(container.textContent).not.toContain(m.profile_active_title())
   expect(container.textContent).not.toContain(m.profile_chain_editor_title())
@@ -722,7 +731,7 @@ test.for([
   })
 
   await expect
-    .poll(() => container.querySelector('[data-slot="profile-detail-header"]'))
+    .poll(() => container.querySelector('[data-slot="page-title"]'))
     .not.toBeNull()
   expect(
     container.querySelector('[data-slot="profile-detail-panel"]'),

@@ -45,7 +45,7 @@ export function LogFileMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="bottom"
+        side="top"
         align="end"
         sideOffset={8}
         collisionPadding={8}

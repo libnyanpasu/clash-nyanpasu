@@ -1548,17 +1548,16 @@ test('the toolbar shows the connections on demand and starts with its slot', asy
   await view.getByRole('button', { name: m.traffic_view_connections() }).click()
   expect(onViewConnections).toHaveBeenCalledTimes(1)
 
-  // The slot leads the header, before the title; the scope stays in the dock.
+  // The slot leads the controls, before the scope.
   const start = view.getByTestId('toolbar-start').element()
-  const title = document.querySelector('[data-slot="page-toolbar-title"]')!
   const scope = view
     .getByRole('radiogroup', { name: m.traffic_scope_label() })
     .element()
-  expect(start.closest('[data-slot=page-toolbar]')).not.toBeNull()
-  expect(
-    start.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-  expect(scope.closest('[data-slot=traffic-toolbar]')).not.toBeNull()
+  const scopeGroup = scope.closest('[data-slot="traffic-scope"]')
+  expect(start.closest('[data-slot=traffic-toolbar]')).not.toBeNull()
+  expect(start.parentElement!.firstElementChild).toBe(start)
+  expect(scopeGroup?.contains(scope)).toBe(true)
+  expect(start.nextElementSibling).toBe(scopeGroup)
 })
 
 test('desktop traffic URLs redirect to the overview and keep traffic state', async ({
@@ -1793,15 +1792,15 @@ test('the toolbar metric orders the rankings and the full list', async ({
     },
   })
   const view = await open(onTestFinished)
-  const header = () =>
-    document.querySelector<HTMLElement>('[data-slot="page-toolbar"]')!
+  const toolbar = () =>
+    document.querySelector<HTMLElement>('[data-slot="traffic-toolbar"]')!
   const host = view.getByRole('button', { name: /^api\.example\.com/ })
 
   await expect.element(host).toBeInTheDocument()
   expect(host.element().textContent).toContain('api.example.com3.00 KiB')
 
   const metric = view.getByRole('button', { name: m.traffic_metric_label() })
-  expect(header().contains(metric.element())).toBe(true)
+  expect(toolbar().contains(metric.element())).toBe(true)
   await chooseToolbarMenu(
     view,
     m.traffic_metric_label(),
@@ -1967,7 +1966,7 @@ test('a view switch keeps the figures but never draws the other columns', async 
     ),
   ).toHaveLength(0)
   const totalSummary = document.querySelector(
-    '[data-slot="page-toolbar-context"] > p',
+    '[data-slot="traffic-content"] > div > p',
   )
   expect(totalSummary?.textContent).toContain('5.00 KiB')
   expect(totalSummary?.textContent).toContain(

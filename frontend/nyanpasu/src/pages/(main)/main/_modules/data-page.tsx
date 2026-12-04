@@ -40,14 +40,10 @@ export function DataPageToolbar({
 
 export function DataPage({
   title,
-  header,
   toolbar,
   children,
 }: {
   title: string
-  /** The page's `PageToolbar`: its way back, title and page actions. */
-  header?: ReactNode
-  /** The floating dock: what the rows are searched and filtered by. */
   toolbar?: ReactNode
   children: ReactNode
 }) {
@@ -60,7 +56,7 @@ export function DataPage({
   const bottomInset = dockSpace + 32
 
   // A layout keeps its page across views with and without a dock.
-  const hasToolbar = toolbar != null
+  const hasToolbar = Boolean(toolbar)
 
   useLayoutEffect(() => {
     const section = sectionRef.current
@@ -92,8 +88,6 @@ export function DataPage({
           } as CSSProperties
         }
       >
-        {header}
-
         {children}
 
         {toolbar && (

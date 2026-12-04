@@ -13,8 +13,7 @@ import {
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
-import { BackButton } from '@/components/page-title'
-import PageToolbar from '@/components/page-toolbar'
+import { BackButton, PageTitle } from '@/components/page-title'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { useMockTrafficNow } from '@/hooks/use-mock-traffic'
@@ -28,6 +27,7 @@ import {
   DataPage,
   dataPageLayoutVariants,
   DataPageSurface,
+  DataPageToolbar,
   useDataPageBottomInset,
 } from '../../_modules/data-page'
 import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
@@ -39,7 +39,6 @@ import {
   toTopologyRequest,
   type TrafficSearch,
 } from './search'
-import TrafficActions from './traffic-actions'
 import {
   RANKINGS,
   TRAFFIC_PAGES,
@@ -48,7 +47,7 @@ import {
   withoutTrafficView,
   type TrafficView,
 } from './traffic-context'
-import TrafficToolbar from './traffic-toolbar'
+import TrafficToolbar, { TrafficActions } from './traffic-toolbar'
 import { TrafficViewSettingsProvider } from './view-settings'
 
 const RANKING_LIMIT = 5
@@ -57,7 +56,10 @@ const RANKING_LIMIT = 5
  * Fills the scroll viewport for short animated pages and grows for long ones.
  * The content must not flex-shrink, or its bottom dock padding is lost to overflow.
  */
-function TrafficSurface({ children }: PropsWithChildren) {
+function TrafficSurface({
+  header,
+  children,
+}: PropsWithChildren<{ header?: ReactNode }>) {
   const bottomInset = useDataPageBottomInset()
 
   return (
@@ -65,6 +67,8 @@ function TrafficSurface({ children }: PropsWithChildren) {
       {/* Radix inserts a content wrapper: carry the viewport height through it
           so short routes fill the surface throughout the outlet transition. */}
       <ScrollArea className="min-h-0 flex-1 overflow-clip [&>[data-slot=scroll-area-viewport]>div]:flex! [&>[data-slot=scroll-area-viewport]>div]:min-h-full! [&>[data-slot=scroll-area-viewport]>div]:flex-col">
+        {header}
+
         <div
           className="@container relative mx-auto flex min-h-full w-full max-w-7xl flex-none flex-col gap-3 p-3 md:p-4"
           data-slot="traffic-content"
@@ -254,32 +258,56 @@ export default function TrafficLayout({
             ) : (
               <DataPage
                 title={title}
-                header={
-                  <PageToolbar
-                    title={title}
-                    start={
-                      <>
-                        <BackButton search={withoutTrafficView} />
+                toolbar={
+                  // A narrow window has the way back in the page title.
+                  meowView ? (
+                    !isMobile && (
+                      <DataPageToolbar>
+                        <BackButton
+                          variant="glass"
+                          search={withoutTrafficView}
+                        />
                         {toolbarStart}
-                      </>
-                    }
-                    context={
-                      view !== 'overview' &&
-                      !meowView &&
-                      report &&
-                      !isError && (
-                        <p className="text-on-surface-variant text-xs tabular-nums">
-                          {usageAmount(report.total, 'bytes')} ·{' '}
-                          {usageAmount(report.total, 'connections')}
-                        </p>
-                      )
-                    }
-                    actions={meowView ? undefined : <TrafficActions />}
-                  />
+                      </DataPageToolbar>
+                    )
+                  ) : (
+                    <TrafficToolbar>
+                      {!isMobile && (
+                        <>
+                          <BackButton
+                            variant="glass"
+                            search={withoutTrafficView}
+                          />
+                          {toolbarStart}
+                        </>
+                      )}
+                    </TrafficToolbar>
+                  )
                 }
-                toolbar={meowView ? undefined : <TrafficToolbar />}
               >
-                <TrafficSurface>
+                <TrafficSurface
+                  header={
+                    isMobile && (
+                      <PageTitle
+                        title={title}
+                        backSearch={withoutTrafficView}
+                        start={toolbarStart}
+                        actions={!meowView && <TrafficActions />}
+                      />
+                    )
+                  }
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 empty:hidden">
+                    {!isMobile && (
+                      <h1 className="m-0! text-lg! font-medium">{title}</h1>
+                    )}
+                    {view !== 'overview' && !meowView && report && !isError && (
+                      <p className="text-on-surface-variant text-xs tabular-nums">
+                        {usageAmount(report.total, 'bytes')} ·{' '}
+                        {usageAmount(report.total, 'connections')}
+                      </p>
+                    )}
+                  </div>
                   {isError ? (
                     <Notice error>{m.traffic_unavailable()}</Notice>
                   ) : (

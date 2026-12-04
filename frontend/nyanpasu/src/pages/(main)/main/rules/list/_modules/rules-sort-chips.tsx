@@ -1,5 +1,6 @@
 import { InputChip } from '@nyanpasu/ui/chip'
 import { m } from '@/paraglide/messages'
+import { cn } from '@nyanpasu/utils'
 import { RULE_SORTS, type RuleSort } from './rule-row'
 
 const sortLabels: Record<RuleSort, () => string> = {
@@ -19,7 +20,11 @@ export function RulesSortChips({
 }) {
   return (
     <div
-      className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2"
+      className={cn(
+        'flex shrink-0 gap-2 overflow-x-auto px-3 py-2',
+        // Pinned under the page title's bar while the cards scroll.
+        'bg-surface-container-low dark:bg-surface sticky top-16 z-30',
+      )}
       data-slot="rules-sort-chips"
     >
       {RULE_SORTS.map((value) => (

@@ -1,11 +1,12 @@
 import CloseRounded from '~icons/material-symbols/close-rounded'
 import { useCallback, useDeferredValue, useMemo } from 'react'
+import { Button } from '@nyanpasu/ui/button'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useCapabilities } from '@/components/auth/capabilities'
-import { BackButton } from '@/components/page-title'
-import PageToolbar from '@/components/page-toolbar'
+import { BackButton, PageTitle } from '@/components/page-title'
 import {
   RegisterContextMenu,
   RegisterContextMenuContent,
@@ -18,7 +19,7 @@ import {
   useEntryFocus,
 } from '@/components/router/use-cross-navigate'
 import { m } from '@/paraglide/messages'
-import { useLockFn } from '@nyanpasu/hooks'
+import { useIsMobile, useLockFn } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -28,7 +29,6 @@ import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
 import ClosedViewer from './_modules/closed-viewer'
-import ConnectionsActions from './_modules/connections-actions'
 import ConnectionsToolbar from './_modules/connections-toolbar'
 import ConnectionsStatusTabs from './_modules/status-tabs'
 import type { ConnectionDetail } from './_modules/table-row'
@@ -137,6 +137,14 @@ function RouteComponent() {
     await deleteConnections.mutateAsync(null)
   })
 
+  const canCloseAll = scope !== 'closed' && canProxy
+
+  // A narrow window has the way back and the page actions in the page title,
+  // which scrolls with the cards.
+  const isCompact = useIsMobile()
+
+  const title = proxy ?? m.connections_all_connections()
+
   // Keyed by tab so switching starts the other table at the top.
   const scrollArea = (
     <ScrollArea
@@ -151,6 +159,35 @@ function RouteComponent() {
       scrollbars="both"
       type="hover"
     >
+      {isCompact && (
+        <PageTitle
+          title={title}
+          // Back to the hub, not to a selected list it would redirect back
+          // to; a link keeps the current search by default.
+          backSearch={{}}
+          start={<ReturnButton variant="raised" />}
+          actions={
+            canCloseAll && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={handleCloseAllConnections}
+                    aria-label={m.connections_close_all_connections()}
+                    icon
+                  >
+                    <CloseRounded />
+                  </Button>
+                </TooltipTrigger>
+
+                <TooltipContent>
+                  {m.connections_close_all_connections()}
+                </TooltipContent>
+              </Tooltip>
+            )
+          }
+        />
+      )}
+
       {showTable &&
         (scope === 'all' ? (
           <AllViewer
@@ -183,36 +220,23 @@ function RouteComponent() {
     </ScrollArea>
   )
 
-  const title = proxy ?? m.connections_all_connections()
-
   return (
     <Modal>
       <DataPage
         title={title}
-        header={
-          <PageToolbar
-            title={title}
-            start={
-              <>
-                {/* Back to the hub, not to a selected list it would redirect
-                    back to; a link keeps the current search by default. */}
-                <BackButton search={{}} />
-                <ReturnButton variant="raised" />
-              </>
-            }
-            actions={
-              <ConnectionsActions
-                onCloseAll={
-                  scope === 'closed' || !canProxy
-                    ? undefined
-                    : handleCloseAllConnections
-                }
-              />
-            }
-          />
-        }
         toolbar={
           <ConnectionsToolbar
+            start={
+              !isCompact && (
+                <>
+                  {/* Back to the hub, not to a selected list it would
+                      redirect back to; a link keeps the current search by
+                      default. */}
+                  <BackButton variant="glass" search={{}} />
+                  <ReturnButton />
+                </>
+              )
+            }
             tabs={
               <ConnectionsStatusTabs
                 value={scope}
@@ -229,11 +253,14 @@ function RouteComponent() {
             onSelectionChange={handleSelectionChange}
             search={search}
             onSearchChange={setSearch}
+            onCloseAll={
+              canCloseAll && !isCompact ? handleCloseAllConnections : undefined
+            }
           />
         }
       >
         <DataPageSurface>
-          {scope === 'closed' || !canProxy ? (
+          {!canCloseAll ? (
             scrollArea
           ) : (
             <RegisterContextMenu>

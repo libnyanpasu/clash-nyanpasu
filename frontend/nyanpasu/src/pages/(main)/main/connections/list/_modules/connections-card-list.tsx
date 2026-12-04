@@ -16,6 +16,7 @@ import { useTable, type RowData } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
 import { useFocusHighlight } from '../../../_modules/focus-highlight'
+import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { RowsTickContext } from './cells'
 import {
   connectionTableFeatures,
@@ -23,7 +24,8 @@ import {
 } from './connections-table'
 import { useEndReached } from './use-end-reached'
 
-// The sticky sort bar's height; the first card starts below it.
+// The sticky bars above the cards: the page title's bar and the sort bar.
+const PAGE_TITLE_BAR_HEIGHT = 64
 const SORT_BAR_HEIGHT = 40
 
 // A card's height before it is measured, and the space between two cards.
@@ -101,12 +103,15 @@ function ConnectionsCardList<TRow extends RowData>({
 
   const bottomInset = useDataPageBottomInset()
 
+  // The page title and the sort bar scroll above the cards.
+  const { ref: cards, scrollMargin } = useScrollMargin(viewportElement)
+
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     gap: CARD_GAP,
-    scrollMargin: SORT_BAR_HEIGHT,
+    scrollMargin,
     paddingEnd: bottomInset,
-    scrollPaddingStart: SORT_BAR_HEIGHT,
+    scrollPaddingStart: PAGE_TITLE_BAR_HEIGHT + SORT_BAR_HEIGHT,
     scrollPaddingEnd: bottomInset,
     getScrollElement: () => viewportElement,
     estimateSize: () => CARD_HEIGHT_ESTIMATE,
@@ -144,7 +149,8 @@ function ConnectionsCardList<TRow extends RowData>({
     <div className="min-h-full" data-slot="connections-card-list">
       <div
         className={cn(
-          'bg-surface-container-low dark:bg-surface sticky top-0 z-20',
+          // Pinned under the page title's bar.
+          'bg-surface-container-low dark:bg-surface sticky top-16 z-20',
           'flex items-center px-3',
         )}
         style={{ height: SORT_BAR_HEIGHT }}
@@ -203,6 +209,7 @@ function ConnectionsCardList<TRow extends RowData>({
       </div>
 
       <div
+        ref={cards}
         className="relative mx-3"
         style={{ height: rowVirtualizer.getTotalSize() }}
       >
@@ -221,7 +228,7 @@ function ConnectionsCardList<TRow extends RowData>({
                 data-index={virtualRow.index}
                 className="absolute top-0 left-0 w-full"
                 style={{
-                  transform: `translateY(${virtualRow.start - SORT_BAR_HEIGHT}px)`,
+                  transform: `translateY(${virtualRow.start - scrollMargin}px)`,
                 }}
               >
                 <CardRow

@@ -10,6 +10,7 @@ import { PlatformProvider } from '@nyanpasu/platform/react'
 import type {
   ConfigBackupEntry,
   StorageLocationsInfo,
+  StorageRelocationInfo,
   StorageUsage,
 } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
@@ -43,6 +44,27 @@ const LOCATIONS: StorageLocationsInfo = {
   logs: 'C:\\Users\\me\\AppData\\Local\\Clash Nyanpasu\\data\\logs',
   backups: 'C:\\Users\\me\\AppData\\Local\\Clash Nyanpasu\\data\\backups',
   install: 'C:\\Program Files\\Clash Nyanpasu',
+}
+
+/** Both directories at their defaults, with nothing left from a relocation. */
+const RELOCATION: StorageRelocationInfo = {
+  config: {
+    path: LOCATIONS.config,
+    source: { kind: 'default' },
+    default: LOCATIONS.config,
+    changeable: true,
+    shadowed: [],
+  },
+  data: {
+    path: LOCATIONS.data,
+    source: { kind: 'default' },
+    default: LOCATIONS.data,
+    changeable: true,
+    shadowed: [],
+  },
+  scheduled: false,
+  last_failure: null,
+  leftovers: [],
 }
 
 const MiB = 1024 * 1024
@@ -129,6 +151,7 @@ async function mount(
     get_storage_locations: () => LOCATIONS,
     measure_storage_usage: () => USAGE,
     list_config_backups: () => BACKUPS,
+    get_storage_relocation: () => RELOCATION,
     ...handlers,
   })
   const client = new QueryClient({

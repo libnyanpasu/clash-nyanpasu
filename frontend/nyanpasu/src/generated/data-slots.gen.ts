@@ -621,7 +621,6 @@ export const DATA_SLOTS = [
   'mips-congestion-controller-selector-card',
   'mips-congestion-controller-selector-trigger',
   'mixed-port-config-card',
-  'mobile-navbar-container',
   'modal-anchor',
   'modal-trigger',
   'modal-trigger-placeholder',

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { m } from '@/paraglide/messages'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -216,6 +217,29 @@ test('mobile settings navbar links to the settings menu and stays active on subp
   expect(settingsLink?.getAttribute('data-active')).toBe('true')
   settingsLink?.click()
   await expect.poll(() => router.state.location.pathname).toBe('/main/settings')
+  await view.unmount()
+})
+
+test('mobile navbar names its icon-only destinations', async () => {
+  proxies.publish(snapshot(0))
+  const router = createRouter({
+    routeTree: createRootRoute({ component: MobileNavbar }),
+    history: createMemoryHistory({ initialEntries: ['/main/dashboard'] }),
+  })
+  const view = await render(<RouterProvider router={router} />)
+  await expect
+    .poll(() => view.container.querySelectorAll('[role="tab"]').length)
+    .toBe(5)
+  const tabs = [...view.container.querySelectorAll('[role="tab"]')]
+
+  expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([
+    m.navbar_label_dashboard(),
+    m.navbar_label_proxies(),
+    m.navbar_label_connections(),
+    m.navbar_label_settings(),
+    m.navbar_label_more(),
+  ])
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['', '', '', '', ''])
   await view.unmount()
 })
 

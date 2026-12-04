@@ -2,6 +2,7 @@ import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { createFileRoute } from '@tanstack/react-router'
@@ -16,8 +17,15 @@ const AppContent = () => {
   return (
     <AnimatedOutletPreset
       className={cn(
-        'flex min-h-0 flex-1 flex-col overflow-hidden',
+        'isolate flex min-h-0 flex-1 flex-col overflow-hidden',
         '[&>div]:min-h-0 [&>div]:flex-1',
+        // Isolated, so no page layer can stack over the floating navbar.
+        // Pages keep their content and bottom docks clear of the navbar
+        // (--app-bottom-inset, set while it shows). A scrolling page instead
+        // pads its scroll content, so the content scrolls on under the glass.
+        'pb-(--app-bottom-inset)',
+        'has-[[data-app-content-scroll-area]:not([data-layout=fill])]:pb-0',
+        '[&_[data-app-content-scroll-area]:not([data-layout=fill])>[data-slot=scroll-area-viewport]>div]:pb-(--app-bottom-inset)',
       )}
       data-slot="app-content"
     />
@@ -41,7 +49,7 @@ function RouteComponent() {
           <Header className="shrink-0" />
 
           <div
-            className="flex min-h-0 flex-1 flex-col"
+            className="relative flex min-h-0 flex-1 flex-col"
             data-slot="app-content-container"
           >
             {!isMobile && (
@@ -62,13 +70,13 @@ function RouteComponent() {
             {isMobile && (
               <div
                 className={cn(
-                  'flex h-16 shrink-0 items-center gap-2 px-3',
-                  'bg-on-primary text-on-secondary-container',
-                  'justify-between',
+                  'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
+                  'h-16 p-2',
+                  glassSurfaceVariants(),
                 )}
                 data-slot="app-navbar-mobile"
               >
-                {isMobile ? <MobileNavbar /> : <DefaultNavbar />}
+                <MobileNavbar />
               </div>
             )}
           </div>

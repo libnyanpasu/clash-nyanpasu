@@ -1,11 +1,16 @@
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import ProxiesNavigate from './_modules/proxies-navigate'
 
 export const Route = createFileRoute('/(main)/main/proxies/')({
   component: RouteComponent,
+  // The mobile hub scrolls in its own scroll area. Filling the layout gives
+  // that area a height, or the layout's viewport scrolls instead and its
+  // sticky header has nothing to stick to.
+  staticData: { layout: 'fill' },
 })
 
 function RouteComponent() {
@@ -17,7 +22,11 @@ function RouteComponent() {
 
   return (
     <AppContentScrollArea
-      className="bg-surface-container-low dark:bg-transparent"
+      className={cn(
+        // Opaque, unlike the desktop sidebar: route transitions overlap pages.
+        'bg-surface-container-low dark:bg-surface',
+        'z-50 w-full flex-1 [&>div>div]:block!',
+      )}
       data-slot="proxies-sidebar-scroll-area"
     >
       <PageTitle />

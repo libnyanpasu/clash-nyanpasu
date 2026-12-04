@@ -1,11 +1,13 @@
 import BoxOutlineRounded from '~icons/material-symbols/box-outline-rounded'
 import DirectionsRunRounded from '~icons/material-symbols/directions-run-rounded'
+import { cva } from 'class-variance-authority'
 import { z } from 'zod'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { Sidebar, SidebarContent } from '@nyanpasu/ui/sidebar'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import { useLeafRouteLayout } from '@/components/router/route-layout'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
 import { ProxyMode, useClashProxies, useProxyMode } from '@nyanpasu/query'
@@ -26,6 +28,27 @@ export const Route = createFileRoute('/(main)/main/proxies')({
     crumb: { title: () => m.navbar_label_proxies(), hub: true },
   },
   validateSearch: searchSchema,
+})
+
+const proxiesContentVariants = cva(
+  'container mx-auto flex w-full min-w-full flex-col',
+  {
+    variants: {
+      layout: {
+        scroll: 'min-h-full',
+        fill: 'h-full',
+      },
+    },
+  },
+)
+
+const proxiesOutletVariants = cva('flex flex-1 flex-col', {
+  variants: {
+    layout: {
+      scroll: '',
+      fill: 'min-h-0',
+    },
+  },
 })
 
 const Empty = () => {
@@ -86,6 +109,8 @@ const Empty = () => {
 }
 
 function RouteComponent() {
+  const layout = useLeafRouteLayout() ?? 'scroll'
+
   const {
     proxies: { data: proxies },
   } = useClashProxies()
@@ -115,20 +140,25 @@ function RouteComponent() {
               // for AnimatedOutletPreset transition to work properly,
               // the scroll area must have overflow: clip
               'overflow-clip',
+              // A fill page scrolls in its own regions. Radix sets the viewport's
+              // overflow inline, so only an important class overrides it.
+              'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]]:overflow-clip!',
+              'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:min-h-0!',
+              'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:flex-1!',
             )}
+            data-layout={layout}
             data-slot="proxies-content-scroll-area"
           >
             {isNoProxies || proxyMode.direct ? (
               <Empty />
             ) : (
               <div
-                className={cn(
-                  'container mx-auto w-full min-w-full',
-                  'flex min-h-full flex-col',
-                )}
+                className={proxiesContentVariants({ layout })}
                 data-slot="proxies-content"
               >
-                <AnimatedOutletPreset className="flex flex-1 flex-col" />
+                <AnimatedOutletPreset
+                  className={proxiesOutletVariants({ layout })}
+                />
               </div>
             )}
           </AppContentScrollArea>

@@ -7,6 +7,10 @@ import SettingsNavigate from './_modules/settings-navigate'
 
 export const Route = createFileRoute('/(main)/main/settings/')({
   component: RouteComponent,
+  // The mobile hub scrolls in its own scroll area. Filling the layout gives
+  // that area a height, or the layout's viewport scrolls instead and its
+  // sticky header has nothing to stick to.
+  staticData: { layout: 'fill' },
 })
 
 function RouteComponent() {

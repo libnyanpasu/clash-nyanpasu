@@ -28,9 +28,12 @@ import { Route as ProfilesIndexRoute } from '../src/pages/(main)/main/profiles/i
 import { Route as ProfilesRoute } from '../src/pages/(main)/main/profiles/route'
 import { Route as ProvidersIndexRoute } from '../src/pages/(main)/main/providers/index'
 import { Route as ProvidersRoute } from '../src/pages/(main)/main/providers/route'
+import { Route as ProxiesIndexRoute } from '../src/pages/(main)/main/proxies/index'
+import { Route as ProxiesRoute } from '../src/pages/(main)/main/proxies/route'
 import { DEBUG_PAGE_UNLOCKED_STORAGE_KEY } from '../src/pages/(main)/main/settings/_modules/debug-visibility'
 import { Route as DeveloperDebugIndexRoute } from '../src/pages/(main)/main/settings/about/developer-debug/index'
 import { Route as DeveloperDebugRoute } from '../src/pages/(main)/main/settings/about/developer-debug/route'
+import { Route as SettingsIndexRoute } from '../src/pages/(main)/main/settings/index'
 import { Route as SettingsRoute } from '../src/pages/(main)/main/settings/route'
 import { TestQueryProvider } from './query-provider'
 
@@ -124,6 +127,19 @@ const providers = (prefix: string) =>
     }),
   )
 
+const proxyGroups = Array.from({ length: 12 }, (_, index) => ({
+  name: `Group-${index}`,
+  type: 'Selector',
+  all: ['node-1'],
+  now: 'node-1',
+  fixed: null,
+  delayKey: '',
+  expectedStatus: null,
+  hidden: false,
+  iconConfigured: false,
+  capabilities: { select: true, clearFixed: true },
+}))
+
 beforeEach(() => {
   mockIPC((command, args) => {
     const { method } = args as { method: string }
@@ -138,6 +154,39 @@ beforeEach(() => {
           global_transforms: [],
           items: [profile('work')],
         }
+      case 'get_profiles_listing':
+        return {
+          current: 'p',
+          global_transforms: [],
+          items: [],
+          folders: [],
+          proxy_group_layouts: {},
+        }
+      case 'get_proxies':
+        return {
+          global: null,
+          groups: proxyGroups,
+          nodes: {
+            'node-1': {
+              name: 'node-1',
+              type: 'Shadowsocks',
+              history: [{ time: '2026-10-24T00:00:00Z', delay: 100 }],
+              udp: true,
+              id: null,
+              now: null,
+              all: null,
+              testUrl: null,
+              expectedStatus: null,
+              fixed: null,
+              hidden: null,
+              icon: null,
+              emptyFallback: null,
+              provider: null,
+            },
+          },
+        }
+      case 'get_proxy_group_icons':
+        return {}
       case 'clash_api_get_providers_proxies':
         return providers('proxies')
       case 'clash_api_get_providers_rules':
@@ -202,6 +251,24 @@ const settingsRoute = SettingsRoute.update({
   getParentRoute: () => rootRoute,
 } as never)
 
+const settingsIndexRoute = SettingsIndexRoute.update({
+  id: '/main/settings/',
+  path: '/',
+  getParentRoute: () => settingsRoute,
+} as never)
+
+const proxiesRoute = ProxiesRoute.update({
+  id: '/main/proxies',
+  path: '/main/proxies',
+  getParentRoute: () => rootRoute,
+} as never)
+
+const proxiesIndexRoute = ProxiesIndexRoute.update({
+  id: '/main/proxies/',
+  path: '/',
+  getParentRoute: () => proxiesRoute,
+} as never)
+
 const developerDebugRoute = DeveloperDebugRoute.update({
   id: '/main/settings/about/developer-debug',
   path: '/about/developer-debug',
@@ -222,7 +289,9 @@ async function open(width: number, initialEntry: string) {
       moreRoute,
       profilesRoute.addChildren([profilesIndexRoute]),
       providersRoute.addChildren([providersIndexRoute]),
+      proxiesRoute.addChildren([proxiesIndexRoute]),
       settingsRoute.addChildren([
+        settingsIndexRoute,
         developerDebugRoute.addChildren([developerDebugIndexRoute]),
       ]),
     ] as never) as unknown as AnyRoute,
@@ -384,6 +453,58 @@ test('the more page keeps its unified header pinned while it scrolls', async ({
 
   const { top, covered, collapsed } = await scrollToEnd(
     '[data-slot="more-scroll-area"]',
+  )
+
+  expect(top).toBe(0)
+  expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
+})
+
+test('the settings hub collapses and pins its header while it scrolls', async ({
+  onTestFinished,
+}) => {
+  const { view, queries } = await open(414, '/main/settings')
+  onTestFinished(async () => {
+    await view.unmount()
+    queries.clear()
+  })
+
+  await expect
+    .poll(() =>
+      document.querySelector(
+        '[data-slot="settings-sidebar-scroll-area"] [data-slot="page-title"]',
+      ),
+    )
+    .not.toBeNull()
+
+  const { top, covered, collapsed } = await scrollToEnd(
+    '[data-slot="settings-sidebar-scroll-area"]',
+  )
+
+  expect(top).toBe(0)
+  expect(covered).toBe(false)
+  expect(collapsed).toBe(true)
+})
+
+test('the proxies hub collapses and pins its header while it scrolls', async ({
+  onTestFinished,
+}) => {
+  const { view, queries } = await open(414, '/main/proxies')
+  onTestFinished(async () => {
+    await view.unmount()
+    queries.clear()
+  })
+
+  await expect
+    .poll(() =>
+      document.querySelector(
+        '[data-slot="proxies-sidebar-scroll-area"] [data-slot="page-title"]',
+      ),
+    )
+    .not.toBeNull()
+
+  const { top, covered, collapsed } = await scrollToEnd(
+    '[data-slot="proxies-sidebar-scroll-area"]',
   )
 
   expect(top).toBe(0)

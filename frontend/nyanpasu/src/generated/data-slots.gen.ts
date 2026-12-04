@@ -170,6 +170,7 @@ export const DATA_SLOTS = [
   'connections-actions',
   'connections-card-list',
   'connections-card-sort',
+  'connections-card-sort-slot',
   'connections-column-settings-item',
   'connections-detail-jumps',
   'connections-filters',

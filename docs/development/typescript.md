@@ -330,9 +330,11 @@ page-specific data selection in its route.
     floating `DataPageToolbar` dock alongside filters, tabs, search, and page
     actions. On a narrow window the way back, `ReturnButton` and the page
     actions move into a `PageTitle` at the top of the list's own scroll area,
-    so its large title scrolls away with the cards, and the dock keeps only
-    search, tabs and filters. A virtual list below the title offsets its rows
-    by `useScrollMargin`.
+    so its large title scrolls away with the cards, and the dock keeps search,
+    tabs, filters and an action on the whole list, such as closing all
+    connections. A virtual list below the title offsets its rows by
+    `useScrollMargin`, and a control it owns, such as its sort menu, renders
+    into a slot in the title's actions.
   - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
     has its own way back, so the floating navbar slides away and the page's
     bottom dock takes its place and margins.

@@ -1,10 +1,8 @@
 import CloseRounded from '~icons/material-symbols/close-rounded'
 import { useCallback, useDeferredValue, useMemo } from 'react'
-import { Button } from '@nyanpasu/ui/button'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { BackButton, PageTitle } from '@/components/page-title'
 import {
@@ -28,6 +26,10 @@ import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
+import {
+  CardSortMenuSlot,
+  CardSortSlotProvider,
+} from './_modules/card-sort-slot'
 import ClosedViewer from './_modules/closed-viewer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
 import ConnectionsStatusTabs from './_modules/status-tabs'
@@ -166,25 +168,8 @@ function RouteComponent() {
           // to; a link keeps the current search by default.
           backSearch={{}}
           start={<ReturnButton variant="raised" />}
-          actions={
-            canCloseAll && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={handleCloseAllConnections}
-                    aria-label={m.connections_close_all_connections()}
-                    icon
-                  >
-                    <CloseRounded />
-                  </Button>
-                </TooltipTrigger>
-
-                <TooltipContent>
-                  {m.connections_close_all_connections()}
-                </TooltipContent>
-              </Tooltip>
-            )
-          }
+          // The card list places its sort menu here.
+          actions={<CardSortMenuSlot />}
         />
       )}
 
@@ -222,62 +207,62 @@ function RouteComponent() {
 
   return (
     <Modal>
-      <DataPage
-        title={title}
-        toolbar={
-          <ConnectionsToolbar
-            start={
-              !isCompact && (
-                <>
-                  {/* Back to the hub, not to a selected list it would
+      <CardSortSlotProvider>
+        <DataPage
+          title={title}
+          toolbar={
+            <ConnectionsToolbar
+              start={
+                !isCompact && (
+                  <>
+                    {/* Back to the hub, not to a selected list it would
                       redirect back to; a link keeps the current search by
                       default. */}
-                  <BackButton variant="glass" search={{}} />
-                  <ReturnButton />
-                </>
-              )
-            }
-            tabs={
-              <ConnectionsStatusTabs
-                value={scope}
-                onValueChange={(next) =>
-                  navigate({
-                    search: (previous) => ({ ...previous, scope: next }),
-                    state: keepReturn,
-                  })
-                }
-                selection={selection}
-              />
-            }
-            selection={selection}
-            onSelectionChange={handleSelectionChange}
-            search={search}
-            onSearchChange={setSearch}
-            onCloseAll={
-              canCloseAll && !isCompact ? handleCloseAllConnections : undefined
-            }
-          />
-        }
-      >
-        <DataPageSurface>
-          {!canCloseAll ? (
-            scrollArea
-          ) : (
-            <RegisterContextMenu>
-              <RegisterContextMenuTrigger asChild>
-                {scrollArea}
-              </RegisterContextMenuTrigger>
+                    <BackButton variant="glass" search={{}} />
+                    <ReturnButton />
+                  </>
+                )
+              }
+              tabs={
+                <ConnectionsStatusTabs
+                  value={scope}
+                  onValueChange={(next) =>
+                    navigate({
+                      search: (previous) => ({ ...previous, scope: next }),
+                      state: keepReturn,
+                    })
+                  }
+                  selection={selection}
+                />
+              }
+              selection={selection}
+              onSelectionChange={handleSelectionChange}
+              search={search}
+              onSearchChange={setSearch}
+              onCloseAll={canCloseAll ? handleCloseAllConnections : undefined}
+            />
+          }
+        >
+          <DataPageSurface>
+            {!canCloseAll ? (
+              scrollArea
+            ) : (
+              <RegisterContextMenu>
+                <RegisterContextMenuTrigger asChild>
+                  {scrollArea}
+                </RegisterContextMenuTrigger>
 
-              <RegisterContextMenuContent>
-                <ContextMenuItem onSelect={() => handleCloseAllConnections()}>
-                  <CloseRounded className="size-4" />
-                  <span>{m.connections_close_all_connections()}</span>
-                </ContextMenuItem>
-              </RegisterContextMenuContent>
-            </RegisterContextMenu>
-          )}
-        </DataPageSurface>
-      </DataPage>
+                <RegisterContextMenuContent>
+                  <ContextMenuItem onSelect={() => handleCloseAllConnections()}>
+                    <CloseRounded className="size-4" />
+                    <span>{m.connections_close_all_connections()}</span>
+                  </ContextMenuItem>
+                </RegisterContextMenuContent>
+              </RegisterContextMenu>
+            )}
+          </DataPageSurface>
+        </DataPage>
+      </CardSortSlotProvider>
     </Modal>
   )
 }

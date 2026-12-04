@@ -105,8 +105,8 @@ function makeRules() {
   })) as ClashRule[]
 }
 
-async function openRules(distinctGroups = false) {
-  await page.viewport(1280, 800)
+async function openRules(distinctGroups = false, width = 1280) {
+  await page.viewport(width, 800)
 
   backend.rules = makeRules().map((rule, index) =>
     distinctGroups ? { ...rule, proxy: `Group ${index}` } : rule,
@@ -144,6 +144,35 @@ test('rules surface sorts by connections and jumps to filtered connections', asy
     name: `120 ${m.rules_view_connections()}`,
   })
   await connections.click()
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/connections/list')
+  expect(router.state.location.search).toEqual({
+    scope: 'active',
+    filters: [{ d: 'rule', v: 'DomainSuffix,rule-119.example' }],
+  })
+})
+
+test('a narrow rules list shows cards that sort by chip and jump to connections', async ({
+  onTestFinished,
+}) => {
+  const { view, router } = await openRules(false, 414)
+  onTestFinished(async () => {
+    await view.unmount()
+    await page.viewport(1280, 800)
+  })
+
+  expect(view.container.querySelector('[data-slot="rules-header"]')).toBeNull()
+  expect(
+    view.container.querySelector('[data-slot="rules-card"]'),
+  ).not.toBeNull()
+
+  await view.getByRole('button', { name: m.rules_column_connections() }).click()
+  await expect.element(view.getByText('rule-119.example')).toBeVisible()
+
+  await view
+    .getByRole('button', { name: `120 ${m.rules_view_connections()}` })
+    .click()
   await expect
     .poll(() => router.state.location.pathname)
     .toBe('/main/connections/list')

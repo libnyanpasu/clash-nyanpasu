@@ -95,6 +95,8 @@ export interface AdaptiveDialogContentProps
     DialogSurfaceVariantsProps {
   /** Class name applied to the inner dialog surface on medium+ viewports. */
   surfaceClassName?: string
+  /** Show header and footer divider borders on medium+ viewports. */
+  divider?: boolean
   /** Block Escape and outside dismissal while an operation is pending. */
   dismissible?: boolean
   /** Clean up transient state after the closing animation completes (dialog mode). */
@@ -105,6 +107,7 @@ export interface AdaptiveDialogContentProps
 
 export function AdaptiveDialogContent({
   size,
+  divider,
   className,
   surfaceClassName,
   dismissible = true,
@@ -174,6 +177,7 @@ export function AdaptiveDialogContent({
           {...props}
           data-adaptive-mode="dialog"
           size={size}
+          divider={divider}
           dismissible={dismissible}
           onExitComplete={onExitComplete}
           className={className}

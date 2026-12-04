@@ -12,6 +12,7 @@ import {
   useEntryFocus,
 } from '@/components/router/use-cross-navigate'
 import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
 import {
   useClashProxies,
   useClashRules,
@@ -19,6 +20,7 @@ import {
   useProxyGroupIcons,
 } from '@nyanpasu/query'
 import { type Bytes, type ClashRule } from '@nyanpasu/rpc/types'
+import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -32,12 +34,14 @@ import { ruleLabel } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import { Route as ParentRoute } from '../route'
 import { rankByValue } from './_modules/rank-by-value'
+import { RuleCard } from './_modules/rule-card'
 import {
   RULE_ROW_HEIGHT,
   RuleRow,
   RulesHeader,
   type RuleSort,
 } from './_modules/rule-row'
+import { RulesSortChips } from './_modules/rules-sort-chips'
 import { useRuleStats, type RuleLiveStats } from './_modules/use-rule-stats'
 
 export const Route = createFileRoute('/(main)/main/rules/list/')({
@@ -53,6 +57,10 @@ export const Route = createFileRoute('/(main)/main/rules/list/')({
 })
 
 const EMPTY_RULES: ClashRule[] = []
+
+// A card's height before it is measured, and the space between two cards.
+const RULE_CARD_HEIGHT_ESTIMATE = 120
+const RULE_CARD_GAP = 8
 
 type RuleEntry = {
   /** 1-based position in the rule list. */
@@ -177,14 +185,19 @@ const Viewer = memo(function Viewer({
 
   const items = byLive ?? byTotal ?? entries
 
+  const isCompact = useIsMobile()
+
   const bottomInset = useDataPageBottomInset()
 
   const rowVirtualizer = useVirtualizer({
     count: items.length,
+    // Cards differ in height, so they are measured; rows have a fixed one.
+    gap: isCompact ? RULE_CARD_GAP : 0,
     paddingEnd: bottomInset,
     scrollPaddingEnd: bottomInset,
     getScrollElement: () => viewportElement,
-    estimateSize: () => RULE_ROW_HEIGHT,
+    estimateSize: () =>
+      isCompact ? RULE_CARD_HEIGHT_ESTIMATE : RULE_ROW_HEIGHT,
     getItemKey: (index) => items[index].index,
     overscan: 10,
   })
@@ -234,31 +247,39 @@ const Viewer = memo(function Viewer({
 
   return (
     <div
-      className="relative w-full"
+      className={cn('relative', isCompact ? 'mx-3' : 'w-full')}
       data-slot="rules-virtual-container"
       style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
     >
       {rowVirtualizer.getVirtualItems().map((virtualRow) => {
         const item = items[virtualRow.index]
 
+        const itemProps = {
+          index: item.index,
+          rule: item.rule,
+          label: item.label,
+          live: item.first ? live.get(item.label) : undefined,
+          total: item.first ? totals?.get(item.label) : undefined,
+          icon: groupIcons.get(item.rule.proxy),
+          search,
+          focused: item.first && item.label === focusedLabel,
+          onViewConnections: item.first ? handleViewConnections : undefined,
+          onViewUsage: item.first ? handleViewUsage : undefined,
+        }
+
         return (
           <div
             key={virtualRow.key}
+            ref={isCompact ? rowVirtualizer.measureElement : undefined}
+            data-index={virtualRow.index}
             className="absolute inset-x-0 top-0 select-text"
             style={{ transform: `translateY(${virtualRow.start}px)` }}
           >
-            <RuleRow
-              index={item.index}
-              rule={item.rule}
-              label={item.label}
-              live={item.first ? live.get(item.label) : undefined}
-              total={item.first ? totals?.get(item.label) : undefined}
-              icon={groupIcons.get(item.rule.proxy)}
-              search={search}
-              focused={item.first && item.label === focusedLabel}
-              onViewConnections={item.first ? handleViewConnections : undefined}
-              onViewUsage={item.first ? handleViewUsage : undefined}
-            />
+            {isCompact ? (
+              <RuleCard {...itemProps} />
+            ) : (
+              <RuleRow {...itemProps} />
+            )}
           </div>
         )
       })}
@@ -303,6 +324,8 @@ function RouteComponent() {
   // right after, into the scroll area's viewport already attached.
   const showRules = useDeferredValue(true, false)
 
+  const isCompact = useIsMobile()
+
   return (
     <DataPage
       title={proxy ?? m.rules_list_all_proxies()}
@@ -327,15 +350,25 @@ function RouteComponent() {
       }
     >
       <DataPageSurface className="@container overflow-hidden">
-        <ScrollArea className="min-h-0 flex-1" scrollbars="horizontal">
-          <div className="flex h-full min-h-0 min-w-[35rem] flex-1 flex-col">
-            <RulesHeader sort={sort} onSortChange={handleSortChange} />
+        {isCompact ? (
+          <>
+            <RulesSortChips sort={sort} onSortChange={handleSortChange} />
 
             <ScrollArea className="min-h-0 flex-1" type="hover">
               {showRules && <Viewer search={deferredSearch} sort={sort} />}
             </ScrollArea>
-          </div>
-        </ScrollArea>
+          </>
+        ) : (
+          <ScrollArea className="min-h-0 flex-1" scrollbars="horizontal">
+            <div className="flex h-full min-h-0 min-w-[35rem] flex-1 flex-col">
+              <RulesHeader sort={sort} onSortChange={handleSortChange} />
+
+              <ScrollArea className="min-h-0 flex-1" type="hover">
+                {showRules && <Viewer search={deferredSearch} sort={sort} />}
+              </ScrollArea>
+            </div>
+          </ScrollArea>
+        )}
       </DataPageSurface>
     </DataPage>
   )

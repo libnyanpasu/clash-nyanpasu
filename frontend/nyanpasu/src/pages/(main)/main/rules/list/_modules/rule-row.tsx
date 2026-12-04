@@ -102,7 +102,7 @@ export function RulesHeader({
   )
 }
 
-function Traffic({ value, rate }: { value: number; rate?: boolean }) {
+export function Traffic({ value, rate }: { value: number; rate?: boolean }) {
   return (
     <span
       className={cn(
@@ -116,7 +116,7 @@ function Traffic({ value, rate }: { value: number; rate?: boolean }) {
 }
 
 /** A cell that jumps to the page showing what its number counts. */
-function ViewButton({
+export function ViewButton({
   label,
   slot,
   onClick,
@@ -176,18 +176,8 @@ function TrafficPair({
   )
 }
 
-export const RuleRow = memo(function RuleRow({
-  index,
-  rule,
-  live,
-  total,
-  label,
-  icon,
-  search,
-  focused,
-  onViewConnections,
-  onViewUsage,
-}: {
+/** What a rule's row or card shows, and the jumps it offers. */
+export type RuleItemProps = {
   /** 1-based position in the rule list. */
   index: number
   rule: ClashRule
@@ -203,7 +193,20 @@ export const RuleRow = memo(function RuleRow({
   focused?: boolean
   onViewConnections?: (label: string) => void
   onViewUsage?: (label: string) => void
-}) {
+}
+
+export const RuleRow = memo(function RuleRow({
+  index,
+  rule,
+  live,
+  total,
+  label,
+  icon,
+  search,
+  focused,
+  onViewConnections,
+  onViewUsage,
+}: RuleItemProps) {
   const active = !!live && live.connections > 0
 
   const hasTotal = !!total && total.download + total.upload > 0

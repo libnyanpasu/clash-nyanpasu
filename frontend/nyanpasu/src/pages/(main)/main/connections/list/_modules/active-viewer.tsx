@@ -4,6 +4,7 @@ import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import type { SearchFilter } from '../../../_modules/traffic-filters'
 import {
@@ -14,6 +15,8 @@ import {
   TextCell,
   TrafficCell,
 } from './cells'
+import { ConnectionCard } from './connection-card'
+import ConnectionsCardList from './connections-card-list'
 import ConnectionsTable, {
   type ConnectionColumn,
   type RowProps,
@@ -78,6 +81,31 @@ const ActiveViewer = memo(function ActiveViewer({
       />
     ),
     [canProxy],
+  )
+
+  const isCompact = useIsMobile()
+
+  const renderCard = useCallback(
+    (row: ConnectionRow, focused: boolean) => (
+      <ConnectionCard
+        host={row.metadata?.host || row.metadata?.destinationIP || ''}
+        chains={row.chains}
+        rule={{ kind: row.rule, payload: row.rulePayload }}
+        process={row.metadata?.process || ''}
+        startMs={row.startMs}
+        download={row.download}
+        upload={row.upload}
+        downloadSpeed={row.downloadSpeed}
+        uploadSpeed={row.uploadSpeed}
+        search={search}
+        focused={focused}
+        onViewDetails={() => setDetailId(row.id)}
+        onCloseConnection={
+          canProxy ? () => deleteConnectionsRef.current(row.id) : undefined
+        }
+      />
+    ),
+    [canProxy, search],
   )
 
   const detail = useActiveConnectionDetail(connections, detailId)
@@ -246,25 +274,37 @@ const ActiveViewer = memo(function ActiveViewer({
     [search],
   )
 
+  // Matching ids are on their way; nothing is known to be empty yet.
+  const emptyMessage = unavailable
+    ? m.connections_active_unavailable()
+    : loading
+      ? ''
+      : m.connections_empty_message()
+
   return (
     <>
-      <ConnectionsTable
-        settingsKey="connections-columns-active"
-        columns={columns}
-        data={rows}
-        getRowId={connectionId}
-        renderRow={renderRow}
-        isRowEqual={sameTraffic}
-        // Matching ids are on their way; nothing is known to be empty yet.
-        emptyMessage={
-          unavailable
-            ? m.connections_active_unavailable()
-            : loading
-              ? ''
-              : m.connections_empty_message()
-        }
-        focusRowId={focusRowId}
-      />
+      {isCompact ? (
+        <ConnectionsCardList
+          columns={columns}
+          data={rows}
+          getRowId={connectionId}
+          renderCard={renderCard}
+          isRowEqual={sameTraffic}
+          emptyMessage={emptyMessage}
+          focusRowId={focusRowId}
+        />
+      ) : (
+        <ConnectionsTable
+          settingsKey="connections-columns-active"
+          columns={columns}
+          data={rows}
+          getRowId={connectionId}
+          renderRow={renderRow}
+          isRowEqual={sameTraffic}
+          emptyMessage={emptyMessage}
+          focusRowId={focusRowId}
+        />
+      )}
 
       <RowsTickContext.Provider value={connections}>
         <ConnectionDetailModal

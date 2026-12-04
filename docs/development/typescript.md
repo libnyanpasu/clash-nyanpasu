@@ -322,6 +322,9 @@ page-specific data selection in its route.
     `rules/list`, `logs/list`, and `topology/*`) omit `PageToolbar` at the top
     and keep `BackButton` and `ReturnButton` inside their bottom floating
     `DataPageToolbar` dock alongside filters, tabs, search, and page actions.
+  - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
+    has its own way back, so the floating navbar slides away and the page's
+    bottom dock takes its place and margins.
   - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`

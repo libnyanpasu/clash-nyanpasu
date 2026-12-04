@@ -10,9 +10,11 @@ import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import { ComponentProps, ReactElement, useMemo } from 'react'
 import AnimatedTabs, { AnimatedTabsItem } from '@nyanpasu/ui/animated-tabs'
+import { useCrumbParent } from '@/components/router/route-crumbs'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
 import { useClashProxies } from '@nyanpasu/query'
+import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import {
   Link,
@@ -235,5 +237,32 @@ export const MobileNavbar = () => {
         <MenuRounded />
       </NavbarButton>
     </AnimatedTabs>
+  )
+}
+
+/**
+ * The floating narrow-window navbar. A subpage has a way back to its parent,
+ * so the navbar slides away there and leaves the bottom of the window to the
+ * page's own controls.
+ */
+export const MobileNavbarDock = () => {
+  const isSubpage = useCrumbParent() !== undefined
+
+  return (
+    <div
+      className={cn(
+        'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
+        'h-16 p-2',
+        glassSurfaceVariants(),
+        'transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none',
+        'data-hidden:translate-y-[calc(100%+1rem+env(safe-area-inset-bottom))] data-hidden:opacity-0',
+      )}
+      data-slot="app-navbar-mobile"
+      // Kept mounted so it slides away and back.
+      data-hidden={isSubpage ? '' : undefined}
+      inert={isSubpage}
+    >
+      <MobileNavbar />
+    </div>
   )
 }

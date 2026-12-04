@@ -1,6 +1,8 @@
+import { cva } from 'class-variance-authority'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { Sidebar, SidebarContent } from '@nyanpasu/ui/sidebar'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import { useLeafRouteLayout } from '@/components/router/route-layout'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -13,7 +15,33 @@ export const Route = createFileRoute('/(main)/main/settings')({
   },
 })
 
+const settingsContentVariants = cva(
+  [
+    'container mx-auto w-full max-w-7xl',
+    'flex flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col',
+  ],
+  {
+    variants: {
+      layout: {
+        scroll: 'min-h-full',
+        fill: 'h-full',
+      },
+    },
+  },
+)
+
+const settingsOutletVariants = cva('flex flex-1 flex-col', {
+  variants: {
+    layout: {
+      scroll: '',
+      fill: 'min-h-0',
+    },
+  },
+})
+
 function RouteComponent() {
+  const layout = useLeafRouteLayout() ?? 'scroll'
+
   return (
     <Sidebar data-slot="settings-container">
       <SidebarContent
@@ -31,17 +59,22 @@ function RouteComponent() {
           // for AnimatedOutletPreset transition to work properly,
           // the scroll area must have overflow: clip
           'overflow-clip',
+          // A fill page scrolls in its own regions. Radix sets the viewport's
+          // overflow inline, so only an important class overrides it.
+          'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]]:overflow-clip!',
+          'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:min-h-0!',
+          'data-[layout=fill]:[&>[data-slot=scroll-area-viewport]>div]:flex-1!',
         )}
+        data-layout={layout}
         data-slot="settings-content-scroll-area"
       >
         <div
-          className={cn(
-            'container mx-auto w-full max-w-7xl',
-            'flex min-h-full flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col',
-          )}
+          className={settingsContentVariants({ layout })}
           data-slot="settings-content"
         >
-          <AnimatedOutletPreset />
+          <AnimatedOutletPreset
+            className={settingsOutletVariants({ layout })}
+          />
         </div>
       </AppContentScrollArea>
     </Sidebar>

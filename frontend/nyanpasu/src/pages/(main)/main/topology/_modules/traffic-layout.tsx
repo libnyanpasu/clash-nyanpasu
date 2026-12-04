@@ -27,6 +27,7 @@ import {
   DataPage,
   dataPageLayoutVariants,
   DataPageSurface,
+  DataPageToolbar,
   useDataPageBottomInset,
 } from '../../_modules/data-page'
 import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
@@ -247,28 +248,35 @@ export default function TrafficLayout({
             )}
             {index ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <AnimatedOutletPreset className="relative flex min-w-0 flex-1 flex-col" />
+                <AnimatedOutletPreset className="relative flex min-h-0 min-w-0 flex-1 flex-col" />
               </div>
             ) : (
               <DataPage
                 title={title}
-                headerStart={
-                  <>
-                    <BackButton search={withoutTrafficView} />
-                    {toolbarStart}
-                  </>
+                toolbar={
+                  meowView ? (
+                    <DataPageToolbar>
+                      <BackButton variant="glass" search={withoutTrafficView} />
+                      {toolbarStart}
+                    </DataPageToolbar>
+                  ) : (
+                    <TrafficToolbar>
+                      <BackButton variant="glass" search={withoutTrafficView} />
+                      {toolbarStart}
+                    </TrafficToolbar>
+                  )
                 }
-                headerContext={
-                  view !== 'overview' && !meowView && report && !isError ? (
-                    <p className="text-on-surface-variant text-xs tabular-nums">
-                      {usageAmount(report.total, 'bytes')} ·{' '}
-                      {usageAmount(report.total, 'connections')}
-                    </p>
-                  ) : undefined
-                }
-                toolbar={meowView ? undefined : <TrafficToolbar />}
               >
                 <TrafficSurface>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <h1 className="m-0! text-lg! font-medium">{title}</h1>
+                    {view !== 'overview' && !meowView && report && !isError && (
+                      <p className="text-on-surface-variant text-xs tabular-nums">
+                        {usageAmount(report.total, 'bytes')} ·{' '}
+                        {usageAmount(report.total, 'connections')}
+                      </p>
+                    )}
+                  </div>
                   {isError ? (
                     <Notice error>{m.traffic_unavailable()}</Notice>
                   ) : (

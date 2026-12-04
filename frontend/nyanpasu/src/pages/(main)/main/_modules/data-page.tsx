@@ -9,7 +9,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
-import PageToolbar from '@/components/page-toolbar'
 import { cn } from '@nyanpasu/utils'
 
 export const dataPageLayoutVariants = cva(
@@ -41,16 +40,10 @@ export function DataPageToolbar({
 
 export function DataPage({
   title,
-  headerStart,
-  headerContext,
-  headerActions,
   toolbar,
   children,
 }: {
   title: string
-  headerStart?: ReactNode
-  headerContext?: ReactNode
-  headerActions?: ReactNode
   toolbar?: ReactNode
   children: ReactNode
 }) {
@@ -82,18 +75,7 @@ export function DataPage({
           } as CSSProperties
         }
       >
-        {children ? (
-          <>
-            <PageToolbar
-              title={title}
-              start={headerStart}
-              context={headerContext}
-              actions={headerActions}
-            />
-
-            {children}
-          </>
-        ) : null}
+        {children}
 
         {toolbar && (
           <div

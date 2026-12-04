@@ -10,8 +10,10 @@ import {
   type NavigationListItemColor,
 } from '@nyanpasu/ui/navigation-list'
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { cn } from '@nyanpasu/utils'
 import {
   createFileRoute,
   Navigate,
@@ -26,6 +28,9 @@ import {
 
 export const Route = createFileRoute('/(main)/main/more/')({
   component: RouteComponent,
+  staticData: {
+    crumb: { title: () => m.navbar_label_more() },
+  },
 })
 
 function MoreNavigationItem<
@@ -96,24 +101,21 @@ function RouteComponent() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-slot="more-page">
-      <h1
-        className="text-on-surface shrink-0 px-6 pt-12 text-[2rem] leading-10 font-medium"
-        data-slot="more-title"
-      >
-        {m.navbar_label_more()}
-      </h1>
+    <AppContentScrollArea
+      className={cn(
+        // Opaque, unlike the desktop sidebar: route transitions overlap pages.
+        'bg-surface-container-low dark:bg-surface',
+        'z-50 w-full flex-1 [&>div>div]:block!',
+      )}
+      data-slot="more-scroll-area"
+    >
+      <PageTitle />
 
-      <AppContentScrollArea
-        className="bg-surface-container-low dark:bg-surface"
-        data-slot="more-scroll-area"
-      >
-        <NavigationList aria-label={m.more_navigation()}>
-          {MORE_DESTINATION_GROUPS.map((group) => (
-            <MoreDestinationSection key={group.label()} {...group} />
-          ))}
-        </NavigationList>
-      </AppContentScrollArea>
-    </div>
+      <NavigationList aria-label={m.more_navigation()}>
+        {MORE_DESTINATION_GROUPS.map((group) => (
+          <MoreDestinationSection key={group.label()} {...group} />
+        ))}
+      </NavigationList>
+    </AppContentScrollArea>
   )
 }

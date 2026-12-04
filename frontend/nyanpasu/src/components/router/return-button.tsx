@@ -21,7 +21,7 @@ const pageLabel = (page: CrossPage) => {
 /** Returns to the entry that jumped here; renders nothing without a ticket. */
 export function ReturnButton({
   className,
-  variant = 'raised',
+  variant = 'glass',
 }: {
   className?: string
   variant?: ComponentProps<typeof Button>['variant']

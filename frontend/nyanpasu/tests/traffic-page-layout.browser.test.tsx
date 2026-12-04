@@ -351,6 +351,36 @@ async function open(
   return view
 }
 
+test('the mobile hub scrolls within the window and keeps its header pinned', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(604, 500)
+  mockBackend()
+  const view = await open(onTestFinished)
+  await expect
+    .element(view.getByRole('link', { name: m.traffic_overview() }))
+    .toBeVisible()
+
+  const navigation = document.querySelector<HTMLElement>(
+    '[data-slot="traffic-navigation"]',
+  )!
+  const viewport = navigation.querySelector<HTMLElement>(
+    '[data-slot="scroll-area-viewport"]',
+  )!
+  const bar = navigation.querySelector<HTMLElement>('[data-slot="page-title"]')!
+
+  // The hub is as tall as the window and its list scrolls, rather than the
+  // hub growing past the window and being clipped.
+  expect(navigation.getBoundingClientRect().height).toBeLessThanOrEqual(
+    window.innerHeight,
+  )
+  expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight)
+
+  viewport.scrollTop = viewport.scrollHeight
+  await expect.poll(() => viewport.scrollTop).toBeGreaterThan(0)
+  expect(bar.getBoundingClientRect().top).toBe(0)
+})
+
 const sidebarItem = (view: Awaited<ReturnType<typeof open>>, name: string) =>
   view
     .getByRole('complementary', { name: m.traffic_sidebar() })

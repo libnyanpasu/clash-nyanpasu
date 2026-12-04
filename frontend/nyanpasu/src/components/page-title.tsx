@@ -14,6 +14,7 @@ export const BackButton = ({
   params,
   label,
   search,
+  onBack,
   className,
   variant = 'raised',
   ...props
@@ -23,13 +24,15 @@ export const BackButton = ({
   /** The accessible name of the link, since it shows only an arrow. */
   label?: string
   search?: LinkProps['search']
+  /** Custom back handler when returning through history instead of a static parent link. */
+  onBack?: () => void
 } & Omit<ComponentProps<typeof Button>, 'asChild' | 'children' | 'icon'>) => {
   const parent = useCrumbParent()
   const isMobile = useIsMobile()
 
   const target = to ?? parent?.to
 
-  if (!target || (to === undefined && parent?.hub && !isMobile)) {
+  if (!onBack && (!target || (to === undefined && parent?.hub && !isMobile))) {
     return null
   }
 
@@ -38,12 +41,31 @@ export const BackButton = ({
     label ??
     (parent ? m.navigation_return_to({ page: parent.title }) : m.profile_back())
 
+  if (onBack) {
+    return (
+      <Button
+        icon
+        variant={variant}
+        className={cn(
+          'flex shrink-0 items-center justify-center',
+          to !== undefined && 'md:hidden',
+          className,
+        )}
+        aria-label={accessibleLabel}
+        onClick={onBack}
+        {...props}
+      >
+        <ArrowBackIosNewRounded className="size-4" aria-hidden />
+      </Button>
+    )
+  }
+
   return (
     <Button
       icon
       variant={variant}
       className={cn(
-        'flex items-center justify-center',
+        'flex shrink-0 items-center justify-center',
         to !== undefined && 'md:hidden',
         className,
       )}
@@ -86,6 +108,7 @@ export function PageTitle({
   actions,
   backTo,
   backLabel,
+  onBack,
   className,
   ...props
 }: ComponentProps<'div'> & {
@@ -97,6 +120,8 @@ export function PageTitle({
   backTo?: LinkProps['to']
   /** Accessible label for the explicit back button. */
   backLabel?: string
+  /** Custom back handler when returning through history instead of a static parent link. */
+  onBack?: () => void
 }) {
   const { isPastHeader } = useScrollArea()
   const leaf = useLeafCrumb()
@@ -114,7 +139,7 @@ export function PageTitle({
     <>
       <div
         className={cn(
-          'group sticky top-0 z-10',
+          'group sticky top-0 z-50',
           'bg-surface-container-low dark:bg-surface',
           'flex items-center gap-4',
           'h-16 px-4 md:px-6',
@@ -124,14 +149,14 @@ export function PageTitle({
         data-slot="page-title"
         {...props}
       >
-        <BackButton to={backTo} label={backLabel} />
+        <BackButton to={backTo} label={backLabel} onBack={onBack} />
 
         <AnimatePresence initial={false}>
           {showTopTitle && (
             <Title
               key="page-title-top"
               layoutId={id}
-              className="text-xl font-bold"
+              className="min-w-0 truncate text-xl font-bold"
             >
               {shownTitle}
             </Title>
@@ -155,7 +180,7 @@ export function PageTitle({
             <Title
               key="page-title-main"
               layoutId={id}
-              className="text-3xl font-bold"
+              className="min-w-0 truncate text-3xl font-bold"
             >
               {shownTitle}
             </Title>

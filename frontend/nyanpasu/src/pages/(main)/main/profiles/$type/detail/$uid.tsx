@@ -1,14 +1,21 @@
+import EditSquareOutlineRounded from '~icons/material-symbols/edit-square-outline-rounded'
 import { AnimatePresence } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { type Breakpoint } from '@nyanpasu/constants'
 import { useContainerBreakpointValue } from '@nyanpasu/hooks'
 import { isRemoteItem, useProfile } from '@nyanpasu/query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  Link,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 import { PROFILE_TYPE_NAMES, ProfileType } from '../../_modules/consts'
 import { isChainProfile, isProxyProfile } from '../../_modules/utils'
 import DeleteSection from './_modules/delete-section'
@@ -21,8 +28,8 @@ import {
 } from './_modules/detail-panel'
 import FileSection from './_modules/file-section'
 import PanelEntries from './_modules/panel-entries'
-import ProfileDetailHeader from './_modules/profile-detail-header'
 import ProfileDetailSkeleton from './_modules/profile-detail-skeleton'
+import ProfileNameEditor from './_modules/profile-name-editor'
 import ProfileOverviewCard from './_modules/profile-overview-card'
 import SubscriptionSection from './_modules/subscription-section'
 import SyncHistory from './_modules/sync-history'
@@ -61,6 +68,8 @@ function RouteComponent() {
   const { uid, type } = Route.useParams()
 
   const { panel } = Route.useSearch()
+
+  const router = useRouter()
 
   const navigate = useNavigate({ from: Route.fullPath })
 
@@ -114,6 +123,17 @@ function RouteComponent() {
   const backToList = () =>
     navigate({ to: '/main/profiles/$type', params: { type } })
 
+  // Return to wherever the page was opened from; a page opened first in this
+  // session has nothing to return to, so it goes to its list.
+  const goBack = () => {
+    if (router.history.location.state.__TSR_index > 0) {
+      router.history.back()
+      return
+    }
+
+    backToList()
+  }
+
   return (
     <div
       ref={workspaceRef}
@@ -128,13 +148,15 @@ function RouteComponent() {
       >
         <div
           data-slot="profile-detail"
-          className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-8"
+          className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-8"
         >
           {query.isPending ? (
-            <ProfileDetailSkeleton />
+            <div className="px-4 pt-4">
+              <ProfileDetailSkeleton />
+            </div>
           ) : !currentProfile ? (
             <EmptyState
-              className="flex-1"
+              className="flex-1 px-4"
               message={m.profile_detail_not_found()}
             >
               <Button variant="stroked" asChild>
@@ -147,39 +169,61 @@ function RouteComponent() {
             </EmptyState>
           ) : (
             <>
-              <ProfileDetailHeader
-                type={type as ProfileType}
-                profile={currentProfile}
+              <PageTitle
+                title={currentProfile.name}
+                backLabel={m.profile_detail_back({
+                  destination: PROFILE_TYPE_NAMES[type as ProfileType],
+                })}
+                onBack={goBack}
+                actions={
+                  <ProfileNameEditor profile={currentProfile} asChild>
+                    <Button
+                      icon
+                      className="shrink-0"
+                      aria-label={m.profile_name_editor_title()}
+                    >
+                      <EditSquareOutlineRounded
+                        className="size-4"
+                        aria-hidden
+                      />
+                    </Button>
+                  </ProfileNameEditor>
+                }
               />
 
-              <ProfileOverviewCard
-                profile={currentProfile}
-                profiles={profiles}
-                isGlobal={!!query.data?.global_transforms?.includes(uid)}
-              />
-
-              {isChainProfile(currentProfile) && (
-                <UsedBySection
-                  uid={currentProfile.uid}
+              <div className="flex flex-col gap-4 px-4">
+                <ProfileOverviewCard
+                  profile={currentProfile}
                   profiles={profiles}
-                  globalTransforms={query.data?.global_transforms ?? []}
+                  isGlobal={!!query.data?.global_transforms?.includes(uid)}
                 />
-              )}
 
-              {isRemoteItem(currentProfile) && (
-                <SubscriptionSection profile={currentProfile} />
-              )}
+                {isChainProfile(currentProfile) && (
+                  <UsedBySection
+                    uid={currentProfile.uid}
+                    profiles={profiles}
+                    globalTransforms={query.data?.global_transforms ?? []}
+                  />
+                )}
 
-              <PanelEntries
-                profile={currentProfile}
-                panel={openPanel}
-                restoreFocus={closedPanel}
-                onOpen={openPanelOf}
-              />
+                {isRemoteItem(currentProfile) && (
+                  <SubscriptionSection profile={currentProfile} />
+                )}
 
-              <FileSection profile={currentProfile} />
+                <PanelEntries
+                  profile={currentProfile}
+                  panel={openPanel}
+                  restoreFocus={closedPanel}
+                  onOpen={openPanelOf}
+                />
 
-              <DeleteSection profile={currentProfile} onDeleted={backToList} />
+                <FileSection profile={currentProfile} />
+
+                <DeleteSection
+                  profile={currentProfile}
+                  onDeleted={backToList}
+                />
+              </div>
             </>
           )}
         </div>

@@ -497,6 +497,14 @@ mod tests {
         let app = nyanpasu_config::application::NyanpasuAppConfig::default();
         let query = super::delay_query(None, None, Some("200-299".into()), &app).unwrap();
         assert_eq!(query.expected.unwrap().as_str(), "200-299");
+        let query = super::delay_query(None, None, Some("*".into()), &app).unwrap();
+        assert_eq!(query.expected.unwrap().as_str(), "*");
+        assert!(
+            super::delay_query(None, None, None, &app)
+                .unwrap()
+                .expected
+                .is_none()
+        );
         assert!(
             super::delay_query(None, None, Some(String::new()), &app)
                 .unwrap()

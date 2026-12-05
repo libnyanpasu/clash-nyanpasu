@@ -115,7 +115,7 @@
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
-    "@inlang/paraglide-js": "3.3.0",
+    "@inlang/paraglide-js": "3.5.0",
     "@tauri-apps/cli": "2.13.0",
     "@types/node": "26.6.11",
     "@vitejs/plugin-react": "6.3.1",

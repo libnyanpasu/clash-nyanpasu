@@ -342,7 +342,8 @@ page-specific data selection in its route.
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`
     bar remains pinned throughout the entire scroll; only `data-[layout=fill]`
-    viewports clamp the wrapper to `min-h-0! flex-1!`.
+    and horizontal-only (`scrollbars="horizontal"`) viewports clamp the wrapper
+    to `min-h-0! flex-1!`.
 - Place a child page in its own directory with `index.tsx`, for example
   `topology/flow/index.tsx`, instead of a flat `topology/flow.tsx`. Place
   modules used only by that page in `topology/flow/_modules/`.

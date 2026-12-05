@@ -164,7 +164,7 @@ jobs:
           echo "sha=$COMMIT_SHA" >> $GITHUB_OUTPUT
 
       - name: Release
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@v3.0.5
         with:
           draft: true
           prerelease: ${{ steps.update-version.outputs.prerelease }}

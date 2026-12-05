@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ConfigurationStatusPage from '../src/pages/(main)/main/settings/about/developer-debug/_modules/configuration-status'
 import HotkeyManager from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/hotket-manager'
 import SystemServiceSwitch from '../src/pages/(main)/main/settings/system/service/_modules/system-service-switch'
+import { AllPermissions } from './all-permissions'
 
 const platform = vi.hoisted(() => ({ desktop: true }))
 const debug = vi.hoisted(() => ({
@@ -155,7 +156,9 @@ async function setup(
     <RpcProvider rpc={rpc}>
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          <SystemServiceSwitch />
+          <AllPermissions>
+            <SystemServiceSwitch />
+          </AllPermissions>
           <HotkeyManager />
         </TooltipProvider>
       </QueryClientProvider>

@@ -13,8 +13,9 @@ import { Platform, PlatformWindows } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import AutoLaunchSwitch from './_modules/auto-launch-switch'
 import DnsCacheButton from './_modules/dns-cache-button'
+import { ServiceOperationProvider } from './_modules/service-operation-context'
 import SilentLaunchSwitch from './_modules/slient-launch-switch'
-import SystemServiceCtrl from './_modules/system-service-ctrl'
+import SystemServiceCard from './_modules/system-service-card'
 import SystemServiceSwitch from './_modules/system-service-switch'
 import UwpToolsButton from './_modules/uwp-tools-button'
 
@@ -32,11 +33,13 @@ const SystemService = () => {
         </ItemSectionTitle>
       </ItemSectionHeader>
 
-      <ItemGroup>
-        <SystemServiceSwitch />
+      <ServiceOperationProvider>
+        <ItemGroup>
+          <SystemServiceCard />
 
-        <SystemServiceCtrl />
-      </ItemGroup>
+          <SystemServiceSwitch />
+        </ItemGroup>
+      </ServiceOperationProvider>
     </ItemSection>
   )
 }
@@ -88,17 +91,21 @@ function RouteComponent() {
         permission="system:read"
         fallback={<RestrictedContent />}
       >
-        <ReadOnlyScope permissions={['system:write']}>
-          <div className="space-y-4 px-4 pb-4">
-            <SystemService />
+        <ReadOnlyScope permissions={['system:write']}>{null}</ReadOnlyScope>
 
+        <div className="space-y-4 px-4 pb-4">
+          <SystemService />
+
+          <ReadOnlyScope permissions={['system:write']} banner={false}>
             <SystemLaunch />
+          </ReadOnlyScope>
 
-            <Platform when={['windows', 'macos']}>
+          <Platform when={['windows', 'macos']}>
+            <ReadOnlyScope permissions={['system:write']} banner={false}>
               <SystemTools />
-            </Platform>
-          </div>
-        </ReadOnlyScope>
+            </ReadOnlyScope>
+          </Platform>
+        </div>
       </RequireCapability>
     </>
   )

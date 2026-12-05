@@ -3,7 +3,10 @@ import '@nyanpasu/theme/styles/theme.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
-import SystemServiceCtrl from '../src/pages/(main)/main/settings/system/service/_modules/system-service-ctrl'
+import { PlatformProvider } from '@nyanpasu/platform/react'
+import { ServiceOperationProvider } from '../src/pages/(main)/main/settings/system/service/_modules/service-operation-context'
+import SystemServiceCard from '../src/pages/(main)/main/settings/system/service/_modules/system-service-card'
+import { AllPermissions } from './all-permissions'
 
 const service = vi.hoisted(() => ({
   name: 'nyanpasu-service',
@@ -42,6 +45,23 @@ const service = vi.hoisted(() => ({
 }))
 
 vi.mock('@nyanpasu/query', () => ({
+  useServiceView: () => ({
+    kind: 'ready',
+    busy: null,
+    modeEnabled: true,
+    coreHost: 'service',
+    fallback: false,
+    bundledVersion: '2.0.3',
+    serviceVersion: '2.0.3',
+    requiredVersion: null,
+    restartAttempts: 1,
+    canUninstall: false,
+  }),
+  useServiceMode: () => ({
+    value: true,
+    mutate: vi.fn(),
+    isPending: false,
+  }),
   useSystemService: () => ({
     query: { data: service },
     upsert: { mutateAsync: vi.fn(), isPending: false },
@@ -52,11 +72,22 @@ vi.mock('@nyanpasu/query', () => ({
 vi.mock('@/services/rpc', () => ({ rpc: {}, commands: {} }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
 
-test('service detail shows the key fields and fits the window', async ({
+test('service detail opens from the actions menu and fits the window', async ({
   onTestFinished,
 }) => {
   await page.viewport(1280, 720)
-  const view = await render(<SystemServiceCtrl />)
+  const view = await render(
+    <PlatformProvider
+      platform={{ surface: 'desktop', clientOs: 'linux' }}
+      bridge="tauri"
+    >
+      <AllPermissions>
+        <ServiceOperationProvider>
+          <SystemServiceCard />
+        </ServiceOperationProvider>
+      </AllPermissions>
+    </PlatformProvider>,
+  )
   onTestFinished(async () => {
     await view.unmount()
     await page.viewport(414, 896)
@@ -65,10 +96,12 @@ test('service detail shows the key fields and fits the window', async ({
   await page
     .elementLocator(
       view.container.querySelector(
-        '[data-slot="system-service-detail-button"]',
+        '[data-slot="system-service-actions-menu"]',
       )!,
     )
     .click()
+
+  await page.getByRole('menuitem', { name: 'Service Detail' }).click()
 
   const dialog = () =>
     document.querySelector<HTMLElement>('[data-slot="service-detail"]')
@@ -85,9 +118,6 @@ test('service detail shows the key fields and fits the window', async ({
   expect(text).toContain('/etc/nyanpasu-service')
   expect(rawJson()).toBeNull()
 
-  // Wider than the old fixed w-96, still inside the window. The modal shares
-  // a layout animation with its trigger, so the dialog starts near the
-  // button width and settles wider: poll for the final size.
   await expect
     .poll(() => dialog()!.getBoundingClientRect().width)
     .toBeGreaterThan(384)

@@ -12,6 +12,7 @@ import type { ConfigurationStatus, MutationOutcome } from '@nyanpasu/rpc/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ConfigurationStatusPage from '../src/pages/(main)/main/settings/about/developer-debug/_modules/configuration-status'
 import HotkeyManager from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/hotket-manager'
+import { ServiceOperationProvider } from '../src/pages/(main)/main/settings/system/service/_modules/service-operation-context'
 import SystemServiceSwitch from '../src/pages/(main)/main/settings/system/service/_modules/system-service-switch'
 import { AllPermissions } from './all-permissions'
 
@@ -157,7 +158,9 @@ async function setup(
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <AllPermissions>
-            <SystemServiceSwitch />
+            <ServiceOperationProvider>
+              <SystemServiceSwitch />
+            </ServiceOperationProvider>
           </AllPermissions>
           <HotkeyManager />
         </TooltipProvider>

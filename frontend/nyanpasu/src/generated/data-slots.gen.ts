@@ -1095,7 +1095,6 @@ export const DATA_SLOTS = [
   'system-service-status-badge',
   'system-service-switch-container',
   'system-service-switch-control',
-  'system-service-switch-trigger-wrapper',
   'system-tools-container',
   'text-marquee',
   'text-marquee-content',

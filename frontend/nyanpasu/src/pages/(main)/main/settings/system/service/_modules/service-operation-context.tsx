@@ -15,7 +15,13 @@ import {
 } from '@nyanpasu/query'
 
 export type ServiceOperation =
-  'install' | 'start' | 'restart' | 'stop' | 'uninstall' | 'enable_mode'
+  | 'install'
+  | 'start'
+  | 'restart'
+  | 'stop'
+  | 'uninstall'
+  | 'enable_mode'
+  | 'disable_mode'
 
 export interface ServiceOperationFailure {
   operation: ServiceOperation
@@ -51,8 +57,8 @@ export function ServiceOperationProvider({ children }: PropsWithChildren) {
     setPending(operation)
 
     try {
-      if (operation === 'enable_mode') {
-        await serviceMode.mutate(true)
+      if (operation === 'enable_mode' || operation === 'disable_mode') {
+        await serviceMode.mutate(operation === 'enable_mode')
       } else {
         await upsert.mutateAsync(operation)
       }

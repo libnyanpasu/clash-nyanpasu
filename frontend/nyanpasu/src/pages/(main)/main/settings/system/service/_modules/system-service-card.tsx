@@ -244,6 +244,8 @@ const getFailureTitle = (operation: ServiceOperation) => {
       return m.settings_system_proxy_system_service_ctrl_failed_uninstall()
     case 'enable_mode':
       return m.settings_system_proxy_system_service_ctrl_failed_enable_mode()
+    case 'disable_mode':
+      return m.settings_system_proxy_system_service_ctrl_failed_disable_mode()
   }
 }
 

@@ -341,8 +341,8 @@ importers:
         specifier: 1.53.2
         version: 1.53.2
       motion:
-        specifier: 15.0.0
-        version: 15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 15.0.1
+        version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -490,8 +490,8 @@ importers:
         specifier: 0.58.0
         version: 0.58.0
       motion:
-        specifier: 15.0.0
-        version: 15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 15.0.1
+        version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -708,8 +708,8 @@ importers:
         specifier: 1.53.2
         version: 1.53.2
       motion:
-        specifier: 15.0.0
-        version: 15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 15.0.1
+        version: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       radix-ui:
         specifier: 1.8.2
         version: 1.8.2(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5251,8 +5251,8 @@ packages:
     engines: {node: ^20.12.0 || >=22}
     hasBin: true
 
-  framer-motion@15.0.0:
-    resolution: {integrity: sha512-dzdbePBCNuwYnEPreWvdLFQyVlKG23LVfJYVza4WV5OwTYJohPa2DxXHbyyhkl2Pfm6obNTDAzhVHndgSLikwg==}
+  framer-motion@15.0.1:
+    resolution: {integrity: sha512-lYgjjb9z1kC9HqPf7XXNn8P2XMwONFHOVDR9leT8pFxMi5D2Lu0mGpe2FH8GAz+7vS35zS8GS+IK/+/QOoDcQA==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -5904,14 +5904,14 @@ packages:
     peerDependencies:
       monaco-editor: '>=0.36'
 
-  motion-dom@15.0.0:
-    resolution: {integrity: sha512-b9ATxRrlwkEKOO3rKLffmY/k10OSQmvbxOdE3ghD97Ln7e8XieubByF4Iq3t8V1l+YADwlVHDbayo+xAk4DEdQ==}
+  motion-dom@15.0.1:
+    resolution: {integrity: sha512-0hO6D4NzfT7MJ685nEFcpQddbHFS64Xm2J1XDx1FEZw2C7mZYU9aF8mltz8l9manRl0bGEaYELP5/3WuCORK1A==}
 
   motion-utils@15.0.0:
     resolution: {integrity: sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==}
 
-  motion@15.0.0:
-    resolution: {integrity: sha512-mnrj9mmvmFKLxyuU8SdJa/KXZXERmmTPwUjimpUL1lSx13hrHUt8DN/JRoF5PFwm7hhcghc9DhwUFgpy3EVoAA==}
+  motion@15.0.1:
+    resolution: {integrity: sha512-/pv+uvNuh5yErkctnrhVTdTi4FBkCR6KCJvPQSda45OneXYigpHygIQVqvzL13tVIAnAMiLEwVtOXhce68xuuA==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -11498,9 +11498,9 @@ snapshots:
     transitivePeerDependencies:
       - '@clack/prompts'
 
-  framer-motion@15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  framer-motion@15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      motion-dom: 15.0.0
+      motion-dom: 15.0.1
       motion-utils: 15.0.0
     optionalDependencies:
       react: 19.3.1
@@ -12390,15 +12390,15 @@ snapshots:
       vscode-uri: 3.0.8
       yaml: 2.9.1
 
-  motion-dom@15.0.0:
+  motion-dom@15.0.1:
     dependencies:
       motion-utils: 15.0.0
 
   motion-utils@15.0.0: {}
 
-  motion@15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  motion@15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      framer-motion: 15.0.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      framer-motion: 15.0.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

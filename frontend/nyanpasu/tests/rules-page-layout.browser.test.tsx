@@ -334,3 +334,50 @@ test('an old rules URL with a selection redirects with its search', async ({
 
   onTestFinished(() => view.unmount())
 })
+
+function findVerticalRulesViewport(container: HTMLElement) {
+  const virtualContainer = container.querySelector<HTMLElement>(
+    '[data-slot="rules-virtual-container"]',
+  )
+  let current = virtualContainer?.parentElement ?? null
+
+  while (current) {
+    if (current.getAttribute('data-slot') === 'scroll-area-viewport') {
+      const overflowY = getComputedStyle(current).overflowY
+
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        return current
+      }
+    }
+
+    current = current.parentElement
+  }
+
+  return null
+}
+
+test.for([
+  ['wide', 1280],
+  ['narrow', 414],
+] as const)(
+  'rules list scrolls in a %s viewport',
+  async ([, width], { onTestFinished }) => {
+    const { view } = await openRules(false, width)
+    onTestFinished(async () => {
+      await view.unmount()
+      await page.viewport(1280, 800)
+    })
+
+    const viewport = findVerticalRulesViewport(view.container)
+
+    expect(viewport).not.toBeNull()
+    expect(viewport!.clientHeight).toBeGreaterThan(0)
+    expect(viewport!.scrollHeight).toBeGreaterThan(viewport!.clientHeight)
+
+    viewport!.scrollTop = 600
+    viewport!.dispatchEvent(new Event('scroll'))
+
+    await expect.poll(() => viewport!.scrollTop).toBeGreaterThan(0)
+    await expect.element(view.getByText('rule-12.example')).toBeVisible()
+  },
+)

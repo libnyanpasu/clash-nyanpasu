@@ -170,18 +170,28 @@ function useScrollTracking(threshold = 50) {
   }
 }
 
+type ScrollAreaScrollbars = 'vertical' | 'horizontal' | 'both'
+
 export function Viewport({
   className,
   children,
+  scrollbars = 'vertical',
   ...props
-}: React.ComponentProps<typeof ScrollAreaPrimitive.Viewport>) {
+}: React.ComponentProps<typeof ScrollAreaPrimitive.Viewport> & {
+  scrollbars?: ScrollAreaScrollbars
+}) {
   return (
     <ScrollAreaPrimitive.Viewport
       data-slot="scroll-area-viewport"
       className={cn(
         'flex min-h-0 w-full flex-1 flex-col',
         'rounded-[inherit] transition-[color,box-shadow] outline-none',
-        '[&>div]:block! [&>div]:min-h-full! [&>div]:shrink-0!',
+        '[&>div]:block!',
+        // Horizontal-only viewports hide vertical overflow, so their wrapper
+        // must clamp to the viewport height rather than expanding vertically.
+        scrollbars === 'horizontal'
+          ? '[&>div]:min-h-0! [&>div]:flex-1!'
+          : '[&>div]:min-h-full! [&>div]:shrink-0!',
         className,
       )}
       {...props}
@@ -201,7 +211,7 @@ export function ScrollArea({
   scrollbars = 'vertical',
   ...props
 }: React.ComponentProps<typeof ScrollAreaPrimitive.Root> & {
-  scrollbars?: 'vertical' | 'horizontal' | 'both'
+  scrollbars?: ScrollAreaScrollbars
 }) {
   const { viewport, viewportElement, attachViewport } = useViewportProvider()
 
@@ -232,7 +242,11 @@ export function ScrollArea({
             data-scroll-direction={scrollDirection}
             {...props}
           >
-            <Viewport ref={attachViewport} onScroll={handleScroll}>
+            <Viewport
+              ref={attachViewport}
+              scrollbars={scrollbars}
+              onScroll={handleScroll}
+            >
               {children}
             </Viewport>
 
@@ -285,7 +299,7 @@ export function AppContentScrollArea({
   scrollbars = 'vertical',
   ...props
 }: React.ComponentProps<typeof ScrollAreaPrimitive.Root> & {
-  scrollbars?: 'vertical' | 'horizontal' | 'both'
+  scrollbars?: ScrollAreaScrollbars
 }) {
   const { viewport, viewportElement, attachViewport } = useViewportProvider()
 
@@ -326,7 +340,11 @@ export function AppContentScrollArea({
             data-scroll-direction={scrollDirection}
             {...props}
           >
-            <Viewport ref={attachViewport} onScroll={handleScroll}>
+            <Viewport
+              ref={attachViewport}
+              scrollbars={scrollbars}
+              onScroll={handleScroll}
+            >
               {children}
             </Viewport>
 

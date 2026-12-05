@@ -153,3 +153,47 @@ test.for([
     expect(renders).toEqual({ ref: 1, scroll: 1 })
   },
 )
+
+test('horizontal-only ScrollArea clamps its inner wrapper instead of expanding vertically', () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+
+  try {
+    flushSync(() =>
+      root.render(
+        <>
+          <ScrollArea scrollbars="horizontal" data-testid="horizontal">
+            <div />
+          </ScrollArea>
+          <ScrollArea scrollbars="vertical" data-testid="vertical">
+            <div />
+          </ScrollArea>
+          <ScrollArea scrollbars="both" data-testid="both">
+            <div />
+          </ScrollArea>
+        </>,
+      ),
+    )
+
+    const viewportOf = (id: string) =>
+      container.querySelector<HTMLElement>(
+        `[data-testid="${id}"] > [data-slot="scroll-area-viewport"]`,
+      )!
+
+    expect(viewportOf('horizontal').className).toContain('[&>div]:min-h-0!')
+    expect(viewportOf('horizontal').className).toContain('[&>div]:flex-1!')
+    expect(viewportOf('horizontal').className).not.toContain(
+      '[&>div]:min-h-full!',
+    )
+
+    for (const id of ['vertical', 'both']) {
+      expect(viewportOf(id).className).toContain('[&>div]:min-h-full!')
+      expect(viewportOf(id).className).toContain('[&>div]:shrink-0!')
+      expect(viewportOf(id).className).not.toContain('[&>div]:min-h-0!')
+    }
+  } finally {
+    root.unmount()
+    container.remove()
+  }
+})

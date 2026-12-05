@@ -231,6 +231,7 @@ unsubscribe_clash_connection_details | desktop | caller_webview | - | mutation |
 update_core | desktop | - | elevation,presentation | mutation | system:write
 update_profile | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
 update_proxy_provider | desktop,http | - | presentation | mutation | profile:write
+update_service | desktop | elevation | presentation | mutation | system:write
 url_delay_test | desktop | - | - | query | proxy:write
 view_profile | desktop | opener | - | mutation | system:write
 write_clipboard_text | desktop | clipboard | - | mutation | system:write

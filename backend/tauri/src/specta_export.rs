@@ -247,6 +247,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::os::set_profile_file_opener,
             commands::profile::content::save_profile_file,
             ipc::system::service::install_service,
+            ipc::system::service::update_service,
             ipc::system::service::uninstall_service,
             ipc::system::service::start_service,
             ipc::system::service::stop_service,

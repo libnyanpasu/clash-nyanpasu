@@ -1386,6 +1386,7 @@
   "error_runtime_start_service": "システムサービスを起動できませんでした",
   "error_runtime_stop_service": "システムサービスを停止できませんでした",
   "error_runtime_restart_service": "システムサービスを再起動できませんでした",
+  "error_runtime_update_service": "システムサービスを更新できませんでした",
   "error_runtime_uninstall_service": "システムサービスをアンインストールできませんでした",
   "error_runtime_service_hosts_core": "コアはまだサービスで実行されています。サービスをアンインストールする前に、ローカルのコアホストへ切り替えてください",
   "error_runtime_configuration_not_in_effect": "コアの準備ができていないため、設定をまだ適用できません。",

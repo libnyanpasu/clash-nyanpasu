@@ -753,6 +753,15 @@ impl CoreFacade {
         .await
     }
 
+    pub async fn update_service(&mut self) -> Result<(), CoreError> {
+        let service = self.service.clone();
+        self.service_command(
+            ServiceCommandKind::Update,
+            async move { service.update().await },
+        )
+        .await
+    }
+
     pub async fn uninstall_service(&mut self) -> Result<(), CoreError> {
         let service = self.service.clone();
         self.service_command(ServiceCommandKind::Uninstall, async move {

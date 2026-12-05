@@ -19,6 +19,7 @@ pub(in crate::client) enum ServiceOperation {
     Start,
     Stop,
     Restart,
+    Update,
     Uninstall,
 }
 

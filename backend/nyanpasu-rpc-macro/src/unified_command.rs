@@ -1520,7 +1520,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 232, "{platform} command inventory");
+            assert_eq!(rows.len(), 233, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)
@@ -1648,6 +1648,7 @@ mod tests {
         for name in [
             "flush_system_dns_cache",
             "install_service",
+            "update_service",
             "uninstall_service",
             "start_service",
             "stop_service",

@@ -1386,6 +1386,10 @@ impl NyanpasuClient {
         self.inner.reconciler.restart_service().await
     }
 
+    pub async fn update_service(&self) -> std::result::Result<(), RuntimeError> {
+        self.inner.reconciler.update_service().await
+    }
+
     pub async fn uninstall_service(&self) -> std::result::Result<(), RuntimeError> {
         self.inner.reconciler.uninstall_service().await
     }

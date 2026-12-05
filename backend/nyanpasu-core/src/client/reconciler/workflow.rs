@@ -233,6 +233,7 @@ impl RuntimeReconciler {
                 Command::StartService => self.lifecycle.execute(ServiceOperation::Start).await,
                 Command::StopService => self.lifecycle.execute(ServiceOperation::Stop).await,
                 Command::RestartService => self.lifecycle.execute(ServiceOperation::Restart).await,
+                Command::UpdateService => self.lifecycle.execute(ServiceOperation::Update).await,
                 Command::UninstallService => {
                     self.lifecycle.execute(ServiceOperation::Uninstall).await
                 }

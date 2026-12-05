@@ -70,6 +70,9 @@ pub enum RuntimeError {
     RestartService {
         failure: CoreFailure,
     },
+    UpdateService {
+        failure: CoreFailure,
+    },
     UninstallService {
         failure: CoreFailure,
     },

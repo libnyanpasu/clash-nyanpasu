@@ -1309,6 +1309,8 @@ export function createRpcClient(
       ),
     installService: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('install_service', undefined, options),
+    updateService: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('update_service', undefined, options),
     uninstallService: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('uninstall_service', undefined, options),
     startService: (options?: InvokeOptions) =>
@@ -11056,6 +11058,7 @@ export type PublicRuntimeError_Deserialize =
   | { kind: 'start_service'; core_kind?: CoreErrorKind | null }
   | { kind: 'stop_service'; core_kind?: CoreErrorKind | null }
   | { kind: 'restart_service'; core_kind?: CoreErrorKind | null }
+  | { kind: 'update_service'; core_kind?: CoreErrorKind | null }
   | { kind: 'uninstall_service'; core_kind?: CoreErrorKind | null }
   | { kind: 'move_host'; host: ExecutionHost; core_kind?: CoreErrorKind | null }
   | { kind: 'submission_unobserved'; core_kind?: CoreErrorKind | null }
@@ -11096,6 +11099,7 @@ export type PublicRuntimeError_Serialize =
   | { kind: 'start_service'; core_kind: CoreErrorKind | null }
   | { kind: 'stop_service'; core_kind: CoreErrorKind | null }
   | { kind: 'restart_service'; core_kind: CoreErrorKind | null }
+  | { kind: 'update_service'; core_kind: CoreErrorKind | null }
   | { kind: 'uninstall_service'; core_kind: CoreErrorKind | null }
   | { kind: 'move_host'; host: ExecutionHost; core_kind: CoreErrorKind | null }
   | { kind: 'submission_unobserved'; core_kind: CoreErrorKind | null }
@@ -12042,6 +12046,7 @@ export type RuntimeError_Deserialize =
   | { kind: 'start_service'; failure: CoreFailure_Deserialize }
   | { kind: 'stop_service'; failure: CoreFailure_Deserialize }
   | { kind: 'restart_service'; failure: CoreFailure_Deserialize }
+  | { kind: 'update_service'; failure: CoreFailure_Deserialize }
   | { kind: 'uninstall_service'; failure: CoreFailure_Deserialize }
   | { kind: 'move_host'; host: ExecutionHost; failure: CoreFailure_Deserialize }
   /**  The service hosts the runtime; the local host must take it over first. */
@@ -12160,6 +12165,7 @@ export type RuntimeError_Serialize =
   | { kind: 'start_service'; failure: CoreFailure_Serialize }
   | { kind: 'stop_service'; failure: CoreFailure_Serialize }
   | { kind: 'restart_service'; failure: CoreFailure_Serialize }
+  | { kind: 'update_service'; failure: CoreFailure_Serialize }
   | { kind: 'uninstall_service'; failure: CoreFailure_Serialize }
   | { kind: 'move_host'; host: ExecutionHost; failure: CoreFailure_Serialize }
   /**  The service hosts the runtime; the local host must take it over first. */

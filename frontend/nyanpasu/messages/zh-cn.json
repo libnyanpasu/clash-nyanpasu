@@ -1386,6 +1386,7 @@
   "error_runtime_start_service": "无法启动系统服务",
   "error_runtime_stop_service": "无法停止系统服务",
   "error_runtime_restart_service": "无法重启系统服务",
+  "error_runtime_update_service": "无法更新系统服务",
   "error_runtime_uninstall_service": "无法卸载系统服务",
   "error_runtime_service_hosts_core": "内核仍由系统服务托管，请先切换到本地托管再卸载服务",
   "error_runtime_configuration_not_in_effect": "内核尚未就绪，暂时无法应用配置。",

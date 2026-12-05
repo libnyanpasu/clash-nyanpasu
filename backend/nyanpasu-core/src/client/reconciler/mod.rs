@@ -76,6 +76,7 @@ pub(super) enum Command {
     StartService,
     StopService,
     RestartService,
+    UpdateService,
     UninstallService,
     PrepareService,
     InterruptConnections,
@@ -795,6 +796,9 @@ impl RuntimeReconcilerClient {
     }
     pub async fn restart_service(&self) -> Result<(), RuntimeError> {
         self.unit(Command::RestartService).await
+    }
+    pub async fn update_service(&self) -> Result<(), RuntimeError> {
+        self.unit(Command::UpdateService).await
     }
     pub async fn uninstall_service(&self) -> Result<(), RuntimeError> {
         self.unit(Command::UninstallService).await

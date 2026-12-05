@@ -76,6 +76,9 @@ struct RecoveringDaemon {
     endpoint: Arc<RecoveringEndpoint>,
     probe_fails: AtomicBool,
     probes: AtomicUsize,
+    allow_install: AtomicBool,
+    allow_update: AtomicBool,
+    updates: AtomicUsize,
     block_start: AtomicBool,
     start_entered: Notify,
     start_release: Notify,
@@ -93,10 +96,23 @@ impl ServiceProcessControl for RecoveringDaemon {
         self.delegate.probe().await
     }
     async fn install(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-        panic!("recovery must not install")
+        assert!(
+            self.allow_install.load(Ordering::SeqCst),
+            "recovery must not install"
+        );
+        self.delegate.stopped.store(false, Ordering::SeqCst);
+        self.endpoint.unavailable.store(false, Ordering::SeqCst);
+        self.delegate.install().await
     }
     async fn update(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-        panic!("recovery must not update")
+        assert!(
+            self.allow_update.load(Ordering::SeqCst),
+            "recovery must not update"
+        );
+        self.updates.fetch_add(1, Ordering::SeqCst);
+        self.delegate.stopped.store(false, Ordering::SeqCst);
+        self.endpoint.unavailable.store(false, Ordering::SeqCst);
+        self.delegate.update().await
     }
     async fn uninstall(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
         self.delegate.uninstall().await
@@ -179,6 +195,9 @@ impl RecoveryGraph {
             endpoint: endpoint.clone(),
             probe_fails: AtomicBool::new(false),
             probes: AtomicUsize::new(0),
+            allow_install: AtomicBool::new(false),
+            allow_update: AtomicBool::new(false),
+            updates: AtomicUsize::new(0),
             block_start: AtomicBool::new(false),
             start_entered: Notify::new(),
             start_release: Notify::new(),
@@ -1009,4 +1028,73 @@ async fn a_settled_action_is_consumed_before_recovery_on_the_same_tick() {
         graph.client.reconciler_status().conclusion.label(),
         "Converged"
     );
+}
+
+#[tokio::test]
+async fn update_service_is_rejected_while_service_hosts_core() {
+    let graph = RecoveryGraph::new(true).await;
+    graph.daemon.allow_update.store(true, Ordering::SeqCst);
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Service);
+    assert!(matches!(
+        graph.client.update_service().await.unwrap_err(),
+        RuntimeError::ServiceHostsCore
+    ));
+    assert_eq!(graph.daemon.updates.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn update_service_updates_reprobes_and_adopts_service_host() {
+    let graph = RecoveryGraph::new(true).await;
+    graph.client.stop_service().await.unwrap();
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Local);
+    graph.daemon.allow_update.store(true, Ordering::SeqCst);
+    let probes_before = graph.daemon.probes.load(Ordering::SeqCst);
+    graph.client.update_service().await.unwrap();
+    assert_eq!(graph.daemon.updates.load(Ordering::SeqCst), 1);
+    assert!(
+        graph.daemon.probes.load(Ordering::SeqCst) > probes_before,
+        "update_service must re-probe the daemon after updating"
+    );
+    assert_eq!(
+        graph.client.core_status().host,
+        ExecutionHost::Service,
+        "reconciler converge adopts the ready daemon in the same round when service mode is enabled"
+    );
+    assert_eq!(
+        graph.client.core_status().connectivity,
+        EndpointConnectivity::Connected
+    );
+}
+
+/// The settings card does not restart the sidecar after a service action:
+/// the reconcile round that runs the action moves the core back to the
+/// service when service mode is on. Each test starts from a stopped daemon
+/// with the core running locally.
+async fn graph_with_stopped_daemon() -> RecoveryGraph {
+    let graph = RecoveryGraph::new(true).await;
+    graph.daemon.allow_install.store(true, Ordering::SeqCst);
+    graph.client.stop_service().await.unwrap();
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Local);
+    graph
+}
+
+#[tokio::test]
+async fn install_service_adopts_the_service_host_in_the_same_round() {
+    let graph = graph_with_stopped_daemon().await;
+    graph.client.install_service().await.unwrap();
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Service);
+}
+
+#[tokio::test]
+async fn start_service_adopts_the_service_host_in_the_same_round() {
+    let graph = graph_with_stopped_daemon().await;
+    graph.client.start_service().await.unwrap();
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Service);
+}
+
+#[tokio::test]
+async fn restart_service_adopts_the_service_host_in_the_same_round() {
+    let graph = graph_with_stopped_daemon().await;
+    graph.client.restart_service().await.unwrap();
+    assert_eq!(graph.client.core_status().host, ExecutionHost::Service);
 }

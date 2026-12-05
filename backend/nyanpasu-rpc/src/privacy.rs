@@ -814,6 +814,9 @@ fn project_runtime_error(error: &RuntimeError) -> PublicRuntimeError {
         RuntimeError::RestartService { failure } => PublicRuntimeError::RestartService {
             core_kind: failure.kind,
         },
+        RuntimeError::UpdateService { failure } => PublicRuntimeError::UpdateService {
+            core_kind: failure.kind,
+        },
         RuntimeError::UninstallService { failure } => PublicRuntimeError::UninstallService {
             core_kind: failure.kind,
         },

@@ -1386,6 +1386,7 @@
   "error_runtime_start_service": "無法啟動系統服務",
   "error_runtime_stop_service": "無法停止系統服務",
   "error_runtime_restart_service": "無法重新啟動系統服務",
+  "error_runtime_update_service": "無法更新系統服務",
   "error_runtime_uninstall_service": "無法解除安裝系統服務",
   "error_runtime_service_hosts_core": "核心仍由系統服務代管，請先切換為本機代管再解除安裝服務",
   "error_runtime_configuration_not_in_effect": "核心尚未就緒，暫時無法套用設定。",

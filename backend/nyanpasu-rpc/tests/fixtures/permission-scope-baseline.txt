@@ -229,6 +229,7 @@ command | unsubscribe_clash_connection_details | read | mutation | desktop | cal
 command | update_core | system | mutation | desktop |  | elevation,presentation
 command | update_profile | profile | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | update_proxy_provider | profile | mutation | desktop,http |  | presentation
+command | update_service | system | mutation | desktop | elevation | presentation
 command | url_delay_test | proxy | query | desktop |  |
 command | view_profile | system | mutation | desktop | opener |
 command | write_clipboard_text | system | mutation | desktop | clipboard |

@@ -7,6 +7,13 @@ import type {
 /** The delay source of a group that tests with the app's default URL. */
 export const DEFAULT_DELAY_KEY = ''
 
+/** Mihomo's `*` means no expected status; the RPC validator accepts concrete codes and ranges. */
+export function normalizeExpectedStatus(
+  expected: string | null | undefined,
+): string | null {
+  return expected === '*' ? null : (expected ?? null)
+}
+
 /** Anything that names the delay source its members are shown with. */
 export type DelayKeySource = { delayKey: string }
 

@@ -12,7 +12,11 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
-import { collectDelayKeys, groupDelayKey } from './proxy-delay'
+import {
+  collectDelayKeys,
+  groupDelayKey,
+  normalizeExpectedStatus,
+} from './proxy-delay'
 import { invokeMutation, invokeQuery } from './query-options'
 
 /**
@@ -175,7 +179,7 @@ export const useClashProxies = () => {
           provider,
           options?.group ?? null,
           null,
-          options?.expected ?? null,
+          normalizeExpectedStatus(options?.expected),
         ),
       )
       return {
@@ -212,7 +216,7 @@ export const useClashProxies = () => {
   >({
     mutationFn: async (args: [string, ClashDelayOptions?]) => {
       const [group, options] = args
-      const expected = options?.expected ?? null
+      const expected = normalizeExpectedStatus(options?.expected)
       // The cached snapshot can predate a pin made in flight, in another
       // window, or by an external dashboard, so ask the core before choosing.
       const data = await invokeMutation(api.mutations.mutateProxies())

@@ -16,6 +16,7 @@ import {
   menuLabelVariants,
   menuSeparatorVariants,
   MenuSurface,
+  preserveSubmenuOnEnterContent,
   type MenuDensity,
   type MenuSurfaceVariant,
   type MenuVariant,
@@ -238,6 +239,7 @@ export const DropdownMenuSub = ({
 export function DropdownMenuSubTrigger({
   children,
   className,
+  onPointerLeave,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
   const { variant, density } = useDropdownMenuStyle()
@@ -250,6 +252,10 @@ export function DropdownMenuSubTrigger({
         'pe-2',
         className,
       )}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        preserveSubmenuOnEnterContent(event)
+      }}
       {...props}
     >
       <Slot.Slottable>{children}</Slot.Slottable>

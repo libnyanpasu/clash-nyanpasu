@@ -14,6 +14,7 @@ import {
   menuLabelVariants,
   menuSeparatorVariants,
   MenuSurface,
+  preserveSubmenuOnEnterContent,
   type MenuDensity,
   type MenuSurfaceVariant,
   type MenuVariant,
@@ -153,6 +154,7 @@ export const ContextMenuSub = ({
 export function ContextMenuSubTrigger({
   children,
   className,
+  onPointerLeave,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
   const { variant, density } = useContextMenuStyle()
@@ -165,6 +167,10 @@ export function ContextMenuSubTrigger({
         'pe-2',
         className,
       )}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        preserveSubmenuOnEnterContent(event)
+      }}
       {...props}
     >
       <Slot.Slottable>{children}</Slot.Slottable>

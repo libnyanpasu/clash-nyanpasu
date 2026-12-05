@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority'
 import { motion, useReducedMotion } from 'motion/react'
 import { Slot } from 'radix-ui'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, PointerEvent } from 'react'
 import { cn } from '@nyanpasu/utils'
 import {
   floatingSurfaceVariants,
@@ -198,6 +198,32 @@ export const menuSeparatorVariants = cva('', {
     variant: 'default',
   },
 })
+
+/**
+ * Prevents Radix's submenu trigger leave handler from closing a flipped submenu
+ * when the pointer moves directly into its controlled content before an
+ * intermediate `pointermove` updates Radix's horizontal direction ref.
+ */
+export function preserveSubmenuOnEnterContent(
+  event: PointerEvent<HTMLElement>,
+) {
+  if (event.defaultPrevented) return
+
+  const contentId = event.currentTarget.getAttribute('aria-controls')
+  if (!contentId) return
+
+  const ownerDocument = event.currentTarget.ownerDocument
+  const subContent = ownerDocument.getElementById(contentId)
+  const NodeCtor = ownerDocument.defaultView?.Node ?? Node
+
+  if (
+    subContent &&
+    event.relatedTarget instanceof NodeCtor &&
+    subContent.contains(event.relatedTarget)
+  ) {
+    event.preventDefault()
+  }
+}
 
 /** The shared popup surface and opening motion for project menus. */
 export function MenuSurface({

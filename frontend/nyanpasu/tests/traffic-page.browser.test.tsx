@@ -1483,7 +1483,9 @@ test('a dense flow of few rows is drawn from the top of its columns', async ({
     ...document.querySelectorAll('[data-slot="sankey-bands"] path'),
   ]
   await expect.poll(() => bands().length).toBe(544)
-  expect(target.element().querySelector('rect')?.getAttribute('y')).toBe('0')
+  const rect = target.element().querySelector('rect')
+  expect(rect?.getAttribute('y')).not.toBeNull()
+  expect(rect?.y.baseVal.value).toBe(0)
 })
 
 test('the largest value does not spread the values into a call', () => {

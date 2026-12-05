@@ -12,6 +12,7 @@ import {
   memberDelay,
   memberState,
   nodeDelayHistory,
+  normalizeExpectedStatus,
   resolveChain,
 } from '../src/ipc/proxy-delay'
 
@@ -63,6 +64,14 @@ const snapshot = (
 const sample = (delay: number, time = '') => ({
   alive: delay > 0,
   history: [{ time, delay }],
+})
+
+test('the wildcard expected status is omitted while concrete statuses pass through', () => {
+  expect(normalizeExpectedStatus('*')).toBeNull()
+  expect(normalizeExpectedStatus('204')).toBe('204')
+  expect(normalizeExpectedStatus('200-299')).toBe('200-299')
+  expect(normalizeExpectedStatus(null)).toBeNull()
+  expect(normalizeExpectedStatus(undefined)).toBeNull()
 })
 
 test('a delay source is named by its key and never by a URL', () => {

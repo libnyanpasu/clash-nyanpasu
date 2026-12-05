@@ -133,6 +133,9 @@ cases!(
     RestartService {
         failure: core_failure(present),
     },
+    UpdateService {
+        failure: core_failure(present),
+    },
     UninstallService {
         failure: core_failure(present),
     },

@@ -229,6 +229,7 @@ command | unsubscribe_clash_connection_details | traffic:read | traffic.connecti
 command | update_core | system:write | system.core |  |  | desktop | tauri/src/ipc.rs
 command | update_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | update_proxy_provider | profile:write | profile.providers |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
+command | update_service | system:write | system.service |  |  | desktop | tauri/src/ipc.rs
 command | url_delay_test | proxy:write | proxy.delay |  | write | desktop | tauri/src/ipc.rs
 command | view_profile | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
 command | write_clipboard_text | system:write | system.os |  |  | desktop | tauri/src/ipc.rs

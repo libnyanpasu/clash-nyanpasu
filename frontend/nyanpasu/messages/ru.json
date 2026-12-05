@@ -1455,6 +1455,7 @@
   "error_runtime_start_service": "Не удалось запустить системную службу",
   "error_runtime_stop_service": "Не удалось остановить системную службу",
   "error_runtime_restart_service": "Не удалось перезапустить системную службу",
+  "error_runtime_update_service": "Не удалось обновить системную службу",
   "error_runtime_uninstall_service": "Не удалось удалить системную службу",
   "error_runtime_service_hosts_core": "Ядро всё ещё работает под службой; переключитесь на локальный хост, прежде чем удалять службу",
   "error_runtime_configuration_not_in_effect": "Ядро ещё не готово применить конфигурацию.",

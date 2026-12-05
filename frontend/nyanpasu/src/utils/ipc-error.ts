@@ -602,6 +602,8 @@ function publicRuntimeErrorMessage(error: PublicRuntimeError): string {
       return withCoreReason(m.error_runtime_stop_service(), error.core_kind)
     case 'restart_service':
       return withCoreReason(m.error_runtime_restart_service(), error.core_kind)
+    case 'update_service':
+      return withCoreReason(m.error_runtime_update_service(), error.core_kind)
     case 'uninstall_service':
       return withCoreReason(
         m.error_runtime_uninstall_service(),
@@ -1099,6 +1101,11 @@ export function runtimeErrorMessage(
     case 'restart_service':
       return coreOperationMessage(
         m.error_runtime_restart_service(),
+        error.failure,
+      )
+    case 'update_service':
+      return coreOperationMessage(
+        m.error_runtime_update_service(),
         error.failure,
       )
     case 'uninstall_service':

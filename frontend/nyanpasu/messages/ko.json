@@ -1386,6 +1386,7 @@
   "error_runtime_start_service": "시스템 서비스를 시작하지 못했습니다",
   "error_runtime_stop_service": "시스템 서비스를 중지하지 못했습니다",
   "error_runtime_restart_service": "시스템 서비스를 다시 시작하지 못했습니다",
+  "error_runtime_update_service": "시스템 서비스를 업데이트하지 못했습니다",
   "error_runtime_uninstall_service": "시스템 서비스를 제거하지 못했습니다",
   "error_runtime_service_hosts_core": "코어가 아직 서비스에서 실행 중입니다. 로컬 코어 호스트로 전환한 뒤 서비스를 제거하세요",
   "error_runtime_configuration_not_in_effect": "코어가 아직 준비되지 않아 설정을 적용할 수 없습니다.",

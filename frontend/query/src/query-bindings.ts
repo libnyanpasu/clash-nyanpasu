@@ -1590,6 +1590,11 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['installService'],
         mutationFn: () => commands.installService(),
       }),
+    updateService: () =>
+      mutationOptions({
+        mutationKey: ['updateService'],
+        mutationFn: () => commands.updateService(),
+      }),
     uninstallService: () =>
       mutationOptions({
         mutationKey: ['uninstallService'],
@@ -1950,6 +1955,7 @@ export function createQueryBindings(rpc: RpcClient) {
     setProfileFileOpener: () => ['setProfileFileOpener'],
     saveProfileFile: () => ['saveProfileFile'],
     installService: () => ['installService'],
+    updateService: () => ['updateService'],
     uninstallService: () => ['uninstallService'],
     startService: () => ['startService'],
     stopService: () => ['stopService'],

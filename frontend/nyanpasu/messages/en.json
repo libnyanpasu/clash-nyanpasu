@@ -1467,6 +1467,7 @@
   "error_runtime_start_service": "Could not start the system service",
   "error_runtime_stop_service": "Could not stop the system service",
   "error_runtime_restart_service": "Could not restart the system service",
+  "error_runtime_update_service": "Could not update the system service",
   "error_runtime_uninstall_service": "Could not uninstall the system service",
   "error_runtime_service_hosts_core": "The service still runs the core; switch to the local core host before uninstalling the service",
   "error_runtime_configuration_not_in_effect": "The core is not ready to apply the configuration yet.",

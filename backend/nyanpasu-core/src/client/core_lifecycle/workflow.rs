@@ -37,7 +37,7 @@ use nyanpasu_runtime_values::{
         InstallCoreBinarySnafu, InstallServiceSnafu, RecoverRuntimeSnafu,
         RecoverServiceEndpointSnafu, RefreshStatusSnafu, RestartServiceSnafu, RuntimeError,
         ServiceHostsCoreSnafu, StartServiceSnafu, StopCoreSnafu, StopServiceSnafu,
-        UninstallServiceSnafu,
+        UninstallServiceSnafu, UpdateServiceSnafu,
     },
 };
 
@@ -197,6 +197,19 @@ impl CoreLifecycleWorkflow {
                     .await
                     .map_err(runtime_error::core_failure)
                     .context(RestartServiceSnafu)?;
+                self.recovery.rearm();
+                Ok(Output::Unit)
+            }
+            ServiceOperation::Update => {
+                ensure!(
+                    self.core.core_status().host != ExecutionHost::Service,
+                    ServiceHostsCoreSnafu
+                );
+                self.core
+                    .update_service()
+                    .await
+                    .map_err(runtime_error::core_failure)
+                    .context(UpdateServiceSnafu)?;
                 self.recovery.rearm();
                 Ok(Output::Unit)
             }

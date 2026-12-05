@@ -89,6 +89,7 @@ test('the warning follows the host the core runs on', async ({
 
   await expect.poll(warning).toBeTruthy()
   expect(warning()?.getAttribute('aria-label')).toContain('not installed')
+  expect(warning()?.getAttribute('aria-label')).toContain('Service & Startup')
 
   host = 'service'
   await emit('core-status-summary-changed-event', coreStatus(host))

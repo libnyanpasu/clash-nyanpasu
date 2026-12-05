@@ -13,35 +13,42 @@ import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { usePlatform } from '@nyanpasu/platform/react'
-import { useServiceMode, useSystemService } from '@nyanpasu/query'
+import { useServiceMode, useServiceView } from '@nyanpasu/query'
+
+const getDisabledHint = (
+  browser: boolean,
+  disabled: boolean,
+  compatBlocked: boolean,
+) => {
+  if (browser) {
+    return m.settings_system_proxy_service_mode_desktop_only_tooltip()
+  }
+
+  if (!disabled) {
+    return null
+  }
+
+  if (compatBlocked) {
+    return m.settings_system_proxy_service_mode_incompatible_tooltip()
+  }
+
+  return m.settings_system_proxy_service_mode_disabled_tooltip()
+}
 
 export default function SystemServiceSwitch() {
   const serviceMode = useServiceMode()
+  const view = useServiceView()
   const browser = usePlatform().surface === 'browser'
 
-  const { query } = useSystemService()
-
-  const notInstalled = query.data?.status === 'not_installed'
-
-  // fail-closed 兼容门（backend/tauri/src/core/service/compat.rs）：这两态下
-  // RunType::classify 永远退回 Normal，开关打开也不会走 Service backend。
-  const compatKind = query.data?.compat.kind
-
-  const compatBlocked =
-    compatKind === 'incompatible' || compatKind === 'unparsable'
+  const notInstalled = view.kind === 'not_installed'
+  const compatBlocked = view.kind === 'incompatible'
 
   // 未安装或不兼容时只拦「打开」，已开启的仍可关闭；开启期间内核回退到本地运行，
   // 原因由开关旁的警告图标说明。
   const disabled =
     browser || (!serviceMode.value && (notInstalled || compatBlocked))
 
-  const hint = browser
-    ? m.settings_system_proxy_service_mode_desktop_only_tooltip()
-    : !disabled
-      ? null
-      : compatBlocked
-        ? m.settings_system_proxy_service_mode_incompatible_tooltip()
-        : m.settings_system_proxy_service_mode_disabled_tooltip()
+  const hint = getDisabledHint(browser, disabled, compatBlocked)
 
   const handleServiceMode = useLockFn(async () => {
     try {

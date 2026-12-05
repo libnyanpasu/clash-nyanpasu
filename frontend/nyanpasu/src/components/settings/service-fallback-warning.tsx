@@ -1,8 +1,7 @@
 import WarningRounded from '~icons/material-symbols/warning-rounded'
-import { useMemo } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
-import { useCoreStatus, useServiceStatus, useSetting } from '@nyanpasu/query'
+import { useServiceView } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 
 /**
@@ -12,38 +11,23 @@ import { cn } from '@nyanpasu/utils'
  * explains it. `null` while that is unknown or service mode is honoured.
  */
 export const useServiceFallbackReason = () => {
-  const serviceMode = useSetting('enable_service_mode')
+  const view = useServiceView()
 
-  const { data: coreStatus } = useCoreStatus()
+  if (!view.fallback || view.kind === 'loading') {
+    return null
+  }
 
-  const { data: serviceStatus } = useServiceStatus()
-
-  return useMemo(() => {
-    if (!serviceMode.value || !coreStatus || !serviceStatus) {
-      return null
-    }
-
-    if (coreStatus.type === 'service') {
-      return null
-    }
-
-    const compat = serviceStatus.compat.kind
-
-    if (serviceStatus.status === 'not_installed') {
+  switch (view.kind) {
+    case 'not_installed':
       return m.service_mode_fallback_not_installed()
-    }
-
-    // Starting an incompatible service would not help, so that comes first.
-    if (compat === 'incompatible' || compat === 'unparsable') {
+    case 'incompatible':
       return m.service_mode_fallback_incompatible()
-    }
-
-    if (serviceStatus.status === 'stopped') {
+    case 'stopped':
+    case 'exhausted':
       return m.service_mode_fallback_stopped()
-    }
-
-    return m.service_mode_fallback_unavailable()
-  }, [serviceMode.value, coreStatus, serviceStatus])
+    default:
+      return m.service_mode_fallback_unavailable()
+  }
 }
 
 export default function ServiceFallbackWarning({

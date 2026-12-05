@@ -12,14 +12,11 @@ export default function SilentLaunchSwitch() {
     try {
       await silentStart.upsert(next)
     } catch (error) {
-      message(
-        `Activation Silent Start failed!\n Error: ${formatError(error)}`,
-        {
-          title: 'Error',
-          kind: 'error',
-          error,
-        },
-      )
+      message(formatError(error), {
+        title: m.settings_system_proxy_silent_start_failed(),
+        kind: 'error',
+        error,
+      })
     }
   })
 

@@ -12,8 +12,8 @@ export default function AutoLaunchSwitch() {
     try {
       await autoLaunch.upsert(next)
     } catch (error) {
-      message(`Activation Auto Launch failed!\n Error: ${formatError(error)}`, {
-        title: 'Error',
+      message(formatError(error), {
+        title: m.settings_system_proxy_auto_launch_failed(),
         kind: 'error',
         error,
       })

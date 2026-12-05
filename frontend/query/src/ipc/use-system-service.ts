@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
 import { invokeMutation } from './query-options'
 
-export type ServiceType = 'install' | 'uninstall' | 'start' | 'stop' | 'restart'
+export type ServiceType =
+  'install' | 'uninstall' | 'start' | 'stop' | 'restart' | 'update'
 
 /**
  * Custom hook to fetch and manage the system service status using TanStack Query.
@@ -19,6 +20,7 @@ export const useSystemService = (options?: { enabled?: boolean }) => {
   const startService = api.mutations.startService()
   const stopService = api.mutations.stopService()
   const restartService = api.mutations.restartService()
+  const updateService = api.mutations.updateService()
 
   const query = useQuery({
     ...statusQuery,
@@ -47,6 +49,10 @@ export const useSystemService = (options?: { enabled?: boolean }) => {
 
         case 'restart':
           await invokeMutation(restartService)
+          break
+
+        case 'update':
+          await invokeMutation(updateService)
           break
       }
     },

@@ -19,6 +19,7 @@ export type ServiceOperation =
   | 'start'
   | 'restart'
   | 'stop'
+  | 'update'
   | 'uninstall'
   | 'enable_mode'
   | 'disable_mode'

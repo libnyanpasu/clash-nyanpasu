@@ -60,7 +60,7 @@ uuid = { version = '1', features = ['v4'] }
 # The agent skill is placed as a directory junction, which needs no privilege; std has no API
 # that creates one.
 junction = '2'
-windows-sys = { version = '0.61', features = [
+windows-sys = { version = '0.101', features = [
   'Win32_Foundation',
   'Win32_Security',
   'Win32_Security_Authorization',

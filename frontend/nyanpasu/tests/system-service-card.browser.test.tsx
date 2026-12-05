@@ -335,6 +335,38 @@ describe('SystemServiceCard', () => {
       .toBeVisible()
   })
 
+  test('updates an incompatible service and reports a failed update', async ({
+    onTestFinished,
+  }) => {
+    mocks.mutateAsync.mockRejectedValueOnce(new Error('update exited 1'))
+
+    const view = await renderCard({
+      view: {
+        kind: 'incompatible',
+        serviceVersion: '1.9.0',
+        requiredVersion: '2.0.0',
+        canUninstall: true,
+      },
+    })
+    onTestFinished(() => view.unmount())
+
+    const primary = () =>
+      view.container.querySelector<HTMLButtonElement>(
+        '[data-slot="system-service-primary-action"]',
+      )!
+
+    expect(primary().textContent).toContain('Update service')
+    await page.elementLocator(primary()).click()
+    expect(mocks.mutateAsync).toHaveBeenCalledWith('update')
+    expect(mocks.restartSidecar).not.toHaveBeenCalled()
+
+    const notice = () =>
+      view.container.querySelector('[data-slot="system-service-notice"]')
+    await expect.poll(notice).toBeTruthy()
+    expect(notice()!.textContent).toContain('The update did not finish')
+    expect(notice()!.textContent).toContain('update exited 1')
+  })
+
   test('renders incompatible (versioned & unparsable), busy, and unknown states', async ({
     onTestFinished,
   }) => {
@@ -353,11 +385,6 @@ describe('SystemServiceCard', () => {
     expect(incompatible.container.textContent).toContain(
       'v1.9.0 is installed; v2.0.0 or later is required.',
     )
-    expect(
-      incompatible.container.querySelector(
-        '[data-slot="system-service-primary-action"]',
-      ),
-    ).toBeNull()
     await incompatible.unmount()
 
     const unparsable = await renderCard({

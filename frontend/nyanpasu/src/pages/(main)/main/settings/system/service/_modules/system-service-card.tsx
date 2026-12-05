@@ -240,6 +240,8 @@ const getFailureTitle = (operation: ServiceOperation) => {
       return m.settings_system_proxy_system_service_ctrl_failed_restart()
     case 'stop':
       return m.settings_system_proxy_system_service_ctrl_failed_stop()
+    case 'update':
+      return m.settings_system_proxy_system_service_ctrl_failed_update()
     case 'uninstall':
       return m.settings_system_proxy_system_service_ctrl_failed_uninstall()
     case 'enable_mode':
@@ -271,6 +273,11 @@ const getPrimaryAction = (
       return {
         label: m.settings_system_proxy_system_service_ctrl_action_restart(),
         operation: 'restart',
+      }
+    case 'incompatible':
+      return {
+        label: m.settings_system_proxy_system_service_ctrl_action_update(),
+        operation: 'update',
       }
     case 'exhausted':
       return {

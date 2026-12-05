@@ -7,6 +7,7 @@ import {
 } from '@nyanpasu/ui/item-group'
 import { Switch } from '@nyanpasu/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import ServiceFallbackWarning from '@/components/settings/service-fallback-warning'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -81,12 +82,14 @@ export default function SystemServiceSwitch() {
         <Tooltip>
           <TooltipTrigger asChild>
             <div data-slot="system-service-switch-trigger-wrapper">
-              <Switch
-                checked={Boolean(serviceMode.value)}
-                onCheckedChange={handleServiceMode}
-                loading={serviceMode.isPending}
-                disabled={disabled}
-              />
+              <ReadOnlyScope permissions={['system:write']} banner={false}>
+                <Switch
+                  checked={Boolean(serviceMode.value)}
+                  onCheckedChange={handleServiceMode}
+                  loading={serviceMode.isPending}
+                  disabled={disabled}
+                />
+              </ReadOnlyScope>
             </div>
           </TooltipTrigger>
 

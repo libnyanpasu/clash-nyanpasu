@@ -176,3 +176,50 @@ test('launcher DropdownMenu and submenu stay within narrow viewport bounds', asy
   expect(subRect.right).toBeLessThanOrEqual(360)
   expect(subRect.bottom).toBeLessThanOrEqual(420)
 })
+
+test('flipped DropdownMenu submenu stays interactive when pointer moves directly into it', async () => {
+  await page.viewport(360, 420)
+  const onMove = vi.fn()
+
+  await render(
+    <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 8 }}>
+      <DropdownMenu align="end">
+        <DropdownMenuPillTrigger>Actions</DropdownMenuPillTrigger>
+
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Move to folder</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem onSelect={onMove}>Home</DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>,
+  )
+
+  await page.getByRole('button', { name: 'Actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to folder' }).click()
+
+  await expect
+    .poll(
+      () =>
+        document.querySelector<HTMLElement>(
+          '[data-slot="dropdown-menu-sub-content"]',
+        )?.dataset.side,
+    )
+    .toBe('left')
+
+  // Moving to a sibling item in the parent menu still closes the submenu.
+  await page.getByRole('menuitem', { name: 'Rename' }).hover()
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Home' }))
+    .not.toBeInTheDocument()
+
+  await page.getByRole('menuitem', { name: 'Move to folder' }).click()
+  await page.getByRole('menuitem', { name: 'Home' }).click()
+
+  expect(onMove).toHaveBeenCalledOnce()
+})

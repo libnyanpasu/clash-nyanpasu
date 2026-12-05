@@ -14,6 +14,7 @@ import {
   menuLabelVariants,
   menuSeparatorVariants,
   MenuSurface,
+  preserveSubmenuOnEnterContent,
   type MenuVariant,
 } from './menu-surface'
 
@@ -254,6 +255,7 @@ export function MenubarRadioItem({
 export function MenubarSubTrigger({
   className,
   children,
+  onPointerLeave,
   ...props
 }: ComponentProps<typeof MenubarPrimitive.SubTrigger>) {
   const variant = useMenubarVariant()
@@ -266,6 +268,10 @@ export function MenubarSubTrigger({
         'pe-2',
         className,
       )}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        preserveSubmenuOnEnterContent(event)
+      }}
       {...props}
     >
       <Slot.Slottable>{children}</Slot.Slottable>

@@ -129,3 +129,52 @@ test('ContextMenu supports glass surface and compact density', async () => {
   expect(item.element().className).toContain('min-h-10')
   expect(item.element().className).toContain('rounded-medium')
 })
+
+test('flipped ContextMenu submenu stays interactive when pointer moves directly into it', async () => {
+  await page.viewport(360, 420)
+  const onMove = vi.fn()
+
+  await render(
+    <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 8 }}>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            data-testid="right-edge-target"
+            style={{ width: 96, padding: 8 }}
+          >
+            Right edge
+          </div>
+        </ContextMenuTrigger>
+
+        <ContextMenuContent>
+          <ContextMenuItem>Rename</ContextMenuItem>
+
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>Move to folder</ContextMenuSubTrigger>
+            <ContextMenuSubContent style={{ width: 160 }}>
+              <ContextMenuItem onSelect={onMove}>Home</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </ContextMenuContent>
+      </ContextMenu>
+    </div>,
+  )
+
+  await userEvent.click(page.getByTestId('right-edge-target'), {
+    button: 'right',
+  })
+  await page.getByRole('menuitem', { name: 'Move to folder' }).click()
+
+  await expect
+    .poll(
+      () =>
+        document.querySelector<HTMLElement>(
+          '[data-slot="context-menu-sub-content"]',
+        )?.dataset.side,
+    )
+    .toBe('left')
+
+  await page.getByRole('menuitem', { name: 'Home' }).click()
+
+  expect(onMove).toHaveBeenCalledOnce()
+})

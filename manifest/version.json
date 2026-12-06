@@ -6,7 +6,7 @@
     "clash_rs": "v0.11.0",
     "clash_rs_alpha": "0.11.0-alpha+sha.66dd8af",
     "meow": "v0.30.0",
-    "meow_alpha": "alpha-6c9fc97",
+    "meow_alpha": "alpha-75d632c",
     "clash_premium": "2023-09-05-gdcc8d87"
   },
   "arch_template": {
@@ -67,5 +67,5 @@
       "darwin-x64": "clash-darwin-amd64-n{}.gz"
     }
   },
-  "updated_at": "2026-12-05T22:16:22.346Z"
+  "updated_at": "2026-12-06T22:16:18.808Z"
 }

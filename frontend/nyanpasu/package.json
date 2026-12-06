@@ -62,7 +62,7 @@
     "@iconify/json": "2.2.566",
     "@monaco-editor/react": "4.7.0",
     "@tailwindcss/vite": "4.3.5",
-    "@tanstack/react-query": "5.108.5",
+    "@tanstack/react-query": "5.108.6",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-router-devtools": "1.167.5",
     "@tanstack/router-plugin": "1.170.1",

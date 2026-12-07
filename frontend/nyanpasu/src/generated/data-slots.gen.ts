@@ -470,6 +470,7 @@ export const DATA_SLOTS = [
   'hotkey-manager-content',
   'hover-card-content',
   'hover-card-trigger',
+  'icon-plate-alt',
   'import-url-dialog',
   'import-url-dialog-detection',
   'import-url-dialog-error',

@@ -469,9 +469,9 @@ const platePlates = (root: ParentNode) =>
     ...root.querySelectorAll<HTMLElement>(
       '[data-slot="material-shape"][data-bar]',
     ),
-  ].map((plate) => ({ bar: plate.dataset.bar, split: plate.dataset.split }))
+  ].map((plate) => ({ bar: plate.dataset.bar, alt: plate.dataset.alt }))
 
-test('only the black and white cat of the automatic preset shares one diagonally split plate', async ({
+test('only the black and white cat of the automatic preset shares one plate that alternates between both looks', async ({
   onTestFinished,
 }) => {
   const { view } = await setup(onTestFinished, CAT_ICONS)
@@ -485,15 +485,15 @@ test('only the black and white cat of the automatic preset shares one diagonally
     )!
 
   expect(platePlates(card('cat_auto'))).toEqual([
-    { bar: 'dark', split: 'light' },
-    { bar: 'dark', split: undefined },
-    { bar: 'dark', split: undefined },
+    { bar: 'dark', alt: 'light' },
+    { bar: 'dark', alt: undefined },
+    { bar: 'dark', alt: undefined },
   ])
-  expect(platePlates(card('cat_white')).every(({ split }) => !split)).toBe(true)
+  expect(platePlates(card('cat_white')).every(({ alt }) => !alt)).toBe(true)
 
   // The state slots follow the same rule.
-  expect(platePlates(slot('normal'))).toEqual([{ bar: 'dark', split: 'light' }])
-  expect(platePlates(slot('tun'))).toEqual([{ bar: 'dark', split: undefined }])
+  expect(platePlates(slot('normal'))).toEqual([{ bar: 'dark', alt: 'light' }])
+  expect(platePlates(slot('tun'))).toEqual([{ bar: 'dark', alt: undefined }])
 })
 
 test('the preview shows the bars the selected preset is made for', async ({

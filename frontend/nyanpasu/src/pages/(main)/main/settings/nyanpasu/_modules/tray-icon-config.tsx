@@ -161,15 +161,15 @@ const PresetPlates = ({ previews }: { previews: IconPreview[] }) => (
     data-slot="tray-icon-mode-previews"
     className="flex shrink-0 items-center"
   >
-    {previews.map(({ src, bar, split }, index) => (
+    {previews.map(({ src, bar, alt }, index) => (
       <IconPlate
         key={src}
         bar={bar}
-        splitBar={split?.bar}
+        altBar={alt?.bar}
         // The plates overlap, each lifted above the one before it.
         className={index > 0 ? '-ml-3' : undefined}
         icon={<img src={src} alt="" className="size-6" />}
-        splitIcon={split && <img src={split.src} alt="" className="size-6" />}
+        altIcon={alt && <img src={alt.src} alt="" className="size-6" />}
       />
     ))}
   </span>

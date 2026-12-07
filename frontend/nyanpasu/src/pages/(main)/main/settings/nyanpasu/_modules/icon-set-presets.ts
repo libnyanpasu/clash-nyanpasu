@@ -25,8 +25,8 @@ export type IconPreviewBar = 'dark' | 'light'
 export interface IconPreview {
   src: string
   bar?: IconPreviewBar
-  /** The other half of a plate cut on the diagonal, for art that has a variant per bar. */
-  split?: { src: string; bar: IconPreviewBar }
+  /** The plate's second look, for art that has a variant per bar. */
+  alt?: { src: string; bar: IconPreviewBar }
 }
 
 interface PresetBase {
@@ -96,13 +96,13 @@ export const TRAY_ICON_PRESETS: IconSetPreset[] = [
     tone: 'auto',
     label: m.settings_nyanpasu_tray_icon_preset_cat_auto,
     hint: m.settings_nyanpasu_tray_icon_preset_cat_auto_hint,
-    // The black and white cat shares one plate: each half shows the cat made
-    // for that bar. The colored cats read on either bar.
+    // The black and white cat shares one plate that alternates between the cat
+    // made for each bar. The colored cats read on either bar.
     previews: [
       {
         src: catNormal,
         bar: 'dark',
-        split: { src: catNormalBlack, bar: 'light' },
+        alt: { src: catNormalBlack, bar: 'light' },
       },
       ...proxyPreviews('dark'),
     ],
@@ -223,7 +223,7 @@ export const presetBarIcon = (
 ) => {
   const icon = presetStateIcon(preset, mode)
 
-  return icon.split?.bar === bar ? icon.split.src : icon.src
+  return icon.alt?.bar === bar ? icon.alt.src : icon.src
 }
 
 export const stateLabels = (): Record<TrayIconStateMode, string> => ({

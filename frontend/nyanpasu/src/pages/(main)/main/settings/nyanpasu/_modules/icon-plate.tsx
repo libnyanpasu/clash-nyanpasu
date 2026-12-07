@@ -1,4 +1,5 @@
 import { cva } from 'class-variance-authority'
+import { motion, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { cn } from '@nyanpasu/utils'
@@ -18,60 +19,64 @@ export const iconPlateVariants = cva('', {
   defaultVariants: { bar: 'none' },
 })
 
+// One loop: the plate holds the first look, fades to the alternate, holds it,
+// and fades back.
+const LOOP_SECONDS = 4.5
+const LOOP_TIMES = [0, 0.35, 0.5, 0.85, 1]
+const LOOP_OPACITY = [0, 0, 1, 1, 0]
+
 /**
- * An icon on the bar color it was made for, cut to the cookie shape. With a
- * `splitBar` the plate is cut on the 45 degree diagonal: the top left half
- * shows `icon` on `bar`, the bottom right half shows `splitIcon` on `splitBar`.
+ * An icon on the bar color it was made for, cut to the cookie shape. With an
+ * `altBar` the plate loops between two looks: `icon` on `bar`, then `altIcon`
+ * on `altBar`, for art that has a variant per bar. Reduced motion keeps the
+ * first look.
  */
 export function IconPlate({
   bar,
   icon,
-  splitBar,
-  splitIcon,
+  altBar,
+  altIcon,
   className,
 }: {
   bar?: IconPreviewBar
   icon: ReactNode
-  splitBar?: IconPreviewBar
-  splitIcon?: ReactNode
+  altBar?: IconPreviewBar
+  altIcon?: ReactNode
   className?: string
 }) {
-  const layerClassName = 'absolute inset-0 flex items-center justify-center'
+  const reducedMotion = useReducedMotion()
 
   return (
     <MaterialShape
       data-bar={bar}
-      data-split={splitBar}
+      data-alt={altBar}
       className={cn(
         'relative size-12 shrink-0 overflow-hidden',
-        !splitBar && iconPlateVariants({ bar }),
+        iconPlateVariants({ bar }),
         className,
       )}
     >
-      {splitBar ? (
-        <>
-          <span
-            className={cn(
-              layerClassName,
-              iconPlateVariants({ bar }),
-              '[clip-path:polygon(0_0,100%_0,0_100%)]',
-            )}
-          >
-            {icon}
-          </span>
+      {icon}
 
-          <span
-            className={cn(
-              layerClassName,
-              iconPlateVariants({ bar: splitBar }),
-              '[clip-path:polygon(100%_0,100%_100%,0_100%)]',
-            )}
-          >
-            {splitIcon}
-          </span>
-        </>
-      ) : (
-        icon
+      {altBar && !reducedMotion && (
+        <motion.span
+          data-slot="icon-plate-alt"
+          aria-hidden
+          className={cn(
+            'absolute inset-0 flex items-center justify-center',
+            iconPlateVariants({ bar: altBar }),
+          )}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: LOOP_OPACITY }}
+          transition={{
+            duration: LOOP_SECONDS,
+            times: LOOP_TIMES,
+            ease: 'easeInOut',
+            repeat: Infinity,
+          }}
+        >
+          {altIcon}
+        </motion.span>
       )}
     </MaterialShape>
   )

@@ -219,12 +219,12 @@ const StateSlot = ({
         {presetIcon ? (
           <IconPlate
             bar={presetIcon.bar}
-            splitBar={presetIcon.split?.bar}
+            altBar={presetIcon.alt?.bar}
             className="size-15 sm:size-19"
             icon={<img src={presetIcon.src} alt="" className="size-8" />}
-            splitIcon={
-              presetIcon.split && (
-                <img src={presetIcon.split.src} alt="" className="size-8" />
+            altIcon={
+              presetIcon.alt && (
+                <img src={presetIcon.alt.src} alt="" className="size-8" />
               )
             }
           />

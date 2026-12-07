@@ -1,5 +1,4 @@
 import type { ComponentType } from 'react'
-import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { m } from '@/paraglide/messages'
 import { usePlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
@@ -91,15 +90,10 @@ export function TrayIconPreview() {
       )}
     >
       <div className="relative mx-auto size-30 shrink-0 sm:size-46">
-        <MaterialShape
-          aria-hidden
-          className="bg-primary-container absolute inset-0"
-        />
-
         <IconPlate
           bar={plate?.bar}
-          splitBar={plate?.split?.bar}
-          className="absolute inset-[6.5%] size-auto"
+          altBar={plate?.alt?.bar}
+          className="size-full"
           icon={
             plate ? (
               <img src={plate.src} alt="" className="size-1/2" />
@@ -111,9 +105,9 @@ export function TrayIconPreview() {
               />
             )
           }
-          splitIcon={
-            plate?.split && (
-              <img src={plate.split.src} alt="" className="size-1/2" />
+          altIcon={
+            plate?.alt && (
+              <img src={plate.alt.src} alt="" className="size-1/2" />
             )
           }
         />

@@ -159,17 +159,16 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
 const PresetPlates = ({ previews }: { previews: IconPreview[] }) => (
   <span
     data-slot="tray-icon-mode-previews"
-    className="flex shrink-0 items-center"
+    className="flex shrink-0 items-center gap-1.5"
   >
-    {previews.map(({ src, bar, alt }, index) => (
+    {previews.map(({ src, bar, alt }) => (
       <IconPlate
         key={src}
         bar={bar}
         altBar={alt?.bar}
-        // The plates overlap, each lifted above the one before it.
-        className={index > 0 ? '-ml-3' : undefined}
-        icon={<img src={src} alt="" className="size-6" />}
-        altIcon={alt && <img src={alt.src} alt="" className="size-6" />}
+        className="size-10"
+        icon={<img src={src} alt="" className="size-5" />}
+        altIcon={alt && <img src={alt.src} alt="" className="size-5" />}
       />
     ))}
   </span>
@@ -201,7 +200,25 @@ const ModeCard = ({
       data-selected={selected}
       disabled={disabled}
       icon={icon}
-      title={<span className="text-base leading-6 font-semibold">{title}</span>}
+      title={
+        <span className="flex w-full items-center justify-between gap-2">
+          <span className="text-base leading-6 font-semibold">{title}</span>
+
+          <span
+            data-slot="tray-icon-mode-check"
+            className={cn(
+              'bg-primary text-on-primary flex size-6 shrink-0 items-center justify-center rounded-full',
+              !selected && !loading && 'invisible',
+            )}
+          >
+            {loading ? (
+              <CircularProgress className="size-4" indeterminate />
+            ) : (
+              <CheckRounded className="size-4" />
+            )}
+          </span>
+        </span>
+      }
       description={
         description && (
           <span
@@ -244,21 +261,6 @@ const ModeCard = ({
           className="bg-primary-container rounded-extra-large absolute inset-0 -z-10"
         />
       )}
-
-      <span
-        data-slot="tray-icon-mode-check"
-        className={cn(
-          'bg-primary text-on-primary absolute right-4 flex size-6 items-center justify-center rounded-full',
-          'top-1/2 -translate-y-1/2 sm:top-3 sm:right-3 sm:translate-y-0',
-          !selected && !loading && 'invisible',
-        )}
-      >
-        {loading ? (
-          <CircularProgress className="size-4" indeterminate />
-        ) : (
-          <CheckRounded className="size-4" />
-        )}
-      </span>
     </RadioCard>
   )
 }
@@ -452,7 +454,7 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
           }}
           aria-label={store.messages.label()}
           orientation="horizontal"
-          className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] sm:gap-3"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4"
         >
           {store.presets.map((preset) => (
             <ModeCard
@@ -475,7 +477,7 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
             disabled={busy}
             icon={
               <span className="bg-secondary-container text-on-secondary-container flex size-12 items-center justify-center rounded-full">
-                <TuneRounded className="size-6" />
+                <TuneRounded className="size-5" />
               </span>
             }
           />

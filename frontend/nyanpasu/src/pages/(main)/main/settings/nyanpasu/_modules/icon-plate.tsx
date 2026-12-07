@@ -1,7 +1,6 @@
 import { cva } from 'class-variance-authority'
 import { motion, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
-import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { cn } from '@nyanpasu/utils'
 import type { IconPreviewBar } from './icon-set-presets'
 
@@ -26,7 +25,7 @@ const LOOP_TIMES = [0, 0.35, 0.5, 0.85, 1]
 const LOOP_OPACITY = [0, 0, 1, 1, 0]
 
 /**
- * An icon on the bar color it was made for, cut to the cookie shape. With an
+ * An icon on the bar color it was made for, on a circle. With an
  * `altBar` the plate loops between two looks: `icon` on `bar`, then `altIcon`
  * on `altBar`, for art that has a variant per bar. Reduced motion keeps the
  * first look.
@@ -47,11 +46,12 @@ export function IconPlate({
   const reducedMotion = useReducedMotion()
 
   return (
-    <MaterialShape
+    <span
+      data-slot="icon-plate"
       data-bar={bar}
       data-alt={altBar}
       className={cn(
-        'relative size-12 shrink-0 overflow-hidden',
+        'relative inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full',
         iconPlateVariants({ bar }),
         className,
       )}
@@ -78,6 +78,6 @@ export function IconPlate({
           {altIcon}
         </motion.span>
       )}
-    </MaterialShape>
+    </span>
   )
 }

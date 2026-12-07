@@ -466,9 +466,7 @@ test('mutable_icon_versions_refresh_preview_and_preset_detection', async ({
 
 const platePlates = (root: ParentNode) =>
   [
-    ...root.querySelectorAll<HTMLElement>(
-      '[data-slot="material-shape"][data-bar]',
-    ),
+    ...root.querySelectorAll<HTMLElement>('[data-slot="icon-plate"][data-bar]'),
   ].map((plate) => ({ bar: plate.dataset.bar, alt: plate.dataset.alt }))
 
 test('only the black and white cat of the automatic preset shares one plate that alternates between both looks', async ({

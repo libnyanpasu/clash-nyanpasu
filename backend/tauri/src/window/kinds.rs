@@ -94,7 +94,7 @@ impl AppWindow for MainWindow {
     fn config(&self) -> WindowConfig {
         WindowConfig::new()
             .singleton(true)
-            .default_size(800.0, 636.0)
+            .default_size(1152.0, 700.0)
             .min_size(400.0, 600.0)
             .center(true)
     }

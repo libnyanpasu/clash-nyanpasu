@@ -36,7 +36,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@iconify/json": "2.2.566",
+    "@iconify/json": "2.2.567",
     "@types/d3": "7.4.3",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

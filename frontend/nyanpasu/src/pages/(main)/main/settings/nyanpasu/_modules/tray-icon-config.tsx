@@ -239,6 +239,7 @@ const ModeCard = ({
           'items-center gap-4 border-0 px-4 py-3 text-left',
           'sm:min-h-40 sm:flex-col sm:items-stretch sm:justify-between sm:gap-3.5 sm:p-4',
           '[&>[data-slot=radio-card-ring]]:hidden',
+          'sm:[&>[data-slot=radio-card-icon]]:justify-start',
         ],
         // The sliding indicator paints the selected background.
         selected

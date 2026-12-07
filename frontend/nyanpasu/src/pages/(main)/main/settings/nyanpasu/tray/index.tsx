@@ -1,10 +1,11 @@
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
+import { TrayImage } from '@/components/ui/image'
 import { m } from '@/paraglide/messages'
 import { Platform } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
-import TrayIconConfig from '../_modules/tray-icon-config'
+import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
 import TrayLeftClickActionSelector from './_modules/tray-left-click-action'
 import TrayMenuModeSelector from './_modules/tray-menu-mode'
@@ -14,7 +15,6 @@ import WindowCloseBehaviorCards from './_modules/window-close-behavior'
 
 export const Route = createFileRoute('/(main)/main/settings/nyanpasu/tray/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_tray() } },
 })
 
 function RouteComponent() {
@@ -30,6 +30,14 @@ function RouteComponent() {
             <SettingsLabel>{m.settings_nyanpasu_tray()}</SettingsLabel>
 
             <SettingsGroup>
+              <SettingsLinkRow
+                to="/main/settings/nyanpasu/tray/icon"
+                leading={<TrayImage mode="normal" className="size-6" />}
+                title={m.settings_nyanpasu_tray_icon()}
+                description={m.settings_nyanpasu_tray_icon_entry_description()}
+                data-slot="tray-icon-entry"
+              />
+
               <TrayMenuModeSelector />
 
               <TrayLeftClickActionSelector />
@@ -40,8 +48,6 @@ function RouteComponent() {
                 <TrayTextSwitch />
               </Platform>
             </SettingsGroup>
-
-            <TrayIconConfig />
           </div>
 
           <div data-slot="window-settings-container">

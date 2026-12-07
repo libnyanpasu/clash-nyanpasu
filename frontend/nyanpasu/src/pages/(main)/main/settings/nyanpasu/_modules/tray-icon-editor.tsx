@@ -1,6 +1,6 @@
 import UploadRounded from '~icons/material-symbols/upload-rounded'
+import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
@@ -16,22 +16,50 @@ import {
 import { cn } from '@nyanpasu/utils'
 import { useQuery } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
-import type { TrayIconStateMode } from './icon-set-presets'
+import { IconPlate } from './icon-plate'
+import {
+  ICON_LIBRARY_GROUPS,
+  presetStateIcon,
+  type IconLibraryGroup,
+  type IconPreviewBar,
+  type IconSetPreset,
+  type TrayIconStateMode,
+} from './icon-set-presets'
+import { useIconSetSelection } from './icon-set-selection'
 import { useIconSetStore } from './icon-set-store'
 
 export interface TrayIconLibraryItem {
   id: string
   src: string
+  bar: IconPreviewBar
+  group: IconLibraryGroup
   label: string
 }
 
 const DRAGGABLE_TYPE = 'tray-icon'
 
-// Keyed by the number of states, so four slots wrap to two rows when narrow.
-const SLOT_COLUMNS: Record<number, string> = {
-  3: 'grid-cols-3',
-  4: 'grid-cols-2 sm:grid-cols-4',
-}
+// Only the outer corners of the group are large. Four slots wrap to two rows
+// when narrow, so they connect only once they share a row.
+const slotGridVariants = cva('grid gap-1', {
+  variants: {
+    count: {
+      3: 'grid-cols-3',
+      4: 'grid-cols-2 sm:grid-cols-4',
+    },
+  },
+})
+
+const slotShapeVariants = cva('', {
+  variants: {
+    count: {
+      3: 'rounded-extra-small first:rounded-l-extra-large last:rounded-r-extra-large',
+      4: [
+        'rounded-large sm:rounded-extra-small',
+        'sm:first:rounded-l-extra-large sm:last:rounded-r-extra-large',
+      ],
+    },
+  },
+})
 
 const SPRING = { type: 'spring', stiffness: 520, damping: 34 } as const
 
@@ -80,17 +108,23 @@ const LibraryIcon = ({
           animate={{ opacity: isDragSource ? 0.35 : 1 }}
           transition={reducedMotion ? { duration: 0 } : SPRING}
           className={cn(
-            'rounded-large flex touch-none items-center justify-center p-3',
-            'hover:bg-primary-container cursor-grab outline-none select-none',
+            'rounded-large flex touch-none items-center justify-center p-1.5',
+            'hover:bg-on-surface/8 cursor-grab outline-none select-none',
             'focus-visible:ring-primary focus-visible:ring-2',
             'disabled:cursor-default disabled:opacity-60',
           )}
         >
-          <img
-            src={item.src}
-            alt=""
-            draggable={false}
-            className="size-9 object-contain"
+          <IconPlate
+            bar={item.bar}
+            className="size-14"
+            icon={
+              <img
+                src={item.src}
+                alt=""
+                draggable={false}
+                className="size-7 object-contain"
+              />
+            }
           />
         </motion.button>
       </TooltipTrigger>
@@ -103,7 +137,9 @@ const LibraryIcon = ({
 const StateSlot = ({
   mode,
   label,
+  count,
   editable,
+  preset,
   selected,
   pending,
   disabled,
@@ -113,7 +149,10 @@ const StateSlot = ({
 }: {
   mode: TrayIconStateMode
   label: string
+  count: number
   editable: boolean
+  /** The preset whose artwork a read-only slot shows. */
+  preset?: IconSetPreset
   selected: boolean
   pending: boolean
   disabled: boolean
@@ -136,37 +175,15 @@ const StateSlot = ({
 
   const transition = reducedMotion ? { duration: 0 } : SPRING
 
-  const preview = (
-    <>
-      <span className="text-sm font-medium">{label}</span>
+  const presetIcon = !editable && preset ? presetStateIcon(preset, mode) : null
 
-      <motion.span
-        // A new revision remounts the icon so a replacement pops into place.
-        key={revision}
-        initial={
-          revision > 0 && !reducedMotion ? { scale: 0.5, opacity: 0 } : false
-        }
-        animate={{ scale: 1, opacity: 1 }}
-        transition={transition}
-        className="my-1 flex size-12 items-center justify-center"
-      >
-        <store.Image className="size-11" mode={mode} version={revision} />
-      </motion.span>
-
-      <span
-        className={cn(
-          'text-xs',
-          isDropTarget ? 'text-primary font-medium' : 'text-on-surface-variant',
-        )}
-      >
-        {isDropTarget
-          ? m.settings_nyanpasu_tray_icon_drop()
-          : isIconSet.data
-            ? m.settings_nyanpasu_tray_icon_customized()
-            : m.settings_nyanpasu_tray_icon_default()}
-      </span>
-    </>
-  )
+  const status = isDropTarget
+    ? m.settings_nyanpasu_tray_icon_drop()
+    : editable
+      ? isIconSet.data
+        ? m.settings_nyanpasu_tray_icon_customized()
+        : m.settings_nyanpasu_tray_icon_default()
+      : null
 
   return (
     <motion.div
@@ -177,31 +194,79 @@ const StateSlot = ({
       animate={{ scale: isDropTarget && !reducedMotion ? 1.04 : 1 }}
       transition={transition}
       className={cn(
-        'bg-surface-container-high rounded-extra-large relative flex min-w-0 flex-col items-stretch overflow-hidden',
+        'relative flex min-w-0 flex-col items-stretch overflow-hidden',
         'transition-colors motion-reduce:transition-none',
+        slotShapeVariants({ count: count as 3 | 4 }),
         isDropTarget
-          ? 'bg-primary-container'
-          : editable && selected && 'bg-primary-container/40',
+          ? 'bg-primary-container text-on-primary-container'
+          : selected
+            ? 'bg-secondary-container text-on-secondary-container'
+            : 'bg-surface-container-lowest dark:bg-surface-container',
       )}
     >
-      {editable ? (
-        <button
-          type="button"
-          aria-pressed={selected}
-          disabled={disabled}
-          onClick={onSelect}
-          className={cn(
-            'flex flex-col items-center gap-1 px-2 pt-4 pb-3 outline-none',
-            'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-inset',
-          )}
-        >
-          {preview}
-        </button>
-      ) : (
-        <div className="flex flex-col items-center gap-1 px-2 pt-4 pb-4">
-          {preview}
-        </div>
-      )}
+      <button
+        type="button"
+        aria-pressed={selected}
+        disabled={disabled}
+        onClick={onSelect}
+        className={cn(
+          'flex flex-col items-center gap-1.5 px-2 pt-4 pb-3 outline-none',
+          'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-inset',
+        )}
+      >
+        <span className="text-sm leading-5 font-semibold">{label}</span>
+
+        {presetIcon ? (
+          <IconPlate
+            bar={presetIcon.bar}
+            altBar={presetIcon.alt?.bar}
+            className="size-15 sm:size-19"
+            icon={<img src={presetIcon.src} alt="" className="size-8" />}
+            altIcon={
+              presetIcon.alt && (
+                <img src={presetIcon.alt.src} alt="" className="size-8" />
+              )
+            }
+          />
+        ) : (
+          <IconPlate
+            className="size-15 sm:size-19"
+            icon={
+              <motion.span
+                // A new revision remounts the icon so a replacement pops into place.
+                key={revision}
+                initial={
+                  revision > 0 && !reducedMotion
+                    ? { scale: 0.5, opacity: 0 }
+                    : false
+                }
+                animate={{ scale: 1, opacity: 1 }}
+                transition={transition}
+                className="flex size-8 items-center justify-center"
+              >
+                <store.Image
+                  className="size-8"
+                  mode={mode}
+                  version={revision}
+                />
+              </motion.span>
+            }
+          />
+        )}
+
+        {status && (
+          <span
+            className={cn(
+              'rounded-small px-2.5 py-0.5 text-xs font-medium',
+              isDropTarget
+                ? 'text-on-primary-container'
+                : 'bg-surface-container-high text-on-surface-variant',
+            )}
+          >
+            {status}
+          </span>
+        )}
+      </button>
 
       <AnimatePresence initial={false}>
         {editable && (
@@ -252,6 +317,7 @@ const StateSlot = ({
 
 export const TrayIconEditor = ({
   editable,
+  activePreset,
   library,
   modeLabels,
   pendingMode,
@@ -262,6 +328,7 @@ export const TrayIconEditor = ({
 }: {
   // Only the custom mode may replace icons; presets just display them.
   editable: boolean
+  activePreset?: IconSetPreset
   library: TrayIconLibraryItem[]
   modeLabels: Record<TrayIconStateMode, string>
   pendingMode?: TrayIconStateMode
@@ -275,7 +342,7 @@ export const TrayIconEditor = ({
   const store = useIconSetStore()
 
   // The slot that the click and Enter paths apply an icon to.
-  const [target, setTarget] = useState<TrayIconStateMode>('normal')
+  const { selectedState: target, selectState } = useIconSetSelection()
 
   return (
     <DragDropProvider
@@ -316,22 +383,21 @@ export const TrayIconEditor = ({
 
         <div
           data-slot="tray-icon-slots"
-          className={cn(
-            'grid gap-2 sm:gap-3',
-            SLOT_COLUMNS[store.modes.length],
-          )}
+          className={slotGridVariants({ count: store.modes.length as 3 | 4 })}
         >
           {store.modes.map((mode) => (
             <StateSlot
               key={mode}
               mode={mode}
               label={modeLabels[mode]}
+              count={store.modes.length}
               editable={editable}
+              preset={activePreset}
               selected={target === mode}
               pending={pendingMode === mode}
               disabled={busy}
               revision={revisions[mode]}
-              onSelect={() => setTarget(mode)}
+              onSelect={() => selectState(mode)}
               onUpload={() => onUpload(mode)}
             />
           ))}
@@ -353,7 +419,7 @@ export const TrayIconEditor = ({
               role="group"
               aria-label={m.settings_nyanpasu_tray_icon_library()}
               aria-description={m.settings_nyanpasu_tray_icon_drag_instructions()}
-              className="flex flex-col gap-3"
+              className="flex flex-col"
             >
               <SettingsLabel className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-semibold">
@@ -367,14 +433,34 @@ export const TrayIconEditor = ({
                 </span>
               </SettingsLabel>
 
-              <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
-                {library.map((item) => (
-                  <LibraryIcon
-                    key={item.id}
-                    item={item}
-                    disabled={busy}
-                    onApply={() => onAssign(target, item.id)}
-                  />
+              <div className="flex flex-col gap-2">
+                {ICON_LIBRARY_GROUPS.map(({ id, title }) => (
+                  <div
+                    key={id}
+                    data-slot="tray-icon-library-group"
+                    data-group={id}
+                    className={cn(
+                      'rounded-extra-large flex flex-col gap-1 p-3',
+                      'bg-surface-container-lowest dark:bg-surface-container',
+                    )}
+                  >
+                    <span className="text-on-surface-variant px-1.5 text-xs font-semibold">
+                      {title()}
+                    </span>
+
+                    <div className="flex flex-wrap gap-1">
+                      {library
+                        .filter((item) => item.group === id)
+                        .map((item) => (
+                          <LibraryIcon
+                            key={item.id}
+                            item={item}
+                            disabled={busy}
+                            onApply={() => onAssign(target, item.id)}
+                          />
+                        ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

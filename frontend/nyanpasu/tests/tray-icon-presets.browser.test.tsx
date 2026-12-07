@@ -14,6 +14,7 @@ import mascotSystemProxy from '@root/backend/tauri/icons/tray/mascot/system-prox
 import mascotTun from '@root/backend/tauri/icons/tray/mascot/tun.png'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import TrayIconConfig from '../src/pages/(main)/main/settings/nyanpasu/_modules/tray-icon-config'
+import { TrayIconPreview } from '../src/pages/(main)/main/settings/nyanpasu/tray/icon/_modules/tray-icon-preview'
 
 const state = vi.hoisted(() => ({
   upload: vi.fn(),
@@ -22,9 +23,12 @@ const state = vi.hoisted(() => ({
   stored: false,
   tone: 'auto',
   linux: false,
+  os: 'windows' as 'windows' | 'macos' | 'linux',
+  trayText: false,
   reads: [] as { mode: string; version?: number }[],
 }))
 vi.mock('@nyanpasu/platform/react', () => ({
+  usePlatform: () => ({ clientOs: state.os }),
   useMatchesPlatform: (condition: unknown) => {
     if (condition === 'browser') return false
     if ((condition as { clientOs?: string }).clientOs === 'linux') {
@@ -62,6 +66,7 @@ vi.mock('@nyanpasu/query', async (original) => ({
   invokeMutation: (_mutation: unknown, input: Record<string, unknown>) =>
     state.upload(...Object.values(input)),
   useSetting: (key: string) => {
+    if (key === 'enable_tray_text') return { value: state.trayText }
     if (key !== 'tray_normal_icon_tone') throw new Error(`unexpected ${key}`)
 
     return { value: state.tone, upsert: state.upsertTone }
@@ -89,13 +94,25 @@ async function setup(
     stored = false,
     tone = 'auto',
     linux = false,
-  }: { stored?: boolean; tone?: string; linux?: boolean } = {},
+    os = 'windows',
+    trayText = false,
+    withPreview = false,
+  }: {
+    stored?: boolean
+    tone?: string
+    linux?: boolean
+    os?: 'windows' | 'macos' | 'linux'
+    trayText?: boolean
+    withPreview?: boolean
+  } = {},
 ) {
   state.reads = []
   state.icons = icons
   state.stored = stored
   state.tone = tone
   state.linux = linux
+  state.os = os
+  state.trayText = trayText
   state.upload.mockReset().mockResolvedValue(undefined)
   state.upsertTone.mockReset().mockResolvedValue(undefined)
   const client = new QueryClient({
@@ -105,7 +122,9 @@ async function setup(
   const view = await render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TrayIconConfig />
+        <TrayIconConfig
+          preview={withPreview ? <TrayIconPreview /> : undefined}
+        />
       </TooltipProvider>
     </QueryClientProvider>,
   )
@@ -434,6 +453,8 @@ test('mutable_icon_versions_refresh_preview_and_preset_detection', async ({
         ),
     )
     .toBe(true)
+  // A custom set shows the icons as saved, so it follows the new version.
+  await customRadio(view).click()
   await expect
     .poll(() =>
       document
@@ -441,4 +462,125 @@ test('mutable_icon_versions_refresh_preview_and_preset_detection', async ({
         ?.getAttribute('data-version'),
     )
     .toBe('1')
+})
+
+const platePlates = (root: ParentNode) =>
+  [
+    ...root.querySelectorAll<HTMLElement>('[data-slot="icon-plate"][data-bar]'),
+  ].map((plate) => ({ bar: plate.dataset.bar, alt: plate.dataset.alt }))
+
+test('only the black and white cat of the automatic preset shares one plate that alternates between both looks', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS)
+  await expect
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat_auto()))
+    .toBeChecked()
+
+  const card = (id: string) =>
+    document.querySelector<HTMLElement>(
+      `[data-slot="tray-icon-mode"][value="${id}"]`,
+    )!
+
+  expect(platePlates(card('cat_auto'))).toEqual([
+    { bar: 'dark', alt: 'light' },
+    { bar: 'dark', alt: undefined },
+    { bar: 'dark', alt: undefined },
+  ])
+  expect(platePlates(card('cat_white')).every(({ alt }) => !alt)).toBe(true)
+
+  // The state slots follow the same rule.
+  expect(platePlates(slot('normal'))).toEqual([{ bar: 'dark', alt: 'light' }])
+  expect(platePlates(slot('tun'))).toEqual([{ bar: 'dark', alt: undefined }])
+})
+
+test('the preview shows the bars the selected preset is made for', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, {
+    withPreview: true,
+  })
+  const bars = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="tray-bar-preview"]',
+      ),
+    ].map((bar) => bar.dataset.bar)
+
+  await expect.poll(bars).toEqual(['dark', 'light'])
+
+  await presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_cat_white(),
+  ).click()
+  await expect.poll(bars).toEqual(['dark'])
+
+  await presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_cat_black(),
+  ).click()
+  await expect.poll(bars).toEqual(['light'])
+})
+
+test('selecting a state previews that state', async ({ onTestFinished }) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, {
+    withPreview: true,
+  })
+  const preview = () =>
+    document.querySelector<HTMLElement>('[data-slot="tray-icon-preview"]')!
+
+  await expect
+    .poll(() => preview().textContent)
+    .toContain(m.settings_nyanpasu_tray_icon_normal())
+
+  await expect.poll(() => slot('tun')).not.toBeNull()
+  slot('tun').querySelector('button')!.click()
+  await expect
+    .poll(() => preview().textContent)
+    .toContain(m.settings_nyanpasu_tray_icon_tun())
+  expect(
+    view.getByText(m.settings_nyanpasu_tray_icon_tun()).elements().length,
+  ).toBeGreaterThan(0)
+})
+
+for (const [os, previewSlot] of [
+  ['windows', 'tray-bar-preview-windows'],
+  ['macos', 'tray-bar-preview-macos'],
+  ['linux', 'tray-bar-preview-linux'],
+] as const) {
+  test(`the ${os} client gets its own preview`, async ({ onTestFinished }) => {
+    await setup(onTestFinished, CAT_ICONS, { os, withPreview: true })
+
+    await expect
+      .poll(() => document.querySelector(`[data-slot="${previewSlot}"]`))
+      .not.toBeNull()
+    expect(
+      document.querySelectorAll('[data-slot^="tray-bar-preview-"]'),
+    ).toHaveLength(1)
+  })
+}
+
+test('the macOS preview shows the status word only when the tray text is on', async ({
+  onTestFinished,
+}) => {
+  const word = () =>
+    document.querySelector('[data-slot="tray-bar-preview-macos"]')?.textContent
+
+  const off = await setup(onTestFinished, CAT_ICONS, {
+    os: 'macos',
+    withPreview: true,
+  })
+  await expect.poll(() => slot('tun')).not.toBeNull()
+  slot('tun').querySelector('button')!.click()
+  await expect.poll(() => word()).not.toContain('TUN')
+  await off.view.unmount()
+
+  await setup(onTestFinished, CAT_ICONS, {
+    os: 'macos',
+    trayText: true,
+    withPreview: true,
+  })
+  await expect.poll(() => slot('tun')).not.toBeNull()
+  slot('tun').querySelector('button')!.click()
+  await expect.poll(() => word()).toContain('TUN')
 })

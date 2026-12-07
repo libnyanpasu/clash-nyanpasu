@@ -1,8 +1,7 @@
 import CheckRounded from '~icons/material-symbols/check-rounded'
-import { cva } from 'class-variance-authority'
+import TuneRounded from '~icons/material-symbols/tune-rounded'
 import { motion, useReducedMotion } from 'motion/react'
 import { useMemo, useState, type ReactNode } from 'react'
-import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { RadioCard, RadioGroup } from '@nyanpasu/ui/radio-group'
 import { m } from '@/paraglide/messages'
@@ -15,14 +14,20 @@ import type { TrayNormalIconTone } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
+import { IconPlate } from './icon-plate'
 import {
   ICON_SET_MODES,
   iconLibrary,
+  stateLabels,
   type IconPreview,
   type IconSetPreset,
   type TrayIconStateMode,
   type UploadPreset,
 } from './icon-set-presets'
+import {
+  IconSetSelectionProvider,
+  type ActivePreset,
+} from './icon-set-selection'
 import {
   IconSetStoreProvider,
   TRAY_ICON_STORE,
@@ -74,9 +79,6 @@ const setIconFromSelection = async (
 const IMAGE_FILTERS = [
   { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'ico'] },
 ]
-
-/** A preset id, or `custom` for a set no preset describes. */
-type ActivePreset = string
 
 const imagePixels = async (src: string) => {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -154,33 +156,20 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
   })
 }
 
-// Fixed bar colors rather than theme tokens: a cat made for one bar color is
-// previewed on that color whatever the app theme is. They sit at the ends of
-// the scale so the shape stands out from the card in either theme.
-const presetPreviewVariants = cva('size-12', {
-  variants: {
-    bar: {
-      dark: 'bg-[#111318]',
-      light: 'bg-white',
-      none: 'bg-surface',
-    },
-  },
-  defaultVariants: { bar: 'none' },
-})
-
-const PresetPreviews = ({ previews }: { previews: IconPreview[] }) => (
+const PresetPlates = ({ previews }: { previews: IconPreview[] }) => (
   <span
     data-slot="tray-icon-mode-previews"
-    className="flex w-full justify-around gap-2"
+    className="flex shrink-0 items-center gap-1.5"
   >
-    {previews.map(({ src, bar }) => (
-      <MaterialShape
+    {previews.map(({ src, bar, alt }) => (
+      <IconPlate
         key={src}
-        data-bar={bar}
-        className={presetPreviewVariants({ bar })}
-      >
-        <img src={src} alt="" className="size-7" />
-      </MaterialShape>
+        bar={bar}
+        altBar={alt?.bar}
+        className="size-10"
+        icon={<img src={src} alt="" className="size-5" />}
+        altIcon={alt && <img src={alt.src} alt="" className="size-5" />}
+      />
     ))}
   </span>
 )
@@ -191,14 +180,16 @@ const ModeCard = ({
   disabled,
   loading,
   title,
-  children,
+  description,
+  icon,
 }: {
   value: ActivePreset
   selected: boolean
   disabled?: boolean
   loading?: boolean
   title: string
-  children: ReactNode
+  description?: string
+  icon: ReactNode
 }) => {
   const reducedMotion = useReducedMotion()
 
@@ -208,16 +199,55 @@ const ModeCard = ({
       data-slot="tray-icon-mode"
       data-selected={selected}
       disabled={disabled}
+      icon={icon}
+      title={
+        <span className="flex w-full items-center justify-between gap-2">
+          <span className="text-base leading-6 font-semibold">{title}</span>
+
+          <span
+            data-slot="tray-icon-mode-check"
+            className={cn(
+              'bg-primary text-on-primary flex size-6 shrink-0 items-center justify-center rounded-full',
+              !selected && !loading && 'invisible',
+            )}
+          >
+            {loading ? (
+              <CircularProgress className="size-4" indeterminate />
+            ) : (
+              <CheckRounded className="size-4" />
+            )}
+          </span>
+        </span>
+      }
+      description={
+        description && (
+          <span
+            className={cn(
+              'text-xs leading-4',
+              selected
+                ? 'text-on-primary-container/80'
+                : 'text-on-surface-variant',
+            )}
+          >
+            {description}
+          </span>
+        )
+      }
       className={cn(
         [
           'rounded-extra-large relative isolate h-auto min-h-0 min-w-0',
-          'flex-col items-stretch gap-3 border-0 p-4 text-left',
+          'items-center gap-4 border-0 px-4 py-3 text-left',
+          'sm:min-h-40 sm:flex-col sm:items-stretch sm:justify-between sm:gap-3.5 sm:p-4',
           '[&>[data-slot=radio-card-ring]]:hidden',
+          'sm:[&>[data-slot=radio-card-icon]]:justify-start',
         ],
         // The sliding indicator paints the selected background.
         selected
           ? 'text-on-primary-container! bg-transparent!'
-          : 'text-on-surface-variant! bg-surface-container-high! hover:brightness-95',
+          : [
+              'bg-surface-container-lowest! dark:bg-surface-container!',
+              'text-on-surface! hover:brightness-95',
+            ],
       )}
     >
       {selected && (
@@ -232,31 +262,11 @@ const ModeCard = ({
           className="bg-primary-container rounded-extra-large absolute inset-0 -z-10"
         />
       )}
-
-      <span className="flex items-center justify-between gap-2">
-        <span className="font-semibold">{title}</span>
-
-        <span
-          data-slot="tray-icon-mode-check"
-          className={cn(
-            'bg-primary text-on-primary flex size-5 items-center justify-center rounded-full',
-            !selected && !loading && 'invisible',
-          )}
-        >
-          {loading ? (
-            <CircularProgress className="size-4" indeterminate />
-          ) : (
-            <CheckRounded className="size-4" />
-          )}
-        </span>
-      </span>
-
-      {children}
     </RadioCard>
   )
 }
 
-function TrayIconConfigContent() {
+function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
   const queryClient = useQueryClient()
 
   const store = useIconSetStore()
@@ -271,6 +281,8 @@ function TrayIconConfigContent() {
   // match, so a custom mix that happens to equal a preset is not mistaken for
   // that preset after the user chose to edit it.
   const [chosenMode, setChosenMode] = useState<ActivePreset>()
+  const [selectedState, setSelectedState] =
+    useState<TrayIconStateMode>('normal')
 
   const detectedPreset = useActivePreset(revisions).data
   const activeMode = chosenMode ?? detectedPreset
@@ -398,23 +410,29 @@ function TrayIconConfigContent() {
       store.messages.setFailed(),
     )
 
-  const modeLabels = {
-    normal: m.settings_nyanpasu_tray_icon_normal(),
-    tun: m.settings_nyanpasu_tray_icon_tun(),
-    system_proxy: m.settings_nyanpasu_tray_icon_system_proxy(),
-    transparent_proxy: m.settings_nyanpasu_tray_icon_transparent_proxy(),
-  } satisfies Record<TrayIconStateMode, string>
+  const modeLabels = stateLabels()
 
   const library: TrayIconLibraryItem[] = iconLibrary(store.modes).map(
-    ({ id, src, family, mode }) => ({
+    ({ id, src, bar, group, family, mode }) => ({
       id,
       src,
+      bar,
+      group,
       label: `${family()} · ${modeLabels[mode]}`,
     }),
   )
 
   return (
-    <>
+    <IconSetSelectionProvider
+      value={{
+        activeMode,
+        selectedState,
+        selectState: setSelectedState,
+        revisions,
+      }}
+    >
+      {preview}
+
       <div
         data-slot="tray-icon-config"
         aria-busy={busy}
@@ -437,37 +455,40 @@ function TrayIconConfigContent() {
           }}
           aria-label={store.messages.label()}
           orientation="horizontal"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4"
         >
           {store.presets.map((preset) => (
             <ModeCard
               key={preset.id}
               value={preset.id}
               title={preset.label()}
+              description={preset.hint?.()}
               selected={activeMode === preset.id}
               loading={applyingPreset === preset.id}
               disabled={busy}
-            >
-              <PresetPreviews previews={preset.previews} />
-            </ModeCard>
+              icon={<PresetPlates previews={preset.previews} />}
+            />
           ))}
 
           <ModeCard
             value="custom"
             title={m.settings_nyanpasu_tray_icon_custom()}
+            description={m.settings_nyanpasu_tray_icon_custom_description()}
             selected={isCustom}
             disabled={busy}
-          >
-            <span className="text-xs">
-              {m.settings_nyanpasu_tray_icon_custom_description()}
-            </span>
-          </ModeCard>
+            icon={
+              <span className="bg-secondary-container text-on-secondary-container flex size-12 items-center justify-center rounded-full">
+                <TuneRounded className="size-5" />
+              </span>
+            }
+          />
         </RadioGroup>
       </div>
 
       {activeMode && (
         <TrayIconEditor
           editable={isCustom}
+          activePreset={store.presets.find(({ id }) => id === activeMode)}
           library={library}
           modeLabels={modeLabels}
           pendingMode={pendingMode}
@@ -477,11 +498,15 @@ function TrayIconConfigContent() {
           onUpload={uploadIcon}
         />
       )}
-    </>
+    </IconSetSelectionProvider>
   )
 }
 
-export default function TrayIconConfig() {
+/**
+ * The icon set editor. `preview` renders above it and can read the editor's
+ * selection with `useIconSetSelection`.
+ */
+export default function TrayIconConfig({ preview }: { preview?: ReactNode }) {
   const inheritedStore = useIconSetStore()
 
   const linux = useMatchesPlatform({ surface: 'desktop', clientOs: 'linux' })
@@ -500,7 +525,7 @@ export default function TrayIconConfig() {
 
   return (
     <IconSetStoreProvider value={store}>
-      <TrayIconConfigContent />
+      <TrayIconConfigContent preview={preview} />
     </IconSetStoreProvider>
   )
 }

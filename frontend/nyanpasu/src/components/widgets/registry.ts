@@ -6,13 +6,14 @@ import SubscriptionsRounded from '~icons/material-symbols/subscriptions-rounded'
 import TuneRounded from '~icons/material-symbols/tune-rounded'
 import type { ComponentType } from 'react'
 import { m } from '@/paraglide/messages'
+import { coreShortcutsWidget } from './core-status'
 import type { WidgetCategoryId, WidgetDefinition } from './core/define-widget'
 import { registerWidgets } from './core/registry'
 import { activeConnectionsWidget } from './widget-active-connections'
 import { networkInfoWidget } from './widget-network-info'
 import { providerUpdatesWidget } from './widget-provider-updates'
 import { proxyModeWidget } from './widget-proxy-mode'
-import { coreShortcutsWidget, proxyShortcutsWidget } from './widget-shortcut'
+import { proxyShortcutsWidget } from './widget-shortcut'
 import {
   connectionsWidget,
   memoryWidget,

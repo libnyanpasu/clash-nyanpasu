@@ -1,0 +1,53 @@
+/*
+ * Container-size adaptations for the core status widget.
+ *
+ * The widget root (`[data-widget-root]`) declares `container-name: widget;
+ * container-type: size;` in `widget-scaling.css`. At default 4x2 (~304-340px
+ * wide, ~144-180px tall), the issue row shows only the headline and primary
+ * action on one line; wider (6x2+) or taller (4x3+) sizes reveal the detail
+ * text and secondary action without introducing internal scrollbars.
+ */
+
+[data-slot='core-issue-detail'],
+[data-slot='core-issue-secondary-action'] {
+  display: none;
+}
+
+@container widget (min-width: 440px) {
+  [data-slot='core-issue-detail'] {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  [data-slot='core-issue-secondary-action'] {
+    display: inline-flex;
+  }
+}
+
+@container widget (min-height: 215px) {
+  [data-slot='core-issue-row'] {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  [data-slot='core-issue-text'] {
+    flex-basis: calc(100% - 1.75rem);
+  }
+
+  [data-slot='core-issue-detail'] {
+    display: block;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  [data-slot='core-issue-actions'] {
+    padding-left: 1.75rem;
+  }
+
+  [data-slot='core-issue-secondary-action'] {
+    display: inline-flex;
+  }
+}

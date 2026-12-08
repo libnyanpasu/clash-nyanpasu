@@ -1,5 +1,6 @@
 export * from './use-cli-integration'
 export * from './use-core-status'
+export * from './use-core-view'
 export * from './use-hotkey-functions'
 export * from './use-hotkeys'
 export * from './use-install-cli'

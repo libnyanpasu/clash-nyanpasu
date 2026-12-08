@@ -1,6 +1,26 @@
+import type { CoreStatusSummary } from '@nyanpasu/rpc/types'
 import { useQuery } from '@tanstack/react-query'
 import { invokeQuery } from '../ipc/query-options'
 import { useQueryApi } from '../provider/rpc-provider'
+
+const projectCoreStatus = (result: CoreStatusSummary | null | undefined) => {
+  if (!result) {
+    return null
+  }
+
+  const status =
+    result.state && 'Running' in result.state ? 'Running' : result.state
+
+  return {
+    status,
+    startAt: result.state_changed_at,
+    type: result.host,
+    controller:
+      status === 'Running' && result.connectivity.kind === 'connected'
+        ? (result.controller ?? null)
+        : null,
+  }
+}
 
 /**
  * The core's state for ordinary consumers, read from the safe summary: the
@@ -10,30 +30,11 @@ import { useQueryApi } from '../provider/rpc-provider'
 export function useCoreStatus() {
   const api = useQueryApi()
   const statusOptions = api.queries.getCoreStatusSummary()
+
   const query = useQuery({
     queryKey: statusOptions.queryKey,
-    queryFn: async () => {
-      const res = await invokeQuery(statusOptions)
-
-      const result = res
-
-      if (!result) {
-        return null
-      }
-
-      const status =
-        result.state && 'Running' in result.state ? 'Running' : result.state
-
-      return {
-        status,
-        startAt: result.state_changed_at,
-        type: result.host,
-        controller:
-          status === 'Running' && result.connectivity.kind === 'connected'
-            ? result.controller
-            : null,
-      }
-    },
+    queryFn: async () => await invokeQuery(statusOptions),
+    select: projectCoreStatus,
   })
 
   return query

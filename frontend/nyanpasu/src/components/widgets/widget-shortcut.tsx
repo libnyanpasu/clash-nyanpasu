@@ -1,6 +1,4 @@
 import ArrowDropDownRounded from '~icons/material-symbols/arrow-drop-down-rounded'
-import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
-import MemoryOutlineRounded from '~icons/material-symbols/memory-outline-rounded'
 import NetworkPingRounded from '~icons/material-symbols/network-ping-rounded'
 import SettingsEthernetRounded from '~icons/material-symbols/settings-ethernet-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
@@ -15,23 +13,17 @@ import {
 import { LauncherMenuChipButton } from '@nyanpasu/ui/launcher-menu'
 import { ShapeToggle } from '@nyanpasu/ui/shape-toggle'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
-import ServiceFallbackWarning from '@/components/settings/service-fallback-warning'
 import {
   SystemProxyButton,
   TransparentProxyButton,
   TunModeButton,
 } from '@/components/settings/system-proxy'
-import useCoreIcon from '@/hooks/use-core-icon'
 import { useTransparentProxy } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { PlatformLinux, useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
-  ClashCores,
   useClashConfig,
-  useClashCoreVersion,
   useClashSetting,
-  useCoreStatus,
-  useServiceStatus,
   useSetting,
   useSystemProxy,
 } from '@nyanpasu/query'
@@ -48,12 +40,8 @@ import {
   WidgetHeader,
   WidgetTitle,
 } from './core'
-import {
-  DEFAULT_WIDGET_CONFIGS,
-  WidgetId,
-  type WidgetConfigs,
-} from './widget-config'
-import { ConfigChoice, ConfigToggle } from './widget-config-fields'
+import { DEFAULT_WIDGET_CONFIGS, WidgetId } from './widget-config'
+import { ConfigChoice } from './widget-config-fields'
 import { ConfigGroup, ConfigRow } from './widget-config-row'
 
 enum ProxyStatus {
@@ -298,317 +286,6 @@ function ProxyShortcutsPreview() {
   )
 }
 
-const CoreStatusBadge = () => {
-  const { data: serviceStatus } = useServiceStatus()
-
-  const { data: coreStatus } = useCoreStatus()
-
-  const message = useMemo<string>(() => {
-    if (!coreStatus || !serviceStatus) {
-      return m.dashboard_widget_core_status_loading()
-    }
-
-    const byService = coreStatus.type === 'service'
-
-    if (coreStatus.status === 'Running') {
-      return byService
-        ? m.dashboard_widget_core_status_running_by_service()
-        : m.dashboard_widget_core_status_running_by_child_process()
-    }
-
-    let serviceMessage
-
-    if (serviceStatus.status === 'running') {
-      serviceMessage = m.dashboard_widget_core_service_running()
-    } else if (serviceStatus.status === 'stopped') {
-      serviceMessage = m.dashboard_widget_core_service_stopped()
-    } else {
-      serviceMessage = m.dashboard_widget_core_service_not_installed()
-    }
-
-    const stoppedMessage =
-      byService && serviceStatus.status === 'running'
-        ? m.dashboard_widget_core_stopped_by_service_unknown()
-        : m.dashboard_widget_core_stopped_unknown()
-
-    return `${stoppedMessage} ${serviceMessage}`
-  }, [serviceStatus, coreStatus])
-
-  return (
-    <div
-      className={cn(
-        'flex h-6 max-w-full min-w-0 items-center rounded-full text-xs font-medium',
-        'bg-secondary-container/50 text-on-secondary-container',
-      )}
-      data-slot="core-status-badge"
-    >
-      <TextMarquee className="px-2" fadeEdges fadeWidth={8}>
-        {message}
-      </TextMarquee>
-    </div>
-  )
-}
-
-const CurrentCoreCard = ({
-  config,
-}: {
-  config: WidgetConfigs[WidgetId.CoreShortcuts]
-}) => {
-  const { value: currentCoreKey } = useSetting('core')
-
-  const { data: currentVersion } = useClashCoreVersion(currentCoreKey)
-
-  const currentCoreIcon = useCoreIcon(currentCoreKey)
-
-  const currentCoreName = currentCoreKey && ClashCores[currentCoreKey]
-
-  const { data: coreStatus } = useCoreStatus()
-
-  const isRunning = coreStatus?.status === 'Running'
-
-  const channel = coreStatus?.controller
-    ? coreStatus.controller === 'Http'
-      ? 'HTTP'
-      : coreStatus.controller === 'NamedPipe'
-        ? 'IPC · Named Pipe'
-        : 'IPC · Unix Socket'
-    : '—'
-
-  return (
-    <Button
-      variant="raised"
-      className={cn(
-        'group grid h-auto min-w-0 flex-1 grid-cols-1 justify-stretch rounded-[20px] px-2.5 py-0 text-left',
-        config.showChannel
-          ? 'grid-rows-[minmax(3.5rem,1fr)_minmax(2rem,0.6fr)]'
-          : 'grid-rows-1',
-        'bg-surface-container-high text-on-surface hover:bg-on-surface/8 shadow-none hover:shadow-none focus:shadow-none',
-        'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
-      )}
-      data-running={String(isRunning)}
-      data-slot="current-core-card"
-      asChild
-    >
-      <Link to="/main/settings/clash/core-manager">
-        <div className="flex w-full min-w-0 shrink-0 items-center gap-3">
-          <div
-            className={cn(
-              'bg-surface/60 rounded-medium grid shrink-0 place-items-center',
-              'size-10',
-            )}
-          >
-            <img
-              src={currentCoreIcon}
-              alt=""
-              className="size-8 object-contain"
-              data-slot="core-icon"
-            />
-          </div>
-
-          <div className="min-w-0 flex-1" data-slot="core-info">
-            <div
-              className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold"
-              title={currentCoreName || undefined}
-              data-slot="core-name"
-            >
-              <TextMarquee className="min-w-0">
-                {currentCoreName || '—'}
-              </TextMarquee>
-            </div>
-            {config.showVersion && (
-              <div
-                className="text-on-surface-variant truncate text-xs leading-4 font-normal"
-                title={currentVersion}
-                data-slot="core-version"
-              >
-                <TextMarquee className="w-full">
-                  {currentVersion ?? '—'}
-                </TextMarquee>
-              </div>
-            )}
-          </div>
-
-          {coreStatus && (
-            <div
-              className={cn(
-                'flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
-                isRunning
-                  ? 'bg-primary-container text-on-primary-container'
-                  : 'bg-surface-container-high text-on-surface-variant',
-              )}
-              data-slot="core-status"
-            >
-              <span
-                className="size-1.5 shrink-0 rounded-full bg-current"
-                aria-hidden="true"
-                data-slot="core-status-indicator"
-              />
-              <span data-slot="core-status-text">
-                {isRunning
-                  ? m.dashboard_widget_core_status_running()
-                  : m.dashboard_widget_core_status_stopped()}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {config.showChannel && (
-          <div
-            className="border-outline-variant/40 text-on-surface-variant flex w-full min-w-0 items-center gap-2 border-t text-xs leading-4 font-normal"
-            data-slot="core-control-channel"
-          >
-            <span className="min-w-0 truncate">
-              {m.settings_clash_control_channel_label()}
-            </span>
-            <span className="text-on-surface ml-auto shrink-0 font-medium">
-              {channel}
-            </span>
-            <ChevronRightRounded
-              className="size-4 shrink-0"
-              aria-hidden="true"
-            />
-          </div>
-        )}
-      </Link>
-    </Button>
-  )
-}
-
-function CoreShortcutsPreviewCard({
-  config,
-}: {
-  config: WidgetConfigs[WidgetId.CoreShortcuts]
-}) {
-  const previewCoreIcon = useCoreIcon('mihomo')
-
-  return (
-    <Button
-      variant="raised"
-      disabled
-      className={cn(
-        'grid h-full w-full min-w-0 grid-cols-1 justify-stretch rounded-[20px] px-2.5 py-0 text-left',
-        config.showChannel
-          ? 'grid-rows-[minmax(3.5rem,1fr)_minmax(2rem,0.6fr)]'
-          : 'grid-rows-1',
-        'bg-surface-container-high text-on-surface shadow-none',
-      )}
-      data-running="true"
-      data-slot="current-core-card"
-    >
-      <div className="flex w-full min-w-0 items-center gap-3">
-        <div className="bg-surface/60 rounded-medium grid size-10 shrink-0 place-items-center">
-          <img
-            src={previewCoreIcon}
-            alt=""
-            className="size-8 object-contain"
-            data-slot="core-icon"
-          />
-        </div>
-        <div className="min-w-0 flex-1" data-slot="core-info">
-          <div
-            className="truncate text-base leading-5 font-semibold"
-            data-slot="core-name"
-          >
-            Mihomo
-          </div>
-          {config.showVersion && (
-            <div
-              className="text-on-surface-variant truncate text-xs leading-4 font-normal"
-              data-slot="core-version"
-            >
-              v1.19.12
-            </div>
-          )}
-        </div>
-        <div
-          className="bg-primary-container text-on-primary-container flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
-          data-slot="core-status"
-        >
-          <span
-            className="size-1.5 shrink-0 rounded-full bg-current"
-            aria-hidden="true"
-            data-slot="core-status-indicator"
-          />
-          <span data-slot="core-status-text">
-            {m.dashboard_widget_core_status_running()}
-          </span>
-        </div>
-      </div>
-      {config.showChannel && (
-        <div
-          className="border-outline-variant/40 text-on-surface-variant flex w-full min-w-0 items-center gap-2 border-t text-xs leading-4 font-normal"
-          data-slot="core-control-channel"
-        >
-          <span className="min-w-0 truncate">
-            {m.settings_clash_control_channel_label()}
-          </span>
-          <span className="text-on-surface ml-auto shrink-0 font-medium">
-            HTTP
-          </span>
-          <ChevronRightRounded className="size-4 shrink-0" aria-hidden="true" />
-        </div>
-      )}
-    </Button>
-  )
-}
-
-function CoreShortcutsFrame({
-  header,
-  content,
-}: {
-  header: ReactNode
-  content: ReactNode
-}) {
-  return (
-    <Widget scaling="proportional" data-widget-kind="core-shortcuts">
-      <WidgetHeader>
-        <WidgetTitle />
-
-        {header}
-      </WidgetHeader>
-
-      <WidgetContent className="pt-2 pb-3">{content}</WidgetContent>
-    </Widget>
-  )
-}
-
-function CoreShortcutsLive() {
-  const config = useWidgetConfig(WidgetId.CoreShortcuts)
-
-  return (
-    <CoreShortcutsFrame
-      header={
-        <>
-          <ServiceFallbackWarning className="-ml-2" />
-          <CoreStatusBadge />
-        </>
-      }
-      content={<CurrentCoreCard config={config} />}
-    />
-  )
-}
-
-function CoreShortcutsPreview() {
-  const config = useWidgetConfig(WidgetId.CoreShortcuts)
-
-  return (
-    <CoreShortcutsFrame
-      header={
-        <div
-          className={cn(
-            'flex h-6 max-w-full min-w-0 items-center rounded-full px-2 text-xs font-medium',
-            'bg-primary-container text-on-primary-container',
-          )}
-          data-slot="core-status-badge"
-        >
-          {m.dashboard_widget_core_status_running_by_child_process()}
-        </div>
-      }
-      content={<CoreShortcutsPreviewCard config={config} />}
-    />
-  )
-}
-
 function ProxyShortcutsConfigForm() {
   const showTransparent = useMatchesPlatform({
     surface: 'desktop',
@@ -728,29 +405,6 @@ function ProxyShortcutsConfigForm() {
   )
 }
 
-function CoreShortcutsConfigForm() {
-  const { config, disabled, updateConfig } = useWidgetConfigActions(
-    WidgetId.CoreShortcuts,
-  )
-
-  return (
-    <ConfigGroup>
-      <ConfigToggle
-        label={m.dashboard_widget_core_shortcuts_config_version()}
-        checked={config.showVersion}
-        disabled={disabled}
-        onChange={(showVersion) => updateConfig({ showVersion })}
-      />
-      <ConfigToggle
-        label={m.dashboard_widget_core_shortcuts_config_channel()}
-        checked={config.showChannel}
-        disabled={disabled}
-        onChange={(showChannel) => updateConfig({ showChannel })}
-      />
-    </ConfigGroup>
-  )
-}
-
 export const proxyShortcutsWidget = defineWidget({
   id: WidgetId.ProxyShortcuts,
   category: 'controls',
@@ -762,17 +416,4 @@ export const proxyShortcutsWidget = defineWidget({
   Component: ProxyShortcutsLive,
   Preview: ProxyShortcutsPreview,
   ConfigForm: ProxyShortcutsConfigForm,
-})
-
-export const coreShortcutsWidget = defineWidget({
-  id: WidgetId.CoreShortcuts,
-  category: 'controls',
-  title: m.dashboard_widget_core_status,
-  description: m.dashboard_widget_core_status_description,
-  icon: MemoryOutlineRounded,
-  size: { minW: 4, minH: 2, defaultW: 4, defaultH: 2 },
-  defaultConfig: DEFAULT_WIDGET_CONFIGS[WidgetId.CoreShortcuts],
-  Component: CoreShortcutsLive,
-  Preview: CoreShortcutsPreview,
-  ConfigForm: CoreShortcutsConfigForm,
 })

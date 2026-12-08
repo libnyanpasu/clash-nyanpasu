@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
-import { formatDate, formatRelativeTime } from '../src/utils/date'
+import {
+  formatDate,
+  formatElapsedDuration,
+  formatRelativeTime,
+} from '../src/utils/date'
 
 test('formats calendar dates, including dates around a week-year boundary', () => {
   const date = new Date(2021, 0, 1, 3, 4, 5)
@@ -60,3 +64,12 @@ test.each(['', 'not a date', '2026-02-30T12:00:00Z', NaN, new Date(NaN)])(
     )
   },
 )
+
+test('formats elapsed durations using the single largest unit', () => {
+  const now = Date.UTC(2026, 0, 1, 12, 0, 0)
+
+  expect(formatElapsedDuration(now - 3 * 3600_000, now, 'zh-cn')).toBe('3 小时')
+  expect(formatElapsedDuration(now - 12 * 60_000, now, 'en')).toBe('12 minutes')
+  expect(formatElapsedDuration(now - 2 * 86_400_000, now, 'en')).toBe('2 days')
+  expect(formatElapsedDuration(0, now, 'en')).toBeNull()
+})

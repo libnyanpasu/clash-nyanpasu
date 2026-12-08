@@ -1,4 +1,10 @@
-import { format, formatDistance, isValid, parseISO } from 'date-fns'
+import {
+  format,
+  formatDistance,
+  formatDistanceStrict,
+  isValid,
+  parseISO,
+} from 'date-fns'
 import { enUS, ja, ko, ru, zhCN, zhTW } from 'date-fns/locale'
 import type { Locale } from '@/paraglide/runtime'
 
@@ -42,4 +48,21 @@ export const formatRelativeTime = (
         locale: DATE_LOCALES[language],
       })
     : 'Invalid Date'
+}
+
+/** Formats an elapsed duration using its single largest unit (e.g. "3 hours"). */
+export const formatElapsedDuration = (
+  since: number,
+  now: number,
+  language: Locale,
+): string | null => {
+  if (!Number.isFinite(since) || since <= 0) {
+    return null
+  }
+
+  const end = Math.max(since, now)
+
+  return formatDistanceStrict(since, end, {
+    locale: DATE_LOCALES[language],
+  })
 }

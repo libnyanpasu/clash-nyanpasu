@@ -181,3 +181,14 @@ export const useClashCoreVersion = (core?: ClashCore_Serialize | null) => {
     staleTime: Infinity,
   })
 }
+
+/** Restarts or starts the configured core without scanning all installed core versions. */
+export const useRestartCore = () => {
+  const api = useQueryApi()
+  const restartSidecarCommand = api.mutations.restartSidecar()
+
+  return useMutation({
+    mutationKey: restartSidecarCommand.mutationKey,
+    mutationFn: async () => await invokeMutation(restartSidecarCommand),
+  })
+}

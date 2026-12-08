@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use super::{
     BackupError, KEEP_MANUAL_BACKUPS, MANIFEST_FILE, MANUAL_PREFIX, MIGRATION_PREFIX, ManifestKind,
-    STAMP_LEN, io_error, is_partial,
+    STAMP_LEN, SYNC_PREFIX, io_error, is_partial,
 };
 
 /// The name of a direct child of the backups dir: one normal path component, not a
@@ -56,6 +56,8 @@ impl BackupName {
 #[serde(rename = "ConfigBackupOrigin", tag = "type", rename_all = "snake_case")]
 pub enum BackupOrigin {
     Manual,
+    /// Taken before joining a configuration sync vault.
+    Sync,
     /// Taken before an upgrade from `from` to `target`, as far as the manifest or the
     /// name records them.
     Migration {
@@ -349,6 +351,7 @@ fn stale<'a>(backups: &'a [Backup], prefix: &str, keep: usize) -> Vec<&'a Backup
 fn origin(name: &str, header: Option<&ManifestHeader>) -> BackupOrigin {
     match header.and_then(|header| header.kind) {
         Some(ManifestKind::Manual) => return BackupOrigin::Manual,
+        Some(ManifestKind::Sync) => return BackupOrigin::Sync,
         Some(ManifestKind::Migration) => {
             let (from, target) = migration_versions(name);
             return BackupOrigin::Migration {
@@ -364,6 +367,8 @@ fn origin(name: &str, header: Option<&ManifestHeader>) -> BackupOrigin {
     }
     if name.starts_with(MANUAL_PREFIX) {
         BackupOrigin::Manual
+    } else if name.starts_with(SYNC_PREFIX) {
+        BackupOrigin::Sync
     } else if name.starts_with(MIGRATION_PREFIX) {
         let (from, target) = migration_versions(name);
         BackupOrigin::Migration { from, target }
@@ -389,6 +394,7 @@ fn migration_versions(name: &str) -> (Option<String>, Option<String>) {
 fn name_stamp(name: &str) -> Option<Timestamp> {
     let rest = name
         .strip_prefix(MANUAL_PREFIX)
+        .or_else(|| name.strip_prefix(SYNC_PREFIX))
         .or_else(|| name.strip_prefix(MIGRATION_PREFIX))?;
     let stamp = rest.get(..STAMP_LEN)?;
     let civil = jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", stamp).ok()?;

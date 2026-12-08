@@ -288,6 +288,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::settings::sync::enable_sync,
             commands::settings::sync::disable_sync,
             commands::settings::sync::sync_now,
+            commands::settings::sync::acknowledge_sync_vault_change,
             commands::settings::sync::resolve_sync_conflict,
             commands::settings::sync::restore_sync_snapshot,
         ],

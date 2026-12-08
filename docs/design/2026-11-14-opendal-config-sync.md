@@ -20,12 +20,20 @@ The committed Profiles reader and reconciler outcomes in §§6–8 incorporate t
 4. **OpenDAL stays inside one implementation crate.** `nyanpasu-sync-opendal` implements a byte-level `RemoteStore` port from `nyanpasu-contracts`. It builds operators with typed builders (`Operator::from_iter::<services::Webdav>`), so there is no `ctor` registration and no process-wide registry or HTTP transport.
 5. **The remote is an append-only store of content-addressed objects and immutable commit manifests.** No object is ever overwritten, so a torn or lost overwrite cannot corrupt the vault, and eventual consistency only delays visibility.
 6. **Correctness does not depend on conditional writes.** Providers that prove create-if-absent in a self-test get linear history; the others (WebDAV, Dropbox, Google Drive) use content-named commits and resolve forks by a three-way merge from the common ancestor.
-7. **Conflicts are detected by three-way comparison against a local baseline.** Documents merge per field, profile catalogs per item, files atomically. Policies are `manual` (default), `local_wins`, `remote_wins` and `keep_both`. Every overwritten or deleted local item is preserved in a pre-image snapshot first.
+7. **Conflicts are detected by three-way comparison against a local baseline.** Documents merge per field, profile catalogs per item, files atomically. Policies are `manual` (default), `local_wins` and `remote_wins`. Every overwritten or deleted local item is preserved in a pre-image snapshot first.
 8. **First delivery:** WebDAV, S3-compatible and local filesystem. Sync is an optional capability of a shell; the headless server does not link it until asked.
 
 **D-9 (Q-6, 2026-12-08, a632079 msg#6058).** The design is implemented with deviations, not proposed. The data-protection corrections below revise the affected protocol rules as they land; the remaining deviations are not implied to be implemented by this status.
 
-**D-10 (Q-4, 2026-12-08, a632079 msg#6058).** An emptied or replaced vault is a join without a trusted base (§6.6 and §6.8). Report the changed vault once. A cycle that would delete more than half the local files must ask for confirmation before applying those deletions; the UI and confirmation path are part of the phase-1 conflict/join layer.
+**D-10 (Q-4, 2026-12-08, a632079 msg#6058).** An emptied or replaced vault is a join without a trusted base (§6.6 and §6.8). Report the changed vault once. A cycle that would delete more than half the local files must ask for confirmation before applying those deletions.
+
+**D-11 (Q-1, 2026-12-08, a632079 msg#6058).** Manual conflicts preserve each side and stay open until a resolution (§7.2 and §7.3).
+
+**D-12 (Q-2, 2026-12-08, a632079 msg#6058).** No trustworthy base means no inferred deletion. Ask once for a join strategy, prefer the remote by default after a full backup, and do not count defaults as local edits. A state store that cannot be opened pauses sync instead of supplying an empty baseline (§6.8).
+
+**D-13 (Q-3, 2026-12-08, a632079 msg#6058).** Remove keep-both in phase 1; reject it rather than treating it as remote-wins (§7.3). Profile conflict copies remain a separate phase-2 task.
+
+**D-14 (Q-5, 2026-12-08, a632079 msg#6058).** Text three-way merge is a phase-3 suggestion that requires user confirmation, not automatic merge (§7.1).
 
 ---
 
@@ -781,6 +789,7 @@ Object existence is never probed: the head manifest says which objects the remot
 - A device whose commit lost the tie loses nothing: its changes are still its local state and re-enter through the merge.
 - The same rule covers a backend that silently ignores `IfAbsent` after passing the self-test: an overwritten commit shows up as a baseline id that is not an ancestor of the head.
 - A commit that lost the exclusive generation claim or is not visible in the confirmation listing does not advance the baseline. Replan against the current history. A confirmed content-named sibling may advance to its own branch; a later diverged cycle uses the common ancestor.
+- Before applying a plan, count actual local file deletions, excluding document projections and unreadable items. If they exceed half the local file count, pause the entire cycle until the reviewing user approves that exact plan. The approval identifies the vault, head, number of observed files and affected file hashes; a changed plan requires a fresh approval.
 
 ### 6.7 Garbage collection
 
@@ -797,15 +806,15 @@ A device that stays offline past the retention window finds no common ancestor a
 
 A device without a trustworthy baseline cannot tell an addition from a deletion, so no deletion is inferred, including when a tombstone is present. This covers first joins, unrelated or truncated history and a replaced or emptied vault:
 
-| Local   | Remote               | Action                                                                                                                        |
-| ------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| present | absent, no tombstone | push                                                                                                                          |
-| present | tombstone            | push: without a trustworthy base, it is not evidence that the local file should be deleted                                    |
-| absent  | present              | pull                                                                                                                          |
-| present | present, equal       | converged                                                                                                                     |
-| present | present, different   | documents: fields that differ follow the join strategy; catalog: union by profile id; files: conflict under the active policy |
+| Local   | Remote               | Action                                                                                                                                                 |
+| ------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| present | absent, no tombstone | push                                                                                                                                                   |
+| present | tombstone            | push: without a trustworthy base, it is not evidence that the local file should be deleted                                                             |
+| absent  | present              | pull                                                                                                                                                   |
+| present | present, equal       | converged                                                                                                                                              |
+| present | present, different   | compare known document units against shared defaults (defaults do not count as edits); genuinely conflicting values and files follow the join strategy |
 
-`enable_sync` takes an explicit `JoinStrategy` (`PreferRemote`, `PreferLocal`, `Review`) used only for this first cycle, and the client takes a full `create_backup` (new `BackupKind::Sync`, prefix `sync-`, keep 3) before it. An empty remote is initialised instead: self-test, `format.json`, then a normal push.
+On first enable choose `JoinStrategy` (`PreferRemote` by default, `PreferLocal`, or `Review`); persist the choice for later joins, not for normal cycles with a trustworthy base. The local defaults are comparison values for shared document units, never evidence of an item deletion. Before a join the client takes a full `create_backup` (`BackupKind::Sync`, prefix `sync-`, keep 3); if the backup fails, nothing is applied or published. An empty remote is initialized by self-test, `format.json`, then the initial push. An unavailable local state store pauses sync and reports the reason. A changed vault notification is recorded with the new confirmed baseline and stays visible until acknowledged.
 
 ### 6.9 Reserved: client-side encryption
 
@@ -861,16 +870,19 @@ pub struct MergeInput<'a> {
     pub local: &'a PortableDocument,
     pub remote: &'a PortableDocument,
     pub policy: ConflictPolicy,
-    pub resolutions: &'a [Resolution],
+    pub resolve: &'a dyn Fn(&UnitConflict) -> Option<ConflictSide>,
+    pub pinned: &'a BTreeSet<String>,
 }
 
 pub struct MergeOutput {
-    /// Units without an open conflict already merged; conflicted units hold the remote value.
-    pub merged: PortableDocument,
+    /// Target values for this device and the remote; open conflicts keep their own values.
+    pub local: PortableDocument,
+    pub remote: PortableDocument,
     /// Converged units advance; unresolved units retain their previous base, including absence.
-    pub next_baseline: PortableDocument,
+    pub baseline: PortableDocument,
     pub conflicts: Vec<UnitConflict>,
-    pub dropped_references: Vec<DroppedReference>,
+    pub local_changed: bool,
+    pub remote_changed: bool,
 }
 
 pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError>;
@@ -878,23 +890,21 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError>;
 
 Applying a merged projection is the inverse of projecting: the owner's current document supplies every `Device` field and the merged projection supplies every `Portable` field. For profiles, items the remote added get device state initialised empty (no `updated_at`, no subscription info), and a new `Remote` item triggers the existing refresh job to download its file.
 
-`next_baseline` is a candidate, persisted only for units whose local and remote results are confirmed as described in §6.3; unresolved units retain their prior base even when the remote value is carried in `merged`. For example, if X conflicts while Y advances from Y0 to Y1, the next base is X0/Y1. A later local change Y1 → Y2 is then a one-sided push, not a new conflict against Y0. The composite base is local bookkeeping, not a new remote object. If applying the whole document fails, none of its candidate baseline advances is recorded.
+Execute the local and remote targets independently: apply only changed local units, upload only changed remote values under the hash of their own bytes, and publish no commit if the remote table is unchanged. For atomic files the chosen side supplies its actual bytes or deletion. `baseline` is a candidate, persisted only for units whose local and remote results are confirmed as described in §6.3; unresolved units retain their prior base. For example, if X conflicts while Y advances from Y0 to Y1, the next base is X0/Y1. A later local change Y1 → Y2 is then a one-sided push, not a new conflict against Y0. The composite base is local bookkeeping, not a new remote object. If applying the whole document fails, none of its candidate baseline advances is recorded.
 
 ### 7.3 Policies
 
 `SyncSettings.conflict_policy`, default `manual`. The policy applies only to units in conflict; non-overlapping changes always merge.
 
-| Policy        | Field in a document                                        | Profile item or file                                                                                                                                                     |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `manual`      | stays local here, remote stays remote, conflict stays open | same; the conflict stays open until resolved                                                                                                                             |
-| `local_wins`  | local value is committed                                   | local version is committed                                                                                                                                               |
-| `remote_wins` | remote value is applied                                    | remote version is applied                                                                                                                                                |
-| `keep_both`   | as `remote_wins`; the local value is kept in the snapshot  | remote keeps the original identity; the local version becomes a new profile `"<name> (conflict, <device>, <date>)"` with a fresh id, committed so every device sees both |
+| Policy        | Field in a document                                        | Profile item or file                         |
+| ------------- | ---------------------------------------------------------- | -------------------------------------------- |
+| `manual`      | stays local here, remote stays remote, conflict stays open | same; the conflict stays open until resolved |
+| `local_wins`  | local value is committed                                   | local version is committed                   |
+| `remote_wins` | remote value is applied                                    | remote version is applied                    |
 
-- `keep_both` is deterministic and convergent: the committed remote value always keeps the original id, so two devices that resolve the same conflict produce two distinct conflict copies and the same original.
-- A `ModifyDelete` under `keep_both` keeps the modified version. Under `local_wins` and `remote_wins` the named side decides, including a deletion.
-- For `icons/` there is no catalog to hold a copy; `keep_both` behaves as `remote_wins` and the local file survives in the snapshot.
-- A manual resolution is a recorded value (`Resolution { conflict_id, choice }` with `choice` one of `Local`, `Remote`, `KeepBoth`) that the next plan consumes as input. Resolving is therefore replayable and crash-safe like the rest of the cycle.
+- Keep-both is not implemented in phase 1. The UI does not offer it and the backend rejects the choice; a previously recorded keep-both choice is not a remote-wins decision.
+- Under `local_wins` and `remote_wins` the named side decides, including a deletion. An unresolved modify/delete conflict does not delete the modified local file.
+- A manual resolution is a recorded value (`Resolution { conflict_id, choice }` with `choice` one of `Local`, `Remote`) that the next plan consumes as input. Resolving is therefore replayable and crash-safe like the rest of the cycle.
 
 ### 7.4 Safety snapshots
 

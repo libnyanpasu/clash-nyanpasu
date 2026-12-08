@@ -262,7 +262,12 @@ impl SyncFilePort for FakeFiles {
 
 struct NoSnapshots;
 
+#[async_trait::async_trait]
 impl SyncSnapshotPort for NoSnapshots {
+    async fn backup_join(&self) -> Result<(), ApplyError> {
+        Ok(())
+    }
+
     fn capture(&self, _items: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
         Ok("test".to_owned())
     }
@@ -383,9 +388,36 @@ impl Device {
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
+            approved_deletions: None,
         })
         .await
         .unwrap()
+    }
+
+    fn reopen_state(self) -> Self {
+        let Self {
+            portable,
+            files,
+            state,
+            ports,
+            settings,
+            _directory,
+        } = self;
+        drop(state);
+        drop(ports.state);
+        let state =
+            Arc::new(RedbSyncStateStore::open(&_directory.path().join("sync/state.redb")).unwrap());
+        Self {
+            portable,
+            files,
+            ports: SyncPorts {
+                state: state.clone(),
+                ..ports
+            },
+            state,
+            settings,
+            _directory,
+        }
     }
 
     fn put_file(&self, name: &str, bytes: &[u8]) {
@@ -486,6 +518,7 @@ async fn sync_with(
         settings: &device.settings,
         status: &mut status,
         retry_blocked,
+        approved_deletions: None,
     })
     .await
     .unwrap()
@@ -672,7 +705,12 @@ struct RecordingSnapshots {
     captured: Mutex<Option<BTreeMap<LogicalPath, Vec<u8>>>>,
 }
 
+#[async_trait::async_trait]
 impl SyncSnapshotPort for RecordingSnapshots {
+    async fn backup_join(&self) -> Result<(), ApplyError> {
+        Ok(())
+    }
+
     fn capture(&self, pre_images: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
         *self.captured.lock().unwrap() = Some(pre_images.clone());
         Ok("cycle-test".to_owned())
@@ -780,6 +818,7 @@ impl MismatchedDevice {
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
+            approved_deletions: None,
         })
         .await
         .unwrap()
@@ -914,10 +953,10 @@ async fn a_second_device_pulls_the_first_devices_changes() {
 
     let report = second.sync(&vault).await;
     assert_eq!(report.outcome, Some(SyncOutcome::Synced));
-    // Only the application document differs; the other two are equal on both
-    // sides and join the baseline without a merge.
-    assert_eq!(report.merged, 1, "{report:?}");
-    assert_eq!(report.pulled, 0, "{report:?}");
+    // A fresh device's default theme is not a conflicting edit.
+    assert_eq!(report.merged, 0, "{report:?}");
+    assert_eq!(report.pulled, 1, "{report:?}");
+    assert!(report.conflicts.is_empty(), "{report:?}");
     assert_eq!(
         second.theme(),
         nyanpasu_config::application::ThemeMode::Dark
@@ -1223,6 +1262,7 @@ async fn a_broken_state_store_stops_the_cycle() {
         settings: &SyncSettings::default(),
         status: &mut status,
         retry_blocked: false,
+        approved_deletions: None,
     })
     .await;
     assert!(result.is_err(), "a broken baseline stops the cycle");
@@ -1576,6 +1616,7 @@ async fn gated_cycle(device: &Device, store: Arc<dyn RemoteStore>) -> super::eng
         settings: &device.settings,
         status: &mut status,
         retry_blocked: false,
+        approved_deletions: None,
     })
     .await
     .unwrap()
@@ -1699,4 +1740,425 @@ async fn assert_concurrent_edits_converge(naming: ConditionalCreate) {
         assert_eq!(device.theme(), ThemeMode::Dark);
         assert_eq!(device.language(), I18nLanguage::Japanese);
     }
+}
+
+#[tokio::test]
+async fn manual_conflict_preserves_both_values_until_explicit_resolution() {
+    use nyanpasu_config::application::ThemeMode;
+    use nyanpasu_runtime_values::sync::ConflictChoice;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    first.sync(&vault).await;
+    let head_before = fixture_head(&vault).await.id;
+    let report = second.sync(&vault).await;
+    assert_eq!(second.theme(), ThemeMode::Light);
+    assert_eq!(first.theme(), ThemeMode::Dark);
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    assert_eq!(fixture_head(&vault).await.id, head_before);
+    assert_eq!(second.state.load().unwrap().conflicts.len(), 1);
+    let second = second.reopen_state();
+    assert_eq!(second.state.load().unwrap().conflicts.len(), 1);
+    let repeated = second.sync(&vault).await;
+    assert_eq!(repeated.conflicts.len(), 1);
+    assert_eq!(second.theme(), ThemeMode::Light);
+    assert_eq!(fixture_head(&vault).await.id, head_before);
+    let mut conflicts = second.state.load().unwrap().conflicts;
+    conflicts[0].resolution = Some(ConflictChoice::Local);
+    second.state.save_conflicts(&conflicts).unwrap();
+    let resolved = second.sync(&vault).await;
+    assert!(resolved.conflicts.is_empty(), "{resolved:?}");
+    first.sync(&vault).await;
+    assert_eq!(first.theme(), ThemeMode::Light);
+    assert_eq!(second.theme(), ThemeMode::Light);
+}
+
+#[tokio::test]
+async fn a_held_conflict_does_not_publish_an_unchanged_remote_commit() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    first.sync(&vault).await;
+    let head = fixture_head(&vault).await.id;
+    let version = second.portable.documents.lock().unwrap().version;
+    assert_eq!(second.sync(&vault).await.conflicts.len(), 1);
+    assert_eq!(fixture_head(&vault).await.id, head);
+    assert_eq!(second.portable.documents.lock().unwrap().version, version);
+}
+
+#[tokio::test]
+async fn a_manual_file_conflict_keeps_both_files_and_the_old_base() {
+    use nyanpasu_config::sync::ObjectId;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", b"base: 1\n");
+        device.sync(&vault).await;
+    }
+    let base = second.state.load().unwrap().baseline[&logical].clone();
+    first.put_file("local.yaml", b"remote: 2\n");
+    second.put_file("local.yaml", b"local: 3\n");
+    first.sync(&vault).await;
+    let report = second.sync(&vault).await;
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    assert_eq!(second.read_file("local.yaml"), Some(b"local: 3\n".to_vec()));
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&ObjectId::of(b"remote: 2\n"))
+    );
+    assert_eq!(second.state.load().unwrap().baseline[&logical], base);
+}
+
+#[tokio::test]
+async fn local_wins_keeps_the_local_file_and_publishes_matching_bytes() {
+    use nyanpasu_config::sync::{ConflictPolicy, ObjectId};
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", b"base: 1\n");
+        device.sync(&vault).await;
+    }
+    first.put_file("local.yaml", b"remote: 2\n");
+    second.put_file("local.yaml", b"local: 3\n");
+    first.sync(&vault).await;
+    second.settings.conflict_policy = ConflictPolicy::LocalWins;
+    let report = second.sync(&vault).await;
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(second.read_file("local.yaml"), Some(b"local: 3\n".to_vec()));
+    let hash = ObjectId::of(b"local: 3\n");
+    let head = fixture_head(&vault).await;
+    assert_eq!(head.items[&logical].sha256(), Some(&hash));
+    let body = vault
+        .get(&format!(
+            "objects/{}/{}",
+            &hash.as_str()[..2],
+            hash.as_str()
+        ))
+        .await
+        .unwrap();
+    assert_eq!(ObjectId::of(&body), hash);
+    assert_eq!(second.state.load().unwrap().baseline[&logical].sha256, hash);
+    first.sync(&vault).await;
+    assert_eq!(first.read_file("local.yaml"), Some(b"local: 3\n".to_vec()));
+}
+
+fn remove_managed_fixture(device: &Device, name: &str) {
+    let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
+    let uid = nyanpasu_config::profile::ProfileId(format!("p{}", name.trim_end_matches(".yaml")));
+    let mut documents = device.portable.documents.lock().unwrap();
+    documents.profiles.items.shift_remove(&uid);
+    documents.version += 1;
+    drop(documents);
+    device.portable.captured.lock().unwrap().remove(&logical);
+    device.files.remove_text(&logical).unwrap();
+}
+
+#[tokio::test]
+async fn a_manual_modify_delete_conflict_keeps_the_modified_local_file() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", b"base: 1\n");
+        device.sync(&vault).await;
+    }
+    remove_managed_fixture(&first, "local.yaml");
+    second.put_file("local.yaml", b"local: 2\n");
+    first.sync(&vault).await;
+    let report = second.sync(&vault).await;
+    assert!(
+        report
+            .conflicts
+            .iter()
+            .any(|conflict| conflict.item == logical.as_str()),
+        "{report:?}"
+    );
+    assert_eq!(second.read_file("local.yaml"), Some(b"local: 2\n".to_vec()));
+    assert!(
+        fixture_head(&vault)
+            .await
+            .items
+            .get(&logical)
+            .and_then(|item| item.sha256())
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn remote_wins_applies_a_remote_delete_on_a_modified_local_file() {
+    use nyanpasu_config::sync::ConflictPolicy;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    for device in [&first, &second] {
+        for name in ["local.yaml", "keep-a.yaml", "keep-b.yaml"] {
+            device.add_local_profile(name);
+            device.put_file(name, b"base: 1\n");
+        }
+        device.sync(&vault).await;
+    }
+    remove_managed_fixture(&first, "local.yaml");
+    second.put_file("local.yaml", b"local: 2\n");
+    first.sync(&vault).await;
+    second.settings.conflict_policy = ConflictPolicy::RemoteWins;
+    let report = second.sync(&vault).await;
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(second.read_file("local.yaml"), None);
+    assert!(
+        second
+            .state
+            .load()
+            .unwrap()
+            .baseline
+            .get(&logical)
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_joining_device_does_not_conflict_with_remote_edits_to_default_fields() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    let report = second.sync(&vault).await;
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(second.theme(), ThemeMode::Dark);
+}
+
+#[tokio::test]
+async fn a_join_preferring_local_keeps_custom_local_values() {
+    use nyanpasu_config::application::ThemeMode;
+    use nyanpasu_contracts::sync::JoinStrategy;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = Device::new(&vault, "second");
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    second.settings.join_strategy = Some(JoinStrategy::PreferLocal);
+    first.sync(&vault).await;
+    assert!(second.sync(&vault).await.conflicts.is_empty());
+    first.sync(&vault).await;
+    assert_eq!(first.theme(), ThemeMode::Light);
+    assert_eq!(second.theme(), ThemeMode::Light);
+}
+
+#[tokio::test]
+async fn a_join_preferring_remote_applies_remote_custom_values() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    first.sync(&vault).await;
+    assert!(second.sync(&vault).await.conflicts.is_empty());
+    assert_eq!(second.theme(), ThemeMode::Dark);
+}
+
+#[tokio::test]
+async fn a_review_join_keeps_custom_values_on_both_sides() {
+    use nyanpasu_config::application::ThemeMode;
+    use nyanpasu_contracts::sync::JoinStrategy;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = Device::new(&vault, "second");
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    second.settings.join_strategy = Some(JoinStrategy::Review);
+    second.settings.conflict_policy = nyanpasu_config::sync::ConflictPolicy::LocalWins;
+    first.sync(&vault).await;
+    let head = fixture_head(&vault).await.id;
+    for _ in 0..2 {
+        assert_eq!(second.sync(&vault).await.conflicts.len(), 1);
+        assert_eq!(second.theme(), ThemeMode::Light);
+        assert_eq!(first.theme(), ThemeMode::Dark);
+        assert_eq!(fixture_head(&vault).await.id, head);
+    }
+}
+
+#[tokio::test]
+async fn failed_join_backup_prevents_any_apply_or_publication() {
+    use nyanpasu_config::application::ThemeMode;
+    struct FailedBackup;
+    #[async_trait::async_trait]
+    impl SyncSnapshotPort for FailedBackup {
+        async fn backup_join(&self) -> Result<(), ApplyError> {
+            Err(ApplyError::File {
+                path: "fixture".to_owned(),
+                reason: "backup failed".to_owned(),
+            })
+        }
+        fn capture(&self, _: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
+            panic!("must not capture pre-images after a failed backup")
+        }
+        fn restore(&self, _: &str) -> Result<(), ApplyError> {
+            Ok(())
+        }
+    }
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = Device::new(&vault, "second");
+    first.set_theme(ThemeMode::Dark);
+    second.set_theme(ThemeMode::Light);
+    first.sync(&vault).await;
+    let head = fixture_head(&vault).await.id;
+    second.ports.snapshots = Arc::new(FailedBackup);
+    let mut status = SyncStatus::default();
+    let result = run_cycle(CycleInput {
+        ports: &second.ports,
+        store: Arc::new(vault.connect()),
+        meta: &SyncMeta::default(),
+        settings: &second.settings,
+        status: &mut status,
+        retry_blocked: false,
+        approved_deletions: None,
+    })
+    .await;
+    assert!(result.is_err());
+    assert_eq!(second.theme(), ThemeMode::Light);
+    assert_eq!(fixture_head(&vault).await.id, head);
+    assert!(second.state.load().unwrap().baseline.is_empty());
+}
+
+#[tokio::test]
+async fn a_cycle_that_would_delete_more_than_half_the_local_files_pauses() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    for device in [&first, &second] {
+        for name in ["a.yaml", "b.yaml", "c.yaml"] {
+            device.add_local_profile(name);
+            device.put_file(name, b"proxies: []\n");
+        }
+        device.sync(&vault).await;
+    }
+    let before = second.state.load().unwrap();
+    remove_managed_fixture(&first, "a.yaml");
+    remove_managed_fixture(&first, "b.yaml");
+    first.sync(&vault).await;
+    let approval = second
+        .sync(&vault)
+        .await
+        .pending_deletions
+        .expect("mass delete requires approval");
+    assert_eq!(approval.items.len(), 2);
+    assert_eq!(approval.total_files, 3);
+    for name in ["a.yaml", "b.yaml", "c.yaml"] {
+        assert_eq!(second.read_file(name), Some(b"proxies: []\n".to_vec()));
+    }
+    assert_eq!(second.state.load().unwrap().baseline, before.baseline);
+    // An intervening commit changes the exact reviewed plan. It cannot be
+    // deleted under the old approval, even if the deletion count is unchanged.
+    first.put_file("c.yaml", b"proxies: []\nmode: rule\n");
+    first.sync(&vault).await;
+    let updated = sync_with_approval(&second, &vault, &approval.id)
+        .await
+        .pending_deletions
+        .unwrap();
+    assert_ne!(approval.id, updated.id);
+    assert_eq!(second.state.load().unwrap().baseline, before.baseline);
+    let confirmed = sync_with_approval(&second, &vault, &updated.id).await;
+    assert!(confirmed.pending_deletions.is_none());
+    assert!(second.read_file("a.yaml").is_none());
+    assert!(second.read_file("b.yaml").is_none());
+    assert!(second.read_file("c.yaml").is_some());
+}
+
+async fn sync_with_approval(
+    device: &Device,
+    vault: &MemoryRemoteStore,
+    approval: &str,
+) -> super::engine::CycleReport {
+    let mut status = SyncStatus::default();
+    let meta = device.state.load().unwrap().meta;
+    run_cycle(CycleInput {
+        ports: &device.ports,
+        store: Arc::new(vault.connect()),
+        meta: &meta,
+        settings: &device.settings,
+        status: &mut status,
+        retry_blocked: true,
+        approved_deletions: Some(approval),
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn keep_both_is_rejected_without_applying_a_conflict_choice() {
+    use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflict, SyncConflictKind};
+    use tokio_util::task::TaskTracker;
+    let vault = store();
+    let Device {
+        ports,
+        mut settings,
+        state,
+        _directory,
+        ..
+    } = Device::new(&vault, "device");
+    settings.provider = Some(ProviderConfig::Fs {
+        root: "fixture".to_owned(),
+    });
+    let conflict = SyncConflict {
+        id: "app/application#theme_mode".to_owned(),
+        item: "app/application".to_owned(),
+        unit: "theme_mode".to_owned(),
+        kind: SyncConflictKind::ModifyModify,
+        local: Some("\"dark\"".to_owned()),
+        remote: Some("\"light\"".to_owned()),
+        resolution: None,
+    };
+    state
+        .save_conflicts(std::slice::from_ref(&conflict))
+        .unwrap();
+    let shutdown = ports.shutdown.clone();
+    let tasks = TaskTracker::new();
+    let (settings_tx, _settings_rx) = tokio::sync::watch::channel(settings.clone());
+    let client = super::SyncClient::spawn(
+        ports,
+        settings,
+        Some(Arc::new(FixedFactory(Arc::new(vault.connect())))),
+        settings_tx,
+        shutdown.clone(),
+        &tasks,
+    )
+    .await
+    .unwrap();
+    let result = client
+        .resolve_conflict(conflict.id.clone(), ConflictChoice::KeepBoth)
+        .await;
+    let actual = state.load().unwrap().conflicts;
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
+    assert!(
+        result.is_err(),
+        "keep-both cannot silently become remote-wins"
+    );
+    assert_eq!(actual, vec![conflict]);
+    assert!(
+        vault.keys().is_empty(),
+        "rejected resolution must not run a cycle"
+    );
 }

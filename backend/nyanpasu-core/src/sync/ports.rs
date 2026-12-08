@@ -117,7 +117,11 @@ pub trait SyncFilePort: Send + Sync + 'static {
 }
 
 /// Writes pre-images before a cycle changes anything locally.
+#[async_trait::async_trait]
 pub trait SyncSnapshotPort: Send + Sync + 'static {
+    /// Takes a full configuration backup before joining a vault without a trusted base.
+    async fn backup_join(&self) -> Result<(), ApplyError>;
+
     /// Writes the captured pre-images into a new snapshot and returns its id.
     ///
     /// The bytes come from the cycle's guarded capture, not from a second read

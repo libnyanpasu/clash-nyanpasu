@@ -7,7 +7,7 @@
 
 nyanpasu_rpc::namespace!(expose = []);
 
-use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, SyncSettings};
+use nyanpasu_contracts::sync::{JoinStrategy, ProviderKind, ProviderSecrets, SyncSettings};
 use nyanpasu_core::{
     client::NyanpasuClient,
     sync::{SettingsReply, SnapshotSummary},
@@ -91,8 +91,11 @@ pub async fn test_sync_connection(
 /// Runs the first cycle and keeps syncing.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
-pub async fn enable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
-    Ok(client.enable_sync().await?.into())
+pub async fn enable_sync(
+    client: RpcState<'_, NyanpasuClient>,
+    strategy: Option<JoinStrategy>,
+) -> Result<SyncRunView> {
+    Ok(client.enable_sync(strategy).await?.into())
 }
 
 /// Stops syncing; local data and the remote vault stay.
@@ -105,8 +108,18 @@ pub async fn disable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
 /// Runs one cycle now.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
-pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
-    Ok(client.sync_now().await?.into())
+pub async fn sync_now(
+    client: RpcState<'_, NyanpasuClient>,
+    approved_deletions: Option<String>,
+) -> Result<SyncRunView> {
+    Ok(client.sync_now(approved_deletions).await?.into())
+}
+
+/// Dismisses the durable notice that the device has joined a replacement vault.
+#[nyanpasu_rpc::rpc]
+#[specta::specta]
+pub async fn acknowledge_sync_vault_change(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
+    Ok(client.acknowledge_sync_vault_change().await?)
 }
 
 /// Records a conflict resolution and runs a cycle.

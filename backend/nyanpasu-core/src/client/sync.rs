@@ -13,6 +13,11 @@ use std::{
 use nyanpasu_config::{
     application::NyanpasuAppConfig, clash::config::ClashConfig, sync::PortableDocument,
 };
+use nyanpasu_contracts::bundle_metadata::BundleMetadata;
+use nyanpasu_migration::backup::{
+    self, BackupKind, BackupRequest, BackupStore, KEEP_SYNC_BACKUPS, SYNC_PREFIX, StorageSnapshot,
+    StorageSource,
+};
 use nyanpasu_paths::{LogicalPath, PathResolver};
 use nyanpasu_runtime_values::{
     configuration::BackgroundChangeOrigin,
@@ -388,17 +393,25 @@ fn remove_file(path: &Path) -> Result<(), ApplyError> {
 pub struct FsSnapshotPort {
     root: PathBuf,
     paths: PathResolver,
+    storage: Arc<dyn StorageSnapshot>,
+    bundle_metadata: BundleMetadata,
 }
 
 impl FsSnapshotPort {
     #[must_use]
-    pub fn new(paths: PathResolver) -> Self {
+    pub fn new(
+        paths: PathResolver,
+        storage: Arc<dyn StorageSnapshot>,
+        bundle_metadata: BundleMetadata,
+    ) -> Self {
         Self {
             root: paths
                 .app_data_dir()
                 .join("sync/snapshots")
                 .into_std_path_buf(),
             paths,
+            storage,
+            bundle_metadata,
         }
     }
 
@@ -426,7 +439,35 @@ impl FsSnapshotPort {
     }
 }
 
+#[async_trait::async_trait]
 impl SyncSnapshotPort for FsSnapshotPort {
+    async fn backup_join(&self) -> Result<(), ApplyError> {
+        let paths = self.paths.clone();
+        let storage = self.storage.clone();
+        let bundle_metadata = self.bundle_metadata;
+        nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || {
+                let backups = BackupStore::new(paths.backups_dir().into_std_path_buf());
+                backup::create_backup(&BackupRequest {
+                    paths: &paths,
+                    bundle_metadata,
+                    storage: StorageSource::Live(storage.as_ref()),
+                    kind: BackupKind::Sync,
+                    now: jiff::Timestamp::now(),
+                })
+                .map_err(|error| ApplyError::File {
+                    path: paths.backups_dir().to_string(),
+                    reason: error.to_string(),
+                })?;
+                if let Err(error) = backups.prune(SYNC_PREFIX, KEEP_SYNC_BACKUPS) {
+                    tracing::warn!(%error, "failed to prune old sync backups");
+                }
+                Ok(())
+            })
+            .await,
+        )
+    }
+
     fn capture(
         &self,
         pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
@@ -539,6 +580,8 @@ pub(crate) struct SyncSetup<'a> {
     pub application: ApplicationClient,
     pub clash: ClashConfigClient,
     pub profiles: ProfilesClient,
+    pub storage: Arc<dyn StorageSnapshot>,
+    pub bundle_metadata: BundleMetadata,
     pub adapters: Option<SyncAdapters>,
     pub hub: Arc<SyncStatusHub>,
     pub shutdown: tokio_util::sync::CancellationToken,
@@ -556,6 +599,8 @@ impl SyncSetup<'_> {
             application,
             clash,
             profiles,
+            storage,
+            bundle_metadata,
             adapters,
             hub,
             shutdown,
@@ -573,8 +618,10 @@ impl SyncSetup<'_> {
             match RedbSyncStateStore::open(&state_path.into_std_path_buf()) {
                 Ok(store) => Arc::new(store),
                 Err(error) => {
-                    tracing::warn!("sync state is unreadable; the device rejoins as new: {error}");
-                    Arc::new(UnavailableStateStore)
+                    tracing::warn!("sync state is unreadable; sync is paused: {error}");
+                    Arc::new(UnavailableStateStore {
+                        reason: error.to_string(),
+                    })
                 }
             };
         let (settings_tx, settings_rx) = tokio::sync::watch::channel(initial.clone());
@@ -604,7 +651,7 @@ impl SyncSetup<'_> {
                 paths: paths.clone(),
             }),
             files: Arc::new(ResolverFilePort::new(paths.clone())),
-            snapshots: Arc::new(FsSnapshotPort::new(paths.clone())),
+            snapshots: Arc::new(FsSnapshotPort::new(paths.clone(), storage, bundle_metadata)),
             status: hub,
             paths: paths.clone(),
             shutdown: shutdown.clone(),
@@ -694,11 +741,38 @@ impl SyncSetup<'_> {
     }
 }
 
-struct UnavailableStateStore;
+struct UnavailableStateStore {
+    reason: String,
+}
+
+impl UnavailableStateStore {
+    fn error(&self) -> sync::state::StateError {
+        sync::state::StateError::Unavailable {
+            reason: self.reason.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod state_store_tests {
+    use super::UnavailableStateStore;
+    use crate::sync::SyncStateStore;
+
+    #[test]
+    fn an_unavailable_state_store_never_looks_like_a_new_device() {
+        assert!(
+            UnavailableStateStore {
+                reason: "fixture".to_owned()
+            }
+            .load()
+            .is_err()
+        );
+    }
+}
 
 impl SyncStateStore for UnavailableStateStore {
     fn load(&self) -> Result<sync::state::LoadedState, sync::state::StateError> {
-        Ok(sync::state::LoadedState::default())
+        Err(self.error())
     }
 
     fn save_baseline(
@@ -707,18 +781,18 @@ impl SyncStateStore for UnavailableStateStore {
         _baseline: &BTreeMap<LogicalPath, sync::state::BaselineItem>,
         _documents: &BTreeMap<LogicalPath, PortableDocument>,
     ) -> Result<(), sync::state::StateError> {
-        Ok(())
+        Err(self.error())
     }
 
     fn save_conflicts(&self, _conflicts: &[SyncConflict]) -> Result<(), sync::state::StateError> {
-        Ok(())
+        Err(self.error())
     }
 
     fn save_blocked(
         &self,
         _blocked: &[sync::state::BlockedRecord],
     ) -> Result<(), sync::state::StateError> {
-        Ok(())
+        Err(self.error())
     }
 }
 
@@ -826,16 +900,26 @@ impl super::NyanpasuClient {
         self.sync().configure(settings, secrets).await
     }
 
-    pub async fn enable_sync(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().enable().await
+    pub async fn enable_sync(
+        &self,
+        strategy: Option<nyanpasu_contracts::sync::JoinStrategy>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().enable(strategy).await
     }
 
     pub async fn disable_sync(&self) -> Result<(), SyncFailure> {
         self.sync().disable().await
     }
 
-    pub async fn sync_now(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().sync_now().await
+    pub async fn sync_now(
+        &self,
+        approved_deletions: Option<String>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().sync_now(approved_deletions).await
+    }
+
+    pub async fn acknowledge_sync_vault_change(&self) -> Result<(), SyncFailure> {
+        self.sync().acknowledge_vault_change().await
     }
 
     pub async fn resolve_sync_conflict(

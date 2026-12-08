@@ -1,5 +1,6 @@
 # P0-2 mapping of every protected resource; reviewed with mapping.md.
 # kind | name | permission | namespace | sensitive | override | targets | origin
+command | acknowledge_sync_vault_change | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/settings/sync.rs
 command | activate_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | apply_network_automation | system:write | system.network |  |  | desktop | nyanpasu-rpc/src/commands/runtime.rs
 command | ask_native_dialog | system:write | system.os |  |  | desktop | tauri/src/ipc.rs

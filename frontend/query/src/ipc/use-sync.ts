@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type {
   ConflictChoice,
+  JoinStrategy,
   SyncConflict,
   SyncSecrets,
   SyncSettings,
@@ -144,9 +145,9 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   })
 
   const enable = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (strategy: JoinStrategy | null) => {
       requireEnabled()
-      return await api.enableSync()
+      return await api.enableSync(strategy)
     },
     onSettled: refreshAll,
   })
@@ -160,9 +161,17 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   })
 
   const syncNow = useMutation({
+    mutationFn: async (approvedDeletions: string | null) => {
+      requireEnabled()
+      return await api.syncNow(approvedDeletions)
+    },
+    onSettled: refreshAll,
+  })
+
+  const acknowledgeVaultChange = useMutation({
     mutationFn: async () => {
       requireEnabled()
-      return await api.syncNow()
+      return await api.acknowledgeSyncVaultChange()
     },
     onSettled: refreshAll,
   })
@@ -196,6 +205,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     enable,
     disable,
     syncNow,
+    acknowledgeVaultChange,
     resolveConflict,
     restoreSnapshot,
   }

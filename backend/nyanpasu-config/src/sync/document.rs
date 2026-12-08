@@ -586,6 +586,32 @@ mod tests {
     }
 
     #[test]
+    fn syncing_cannot_replace_the_device_local_notice() {
+        use crate::application::{FirstRunState, I18nLanguage, NoticeAcceptance, NoticeRevision};
+
+        let config = NyanpasuAppConfig {
+            first_run: FirstRunState {
+                notice: Some(NoticeAcceptance {
+                    revision: NoticeRevision(1),
+                    accepted_at: "2026-12-08T08:00:00Z".parse().unwrap(),
+                    language: I18nLanguage::SimplifiedChinese,
+                    app_version: "2.0.1".parse().unwrap(),
+                }),
+            },
+            ..Default::default()
+        };
+        let mut remote = project_application(&config).unwrap();
+        assert!(!remote.payload.contains_key("first_run"));
+        remote
+            .payload
+            .insert("first_run".into(), json!({"notice": null}));
+        assert_eq!(
+            apply_application(&config, &remote).unwrap().first_run,
+            config.first_run
+        );
+    }
+
+    #[test]
     fn profile_projection_drops_device_state() {
         let projection = project_profiles(&catalog()).unwrap();
         let text = String::from_utf8(projection.to_canonical_bytes()).unwrap();

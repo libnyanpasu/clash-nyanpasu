@@ -47,6 +47,7 @@ yaml_serde = { workspace = true }
 port_scanner = '0.1.5'
 slab = { version = '0.4.12', features = ['serde'] }
 jiff = { version = '1', features = ['serde'] }
+semver = { version = '1.0', features = ['serde'] }
 
 tracing.workspace = true
 tracing-subscriber = { version = '0.3', features = [

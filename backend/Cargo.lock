@@ -7103,6 +7103,7 @@ dependencies = [
  "port_scanner",
  "regex",
  "rmp-serde",
+ "semver 1.0.28",
  "serde",
  "serde_json",
  "serde_with",

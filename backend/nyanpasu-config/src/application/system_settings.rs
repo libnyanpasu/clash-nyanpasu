@@ -2,8 +2,8 @@
 //!
 //! They start with the OS integration the application manages for the user (autostart, the
 //! system proxy, its guard and bypass list, the PAC URL) and the network rules that switch it. Ordinary preferences are
-//! [`super::ApplicationPreferencesPatch`]; hotkeys, service mode, remote access and core
-//! selection have dedicated commands.
+//! [`super::ApplicationPreferencesPatch`]; dedicated settings (including first-run progress)
+//! have their own commands.
 
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
@@ -58,6 +58,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             lighten_animation_effects,
             enable_service_mode,
             profile_file_opener,
+            first_run,
             enable_auto_launch,
             enable_silent_start,
             enable_system_proxy,
@@ -106,6 +107,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             hotkeys,
             enable_service_mode,
             profile_file_opener,
+            first_run,
             remote_access,
             core,
             app_singleton_port,
@@ -235,6 +237,13 @@ mod tests {
                 "profile_file_opener",
                 json!({"type": "custom", "path": "editor"}),
             ),
+            (
+                "first_run",
+                json!({"notice": {
+                    "revision": 1, "accepted_at": "2026-12-08T08:00:00Z",
+                    "language": "zh-cn", "app_version": "2.0.1"
+                }}),
+            ),
             ("remote_access", json!({})),
             ("remote_access", json!({"http": {"enabled": false}})),
             ("core", json!("mihomo")),
@@ -252,10 +261,11 @@ mod tests {
         fields
     }
 
-    const REFUSED: [&str; 41] = [
+    const REFUSED: [&str; 42] = [
         "hotkeys",
         "enable_service_mode",
         "profile_file_opener",
+        "first_run",
         "remote_access",
         "core",
         "app_singleton_port",
@@ -407,12 +417,13 @@ mod tests {
     /// the serialized default config, so a newly added field takes part automatically.
     #[test]
     fn every_config_field_has_exactly_one_request_type() {
-        const DEDICATED: [&str; 5] = [
+        const DEDICATED: [&str; 6] = [
             "hotkeys",
             "enable_service_mode",
             "remote_access",
             "core",
             "profile_file_opener",
+            "first_run",
         ];
         let config = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
         for (field, value) in config.as_object().unwrap() {

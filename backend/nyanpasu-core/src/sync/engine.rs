@@ -24,12 +24,12 @@ use snafu::{ResultExt as _, Snafu};
 
 use super::{
     commit::{
-        ChangedAt, CommitCodec, CommitDevice, CommitItem, CommitManifest, CommitNaming, DeviceId,
-        LiveItem, VaultEncryption, VaultFormat, VaultId,
+        ChangedAt, CommitCodec, CommitDevice, CommitId, CommitItem, CommitManifest, CommitNaming,
+        DeviceId, LiveItem, VaultEncryption, VaultFormat, VaultId,
     },
     plan::{ItemAction, Plan, PortableState, SideItem, plan, remote_state},
     ports::{APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, PROFILES_ITEM, SyncPorts},
-    state::{BaselineItem, SyncMeta, baseline_state},
+    state::{BaselineItem, LoadedState, SyncMeta, baseline_state},
 };
 
 /// The directory a vault occupies below the provider root.
@@ -81,6 +81,8 @@ pub struct CycleReport {
     pub contended: bool,
     /// The head diverged from this device's baseline; the two were merged.
     pub diverged: bool,
+    /// The remote is no longer the vault this device last synchronized with.
+    pub vault_changed: bool,
     /// An owner moved during the cycle; a fresh cycle must replan.
     pub replan: bool,
 }
@@ -117,22 +119,22 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let policy = settings.conflict_policy;
     status.phase = SyncPhase::Scanning;
     let mut report = CycleReport::default();
-    let loaded = ports.state.load().context(StateSnafu)?;
-    let resolutions = resolution_map(&loaded.conflicts);
+    let mut loaded = ports.state.load().context(StateSnafu)?;
     let scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
 
     status.phase = SyncPhase::Fetching;
-    let head = fetch_head(store.as_ref(), &loaded.meta).await?;
-    let remote_head = remote_state(head.as_ref());
+    let history = fetch_history(store.as_ref()).await?;
+    let head = history.commits.first();
+    let remote_head = remote_state(head);
     let mut remote = remote_head.clone();
     // A document merge needs both projections, including the remote one. A
     // device joining a vault has no baseline document, so it must fetch the
     // head's documents here rather than treat them as opaque files.
     let mut remote_blocked = Vec::new();
     let remote_documents =
-        fetch_remote_documents(store.as_ref(), head.as_ref(), &mut remote_blocked).await?;
+        fetch_remote_documents(store.as_ref(), head, &mut remote_blocked).await?;
     for (logical, document) in &remote_documents {
         if let Some(side) = remote.get_mut(logical) {
             side.document = Some(document.clone());
@@ -153,10 +155,16 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The merge base must be what this device and the head last agreed on.
     // Using this device's own baseline when the head belongs to another branch
     // would read the sibling's lack of this device's changes as a revert.
-    let (base_documents, diverged) =
-        resolve_base_documents(store.as_ref(), &loaded, head.as_ref(), &mut remote_blocked).await?;
-    report.diverged = diverged;
-    status.diverged = diverged;
+    select_base(
+        store.as_ref(),
+        &history,
+        &mut loaded,
+        &mut remote_blocked,
+        &mut report,
+    )
+    .await?;
+    status.diverged = report.diverged;
+    let resolutions = resolution_map(&loaded.conflicts);
 
     status.phase = SyncPhase::Planning;
     let baseline_state = baseline_state(&loaded.baseline);
@@ -166,7 +174,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         local: &scan.local,
         remote: &remote,
         documents: &documents,
-        base_documents: &base_documents,
+        base_documents: &loaded.baseline_documents,
         policy,
         pinned: &pinned,
         resolutions: &resolutions,
@@ -190,6 +198,20 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
     if plan.items.is_empty() && report.blocked.is_empty() {
+        if let (Some(head), Some(vault)) = (head, &history.vault)
+            && (loaded.meta.vault_id.as_ref() != Some(&vault.vault_id)
+                || loaded.meta.baseline_commit.as_ref() != Some(&head.id))
+        {
+            advance_baseline(
+                ports,
+                &plan,
+                head,
+                &loaded,
+                &vault.vault_id,
+                &scan.codecs,
+                &BTreeMap::new(),
+            )?;
+        }
         report.outcome = Some(SyncOutcome::UpToDate);
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
@@ -262,37 +284,39 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
             objects: &scan.objects,
             merged: &merged,
             codecs: &scan.codecs,
-            head: head.as_ref(),
+            head,
+            expected_vault: history.vault.as_ref().map(|vault| &vault.vault_id),
         },
     )
     .await?;
     let commit = committed.manifest;
     report.contended = committed.contended;
-    report.head = Some(super::status::head_of(&commit));
-    status.head = report.head.clone();
-
     status.phase = SyncPhase::Confirming;
     let confirmed = list_commits(store.as_ref()).await?;
-    // A contended exclusive commit was not recorded by this device, so the
-    // baseline still adopts it: the head is the winner's commit and the next
-    // cycle replans against it.
+    report.head = confirmed.first().map(super::status::head_of);
+    status.head = report.head.clone();
+    // A proposed commit is not agreement. A lost generation claim or a commit
+    // not yet visible must leave the previous baseline intact for replanning.
     let settled =
-        committed.contended || confirmed.iter().any(|candidate| candidate.id == commit.id);
+        !committed.contended && confirmed.iter().any(|candidate| candidate.id == commit.id);
+    report.replan |= !settled;
     status.phase = SyncPhase::Finalizing;
-    advance_baseline(
-        ports,
-        &plan,
-        &commit,
-        &loaded,
-        settled,
-        &scan.codecs,
-        &outcomes,
-    )?;
-    ports
-        .state
-        .save_conflicts(&report.conflicts)
-        .context(StateSnafu)?;
-    save_blocked(ports, &loaded, &plan, &outcomes, &report)?;
+    if settled {
+        advance_baseline(
+            ports,
+            &plan,
+            &commit,
+            &loaded,
+            &committed.vault_id,
+            &scan.codecs,
+            &outcomes,
+        )?;
+        ports
+            .state
+            .save_conflicts(&report.conflicts)
+            .context(StateSnafu)?;
+        save_blocked(ports, &loaded, &plan, &outcomes, &report)?;
+    }
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
 
@@ -480,32 +504,32 @@ fn read_item(ports: &SyncPorts, item: &SyncItem) -> Result<Option<Vec<u8>>, Sync
     }
 }
 
-async fn fetch_head(
-    store: &dyn RemoteStore,
-    meta: &SyncMeta,
-) -> Result<Option<CommitManifest>, CycleError> {
-    match store.get(FORMAT_KEY).await {
+struct RemoteHistory {
+    vault: Option<VaultFormat>,
+    commits: Vec<CommitManifest>,
+}
+
+async fn fetch_history(store: &dyn RemoteStore) -> Result<RemoteHistory, CycleError> {
+    let vault = match store.get(FORMAT_KEY).await {
         Ok(bytes) => {
             let format = VaultFormat::parse(&bytes).context(CommitSnafu)?;
-            if let Some(expected) = &meta.vault_id
-                && expected != &format.vault_id
-            {
-                return Err(CycleError::VaultMismatch {
-                    found: format.vault_id.as_str().to_owned(),
-                    expected: expected.as_str().to_owned(),
-                });
-            }
             if format.format > super::commit::COMMIT_FORMAT {
                 return Err(CycleError::VaultTooNew {
                     found: format.format,
                     supported: super::commit::COMMIT_FORMAT,
                 });
             }
+            Some(format)
         }
-        Err(RemoteError::NotFound { .. }) => return Ok(None),
+        Err(RemoteError::NotFound { .. }) => None,
         Err(source) => return Err(CycleError::Remote { source }),
-    }
-    Ok(list_commits(store).await?.into_iter().next())
+    };
+    // The format may have been removed independently of the objects. Observe
+    // any remaining manifests but do not trust them as this device's base.
+    Ok(RemoteHistory {
+        vault,
+        commits: list_commits(store).await?,
+    })
 }
 
 /// The pre-image of every item the cycle will change locally.
@@ -538,49 +562,83 @@ fn capture_pre_images(
     Ok(pre_images)
 }
 
-/// The documents to merge against, and whether the head diverged.
-///
-/// A fast-forward or a device with no baseline uses its own baseline. A
-/// diverged head uses the newest common ancestor's documents, so neither
-/// branch's absence of the other's edits is read as a deletion.
-async fn resolve_base_documents(
+/// Select the evidence for both item hashes and document units. The ancestor
+/// cache is not a history limit: walk the parents of the listed manifests.
+async fn select_base(
     store: &dyn RemoteStore,
-    loaded: &super::state::LoadedState,
-    head: Option<&CommitManifest>,
+    history: &RemoteHistory,
+    loaded: &mut LoadedState,
     blocked: &mut Vec<BlockedItem>,
-) -> Result<(BTreeMap<LogicalPath, PortableDocument>, bool), CycleError> {
-    let Some(head) = head else {
-        return Ok((loaded.baseline_documents.clone(), false));
-    };
-    let baseline = loaded.meta.baseline_commit.as_ref();
-    let fast_forward = match baseline {
-        None => true,
-        Some(id) => head.is_ancestor_of(id),
-    };
-    if fast_forward {
-        return Ok((loaded.baseline_documents.clone(), false));
+    report: &mut CycleReport,
+) -> Result<(), CycleError> {
+    let head = history.commits.first();
+    let previous = loaded.meta.baseline_commit.is_some() || loaded.meta.vault_id.is_some();
+    let same_vault = history.vault.as_ref().is_some_and(|vault| {
+        loaded
+            .meta
+            .vault_id
+            .as_ref()
+            .is_none_or(|id| id == &vault.vault_id)
+    });
+    report.vault_changed = previous && (!same_vault || head.is_none());
+
+    if same_vault && let (Some(head), Some(baseline)) = (head, loaded.meta.baseline_commit.as_ref())
+    {
+        let by_id: BTreeMap<_, _> = history
+            .commits
+            .iter()
+            .map(|commit| (&commit.id, commit))
+            .collect();
+        let head_ancestors = ancestry(&head.id, &by_id);
+        if head_ancestors.contains(baseline) {
+            return Ok(());
+        }
+        report.diverged = true;
+        let local_ancestors = ancestry(baseline, &by_id);
+        if let Some(common) = history.commits.iter().find(|commit| {
+            head_ancestors.contains(&commit.id) && local_ancestors.contains(&commit.id)
+        }) {
+            let mut baseline = BTreeMap::new();
+            for (logical, item) in &common.items {
+                if let CommitItem::Live(item) = item {
+                    baseline.insert(
+                        logical.clone(),
+                        BaselineItem {
+                            sha256: item.sha256.clone(),
+                            codec: item.codec.into_item_codec(logical).context(CommitSnafu)?,
+                        },
+                    );
+                }
+            }
+            loaded.baseline = baseline;
+            loaded.baseline_documents =
+                fetch_remote_documents(store, Some(common), blocked).await?;
+            return Ok(());
+        }
     }
-    // Newest common ancestor: the head's list is newest first.
-    let common = head
-        .ancestors
-        .iter()
-        .find(|id| loaded.meta.baseline_ancestors.contains(id) || baseline == Some(*id))
-        .cloned();
-    let Some(common) = common else {
-        // No common ancestor within the recorded window: treat it as a join,
-        // which reports differences as conflicts rather than reverting.
-        return Ok((BTreeMap::new(), true));
-    };
-    let key = format!("{}{}.json", COMMITS_PREFIX, common.as_str());
-    let manifest = match store.get(&key).await {
-        Ok(bytes) => CommitManifest::parse(&bytes).context(CommitSnafu)?,
-        Err(RemoteError::NotFound { .. }) => return Ok((BTreeMap::new(), true)),
-        Err(source) => return Err(CycleError::Remote { source }),
-    };
-    Ok((
-        fetch_remote_documents(store, Some(&manifest), blocked).await?,
-        true,
-    ))
+    // A first join, an unrelated vault or a history with no provable base
+    // supplies no evidence of deletion. Do not carry an old conflict choice or
+    // refusal into the unrelated state, either.
+    loaded.baseline.clear();
+    loaded.baseline_documents.clear();
+    loaded.conflicts.clear();
+    loaded.blocked.clear();
+    Ok(())
+}
+
+fn ancestry<'a>(
+    start: &'a CommitId,
+    by_id: &BTreeMap<&'a CommitId, &'a CommitManifest>,
+) -> BTreeSet<&'a CommitId> {
+    let mut ids = BTreeSet::new();
+    let mut next = Some(start);
+    while let Some(id) = next {
+        if !ids.insert(id) {
+            break;
+        }
+        next = by_id.get(id).and_then(|commit| commit.parent.as_ref());
+    }
+    ids
 }
 
 /// The documents a head commit references, decoded.
@@ -947,10 +1005,12 @@ struct CommitInput<'a> {
     merged: &'a BTreeMap<LogicalPath, Vec<u8>>,
     codecs: &'a BTreeMap<LogicalPath, ItemCodec>,
     head: Option<&'a CommitManifest>,
+    expected_vault: Option<&'a VaultId>,
 }
 
 struct Committed {
     manifest: CommitManifest,
+    vault_id: VaultId,
     /// `true` when an exclusive create found the generation taken.
     contended: bool,
 }
@@ -967,6 +1027,7 @@ async fn commit(
         merged,
         codecs,
         head,
+        expected_vault,
     } = input;
     let device = CommitDevice {
         id: meta
@@ -976,6 +1037,14 @@ async fn commit(
         name: settings.device_name.clone(),
     };
     let vault = ensure_vault(store).await?;
+    if let Some(expected) = expected_vault
+        && expected != &vault.vault_id
+    {
+        return Err(CycleError::VaultMismatch {
+            found: vault.vault_id.as_str().to_owned(),
+            expected: expected.as_str().to_owned(),
+        });
+    }
     let generation = head.map_or(1, CommitManifest::next_generation);
 
     // Start from the head's table so an item this cycle did not touch keeps
@@ -1067,6 +1136,7 @@ async fn commit(
             match store.put(&key, bytes, PutCondition::Any).await {
                 Ok(()) => Ok(Committed {
                     manifest,
+                    vault_id: vault.vault_id,
                     contended: false,
                 }),
                 Err(source) => Err(CycleError::Remote { source }),
@@ -1077,12 +1147,14 @@ async fn commit(
             match store.put(&key, bytes, PutCondition::IfAbsent).await {
                 Ok(()) => Ok(Committed {
                     manifest,
+                    vault_id: vault.vault_id,
                     contended: false,
                 }),
                 // Another device claimed the generation. The caller replans
                 // against the new head without discarding anything local.
                 Err(RemoteError::AlreadyExists { .. }) => Ok(Committed {
                     manifest,
+                    vault_id: vault.vault_id,
                     contended: true,
                 }),
                 Err(source) => Err(CycleError::Remote { source }),
@@ -1172,7 +1244,7 @@ fn advance_baseline(
     plan: &Plan,
     commit: &CommitManifest,
     loaded: &super::state::LoadedState,
-    settled: bool,
+    vault_id: &VaultId,
     codecs: &BTreeMap<LogicalPath, ItemCodec>,
     outcomes: &BTreeMap<LogicalPath, ApplyOutcome>,
 ) -> Result<(), CycleError> {
@@ -1211,10 +1283,11 @@ fn advance_baseline(
         }
     }
     let meta = SyncMeta {
+        vault_id: Some(vault_id.clone()),
         baseline_generation: commit.generation,
         baseline_commit: Some(commit.id.clone()),
         baseline_ancestors: commit.child_ancestors(),
-        last_success_at: settled.then(super::clock::now_unix),
+        last_success_at: Some(super::clock::now_unix()),
         ..loaded.meta.clone()
     };
     ports

@@ -1394,3 +1394,309 @@ async fn assert_newer_revision_protected(policy: nyanpasu_config::sync::Conflict
         Some(&hash)
     );
 }
+
+#[tokio::test]
+async fn replacing_a_vault_never_deletes_a_previously_synced_local_file() {
+    let old_vault = store();
+    let new_vault = store();
+    let first = Device::new(&old_vault, "first");
+    let second = Device::new(&new_vault, "second");
+    first.add_local_profile("local.yaml");
+    first.put_file("local.yaml", b"proxies: []\n");
+    first.sync(&old_vault).await;
+    assert!(first.sync(&new_vault).await.vault_changed);
+    assert_eq!(
+        first.read_file("local.yaml"),
+        Some(b"proxies: []\n".to_vec())
+    );
+    second.sync(&new_vault).await;
+    assert_eq!(
+        second.read_file("local.yaml"),
+        Some(b"proxies: []\n".to_vec())
+    );
+    assert!(!first.sync(&new_vault).await.vault_changed);
+}
+
+#[tokio::test]
+async fn an_initialized_replacement_vault_is_joined_without_local_deletion() {
+    let old_vault = store();
+    let new_vault = store();
+    let first = Device::new(&old_vault, "first");
+    let second = Device::new(&new_vault, "second");
+    first.add_local_profile("local.yaml");
+    first.put_file("local.yaml", b"proxies: []\n");
+    first.sync(&old_vault).await;
+    second.add_local_profile("remote.yaml");
+    second.put_file("remote.yaml", b"mode: rule\n");
+    second.sync(&new_vault).await;
+
+    assert!(first.sync(&new_vault).await.vault_changed);
+    assert_eq!(
+        first.read_file("local.yaml"),
+        Some(b"proxies: []\n".to_vec())
+    );
+    assert_eq!(
+        first.read_file("remote.yaml"),
+        Some(b"mode: rule\n".to_vec())
+    );
+    let format =
+        super::commit::VaultFormat::parse(&new_vault.get("format.json").await.unwrap()).unwrap();
+    assert_eq!(
+        first.state.load().unwrap().meta.vault_id,
+        Some(format.vault_id)
+    );
+}
+
+#[tokio::test]
+async fn a_fast_forward_beyond_the_ancestor_cache_merges_disjoint_edits() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    second.set_language(I18nLanguage::Japanese);
+    // Run enough real commits to move outside the manifest's 64-entry cache.
+    for index in 0..100 {
+        first.set_theme(if index % 2 == 0 {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        });
+        first.sync(&vault).await;
+    }
+    let report = second.sync(&vault).await;
+    assert!(!report.diverged, "{report:?}");
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(second.theme(), ThemeMode::Dark);
+    assert_eq!(second.language(), I18nLanguage::Japanese);
+    first.sync(&vault).await;
+    assert_eq!(first.language(), I18nLanguage::Japanese);
+}
+
+#[tokio::test]
+async fn a_truncated_parent_chain_is_not_evidence_of_deletion() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", b"proxies: []\n");
+        device.sync(&vault).await;
+    }
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    let hash = second.state.load().unwrap().baseline[&logical]
+        .sha256
+        .clone();
+    // Remove the catalog entry and its captured bytes on the other device.
+    first
+        .portable
+        .documents
+        .lock()
+        .unwrap()
+        .profiles
+        .items
+        .clear();
+    first.portable.captured.lock().unwrap().remove(&logical);
+    first.files.remove_text(&logical).unwrap();
+    first.sync(&vault).await;
+    let intervening = fixture_head(&vault).await.generation;
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    // The verified head no longer has a parent chain back to the baseline.
+    vault
+        .delete(&format!("commits/{intervening:012}.json"))
+        .await
+        .unwrap();
+    assert!(second.sync(&vault).await.diverged);
+    assert_eq!(
+        second.read_file("local.yaml"),
+        Some(b"proxies: []\n".to_vec())
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&hash)
+    );
+}
+
+/// Gates the commit phase only. Both cycles must finish reading and planning
+/// before either writes the next generation.
+struct CommitGate {
+    store: MemoryRemoteStore,
+    barrier: Arc<tokio::sync::Barrier>,
+    prefix: String,
+}
+
+#[async_trait::async_trait]
+impl RemoteStore for CommitGate {
+    fn capabilities(&self) -> nyanpasu_contracts::sync::RemoteCapabilities {
+        self.store.capabilities()
+    }
+
+    async fn check(&self) -> Result<(), RemoteError> {
+        self.store.check().await
+    }
+
+    async fn list(
+        &self,
+        prefix: &str,
+    ) -> Result<Vec<nyanpasu_contracts::sync::RemoteEntry>, RemoteError> {
+        self.store.list(prefix).await
+    }
+
+    async fn get(&self, key: &str) -> Result<bytes::Bytes, RemoteError> {
+        self.store.get(key).await
+    }
+
+    async fn put(
+        &self,
+        key: &str,
+        body: bytes::Bytes,
+        condition: nyanpasu_contracts::sync::PutCondition,
+    ) -> Result<(), RemoteError> {
+        if key.starts_with(&self.prefix) {
+            self.barrier.wait().await;
+        }
+        self.store.put(key, body, condition).await
+    }
+
+    async fn delete(&self, key: &str) -> Result<(), RemoteError> {
+        self.store.delete(key).await
+    }
+}
+
+async fn gated_cycle(device: &Device, store: Arc<dyn RemoteStore>) -> super::engine::CycleReport {
+    let meta = device.state.load().unwrap().meta;
+    let mut status = SyncStatus::default();
+    run_cycle(CycleInput {
+        ports: &device.ports,
+        store,
+        meta: &meta,
+        settings: &device.settings,
+        status: &mut status,
+        retry_blocked: false,
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_exclusive_commit_loser_keeps_its_local_edit() {
+    assert_concurrent_edits_converge(ConditionalCreate::Honored).await;
+}
+
+#[tokio::test]
+async fn a_content_named_sibling_merges_against_the_common_ancestor() {
+    assert_concurrent_edits_converge(ConditionalCreate::Unsupported).await;
+}
+
+#[tokio::test]
+async fn a_content_named_fork_uses_ancestor_hashes_for_files() {
+    let vault = MemoryRemoteStore::new(ConditionalCreate::Unsupported);
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    for device in [&first, &second] {
+        for name in ["a.yaml", "b.yaml"] {
+            device.add_local_profile(name);
+            device.put_file(name, b"base: 1\n");
+        }
+        device.sync(&vault).await;
+    }
+    let generation = fixture_head(&vault).await.next_generation();
+    first.put_file("a.yaml", b"a: 2\n");
+    second.put_file("b.yaml", b"b: 2\n");
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let gate = |store: MemoryRemoteStore| -> Arc<dyn RemoteStore> {
+        Arc::new(CommitGate {
+            store,
+            barrier: barrier.clone(),
+            prefix: format!("commits/{generation:012}"),
+        })
+    };
+    tokio::join!(
+        gated_cycle(&first, gate(vault.connect())),
+        gated_cycle(&second, gate(vault.connect()))
+    );
+    for _ in 0..2 {
+        for device in [&first, &second] {
+            let report = device.sync(&vault).await;
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            // Follow-up scans read the committed file port's new bytes.
+            for name in ["a.yaml", "b.yaml"] {
+                device.put_file(name, &device.read_file(name).unwrap());
+            }
+        }
+    }
+    for device in [&first, &second] {
+        assert_eq!(device.read_file("a.yaml"), Some(b"a: 2\n".to_vec()));
+        assert_eq!(device.read_file("b.yaml"), Some(b"b: 2\n".to_vec()));
+    }
+}
+
+async fn assert_concurrent_edits_converge(naming: ConditionalCreate) {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = MemoryRemoteStore::new(naming);
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    let generation = fixture_head(&vault).await.next_generation();
+    let first_baseline = first.state.load().unwrap();
+    let second_baseline = second.state.load().unwrap();
+    first.set_theme(ThemeMode::Dark);
+    second.set_language(I18nLanguage::Japanese);
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let gate = |store: MemoryRemoteStore| -> Arc<dyn RemoteStore> {
+        Arc::new(CommitGate {
+            store,
+            barrier: barrier.clone(),
+            prefix: format!("commits/{generation:012}"),
+        })
+    };
+    let (first_report, second_report) = tokio::join!(
+        gated_cycle(&first, gate(vault.connect())),
+        gated_cycle(&second, gate(vault.connect())),
+    );
+    if matches!(naming, ConditionalCreate::Honored) {
+        assert_ne!(first_report.contended, second_report.contended);
+        let (loser, before) = if first_report.contended {
+            (&first, &first_baseline)
+        } else {
+            (&second, &second_baseline)
+        };
+        let after = loser.state.load().unwrap();
+        assert_eq!(after.meta, before.meta);
+        assert_eq!(after.baseline, before.baseline);
+        assert_eq!(after.baseline_documents, before.baseline_documents);
+    } else {
+        assert!(!first_report.contended && !second_report.contended);
+        assert_eq!(
+            vault
+                .list(&format!("commits/{generation:012}"))
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    let mut diverged = false;
+    for _ in 0..2 {
+        for device in [&first, &second] {
+            let report = device.sync(&vault).await;
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            diverged |= report.diverged;
+        }
+    }
+    if matches!(naming, ConditionalCreate::Unsupported) {
+        assert!(
+            diverged,
+            "the content-named fork must use a common ancestor"
+        );
+    }
+    for device in [&first, &second] {
+        assert_eq!(device.theme(), ThemeMode::Dark);
+        assert_eq!(device.language(), I18nLanguage::Japanese);
+    }
+}

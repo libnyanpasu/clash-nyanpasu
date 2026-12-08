@@ -4,10 +4,10 @@
 use std::{str::FromStr, sync::Arc};
 
 use snafu::{ResultExt as _, ensure};
-use tauri::Manager as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::desktop::{
+    first_run::{self, EntryTrigger},
     hotkey::ports::{
         HotkeyActionSink, RegisterShortcutSnafu, ReleaseAllShortcutsSnafu, ReleaseShortcutSnafu,
         RunShortcutWorkSnafu, ShortcutError, ShortcutRegistrar,
@@ -191,17 +191,11 @@ impl WindowControl for TauriWindowControl {
     /// a no-op. Not on the main thread: building a window from a main-thread
     /// handler can deadlock on Windows.
     async fn toggle_dashboard(&self) -> Result<(), WindowError> {
-        let windows = self.app_handle.state::<crate::window::WindowManager>();
-        if windows.is_wanted(crate::consts::MAIN_WINDOW_LABEL) {
-            windows.close(crate::consts::MAIN_WINDOW_LABEL);
-            return Ok(());
-        }
-        windows
-            .open(&crate::window::kinds::MainWindow, None)
-            .map(drop)
-            .map_err(|error| WindowError::ToggleDashboard {
+        first_run::open_app_entry(&self.app_handle, EntryTrigger::Hotkey).map_err(|error| {
+            WindowError::ToggleDashboard {
                 source: error.into_boxed_dyn_error(),
-            })
+            }
+        })
     }
 }
 

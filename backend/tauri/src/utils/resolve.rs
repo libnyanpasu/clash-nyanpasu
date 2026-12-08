@@ -1,5 +1,9 @@
-use crate::{core::tray::proxies, log_err, window::WindowManager};
-use nyanpasu_core::client::{NyanpasuClient, reconciler::startup::StartupOutcome};
+use crate::{
+    core::tray::proxies,
+    desktop::first_run::{self, EntryTrigger},
+    log_err,
+};
+use nyanpasu_core::client::reconciler::startup::StartupOutcome;
 use tauri::{App, Manager};
 
 /// handle something when start app
@@ -49,16 +53,10 @@ pub fn resolve_setup(app: &mut App) {
             .start_clash_streams()
     ));
 
-    let silent_start = app
-        .state::<NyanpasuClient>()
-        .app_config_snapshot()
-        .enable_silent_start;
-    if !silent_start {
-        log_err!(
-            app.state::<WindowManager>()
-                .open(&crate::window::kinds::MainWindow, None)
-        );
-    }
+    log_err!(first_run::open_app_entry(
+        app.handle(),
+        EntryTrigger::Startup
+    ));
 
     // test job
     proxies::setup_proxies(app.app_handle());

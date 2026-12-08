@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './pages/__root'
 import { Route as mainRouteRouteImport } from './pages/(main)/route'
 import { Route as editorEditorRouteRouteImport } from './pages/(editor)/editor/route'
+import { Route as firstRunFirstRunRouteRouteImport } from './pages/(first-run)/first-run/route'
 import { Route as inspectorCandidateConfigRouteRouteImport } from './pages/(inspector)/candidate-config/route'
 import { Route as trayMenuTrayMenuRouteRouteImport } from './pages/(tray-menu)/tray-menu/route'
+import { Route as firstRunFirstRunIndexRouteImport } from './pages/(first-run)/first-run/index'
 import { Route as inspectorCandidateConfigIndexRouteImport } from './pages/(inspector)/candidate-config/index'
 import { Route as mainMainIndexRouteImport } from './pages/(main)/main/index'
 import { Route as mainMainConnectionsRouteRouteImport } from './pages/(main)/main/connections/route'
@@ -117,6 +119,11 @@ const editorEditorRouteRoute = editorEditorRouteRouteImport.update({
   path: '/editor',
   getParentRoute: () => rootRouteImport,
 } as any)
+const firstRunFirstRunRouteRoute = firstRunFirstRunRouteRouteImport.update({
+  id: '/(first-run)/first-run',
+  path: '/first-run',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const inspectorCandidateConfigRouteRoute =
   inspectorCandidateConfigRouteRouteImport.update({
     id: '/(inspector)/candidate-config',
@@ -127,6 +134,11 @@ const trayMenuTrayMenuRouteRoute = trayMenuTrayMenuRouteRouteImport.update({
   id: '/(tray-menu)/tray-menu',
   path: '/tray-menu',
   getParentRoute: () => rootRouteImport,
+} as any)
+const firstRunFirstRunIndexRoute = firstRunFirstRunIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => firstRunFirstRunRouteRoute,
 } as any)
 const inspectorCandidateConfigIndexRoute =
   inspectorCandidateConfigIndexRouteImport.update({
@@ -674,6 +686,7 @@ const mainMainSettingsAboutCreditsSourcePackageIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof mainRouteRouteWithChildren
   '/editor': typeof editorEditorRouteRouteWithChildren
+  '/first-run': typeof firstRunFirstRunRouteRouteWithChildren
   '/candidate-config': typeof inspectorCandidateConfigRouteRouteWithChildren
   '/tray-menu': typeof trayMenuTrayMenuRouteRouteWithChildren
   '/main/connections': typeof mainMainConnectionsRouteRouteWithChildren
@@ -686,6 +699,7 @@ export interface FileRoutesByFullPath {
   '/main/settings': typeof mainMainSettingsRouteRouteWithChildren
   '/main/topology': typeof mainMainTopologyRouteRouteWithChildren
   '/tray-menu/proxies': typeof trayMenuTrayMenuProxiesRouteRouteWithChildren
+  '/first-run/': typeof firstRunFirstRunIndexRoute
   '/candidate-config/': typeof inspectorCandidateConfigIndexRoute
   '/main/': typeof mainMainIndexRoute
   '/tray-menu/': typeof trayMenuTrayMenuIndexRoute
@@ -774,6 +788,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof mainRouteRouteWithChildren
   '/editor': typeof editorEditorRouteRouteWithChildren
+  '/first-run': typeof firstRunFirstRunIndexRoute
   '/candidate-config': typeof inspectorCandidateConfigIndexRoute
   '/main': typeof mainMainIndexRoute
   '/tray-menu': typeof trayMenuTrayMenuIndexRoute
@@ -853,6 +868,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(main)': typeof mainRouteRouteWithChildren
   '/(editor)/editor': typeof editorEditorRouteRouteWithChildren
+  '/(first-run)/first-run': typeof firstRunFirstRunRouteRouteWithChildren
   '/(inspector)/candidate-config': typeof inspectorCandidateConfigRouteRouteWithChildren
   '/(tray-menu)/tray-menu': typeof trayMenuTrayMenuRouteRouteWithChildren
   '/(main)/main/connections': typeof mainMainConnectionsRouteRouteWithChildren
@@ -865,6 +881,7 @@ export interface FileRoutesById {
   '/(main)/main/settings': typeof mainMainSettingsRouteRouteWithChildren
   '/(main)/main/topology': typeof mainMainTopologyRouteRouteWithChildren
   '/(tray-menu)/tray-menu/proxies': typeof trayMenuTrayMenuProxiesRouteRouteWithChildren
+  '/(first-run)/first-run/': typeof firstRunFirstRunIndexRoute
   '/(inspector)/candidate-config/': typeof inspectorCandidateConfigIndexRoute
   '/(main)/main/': typeof mainMainIndexRoute
   '/(tray-menu)/tray-menu/': typeof trayMenuTrayMenuIndexRoute
@@ -955,6 +972,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/editor'
+    | '/first-run'
     | '/candidate-config'
     | '/tray-menu'
     | '/main/connections'
@@ -967,6 +985,7 @@ export interface FileRouteTypes {
     | '/main/settings'
     | '/main/topology'
     | '/tray-menu/proxies'
+    | '/first-run/'
     | '/candidate-config/'
     | '/main/'
     | '/tray-menu/'
@@ -1055,6 +1074,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/editor'
+    | '/first-run'
     | '/candidate-config'
     | '/main'
     | '/tray-menu'
@@ -1133,6 +1153,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/(main)'
     | '/(editor)/editor'
+    | '/(first-run)/first-run'
     | '/(inspector)/candidate-config'
     | '/(tray-menu)/tray-menu'
     | '/(main)/main/connections'
@@ -1145,6 +1166,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings'
     | '/(main)/main/topology'
     | '/(tray-menu)/tray-menu/proxies'
+    | '/(first-run)/first-run/'
     | '/(inspector)/candidate-config/'
     | '/(main)/main/'
     | '/(tray-menu)/tray-menu/'
@@ -1234,6 +1256,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   mainRouteRoute: typeof mainRouteRouteWithChildren
   editorEditorRouteRoute: typeof editorEditorRouteRouteWithChildren
+  firstRunFirstRunRouteRoute: typeof firstRunFirstRunRouteRouteWithChildren
   inspectorCandidateConfigRouteRoute: typeof inspectorCandidateConfigRouteRouteWithChildren
   trayMenuTrayMenuRouteRoute: typeof trayMenuTrayMenuRouteRouteWithChildren
 }
@@ -1254,6 +1277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof editorEditorRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(first-run)/first-run': {
+      id: '/(first-run)/first-run'
+      path: '/first-run'
+      fullPath: '/first-run'
+      preLoaderRoute: typeof firstRunFirstRunRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(inspector)/candidate-config': {
       id: '/(inspector)/candidate-config'
       path: '/candidate-config'
@@ -1267,6 +1297,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tray-menu'
       preLoaderRoute: typeof trayMenuTrayMenuRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(first-run)/first-run/': {
+      id: '/(first-run)/first-run/'
+      path: '/'
+      fullPath: '/first-run/'
+      preLoaderRoute: typeof firstRunFirstRunIndexRouteImport
+      parentRoute: typeof firstRunFirstRunRouteRoute
     }
     '/(inspector)/candidate-config/': {
       id: '/(inspector)/candidate-config/'
@@ -2383,6 +2420,19 @@ const editorEditorRouteRouteChildren: editorEditorRouteRouteChildren = {
 const editorEditorRouteRouteWithChildren =
   editorEditorRouteRoute._addFileChildren(editorEditorRouteRouteChildren)
 
+interface firstRunFirstRunRouteRouteChildren {
+  firstRunFirstRunIndexRoute: typeof firstRunFirstRunIndexRoute
+}
+
+const firstRunFirstRunRouteRouteChildren: firstRunFirstRunRouteRouteChildren = {
+  firstRunFirstRunIndexRoute: firstRunFirstRunIndexRoute,
+}
+
+const firstRunFirstRunRouteRouteWithChildren =
+  firstRunFirstRunRouteRoute._addFileChildren(
+    firstRunFirstRunRouteRouteChildren,
+  )
+
 interface inspectorCandidateConfigRouteRouteChildren {
   inspectorCandidateConfigIndexRoute: typeof inspectorCandidateConfigIndexRoute
 }
@@ -2448,6 +2498,7 @@ const trayMenuTrayMenuRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   mainRouteRoute: mainRouteRouteWithChildren,
   editorEditorRouteRoute: editorEditorRouteRouteWithChildren,
+  firstRunFirstRunRouteRoute: firstRunFirstRunRouteRouteWithChildren,
   inspectorCandidateConfigRouteRoute:
     inspectorCandidateConfigRouteRouteWithChildren,
   trayMenuTrayMenuRouteRoute: trayMenuTrayMenuRouteRouteWithChildren,

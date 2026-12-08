@@ -17,6 +17,10 @@ export function useUsageNoticeRequired() {
   return useQuery({
     ...api.queries.getUsageNoticeRequired(),
     networkMode: bridge === 'tauri' ? 'always' : 'online',
+    refetchInterval: (query) => (query.state.data === true ? 2000 : false),
+    // AuthBootstrapGate clears the cache on principal changes. Navigation to a
+    // different host creates a new page client, so each session starts unknown.
+    staleTime: (query) => (query.state.data === false ? 'static' : 0),
   })
 }
 

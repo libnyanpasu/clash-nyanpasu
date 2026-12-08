@@ -25,12 +25,20 @@ const toDate = (value: NonNullable<DateInput>) =>
 export const formatDate = (
   value: DateInput,
   pattern = 'yyyy-MM-dd HH:mm:ss',
+  language?: Locale,
 ): string => {
   if (value == null) {
     return '-'
   }
   const date = toDate(value)
-  return isValid(date) ? format(date, pattern) : 'Invalid Date'
+  if (!isValid(date)) {
+    return 'Invalid Date'
+  }
+  return format(
+    date,
+    pattern,
+    language ? { locale: DATE_LOCALES[language] } : undefined,
+  )
 }
 
 export const formatRelativeTime = (

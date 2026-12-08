@@ -366,15 +366,17 @@ The hash is SHA-256 (`sha2 0.11` is already used by five workspace crates; items
 
 `portable_revision` is a per-document integer owned by `nyanpasu-config::sync`, independent of the on-disk `schema_revision`. Additive changes do not bump it; serde defaults and aliases absorb them, as rust.md §6 already requires for persisted types. A breaking change bumps it and adds a pure `upgrade(payload, from) -> payload`.
 
-| Remote revision vs this build  | Behavior                                                                                                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| equal                          | normal                                                                                                                                               |
-| lower                          | upgrade in memory, then merge; the next commit this device writes carries the new revision                                                           |
-| higher, or payload undecodable | the item is blocked with `SchemaTooNew`: not applied locally, not overwritten remotely, shown in status as "update this device". Other items proceed |
+| Remote revision vs this build | Behavior                                                                                                                            |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| equal                         | normal                                                                                                                              |
+| lower                         | upgrade in memory, then merge; the next commit this device writes carries the new revision                                          |
+| higher                        | the item is blocked with `SchemaTooNew`: not applied locally or overwritten remotely under any conflict policy. Other items proceed |
+| payload undecodable           | the item is blocked as unavailable; it is neither applied nor overwritten                                                           |
 
 An older build must not erase what a newer build wrote:
 
 - A top-level key absent from this build's scope table is **pass-through**: the merge copies the remote value and never treats its absence in the local projection as a deletion.
+- Compare differing documents per unit even when one entire projection equals the base hash. A whole-document hash cannot distinguish an intentional edit from a field this build does not project. A difference consisting solely of pass-through fields does not require another apply or commit.
 - A profile item is compared after normalizing both sides through this build's typed codec. If the normalized base equals the normalized local item, the item is unchanged and the raw remote value is emitted, including fields this build does not know.
 
 ### 3.6 Later items

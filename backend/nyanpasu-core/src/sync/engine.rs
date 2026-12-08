@@ -11,8 +11,8 @@ use std::{
 };
 
 use nyanpasu_config::sync::{
-    ConflictKind, ObjectId, PortableDocument, canonical_text, project_application, project_clash,
-    project_profiles,
+    ConflictKind, DocumentError, ObjectId, PortableDocument, canonical_text, project_application,
+    project_clash, project_profiles,
 };
 use nyanpasu_contracts::sync::{PutCondition, RemoteError, RemoteStore, RemoteStoreFactory};
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
@@ -608,8 +608,25 @@ async fn fetch_remote_documents(
             blocked.push(integrity_failure(&logical));
             continue;
         }
-        if let Ok(document) = PortableDocument::from_bytes(&bytes) {
-            documents.insert(logical, document);
+        match PortableDocument::from_bytes(&bytes) {
+            Ok(document) => {
+                documents.insert(logical, document);
+            }
+            Err(DocumentError::SchemaTooNew { remote, supported }) => {
+                blocked.push(BlockedItem {
+                    item: logical.to_string(),
+                    reason: SyncBlockedReason::SchemaTooNew {
+                        remote_revision: remote,
+                        supported,
+                    },
+                });
+            }
+            Err(error) => blocked.push(BlockedItem {
+                item: logical.to_string(),
+                reason: SyncBlockedReason::RuntimeUnavailable {
+                    reason: error.to_string(),
+                },
+            }),
         }
     }
     Ok(documents)

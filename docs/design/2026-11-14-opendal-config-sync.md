@@ -1,14 +1,14 @@
 # Cross-platform configuration sync over Apache OpenDAL
 
 **Date:** 2026-11-14
-**Status:** Proposed; implementation is in draft PR #6428 and must conform to this design
+**Status:** Implemented, with deviations; the data-protection corrections are tracked in phase 1 of the 2026-12-08 sync audit decisions
 **Baseline:** `main @ 253e2ee6d`
 **Scope:** A path manifest that enumerates every syncable item, platform-neutral portable projections of the configuration documents, a provider-agnostic storage port implemented with OpenDAL, an incremental sync protocol, and a conflict protocol surfaced through `NyanpasuClient` and unified RPC.
 **Out of scope:** Syncing logs, traffic history, core binaries, geodata or runtime state; real-time collaboration; a hosted sync service; OAuth providers and client-side encryption in the first delivery (both have a reserved place, see [§5.6](#56-credentials) and [§6.9](#69-reserved-client-side-encryption)).
 
 Facts under "verified" were checked against the source at the baseline commit. OpenDAL facts were checked by compiling and running a probe against `opendal 0.59.5` ([Appendix A](#appendix-a-opendal-0595-probe)).
 
-The committed Profiles reader and reconciler outcomes in §§6–8 incorporate the review of PR #6370; implementation in #6428 must be checked against these revised protocol requirements.
+The committed Profiles reader and reconciler outcomes in §§6–8 incorporate the review of PR #6370; implementation landed in #6428 with deviations from these protocol requirements.
 
 ---
 
@@ -22,6 +22,8 @@ The committed Profiles reader and reconciler outcomes in §§6–8 incorporate t
 6. **Correctness does not depend on conditional writes.** Providers that prove create-if-absent in a self-test get linear history; the others (WebDAV, Dropbox, Google Drive) use content-named commits and resolve forks by a three-way merge from the common ancestor.
 7. **Conflicts are detected by three-way comparison against a local baseline.** Documents merge per field, profile catalogs per item, files atomically. Policies are `manual` (default), `local_wins`, `remote_wins` and `keep_both`. Every overwritten or deleted local item is preserved in a pre-image snapshot first.
 8. **First delivery:** WebDAV, S3-compatible and local filesystem. Sync is an optional capability of a shell; the headless server does not link it until asked.
+
+**D-9 (Q-6, 2026-12-08, a632079 msg#6058).** The design is implemented with deviations, not proposed. The data-protection corrections below revise the affected protocol rules as they land; the remaining deviations are not implied to be implemented by this status.
 
 ---
 
@@ -753,7 +755,7 @@ Object existence is never probed: the head manifest says which objects the remot
 
 - A merge is deterministic for a fixed policy and resolution set, so re-running it after a crash reproduces the same bytes.
 - Unresolved conflicts never block unrelated units: each conflicted unit keeps its remote value in the new commit and its old base in the composite baseline; successfully converged units advance independently. For atomic files this applies to the whole item. See [§7.2](#72-three-way-merge) for the local value and apply rules.
-- An unreadable file or `NotUtf8` item is reported and skipped; the cycle result is `Degraded`, not failed, when anything else succeeded. Runtime rejection and transient check failures have the distinct retry rules in [§8.1](#81-owner-and-ports).
+- An unreadable file (including a managed file named by the committed catalog but missing from its guarded capture), a `NotUtf8` item, or an object whose bytes do not match its content hash is reported and skipped. Missing evidence is not a deletion: the skipped item is neither applied nor published, and its baseline remains unchanged. Verify object hashes before decoding documents for planning as well as when downloading for apply. The cycle result is `Degraded`, not failed, when anything else succeeded. Runtime rejection and transient check failures have the distinct retry rules in [§8.1](#81-owner-and-ports).
 
 ### 6.6 Concurrency across devices
 

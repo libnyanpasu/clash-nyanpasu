@@ -8,9 +8,11 @@ export function DefaultHeader({
   className,
   children,
   beforeClose,
+  hiddenAlwaysOnTop,
   ...props
 }: ComponentProps<'div'> & {
   beforeClose?: ComponentProps<typeof WindowControl>['beforeClose']
+  hiddenAlwaysOnTop?: boolean
 }) {
   return (
     <WindowHeader
@@ -22,7 +24,10 @@ export function DefaultHeader({
         {children}
       </div>
 
-      <WindowControl beforeClose={beforeClose} />
+      <WindowControl
+        beforeClose={beforeClose}
+        hiddenAlwaysOnTop={hiddenAlwaysOnTop}
+      />
     </WindowHeader>
   )
 }

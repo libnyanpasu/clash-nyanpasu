@@ -7,7 +7,7 @@ use tauri::{AppHandle, State, Webview};
 
 use crate::window::{
     WindowManager, kinds,
-    kinds::{CandidateConfigWindow, EditorWindow, EditorWindowType, MainWindow},
+    kinds::{CandidateConfigWindow, EditorWindow, EditorWindowType},
 };
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
@@ -34,8 +34,12 @@ pub async fn create_editor_window(
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
 #[specta::specta]
-pub async fn create_main_window(windows: State<'_, WindowManager>) -> Result<()> {
-    windows.open(&MainWindow, None)?;
+pub async fn create_main_window(app_handle: AppHandle) -> Result<()> {
+    crate::desktop::first_run::open_app_entry_and_wait(
+        &app_handle,
+        crate::desktop::first_run::EntryTrigger::User,
+    )
+    .await?;
     Ok(())
 }
 

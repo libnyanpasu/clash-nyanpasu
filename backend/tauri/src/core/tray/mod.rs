@@ -1,12 +1,10 @@
 use std::{borrow::Cow, ops::ControlFlow};
 
 use crate::{
+    desktop::first_run::{self, EntryTrigger},
     ipc, log_err,
     utils::{help, proxy_env, proxy_env::CopyEnvOption},
-    window::{
-        WindowManager,
-        kinds::{MainWindow, show_tray_menu_window},
-    },
+    window::kinds::show_tray_menu_window,
 };
 use anyhow::Result;
 use nyanpasu_config::{
@@ -620,7 +618,7 @@ impl Tray {
                 // handler can deadlock on Windows.
                 let app_handle = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    log_err!(app_handle.state::<WindowManager>().open(&MainWindow, None));
+                    log_err!(first_run::open_app_entry(&app_handle, EntryTrigger::User));
                 });
             }
             "system_proxy" => dispatch_action(app_handle, HotkeyAction::ToggleSystemProxy),
@@ -670,7 +668,7 @@ impl Tray {
         match click_effect(button, view.part.left_click_action, view.menu.menu_mode) {
             TrayClickEffect::OpenMainWindow => {
                 tauri::async_runtime::spawn(async move {
-                    log_err!(app_handle.state::<WindowManager>().open(&MainWindow, None));
+                    log_err!(first_run::open_app_entry(&app_handle, EntryTrigger::User));
                 });
             }
             TrayClickEffect::OpenWebviewMenu => {

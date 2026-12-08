@@ -110,7 +110,48 @@ impl AppWindow for MainWindow {
     fn on_dismissed(&self, _window: &WebviewWindow) {
         log::debug!(target: "app", "window dismissed");
         #[cfg(target_os = "macos")]
-        crate::utils::dock::macos::hide_dock_icon();
+        if !_window
+            .state::<WindowManager>()
+            .is_wanted(crate::consts::FIRST_RUN_WINDOW_LABEL)
+        {
+            crate::utils::dock::macos::hide_dock_icon();
+        }
+    }
+}
+
+/// The separate, installation-local first-run setup window.
+#[derive(Clone)]
+pub struct FirstRunWindow;
+
+impl AppWindow for FirstRunWindow {
+    fn label(&self) -> &str {
+        crate::consts::FIRST_RUN_WINDOW_LABEL
+    }
+
+    fn title(&self) -> &str {
+        crate::consts::APP_NAME
+    }
+
+    fn url(&self) -> &str {
+        "/first-run"
+    }
+
+    fn config(&self) -> WindowConfig {
+        WindowConfig::new()
+            .singleton(true)
+            .default_size(640.0, 620.0)
+            .min_size(400.0, 560.0)
+            .center(true)
+            .always_on_top(false)
+            .skip_taskbar(false)
+    }
+
+    fn close_override(&self, _: &WindowCloseSettings) -> WindowCloseOverride {
+        WindowCloseOverride::Destroy
+    }
+
+    fn on_dismissed(&self, window: &WebviewWindow) {
+        crate::desktop::first_run::on_first_run_dismissed(window.app_handle());
     }
 }
 
@@ -577,6 +618,7 @@ mod tests {
         );
         assert_eq!(css.geometry_key(), profile.geometry_key());
         assert_eq!(TrayMenuWindow { cursor: None }.geometry_key(), None);
+        assert_eq!(FirstRunWindow.geometry_key(), None);
     }
 
     #[test]

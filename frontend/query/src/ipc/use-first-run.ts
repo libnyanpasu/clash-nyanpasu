@@ -1,14 +1,23 @@
+import { useRuntime } from '@nyanpasu/platform/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
 
 export function useFirstRunStatus() {
   const api = useQueryApi()
-  return useQuery(api.queries.getFirstRunStatus())
+  const { bridge } = useRuntime()
+  return useQuery({
+    ...api.queries.getFirstRunStatus(),
+    networkMode: bridge === 'tauri' ? 'always' : 'online',
+  })
 }
 
 export function useUsageNoticeRequired() {
   const api = useQueryApi()
-  return useQuery(api.queries.getUsageNoticeRequired())
+  const { bridge } = useRuntime()
+  return useQuery({
+    ...api.queries.getUsageNoticeRequired(),
+    networkMode: bridge === 'tauri' ? 'always' : 'online',
+  })
 }
 
 export function useAcceptUsageNotice() {
@@ -16,18 +25,18 @@ export function useAcceptUsageNotice() {
   const queryClient = useQueryClient()
   return useMutation({
     ...api.mutations.acceptUsageNotice(),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: api.queries.getFirstRunStatus().queryKey,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: api.queries.getUsageNoticeRequired().queryKey,
-        }),
-        queryClient.invalidateQueries({
-          queryKey: api.queries.getAppConfig().queryKey,
-        }),
-      ])
+    networkMode: 'always',
+    onSuccess: () => {
+      // Acceptance is committed even if a refresh has to wait for connectivity.
+      queryClient.invalidateQueries({
+        queryKey: api.queries.getFirstRunStatus().queryKey,
+      })
+      queryClient.invalidateQueries({
+        queryKey: api.queries.getUsageNoticeRequired().queryKey,
+      })
+      queryClient.invalidateQueries({
+        queryKey: api.queries.getAppConfig().queryKey,
+      })
     },
   })
 }

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
@@ -35,6 +37,8 @@ const AppContent = () => {
 
 function RouteComponent() {
   const isMobile = useIsMobile()
+  const [floatingBoundary, setFloatingBoundary] =
+    useState<HTMLDivElement | null>(null)
 
   return (
     <NyanpasuUpdateProvider>
@@ -66,7 +70,15 @@ function RouteComponent() {
               </div>
             )}
 
-            <AppContent />
+            <div
+              ref={setFloatingBoundary}
+              className="relative flex min-h-0 flex-1 flex-col"
+              data-slot="app-floating-boundary"
+            >
+              <FloatingBoundaryProvider boundary={floatingBoundary}>
+                <AppContent />
+              </FloatingBoundaryProvider>
+            </div>
 
             {isMobile && <MobileNavbarDock />}
           </div>

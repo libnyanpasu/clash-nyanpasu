@@ -1,6 +1,7 @@
 import type { editor } from 'monaco-editor'
 import { useEffect, useState } from 'react'
 import z from 'zod'
+import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { RequireCapability } from '@/components/auth/capabilities'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import useCustomCss from '@/hooks/use-custom-css'
@@ -125,6 +126,9 @@ function RouteComponent() {
     [EDITOR_SHORTCUTS.wordWrap, () => setWordWrap((wordWrap) => !wordWrap)],
   ])
 
+  const [floatingBoundary, setFloatingBoundary] =
+    useState<HTMLDivElement | null>(null)
+
   return (
     <>
       <Header
@@ -133,75 +137,92 @@ function RouteComponent() {
         beforeClose={handleBeforeClose}
       />
 
-      <EditorToolbar>
-        <div className="text-sm font-medium" data-slot="editor-header-language">
-          LESS
-        </div>
+      <div
+        ref={setFloatingBoundary}
+        className="relative flex min-h-0 flex-1 flex-col"
+        data-slot="app-floating-boundary"
+      >
+        <FloatingBoundaryProvider boundary={floatingBoundary}>
+          <EditorToolbar>
+            <div
+              className="text-sm font-medium"
+              data-slot="editor-header-language"
+            >
+              LESS
+            </div>
 
-        <div className="flex-1" />
+            <div className="flex-1" />
 
-        <EditorTools
-          editor={editorInstance}
-          wordWrap={wordWrap}
-          onWordWrapChange={setWordWrap}
-        />
-      </EditorToolbar>
+            <EditorTools
+              editor={editorInstance}
+              wordWrap={wordWrap}
+              onWordWrapChange={setWordWrap}
+            />
+          </EditorToolbar>
 
-      <div className="min-h-0 flex-1" data-slot="editor-content">
-        <MonacoEditor
-          className="h-full w-full"
-          language="less"
-          value={editorValue}
-          theme={monacoTheme}
-          beforeMount={(monacoInstance) =>
-            registerCssDataSlotCompletion(monacoInstance)
-          }
-          onMount={setEditorInstance}
-          onChange={(v) => setEditorValue(v ?? '')}
-          onValidate={setMarkers}
-          options={{
-            minimap: { enabled: false },
-            wordWrap: wordWrap ? 'on' : 'off',
-            automaticLayout: true,
-            fontFamily: getMonacoFontFamily(clientOs),
-            quickSuggestions: { strings: true, comments: false, other: true },
-          }}
-        />
+          <div className="min-h-0 flex-1" data-slot="editor-content">
+            <MonacoEditor
+              className="h-full w-full"
+              language="less"
+              value={editorValue}
+              theme={monacoTheme}
+              beforeMount={(monacoInstance) =>
+                registerCssDataSlotCompletion(monacoInstance)
+              }
+              onMount={setEditorInstance}
+              onChange={(v) => setEditorValue(v ?? '')}
+              onValidate={setMarkers}
+              options={{
+                minimap: { enabled: false },
+                wordWrap: wordWrap ? 'on' : 'off',
+                automaticLayout: true,
+                fontFamily: getMonacoFontFamily(clientOs),
+                quickSuggestions: {
+                  strings: true,
+                  comments: false,
+                  other: true,
+                },
+              }}
+            />
+          </div>
+
+          <EditorFooter>
+            <EditorStatus editor={editorInstance} markers={markers} />
+
+            <div className="flex-1" />
+
+            <ActionButton onClick={handleClear}>
+              {m.common_clear()}
+            </ActionButton>
+
+            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
+              <ActionButton onClick={handleCancel}>
+                {m.common_cancel()}
+              </ActionButton>
+            </ShortcutTooltip>
+
+            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
+              <ActionButton
+                className="px-5"
+                variant="flat"
+                onClick={() => handleSave(false)}
+              >
+                {m.common_apply()}
+              </ActionButton>
+            </ShortcutTooltip>
+
+            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
+              <ActionButton
+                className="px-5"
+                variant="flat"
+                onClick={() => handleSave(true)}
+              >
+                {m.common_save()}
+              </ActionButton>
+            </ShortcutTooltip>
+          </EditorFooter>
+        </FloatingBoundaryProvider>
       </div>
-
-      <EditorFooter>
-        <EditorStatus editor={editorInstance} markers={markers} />
-
-        <div className="flex-1" />
-
-        <ActionButton onClick={handleClear}>{m.common_clear()}</ActionButton>
-
-        <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-          <ActionButton onClick={handleCancel}>
-            {m.common_cancel()}
-          </ActionButton>
-        </ShortcutTooltip>
-
-        <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
-          <ActionButton
-            className="px-5"
-            variant="flat"
-            onClick={() => handleSave(false)}
-          >
-            {m.common_apply()}
-          </ActionButton>
-        </ShortcutTooltip>
-
-        <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
-          <ActionButton
-            className="px-5"
-            variant="flat"
-            onClick={() => handleSave(true)}
-          >
-            {m.common_save()}
-          </ActionButton>
-        </ShortcutTooltip>
-      </EditorFooter>
     </>
   )
 }

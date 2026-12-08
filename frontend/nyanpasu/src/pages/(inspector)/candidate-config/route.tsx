@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { DefaultHeader, MacOSHeader } from '@/components/window/system-titlebar'
 import WindowTitle from '@/components/window/window-title'
 import { m } from '@/paraglide/messages'
@@ -11,6 +13,8 @@ export const Route = createFileRoute('/(inspector)/candidate-config')({
 function CandidateConfigLayout() {
   const Header =
     usePlatform().clientOs === 'macos' ? MacOSHeader : DefaultHeader
+  const [floatingBoundary, setFloatingBoundary] =
+    useState<HTMLDivElement | null>(null)
 
   return (
     <div
@@ -27,7 +31,16 @@ function CandidateConfigLayout() {
           </span>
         </WindowTitle>
       </Header>
-      <Outlet />
+
+      <div
+        ref={setFloatingBoundary}
+        className="relative flex min-h-0 flex-1 flex-col"
+        data-slot="app-floating-boundary"
+      >
+        <FloatingBoundaryProvider boundary={floatingBoundary}>
+          <Outlet />
+        </FloatingBoundaryProvider>
+      </div>
     </div>
   )
 }

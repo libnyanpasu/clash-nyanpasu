@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
+import { useFloatingBoundary } from './floating-boundary'
 
 const TooltipOpenContext = createContext(false)
 
@@ -98,7 +99,8 @@ export function TooltipBubble({
         'w-fit rounded-full border text-xs text-balance',
         'bg-inverse-surface text-inverse-on-surface',
         'border-inverse-on-surface/10',
-        'overflow-hidden px-3 py-1.5',
+        'overflow-x-hidden overflow-y-auto px-3 py-1.5',
+        'max-h-[var(--radix-tooltip-content-available-height,var(--radix-popper-available-height))]',
         className,
       )}
       initial={{ opacity: 0, scale: 0.96, ...offset }}
@@ -116,9 +118,12 @@ export function TooltipContent({
   children,
   side = 'top',
   sideOffset = 8,
+  collisionBoundary,
+  collisionPadding = 8,
   ...props
 }: TooltipContentProps) {
   const open = useContext(TooltipOpenContext)
+  const defaultBoundary = useFloatingBoundary()
   // The portal stays mounted only while the tooltip is open or animating out.
   // A closed tooltip mounting its portal re-renders it once more to find the
   // container, which multiplies across grids of tooltip triggers.
@@ -141,6 +146,8 @@ export function TooltipContent({
             forceMount
             side={side}
             sideOffset={sideOffset}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
+            collisionPadding={collisionPadding}
             className="z-50"
             {...props}
           >

@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { useFloatingBoundary } from './floating-boundary'
 import { TooltipBubble, type TooltipContentProps } from './tooltip'
 
 // Radix tooltips announce that one opens with this event, and close on it.
@@ -37,7 +38,7 @@ const SharedTooltipContext = createContext<SharedTooltipActions | null>(null)
 
 export type SharedTooltipProps = Pick<
   TooltipContentProps,
-  'side' | 'sideOffset' | 'className'
+  'side' | 'sideOffset' | 'collisionBoundary' | 'collisionPadding' | 'className'
 > & {
   children: ReactNode
   /** As `TooltipProvider`'s, which a shared tooltip does not read. */
@@ -62,11 +63,14 @@ export function SharedTooltip({
   children,
   side = 'top',
   sideOffset = 8,
+  collisionBoundary,
+  collisionPadding = 8,
   className,
   openDelay = 120,
   closeDelay = 300,
 }: SharedTooltipProps) {
   const id = useId()
+  const defaultBoundary = useFloatingBoundary()
   const [shown, setShown] = useState<Shown | null>(null)
   const [graceArea, setGraceArea] = useState<Point[] | null>(null)
 
@@ -255,6 +259,8 @@ export function SharedTooltip({
               shown={shown}
               side={side}
               sideOffset={sideOffset}
+              collisionBoundary={collisionBoundary ?? defaultBoundary}
+              collisionPadding={collisionPadding}
               className={className}
               onContent={(node) => {
                 const { content } = state.current
@@ -285,6 +291,8 @@ function SharedTooltipContent({
   shown,
   side,
   sideOffset,
+  collisionBoundary,
+  collisionPadding,
   className,
   onContent,
   onClose,
@@ -294,6 +302,8 @@ function SharedTooltipContent({
   shown: Shown
   side: NonNullable<TooltipContentProps['side']>
   sideOffset: number
+  collisionBoundary?: TooltipContentProps['collisionBoundary']
+  collisionPadding?: TooltipContentProps['collisionPadding']
   className?: string
   onContent: (node: HTMLElement | null) => void
   onClose: () => void
@@ -318,6 +328,8 @@ function SharedTooltipContent({
           id={id}
           side={side}
           sideOffset={sideOffset}
+          collisionBoundary={collisionBoundary}
+          collisionPadding={collisionPadding}
           className="z-50"
           onPointerLeave={onPointerLeave}
         >

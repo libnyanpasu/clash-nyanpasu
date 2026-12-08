@@ -36,6 +36,7 @@ pub mod core_lifecycle;
 pub mod effects;
 mod error;
 mod event_sink;
+pub mod first_run;
 pub mod frontend_events;
 mod geo_mode;
 #[cfg(test)]
@@ -1510,6 +1511,9 @@ impl NyanpasuClient {
         patch: NyanpasuAppConfigPatch,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        if patch.first_run.is_some() {
+            return Err(ClientError::FirstRunRequiresDedicatedCommand);
+        }
         if let Some(hotkeys) = patch.hotkeys.as_deref() {
             hotkey::validate_bindings(hotkeys, self.inner.accelerators.as_deref())?;
         }
@@ -1542,8 +1546,15 @@ impl NyanpasuClient {
         {
             return Err(ConfigError::TransparentProxyRequiresServiceMode.into());
         }
-        let client = self.inner.application.clone();
-        let committed = client.patch_for(patch, attribution).await?;
+        self.persist_app_config_patch_for(patch, attribution).await
+    }
+
+    async fn persist_app_config_patch_for(
+        &self,
+        patch: NyanpasuAppConfigPatch,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let committed = self.inner.application.patch_for(patch, attribution).await?;
         let settled = if committed.reaches_runtime {
             Some(
                 self.inner

@@ -163,10 +163,12 @@ impl PortableStatePort for OwnerStatePort {
             })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncApplication);
-        Ok(match self.application.replace_for(next, by).await {
-            Ok(_) => ApplyOutcome::Committed { deferred: false },
-            Err(error) => outcome_from_config(&error),
-        })
+        Ok(
+            match self.application.replace_for(next, Some(expected), by).await {
+                Ok(_) => ApplyOutcome::Committed { deferred: false },
+                Err(error) => outcome_from_config(&error),
+            },
+        )
     }
 
     async fn apply_clash(

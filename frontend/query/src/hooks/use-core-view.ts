@@ -140,9 +140,12 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
   }
 
   if ('Stopped' in state && state.Stopped != null) {
+    const kind: CoreViewKind =
+      state.Stopped.reason_kind === 'error' ? 'stopped_error' : 'stopped'
+
     return {
       ...base,
-      kind: 'stopped',
+      kind,
       hasStopReason: state.Stopped.has_reason,
       networkAtRisk,
     }

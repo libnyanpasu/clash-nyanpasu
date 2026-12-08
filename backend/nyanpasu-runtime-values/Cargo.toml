@@ -17,6 +17,7 @@ nyanpasu-core-metadata = { path = '../nyanpasu-runtime/crates/nyanpasu-core-meta
 serde = { version = '1.0', features = ['derive', 'rc'] }
 specta = { version = '^2.0.0-rc.28', features = ['url'] }
 snafu = { workspace = true }
+strum = { workspace = true }
 url = '2'
 serde_json = { version = '1.0', features = ['preserve_order'] }
 yaml_serde = { workspace = true }

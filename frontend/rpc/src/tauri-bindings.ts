@@ -807,6 +807,7 @@ export type CoreStateSummary_Deserialize =
   | ({
       Stopped: {
         has_reason: boolean
+        reason_kind?: StopReasonKind | null
       }
     } & {
       Restarting?: never
@@ -881,6 +882,7 @@ export type CoreStateSummary_Serialize =
   | ({
       Stopped: {
         has_reason: boolean
+        reason_kind: StopReasonKind | null
       }
     } & {
       Restarting?: never
@@ -1705,6 +1707,15 @@ export type StatusResBody_Serialize = {
   /**  Optional viewer protocol; absence does not affect core control compatibility. */
   log_query_version?: number
 }
+
+/**
+ *  Category of a stopped core's reason, without repeating diagnostic text.
+ *
+ *  Matches the `Display` output of `nyanpasu_core_manager::StopReason` so both
+ *  local snapshots and service-forwarded [`CoreStateDetail`] classify
+ *  identically without exposing failure details.
+ */
+export type StopReasonKind = 'finished' | 'user' | 'error'
 
 /**
  *  Event emitted to all windows when storage changes were dropped, so every

@@ -3,4 +3,5 @@
 
 pub mod app;
 pub mod backup;
+pub mod first_run;
 pub mod network;

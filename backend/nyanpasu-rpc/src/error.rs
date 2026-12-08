@@ -5,12 +5,16 @@ use nyanpasu_core::{
     client::{
         ClashReadError, ClientError, CoreLogReadError, LaunchUrlError, ProfileSyncReadError,
         RemoteAccessCertificateError, RemoteAuthError, SetRemoteAccessError,
-        http_server::HttpServerControlError, local_socket::LocalSocketControlError,
+        first_run::AcceptNoticeError, http_server::HttpServerControlError,
+        local_socket::LocalSocketControlError,
     },
     state::config_error::ConfigError,
     storage::StorageOperationError,
 };
-use nyanpasu_rpc_protocol::{ResponseVisibility, RpcError, types::PublicFailure};
+use nyanpasu_rpc_protocol::{
+    ResponseVisibility, RpcError,
+    types::{FirstRunCommandError, PublicFailure},
+};
 use nyanpasu_runtime_values::{
     effects::EffectsError, profiles::ProfilesError, runtime_error::RuntimeError,
 };
@@ -54,6 +58,7 @@ pub enum IpcErrorKind {
     ClashRead(Box<ClashReadError>),
     CoreLogRead(Box<CoreLogReadError>),
     ProfileSyncRead(Box<ProfileSyncReadError>),
+    FirstRun(Box<FirstRunCommandError>),
     /// Exhaustive public classification for redacted responses.
     Public(Box<PublicFailure>),
 }
@@ -85,6 +90,23 @@ impl From<CoreLogReadError> for IpcErrorKind {
 impl From<ProfileSyncReadError> for IpcErrorKind {
     fn from(error: ProfileSyncReadError) -> Self {
         Self::ProfileSyncRead(Box::new(error))
+    }
+}
+
+impl From<FirstRunCommandError> for IpcErrorKind {
+    fn from(error: FirstRunCommandError) -> Self {
+        Self::FirstRun(Box::new(error))
+    }
+}
+
+impl From<AcceptNoticeError> for IpcErrorKind {
+    fn from(error: AcceptNoticeError) -> Self {
+        match error {
+            AcceptNoticeError::StaleRevision { shown, current } => {
+                FirstRunCommandError::StaleRevision { shown, current }.into()
+            }
+            AcceptNoticeError::Commit { source } => source.into(),
+        }
     }
 }
 

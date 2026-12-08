@@ -34,8 +34,6 @@ const SCOPES: [&str; 7] = [
     "system",
     "remote_admin",
 ];
-/// The one command any resolved caller could invoke without holding its scope.
-const SELF_INSPECTION: &str = "rpc_describe";
 /// Initial budget of command-level `access =` exceptions (design section 3.3).
 const MAX_OVERRIDES: usize = 9;
 const ROLES: [Role; 5] = [
@@ -115,7 +113,7 @@ fn scope_admits(
 ) -> bool {
     let Some(scopes) = caller else { return false };
     row.targets.contains(&snake(transport))
-        && ((kind == Kind::Command && name == SELF_INSPECTION) || scopes.contains(row.scope))
+        && ((kind == Kind::Command && name == "rpc_describe") || scopes.contains(row.scope))
 }
 
 fn mapping() -> BTreeMap<(Kind, String), Mapped> {
@@ -204,6 +202,8 @@ enum Change {
     SensitiveRead,
     /// Category 2: a caller holding only the domain's write may now read.
     WriteIncludesRead,
+    /// D-19 allows resolved callers to read the new notice gate boolean.
+    NoticeGateMetaRead,
 }
 
 impl Change {
@@ -211,6 +211,7 @@ impl Change {
         match self {
             Self::SensitiveRead => "1 sensitive read no longer guarded",
             Self::WriteIncludesRead => "2 write includes read",
+            Self::NoticeGateMetaRead => "D-19 usage notice gate meta:read",
         }
     }
 }
@@ -256,7 +257,17 @@ fn compare() -> Comparison {
                     continue;
                 }
                 let scopes = caller.as_ref().expect("unresolved callers never differ");
-                match classify(row.scope, mapped.permission, scopes, new) {
+                let change = if *kind == Kind::Command
+                    && name == "get_usage_notice_required"
+                    && row.scope == "read"
+                    && mapped.permission == Permission::new(Resource::Meta, Access::Read)
+                    && new
+                {
+                    Some(Change::NoticeGateMetaRead)
+                } else {
+                    classify(row.scope, mapped.permission, scopes, new)
+                };
+                match change {
                     Some(change) => {
                         changes.entry(key.clone()).or_default().insert(change);
                     }
@@ -401,7 +412,7 @@ fn meta_and_remote_keep_their_boundaries() {
         .filter(|(_, mapped)| mapped.permission.resource == Resource::Meta)
         .map(|((_, name), _)| name.as_str())
         .collect();
-    assert_eq!(meta, ["rpc_describe"]);
+    assert_eq!(meta, ["get_usage_notice_required", "rpc_describe"]);
     for ((_, name), mapped) in &mapping {
         if mapped.permission.resource == Resource::Remote {
             assert!(!mapped.targets.contains(&snake(RpcTarget::Http)), "{name}");
@@ -429,6 +440,17 @@ fn every_admission_difference_has_a_category() {
         comparison.unexplained.is_empty(),
         "{}",
         comparison.unexplained.join("\n")
+    );
+}
+
+#[test]
+fn d19_is_reported_as_a_new_meta_read_admission() {
+    let comparison = compare();
+    assert_eq!(
+        comparison
+            .changes
+            .get(&(Kind::Command, "get_usage_notice_required".to_owned())),
+        Some(&BTreeSet::from([Change::NoticeGateMetaRead]))
     );
 }
 

@@ -87,6 +87,8 @@ async fn command_scope_is_identical_across_rpc_transports() {
             for patch in [
                 json!({"proxy_layout_column": 7}),
                 json!({"hotkeys": null, "enable_service_mode": null, "proxy_layout_column": 7}),
+                json!({"first_run": {}}),
+                json!({"first_run": {}, "proxy_layout_column": 7}),
                 json!({"hotkeys": []}),
                 json!({"hotkeys": ["toggle_tun_mode,Control+Q"]}),
                 json!({"enable_service_mode": false}),
@@ -124,8 +126,9 @@ async fn command_scope_is_identical_across_rpc_transports() {
             );
             if metadata.name == "patch_app_config" && request.get("patch").is_some() {
                 let patch = &request["patch"];
-                let restricted =
-                    !patch["hotkeys"].is_null() || !patch["enable_service_mode"].is_null();
+                let restricted = !patch["hotkeys"].is_null()
+                    || !patch["enable_service_mode"].is_null()
+                    || !patch["first_run"].is_null();
                 assert_eq!(
                     outcomes[0],
                     if restricted {

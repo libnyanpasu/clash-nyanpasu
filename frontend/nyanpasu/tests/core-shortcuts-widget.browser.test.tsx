@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { DndGridProvider } from '@nyanpasu/ui/dnd-grid'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
+import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { CoreShortcutsWidget } from '@/components/widgets/legacy-widgets'
 import { DashboardProvider } from '@/components/widgets/provider'
 import { m } from '@/paraglide/messages'
@@ -24,9 +25,27 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     ...original,
     Link: ({
       children,
+      to,
+      search,
       ...props
-    }: ComponentProps<'a'> & { children: ReactNode }) =>
-      createElement('a', props, children),
+    }: ComponentProps<'a'> & {
+      to?: string
+      search?: Record<string, unknown>
+      children: ReactNode
+    }) => {
+      const query = search
+        ? `?${new URLSearchParams(
+            Object.entries(search)
+              .filter(([, value]) => value != null)
+              .map(([key, value]) => [key, String(value)]),
+          ).toString()}`
+        : ''
+      return createElement(
+        'a',
+        { href: `${to ?? ''}${query}`, ...props },
+        children,
+      )
+    },
   }
 })
 
@@ -49,7 +68,19 @@ const events: RpcEventTransport = {
 
 function mountWidget(
   onTestFinished: (fn: () => void) => void,
-  summaries: { core: unknown; service: unknown },
+  summaries: {
+    core: unknown
+    service: unknown
+    appSettings?: Record<string, unknown>
+    clashSettings?: Record<string, unknown>
+    restartError?: Error
+  },
+  size: { w: number; h: number; width: number; height: number } = {
+    w: 4,
+    h: 3,
+    width: 340,
+    height: 240,
+  },
 ) {
   const invoke = vi.fn(async (method: string) => {
     if (PROTECTED_READS.includes(method)) {
@@ -60,6 +91,25 @@ function mountWidget(
         return summaries.core
       case 'get_service_status_summary':
         return summaries.service
+      case 'get_app_settings':
+        return {
+          core: 'mihomo-alpha',
+          enable_service_mode: false,
+          enable_system_proxy: false,
+          ...(summaries.appSettings ?? {}),
+        }
+      case 'get_clash_settings':
+        return {
+          enable_tun_mode: false,
+          ...(summaries.clashSettings ?? {}),
+        }
+      case 'get_core_version':
+        return 'alpha-8800161'
+      case 'restart_sidecar':
+        if (summaries.restartError) {
+          throw summaries.restartError
+        }
+        return null
       case 'get_storage_item':
         return { value: null, revision: 0 }
       default:
@@ -82,38 +132,42 @@ function mountWidget(
   root.render(
     <RpcProvider rpc={rpc}>
       <QueryClientProvider client={client}>
-        <KvStorageProvider>
-          <DashboardProvider>
-            <TooltipProvider>
-              <DndContext>
-                <DndGridProvider
-                  value={{
-                    displayItems: [{ id: 'core', x: 0, y: 0, w: 4, h: 3 }],
-                    getItemRect: () => ({
-                      left: 0,
-                      top: 0,
-                      width: 320,
-                      height: 220,
-                    }),
-                    dropInfoMap: {},
-                    activeItemId: null,
-                    resizingItemId: null,
-                    disabled: true,
-                    sourceOnly: false,
-                    dragIdPrefix: '',
-                    isOverlay: false,
-                    constraintsMapRef: { current: {} },
-                    onResizeStart: () => {},
-                    onResizeMove: () => {},
-                    onResizeEnd: () => {},
-                  }}
-                >
-                  <CoreShortcutsWidget id="core" onCloseClick={() => {}} />
-                </DndGridProvider>
-              </DndContext>
-            </TooltipProvider>
-          </DashboardProvider>
-        </KvStorageProvider>
+        <BlockTaskProvider>
+          <KvStorageProvider>
+            <DashboardProvider>
+              <TooltipProvider>
+                <DndContext>
+                  <DndGridProvider
+                    value={{
+                      displayItems: [
+                        { id: 'core', x: 0, y: 0, w: size.w, h: size.h },
+                      ],
+                      getItemRect: () => ({
+                        left: 0,
+                        top: 0,
+                        width: size.width,
+                        height: size.height,
+                      }),
+                      dropInfoMap: {},
+                      activeItemId: null,
+                      resizingItemId: null,
+                      disabled: true,
+                      sourceOnly: false,
+                      dragIdPrefix: '',
+                      isOverlay: false,
+                      constraintsMapRef: { current: {} },
+                      onResizeStart: () => {},
+                      onResizeMove: () => {},
+                      onResizeEnd: () => {},
+                    }}
+                  >
+                    <CoreShortcutsWidget id="core" onCloseClick={() => {}} />
+                  </DndGridProvider>
+                </DndContext>
+              </TooltipProvider>
+            </DashboardProvider>
+          </KvStorageProvider>
+        </BlockTaskProvider>
       </QueryClientProvider>
     </RpcProvider>,
   )
@@ -124,33 +178,60 @@ function mountWidget(
     rpc.dispose()
   })
   return {
+    container,
     invoke,
     badge: () =>
       container
         .querySelector('[data-slot="core-status-badge"]')
         ?.textContent?.trim(),
+    pill: () =>
+      container
+        .querySelector('[data-slot="core-status-text"]')
+        ?.textContent?.trim(),
+    headline: () =>
+      container
+        .querySelector('[data-slot="core-issue-headline"]')
+        ?.textContent?.trim(),
+    detail: () =>
+      container
+        .querySelector('[data-slot="core-issue-detail"]')
+        ?.textContent?.trim(),
+    primaryAction: () =>
+      container.querySelector('[data-slot="core-issue-primary-action"]'),
+    secondaryAction: () =>
+      container.querySelector('[data-slot="core-issue-secondary-action"]'),
   }
 }
 
-const service = (status: string, server_reported = false) => ({
+const service = (
+  status: string,
+  phase: string,
+  overrides: Record<string, unknown> = {},
+) => ({
   name: 'nyanpasu-service',
   version: '2.0.3',
   status,
-  server_reported,
-  phase: status === 'running' ? 'ready' : 'daemon_stopped',
+  server_reported: status === 'running',
+  phase,
   compat: { kind: 'compatible', server_version: '2.0.3' },
   restart_attempts: 0,
+  ...overrides,
 })
 
-const core = (host: 'local' | 'service', state: unknown) => ({
-  controller: 'Http',
+const core = (
+  host: 'local' | 'service',
+  state: unknown,
+  overrides: Record<string, unknown> = {},
+) => ({
+  controller: 'NamedPipe',
   host,
   connectivity: { kind: 'connected' },
   generation: 1,
   state,
-  state_changed_at: 0,
+  state_changed_at: Date.now() - 3 * 60 * 60 * 1000,
   revision: null,
   healthy: true,
+  ...overrides,
 })
 
 test('the dashboard core widget bootstraps from the safe summaries only', async ({
@@ -158,12 +239,16 @@ test('the dashboard core widget bootstraps from the safe summaries only', async 
 }) => {
   const widget = mountWidget(onTestFinished, {
     core: core('local', { Running: { epoch: 1 } }),
-    service: service('not_installed'),
+    service: service('not_installed', 'not_installed'),
   })
 
   await expect
     .poll(widget.badge)
-    .toBe(m.dashboard_widget_core_status_running_by_child_process())
+    .toBe(m.dashboard_widget_core_status_host_local())
+  await expect.poll(widget.pill).toBe(m.dashboard_widget_core_status_running())
+  expect(
+    widget.container.querySelector('[data-slot="core-control-channel"]'),
+  ).not.toBeNull()
   const methods = widget.invoke.mock.calls.map(([method]) => method)
   expect(methods).toContain('get_core_status_summary')
   expect(methods).toContain('get_service_status_summary')
@@ -172,23 +257,133 @@ test('the dashboard core widget bootstraps from the safe summaries only', async 
   }
 })
 
-test('a stopped core is worded from the state and the flagged reason, never its text', async ({
+test('a stopped core shows not running with start action and logs link when flagged', async ({
   onTestFinished,
 }) => {
   const widget = mountWidget(onTestFinished, {
     core: core('service', { Stopped: { has_reason: true } }),
-    service: service('running', true),
+    service: service('running', 'ready'),
   })
 
   await expect
     .poll(widget.badge)
-    // The marquee may repeat the text to loop it.
-    .toContain(
-      `${m.dashboard_widget_core_stopped_by_service_unknown()} ${m.dashboard_widget_core_service_running()}`,
-    )
+    .toBe(m.dashboard_widget_core_status_host_service())
+  await expect
+    .poll(widget.pill)
+    .toBe(m.dashboard_widget_core_status_not_running())
+  expect(widget.headline()).toBe(m.dashboard_widget_core_issue_not_running())
+  expect(widget.primaryAction()?.textContent?.trim()).toBe(
+    m.dashboard_widget_core_action_start(),
+  )
+  expect(widget.secondaryAction()?.getAttribute('href')).toBe(
+    '/main/logs/list?source=core',
+  )
   expect(
     widget.invoke.mock.calls.some(([method]) =>
       PROTECTED_READS.includes(method),
     ),
   ).toBe(false)
+})
+
+test('service unreachable shows error badge, unknown pill, and service settings action', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core(
+      'service',
+      { Running: { epoch: 1 } },
+      { connectivity: { kind: 'degraded', desired: 'service' } },
+    ),
+    service: service('running', 'ready'),
+  })
+
+  await expect
+    .poll(widget.badge)
+    .toBe(m.dashboard_widget_core_status_host_unreachable())
+  expect(widget.pill()).toBe(m.dashboard_widget_core_status_unknown())
+  expect(widget.headline()).toBe(
+    m.dashboard_widget_core_issue_service_unreachable(),
+  )
+  expect(widget.primaryAction()?.getAttribute('href')).toBe(
+    '/main/settings/system/service',
+  )
+})
+
+test('unresponsive control channel shows unresponsive pill and restarts core on click', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', { Running: { epoch: 1 } }, { healthy: false }),
+    service: service('not_installed', 'not_installed'),
+    appSettings: { enable_system_proxy: true },
+  })
+
+  await expect
+    .poll(widget.pill)
+    .toBe(m.dashboard_widget_core_status_unresponsive())
+  expect(widget.headline()).toBe(m.dashboard_widget_core_issue_unresponsive())
+  expect(widget.detail()).toBe(
+    m.dashboard_widget_core_issue_network_at_risk_proxy(),
+  )
+  expect(widget.secondaryAction()?.getAttribute('href')).toBe(
+    '/main/settings/clash/control',
+  )
+
+  ;(widget.primaryAction() as HTMLButtonElement).click()
+  await expect
+    .poll(() =>
+      widget.invoke.mock.calls.some(([method]) => method === 'restart_sidecar'),
+    )
+    .toBe(true)
+})
+
+test('incompatible service fallback shows tertiary host badge and navigates to service settings', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', { Running: { epoch: 1 } }),
+    service: service('running', 'incompatible', {
+      compat: {
+        kind: 'incompatible',
+        server_version: '1.9.0',
+        required_major: 2,
+        required_min: '2.0.3',
+      },
+    }),
+    appSettings: { enable_service_mode: true },
+  })
+
+  await expect
+    .poll(widget.badge)
+    .toBe(m.dashboard_widget_core_status_host_fallback())
+  expect(widget.pill()).toBe(m.dashboard_widget_core_status_running())
+  expect(widget.headline()).toBe(
+    m.dashboard_widget_core_issue_fallback_incompatible(),
+  )
+  expect(widget.primaryAction()?.textContent?.trim()).toBe(
+    m.dashboard_widget_core_action_go_update(),
+  )
+  expect(widget.primaryAction()?.getAttribute('href')).toBe(
+    '/main/settings/system/service',
+  )
+})
+
+test('restarting core shows attempt count and links to core logs', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('service', { Restarting: { epoch: 2, attempt: 2 } }),
+    service: service('running', 'ready'),
+  })
+
+  await expect
+    .poll(widget.pill)
+    .toBe(m.dashboard_widget_core_status_restarting())
+  expect(widget.headline()).toBe(m.dashboard_widget_core_issue_restarting())
+  expect(widget.detail()).toBe(
+    m.dashboard_widget_core_issue_restarting_detail({ attempt: 2 }),
+  )
+  expect(widget.primaryAction()?.getAttribute('href')).toBe(
+    '/main/logs/list?source=core',
+  )
 })

@@ -1600,6 +1600,7 @@
   "error_runtime_core_reason_operation_conflict": "another core operation is in progress",
   "error_runtime_core_reason_backend_unavailable": "the core or the service cannot be reached",
   "error_runtime_core_reason_internal": "an internal error occurred",
+  "error_first_run_stale_revision": "The usage notice has changed. Review it again.",
   "error_public_internal_error": "An internal error occurred",
   "error_public_profiles_fetch_subscription_status": "Could not download the profile (HTTP {status})",
   "error_public_profiles_fetch_subscription_failed": "Could not download the profile",

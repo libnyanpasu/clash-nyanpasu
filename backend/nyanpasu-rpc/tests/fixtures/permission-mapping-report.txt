@@ -33,6 +33,7 @@ command | get_core_log_status_summary | read | logs:read | 2 write includes read
 command | get_core_status | sensitive_read | system:read | 1 sensitive read no longer guarded
 command | get_core_status_summary | read | system:read | 2 write includes read
 command | get_core_version | read | system:read | 2 write includes read
+command | get_first_run_status | read | settings:read | 2 write includes read
 command | get_hotkey_functions | read | system:read | 2 write includes read
 command | get_hotkeys | read | system:read | 2 write includes read
 command | get_http_server_status | read | system:read | 2 write includes read
@@ -68,6 +69,7 @@ command | get_traffic_summary | read | traffic:read | 2 write includes read
 command | get_transparent_proxy_diagnostics | sensitive_read | system:read | 1 sensitive read no longer guarded
 command | get_transparent_proxy_status | sensitive_read | system:read | 1 sensitive read no longer guarded
 command | get_transparent_proxy_status_summary | read | system:read | 2 write includes read
+command | get_usage_notice_required | read | meta:read | D-19 usage notice gate meta:read
 command | inspect_applied_runtime | sensitive_read | profile:read | 1 sensitive read no longer guarded
 command | inspect_candidate_node | sensitive_read | profile:read | 1 sensitive read no longer guarded
 command | inspect_candidate_runtime | sensitive_read | profile:read | 1 sensitive read no longer guarded

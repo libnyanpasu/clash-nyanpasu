@@ -960,6 +960,7 @@ mod tests {
         assert_eq!(
             reported,
             [
+                "accept_usage_notice",
                 "activate_profile",
                 "apply_network_automation",
                 "cancel_app_update_download",
@@ -1520,7 +1521,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 238, "{platform} command inventory");
+            assert_eq!(rows.len(), 241, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)

@@ -119,7 +119,7 @@ opendal = { version = '0.59.5', default-features = false, features = [
   'layers-retry',
   'layers-timeout',
 ] }
-opendal-http-transport-reqwest = { version = '0.59.5', default-features = false }
+opendal-http-transport-reqwest = { version = '0.60.0', default-features = false }
 test-log = { version = '0.2.16', features = ['trace'] }
 fs4 = { version = '1.0.0', features = ['fs-err3-tokio', 'fs-err3'] }
 fs-err = { version = '3.1.2', features = ['tokio'] }

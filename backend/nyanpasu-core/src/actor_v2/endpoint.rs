@@ -996,6 +996,41 @@ mod tests {
         assert!(message.contains("/v2/core/api-connection"), "{message}");
         assert!(message.contains("os error"), "{message}");
     }
+
+    #[test]
+    fn local_stop_reasons_classify_into_summary_reason_kinds() {
+        use nyanpasu_core_manager::{CoreState as ManagerCoreState, CoreStatus, StopReason};
+        use nyanpasu_runtime_values::observation::{CoreStateSummary, StopReasonKind};
+
+        for (reason, expected_kind) in [
+            (None, None),
+            (Some(StopReason::Finished), Some(StopReasonKind::Finished)),
+            (Some(StopReason::User), Some(StopReasonKind::User)),
+            (
+                Some(StopReason::Error("process exited with status 1".into())),
+                Some(StopReasonKind::Error),
+            ),
+        ] {
+            let status = CoreStatus {
+                instance_id: None,
+                state: ManagerCoreState::Stopped { reason },
+                changed_at: 0,
+                spec: None,
+                controller: None,
+                health: None,
+                revision: None,
+            };
+            let snapshot = map_local_status(&status);
+            let summary = snapshot.state.as_ref().map(CoreStateSummary::from);
+            assert_eq!(
+                summary,
+                Some(CoreStateSummary::Stopped {
+                    has_reason: expected_kind.is_some(),
+                    reason_kind: expected_kind,
+                })
+            );
+        }
+    }
 }
 
 fn map_controller(

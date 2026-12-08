@@ -5377,6 +5377,7 @@ export type CoreStateSummary_Deserialize =
   | ({
       Stopped: {
         has_reason: boolean
+        reason_kind?: StopReasonKind | null
       }
     } & {
       Restarting?: never
@@ -5451,6 +5452,7 @@ export type CoreStateSummary_Serialize =
   | ({
       Stopped: {
         has_reason: boolean
+        reason_kind: StopReasonKind | null
       }
     } & {
       Restarting?: never
@@ -12905,6 +12907,15 @@ export type StepLogEntry = {
  *  Declaration order is severity (`Log` lowest, `Error` highest); `Ord` relies on it.
  */
 export type StepLogLevel = 'log' | 'info' | 'warn' | 'error'
+
+/**
+ *  Category of a stopped core's reason, without repeating diagnostic text.
+ *
+ *  Matches the `Display` output of `nyanpasu_core_manager::StopReason` so both
+ *  local snapshots and service-forwarded [`CoreStateDetail`] classify
+ *  identically without exposing failure details.
+ */
+export type StopReasonKind = 'finished' | 'user' | 'error'
 
 export type StorageEntry = {
   key: string

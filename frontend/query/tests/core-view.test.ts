@@ -155,18 +155,50 @@ describe('deriveCoreView', () => {
     },
     {
       name: 'Stopped with has_reason=false -> stopped',
-      summary: makeSummary({ state: { Stopped: { has_reason: false } } }),
+      summary: makeSummary({
+        state: { Stopped: { has_reason: false, reason_kind: null } },
+      }),
       expectedKind: 'stopped',
       expectedHasStopReason: false,
       expectedNetworkAtRisk: null,
     },
     {
-      name: 'Stopped with has_reason=true without BP-1 -> stopped with hasStopReason',
-      summary: makeSummary({ state: { Stopped: { has_reason: true } } }),
+      name: 'Stopped by user -> stopped with hasStopReason',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: true, reason_kind: 'user' } },
+      }),
       systemProxyOn: true,
       expectedKind: 'stopped',
       expectedHasStopReason: true,
       expectedNetworkAtRisk: 'system_proxy',
+    },
+    {
+      name: 'Stopped after clean exit -> stopped with hasStopReason',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: true, reason_kind: 'finished' } },
+      }),
+      expectedKind: 'stopped',
+      expectedHasStopReason: true,
+      expectedNetworkAtRisk: null,
+    },
+    {
+      name: 'Stopped with error reason_kind -> stopped_error',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: true, reason_kind: 'error' } },
+      }),
+      systemProxyOn: true,
+      expectedKind: 'stopped_error',
+      expectedHasStopReason: true,
+      expectedNetworkAtRisk: 'system_proxy',
+    },
+    {
+      name: 'Stopped without reason_kind falls back to stopped',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: true, reason_kind: null } },
+      }),
+      expectedKind: 'stopped',
+      expectedHasStopReason: true,
+      expectedNetworkAtRisk: null,
     },
     {
       name: 'Running + healthy=false overrides fallback -> unresponsive',

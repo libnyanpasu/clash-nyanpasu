@@ -257,11 +257,13 @@ test('the dashboard core widget bootstraps from the safe summaries only', async 
   }
 })
 
-test('a stopped core shows not running with start action and logs link when flagged', async ({
+test('a user-stopped core shows not running with start action and logs link when flagged', async ({
   onTestFinished,
 }) => {
   const widget = mountWidget(onTestFinished, {
-    core: core('service', { Stopped: { has_reason: true } }),
+    core: core('service', {
+      Stopped: { has_reason: true, reason_kind: 'user' },
+    }),
     service: service('running', 'ready'),
   })
 
@@ -283,6 +285,30 @@ test('a stopped core shows not running with start action and logs link when flag
       PROTECTED_READS.includes(method),
     ),
   ).toBe(false)
+})
+
+test('a crashed core shows stopped error pill, restart again button, and logs link', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', {
+      Stopped: { has_reason: true, reason_kind: 'error' },
+    }),
+    service: service('not_installed', 'not_installed'),
+    appSettings: { enable_system_proxy: true },
+  })
+
+  await expect.poll(widget.pill).toBe(m.dashboard_widget_core_status_stopped())
+  expect(widget.headline()).toBe(m.dashboard_widget_core_issue_crashed())
+  expect(widget.detail()).toBe(
+    `${m.dashboard_widget_core_issue_crashed_detail()} · ${m.dashboard_widget_core_issue_network_at_risk_proxy()}`,
+  )
+  expect(widget.primaryAction()?.textContent?.trim()).toBe(
+    m.dashboard_widget_core_action_restart_again(),
+  )
+  expect(widget.secondaryAction()?.getAttribute('href')).toBe(
+    '/main/logs/list?source=core',
+  )
 })
 
 test('service unreachable shows error badge, unknown pill, and service settings action', async ({

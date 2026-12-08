@@ -16,6 +16,7 @@ import {
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
@@ -628,6 +629,7 @@ export const SelectContent = ({
   children,
   surface: surfaceProp,
   sideOffset = 4,
+  collisionBoundary,
   collisionPadding = 8,
   ...props
 }: ComponentProps<typeof SelectPrimitive.Content> & {
@@ -639,6 +641,7 @@ export const SelectContent = ({
     surface: contextSurface,
     registerLabels,
   } = useSelectContext()
+  const defaultBoundary = useFloatingBoundary()
   const surface = surfaceProp ?? contextSurface
   const reduceMotion = useReducedMotion()
 
@@ -656,6 +659,7 @@ export const SelectContent = ({
         <SelectPrimitive.Portal>
           <SelectPrimitive.Content
             sideOffset={sideOffset}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
             collisionPadding={collisionPadding}
             {...props}
             position="popper"

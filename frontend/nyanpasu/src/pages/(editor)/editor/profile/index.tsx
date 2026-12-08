@@ -1,6 +1,7 @@
 import { editor } from 'monaco-editor'
 import { useCallback, useState } from 'react'
 import z from 'zod'
+import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { RequireCapability } from '@/components/auth/capabilities'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { useBlockTask } from '@/components/providers/block-task-provider'
@@ -193,6 +194,9 @@ function RouteComponent() {
     [],
   )
 
+  const [floatingBoundary, setFloatingBoundary] =
+    useState<HTMLDivElement | null>(null)
+
   return (
     <>
       <Header
@@ -204,108 +208,116 @@ function RouteComponent() {
         beforeClose={handleBeforeClose}
       />
 
-      {content.query.isLoading || currentProfile.isLoading ? (
-        <LoadingSkeleton />
-      ) : (
-        <>
-          <EditorToolbar>
-            <div
-              className="text-sm font-medium"
-              data-slot="editor-header-language"
-            >
-              {LANGUAGE_LABELS[currentProfile.data?.language ?? '']}
-            </div>
+      <div
+        ref={setFloatingBoundary}
+        className="relative flex min-h-0 flex-1 flex-col"
+        data-slot="app-floating-boundary"
+      >
+        <FloatingBoundaryProvider boundary={floatingBoundary}>
+          {content.query.isLoading || currentProfile.isLoading ? (
+            <LoadingSkeleton />
+          ) : (
+            <>
+              <EditorToolbar>
+                <div
+                  className="text-sm font-medium"
+                  data-slot="editor-header-language"
+                >
+                  {LANGUAGE_LABELS[currentProfile.data?.language ?? '']}
+                </div>
 
-            {readOnly && (
-              <Chip className="bg-secondary-container text-on-secondary-container">
-                {m.editor_read_only_chip()}
-              </Chip>
-            )}
+                {readOnly && (
+                  <Chip className="bg-secondary-container text-on-secondary-container">
+                    {m.editor_read_only_chip()}
+                  </Chip>
+                )}
 
-            <div className="flex-1" />
+                <div className="flex-1" />
 
-            <EditorTools
-              editor={editorInstance}
-              readOnly={readOnly}
-              canFormat={currentProfile.data?.language !== 'lua'}
-              wordWrap={wordWrap}
-              onWordWrapChange={setWordWrap}
-            />
-          </EditorToolbar>
+                <EditorTools
+                  editor={editorInstance}
+                  readOnly={readOnly}
+                  canFormat={currentProfile.data?.language !== 'lua'}
+                  wordWrap={wordWrap}
+                  onWordWrapChange={setWordWrap}
+                />
+              </EditorToolbar>
 
-          <div className="min-h-0 flex-1" data-slot="editor-content">
-            <MonacoEditor
-              className="h-full w-full"
-              value={editorValue}
-              language={currentProfile.data?.language}
-              path={currentProfile.data?.virtualPath}
-              theme={monacoTheme}
-              beforeMount={beforeEditorMount}
-              onMount={handleEditorDidMount}
-              onChange={setEditorValue}
-              onValidate={setMarkers}
-              loading={<LoadingSkeleton />}
-              options={{
-                readOnly,
-                wordWrap: wordWrap ? 'on' : 'off',
-                mouseWheelZoom: true,
-                renderValidationDecorations: 'on',
-                tabSize: currentProfile.data?.language === 'yaml' ? 2 : 4,
-                minimap: { enabled: false },
-                automaticLayout: true,
-                fontLigatures: true,
-                smoothScrolling: true,
-                fontFamily: getMonacoFontFamily(clientOs),
-                quickSuggestions: {
-                  strings: true,
-                  comments: true,
-                  other: true,
-                },
-              }}
-            />
-          </div>
+              <div className="min-h-0 flex-1" data-slot="editor-content">
+                <MonacoEditor
+                  className="h-full w-full"
+                  value={editorValue}
+                  language={currentProfile.data?.language}
+                  path={currentProfile.data?.virtualPath}
+                  theme={monacoTheme}
+                  beforeMount={beforeEditorMount}
+                  onMount={handleEditorDidMount}
+                  onChange={setEditorValue}
+                  onValidate={setMarkers}
+                  loading={<LoadingSkeleton />}
+                  options={{
+                    readOnly,
+                    wordWrap: wordWrap ? 'on' : 'off',
+                    mouseWheelZoom: true,
+                    renderValidationDecorations: 'on',
+                    tabSize: currentProfile.data?.language === 'yaml' ? 2 : 4,
+                    minimap: { enabled: false },
+                    automaticLayout: true,
+                    fontLigatures: true,
+                    smoothScrolling: true,
+                    fontFamily: getMonacoFontFamily(clientOs),
+                    quickSuggestions: {
+                      strings: true,
+                      comments: true,
+                      other: true,
+                    },
+                  }}
+                />
+              </div>
 
-          <EditorFooter>
-            <EditorStatus editor={editorInstance} markers={markers} />
+              <EditorFooter>
+                <EditorStatus editor={editorInstance} markers={markers} />
 
-            <div className="flex-1" />
+                <div className="flex-1" />
 
-            <ActionButton disabled={!isDirty} onClick={handleReset}>
-              {m.common_reset()}
-            </ActionButton>
+                <ActionButton disabled={!isDirty} onClick={handleReset}>
+                  {m.common_reset()}
+                </ActionButton>
 
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-              <ActionButton onClick={handleCancel}>
-                {m.common_cancel()}
-              </ActionButton>
-            </ShortcutTooltip>
+                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
+                  <ActionButton onClick={handleCancel}>
+                    {m.common_cancel()}
+                  </ActionButton>
+                </ShortcutTooltip>
 
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
-              <ActionButton
-                className="px-5"
-                variant="flat"
-                disabled={readOnly}
-                loading={saveTask.isPending}
-                onClick={() => handleSave(false)}
-              >
-                {m.common_apply()}
-              </ActionButton>
-            </ShortcutTooltip>
+                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
+                  <ActionButton
+                    className="px-5"
+                    variant="flat"
+                    disabled={readOnly}
+                    loading={saveTask.isPending}
+                    onClick={() => handleSave(false)}
+                  >
+                    {m.common_apply()}
+                  </ActionButton>
+                </ShortcutTooltip>
 
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
-              <ActionButton
-                className="px-5"
-                variant="flat"
-                disabled={readOnly}
-                loading={saveTask.isPending}
-                onClick={() => handleSave(true)}
-              >
-                {m.common_save()}
-              </ActionButton>
-            </ShortcutTooltip>
-          </EditorFooter>
-        </>
-      )}
+                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
+                  <ActionButton
+                    className="px-5"
+                    variant="flat"
+                    disabled={readOnly}
+                    loading={saveTask.isPending}
+                    onClick={() => handleSave(true)}
+                  >
+                    {m.common_save()}
+                  </ActionButton>
+                </ShortcutTooltip>
+              </EditorFooter>
+            </>
+          )}
+        </FloatingBoundaryProvider>
+      </div>
     </>
   )
 }

@@ -79,7 +79,11 @@ export function MenubarTrigger({
   )
 }
 
-/** Menu surfaces are portaled by default so layout containers cannot clip them. */
+/**
+ * Menu surfaces are portaled by default so layout containers cannot clip them.
+ * Menubar is intentionally exempt from `FloatingBoundaryProvider` because its
+ * triggers live inside the window titlebar itself.
+ */
 export function MenubarContent({
   className,
   align = 'start',

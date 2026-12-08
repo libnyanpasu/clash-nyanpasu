@@ -4,6 +4,7 @@ import { HoverCard as HoverCardPrimitive } from 'radix-ui'
 import { createContext, useContext, type ComponentProps } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
@@ -15,7 +16,7 @@ export type HoverCardSurfaceVariant = FloatingSurfaceVariant
 export type HoverCardShape = 'medium' | 'large' | 'extraLarge'
 
 export const hoverCardContentVariants = cva(
-  'z-50 flex w-72 flex-col overflow-hidden p-4 outline-none',
+  'z-50 flex w-72 flex-col overflow-x-hidden overflow-y-auto p-4 outline-none',
   {
     variants: {
       surface: {
@@ -106,6 +107,7 @@ function HoverCardSurface({
       style={{
         ...style,
         maxWidth: 'calc(100vw - 24px)',
+        maxHeight: 'var(--radix-hover-card-content-available-height)',
         transformOrigin: 'var(--radix-hover-card-content-transform-origin)',
       }}
       initial={
@@ -146,6 +148,7 @@ export function HoverCardContent({
   side = 'bottom',
   align = 'center',
   sideOffset = 8,
+  collisionBoundary,
   collisionPadding = 12,
   ...props
 }: Omit<
@@ -156,6 +159,7 @@ export function HoverCardContent({
   shape?: HoverCardShape
 }) {
   const open = useContext(HoverCardOpenContext)
+  const defaultBoundary = useFloatingBoundary()
 
   return (
     <AnimatePresence>
@@ -168,6 +172,7 @@ export function HoverCardContent({
             side={side}
             align={align}
             sideOffset={sideOffset}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
             collisionPadding={collisionPadding}
           >
             <HoverCardSurface

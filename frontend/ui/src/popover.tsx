@@ -4,6 +4,7 @@ import { Popover as PopoverPrimitive } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
@@ -169,6 +170,7 @@ export function PopoverContent({
   side = 'bottom',
   align = 'center',
   sideOffset = 16,
+  collisionBoundary,
   collisionPadding = 12,
   ...props
 }: Omit<
@@ -179,6 +181,7 @@ export function PopoverContent({
   shape?: PopoverShape
 }) {
   const open = useContext(PopoverOpenContext)
+  const defaultBoundary = useFloatingBoundary()
 
   return (
     <AnimatePresence>
@@ -191,6 +194,7 @@ export function PopoverContent({
             side={side}
             align={align}
             sideOffset={sideOffset}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
             collisionPadding={collisionPadding}
           >
             <PopoverSurface

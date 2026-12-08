@@ -319,6 +319,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'menu-surface',
       'tooltip',
       'shared-tooltip',
+      'floating-boundary',
       'loading-indicator',
       'progress',
       'snackbar',

@@ -13,6 +13,7 @@ import {
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import { M3E_MOTION } from './m3e-motion'
 import {
   menuContentVariants,
@@ -415,6 +416,7 @@ export function SplitButtonMenuContent({
   className,
   align = 'end',
   sideOffset = 4,
+  collisionBoundary,
   collisionPadding = 8,
   surface: surfaceProp,
   menuVariant: menuVariantProp,
@@ -425,6 +427,7 @@ export function SplitButtonMenuContent({
     surface: contextSurface,
     menuVariant: contextMenuVariant,
   } = useSplitButton()
+  const defaultBoundary = useFloatingBoundary()
   const surface = surfaceProp ?? contextSurface
   const menuVariant = menuVariantProp ?? contextMenuVariant
 
@@ -435,6 +438,7 @@ export function SplitButtonMenuContent({
           <DropdownMenuPrimitive.Content
             align={align}
             sideOffset={sideOffset}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
             collisionPadding={collisionPadding}
             {...props}
             asChild

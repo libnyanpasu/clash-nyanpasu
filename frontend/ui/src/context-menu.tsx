@@ -7,6 +7,7 @@ import { ContextMenu as ContextMenuPrimitive, Slot } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import {
   menuContentVariants,
   menuGroupVariants,
@@ -190,6 +191,7 @@ export function ContextMenuSubContent({
   variant: variantProp,
   surface: surfaceProp,
   density: densityProp,
+  collisionBoundary,
   collisionPadding = 8,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.SubContent> & {
@@ -198,6 +200,7 @@ export function ContextMenuSubContent({
   density?: MenuDensity
 }) {
   const { open } = useContextMenuSubContext()
+  const defaultBoundary = useFloatingBoundary()
   const inherited = useContextMenuStyle()
   const variant = variantProp ?? inherited.variant
   const surface = surfaceProp ?? inherited.surface
@@ -211,6 +214,7 @@ export function ContextMenuSubContent({
             value={{ variant, surface, density }}
           >
             <ContextMenuPrimitive.SubContent
+              collisionBoundary={collisionBoundary ?? defaultBoundary}
               collisionPadding={collisionPadding}
               {...props}
               asChild
@@ -236,6 +240,7 @@ export const ContextMenuContent = ({
   variant: variantProp,
   surface: surfaceProp,
   density: densityProp,
+  collisionBoundary,
   collisionPadding = 8,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Content> & {
@@ -249,6 +254,7 @@ export const ContextMenuContent = ({
     surface: contextSurface,
     density: contextDensity,
   } = useContextMenuContext()
+  const defaultBoundary = useFloatingBoundary()
   const variant = variantProp ?? contextVariant
   const surface = surfaceProp ?? contextSurface
   const density = densityProp ?? contextDensity
@@ -261,6 +267,7 @@ export const ContextMenuContent = ({
             value={{ variant, surface, density }}
           >
             <ContextMenuPrimitive.Content
+              collisionBoundary={collisionBoundary ?? defaultBoundary}
               collisionPadding={collisionPadding}
               {...props}
               asChild

@@ -273,6 +273,31 @@ page-specific data selection in its route.
   restores focus to the actual opener when it is still connected; consumers can
   override the autofocus callbacks for a concrete interaction requirement.
 
+## Keep floating overlays clear of window chrome
+
+- Content-anchored floating overlays (`Tooltip`, `SharedTooltip`, `HoverCard`,
+  `Popover`, `Combobox`, `Select`, `DropdownMenu`, `ContextMenu`,
+  `SplitButtonMenu`, `FabMenu`, and `DateTimeField`) must stay within the
+  content region below persistent top chrome (the custom window titlebar and,
+  when shown, the desktop top navbar). Never rely on raising the titlebar
+  `z-index` to clip overlays underneath it; let collision detection flip or
+  clamp them instead.
+- Every content-anchored Radix Popper wrapper in `@nyanpasu/ui` must read
+  `useFloatingBoundary()` from `@nyanpasu/ui/floating-boundary` and pass
+  `collisionBoundary={collisionBoundary ?? defaultBoundary}` alongside a
+  non-zero default `collisionPadding` (`8` or `12`) and an available-height
+  clamp (`maxHeight: var(--radix-*-content-available-height)` with vertical
+  scrolling when needed).
+- Chrome-owned menus whose triggers live inside the titlebar itself (`Menubar`
+  and `HeaderTitleMenu`) are exempt: `Menubar` does not consume
+  `useFloatingBoundary()`, and window headers render outside
+  `FloatingBoundaryProvider`.
+- Every window shell with a custom titlebar mounts `FloatingBoundaryProvider`
+  around the content container below the titlebar (and below `app-navbar` in
+  the main window). Full-height CSS-positioned overlays such as `Drawer` and
+  `DateTimeField` respect `--app-top-inset` (defined in
+  `frontend/nyanpasu/src/assets/styles/index.css`) to stay clear of top chrome.
+
 ## Organize routed pages and their modules
 
 - A feature with distinct navigable pages must use nested file routes and a

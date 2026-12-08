@@ -9,6 +9,7 @@ import { DropdownMenu as DropdownMenuPrimitive, Slot } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useFloatingBoundary } from './floating-boundary'
 import {
   menuContentVariants,
   menuGroupVariants,
@@ -276,6 +277,7 @@ export function DropdownMenuSubContent({
   surface: surfaceProp,
   density: densityProp,
   sideOffset = 4,
+  collisionBoundary,
   collisionPadding = 8,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.SubContent> & {
@@ -284,6 +286,7 @@ export function DropdownMenuSubContent({
   density?: MenuDensity
 }) {
   const { open } = useDropdownMenuSubContext()
+  const defaultBoundary = useFloatingBoundary()
   const inherited = useDropdownMenuStyle()
   const variant = variantProp ?? inherited.variant
   const surface = surfaceProp ?? inherited.surface
@@ -298,6 +301,7 @@ export function DropdownMenuSubContent({
           >
             <DropdownMenuPrimitive.SubContent
               sideOffset={sideOffset}
+              collisionBoundary={collisionBoundary ?? defaultBoundary}
               collisionPadding={collisionPadding}
               {...props}
               asChild
@@ -374,6 +378,7 @@ export const DropdownMenuContent = ({
   surface: surfaceProp,
   density: densityProp,
   sideOffset = 4,
+  collisionBoundary,
   collisionPadding = 8,
   style,
   ...props
@@ -390,6 +395,7 @@ export const DropdownMenuContent = ({
     surface: contextSurface,
     density: contextDensity,
   } = useDropdownMenuContext()
+  const defaultBoundary = useFloatingBoundary()
   const variant = variantProp ?? contextVariant
   const surface = surfaceProp ?? contextSurface
   const density = densityProp ?? contextDensity
@@ -404,6 +410,7 @@ export const DropdownMenuContent = ({
             <DropdownMenuPrimitive.Content
               align={alignProp ?? align}
               sideOffset={sideOffset}
+              collisionBoundary={collisionBoundary ?? defaultBoundary}
               collisionPadding={collisionPadding}
               {...props}
               asChild

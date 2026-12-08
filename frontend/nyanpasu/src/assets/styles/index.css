@@ -7,6 +7,22 @@
 }
 
 /*
+ * The height persistent top chrome covers at the top of the window: the
+ * 2.5rem custom titlebar, plus the 3rem desktop navbar when visible.
+ * Full-height overlays (drawers, date pickers, top-clamped surfaces) stay
+ * clear of it through this variable.
+ */
+:root:has([data-slot='app-header'], [data-slot='app-header-macos']) {
+  --app-top-inset: 2.5rem;
+}
+
+:root:has([data-slot='app-header'], [data-slot='app-header-macos']):has(
+    [data-slot='app-navbar']
+  ) {
+  --app-top-inset: 5.5rem;
+}
+
+/*
  * The height the floating narrow-window navbar covers at the bottom of the
  * window: its 4rem bar and the 1rem gap below it. Bottom-anchored content
  * keeps clear of it through this variable, which is unset without the navbar

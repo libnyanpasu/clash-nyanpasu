@@ -101,7 +101,7 @@ export default function DateTimeField({
           <Popover
             UNSTABLE_portalContainer={container ?? undefined}
             data-slot="date-picker-popover"
-            className="bg-surface-container-high text-on-surface border-outline-variant/50 shadow-shadow/15 rounded-extra-large z-50 max-w-[calc(100vw-2rem)] border p-4 shadow-lg"
+            className="bg-surface-container-high text-on-surface border-outline-variant/50 shadow-shadow/15 rounded-extra-large z-50 max-h-[calc(100dvh-var(--app-top-inset,0px)-1rem)] max-w-[calc(100vw-2rem)] overflow-y-auto border p-4 shadow-lg"
             placement="bottom start"
             offset={8}
           >

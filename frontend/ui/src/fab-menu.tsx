@@ -10,6 +10,7 @@ import {
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
 import { Button, type ButtonProps } from './button'
+import { useFloatingBoundary } from './floating-boundary'
 
 /**
  * Material 3 FAB menu: a FAB that expands into a vertical stack of labeled
@@ -122,9 +123,12 @@ export function FabMenuTrigger({
 export function FabMenuContent({
   className,
   children,
+  collisionBoundary,
+  collisionPadding = 8,
   ...props
 }: ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   const { open } = useFabMenu()
+  const defaultBoundary = useFloatingBoundary()
 
   return (
     <AnimatePresence>
@@ -134,6 +138,8 @@ export function FabMenuContent({
             side="top"
             align="end"
             sideOffset={16}
+            collisionBoundary={collisionBoundary ?? defaultBoundary}
+            collisionPadding={collisionPadding}
             {...props}
             asChild
           >

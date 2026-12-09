@@ -48,12 +48,16 @@ test('a Clash profile is validated and documented from meta-json-schema', async 
     .not.toBe('')
 })
 
-test('an Overlay is documented with its directive text', async () => {
-  const { editor } = open(
-    'overlay.merge.yaml',
-    'prepend__rules:\n  - MATCH,DIRECT\n',
-  )
+test('an Overlay is validated and documented with its directive text', async () => {
+  // Waiting for the markers also lets the first validation finish before the
+  // model is disposed, which `monaco-marker-data-provider` does not tolerate.
+  const { model, editor } = open('overlay.merge.yaml', 'prepend__rules: 5\n')
 
+  await expect
+    .poll(() => monaco.editor.getModelMarkers({ resource: model.uri }).length, {
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(0)
   await expect
     .poll(() => hoverAt(editor, 1, 4), { timeout: 10_000 })
     .toContain('prepend')

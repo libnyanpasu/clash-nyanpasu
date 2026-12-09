@@ -39,7 +39,7 @@ const NavigateButton = ({
     <Button
       variant="fab"
       className={cn(
-        'flex h-auto w-full flex-col justify-center gap-1 p-3 text-left',
+        'flex h-auto w-full flex-col items-stretch justify-center gap-1 p-3 text-left',
         'bg-on-background/3!',
         'dark:bg-surface!',
         'shadow-none',

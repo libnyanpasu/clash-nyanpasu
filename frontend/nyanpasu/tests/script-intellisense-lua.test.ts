@@ -286,6 +286,54 @@ describe('hover', () => {
 
   test('returns null for unknown identifiers', () => {
     expect(getLuaHover('local value = 1', 7)).toBeNull()
-    expect(getLuaHover('string.format("%d", 1)', 2)).toBeNull()
+    expect(getLuaHover('mystery.format("%d", 1)', 2)).toBeNull()
+  })
+})
+
+describe('standard library', () => {
+  test('offers the base functions and library tables as globals', () => {
+    expect(labels(getLuaCompletions(''))).toEqual(
+      expect.arrayContaining(['pairs', 'ipairs', 'type', 'table', 'string']),
+    )
+  })
+
+  test('lists the members of a library after its dot', () => {
+    expect(labels(getLuaCompletions('table.'))).toEqual(
+      expect.arrayContaining(['insert', 'remove', 'unpack', 'concat']),
+    )
+    expect(labels(getLuaCompletions('local s = string.f'))).toEqual(
+      expect.arrayContaining(['find', 'format']),
+    )
+    expect(labels(getLuaCompletions('math.'))).toEqual(
+      expect.arrayContaining(['floor', 'pi']),
+    )
+  })
+
+  test('inserts a function with its parameters as tab stops', () => {
+    const item = byLabel(getLuaCompletions('table.')).get('insert')
+
+    expect(item?.isSnippet).toBe(true)
+    // eslint-disable-next-line no-template-curly-in-string -- snippet tab stops
+    expect(item?.insertText).toBe('insert(${1:list}, ${2:pos}, ${3:value})')
+  })
+
+  test('documents a library table and its members on hover', () => {
+    const line = 'local a, b = table.unpack(pair)'
+
+    expect(getLuaHover(line, line.indexOf('table') + 2)?.contents).toContain(
+      'Helpers for arrays',
+    )
+    const member = getLuaHover(line, line.indexOf('unpack') + 2)
+    expect(member?.contents).toContain('table.unpack(list, i?, j?)')
+    expect(member?.contents).toContain('local a, b = table.unpack(pair)')
+  })
+
+  test('documents a base function but not a same-named field', () => {
+    const line = 'if type(x) == "string" and proxy.type == "ss" then'
+
+    expect(getLuaHover(line, line.indexOf('type') + 1)?.contents).toContain(
+      'type(v)',
+    )
+    expect(getLuaHover(line, line.indexOf('proxy.type') + 8)).toBeNull()
   })
 })

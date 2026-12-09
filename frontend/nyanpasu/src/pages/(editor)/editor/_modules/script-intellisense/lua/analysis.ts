@@ -12,6 +12,7 @@ import {
   ORDERED_MAP_FUNCTIONS,
   type LuaMemberDoc,
 } from './docs'
+import { LUA_STDLIB_GLOBALS, LUA_STDLIB_NAMESPACES } from './stdlib'
 
 /** The kinds of completion the editor offers, mirroring Monaco's item kinds. */
 export type LuaCompletionKind = 'variable' | 'function' | 'property' | 'snippet'
@@ -242,6 +243,13 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
     return CONSOLE_METHODS.map(toCompletion)
   }
 
+  const library = /(?:^|[^A-Za-z0-9_.])([a-z0-9_]+)\.[A-Za-z0-9_]*$/.exec(
+    linePrefix,
+  )?.[1]
+  if (library && library in LUA_STDLIB_NAMESPACES) {
+    return LUA_STDLIB_NAMESPACES[library].map(toCompletion)
+  }
+
   const word = TRAILING_WORD_RE.exec(linePrefix)?.[0] ?? ''
   const wordStart = linePrefix.length - word.length
   const previous = wordStart > 0 ? linePrefix[wordStart - 1] : ''
@@ -258,7 +266,9 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
     return []
   }
 
-  return [...LUA_GLOBALS, ...LUA_SNIPPETS].map(toCompletion)
+  return [...LUA_GLOBALS, ...LUA_STDLIB_GLOBALS, ...LUA_SNIPPETS].map(
+    toCompletion,
+  )
 }
 
 interface Candidate {
@@ -292,6 +302,11 @@ const dottedHover = (namespace: string, member: string): string | null => {
     return doc ? hoverFromDoc(doc) : null
   }
 
+  if (Object.hasOwn(LUA_STDLIB_NAMESPACES, namespace)) {
+    const doc = findDoc(LUA_STDLIB_NAMESPACES[namespace], member)
+    return doc ? hoverFromDoc(doc) : null
+  }
+
   return null
 }
 
@@ -301,13 +316,19 @@ const bracketHover = (key: string): string | null => {
 }
 
 const globalHover = (name: string): string | null => {
-  const doc = findDoc(LUA_GLOBALS, name)
+  const doc = findDoc(LUA_GLOBALS, name) ?? findDoc(LUA_STDLIB_GLOBALS, name)
   return doc ? hoverFromDoc(doc) : null
 }
 
 const DOTTED_RE = /\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\b/g
 const BRACKET_RE = /config\s*\[\s*(['"])([^'"]+)\1\s*\]/g
-const GLOBAL_RE = /\b(config|OrderedMap|console|print)\b/g
+// Not after a dot, so `proxy.type` is not the `type` function.
+const GLOBAL_RE = new RegExp(
+  `(?<![A-Za-z0-9_.])(${[...LUA_GLOBALS, ...LUA_STDLIB_GLOBALS]
+    .map((doc) => doc.name)
+    .join('|')})(?![A-Za-z0-9_])`,
+  'g',
+)
 
 /** All hoverable tokens on the line with their 0-based half-open spans. */
 const collectCandidates = (line: string): Candidate[] => {
@@ -325,7 +346,11 @@ const collectCandidates = (line: string): Candidate[] => {
       const hover = dottedHover(parts[i], parts[i + 1])
       if (hover) {
         const end = offset + parts[i].length + 1 + parts[i + 1].length
-        candidates.push({ start: offset, end, hover })
+        // A library table keeps its own hover; only the member is the pair's.
+        const start = Object.hasOwn(LUA_STDLIB_NAMESPACES, parts[i])
+          ? offset + parts[i].length + 1
+          : offset
+        candidates.push({ start, end, hover })
       }
       offset += parts[i].length + 1
     }

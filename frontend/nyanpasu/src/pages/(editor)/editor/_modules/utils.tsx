@@ -8,6 +8,7 @@ import clashMetaSchema from 'meta-json-schema/schemas/meta-json-schema.json'
 import * as monaco from 'monaco-editor'
 import { configureMonacoYaml } from 'monaco-yaml'
 import type { ClientOs } from '@nyanpasu/platform'
+import { configureScriptIntellisense } from './script-intellisense'
 
 export const getMonacoFontFamily = (clientOs: ClientOs) =>
   [
@@ -31,11 +32,7 @@ export const beforeEditorMount = () => {
     return
   }
 
-  monaco.typescript.javascriptDefaults.setCompilerOptions({
-    target: monaco.typescript.ScriptTarget.ES2020,
-    allowNonTsExtensions: true,
-    allowJs: true,
-  })
+  configureScriptIntellisense(monaco)
 
   // console.log(clashMetaSchema)
   // console.log(nyanpasuMergeSchema)

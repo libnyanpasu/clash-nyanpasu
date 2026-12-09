@@ -40,7 +40,10 @@ const Title = ({ title, dirty }: { title?: string; dirty?: boolean }) => {
         <span
           className={cn(
             'truncate',
-            title ? 'text-on-primary-container/70 text-sm' : 'font-bold',
+            // Narrow windows give the room to the document name.
+            title
+              ? 'text-on-primary-container/70 text-sm max-sm:hidden'
+              : 'font-bold',
           )}
           data-slot="editor-title-app"
           data-tauri-drag-region

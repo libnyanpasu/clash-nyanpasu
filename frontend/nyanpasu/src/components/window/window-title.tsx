@@ -14,7 +14,7 @@ export default function WindowTitle({
       data-tauri-drag-region
       {...props}
     >
-      <AnimatedLogo className="size-5" />
+      <AnimatedLogo className="size-5 shrink-0" />
 
       {children}
     </div>

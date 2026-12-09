@@ -321,11 +321,11 @@ describe('standard library', () => {
     const line = 'local a, b = table.unpack(pair)'
 
     expect(getLuaHover(line, line.indexOf('table') + 2)?.contents).toContain(
-      'Helpers for arrays',
+      'generic functions for table manipulation',
     )
     const member = getLuaHover(line, line.indexOf('unpack') + 2)
-    expect(member?.contents).toContain('table.unpack(list, i?, j?)')
-    expect(member?.contents).toContain('local a, b = table.unpack(pair)')
+    expect(member?.contents).toContain('table.unpack(list, i, j?)')
+    expect(member?.contents).toContain('list[i], list[i+1]')
   })
 
   test('documents a base function but not a same-named field', () => {

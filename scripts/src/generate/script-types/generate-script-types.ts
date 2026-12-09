@@ -8,6 +8,7 @@ import {
   typesDependencyName,
 } from './builtin-modules.ts'
 import { collectDeclarations } from './dts-closure.ts'
+import { readLuaStdlib } from './lua-stdlib.ts'
 import { convertClashConfigSchema, type JsonSchema } from './schema-to-dts.ts'
 
 const SCRIPTS_DIR = join(WORKSPACE_ROOT, 'scripts')
@@ -15,6 +16,7 @@ const SCHEMA = join(
   SCRIPTS_DIR,
   'node_modules/meta-json-schema/schemas/meta-json-schema.json',
 )
+const LUA_TYPES = join(SCRIPTS_DIR, 'node_modules/lua-types')
 const OUTPUT_DIR = join(
   WORKSPACE_ROOT,
   'frontend/nyanpasu/src/pages/(editor)/editor/_modules/script-intellisense/generated',
@@ -55,7 +57,10 @@ async function generate() {
     )
   }
 
+  const luaStdlib = await readLuaStdlib(LUA_TYPES)
+
   return {
+    'lua-stdlib-docs.ts': `${HEADER}/** The Lua 5.4 standard library, documented from the \`lua-types\` package. */\nexport interface LuaStdlibDoc {\n  readonly name: string\n  readonly namespace?: string\n  readonly kind: 'function' | 'constant' | 'library'\n  readonly signatures: readonly string[]\n  readonly description: string\n}\n\nexport const LUA_STDLIB_DOCS: readonly LuaStdlibDoc[] = ${JSON.stringify(luaStdlib)}\n`,
     'clash-config-types.ts': `${HEADER}/** Global declaration of \`ClashConfig\`, from the meta-json-schema Clash Meta schema. */\nexport const CLASH_CONFIG_DTS = ${JSON.stringify(dts)}\n`,
     'builtin-module-declarations.ts': `${HEADER}/** Declaration files of the npm packages behind the \`nyan:\` modules, keyed \`<package>/<path>\`. */\nexport const BUILTIN_MODULE_DECLARATIONS: Readonly<Record<string, string>> = ${JSON.stringify(declarations)}\n`,
   }

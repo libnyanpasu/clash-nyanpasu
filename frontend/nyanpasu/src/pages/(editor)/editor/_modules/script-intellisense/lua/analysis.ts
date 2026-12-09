@@ -88,7 +88,7 @@ const toCompletion = (doc: LuaMemberDoc): LuaCompletion => {
   return {
     label: doc.name,
     kind: doc.kind,
-    detail: isSnippet ? undefined : doc.signature,
+    detail: isSnippet ? undefined : doc.signature.split('\n')[0],
     documentation: isSnippet
       ? doc.description
       : luaMarkdown(doc.signature, doc.description),
@@ -290,7 +290,7 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
   const library = /(?:^|[^A-Za-z0-9_.])([a-z0-9_]+)\.[A-Za-z0-9_]*$/.exec(
     linePrefix,
   )?.[1]
-  if (library && library in LUA_STDLIB_NAMESPACES) {
+  if (library && Object.hasOwn(LUA_STDLIB_NAMESPACES, library)) {
     return LUA_STDLIB_NAMESPACES[library].map(toCompletion)
   }
 
@@ -310,9 +310,12 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
     return []
   }
 
-  return [...LUA_GLOBALS, ...LUA_STDLIB_GLOBALS, ...LUA_SNIPPETS].map(
-    toCompletion,
+  // The script environment's own `print` replaces the standard one.
+  const stdlibGlobals = LUA_STDLIB_GLOBALS.filter(
+    (doc) => !LUA_GLOBALS.some((global) => global.name === doc.name),
   )
+
+  return [...LUA_GLOBALS, ...stdlibGlobals, ...LUA_SNIPPETS].map(toCompletion)
 }
 
 interface Candidate {

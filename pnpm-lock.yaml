@@ -832,6 +832,9 @@ importers:
       '@types/spdx-expression-parse':
         specifier: 4.0.0
         version: 4.0.0
+      lua-types:
+        specifier: 2.15.0
+        version: 2.15.0
       meta-json-schema:
         specifier: 1.19.34
         version: 1.19.34
@@ -5712,6 +5715,9 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lua-types@2.15.0:
+    resolution: {integrity: sha512-+4nl/uctF00RGx4+q2GFz5W0zzzrsxwMhZlg6NAPIQKlISKIFo7jSXkISgTgmUtSAb3s937tVw2xSsrRXLt/cw==}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -11959,6 +11965,8 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lua-types@2.15.0: {}
 
   magic-string@0.30.21:
     dependencies:

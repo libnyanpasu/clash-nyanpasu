@@ -6,8 +6,9 @@ import {
 } from './overlay-schema'
 import { registerOverlayIntellisense } from './register'
 import type { JsonSchema } from './schema-index'
+import { withLegacyWorkerSupport } from './worker-compat'
 
-export { registerOverlayIntellisense }
+export { registerOverlayIntellisense, withLegacyWorkerSupport }
 
 /**
  * The model paths are bare file names (`<id>.clash.yaml`) that Monaco turns

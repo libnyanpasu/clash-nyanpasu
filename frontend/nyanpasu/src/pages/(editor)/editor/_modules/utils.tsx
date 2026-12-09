@@ -11,6 +11,7 @@ import { configureScriptIntellisense } from './script-intellisense'
 import {
   createYamlSchemas,
   registerOverlayIntellisense,
+  withLegacyWorkerSupport,
 } from './yaml-intellisense'
 import type { JsonSchema } from './yaml-intellisense/schema-index'
 
@@ -42,7 +43,7 @@ export const beforeEditorMount = () => {
   configureScriptIntellisense(monaco)
 
   // configure yaml schema
-  configureMonacoYaml(monaco, {
+  configureMonacoYaml(withLegacyWorkerSupport(monaco), {
     validate: true,
     enableSchemaRequest: true,
     completion: true,

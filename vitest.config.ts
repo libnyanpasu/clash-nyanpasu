@@ -11,6 +11,12 @@ const alias = [
   { find: '@', replacement: path.resolve(nyanpasuRoot, 'src') },
   { find: '@root', replacement: path.resolve('.') },
   {
+    // The app build rewrites these too (frontend/nyanpasu/vite.config.ts):
+    // monaco-worker-manager, a monaco-yaml dependency, imports the old paths.
+    find: /^monaco-editor\/esm\/vs\//,
+    replacement: 'monaco-editor/',
+  },
+  {
     find: /^~icons\/.*$/,
     replacement: path.resolve(nyanpasuRoot, 'tests/icon-stub.tsx'),
   },

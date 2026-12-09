@@ -102,3 +102,34 @@ test('a legacy script with browser globals and no types still saves', async () =
     hasErrors(monaco.editor.getModelMarkers({ resource: legacy.uri })),
   ).toBe(false)
 })
+
+test('the script template types its profile parameter', async () => {
+  const model = open(
+    'template.js',
+    'javascript',
+    [
+      '/** @type {config} */',
+      'export default function (profile) {',
+      '  return profile.',
+      '}',
+    ].join('\n'),
+  )
+  const worker = await javaScriptWorker(model.uri)
+  const uri = model.uri.toString()
+
+  const info = (await worker.getQuickInfoAtPosition(
+    uri,
+    model.getOffsetAt({ lineNumber: 2, column: 26 }),
+  )) as { displayParts: { text: string }[] } | undefined
+  expect(info?.displayParts.map(({ text }) => text).join('')).toContain(
+    'profile: ClashConfig',
+  )
+
+  const completions = (await worker.getCompletionsAtPosition(
+    uri,
+    model.getOffsetAt({ lineNumber: 3, column: 18 }),
+  )) as { entries: { name: string }[] } | undefined
+  expect(completions?.entries.map((entry) => entry.name)).toEqual(
+    expect.arrayContaining(['proxies', 'rules', 'dns']),
+  )
+})

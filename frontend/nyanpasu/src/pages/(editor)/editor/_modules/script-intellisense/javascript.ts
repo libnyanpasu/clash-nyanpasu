@@ -4,6 +4,7 @@ import { BUILTIN_MODULE_DECLARATIONS } from './generated/builtin-module-declarat
 import { CLASH_CONFIG_DTS } from './generated/clash-config-types'
 import { getJavaScriptSnippets } from './javascript-snippets'
 import { NYAN_MODULES_DTS } from './nyan-modules'
+import { SCRIPT_ENTRY_DTS } from './script-entry'
 
 type TypeScriptApi = typeof Monaco.typescript
 
@@ -46,6 +47,10 @@ export const getJavaScriptExtraLibs = () => [
   {
     filePath: `${LIB_ROOT}nyanpasu/clash-config.d.ts`,
     content: CLASH_CONFIG_DTS,
+  },
+  {
+    filePath: `${LIB_ROOT}nyanpasu/script-entry.d.ts`,
+    content: SCRIPT_ENTRY_DTS,
   },
   {
     filePath: `${LIB_ROOT}nyanpasu/nyan-modules.d.ts`,

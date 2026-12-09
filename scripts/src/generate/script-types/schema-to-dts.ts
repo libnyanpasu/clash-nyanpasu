@@ -19,16 +19,9 @@ export interface JsonSchema {
   oneOf?: JsonSchema[]
 }
 
-/** A top-level Clash configuration key and its documentation (Markdown). */
-export interface ConfigKey {
-  key: string
-  description: string
-}
-
 export interface ClashConfigTypes {
   /** A global declaration file (no imports or exports) defining `ClashConfig`. */
   dts: string
-  keys: ConfigKey[]
 }
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -61,7 +54,7 @@ const describe = (...schemas: (JsonSchema | undefined)[]) => {
 
 /**
  * Converts the Clash Meta JSON Schema (`meta-json-schema`) into one global
- * `ClashConfig` type for the script editor, plus the top-level key list.
+ * `ClashConfig` type for the script editor.
  *
  * It keeps what completion and hover need: property names, value types, enums,
  * `$ref` reuse and documentation. Conditional keywords (`if`/`then`), `required`
@@ -250,46 +243,6 @@ export function convertClashConfigSchema(root: JsonSchema): ClashConfigTypes {
     return result
   }
 
-  // Properties of a schema, through `allOf` and `$ref`, in schema order.
-  const collectProperties = (
-    schema: JsonSchema,
-    seen = new Set<JsonSchema>(),
-  ): Map<string, JsonSchema> => {
-    const properties = new Map<string, JsonSchema>()
-    if (seen.has(schema)) {
-      return properties
-    }
-    seen.add(schema)
-    const sources = [
-      schema.$ref ? resolve(schema.$ref) : undefined,
-      ...(schema.allOf ?? []),
-    ].filter((source): source is JsonSchema => source !== undefined)
-    for (const source of sources) {
-      for (const [name, property] of collectProperties(source, seen)) {
-        if (!properties.has(name)) {
-          properties.set(name, property)
-        }
-      }
-    }
-    for (const [name, property] of Object.entries(schema.properties ?? {})) {
-      if (!properties.has(name)) {
-        properties.set(name, property)
-      }
-    }
-    return properties
-  }
-
-  const keys: ConfigKey[] = [...collectProperties(root)].map(
-    ([key, property]) => ({
-      key,
-      description:
-        describe(
-          property,
-          property.$ref ? resolve(property.$ref) : undefined,
-        ) ?? '',
-    }),
-  )
-
   const configType = `${intersect(
     (root.allOf ?? []).map((member) => convert(member) ?? 'unknown'),
   )} & { [key: string]: unknown }`
@@ -302,5 +255,5 @@ export function convertClashConfigSchema(root: JsonSchema): ClashConfigTypes {
     )
   }
 
-  return { dts: `${declarations.join('\n\n')}\n`, keys }
+  return { dts: `${declarations.join('\n\n')}\n` }
 }

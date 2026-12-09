@@ -4,7 +4,7 @@
  * results to Monaco items.
  */
 
-import { CLASH_CONFIG_KEYS } from '../generated/clash-config-keys'
+import { resolveConfigPath, type ConfigKey } from './config-schema'
 import {
   CONSOLE_METHODS,
   LUA_GLOBALS,
@@ -47,9 +47,39 @@ const TRAILING_WORD_RE = /[A-Za-z_][A-Za-z0-9_]*$/
 const luaMarkdown = (signature: string, description: string): string =>
   '```lua\n' + signature + '\n```\n\n' + description
 
-/** The Lua access expression for a config key, quoted when it is not an identifier. */
-const configAccess = (key: string): string =>
-  IDENTIFIER_SAFE_RE.test(key) ? `config.${key}` : `config["${key}"]`
+/** The Lua access expression for a key below `parent`, bracketed when it is not an identifier. */
+const configAccess = (key: string, parent = 'config'): string =>
+  IDENTIFIER_SAFE_RE.test(key) ? `${parent}.${key}` : `${parent}["${key}"]`
+
+/**
+ * An access path from `config`: property steps (`.tun`, `["proxy-groups"]`)
+ * and array element steps (`[1]`, `[i]`).
+ */
+const CONFIG_CHAIN = String.raw`config((?:\.[A-Za-z_][A-Za-z0-9_]*|\s*\[\s*(?:"[^"]*"|'[^']*'|\d+|[A-Za-z_][A-Za-z0-9_]*)\s*\])*)`
+const CONFIG_STEP =
+  /\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*(?:"([^"]*)"|'([^']*)'|(\d+)|([A-Za-z_][A-Za-z0-9_]*))\s*\]/g
+/** Not the tail of another expression such as `x.config`. */
+const NOT_AFTER_WORD = String.raw`(?<![A-Za-z0-9_.\]])`
+
+interface ConfigStep {
+  /** The property name, or undefined for an array element. */
+  readonly key: string | undefined
+  /** Offsets in the line of the step's text. */
+  readonly start: number
+  readonly end: number
+}
+
+/** The steps of the chain text that follows `config` at `offset` in the line. */
+const parseConfigSteps = (chain: string, offset: number): ConfigStep[] =>
+  [...chain.matchAll(CONFIG_STEP)].map((step) => ({
+    key: step[1] ?? step[2] ?? step[3],
+    start: offset + step.index,
+    end: offset + step.index + step[0].length,
+  }))
+
+/** The keys the value at the end of `steps` can have; none when unknown. */
+const keysAt = (steps: readonly ConfigStep[]): readonly ConfigKey[] =>
+  resolveConfigPath(steps.map((step) => step.key)).keys
 
 /** Turns a documented member into a completion item. */
 const toCompletion = (doc: LuaMemberDoc): LuaCompletion => {
@@ -67,13 +97,17 @@ const toCompletion = (doc: LuaMemberDoc): LuaCompletion => {
   }
 }
 
-type ConfigKeyEntry = (typeof CLASH_CONFIG_KEYS)[number]
-
-const completionForConfigKey = (entry: ConfigKeyEntry): LuaCompletion => ({
+const completionForConfigKey = (
+  entry: ConfigKey,
+  parent = 'config',
+): LuaCompletion => ({
   label: entry.key,
   kind: 'property',
   detail: 'config key',
-  documentation: luaMarkdown(configAccess(entry.key), entry.description),
+  documentation: luaMarkdown(
+    configAccess(entry.key, parent),
+    entry.description,
+  ),
   insertText: entry.key,
   isSnippet: false,
 })
@@ -119,41 +153,55 @@ const scanLine = (linePrefix: string): LineState => {
   return { inComment: false, string }
 }
 
-/** True when the text before `index` opens `config[` (optionally spaced). */
-const opensConfigBracket = (linePrefix: string, index: number): boolean =>
-  /(?:^|[^A-Za-z0-9_.])config\s*\[\s*$/.test(linePrefix.slice(0, index))
+/** The keys offered after the access path that precedes `[` ending `text`. */
+const bracketTarget = (text: string) => {
+  const match = new RegExp(`${NOT_AFTER_WORD}${CONFIG_CHAIN}\\s*\\[\\s*$`).exec(
+    text,
+  )
+  if (!match) {
+    return undefined
+  }
+  const keys = keysAt(parseConfigSteps(match[1], match.index + 'config'.length))
+  return keys.length > 0
+    ? { keys, parent: `config${match[1]}`.trim() }
+    : undefined
+}
 
-const configKeyCompletions = (): LuaCompletion[] =>
-  CLASH_CONFIG_KEYS.map(completionForConfigKey)
+const configKeyCompletions = (
+  keys: readonly ConfigKey[],
+  parent: string,
+): LuaCompletion[] => keys.map((key) => completionForConfigKey(key, parent))
 
 /**
- * Keys after `config.`. Identifier-safe keys insert as a bare word; keys that
- * need brackets (e.g. `proxy-groups`) insert `["key"]` and replace the dot,
- * because `config.proxy-groups` is not valid Lua.
+ * Keys after `config.` or `config.tun.`. Identifier-safe keys insert as a bare
+ * word; keys that need brackets (e.g. `proxy-groups`) insert `["key"]` and
+ * replace the dot, because `config.proxy-groups` is not valid Lua.
  */
 const configDotCompletions = (linePrefix: string): LuaCompletion[] => {
-  const match = /config\.([A-Za-z0-9_-]*)$/.exec(linePrefix)
+  const match = new RegExp(
+    `${NOT_AFTER_WORD}${CONFIG_CHAIN}\\.([A-Za-z0-9_-]*)$`,
+  ).exec(linePrefix)
   if (!match) {
     return []
   }
 
-  const before = match.index > 0 ? linePrefix[match.index - 1] : ''
-  if (/[A-Za-z0-9_.]/.test(before)) {
-    return []
-  }
-
-  const dotOffset = match.index + 'config'.length
+  const keys = keysAt(parseConfigSteps(match[1], match.index + 'config'.length))
+  const parent = `config${match[1]}`.trim()
+  const dotOffset = match.index + parent.length
   const contentStart = dotOffset + 1
 
-  return CLASH_CONFIG_KEYS.map((key) => {
+  return keys.map((key) => {
     if (IDENTIFIER_SAFE_RE.test(key.key)) {
       // Replace everything after the dot, so a partial word (even one with a
       // hyphen, which is not an identifier character) is fully replaced.
-      return { ...completionForConfigKey(key), replaceFrom: contentStart }
+      return {
+        ...completionForConfigKey(key, parent),
+        replaceFrom: contentStart,
+      }
     }
 
     return {
-      ...completionForConfigKey(key),
+      ...completionForConfigKey(key, parent),
       insertText: `["${key.key}"]`,
       replaceFrom: dotOffset,
     }
@@ -161,46 +209,42 @@ const configDotCompletions = (linePrefix: string): LuaCompletion[] => {
 }
 
 /**
- * Keys after `config[` / `config["` / `config['`. When a quote was already
- * typed we insert the key plus the same closing quote; otherwise we insert a
- * fully quoted `"key"`. This is the simple choice: it assumes the editor's
- * auto-closing bracket did not already add the closing quote.
+ * Keys after `config[` / `config["` / `config['`, or the same below a path
+ * such as `config.dns[`. When a quote was already typed we insert the key plus
+ * the same closing quote; otherwise we insert a fully quoted `"key"`. This is
+ * the simple choice: it assumes the editor's auto-closing bracket did not
+ * already add the closing quote.
  */
 const configBracketCompletions = (
   linePrefix: string,
   state: LineState,
 ): LuaCompletion[] => {
   if (state.string) {
-    if (!opensConfigBracket(linePrefix, state.string.start)) {
+    const target = bracketTarget(linePrefix.slice(0, state.string.start))
+    if (!target) {
       return []
     }
 
     const contentStart = state.string.start + 1
     const quote = state.string.quote
 
-    return configKeyCompletions().map((item) => ({
+    return configKeyCompletions(target.keys, target.parent).map((item) => ({
       ...item,
       insertText: `${item.label}${quote}`,
       replaceFrom: contentStart,
     }))
   }
 
-  const match = /config\s*\[([A-Za-z0-9_-]*)$/.exec(linePrefix)
-  if (!match) {
+  const match = /([A-Za-z0-9_-]*)$/.exec(linePrefix)!
+  const target = bracketTarget(linePrefix.slice(0, match.index))
+  if (!target) {
     return []
   }
 
-  const before = match.index > 0 ? linePrefix[match.index - 1] : ''
-  if (/[A-Za-z0-9_.]/.test(before)) {
-    return []
-  }
-
-  const contentStart = linePrefix.length - match[1].length
-
-  return configKeyCompletions().map((item) => ({
+  return configKeyCompletions(target.keys, target.parent).map((item) => ({
     ...item,
     insertText: `"${item.label}"`,
-    replaceFrom: contentStart,
+    replaceFrom: match.index,
   }))
 }
 
@@ -285,13 +329,8 @@ const findDoc = (
   name: string,
 ): LuaMemberDoc | undefined => docs.find((doc) => doc.name === name)
 
-/** Markdown for a dotted token like `config.key`, `OrderedMap.fn` or `console.fn`. */
+/** Markdown for a dotted token like `OrderedMap.fn` or `console.fn`. */
 const dottedHover = (namespace: string, member: string): string | null => {
-  if (namespace === 'config') {
-    const key = CLASH_CONFIG_KEYS.find((entry) => entry.key === member)
-    return key ? luaMarkdown(configAccess(key.key), key.description) : null
-  }
-
   if (namespace === 'OrderedMap') {
     const doc = findDoc(ORDERED_MAP_FUNCTIONS, member)
     return doc ? hoverFromDoc(doc) : null
@@ -310,18 +349,12 @@ const dottedHover = (namespace: string, member: string): string | null => {
   return null
 }
 
-const bracketHover = (key: string): string | null => {
-  const entry = CLASH_CONFIG_KEYS.find((candidate) => candidate.key === key)
-  return entry ? luaMarkdown(`config["${key}"]`, entry.description) : null
-}
-
 const globalHover = (name: string): string | null => {
   const doc = findDoc(LUA_GLOBALS, name) ?? findDoc(LUA_STDLIB_GLOBALS, name)
   return doc ? hoverFromDoc(doc) : null
 }
 
 const DOTTED_RE = /\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\b/g
-const BRACKET_RE = /config\s*\[\s*(['"])([^'"]+)\1\s*\]/g
 // Not after a dot, so `proxy.type` is not the `type` function.
 const GLOBAL_RE = new RegExp(
   `(?<![A-Za-z0-9_.])(${[...LUA_GLOBALS, ...LUA_STDLIB_GLOBALS]
@@ -356,11 +389,29 @@ const collectCandidates = (line: string): Candidate[] => {
     }
   }
 
-  for (const match of line.matchAll(BRACKET_RE)) {
+  // Every step of a `config` path documents its own key. The first step also
+  // covers `config`, so the whole `config.dns` shows the `dns` key.
+  const chainRe = new RegExp(`${NOT_AFTER_WORD}${CONFIG_CHAIN}`, 'g')
+  for (const match of line.matchAll(chainRe)) {
     const start = match.index ?? 0
-    const hover = bracketHover(match[2])
-    if (hover) {
-      candidates.push({ start, end: start + match[0].length, hover })
+    const steps = parseConfigSteps(match[1], start + 'config'.length)
+    const { nodes } = resolveConfigPath(steps.map((step) => step.key))
+
+    for (const [position, step] of steps.entries()) {
+      const node = nodes[position]
+      if (step.key !== undefined && !node) {
+        break
+      }
+      if (node) {
+        candidates.push({
+          start: position === 0 ? start : step.start,
+          end: step.end,
+          hover: luaMarkdown(
+            line.slice(start, step.end).replace(/\s+/g, ''),
+            node.description,
+          ),
+        })
+      }
     }
   }
 

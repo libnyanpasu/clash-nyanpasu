@@ -58,17 +58,6 @@ const SCHEMA: JsonSchema & { definitions: Record<string, JsonSchema> } = {
   ],
 }
 
-test('lists the top-level keys in schema order with their documentation', () => {
-  const { keys } = convertClashConfigSchema(SCHEMA)
-
-  assert.deepEqual(
-    keys.map(({ key }) => key),
-    ['dns', 'rules', 'proxies', 'tree', 'mixed-port'],
-  )
-  assert.equal(keys[0].description, 'DNS\n\nResolver settings')
-  assert.equal(keys[4].description, 'Mixed port')
-})
-
 test('declares one global ClashConfig with permissive, optional properties', () => {
   const { dts } = convertClashConfigSchema(SCHEMA)
 

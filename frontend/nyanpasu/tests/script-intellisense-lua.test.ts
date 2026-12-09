@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { CLASH_CONFIG_KEYS } from '../src/pages/(editor)/editor/_modules/script-intellisense/generated/clash-config-keys'
 import {
   getLuaCompletions,
   getLuaHover,
   type LuaCompletion,
 } from '../src/pages/(editor)/editor/_modules/script-intellisense/lua/analysis'
+import { getConfigKeys } from '../src/pages/(editor)/editor/_modules/script-intellisense/lua/config-schema'
 
-const keys = CLASH_CONFIG_KEYS.map((entry) => entry.key)
+const configKeys = getConfigKeys()
+const keys = configKeys.map((entry) => entry.key)
 const safeKey = keys.find((key) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
 const bracketKey = keys.find((key) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
 
@@ -223,7 +224,7 @@ describe('hover', () => {
     expect(hover?.contents).toContain('```lua')
     expect(hover?.contents).toContain('config.proxies')
     expect(hover?.contents).toContain(
-      CLASH_CONFIG_KEYS.find((entry) => entry.key === 'proxies')?.description,
+      configKeys.find((entry) => entry.key === 'proxies')?.description,
     )
     expect(hover?.startColumn).toBe(1)
     expect(hover?.endColumn).toBe('config.proxies'.length + 1)
@@ -266,8 +267,7 @@ describe('hover', () => {
 
     expect(hover?.contents).toContain('config["proxy-groups"]')
     expect(hover?.contents).toContain(
-      CLASH_CONFIG_KEYS.find((entry) => entry.key === 'proxy-groups')
-        ?.description,
+      configKeys.find((entry) => entry.key === 'proxy-groups')?.description,
     )
   })
 
@@ -335,5 +335,51 @@ describe('standard library', () => {
       'type(v)',
     )
     expect(getLuaHover(line, line.indexOf('proxy.type') + 8)).toBeNull()
+  })
+})
+
+describe('nested config paths', () => {
+  test('lists the keys of an object value after its dot', () => {
+    const items = getLuaCompletions('config.tun.')
+
+    expect(labels(items)).toEqual(
+      expect.arrayContaining(['enable', 'stack', 'auto-route']),
+    )
+    expect(byLabel(items).get('enable')?.replaceFrom).toBe('config.tun.'.length)
+    expect(byLabel(items).get('auto-route')?.insertText).toBe('["auto-route"]')
+    expect(byLabel(items).get('auto-route')?.replaceFrom).toBe(
+      'config.tun'.length,
+    )
+  })
+
+  test('lists the keys of a bracketed or indexed value', () => {
+    expect(labels(getLuaCompletions('config["dns"].'))).toEqual(
+      expect.arrayContaining(['enable', 'nameserver']),
+    )
+    expect(labels(getLuaCompletions('config.dns["'))).toEqual(
+      expect.arrayContaining(['enable', 'nameserver']),
+    )
+    expect(labels(getLuaCompletions('config.proxies[1].'))).toEqual(
+      expect.arrayContaining(['name', 'type', 'server']),
+    )
+    expect(
+      labels(getLuaCompletions('local g = config["proxy-groups"][i].')),
+    ).toEqual(expect.arrayContaining(['name', 'type', 'proxies']))
+  })
+
+  test('offers nothing below an unknown or scalar path', () => {
+    expect(getLuaCompletions('config.nope.')).toEqual([])
+    expect(getLuaCompletions('config.port.')).toEqual([])
+    expect(getLuaCompletions('other.config.tun.')).toEqual([])
+  })
+
+  test('documents the key under the cursor at any depth', () => {
+    const line = 'config.tun.stack = "mixed"'
+    const onStack = getLuaHover(line, line.indexOf('stack') + 2)
+
+    expect(onStack?.contents).toContain('config.tun.stack')
+    expect(onStack?.startColumn).toBe('config.tun'.length + 1)
+    expect(getLuaHover(line, 3)?.contents).toContain('config.tun')
+    expect(getLuaHover(line, 3)?.contents).not.toContain('config.tun.stack')
   })
 })

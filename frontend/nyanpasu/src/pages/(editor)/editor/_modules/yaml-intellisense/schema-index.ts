@@ -53,10 +53,15 @@ export function resolveRef(root: JsonSchema, ref: string): JsonSchema {
   return node as JsonSchema
 }
 
-/** The schema, then everything it reaches through `$ref` and `allOf`. */
+/**
+ * The schema, then everything it reaches through `$ref` and `allOf`, and with
+ * `variants` through `anyOf` and `oneOf` too: a union of shapes then counts as
+ * all of them, which suits completion but not the overlay's type checks.
+ */
 function* reachable(
   root: JsonSchema,
   schema: JsonSchema,
+  variants = false,
   seen = new Set<JsonSchema>(),
 ): Generator<JsonSchema> {
   if (seen.has(schema)) {
@@ -65,10 +70,13 @@ function* reachable(
   seen.add(schema)
   yield schema
   if (schema.$ref) {
-    yield* reachable(root, resolveRef(root, schema.$ref), seen)
+    yield* reachable(root, resolveRef(root, schema.$ref), variants, seen)
   }
-  for (const member of schema.allOf ?? []) {
-    yield* reachable(root, member, seen)
+  for (const member of [
+    ...(schema.allOf ?? []),
+    ...(variants ? [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])] : []),
+  ]) {
+    yield* reachable(root, member, variants, seen)
   }
 }
 
@@ -76,9 +84,13 @@ const typesOf = (root: JsonSchema, schema: JsonSchema) =>
   [...reachable(root, schema)].flatMap((node) => [node.type ?? []].flat())
 
 /** The properties of a schema through `$ref` and `allOf`, in schema order. */
-export function propertiesOf(root: JsonSchema, schema: JsonSchema) {
+export function propertiesOf(
+  root: JsonSchema,
+  schema: JsonSchema,
+  variants = false,
+) {
   const properties = new Map<string, JsonSchema>()
-  for (const node of reachable(root, schema)) {
+  for (const node of reachable(root, schema, variants)) {
     for (const [name, property] of Object.entries(node.properties ?? {})) {
       if (!properties.has(name)) {
         properties.set(name, property)
@@ -89,8 +101,12 @@ export function propertiesOf(root: JsonSchema, schema: JsonSchema) {
 }
 
 /** The element schema of a sequence schema, when it declares one. */
-export function itemsOf(root: JsonSchema, schema: JsonSchema) {
-  for (const node of reachable(root, schema)) {
+export function itemsOf(
+  root: JsonSchema,
+  schema: JsonSchema,
+  variants = false,
+) {
+  for (const node of reachable(root, schema, variants)) {
     if (node.items && !Array.isArray(node.items)) {
       return node.items
     }

@@ -39,9 +39,7 @@ async function generate() {
     )
   }
 
-  const { dts, keys } = convertClashConfigSchema(
-    JSON.parse(schemaText) as JsonSchema,
-  )
+  const { dts } = convertClashConfigSchema(JSON.parse(schemaText) as JsonSchema)
 
   const declarations: Record<string, string> = {}
   for (const module of modules) {
@@ -59,7 +57,6 @@ async function generate() {
 
   return {
     'clash-config-types.ts': `${HEADER}/** Global declaration of \`ClashConfig\`, from the meta-json-schema Clash Meta schema. */\nexport const CLASH_CONFIG_DTS = ${JSON.stringify(dts)}\n`,
-    'clash-config-keys.ts': `${HEADER}/** The top-level Clash configuration keys with their documentation. */\nexport const CLASH_CONFIG_KEYS: readonly {\n  readonly key: string\n  readonly description: string\n}[] = ${JSON.stringify(keys)}\n`,
     'builtin-module-declarations.ts': `${HEADER}/** Declaration files of the npm packages behind the \`nyan:\` modules, keyed \`<package>/<path>\`. */\nexport const BUILTIN_MODULE_DECLARATIONS: Readonly<Record<string, string>> = ${JSON.stringify(declarations)}\n`,
   }
 }

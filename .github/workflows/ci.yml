@@ -205,6 +205,12 @@ jobs:
         with:
           tool: cargo-about@0.9.2
 
+      # The script editor's types derive from the Clash schema and from the
+      # package versions the Boa engine embeds.
+      - name: Lint script editor types
+        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        run: pnpm run lint:script-types
+
       # Any dependency change can bring in a license the credits do not accept.
       - name: Lint open source credits
         if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')

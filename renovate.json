@@ -19,6 +19,13 @@
       "platformAutomerge": false
     },
     {
+      "description": [
+        "These pin the type packages of the nyan: modules at the versions backend/boa_utils embeds; they follow builtin.rs, not the registry."
+      ],
+      "matchDepNames": ["/^nyan-builtin-/"],
+      "enabled": false
+    },
+    {
       "groupName": "Oxc packages",
       "matchPackageNames": ["/oxc/"]
     },

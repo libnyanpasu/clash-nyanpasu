@@ -60,8 +60,8 @@ function ToolButton({
     <ShortcutTooltip label={label} shortcut={shortcut}>
       <Button
         className={cn(
-          'text-on-secondary-container hover:bg-on-secondary-container/10 size-8',
-          'aria-pressed:bg-primary-container aria-pressed:text-on-primary-container',
+          'text-on-primary-container hover:bg-on-primary-container/10 size-8',
+          'aria-pressed:bg-on-primary-container/20',
           className,
         )}
         icon
@@ -78,7 +78,9 @@ export function EditorToolbar({ className, ...props }: ComponentProps<'div'>) {
     <div
       className={cn(
         'flex h-12 shrink-0 items-center gap-2 px-3',
-        'bg-secondary-container text-on-secondary-container',
+        // The same surface as the title bar above (navbar).
+        'dark:bg-on-primary bg-primary-container',
+        'text-on-primary-container',
         className,
       )}
       data-slot="editor-header-actions"

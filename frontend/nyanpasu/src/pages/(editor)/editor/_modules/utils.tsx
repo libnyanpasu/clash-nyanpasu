@@ -3,11 +3,20 @@
 // by the route tree, so a side-effect import there pulls Monaco into the main
 // window. Every editor component imports this module before mounting Monaco.
 import '@/services/monaco'
-import nyanpasuMergeSchema from 'meta-json-schema/schemas/clash-nyanpasu-merge-json-schema.json'
 import clashMetaSchema from 'meta-json-schema/schemas/meta-json-schema.json'
 import * as monaco from 'monaco-editor'
 import { configureMonacoYaml } from 'monaco-yaml'
 import type { ClientOs } from '@nyanpasu/platform'
+import { configureScriptIntellisense } from './script-intellisense'
+import {
+  createYamlSchemas,
+  registerOverlayIntellisense,
+  withLegacyWorkerSupport,
+} from './yaml-intellisense'
+import type { JsonSchema } from './yaml-intellisense/schema-index'
+
+// The inferred JSON type marks keys optional that only some branches have.
+const clash = clashMetaSchema as unknown as JsonSchema
 
 export const getMonacoFontFamily = (clientOs: ClientOs) =>
   [
@@ -31,35 +40,16 @@ export const beforeEditorMount = () => {
     return
   }
 
-  monaco.typescript.javascriptDefaults.setCompilerOptions({
-    target: monaco.typescript.ScriptTarget.ES2020,
-    allowNonTsExtensions: true,
-    allowJs: true,
-  })
-
-  // console.log(clashMetaSchema)
-  // console.log(nyanpasuMergeSchema)
+  configureScriptIntellisense(monaco)
 
   // configure yaml schema
-  configureMonacoYaml(monaco, {
+  configureMonacoYaml(withLegacyWorkerSupport(monaco), {
     validate: true,
     enableSchemaRequest: true,
     completion: true,
-    schemas: [
-      {
-        uri: 'http://example.com/schema-name.json',
-        fileMatch: ['**/*.clash.yaml'],
-        // @ts-expect-error JSONSchema7 as JSONSchema
-        schema: clashMetaSchema as JSONSchema7,
-      },
-      {
-        uri: 'http://example.com/schema-name.json',
-        fileMatch: ['**/*.merge.yaml'],
-        // @ts-expect-error JSONSchema7 as JSONSchema
-        schema: nyanpasuMergeSchema as JSONSchema7,
-      },
-    ],
+    schemas: createYamlSchemas(clash),
   })
+  registerOverlayIntellisense(monaco, clash)
 
   // Register link provider for all supported languages
   const registerLinkProvider = (language: string) => {

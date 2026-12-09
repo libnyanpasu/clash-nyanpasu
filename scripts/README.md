@@ -59,6 +59,8 @@ pnpm run test:scripts
 | `generate:completions`             | Generate the `nyanpasu-cli` shell completion scripts                                                                  |
 | `generate:data-slots`              | Generate the frontend data-slot registry                                                                              |
 | `generate:topology-map`            | Generate the frontend topology map data                                                                               |
+| `generate:script-types`            | Generate the script editor's `ClashConfig` types, `nyan:` module declarations and Lua docs                            |
+| `lint:script-types`                | Check that the generated script editor types are current and match the builtin module versions the engine embeds      |
 | `generate:credits`                 | Generate the open source credits the about page lists                                                                 |
 | `lint:credits`                     | Check that every shipped dependency and component is credited under an accepted license                               |
 | `generate:tray-icons`              | Render the bundled cat tray icons from the frontend logo SVGs                                                         |

@@ -78,8 +78,8 @@ export function EditorToolbar({ className, ...props }: ComponentProps<'div'>) {
     <div
       className={cn(
         'flex h-12 shrink-0 items-center gap-2 px-3',
-        // The same surface as the title bar above (window-header.tsx).
-        'dark:bg-primary-container bg-primary-fixed-dim',
+        // The same surface as the title bar above (navbar).
+        'dark:bg-on-primary bg-primary-container',
         'text-on-primary-container',
         className,
       )}

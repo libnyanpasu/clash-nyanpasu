@@ -1,4 +1,6 @@
 /* eslint-disable no-template-curly-in-string -- Monaco snippet placeholders */
+import { m } from '@/paraglide/messages'
+
 export interface JavaScriptSnippet {
   label: string
   detail: string
@@ -6,7 +8,8 @@ export interface JavaScriptSnippet {
   insertText: string
 }
 
-export const JAVASCRIPT_SNIPPETS: readonly JavaScriptSnippet[] = [
+/** The snippets with their descriptions in the current language. */
+export const getJavaScriptSnippetList = (): readonly JavaScriptSnippet[] => [
   {
     label: 'nyanpasu-script',
     detail: 'export default function main(config)',
@@ -61,7 +64,7 @@ export const JAVASCRIPT_SNIPPETS: readonly JavaScriptSnippet[] = [
   },
   {
     label: 'for-proxies',
-    detail: 'Loop over config.proxies',
+    detail: m.editor_js_snippet_for_proxies(),
     insertText: [
       'for (const proxy of config.proxies ?? []) {',
       '\t$0',
@@ -70,14 +73,14 @@ export const JAVASCRIPT_SNIPPETS: readonly JavaScriptSnippet[] = [
   },
   {
     label: 'filter-proxies',
-    detail: 'Keep the proxies that match a condition',
+    detail: m.editor_js_snippet_filter_proxies(),
     insertText: [
       'config.proxies = (config.proxies ?? []).filter((proxy) => ${1:true})',
     ].join('\n'),
   },
   {
     label: 'prepend-rule',
-    detail: 'Add a rule before the existing ones',
+    detail: m.editor_js_snippet_prepend_rule(),
     insertText: [
       "config.rules = ['${1:DOMAIN-SUFFIX,example.com,DIRECT}', ...(config.rules ?? [])]",
     ].join('\n'),
@@ -92,5 +95,5 @@ export function getJavaScriptSnippets(linePrefix: string) {
   if (/\.\s*[\w$]*$/.test(linePrefix) || /\/\/|^\s*\*|\/\*/.test(linePrefix)) {
     return []
   }
-  return JAVASCRIPT_SNIPPETS
+  return getJavaScriptSnippetList()
 }

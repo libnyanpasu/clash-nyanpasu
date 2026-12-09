@@ -1,11 +1,7 @@
+import { m } from '@/paraglide/messages'
 import {
-  FILTER_EXPR_DOC,
-  FILTER_MERGE_DOC,
-  FILTER_OVERRIDE_DOC,
-  FILTER_PREDICATE_DOC,
-  FILTER_REMOVE_DOC,
-  FILTER_WHEN_DOC,
-  OVERLAY_DIRECTIVE_DOCS,
+  getFilterDocs,
+  getOverlayDirectiveDoc,
   type OverlayDirective,
 } from './overlay-docs'
 import {
@@ -111,17 +107,18 @@ const FILTER_DEFINITION = 'nyanpasu-overlay-filter'
  * types the replacement of `override` and the mapping of `merge`.
  */
 function filterSchema(items?: JsonSchema): JsonSchema {
+  const docs = getFilterDocs()
   const when: JsonSchema = {
     type: 'string',
-    title: '条件(Lua 表达式)',
-    markdownDescription: FILTER_WHEN_DOC,
+    title: docs.when.title,
+    markdownDescription: docs.when.doc,
   }
   return {
     anyOf: [
       {
         type: 'string',
-        title: 'Lua 谓词',
-        markdownDescription: FILTER_PREDICATE_DOC,
+        title: docs.predicate.title,
+        markdownDescription: docs.predicate.doc,
       },
       {
         type: 'object',
@@ -131,8 +128,8 @@ function filterSchema(items?: JsonSchema): JsonSchema {
           when,
           expr: {
             type: 'string',
-            title: '改写表达式(Lua)',
-            markdownDescription: FILTER_EXPR_DOC,
+            title: docs.expr.title,
+            markdownDescription: docs.expr.doc,
           },
         },
       },
@@ -144,8 +141,8 @@ function filterSchema(items?: JsonSchema): JsonSchema {
           when,
           override: {
             ...items,
-            title: '替换为',
-            markdownDescription: FILTER_OVERRIDE_DOC,
+            title: docs.override.title,
+            markdownDescription: docs.override.doc,
           },
         },
       },
@@ -158,8 +155,8 @@ function filterSchema(items?: JsonSchema): JsonSchema {
           merge: {
             ...items,
             type: 'object',
-            title: '合并',
-            markdownDescription: FILTER_MERGE_DOC,
+            title: docs.merge.title,
+            markdownDescription: docs.merge.doc,
           },
         },
       },
@@ -171,12 +168,12 @@ function filterSchema(items?: JsonSchema): JsonSchema {
           when,
           remove: {
             type: 'array',
-            title: '删除',
-            markdownDescription: FILTER_REMOVE_DOC,
+            title: docs.remove.title,
+            markdownDescription: docs.remove.doc,
             items: {
               anyOf: [
-                { type: 'integer', title: '数组下标' },
-                { type: 'string', title: '点路径' },
+                { type: 'integer', title: docs.remove.indexTitle },
+                { type: 'string', title: docs.remove.pathTitle },
               ],
             },
           },
@@ -253,7 +250,10 @@ export function buildOverlaySchema(clash: JsonSchema): JsonSchema {
       properties[explicitKey(directive, path)] = directiveValue(
         directive,
         target,
-        `${OVERLAY_DIRECTIVE_DOCS[directive].title}：${targetTitle}`,
+        m.editor_overlay_title_with_target({
+          directive: getOverlayDirectiveDoc(directive).title,
+          target: targetTitle,
+        }),
       )
     }
   }
@@ -263,8 +263,13 @@ export function buildOverlaySchema(clash: JsonSchema): JsonSchema {
       const target = byPath.get(field)!
       properties[`${directive}-${field}`] = {
         ...valueSchema(target),
-        title: `${OVERLAY_DIRECTIVE_DOCS[directive].title}：${field}`,
-        deprecationMessage: `v1.6.0 已弃用(使用${explicitKey(directive, field)}代替)`,
+        title: m.editor_overlay_title_with_target({
+          directive: getOverlayDirectiveDoc(directive).title,
+          target: field,
+        }),
+        deprecationMessage: m.editor_overlay_legacy_deprecated({
+          replacement: explicitKey(directive, field),
+        }),
       }
     }
   }
@@ -276,14 +281,23 @@ export function buildOverlaySchema(clash: JsonSchema): JsonSchema {
     patternProperties[`^${directive}__${excluded(directive)}${PATH_PATTERN}$`] =
       {
         type: 'array',
-        title: `${OVERLAY_DIRECTIVE_DOCS[directive].title}：任意数组字段`,
+        title: m.editor_overlay_title_with_target({
+          directive: getOverlayDirectiveDoc(directive).title,
+          target: m.editor_overlay_title_any_array(),
+        }),
       }
   }
   patternProperties[`^override__${excluded('override')}${PATH_PATTERN}$`] = {
-    title: `${OVERLAY_DIRECTIVE_DOCS.override.title}：任意已有字段`,
+    title: m.editor_overlay_title_with_target({
+      directive: getOverlayDirectiveDoc('override').title,
+      target: m.editor_overlay_title_any_existing(),
+    }),
   }
   patternProperties[`^filter__${excluded('filter')}${PATH_PATTERN}$`] = {
-    title: `${OVERLAY_DIRECTIVE_DOCS.filter.title}：任意数组字段`,
+    title: m.editor_overlay_title_with_target({
+      directive: getOverlayDirectiveDoc('filter').title,
+      target: m.editor_overlay_title_any_array(),
+    }),
     anyOf: [
       { $ref: `#/definitions/${FILTER_DEFINITION}` },
       {

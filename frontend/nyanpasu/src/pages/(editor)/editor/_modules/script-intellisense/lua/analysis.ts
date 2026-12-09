@@ -4,12 +4,13 @@
  * results to Monaco items.
  */
 
+import { m } from '@/paraglide/messages'
 import { resolveConfigPath, type ConfigKey } from './config-schema'
 import {
-  CONSOLE_METHODS,
-  LUA_GLOBALS,
-  LUA_SNIPPETS,
-  ORDERED_MAP_FUNCTIONS,
+  getConsoleMethods,
+  getLuaGlobals,
+  getLuaSnippets,
+  getOrderedMapFunctions,
   type LuaMemberDoc,
 } from './docs'
 import { LUA_STDLIB_GLOBALS, LUA_STDLIB_NAMESPACES } from './stdlib'
@@ -103,7 +104,7 @@ const completionForConfigKey = (
 ): LuaCompletion => ({
   label: entry.key,
   kind: 'property',
-  detail: 'config key',
+  detail: m.editor_lua_config_key_detail(),
   documentation: luaMarkdown(
     configAccess(entry.key, parent),
     entry.description,
@@ -277,14 +278,14 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
     linePrefix,
   )
   if (orderedMapDot) {
-    return ORDERED_MAP_FUNCTIONS.map(toCompletion)
+    return getOrderedMapFunctions().map(toCompletion)
   }
 
   const consoleDot = /(?:^|[^A-Za-z0-9_.])console\.[A-Za-z0-9_]*$/.test(
     linePrefix,
   )
   if (consoleDot) {
-    return CONSOLE_METHODS.map(toCompletion)
+    return getConsoleMethods().map(toCompletion)
   }
 
   const library = /(?:^|[^A-Za-z0-9_.])([a-z0-9_]+)\.[A-Za-z0-9_]*$/.exec(
@@ -310,12 +311,13 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
     return []
   }
 
+  const globals = getLuaGlobals()
   // The script environment's own `print` replaces the standard one.
   const stdlibGlobals = LUA_STDLIB_GLOBALS.filter(
-    (doc) => !LUA_GLOBALS.some((global) => global.name === doc.name),
+    (doc) => !globals.some((global) => global.name === doc.name),
   )
 
-  return [...LUA_GLOBALS, ...stdlibGlobals, ...LUA_SNIPPETS].map(toCompletion)
+  return [...globals, ...stdlibGlobals, ...getLuaSnippets()].map(toCompletion)
 }
 
 interface Candidate {
@@ -335,12 +337,12 @@ const findDoc = (
 /** Markdown for a dotted token like `OrderedMap.fn` or `console.fn`. */
 const dottedHover = (namespace: string, member: string): string | null => {
   if (namespace === 'OrderedMap') {
-    const doc = findDoc(ORDERED_MAP_FUNCTIONS, member)
+    const doc = findDoc(getOrderedMapFunctions(), member)
     return doc ? hoverFromDoc(doc) : null
   }
 
   if (namespace === 'console') {
-    const doc = findDoc(CONSOLE_METHODS, member)
+    const doc = findDoc(getConsoleMethods(), member)
     return doc ? hoverFromDoc(doc) : null
   }
 
@@ -353,18 +355,14 @@ const dottedHover = (namespace: string, member: string): string | null => {
 }
 
 const globalHover = (name: string): string | null => {
-  const doc = findDoc(LUA_GLOBALS, name) ?? findDoc(LUA_STDLIB_GLOBALS, name)
+  const doc =
+    findDoc(getLuaGlobals(), name) ?? findDoc(LUA_STDLIB_GLOBALS, name)
   return doc ? hoverFromDoc(doc) : null
 }
 
 const DOTTED_RE = /\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\b/g
 // Not after a dot, so `proxy.type` is not the `type` function.
-const GLOBAL_RE = new RegExp(
-  `(?<![A-Za-z0-9_.])(${[...LUA_GLOBALS, ...LUA_STDLIB_GLOBALS]
-    .map((doc) => doc.name)
-    .join('|')})(?![A-Za-z0-9_])`,
-  'g',
-)
+const GLOBAL_RE = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])/g
 
 /** All hoverable tokens on the line with their 0-based half-open spans. */
 const collectCandidates = (line: string): Candidate[] => {

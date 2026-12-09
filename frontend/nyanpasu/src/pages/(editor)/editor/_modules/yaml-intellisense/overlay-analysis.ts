@@ -1,12 +1,13 @@
+import { m } from '@/paraglide/messages'
 import {
-  OVERLAY_COMMON_NOTES,
-  OVERLAY_DIRECTIVE_DOCS,
+  getOverlayCommonNotes,
+  getOverlayDirectiveDoc,
   OVERLAY_DIRECTIVES,
   parseOverlayKey,
   type OverlayDirective,
 } from './overlay-docs'
 import { EXPLICIT_PATHS, explicitKey } from './overlay-schema'
-import { OVERLAY_SNIPPETS } from './overlay-snippets'
+import { getOverlaySnippets } from './overlay-snippets'
 import {
   describeSchema,
   type JsonSchema,
@@ -69,7 +70,7 @@ export function getOverlayCompletions(
     return []
   }
 
-  const snippets: OverlayCompletion[] = OVERLAY_SNIPPETS.map((snippet) => ({
+  const snippets: OverlayCompletion[] = getOverlaySnippets().map((snippet) => ({
     label: snippet.key,
     detail: snippet.detail,
     documentation: `\`\`\`yaml\n${snippet.insertText.replaceAll(/\$\{\d+:([^}]*)\}/g, '$1')}\n\`\`\``,
@@ -96,7 +97,10 @@ export function getOverlayCompletions(
     .filter(({ key }) => !explicitKeys.has(key))
     .map(({ entry, key }) => ({
       label: key,
-      detail: `${OVERLAY_DIRECTIVE_DOCS[directive].title}：${entry.path}`,
+      detail: m.editor_overlay_title_with_target({
+        directive: getOverlayDirectiveDoc(directive).title,
+        target: entry.path,
+      }),
       documentation: describeSchema(root, entry.schema),
       insertText: keyTemplate(directive, key),
       isSnippet: true,
@@ -129,31 +133,32 @@ export function getOverlayHover(
     return null
   }
 
-  const doc = OVERLAY_DIRECTIVE_DOCS[parsed.directive]
+  const doc = getOverlayDirectiveDoc(parsed.directive)
   const target = index.byPath.get(parsed.path)
   const sections = [
     `**\`${key}\`** — ${doc.title}`,
     doc.semantics,
-    OVERLAY_COMMON_NOTES,
+    getOverlayCommonNotes(),
   ]
 
   if (parsed.legacy) {
     sections.push(
-      `\`${parsed.directive}-\` 是旧写法，请改用 \`${explicitKey(parsed.directive, parsed.path)}\`。`,
+      m.editor_overlay_hover_legacy({
+        legacy: parsed.directive,
+        replacement: explicitKey(parsed.directive, parsed.path),
+      }),
     )
   }
 
   if (!target) {
-    sections.push(
-      `目标 \`${parsed.path}\` 不在 Clash 配置 Schema 中。运行时仍会按路径查找，找不到则跳过。`,
-    )
+    sections.push(m.editor_overlay_hover_target_unknown({ path: parsed.path }))
   } else {
     const documentation = describeSchema(root, target.schema)
     sections.push(
-      `**目标** \`${parsed.path}\`${documentation ? `\n\n${documentation}` : ''}`,
+      `${m.editor_overlay_hover_target({ path: parsed.path })}${documentation ? `\n\n${documentation}` : ''}`,
     )
     if (parsed.directive !== 'override' && !target.sequence) {
-      sections.push(`\`${parsed.path}\` 不是数组，这条指令会被跳过。`)
+      sections.push(m.editor_overlay_hover_not_array({ path: parsed.path }))
     }
   }
 

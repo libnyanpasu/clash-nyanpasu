@@ -5,8 +5,8 @@ import {
   JAVASCRIPT_DIAGNOSTICS_OPTIONS,
 } from '../src/pages/(editor)/editor/_modules/script-intellisense/javascript'
 import {
+  getJavaScriptSnippetList,
   getJavaScriptSnippets,
-  JAVASCRIPT_SNIPPETS,
 } from '../src/pages/(editor)/editor/_modules/script-intellisense/javascript-snippets'
 
 /** The slice of Monaco's bundled TypeScript services this test uses. */
@@ -285,7 +285,7 @@ export default function main(config) { document.title = "x"; return config }`
 
 describe('snippets', () => {
   test('offers the script skeleton with a JSDoc ClashConfig parameter', () => {
-    const skeleton = JAVASCRIPT_SNIPPETS.find(
+    const skeleton = getJavaScriptSnippetList().find(
       (snippet) => snippet.label === 'nyanpasu-script',
     )
 
@@ -296,7 +296,9 @@ describe('snippets', () => {
   })
 
   test('offers import templates for every builtin module', () => {
-    const imports = JAVASCRIPT_SNIPPETS.map((snippet) => snippet.insertText)
+    const imports = getJavaScriptSnippetList().map(
+      (snippet) => snippet.insertText,
+    )
 
     for (const specifier of [
       'nyan:utils',

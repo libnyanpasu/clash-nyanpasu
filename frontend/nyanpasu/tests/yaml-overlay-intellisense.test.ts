@@ -18,12 +18,14 @@ import {
   explicitKey,
   OVERLAY_SCHEMA_URI,
 } from '../src/pages/(editor)/editor/_modules/yaml-intellisense/overlay-schema'
-import { OVERLAY_SNIPPETS } from '../src/pages/(editor)/editor/_modules/yaml-intellisense/overlay-snippets'
+import { getOverlaySnippets } from '../src/pages/(editor)/editor/_modules/yaml-intellisense/overlay-snippets'
 import {
   createSchemaIndex,
   resolveRef,
   type JsonSchema,
 } from '../src/pages/(editor)/editor/_modules/yaml-intellisense/schema-index'
+import { m } from '../src/paraglide/messages'
+import { getLocale, overwriteGetLocale } from '../src/paraglide/runtime'
 
 // The inferred JSON type marks keys optional that only some branches have.
 const clash = clashMetaSchema as unknown as JsonSchema
@@ -156,11 +158,11 @@ describe('Overlay schema', () => {
     expect(when.markdownDescription).toContain('Lua')
     expect(when.markdownDescription).toContain('item')
     expect(expr.markdownDescription).toContain('item')
-    expect(variants[3].properties!.merge.markdownDescription).toContain(
-      '深合并',
+    expect(variants[3].properties!.merge.markdownDescription).toBe(
+      m.editor_overlay_filter_merge_doc(),
     )
-    expect(variants[4].properties!.remove.markdownDescription).toContain(
-      '点路径',
+    expect(variants[4].properties!.remove.markdownDescription).toBe(
+      m.editor_overlay_filter_remove_doc(),
     )
   })
 
@@ -184,8 +186,12 @@ describe('Overlay schema', () => {
   })
 
   test('titles append and prepend by what they do', () => {
-    expect(property('prepend__rules').title).toContain('前置')
-    expect(property('append__rules').title).toContain('后置')
+    expect(property('prepend__rules').title).toContain(
+      m.editor_overlay_prepend_title(),
+    )
+    expect(property('append__rules').title).toContain(
+      m.editor_overlay_append_title(),
+    )
   })
 
   test('keeps the legacy keys with a migration hint', () => {
@@ -291,17 +297,20 @@ describe('overlay hover', () => {
   test('explains what the directive runs and what it targets', () => {
     const result = hover('override__dns.enable: true')!
 
-    expect(result.contents).toContain('整体覆盖')
-    expect(result.contents).toContain('不会')
+    expect(result.contents).toContain(m.editor_overlay_override_title())
+    expect(result.contents).toContain(m.editor_overlay_override_semantics())
     expect(result.contents).toContain('dns.enable')
     expect(result.startColumn).toBe(1)
     expect(result.endColumn).toBe('override__dns.enable'.length + 1)
   })
 
   test('states the sequence rules of prepend and append', () => {
-    expect(hover('prepend__rules:')!.contents).toContain('开头')
-    expect(hover('append__rules:')!.contents).toContain('末尾')
-    expect(hover('prepend__rules:')!.contents).toContain('已存在且是数组')
+    expect(hover('prepend__rules:')!.contents).toContain(
+      m.editor_overlay_prepend_semantics(),
+    )
+    expect(hover('append__rules:')!.contents).toContain(
+      m.editor_overlay_append_semantics(),
+    )
   })
 
   test('states the filter predicate, actions and error behavior', () => {
@@ -312,17 +321,19 @@ describe('overlay hover', () => {
     for (const action of ['expr', 'override', 'merge', 'remove']) {
       expect(contents).toContain(`\`${action}\``)
     }
-    expect(contents).toContain('移除')
+    expect(contents).toContain(m.editor_overlay_filter_semantics())
   })
 
   test('warns when the target is not a sequence', () => {
-    expect(hover('prepend__dns.enable:')!.contents).toContain('不是数组')
-    expect(hover('override__dns.enable:')!.contents).not.toContain('不是数组')
+    const notArray = m.editor_overlay_hover_not_array({ path: 'dns.enable' })
+
+    expect(hover('prepend__dns.enable:')!.contents).toContain(notArray)
+    expect(hover('override__dns.enable:')!.contents).not.toContain(notArray)
   })
 
   test('says so when the path is not in the Clash schema', () => {
     expect(hover('override__made.up:')!.contents).toContain(
-      '不在 Clash 配置 Schema',
+      m.editor_overlay_hover_target_unknown({ path: 'made.up' }),
     )
   })
 
@@ -331,7 +342,9 @@ describe('overlay hover', () => {
   })
 
   test('matches case-insensitively like the runtime', () => {
-    expect(hover('Override__DNS:')!.contents).toContain('整体覆盖')
+    expect(hover('Override__DNS:')!.contents).toContain(
+      m.editor_overlay_override_title(),
+    )
   })
 
   test('ignores everything that is not a directive key', () => {
@@ -342,7 +355,7 @@ describe('overlay hover', () => {
 })
 
 describe('overlay snippets', () => {
-  test.each(OVERLAY_SNIPPETS)(
+  test.each(getOverlaySnippets())(
     '$detail is valid YAML under its key',
     (snippet) => {
       const text = snippet.insertText
@@ -355,7 +368,8 @@ describe('overlay snippets', () => {
   )
 
   test('cover the common directives', () => {
-    const keys = OVERLAY_SNIPPETS.map(({ key }) => key)
+    const snippets = getOverlaySnippets()
+    const keys = snippets.map(({ key }) => key)
 
     for (const key of [
       'prepend__rules',
@@ -366,7 +380,32 @@ describe('overlay snippets', () => {
       expect(keys).toContain(key)
     }
     expect(
-      OVERLAY_SNIPPETS.filter(({ key }) => key === 'filter__proxies').length,
+      snippets.filter(({ key }) => key === 'filter__proxies').length,
     ).toBeGreaterThanOrEqual(4)
+  })
+})
+
+describe('overlay documentation language', () => {
+  test('follows the application language', () => {
+    const original = getLocale
+    const read = () =>
+      getOverlayHover('prepend__rules:', 3, index, clash)!.contents
+
+    try {
+      overwriteGetLocale(() => 'en')
+      const english = read()
+      overwriteGetLocale(() => 'zh-cn')
+      const chinese = read()
+
+      expect(english).toContain(
+        m.editor_overlay_prepend_semantics({}, { locale: 'en' }),
+      )
+      expect(chinese).toContain(
+        m.editor_overlay_prepend_semantics({}, { locale: 'zh-cn' }),
+      )
+      expect(chinese).not.toBe(english)
+    } finally {
+      overwriteGetLocale(original)
+    }
   })
 })

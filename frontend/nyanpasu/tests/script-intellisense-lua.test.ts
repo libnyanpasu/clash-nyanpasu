@@ -5,6 +5,8 @@ import {
   type LuaCompletion,
 } from '../src/pages/(editor)/editor/_modules/script-intellisense/lua/analysis'
 import { getConfigKeys } from '../src/pages/(editor)/editor/_modules/script-intellisense/lua/config-schema'
+import { m } from '../src/paraglide/messages'
+import { getLocale, overwriteGetLocale } from '../src/paraglide/runtime'
 
 const configKeys = getConfigKeys()
 const keys = configKeys.map((entry) => entry.key)
@@ -381,5 +383,25 @@ describe('nested config paths', () => {
     expect(onStack?.startColumn).toBe('config.tun'.length + 1)
     expect(getLuaHover(line, 3)?.contents).toContain('config.tun')
     expect(getLuaHover(line, 3)?.contents).not.toContain('config.tun.stack')
+  })
+})
+
+describe('documentation language', () => {
+  test('follows the application language', () => {
+    const original = getLocale
+
+    try {
+      overwriteGetLocale(() => 'zh-cn')
+      const hover = getLuaHover('OrderedMap.keys(map)', 4)
+
+      expect(hover?.contents).toContain(
+        m.editor_lua_ordered_map_keys({}, { locale: 'zh-cn' }),
+      )
+      expect(hover?.contents).not.toContain(
+        m.editor_lua_ordered_map_keys({}, { locale: 'en' }),
+      )
+    } finally {
+      overwriteGetLocale(original)
+    }
   })
 })

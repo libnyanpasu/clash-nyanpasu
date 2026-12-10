@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings};
-use nyanpasu_runtime_values::sync::{SyncConflict, SyncResolution, SyncStatus};
+use nyanpasu_runtime_values::sync::{
+    SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus,
+};
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
@@ -114,11 +116,12 @@ impl SyncClient {
         self.call(Message::SyncScheduled).await
     }
 
+    /// Checks an endpoint without saving it and reports the vault it holds.
     pub async fn test_connection(
         &self,
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
-    ) -> Result<(), SyncFailure> {
+    ) -> Result<SyncConnectionReport, SyncFailure> {
         self.call(|reply| Message::TestConnection {
             settings,
             secrets,

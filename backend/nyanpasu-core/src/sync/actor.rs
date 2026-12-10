@@ -11,13 +11,14 @@ use nyanpasu_contracts::sync::{
     ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
 };
 use nyanpasu_runtime_values::sync::{
-    SyncAvailability, SyncConflict, SyncError, SyncOutcome, SyncPhase, SyncResolution, SyncStatus,
+    SyncAvailability, SyncConflict, SyncConnectionReport, SyncError, SyncOutcome, SyncPhase,
+    SyncResolution, SyncStatus,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    engine::{CycleError, CycleReport, open_store, run_cycle},
+    engine::{CycleError, CycleReport, fetch_head, open_store, run_cycle},
     ports::SyncPorts,
     state::SyncMeta,
 };
@@ -40,7 +41,7 @@ pub(super) enum Message {
     TestConnection {
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
-        reply: RpcReplyPort<Result<(), SyncFailure>>,
+        reply: RpcReplyPort<Result<SyncConnectionReport, SyncFailure>>,
     },
     /// Records every choice, then runs one cycle that consumes them all.
     ResolveConflicts {
@@ -194,6 +195,24 @@ impl SyncActor {
         }
         state.publish();
         Ok(report)
+    }
+
+    /// Checks the endpoint, then reads the head of the vault it holds. The
+    /// endpoint may hold a vault this device never joined, so the head is read
+    /// without this device's vault identity.
+    async fn describe_endpoint(
+        store: &dyn nyanpasu_contracts::sync::RemoteStore,
+    ) -> Result<SyncConnectionReport, SyncFailure> {
+        store
+            .check()
+            .await
+            .map_err(|source| to_failure(&CycleError::Remote { source }))?;
+        let head = fetch_head(store, &SyncMeta::default())
+            .await
+            .map_err(|error| to_failure(&error))?;
+        Ok(SyncConnectionReport {
+            head: head.as_ref().map(super::status::head_of),
+        })
     }
 
     /// Tells the facade the committed settings, so it can re-register the job.
@@ -389,10 +408,7 @@ impl Actor for SyncActor {
                     Ok(store)
                 })();
                 let result = match result {
-                    Ok(store) => {
-                        let check = store.check().await;
-                        check.map_err(|source| to_failure(&CycleError::Remote { source }))
-                    }
+                    Ok(store) => Self::describe_endpoint(store.as_ref()).await,
                     Err(failure) => Err(failure),
                 };
                 let _ = reply.send(result);

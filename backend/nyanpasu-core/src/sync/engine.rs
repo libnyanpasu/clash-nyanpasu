@@ -427,7 +427,7 @@ fn read_item(ports: &SyncPorts, item: &SyncItem) -> Result<Option<Vec<u8>>, Sync
     }
 }
 
-async fn fetch_head(
+pub(super) async fn fetch_head(
     store: &dyn RemoteStore,
     meta: &SyncMeta,
 ) -> Result<Option<CommitManifest>, CycleError> {

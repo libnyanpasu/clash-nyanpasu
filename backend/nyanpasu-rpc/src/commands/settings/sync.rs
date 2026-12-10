@@ -12,7 +12,9 @@ use nyanpasu_core::{
     client::NyanpasuClient,
     sync::{SettingsReply, SnapshotSummary},
 };
-use nyanpasu_runtime_values::sync::{SyncConflict, SyncResolution, SyncStatus};
+use nyanpasu_runtime_values::sync::{
+    SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -75,14 +77,15 @@ pub async fn configure_sync(
         .await?)
 }
 
-/// Checks reachability and credentials without saving anything.
+/// Checks reachability and credentials without saving anything, and reports
+/// the vault the endpoint already holds.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
 pub async fn test_sync_connection(
     client: RpcState<'_, NyanpasuClient>,
     settings: SyncSettings,
     secrets: Option<SyncSecrets>,
-) -> Result<()> {
+) -> Result<SyncConnectionReport> {
     Ok(client
         .test_sync_connection(settings, secrets.map(Into::into))
         .await?)

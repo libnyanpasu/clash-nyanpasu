@@ -1117,12 +1117,7 @@ impl Device {
 
     /// Starts the owner over this device, configured for the vault.
     async fn client(&self, vault: &MemoryRemoteStore) -> super::SyncClient {
-        let settings = SyncSettings {
-            provider: Some(ProviderConfig::Fs {
-                root: "vault".to_owned(),
-            }),
-            ..self.settings.clone()
-        };
+        let settings = vault_settings(self);
         let (settings_tx, _settings_rx) = tokio::sync::watch::channel(settings.clone());
         let adapters: Arc<dyn RemoteStoreFactory> =
             Arc::new(FixedFactory(Arc::new(vault.connect())));
@@ -1213,4 +1208,48 @@ async fn a_batch_with_an_unknown_conflict_records_nothing() {
         after.iter().all(|conflict| conflict.resolution.is_none()),
         "{after:?}"
     );
+}
+
+/// Settings that point the owner at the test vault.
+fn vault_settings(device: &Device) -> SyncSettings {
+    SyncSettings {
+        provider: Some(ProviderConfig::Fs {
+            root: "vault".to_owned(),
+        }),
+        ..device.settings.clone()
+    }
+}
+
+#[tokio::test]
+async fn a_connection_test_reports_an_empty_endpoint() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let client = device.client(&vault).await;
+
+    let report = client
+        .test_connection(vault_settings(&device), None)
+        .await
+        .unwrap();
+
+    assert_eq!(report.head, None);
+}
+
+#[tokio::test]
+async fn a_connection_test_reports_the_head_of_an_existing_vault() {
+    let vault = store();
+    let publisher = Device::new(&vault, "publisher");
+    publisher.put_file("a.yaml", b"proxies: []\n");
+    publisher.add_local_profile("a.yaml");
+    let published = publisher.sync(&vault).await;
+    let joiner = Device::new(&vault, "joiner");
+    let client = joiner.client(&vault).await;
+
+    let report = client
+        .test_connection(vault_settings(&joiner), None)
+        .await
+        .unwrap();
+
+    let head = report.head.expect("the vault has a commit");
+    assert_eq!(head.device_name, "publisher");
+    assert_eq!(Some(head), published.head);
 }

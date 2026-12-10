@@ -142,6 +142,13 @@ pub struct SyncResolution {
     pub choice: ConflictChoice,
 }
 
+/// What a connection test found at the endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncConnectionReport {
+    /// The newest commit of the vault there, or `None` for an empty endpoint.
+    pub head: Option<SyncHead>,
+}
+
 /// What the last completed cycle moved, by item.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncChanges {

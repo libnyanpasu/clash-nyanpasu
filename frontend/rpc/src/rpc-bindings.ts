@@ -1526,13 +1526,16 @@ export function createRpcClient(
       secrets: SyncSecrets_Deserialize | null,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('configure_sync', { settings, secrets }, options),
-    /**  Checks reachability and credentials without saving anything. */
+    /**
+     *  Checks reachability and credentials without saving anything, and reports
+     *  the vault the endpoint already holds.
+     */
     testSyncConnection: (
       settings: SyncSettings_Deserialize,
       secrets: SyncSecrets_Deserialize | null,
       options?: InvokeOptions,
     ) =>
-      __RPC_INVOKE<null>(
+      __RPC_INVOKE<SyncConnectionReport_Serialize>(
         'test_sync_connection',
         { settings, secrets },
         options,
@@ -13390,6 +13393,22 @@ export type SyncConflict_Serialize = {
   remote: string | null
   /**  The user's recorded choice, consumed by the next cycle. */
   resolution?: ConflictChoice
+}
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport =
+  SyncConnectionReport_Serialize | SyncConnectionReport_Deserialize
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport_Deserialize = {
+  /**  The newest commit of the vault there, or `None` for an empty endpoint. */
+  head?: SyncHead | null
+}
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport_Serialize = {
+  /**  The newest commit of the vault there, or `None` for an empty endpoint. */
+  head: SyncHead | null
 }
 
 /**  A classified sync failure. The UI localizes by variant. */

@@ -16,7 +16,7 @@ use nyanpasu_config::{
 use nyanpasu_paths::{LogicalPath, PathResolver};
 use nyanpasu_runtime_values::{
     configuration::BackgroundChangeOrigin,
-    sync::{SyncConflict, SyncResolution, SyncStatus},
+    sync::{SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus},
 };
 use nyanpasu_state_engine::Version;
 use snafu::{ResultExt as _, Snafu};
@@ -814,7 +814,7 @@ impl super::NyanpasuClient {
         &self,
         settings: nyanpasu_contracts::sync::SyncSettings,
         secrets: Option<nyanpasu_contracts::sync::ProviderSecrets>,
-    ) -> Result<(), SyncFailure> {
+    ) -> Result<SyncConnectionReport, SyncFailure> {
         self.sync().test_connection(settings, secrets).await
     }
 

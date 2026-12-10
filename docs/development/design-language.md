@@ -81,6 +81,15 @@ Floating chrome overlays (such as the `DataPage` bottom dock and floating pill c
 - Mandatory solid `bg-surface-container-high` fallbacks for browsers without `backdrop-filter`, `prefers-reduced-transparency: reduce`, and `prefers-contrast: more`, plus `motion-reduce:backdrop-blur-none`.
 - Never apply frosted blur to opaque reading panes, settings lists, or full-screen modal scrims.
 
+## Unsaved-change actions
+
+A page that edits a draft and saves it as a whole shows its save actions in `FloatingSaveDock` from `@/components/floating-save-dock`: a glass pill in the window's bottom-right corner that rises with the first edit and leaves once nothing is pending.
+
+- Do not pin a save bar to the bottom of the page (`sticky bottom-0`) and do not put Save and Discard in the page flow.
+- Compose the dock with the page's own status text (for example the number of pages with unsaved changes), discard and save handlers, and a `slot` name; the dock names its parts `${slot}`, `${slot}-discard` and `${slot}-apply`.
+- Controls that are not part of saving, such as opening a YAML editor, belong in the `actions` of `PageTitle`, not in the dock.
+- Leave room under the last control (`pb-20`) so the dock never covers it.
+
 ## Permitted non-dynamic color exceptions
 
 The following colors intentionally stay outside the dynamic surface ladder:

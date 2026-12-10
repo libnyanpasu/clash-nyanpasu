@@ -7,7 +7,7 @@ import { cva } from 'class-variance-authority'
 import { useState, type ComponentType } from 'react'
 import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
-import { ItemGroup } from '@nyanpasu/ui/item-group'
+import { ItemAction, ItemGroup } from '@nyanpasu/ui/item-group'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { m } from '@/paraglide/messages'
@@ -18,6 +18,7 @@ import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSync } from '@nyanpasu/query'
 import type { SyncStatus } from '@nyanpasu/rpc/types'
+import { Link } from '@tanstack/react-router'
 import {
   ItemContainer,
   ItemLabel,
@@ -227,6 +228,21 @@ export default function SyncStatusSection() {
           )}
         </SettingsCardContent>
       </SettingsCard>
+
+      {enabled && status.open_conflicts > 0 && (
+        <ItemAction
+          asChild
+          leading={<MergeRounded />}
+          leadingVariant="tonal"
+          title={m.settings_sync_conflicts_entry()}
+          description={m.settings_sync_conflicts_entry_description({
+            count: status.open_conflicts,
+          })}
+          data-slot="sync-conflicts-entry"
+        >
+          <Link to="/main/settings/sync/conflicts" />
+        </ItemAction>
+      )}
     </ItemGroup>
   )
 }

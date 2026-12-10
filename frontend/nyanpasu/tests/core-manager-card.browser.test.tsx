@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   queryPending: false,
   queryFetching: false,
   currentCore: 'mihomo',
+  coreKind: 'running',
   cores: {
     mihomo: {
       name: 'Mihomo',
@@ -51,6 +52,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     restartSidecar: vi.fn(),
     fetchRemote: { mutateAsync: vi.fn(), isPending: false },
   }),
+  useCoreView: () => ({ view: { kind: state.coreKind } }),
   useDeleteClashConnections: () => ({ mutateAsync: vi.fn() }),
   useSetting: () => ({ value: state.currentCore, upsert: vi.fn() }),
 }))
@@ -60,7 +62,7 @@ vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_, key: string) => () => key }),
 }))
 
-test('both core card entries expose a reinstall action after a failed version read', async ({
+test('the current core panel and unselected cores expose a reinstall action after a failed version read', async ({
   onTestFinished,
 }) => {
   state.updateCore.mockClear()
@@ -86,7 +88,7 @@ test('both core card entries expose a reinstall action after a failed version re
     .toBe(2)
   await expect
     .poll(() => view.container.querySelectorAll(`span.text-error`).length)
-    .toBe(2)
+    .toBe(3)
 
   await view
     .getByLabelText(m.settings_clash_core_manager_card_reinstall_core())
@@ -96,7 +98,7 @@ test('both core card entries expose a reinstall action after a failed version re
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
 })
 
-test('equal versions do not add update actions to either core card entry', async ({
+test('equal versions do not add update actions to any core', async ({
   onTestFinished,
 }) => {
   state.currentCore = 'mihomo'
@@ -167,10 +169,11 @@ test('a pending core operation disables every core action until it settles', asy
   const reinstallLabel = m.settings_clash_core_manager_card_reinstall_core()
   await view.getByLabelText(reinstallLabel).nth(0).click()
 
+  const coreActions =
+    'button:not([disabled]):not([data-slot="connected-button-group-item"])'
+
   await expect
-    .poll(
-      () => view.container.querySelectorAll('button:not([disabled])').length,
-    )
+    .poll(() => view.container.querySelectorAll(coreActions).length)
     .toBe(0)
   expect(
     view.container.querySelectorAll(
@@ -181,14 +184,12 @@ test('a pending core operation disables every core action until it settles', asy
   releaseUpdate()
 
   await expect
-    .poll(
-      () => view.container.querySelectorAll('button:not([disabled])').length,
-    )
+    .poll(() => view.container.querySelectorAll(coreActions).length)
     .toBeGreaterThan(0)
 })
 
 test.for(['pending', 'fetching'])(
-  '%s shows every core name and icon with only version skeletons',
+  '%s shows every core family and icon with only version skeletons',
   async (phase, { onTestFinished }) => {
     state.queryPending = phase === 'pending'
     state.queryFetching = phase === 'fetching'
@@ -205,15 +206,21 @@ test.for(['pending', 'fetching'])(
       await view.unmount()
     })
 
+    // One skeleton per core entry, plus the current core panel.
     expect(
       view.container.querySelectorAll('[data-slot="core-manager-skeleton"]'),
+    ).toHaveLength(Object.keys(ClashCores).length + 1)
+    expect(
+      view.container.querySelectorAll('[data-slot="core-manager-core"]'),
     ).toHaveLength(Object.keys(ClashCores).length)
-    for (const name of Object.values(ClashCores)) {
-      await expect.element(view.getByText(name, { exact: true })).toBeVisible()
+    for (const name of ['Mihomo', 'Clash Rust', 'Meow']) {
       await expect
-        .element(view.getByAltText(name, { exact: true }))
+        .element(view.getByRole('group', { name, exact: true }))
         .toBeVisible()
     }
+    await expect
+      .element(view.getByAltText('Mihomo', { exact: true }))
+      .toBeVisible()
     expect(
       view.container.querySelector('[data-slot="core-manager-card"]'),
     ).toHaveAttribute('aria-busy', phase === 'pending' ? 'true' : 'false')
@@ -234,10 +241,67 @@ test('the remaining cores can be selected', async ({ onTestFinished }) => {
 
   for (const core of Object.keys(ClashCores) as (keyof typeof ClashCores)[]) {
     if (core === state.currentCore) continue
-    await view.getByText(ClashCores[core], { exact: true }).click()
+    await view.container
+      .querySelector<HTMLElement>(`[data-core="${core}"]`)!
+      .click()
     await expect.poll(() => state.switchCore.mock.lastCall?.[0]).toBe(core)
   }
 })
+
+test('the current core cannot be selected again', async ({
+  onTestFinished,
+}) => {
+  state.currentCore = 'mihomo'
+  state.switchCore.mockClear()
+  const view = await render(
+    <TooltipProvider>
+      <BlockTaskProvider>
+        <CoreManagerCard />
+      </BlockTaskProvider>
+    </TooltipProvider>,
+  )
+  onTestFinished(async () => view.unmount())
+
+  const current = view.container.querySelector<HTMLElement>(
+    '[data-core="mihomo"]',
+  )!
+  expect(current).toHaveAttribute('aria-pressed', 'true')
+  current.click()
+
+  expect(state.switchCore).not.toHaveBeenCalled()
+})
+
+test.for([
+  { kind: 'running', tone: 'primary', spinning: true },
+  { kind: 'restarting', tone: 'tertiary', spinning: false },
+  { kind: 'stopped', tone: 'neutral', spinning: false },
+])(
+  'the current core panel is tinted and animated by a $kind core',
+  async ({ kind, tone, spinning }, { onTestFinished }) => {
+    state.coreKind = kind
+    const view = await render(
+      <TooltipProvider>
+        <BlockTaskProvider>
+          <CoreManagerCard />
+        </BlockTaskProvider>
+      </TooltipProvider>,
+    )
+    onTestFinished(async () => {
+      state.coreKind = 'running'
+      await view.unmount()
+    })
+
+    const panel = view.container.querySelector(
+      '[data-slot="core-manager-current-core"]',
+    )!
+    expect(panel).toHaveAttribute('data-tone', tone)
+    expect(
+      panel.querySelector(
+        '[data-slot="material-shape"][data-spinning="true"]',
+      ) !== null,
+    ).toBe(spinning)
+  },
+)
 
 test('a unit failed state on UpdaterProgressSummary surfaces the error message', async ({
   onTestFinished,

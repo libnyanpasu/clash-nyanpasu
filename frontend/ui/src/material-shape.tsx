@@ -1,19 +1,18 @@
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, type ComponentProps } from 'react'
+import { useEffect, useMemo, useRef, type ComponentProps } from 'react'
 import { cn } from '@nyanpasu/utils'
 
-const COOKIE_SYMMETRY_DEG = 60
+const DEFAULT_PETALS = 6
 const SQUARE_SYMMETRY_DEG = 90
-const SPIN_TURN_DURATION_S = 2.4
-const SPIN_VELOCITY_DEG_PER_S = 360 / SPIN_TURN_DURATION_S
-const SPIN_RAMP_DEG = 36
+const DEFAULT_SPIN_TURN_DURATION_S = 2.4
+const SPIN_RAMP_TIME_S = 0.24
 const SPIN_RAMP_DURATION_S = 0.35
 const SPIN_SETTLE_MIN_COAST_DEG = 15
 
-function cookiePolygon(depth: number) {
+function cookiePolygon(depth: number, petals = DEFAULT_PETALS) {
   return `polygon(${Array.from({ length: 96 }, (_, index) => {
     const angle = (index / 96) * Math.PI * 2
-    const radius = 47 - (depth * (1 - Math.cos(6 * angle))) / 2
+    const radius = 47 - (depth * (1 - Math.cos(petals * angle))) / 2
     return `${50 + radius * Math.cos(angle)}% ${50 + radius * Math.sin(angle)}%`
   }).join(',')})`
 }
@@ -32,6 +31,8 @@ export function MaterialShape({
   depth,
   inactiveSquare = false,
   spinning = false,
+  petals = DEFAULT_PETALS,
+  spinDuration = DEFAULT_SPIN_TURN_DURATION_S,
   className,
   style,
   ...props
@@ -40,6 +41,10 @@ export function MaterialShape({
   depth?: number
   inactiveSquare?: boolean
   spinning?: boolean
+  /** Number of petals of the cookie outline. */
+  petals?: number
+  /** Seconds one full turn takes while `spinning`. */
+  spinDuration?: number
 }) {
   const reducedMotion = useReducedMotion()
   const rotate = useMotionValue(0)
@@ -47,8 +52,18 @@ export function MaterialShape({
   const symmetryDeg =
     depth === undefined && !active && inactiveSquare
       ? SQUARE_SYMMETRY_DEG
-      : COOKIE_SYMMETRY_DEG
+      : 360 / petals
   const symmetryDegRef = useRef(symmetryDeg)
+  const outlines = useMemo(
+    () =>
+      petals === DEFAULT_PETALS
+        ? { cookie: COOKIE, softCookie: SOFT_COOKIE }
+        : {
+            cookie: cookiePolygon(8, petals),
+            softCookie: cookiePolygon(2, petals),
+          },
+    [petals],
+  )
 
   useEffect(() => {
     symmetryDegRef.current = symmetryDeg
@@ -61,20 +76,21 @@ export function MaterialShape({
       return
     }
 
+    const spinVelocity = 360 / spinDuration
     let cancelled = false
     let controls: ReturnType<typeof animate> | undefined
 
     if (spinning) {
       wasSpinningRef.current = true
       const current = rotate.get()
-      const rampTarget = current + SPIN_RAMP_DEG
+      const rampTarget = current + spinVelocity * SPIN_RAMP_TIME_S
       controls = animate(rotate, rampTarget, {
         duration: SPIN_RAMP_DURATION_S,
         ease: [0.55, 0.085, 0.68, 0.53],
         onComplete: () => {
           if (cancelled) return
           controls = animate(rotate, rampTarget + 360, {
-            duration: SPIN_TURN_DURATION_S,
+            duration: spinDuration,
             ease: 'linear',
             repeat: Infinity,
           })
@@ -89,7 +105,7 @@ export function MaterialShape({
       const delta = target - current
       const settleDuration = Math.min(
         0.85,
-        Math.max(0.28, (delta / SPIN_VELOCITY_DEG_PER_S) * 1.84),
+        Math.max(0.28, (delta / spinVelocity) * 1.84),
       )
       controls = animate(rotate, target, {
         duration: settleDuration,
@@ -106,7 +122,7 @@ export function MaterialShape({
       cancelled = true
       controls?.stop()
     }
-  }, [reducedMotion, rotate, spinning])
+  }, [reducedMotion, rotate, spinning, spinDuration])
 
   return (
     <motion.span
@@ -130,11 +146,11 @@ export function MaterialShape({
         clipPath:
           depth === undefined
             ? active
-              ? COOKIE
+              ? outlines.cookie
               : inactiveSquare
                 ? SQUARE
-                : SOFT_COOKIE
-            : cookiePolygon(depth),
+                : outlines.softCookie
+            : cookiePolygon(depth, petals),
       }}
       transition={{
         duration: reducedMotion ? 0 : 0.4,

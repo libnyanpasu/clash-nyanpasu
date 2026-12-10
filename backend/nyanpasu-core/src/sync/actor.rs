@@ -99,7 +99,6 @@ pub(super) struct State {
     adapters: Option<Arc<dyn RemoteStoreFactory>>,
     shutdown: CancellationToken,
     status: SyncStatus,
-    meta: SyncMeta,
     conflicts: Vec<SyncConflict>,
     /// Set for one cycle after an explicit sync-now, so a refused candidate is
     /// retried even though its content did not change.
@@ -175,7 +174,6 @@ impl SyncActor {
         let report = run_cycle(super::engine::CycleInput {
             ports: &state.ports,
             store,
-            meta: &state.meta,
             settings: &state.settings,
             status: &mut status,
             retry_blocked: state.retry_blocked,
@@ -289,10 +287,6 @@ impl Actor for SyncActor {
                 .count() as u32;
             status.last_success_at = loaded.meta.last_success_at;
         }
-        let meta = loaded
-            .as_ref()
-            .map(|loaded| loaded.meta.clone())
-            .unwrap_or_default();
         let conflicts = loaded.map(|loaded| loaded.conflicts).unwrap_or_default();
         Ok(State {
             ports: args.ports,
@@ -301,7 +295,6 @@ impl Actor for SyncActor {
             adapters: args.adapters,
             shutdown: args.shutdown,
             status,
-            meta,
             conflicts,
             retry_blocked: true,
         })

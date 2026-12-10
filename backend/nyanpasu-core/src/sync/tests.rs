@@ -376,12 +376,10 @@ impl Device {
     }
 
     async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let meta = self.state.load().unwrap().meta;
         let mut status = SyncStatus::default();
         run_cycle(CycleInput {
             ports: &self.ports,
             store: Arc::new(store.connect()),
-            meta: &meta,
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
@@ -470,12 +468,10 @@ async fn sync_with(
     vault: &MemoryRemoteStore,
     retry_blocked: bool,
 ) -> super::engine::CycleReport {
-    let meta = device.state.load().unwrap().meta;
     let mut status = SyncStatus::default();
     run_cycle(CycleInput {
         ports: &device.ports,
         store: Arc::new(vault.connect()),
-        meta: &meta,
         settings: &device.settings,
         status: &mut status,
         retry_blocked,
@@ -764,12 +760,10 @@ impl MismatchedDevice {
     }
 
     async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let meta = self.state.load().unwrap().meta;
         let mut status = SyncStatus::default();
         run_cycle(CycleInput {
             ports: &self.ports,
             store: Arc::new(store.connect()),
-            meta: &meta,
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
@@ -1039,7 +1033,6 @@ async fn a_broken_state_store_stops_the_cycle() {
     let result = run_cycle(CycleInput {
         ports: &ports,
         store: Arc::new(vault.connect()),
-        meta: &SyncMeta::default(),
         settings: &SyncSettings::default(),
         status: &mut status,
         retry_blocked: false,
@@ -1050,12 +1043,10 @@ async fn a_broken_state_store_stops_the_cycle() {
 
 /// Runs one cycle and returns the status it left, to read what it recorded.
 async fn status_after(device: &Device, vault: &MemoryRemoteStore) -> SyncStatus {
-    let meta = device.state.load().unwrap().meta;
     let mut status = SyncStatus::default();
     run_cycle(CycleInput {
         ports: &device.ports,
         store: Arc::new(vault.connect()),
-        meta: &meta,
         settings: &device.settings,
         status: &mut status,
         retry_blocked: false,
@@ -1252,4 +1243,40 @@ async fn a_connection_test_reports_the_head_of_an_existing_vault() {
     let head = report.head.expect("the vault has a commit");
     assert_eq!(head.device_name, "publisher");
     assert_eq!(Some(head), published.head);
+}
+
+#[tokio::test]
+async fn each_device_commits_under_its_own_stable_id() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.put_file("a.yaml", b"proxies: []\n");
+    second.add_local_profile("a.yaml");
+    second.sync(&vault).await;
+    first.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+
+    let store = vault.connect();
+    let commits = super::engine::list_commits(&store).await.unwrap();
+    let id_of = |name: &str| -> Vec<String> {
+        let mut ids: Vec<String> = commits
+            .iter()
+            .filter(|commit| commit.device.name == name)
+            .map(|commit| commit.device.id.as_str().to_owned())
+            .collect();
+        ids.dedup();
+        ids
+    };
+    let first_ids = id_of("first");
+    let second_ids = id_of("second");
+    assert_eq!(first_ids.len(), 1, "{commits:?}");
+    assert_eq!(second_ids.len(), 1, "{commits:?}");
+    assert_ne!(first_ids, second_ids);
+    assert_eq!(
+        first.state.load().unwrap().meta.device_id.unwrap().as_str(),
+        first_ids[0]
+    );
 }

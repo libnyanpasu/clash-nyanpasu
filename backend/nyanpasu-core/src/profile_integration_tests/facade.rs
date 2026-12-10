@@ -1,13 +1,12 @@
 //! Facade integration with real profile, log, backup and runtime files.
 
 use super::test_support::{test_client_args_with_endpoint, test_client_with_fetcher};
-#[cfg(unix)]
-use crate::client::test_support::facade::local_config_request;
 use crate::{
     client::{
         NyanpasuClient, test_support,
         test_support::{
-            TestCheckAnswer, TestControlEndpoint, facade::test_client,
+            TestCheckAnswer, TestControlEndpoint,
+            facade::{local_config_request, test_client},
             minimal_file_profile_request, test_runtime_paths,
         },
     },
@@ -389,7 +388,6 @@ async fn managed_edit_uses_candidate_bytes_and_rejects_invalid_runtime_without_o
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn delete_profile_cascades_script_and_profile_scoped_storage_cleanup() {
-    use crate::client::test_support::facade::local_config_request;
     use nyanpasu_config::{
         profile::{
             LocalBinding, ManagedProfilePath, MaterializedFile, NewProfileRequest,

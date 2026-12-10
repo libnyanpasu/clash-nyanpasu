@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { m } from '@/paraglide/messages'
 import type { DnsDraft } from '../src/hooks/use-dns-settings'
+import { dirtyDnsPages } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-pages'
 import { dnsDraftFromYaml, dnsDraftToYaml } from '../src/utils/dns-yaml'
 
 const SAVED: DnsDraft = {
@@ -69,4 +70,18 @@ test('a YAML document that is not a mapping is refused', () => {
   expect(() => dnsDraftFromYaml('dns: 1\n', SAVED)).toThrow(
     m.settings_clash_dns_yaml_not_mapping({ key: 'dns' }),
   )
+})
+
+test('finds the pages whose settings differ from the saved ones', () => {
+  expect(dirtyDnsPages(SAVED, SAVED)).toEqual([])
+
+  expect(
+    dirtyDnsPages(
+      {
+        dns: { ...SAVED.dns, nameserver: [], ipv6: true },
+        hosts: { 'router.lan': '192.168.1.1' },
+      },
+      SAVED,
+    ),
+  ).toEqual(['basic', 'upstream', 'hosts'])
 })

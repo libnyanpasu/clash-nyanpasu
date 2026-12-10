@@ -869,13 +869,12 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
     .fill('phone')
   // A role is chosen by default and explains itself; its grid shows what it grants and cannot
   // be edited.
+  const grant = dialog.getByRole('combobox', {
+    name: m.settings_remote_access_token_grant(),
+  })
   await expect
-    .element(
-      dialog.getByRole('radio', {
-        name: m.settings_remote_access_role_viewer(),
-      }),
-    )
-    .toBeChecked()
+    .element(grant)
+    .toHaveTextContent(m.settings_remote_access_role_viewer())
   await expect
     .element(
       dialog.getByText(m.settings_remote_access_role_viewer_description()),
@@ -895,8 +894,9 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
       })
       .query(),
   ).toBeNull()
-  await dialog
-    .getByRole('radio', { name: m.settings_remote_access_role_admin() })
+  await grant.click()
+  await view
+    .getByRole('option', { name: m.settings_remote_access_role_admin() })
     .click()
   await expect
     .element(
@@ -911,8 +911,9 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
     )
     .toBeVisible()
   // A custom map offers every resource but remote.
-  await dialog
-    .getByRole('radio', { name: m.settings_remote_access_role_custom() })
+  await grant.click()
+  await view
+    .getByRole('option', { name: m.settings_remote_access_role_custom() })
     .click()
   expect(
     dialog

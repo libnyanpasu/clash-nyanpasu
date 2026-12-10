@@ -113,6 +113,7 @@ async fn frozen_content_preserves_lenient_build_and_strict_candidate_policy() {
                 clash: ClashConfig::default(),
                 app: NyanpasuAppConfig::default(),
                 content: captured.clone(),
+                script_storage_revision: 0,
             },
             nyanpasu_config::runtime::executor::ResolvedPortBindings {
                 mixed_port: 7890,
@@ -178,6 +179,7 @@ async fn a_stopped_composition_keeps_the_members_before_the_failure() {
                 clash: ClashConfig::default(),
                 app: NyanpasuAppConfig::default(),
                 content,
+                script_storage_revision: 0,
             },
             nyanpasu_config::runtime::executor::ResolvedPortBindings {
                 mixed_port: 7890,

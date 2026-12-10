@@ -129,6 +129,7 @@ pub(in crate::client) fn build_snapshot(
         clash,
         profiles,
         content,
+        script_storage_revision: _,
     } = inputs;
     let core = app.core;
     let builtin_enabled = app.enable_builtin_enhanced;

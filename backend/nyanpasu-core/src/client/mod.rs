@@ -621,6 +621,8 @@ impl NyanpasuClient {
         let candidates = Arc::new(candidate_inspection::CandidateStore::new(Arc::new(
             candidate_inspection::TempCandidateFiles::new(&paths),
         )));
+        let script_storage_revision =
+            reconciler::ScriptStorageRevisionReader::from_storage(script_storage.as_ref());
         let reconciler =
             reconciler::RuntimeReconcilerClient::spawn(reconciler::RuntimeReconcilerArgs {
                 revisions: revisions.clone(),
@@ -628,6 +630,7 @@ impl NyanpasuClient {
                 application: application.snapshot_handle(),
                 clash: clash_config.snapshot_handle(),
                 profile_content: profiles.content_reader(),
+                script_storage_revision: script_storage_revision.clone(),
                 core: core_v2.clone(),
                 service,
                 builder: builder.clone(),
@@ -649,6 +652,7 @@ impl NyanpasuClient {
                     application: application.snapshot_handle(),
                     clash: clash_config.snapshot_handle(),
                     profile_content: profiles.content_reader(),
+                    script_storage_revision,
                     builder,
                     ports: ports.clone(),
                     revisions,
@@ -2152,7 +2156,20 @@ impl NyanpasuClient {
         Ok(store.list_items(transform_id, scope)?)
     }
 
-    pub fn set_script_storage_item(
+    async fn notify_script_storage_changed(&self, previous_revision: u64, current_revision: u64) {
+        if current_revision > previous_revision {
+            self.inner
+                .reconciler
+                .script_storage_committed(current_revision);
+            let _ = self
+                .inner
+                .reconciler
+                .script_storage_settled(current_revision)
+                .await;
+        }
+    }
+
+    pub async fn set_script_storage_item(
         &self,
         transform_id: &ProfileId,
         key: &str,
@@ -2166,6 +2183,7 @@ impl NyanpasuClient {
         let resolved_scope = scope.unwrap_or(ScriptStorageScope::Script);
         self.ensure_target_config_profile_exists(&resolved_scope)?;
         let store = self.require_script_storage()?;
+        let before = store.current_revision();
         store.set(
             transform_id,
             &resolved_scope,
@@ -2173,10 +2191,13 @@ impl NyanpasuClient {
             value,
             StorageAccessMode::ReadWrite,
         )?;
-        Ok(store.usage(transform_id)?)
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
     }
 
-    pub fn delete_script_storage_item(
+    pub async fn delete_script_storage_item(
         &self,
         transform_id: &ProfileId,
         key: &str,
@@ -2188,16 +2209,20 @@ impl NyanpasuClient {
         self.ensure_transform_profile_exists(transform_id)?;
         let resolved_scope = scope.unwrap_or(ScriptStorageScope::Script);
         let store = self.require_script_storage()?;
+        let before = store.current_revision();
         store.delete(
             transform_id,
             &resolved_scope,
             key,
             StorageAccessMode::ReadWrite,
         )?;
-        Ok(store.usage(transform_id)?)
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
     }
 
-    pub fn clear_script_storage(
+    pub async fn clear_script_storage(
         &self,
         transform_id: &ProfileId,
         scope: Option<nyanpasu_config::script_storage::ScriptStorageScope>,
@@ -2205,6 +2230,7 @@ impl NyanpasuClient {
         use nyanpasu_config::script_storage::{ScriptStoragePort as _, StorageAccessMode};
         self.ensure_transform_profile_exists(transform_id)?;
         let store = self.require_script_storage()?;
+        let before = store.current_revision();
         match scope {
             Some(resolved_scope) => {
                 store.clear(transform_id, &resolved_scope, StorageAccessMode::ReadWrite)?;
@@ -2213,7 +2239,10 @@ impl NyanpasuClient {
                 store.clear_transform(transform_id)?;
             }
         }
-        Ok(store.usage(transform_id)?)
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
     }
 
     pub async fn reorder_profile(

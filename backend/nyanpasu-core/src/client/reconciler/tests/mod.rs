@@ -352,6 +352,7 @@ async fn workflow_graph_with_clients(
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
             profile_content: profiles.content_reader(),
+            script_storage_revision: Default::default(),
             core,
             service,
             builder: builder.clone(),

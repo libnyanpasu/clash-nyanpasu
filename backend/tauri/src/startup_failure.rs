@@ -89,6 +89,10 @@ impl StartupFailure {
                 FailureKind::Internal,
                 Some(paths.storage_path().into_std_path_buf()),
             ),
+            Error::OpenScriptStorage { .. } => (
+                FailureKind::Internal,
+                Some(paths.script_storage_path().into_std_path_buf()),
+            ),
             Error::BuildClient { source } => match source {
                 SetupError::LoadApplication {
                     source: nyanpasu_core::client::application::Error::LoadState { path, .. },

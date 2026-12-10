@@ -106,11 +106,13 @@ impl RuntimeReconciler {
             .capture_committed_inputs(application.state.clone(), clash.state.clone())
             .await;
         self.round_degradations.clear();
+        let script_storage = inputs.script_storage_revision;
         let mut round = Round {
             seen: EngineVersions {
                 application: application.version,
                 clash: clash.version,
                 profiles,
+                script_storage,
             },
             conclusion: Conclusion::Closed,
             observation: None,

@@ -37,6 +37,7 @@ pub(in crate::client) struct Args {
     pub application: StateSnapshot<NyanpasuAppConfig>,
     pub clash: StateSnapshot<ClashConfig>,
     pub profile_content: crate::state::mutation::ProfileContentReader,
+    pub script_storage_revision: super::preparation::ScriptStorageRevisionReader,
     pub builder: Arc<dyn RuntimeBuildPort>,
     pub ports: Arc<SessionPortResolver>,
     pub revisions: RuntimeRevisionAllocator,
@@ -51,6 +52,7 @@ impl CandidateCheck {
             application,
             clash,
             profile_content,
+            script_storage_revision,
             builder,
             ports,
             revisions,
@@ -58,8 +60,9 @@ impl CandidateCheck {
             workflow,
             candidates,
         } = args;
-        let preparation =
-            RuntimePreparation::new(profile_content, builder, ports).with_revisions(revisions);
+        let preparation = RuntimePreparation::new(profile_content, builder, ports)
+            .with_revisions(revisions)
+            .with_script_storage_revision(script_storage_revision);
         Self {
             application,
             clash,

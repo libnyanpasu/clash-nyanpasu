@@ -333,6 +333,7 @@ pub(super) async fn fixture_from(
             clash: clash.snapshot_handle().load().state.clone(),
             profiles: Arc::new(profiles.snapshot_handle().load().state.clone()),
             content: super::super::inputs::FrozenProfileContent::default(),
+            script_storage_revision: 0,
         }
         .target_key();
         store.confirm_applied(Arc::new(receipt));
@@ -357,6 +358,7 @@ pub(super) async fn fixture_from(
                 profiles.snapshot_handle(),
                 Default::default(),
             ),
+            script_storage_revision: Default::default(),
             core: core.clone(),
             service,
             builder: builder.clone(),
@@ -376,6 +378,7 @@ pub(super) async fn fixture_from(
         super::super::check::CandidateCheck::new(super::super::check::Args {
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
+            script_storage_revision: Default::default(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),
                 Default::default(),

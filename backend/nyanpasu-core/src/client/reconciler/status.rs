@@ -16,6 +16,7 @@ pub struct EngineVersions {
     pub application: Version,
     pub clash: Version,
     pub profiles: Version,
+    pub script_storage: u64,
 }
 impl EngineVersions {
     pub(crate) fn of(&self, domain: ConfigDomain) -> Version {

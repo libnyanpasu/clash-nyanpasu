@@ -35,6 +35,7 @@ use nyanpasu_updater::PreparedCoreBinary;
 use plan::Trigger;
 use ports::RuntimeBuildPort;
 use preparation::RuntimePreparation;
+pub(in crate::client) use preparation::ScriptStorageRevisionReader;
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio::sync::{broadcast, watch};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -103,6 +104,9 @@ enum Message {
         domain: nyanpasu_runtime_values::mutation::ConfigDomain,
         version: nyanpasu_state_engine::Version,
     },
+    ScriptStorageCommitted {
+        revision: u64,
+    },
     Tick,
     ServiceReadiness,
     CoreChanged,
@@ -136,6 +140,7 @@ pub(super) struct RuntimeReconcilerArgs {
     pub application: StateSnapshot<nyanpasu_config::application::NyanpasuAppConfig>,
     pub clash: StateSnapshot<nyanpasu_config::clash::config::ClashConfig>,
     pub profile_content: crate::state::mutation::ProfileContentReader,
+    pub script_storage_revision: ScriptStorageRevisionReader,
     pub core: CoreClient,
     pub service: ServiceClient,
     pub builder: Arc<dyn RuntimeBuildPort>,
@@ -305,6 +310,13 @@ impl Actor for RuntimeReconcilerActor {
                     "notification follows snapshot publication"
                 );
             }
+            Message::ScriptStorageCommitted { revision } => {
+                state.round(Trigger::SourceCommitted).await;
+                debug_assert!(
+                    state.reconciler.borrow().seen.script_storage >= revision,
+                    "notification follows script storage commit"
+                );
+            }
             Message::ServiceReadiness => {
                 #[cfg(test)]
                 {
@@ -444,7 +456,8 @@ impl RuntimeReconcilerClient {
         let core = args.core.observer();
         let preparation =
             RuntimePreparation::new(args.profile_content, args.builder, args.ports.clone())
-                .with_revisions(args.revisions);
+                .with_revisions(args.revisions)
+                .with_script_storage_revision(args.script_storage_revision);
         let workflow = RuntimeReconciler {
             notifications: args.notifications,
             clash: args.clash,
@@ -625,6 +638,39 @@ impl RuntimeReconcilerClient {
             .0
             .actor
             .cast(Message::SourceCommitted { domain, version });
+    }
+
+    pub(crate) fn script_storage_committed(&self, revision: u64) {
+        let _ = self
+            .0
+            .actor
+            .cast(Message::ScriptStorageCommitted { revision });
+    }
+
+    pub(crate) async fn script_storage_settled(&self, revision: u64) -> ReconcilerStatus {
+        let mut status = self.0.reconciler.clone();
+        loop {
+            let current = status.borrow_and_update().clone();
+            if status.has_changed().is_err() {
+                return ReconcilerStatus {
+                    conclusion: Conclusion::Closed,
+                    active: None,
+                    ..current
+                };
+            }
+            if matches!(current.conclusion, Conclusion::Closed)
+                || (current.active.is_none() && current.seen.script_storage >= revision)
+            {
+                return current;
+            }
+            if status.changed().await.is_err() {
+                return ReconcilerStatus {
+                    conclusion: Conclusion::Closed,
+                    active: None,
+                    ..current
+                };
+            }
+        }
     }
 
     pub(crate) async fn settled(

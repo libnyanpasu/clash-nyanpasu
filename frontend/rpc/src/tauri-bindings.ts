@@ -1751,7 +1751,11 @@ export type StorageValueChangedEvent_Serialize = {
 /**  Whether this build and this device can sync. */
 export type SyncAvailability =
   /**  The shell supplied no sync adapters. */
-  'unsupported' | 'disabled' | 'enabled'
+  | 'unsupported'
+  | 'disabled'
+  | 'enabled'
+  /**  Saved sync state is unavailable; no cycle may infer a fresh baseline. */
+  | 'paused'
 
 /**  Why an item is held back rather than synced or applied. */
 export type SyncBlockedReason =
@@ -1766,6 +1770,13 @@ export type SyncBlockedReason =
   | { kind: 'runtime_refused'; reason: string }
   /**  The candidate could not be checked; a later cycle retries it. */
   | { kind: 'runtime_unavailable'; reason: string }
+
+/**  One exact deletion plan waiting for the user's approval. */
+export type SyncDeletionApproval = {
+  id: string
+  items: string[]
+  total_files: number
+}
 
 /**  A classified sync failure. The UI localizes by variant. */
 export type SyncError =
@@ -1833,6 +1844,8 @@ export type SyncStatus_Deserialize = {
   head?: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged?: boolean
+  vault_changed?: boolean
+  pending_deletions?: SyncDeletionApproval | null
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -1850,6 +1863,8 @@ export type SyncStatus_Serialize = {
   head: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged: boolean
+  vault_changed: boolean
+  pending_deletions: SyncDeletionApproval | null
 }
 
 export type TrafficRate = {

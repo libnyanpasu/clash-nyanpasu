@@ -1839,7 +1839,9 @@ export function createQueryBindings(rpc: RpcClient) {
     enableSync: () =>
       mutationOptions({
         mutationKey: ['enableSync'],
-        mutationFn: () => commands.enableSync(),
+        mutationFn: (input: {
+          strategy: Parameters<typeof commands.enableSync>[0]
+        }) => commands.enableSync(input.strategy),
       }),
     disableSync: () =>
       mutationOptions({
@@ -1849,7 +1851,14 @@ export function createQueryBindings(rpc: RpcClient) {
     syncNow: () =>
       mutationOptions({
         mutationKey: ['syncNow'],
-        mutationFn: () => commands.syncNow(),
+        mutationFn: (input: {
+          approvedDeletions: Parameters<typeof commands.syncNow>[0]
+        }) => commands.syncNow(input.approvedDeletions),
+      }),
+    acknowledgeSyncVaultChange: () =>
+      mutationOptions({
+        mutationKey: ['acknowledgeSyncVaultChange'],
+        mutationFn: () => commands.acknowledgeSyncVaultChange(),
       }),
     resolveSyncConflict: () =>
       mutationOptions({
@@ -1998,6 +2007,7 @@ export function createQueryBindings(rpc: RpcClient) {
     enableSync: () => ['enableSync'],
     disableSync: () => ['disableSync'],
     syncNow: () => ['syncNow'],
+    acknowledgeSyncVaultChange: () => ['acknowledgeSyncVaultChange'],
     resolveSyncConflict: () => ['resolveSyncConflict'],
     restoreSyncSnapshot: () => ['restoreSyncSnapshot'],
   }

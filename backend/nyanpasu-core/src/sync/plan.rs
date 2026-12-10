@@ -78,6 +78,10 @@ pub struct PlannedItem {
     pub local: SideItem,
     pub remote: SideItem,
     pub baseline: SideItem,
+    /// Whether the plan changes this device's known units or file bytes.
+    pub local_changed: bool,
+    /// Whether the plan changes the remote's units or file bytes.
+    pub remote_changed: bool,
 }
 
 /// Everything one cycle plans.
@@ -95,17 +99,13 @@ impl Plan {
     /// Whether the local side must change at all.
     #[must_use]
     pub fn changes_local(&self) -> bool {
-        self.items
-            .iter()
-            .any(|item| matches!(item.action, ItemAction::Pull | ItemAction::Merge))
+        self.items.iter().any(|item| item.local_changed)
     }
 
     /// Whether the next commit differs from the remote head.
     #[must_use]
     pub fn changes_remote(&self) -> bool {
-        self.items
-            .iter()
-            .any(|item| matches!(item.action, ItemAction::Push | ItemAction::Merge))
+        self.items.iter().any(|item| item.remote_changed)
     }
 }
 
@@ -155,6 +155,9 @@ pub struct PlanInput<'a> {
     pub pinned: &'a BTreeSet<LogicalPath>,
     /// Recorded resolutions, keyed by conflict id.
     pub resolutions: &'a BTreeMap<String, ConflictSide>,
+    /// An item already waiting for explicit review must not be auto-resolved
+    /// when the initial join policy stops applying on the next cycle.
+    pub reviewing: &'a BTreeSet<LogicalPath>,
 }
 
 pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
@@ -167,6 +170,7 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
         policy,
         pinned,
         resolutions,
+        reviewing,
     } = input;
     let keys: BTreeSet<&LogicalPath> = baseline
         .keys()
@@ -183,7 +187,11 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
             [&base, &local_side, &remote_side],
             documents.get(logical),
             base_documents.get(logical),
-            policy,
+            if reviewing.contains(logical) {
+                ConflictPolicy::Manual
+            } else {
+                policy
+            },
             pinned.contains(logical),
             resolutions,
         )?;
@@ -216,9 +224,11 @@ fn plan_item(
             PlannedItem {
                 logical: logical.clone(),
                 action,
-                local: local.clone(),
-                remote: remote.clone(),
+                local: baseline.clone(),
+                remote: baseline.clone(),
                 baseline: baseline.clone(),
+                local_changed: action == ItemAction::Pull,
+                remote_changed: action == ItemAction::Push,
             },
             Vec::new(),
         )
@@ -235,6 +245,8 @@ fn plan_item(
                 local: local.clone(),
                 remote: local.clone(),
                 baseline: local.clone(),
+                local_changed: false,
+                remote_changed: true,
             },
             vec![conflict(
                 logical,
@@ -274,6 +286,8 @@ fn plan_item(
             PlannedItem {
                 logical: logical.clone(),
                 action: ItemAction::Merge,
+                local_changed: local_side.sha256 != local.sha256,
+                remote_changed: remote_side.sha256 != remote.sha256,
                 local: local_side,
                 remote: remote_side,
                 baseline: baseline_side,
@@ -329,6 +343,8 @@ fn plan_item(
             local: next_local,
             remote: next_remote,
             baseline: SideItem::document(output.baseline),
+            local_changed: output.local_changed,
+            remote_changed: output.remote_changed,
         },
         conflicts,
     ))
@@ -383,6 +399,7 @@ mod tests {
             policy,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
+            reviewing: &BTreeSet::new(),
         })
         .unwrap()
     }
@@ -502,6 +519,7 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             pinned: &pinned,
             resolutions: &BTreeMap::new(),
+            reviewing: &BTreeSet::new(),
         })
         .unwrap();
         assert_eq!(plan.items[0].action, ItemAction::Push);
@@ -541,6 +559,7 @@ mod tests {
             policy: ConflictPolicy::Manual,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
+            reviewing: &BTreeSet::new(),
         })
         .unwrap();
         assert!(plan.conflicts.is_empty());

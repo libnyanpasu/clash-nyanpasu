@@ -42,6 +42,7 @@ export const backupKindChipVariants = cva(
     variants: {
       kind: {
         manual: 'bg-secondary-container text-on-secondary-container',
+        sync: 'bg-primary-container text-on-primary-container',
         migration: 'bg-tertiary-container text-on-tertiary-container',
         other: 'bg-surface-container-highest text-on-surface-variant',
       },
@@ -51,6 +52,7 @@ export const backupKindChipVariants = cva(
 
 const BACKUP_KIND_LABELS: Record<ConfigBackupOrigin['type'], () => string> = {
   manual: m.settings_storage_backup_kind_manual,
+  sync: m.settings_storage_backup_kind_sync,
   migration: m.settings_storage_backup_kind_migration,
   other: m.settings_storage_backup_kind_other,
 }

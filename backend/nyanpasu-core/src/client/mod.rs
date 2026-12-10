@@ -796,6 +796,8 @@ impl NyanpasuClient {
             application: application.clone(),
             clash: clash_config.clone(),
             profiles: profiles.clone(),
+            storage: storage.clone(),
+            bundle_metadata,
             adapters: sync_adapters,
             hub: sync_status.clone(),
             shutdown: shutdown.child_token(),

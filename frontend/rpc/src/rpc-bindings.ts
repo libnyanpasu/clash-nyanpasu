@@ -1495,14 +1495,21 @@ export function createRpcClient(
         options,
       ),
     /**  Runs the first cycle and keeps syncing. */
-    enableSync: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', undefined, options),
+    enableSync: (strategy: JoinStrategy | null, options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', { strategy }, options),
     /**  Stops syncing; local data and the remote vault stay. */
     disableSync: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('disable_sync', undefined, options),
     /**  Runs one cycle now. */
-    syncNow: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('sync_now', undefined, options),
+    syncNow: (approvedDeletions: string | null, options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncRunView_Serialize>(
+        'sync_now',
+        { approvedDeletions },
+        options,
+      ),
+    /**  Dismisses the durable notice that the device has joined a replacement vault. */
+    acknowledgeSyncVaultChange: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('acknowledge_sync_vault_change', undefined, options),
     /**  Records a conflict resolution and runs a cycle. */
     resolveSyncConflict: (
       conflictId: string,
@@ -4232,6 +4239,8 @@ export type ConfigBackupOrigin =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Deserialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -4243,6 +4252,8 @@ export type ConfigBackupOrigin_Deserialize =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Serialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -7034,6 +7045,9 @@ export type IpcError_Serialize = {
   /**  The original error, copied by the user for diagnosis when permitted. */
   detail?: string
 }
+
+/**  What a device without a baseline does on its first cycle. */
+export type JoinStrategy = 'prefer_remote' | 'prefer_local' | 'review'
 
 export type JournalDto =
   { kind: 'durable' } | { kind: 'degraded'; code: string }
@@ -13202,7 +13216,11 @@ export type SubscriptionInfo_Serialize = {
 /**  Whether this build and this device can sync. */
 export type SyncAvailability =
   /**  The shell supplied no sync adapters. */
-  'unsupported' | 'disabled' | 'enabled'
+  | 'unsupported'
+  | 'disabled'
+  | 'enabled'
+  /**  Saved sync state is unavailable; no cycle may infer a fresh baseline. */
+  | 'paused'
 
 /**  Why an item is held back rather than synced or applied. */
 export type SyncBlockedReason =
@@ -13256,6 +13274,13 @@ export type SyncConflict_Serialize = {
   remote: string | null
   /**  The user's recorded choice, consumed by the next cycle. */
   resolution?: ConflictChoice
+}
+
+/**  One exact deletion plan waiting for the user's approval. */
+export type SyncDeletionApproval = {
+  id: string
+  items: string[]
+  total_files: number
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
@@ -13418,6 +13443,8 @@ export type SyncSettings_Deserialize = {
   provider?: ProviderConfig_Deserialize | null
   device_name: string
   conflict_policy: ConflictPolicy
+  /**  Chosen once on first enable; reused if the vault must be joined again. */
+  join_strategy?: JoinStrategy | null
   /**  `0` means manual only, as for remote profile refresh. */
   interval_minutes: number
   sync_on_change: boolean
@@ -13430,6 +13457,8 @@ export type SyncSettings_Serialize = {
   provider: ProviderConfig_Serialize | null
   device_name: string
   conflict_policy: ConflictPolicy
+  /**  Chosen once on first enable; reused if the vault must be joined again. */
+  join_strategy: JoinStrategy | null
   /**  `0` means manual only, as for remote profile refresh. */
   interval_minutes: number
   sync_on_change: boolean
@@ -13464,6 +13493,8 @@ export type SyncStatus_Deserialize = {
   head?: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged?: boolean
+  vault_changed?: boolean
+  pending_deletions?: SyncDeletionApproval | null
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -13481,6 +13512,8 @@ export type SyncStatus_Serialize = {
   head: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged: boolean
+  vault_changed: boolean
+  pending_deletions: SyncDeletionApproval | null
 }
 
 /**

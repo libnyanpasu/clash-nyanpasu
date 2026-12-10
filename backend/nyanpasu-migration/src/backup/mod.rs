@@ -25,8 +25,10 @@ use std::{
 
 pub const MIGRATION_PREFIX: &str = "migration-";
 pub const MANUAL_PREFIX: &str = "manual-";
+pub const SYNC_PREFIX: &str = "sync-";
 pub const KEEP_MIGRATION_BACKUPS: usize = 3;
 pub const KEEP_MANUAL_BACKUPS: usize = 3;
+pub const KEEP_SYNC_BACKUPS: usize = 3;
 
 const MANIFEST_FILE: &str = "manifest.json";
 const CONFIG_DIR: &str = "config";
@@ -66,6 +68,7 @@ pub enum BackupKind<'a> {
         target: &'a Version,
     },
     Manual,
+    Sync,
 }
 
 /// Exports a consistent snapshot of an open store without copying its locked file.
@@ -106,6 +109,7 @@ pub struct BackupInfo {
 enum ManifestKind {
     Manual,
     Migration,
+    Sync,
     /// Written by a version that knows a kind this one does not.
     #[serde(other)]
     Unknown,
@@ -187,6 +191,7 @@ fn backup_name(req: &BackupRequest<'_>) -> String {
             format!("{MIGRATION_PREFIX}{stamp}-{from}-to-{target}")
         }
         BackupKind::Manual => format!("{MANUAL_PREFIX}{stamp}"),
+        BackupKind::Sync => format!("{SYNC_PREFIX}{stamp}"),
     }
 }
 
@@ -399,6 +404,7 @@ fn manifest(req: &BackupRequest<'_>, symlinks: Vec<ManifestSymlink>) -> Manifest
             Some(target.to_string()),
         ),
         BackupKind::Manual => (ManifestKind::Manual, None, None),
+        BackupKind::Sync => (ManifestKind::Sync, None, None),
     };
     Manifest {
         kind,
@@ -455,6 +461,20 @@ mod tests {
             kind: BackupKind::Manual,
             now: now(),
         }
+    }
+
+    #[test]
+    fn a_sync_backup_has_its_own_origin_and_retention_prefix() {
+        let directory = tempfile::tempdir().unwrap();
+        let resolver = paths(directory.path());
+        write(&resolver.profiles_path(), "profiles");
+        let storage = directory.path().join("unused-storage.db");
+        let mut request = manual(&resolver, StorageSource::File(&storage));
+        request.kind = BackupKind::Sync;
+        let backup = create_backup(&request).unwrap();
+        assert_eq!(backup.name, format!("{SYNC_PREFIX}{STAMP}"));
+        let restored = Backup::try_from_path(&backup.path).unwrap();
+        assert_eq!(restored.origin, BackupOrigin::Sync);
     }
 
     fn assert_backup_excludes_remote_access_secrets(config_dir: &Path, data_dir: &Path) {

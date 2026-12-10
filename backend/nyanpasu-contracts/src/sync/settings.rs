@@ -29,9 +29,9 @@ pub enum SyncNetwork {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum JoinStrategy {
+    #[default]
     PreferRemote,
     PreferLocal,
-    #[default]
     Review,
 }
 
@@ -42,6 +42,9 @@ pub struct SyncSettings {
     pub provider: Option<ProviderConfig>,
     pub device_name: String,
     pub conflict_policy: ConflictPolicy,
+    /// Chosen once on first enable; reused if the vault must be joined again.
+    #[serde(default)]
+    pub join_strategy: Option<JoinStrategy>,
     /// `0` means manual only, as for remote profile refresh.
     pub interval_minutes: u64,
     pub sync_on_change: bool,
@@ -55,6 +58,7 @@ impl Default for SyncSettings {
             provider: None,
             device_name: String::new(),
             conflict_policy: ConflictPolicy::Manual,
+            join_strategy: None,
             interval_minutes: 0,
             sync_on_change: true,
             network: SyncNetwork::default(),

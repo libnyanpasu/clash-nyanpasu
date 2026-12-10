@@ -2,6 +2,7 @@
 # [baseline] uses Linux rows; platform differences: + row adds/replaces, - name removes.
 
 [baseline]
+acknowledge_sync_vault_change | desktop | - | - | mutation | settings:write
 activate_profile | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
 apply_network_automation | desktop | - | os_integration,presentation,elevation | mutation | system:write
 ask_native_dialog | desktop | dialog | - | mutation | system:write

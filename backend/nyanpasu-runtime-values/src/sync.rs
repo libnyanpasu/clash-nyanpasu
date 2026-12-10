@@ -15,6 +15,8 @@ pub enum SyncAvailability {
     Unsupported,
     Disabled,
     Enabled,
+    /// Saved sync state is unavailable; no cycle may infer a fresh baseline.
+    Paused,
 }
 
 /// The phase of the current or last cycle.
@@ -99,6 +101,14 @@ pub struct SyncHead {
     pub created_at: String,
 }
 
+/// One exact deletion plan waiting for the user's approval.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncDeletionApproval {
+    pub id: String,
+    pub items: Vec<String>,
+    pub total_files: u32,
+}
+
 /// Which side of a conflict a resolution chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -159,6 +169,10 @@ pub struct SyncStatus {
     /// The last cycle merged a diverged remote branch.
     #[serde(default)]
     pub diverged: bool,
+    #[serde(default)]
+    pub vault_changed: bool,
+    #[serde(default)]
+    pub pending_deletions: Option<SyncDeletionApproval>,
 }
 
 impl Default for SyncStatus {
@@ -175,6 +189,8 @@ impl Default for SyncStatus {
             blocked_items: Vec::new(),
             head: None,
             diverged: false,
+            vault_changed: false,
+            pending_deletions: None,
         }
     }
 }

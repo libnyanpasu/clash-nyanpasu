@@ -14,11 +14,13 @@ use nyanpasu_config::sync::{
     ConflictKind, DocumentError, ObjectId, PortableDocument, canonical_text, project_application,
     project_clash, project_profiles,
 };
-use nyanpasu_contracts::sync::{PutCondition, RemoteError, RemoteStore, RemoteStoreFactory};
+use nyanpasu_contracts::sync::{
+    JoinStrategy, PutCondition, RemoteError, RemoteStore, RemoteStoreFactory,
+};
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
 use nyanpasu_runtime_values::sync::{
-    BlockedItem, SyncBlockedReason, SyncConflict, SyncConflictKind, SyncOutcome, SyncPhase,
-    SyncProgress, SyncStatus,
+    BlockedItem, SyncBlockedReason, SyncConflict, SyncConflictKind, SyncDeletionApproval,
+    SyncOutcome, SyncPhase, SyncProgress, SyncStatus,
 };
 use snafu::{ResultExt as _, Snafu};
 
@@ -37,6 +39,8 @@ const VAULT_DIRECTORY: &str = "nyanpasu-sync";
 const FORMAT_KEY: &str = "format.json";
 const COMMITS_PREFIX: &str = "commits/";
 const OBJECTS_PREFIX: &str = "objects/";
+/// Require approval if a cycle deletes strictly more than this share of local files.
+const DELETE_APPROVAL_THRESHOLD_PERCENT: usize = 50;
 
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub))]
@@ -65,6 +69,8 @@ pub enum CycleError {
     ObjectId {
         source: nyanpasu_config::sync::CanonicalError,
     },
+    #[snafu(display("the planned object for {item} has no matching bytes"))]
+    ObjectMismatch { item: LogicalPath },
 }
 
 /// What one cycle did, for the report and the status.
@@ -83,6 +89,7 @@ pub struct CycleReport {
     pub diverged: bool,
     /// The remote is no longer the vault this device last synchronized with.
     pub vault_changed: bool,
+    pub pending_deletions: Option<SyncDeletionApproval>,
     /// An owner moved during the cycle; a fresh cycle must replan.
     pub replan: bool,
 }
@@ -96,6 +103,8 @@ pub struct CycleInput<'a> {
     pub status: &'a mut SyncStatus,
     /// A manual trigger retries candidates the core refused.
     pub retry_blocked: bool,
+    /// Approval for the exact pending deletion plan, not a general bypass.
+    pub approved_deletions: Option<&'a str>,
 }
 
 /// Runs one cycle and returns what it did.
@@ -112,12 +121,13 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         settings,
         status,
         retry_blocked,
+        approved_deletions,
     } = input;
     if ports.shutdown.is_cancelled() {
         return Err(CycleError::Cancelled);
     }
-    let policy = settings.conflict_policy;
     status.phase = SyncPhase::Scanning;
+    status.pending_deletions = None;
     let mut report = CycleReport::default();
     let mut loaded = ports.state.load().context(StateSnafu)?;
     let scan = scan(ports).await?;
@@ -155,7 +165,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The merge base must be what this device and the head last agreed on.
     // Using this device's own baseline when the head belongs to another branch
     // would read the sibling's lack of this device's changes as a revert.
-    select_base(
+    let joining = select_base(
         store.as_ref(),
         &history,
         &mut loaded,
@@ -164,7 +174,30 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     )
     .await?;
     status.diverged = report.diverged;
+    loaded.meta.vault_change_pending |= report.vault_changed;
+    status.vault_changed = loaded.meta.vault_change_pending;
     let resolutions = resolution_map(&loaded.conflicts);
+    let reviewing = loaded
+        .conflicts
+        .iter()
+        .filter_map(|conflict| LogicalPath::parse(&conflict.item).ok())
+        .collect::<BTreeSet<_>>();
+    let policy = if joining {
+        match settings.join_strategy.unwrap_or_default() {
+            JoinStrategy::PreferRemote => nyanpasu_config::sync::ConflictPolicy::RemoteWins,
+            JoinStrategy::PreferLocal => nyanpasu_config::sync::ConflictPolicy::LocalWins,
+            JoinStrategy::Review => nyanpasu_config::sync::ConflictPolicy::Manual,
+        }
+    } else {
+        settings.conflict_policy
+    };
+    // Defaults are only comparison values for known, shared document units
+    // on a join. They are never item-level deletion evidence.
+    let defaults = if joining {
+        join_defaults(&documents)?
+    } else {
+        BTreeMap::new()
+    };
 
     status.phase = SyncPhase::Planning;
     let baseline_state = baseline_state(&loaded.baseline);
@@ -174,10 +207,15 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         local: &scan.local,
         remote: &remote,
         documents: &documents,
-        base_documents: &loaded.baseline_documents,
+        base_documents: if joining {
+            &defaults
+        } else {
+            &loaded.baseline_documents
+        },
         policy,
         pinned: &pinned,
         resolutions: &resolutions,
+        reviewing: &reviewing,
     })
     .context(PlanSnafu)?;
     // A failed local observation is not evidence of absence. A document
@@ -195,8 +233,19 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     );
     report.blocked.append(&mut remote_blocked);
     exclude_unavailable(&mut plan, &unavailable);
-    report.conflicts = conflicts_from(&plan);
+    report.conflicts = conflicts_preserving_unavailable(&plan, &loaded.conflicts, &unavailable);
     status.open_conflicts = report.conflicts.len() as u32;
+    if let Some(approval) = deletion_approval(&plan, &scan, head, history.vault.as_ref())
+        && approved_deletions != Some(approval.id.as_str())
+    {
+        report.pending_deletions = Some(approval.clone());
+        status.pending_deletions = Some(approval);
+        report.outcome = Some(SyncOutcome::Degraded);
+        status.last_result = report.outcome;
+        status.phase = SyncPhase::Idle;
+        status.progress = None;
+        return Ok(report);
+    }
     if plan.items.is_empty() && report.blocked.is_empty() {
         if let (Some(head), Some(vault)) = (head, &history.vault)
             && (loaded.meta.vault_id.as_ref() != Some(&vault.vault_id)
@@ -212,6 +261,12 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
                 &BTreeMap::new(),
             )?;
         }
+        if loaded.conflicts != report.conflicts {
+            ports
+                .state
+                .save_conflicts(&report.conflicts)
+                .context(StateSnafu)?;
+        }
         report.outcome = Some(SyncOutcome::UpToDate);
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
@@ -223,6 +278,9 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     });
 
     status.phase = SyncPhase::Snapshotting;
+    if joining {
+        ports.snapshots.backup_join().await.context(ApplySnafu)?;
+    }
     // A pre-image must be a pair that actually existed: file bytes come from
     // the guarded capture, and the documents are read now. Profiles keeps the
     // catalog bytes captured under the same guard as its files.
@@ -232,14 +290,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     }
 
     status.phase = SyncPhase::Downloading;
-    let downloaded = download(
-        store.as_ref(),
-        &plan,
-        &remote_head,
-        &scan.local,
-        &mut remote_blocked,
-    )
-    .await?;
+    let incoming = download(store.as_ref(), &plan, &mut remote_blocked).await?;
     // Downloads may fail integrity checks after planning. An unavailable
     // item must take no part in apply, upload, commit or baseline advancement.
     unavailable.extend(
@@ -249,21 +300,21 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     );
     report.blocked.append(&mut remote_blocked);
     exclude_unavailable(&mut plan, &unavailable);
-    report.conflicts = conflicts_from(&plan);
+    report.conflicts = conflicts_preserving_unavailable(&plan, &loaded.conflicts, &unavailable);
     status.open_conflicts = report.conflicts.len() as u32;
 
-    // A merge result is new content on both sides: it is applied locally and
-    // uploaded as a new object. Computing it once keeps the two in step.
-    let merged = merged_objects(&plan, &downloaded, &scan);
+    // Each side has its own target value. An unresolved conflict is not a
+    // single merged object that can be applied to both sides.
+    let outgoing = outgoing_objects(&plan, &scan)?;
 
     status.phase = SyncPhase::Applying;
     let outcomes = apply_local(
         ports,
         ApplyInput {
             plan: &plan,
-            downloaded: &downloaded,
-            merged: &merged,
+            incoming: &incoming,
             scan: &scan,
+            remote: &remote_head,
             loaded: &loaded,
             retry_blocked,
         },
@@ -271,51 +322,67 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     )
     .await?;
 
-    status.phase = SyncPhase::Uploading;
-    upload(store.as_ref(), &plan, &scan.objects, &merged).await?;
-
-    status.phase = SyncPhase::Committing;
-    let committed = commit(
-        store.as_ref(),
-        meta,
-        settings,
-        CommitInput {
-            plan: &plan,
-            objects: &scan.objects,
-            merged: &merged,
-            codecs: &scan.codecs,
-            head,
-            expected_vault: history.vault.as_ref().map(|vault| &vault.vault_id),
-        },
-    )
-    .await?;
-    let commit = committed.manifest;
-    report.contended = committed.contended;
-    status.phase = SyncPhase::Confirming;
-    let confirmed = list_commits(store.as_ref()).await?;
-    report.head = confirmed.first().map(super::status::head_of);
-    status.head = report.head.clone();
-    // A proposed commit is not agreement. A lost generation claim or a commit
-    // not yet visible must leave the previous baseline intact for replanning.
-    let settled =
-        !committed.contended && confirmed.iter().any(|candidate| candidate.id == commit.id);
-    report.replan |= !settled;
-    status.phase = SyncPhase::Finalizing;
-    if settled {
-        advance_baseline(
-            ports,
-            &plan,
-            &commit,
-            &loaded,
-            &committed.vault_id,
-            &scan.codecs,
-            &outcomes,
-        )?;
-        ports
-            .state
-            .save_conflicts(&report.conflicts)
-            .context(StateSnafu)?;
-        save_blocked(ports, &loaded, &plan, &outcomes, &report)?;
+    let committed = if plan.changes_remote() {
+        status.phase = SyncPhase::Uploading;
+        upload(store.as_ref(), &plan, &outgoing).await?;
+        status.phase = SyncPhase::Committing;
+        Some(
+            commit(
+                store.as_ref(),
+                meta,
+                settings,
+                CommitInput {
+                    plan: &plan,
+                    objects: &outgoing,
+                    codecs: &scan.codecs,
+                    head,
+                    expected_vault: history.vault.as_ref().map(|vault| &vault.vault_id),
+                },
+            )
+            .await?,
+        )
+    } else if let Some(head) = head {
+        let vault = match history.vault {
+            Some(vault) => vault,
+            None => ensure_vault(store.as_ref()).await?,
+        };
+        Some(Committed {
+            manifest: head.clone(),
+            vault_id: vault.vault_id,
+            contended: false,
+        })
+    } else {
+        None
+    };
+    if let Some(committed) = committed {
+        let commit = committed.manifest;
+        report.contended = committed.contended;
+        status.phase = SyncPhase::Confirming;
+        let confirmed = list_commits(store.as_ref()).await?;
+        report.head = confirmed.first().map(super::status::head_of);
+        status.head = report.head.clone();
+        // A proposed commit is not agreement. A lost generation claim or a commit
+        // not yet visible must leave the previous baseline intact for replanning.
+        let settled =
+            !committed.contended && confirmed.iter().any(|candidate| candidate.id == commit.id);
+        report.replan |= !settled;
+        status.phase = SyncPhase::Finalizing;
+        if settled {
+            advance_baseline(
+                ports,
+                &plan,
+                &commit,
+                &loaded,
+                &committed.vault_id,
+                &scan.codecs,
+                &outcomes,
+            )?;
+            ports
+                .state
+                .save_conflicts(&report.conflicts)
+                .context(StateSnafu)?;
+            save_blocked(ports, &loaded, &plan, &scan.local, &remote_head, &outcomes)?;
+        }
     }
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
@@ -341,6 +408,55 @@ fn count(plan: &Plan, action: ItemAction) -> u32 {
         .count() as u32
 }
 
+fn deletion_approval(
+    plan: &Plan,
+    scan: &Scan,
+    head: Option<&CommitManifest>,
+    vault: Option<&VaultFormat>,
+) -> Option<SyncDeletionApproval> {
+    let files = scan
+        .codecs
+        .iter()
+        .filter(|(_, codec)| matches!(codec, ItemCodec::Text | ItemCodec::Binary))
+        .count();
+    let deleted: Vec<_> = plan
+        .items
+        .iter()
+        .filter(|item| {
+            item.local_changed
+                && !item.local.is_present()
+                && scan
+                    .codecs
+                    .get(&item.logical)
+                    .is_some_and(|codec| matches!(codec, ItemCodec::Text | ItemCodec::Binary))
+        })
+        .map(|item| {
+            (
+                item.logical.as_str(),
+                scan.local
+                    .get(&item.logical)
+                    .and_then(|side| side.sha256.as_deref()),
+            )
+        })
+        .collect();
+    if deleted.len() * 100 <= files * DELETE_APPROVAL_THRESHOLD_PERCENT {
+        return None;
+    }
+    let content = serde_json::json!({
+        "head": head.map(|head| head.id.as_str()),
+        "vault": vault.map(|vault| vault.vault_id.as_str()),
+        "files": files,
+        "deleted": deleted,
+    });
+    Some(SyncDeletionApproval {
+        id: ObjectId::of(&nyanpasu_config::sync::canonical_json(&content))
+            .as_str()
+            .to_owned(),
+        items: deleted.iter().map(|(path, _)| (*path).to_owned()).collect(),
+        total_files: files as u32,
+    })
+}
+
 fn exclude_unavailable(plan: &mut Plan, unavailable: &BTreeSet<LogicalPath>) {
     plan.items
         .retain(|item| !unavailable.contains(&item.logical));
@@ -351,6 +467,33 @@ fn exclude_unavailable(plan: &mut Plan, unavailable: &BTreeSet<LogicalPath>) {
             .and_then(|(logical, _)| LogicalPath::parse(logical).ok())
             .is_some_and(|logical| unavailable.contains(&logical))
     });
+}
+
+fn conflicts_preserving_unavailable(
+    plan: &Plan,
+    previous: &[SyncConflict],
+    unavailable: &BTreeSet<LogicalPath>,
+) -> Vec<SyncConflict> {
+    let mut conflicts = conflicts_from(plan);
+    conflicts.extend(
+        previous
+            .iter()
+            .filter(|conflict| {
+                LogicalPath::parse(&conflict.item)
+                    .ok()
+                    .is_some_and(|logical| unavailable.contains(&logical))
+            })
+            .cloned()
+            .map(|mut conflict| {
+                if conflict.resolution
+                    == Some(nyanpasu_runtime_values::sync::ConflictChoice::KeepBoth)
+                {
+                    conflict.resolution = None;
+                }
+                conflict
+            }),
+    );
+    conflicts
 }
 
 struct Scan {
@@ -544,7 +687,7 @@ fn capture_pre_images(
 ) -> Result<BTreeMap<LogicalPath, Vec<u8>>, CycleError> {
     let mut pre_images = BTreeMap::new();
     for item in &plan.items {
-        if !matches!(item.action, ItemAction::Pull | ItemAction::Merge) {
+        if !item.local_changed {
             continue;
         }
         let bytes = match item.logical.as_str() {
@@ -570,7 +713,7 @@ async fn select_base(
     loaded: &mut LoadedState,
     blocked: &mut Vec<BlockedItem>,
     report: &mut CycleReport,
-) -> Result<(), CycleError> {
+) -> Result<bool, CycleError> {
     let head = history.commits.first();
     let previous = loaded.meta.baseline_commit.is_some() || loaded.meta.vault_id.is_some();
     let same_vault = history.vault.as_ref().is_some_and(|vault| {
@@ -591,7 +734,7 @@ async fn select_base(
             .collect();
         let head_ancestors = ancestry(&head.id, &by_id);
         if head_ancestors.contains(baseline) {
-            return Ok(());
+            return Ok(false);
         }
         report.diverged = true;
         let local_ancestors = ancestry(baseline, &by_id);
@@ -613,7 +756,7 @@ async fn select_base(
             loaded.baseline = baseline;
             loaded.baseline_documents =
                 fetch_remote_documents(store, Some(common), blocked).await?;
-            return Ok(());
+            return Ok(false);
         }
     }
     // A first join, an unrelated vault or a history with no provable base
@@ -623,7 +766,57 @@ async fn select_base(
     loaded.baseline_documents.clear();
     loaded.conflicts.clear();
     loaded.blocked.clear();
-    Ok(())
+    Ok(true)
+}
+
+fn join_defaults(
+    documents: &BTreeMap<LogicalPath, (PortableDocument, PortableDocument)>,
+) -> Result<BTreeMap<LogicalPath, PortableDocument>, CycleError> {
+    use nyanpasu_config::{
+        application::NyanpasuAppConfig, clash::config::ClashConfig, profile::Profiles,
+    };
+    let defaults = [
+        (
+            fixed_key(APPLICATION_ITEM),
+            project_application(&NyanpasuAppConfig::default()).context(DocumentSnafu)?,
+        ),
+        (
+            fixed_key(CLASH_ITEM),
+            project_clash(&ClashConfig::default()).context(DocumentSnafu)?,
+        ),
+        (
+            fixed_key(PROFILES_ITEM),
+            project_profiles(&Profiles::default()).context(DocumentSnafu)?,
+        ),
+    ];
+    Ok(defaults
+        .into_iter()
+        .filter_map(|(logical, mut default)| {
+            let (local, remote) = documents.get(&logical)?;
+            default.payload.retain(|key, _| {
+                local.payload.contains_key(key) && remote.payload.contains_key(key)
+            });
+            if logical.as_str() == CLASH_ITEM
+                && let Some(defaults) = default
+                    .payload
+                    .get_mut("overrides")
+                    .and_then(serde_json::Value::as_object_mut)
+                && let (Some(local), Some(remote)) = (
+                    local
+                        .payload
+                        .get("overrides")
+                        .and_then(serde_json::Value::as_object),
+                    remote
+                        .payload
+                        .get("overrides")
+                        .and_then(serde_json::Value::as_object),
+                )
+            {
+                defaults.retain(|key, _| local.contains_key(key) && remote.contains_key(key));
+            }
+            Some((logical, default))
+        })
+        .collect())
 }
 
 fn ancestry<'a>(
@@ -718,30 +911,21 @@ async fn list_commits(store: &dyn RemoteStore) -> Result<Vec<CommitManifest>, Cy
 async fn download(
     store: &dyn RemoteStore,
     plan: &Plan,
-    remote_head: &PortableState,
-    local: &PortableState,
     blocked: &mut Vec<BlockedItem>,
 ) -> Result<BTreeMap<LogicalPath, Vec<u8>>, CycleError> {
     let mut downloaded: BTreeMap<LogicalPath, Vec<u8>> = BTreeMap::new();
     for item in &plan.items {
-        if !matches!(item.action, ItemAction::Pull | ItemAction::Merge) {
+        if !item.local_changed {
             continue;
         }
-        // The object to fetch is what the head holds, not a merge result this
-        // device has not uploaded yet.
-        let Some(sha) = remote_head
-            .get(&item.logical)
-            .and_then(|side| side.sha256.as_ref())
-        else {
+        // A document target is already the verified, decoded merge result.
+        if let Some(document) = &item.local.document {
+            downloaded.insert(item.logical.clone(), document.to_canonical_bytes());
+            continue;
+        }
+        let Some(sha) = &item.local.sha256 else {
             continue;
         };
-        if local
-            .get(&item.logical)
-            .and_then(|side| side.sha256.as_ref())
-            == Some(sha)
-        {
-            continue;
-        }
         let bytes = store
             .get(&object_key(sha))
             .await
@@ -764,34 +948,39 @@ fn integrity_failure(logical: &LogicalPath) -> BlockedItem {
     }
 }
 
-/// The bytes of each merged item: the local value wins for an open conflict,
-/// the merged value otherwise.
-fn merged_objects(
+/// The bytes for the remote targets, independently of the local targets.
+fn outgoing_objects(
     plan: &Plan,
-    downloaded: &BTreeMap<LogicalPath, Vec<u8>>,
     scan: &Scan,
-) -> BTreeMap<LogicalPath, Vec<u8>> {
-    let mut merged = BTreeMap::new();
+) -> Result<BTreeMap<LogicalPath, Vec<u8>>, CycleError> {
+    let mut outgoing = BTreeMap::new();
     for item in &plan.items {
-        if item.action != ItemAction::Merge {
+        if !item.remote_changed {
             continue;
         }
-        if let Some(document) = &item.remote.document {
-            merged.insert(item.logical.clone(), document.to_canonical_bytes());
-        } else if let Some(bytes) = downloaded.get(&item.logical) {
-            merged.insert(item.logical.clone(), bytes.clone());
-        } else if let Some(bytes) = scan.objects.get(&item.logical) {
-            merged.insert(item.logical.clone(), bytes.clone());
-        }
+        let Some(sha) = &item.remote.sha256 else {
+            continue;
+        };
+        let bytes = item
+            .remote
+            .document
+            .as_ref()
+            .map(PortableDocument::to_canonical_bytes)
+            .or_else(|| scan.objects.get(&item.logical).cloned())
+            .filter(|bytes| ObjectId::of(bytes).as_str() == sha)
+            .ok_or_else(|| CycleError::ObjectMismatch {
+                item: item.logical.clone(),
+            })?;
+        outgoing.insert(item.logical.clone(), bytes);
     }
-    merged
+    Ok(outgoing)
 }
 
 struct ApplyInput<'a> {
     plan: &'a Plan,
-    downloaded: &'a BTreeMap<LogicalPath, Vec<u8>>,
-    merged: &'a BTreeMap<LogicalPath, Vec<u8>>,
+    incoming: &'a BTreeMap<LogicalPath, Vec<u8>>,
     scan: &'a Scan,
+    remote: &'a PortableState,
     loaded: &'a super::state::LoadedState,
     retry_blocked: bool,
 }
@@ -803,9 +992,9 @@ async fn apply_local(
 ) -> Result<BTreeMap<LogicalPath, ApplyOutcome>, CycleError> {
     let ApplyInput {
         plan,
-        downloaded,
-        merged,
+        incoming,
         scan,
+        remote,
         loaded,
         retry_blocked,
     } = input;
@@ -821,26 +1010,15 @@ async fn apply_local(
     // A document item is applied from its merged projection; a file from the
     // downloaded bytes. A merge that changed nothing local is not applied.
     for item in &plan.items {
-        let bytes = match item.action {
-            ItemAction::Pull => downloaded.get(&item.logical),
-            ItemAction::Merge => merged.get(&item.logical),
-            ItemAction::Push | ItemAction::None => None,
-        };
-        let Some(bytes) = bytes else {
+        let Some(bytes) = incoming.get(&item.logical) else {
             continue;
         };
         // A candidate the core already refused is not retried unchanged: it
         // waits until either side's content moves, or the user retries.
         if !retry_blocked
             && let Some(record) = refused.get(&item.logical)
-            && record.local.as_ref() == item_resulting_local(item).as_ref()
-            && record.remote.as_ref()
-                == item
-                    .remote
-                    .sha256
-                    .as_deref()
-                    .and_then(|sha| ObjectId::parse(sha).ok())
-                    .as_ref()
+            && record.local == observed_id(&scan.local, &item.logical)
+            && record.remote == observed_id(remote, &item.logical)
         {
             report.blocked.push(BlockedItem {
                 item: item.logical.to_string(),
@@ -929,11 +1107,10 @@ async fn apply_local(
     }
     // A remote deletion applies only to a file, and only when the plan chose it.
     for item in &plan.items {
-        if item.remote.is_present() || !item.local.is_present() {
+        if !item.local_changed || item.local.is_present() {
             continue;
         }
-        if matches!(item.action, ItemAction::Pull | ItemAction::Merge) {
-            let _ = scan;
+        if scan.local.contains_key(&item.logical) {
             let result = if item.logical.as_str().starts_with("profiles/") {
                 ports.files.remove_text(&item.logical)
             } else {
@@ -951,11 +1128,11 @@ async fn apply_local(
     Ok(outcomes)
 }
 
-/// The local content identity an apply would leave behind for this item.
-fn item_resulting_local(item: &super::plan::PlannedItem) -> Option<ObjectId> {
-    item.local
-        .sha256
-        .as_deref()
+/// The identity observed before applying the plan.
+fn observed_id(state: &PortableState, logical: &LogicalPath) -> Option<ObjectId> {
+    state
+        .get(logical)
+        .and_then(|item| item.sha256.as_deref())
         .and_then(|sha| ObjectId::parse(sha).ok())
 }
 
@@ -963,26 +1140,22 @@ async fn upload(
     store: &dyn RemoteStore,
     plan: &Plan,
     objects: &BTreeMap<LogicalPath, Vec<u8>>,
-    merged: &BTreeMap<LogicalPath, Vec<u8>>,
 ) -> Result<(), CycleError> {
     for item in &plan.items {
-        let bytes = match item.action {
-            ItemAction::Push => objects.get(&item.logical),
-            ItemAction::Merge => merged.get(&item.logical),
-            ItemAction::Pull | ItemAction::None => None,
-        };
-        // A push uploads the local value; a merge uploads the merged value.
-        let sha = match item.action {
-            ItemAction::Push => item.local.sha256.as_ref(),
-            ItemAction::Merge => item.remote.sha256.as_ref(),
-            ItemAction::Pull | ItemAction::None => None,
-        };
-        let (Some(bytes), Some(sha)) = (bytes, sha) else {
+        let (Some(bytes), Some(sha)) = (objects.get(&item.logical), item.remote.sha256.as_ref())
+        else {
             continue;
         };
         let key = object_key(sha);
-        if store.get(&key).await.is_ok() {
-            continue;
+        match store.get(&key).await {
+            Ok(existing) if ObjectId::of(&existing).as_str() == sha => continue,
+            Ok(_) => {
+                return Err(CycleError::ObjectMismatch {
+                    item: item.logical.clone(),
+                });
+            }
+            Err(RemoteError::NotFound { .. }) => {}
+            Err(source) => return Err(CycleError::Remote { source }),
         }
         match store
             .put(&key, bytes.clone().into(), PutCondition::Any)
@@ -1002,7 +1175,6 @@ async fn upload(
 struct CommitInput<'a> {
     plan: &'a Plan,
     objects: &'a BTreeMap<LogicalPath, Vec<u8>>,
-    merged: &'a BTreeMap<LogicalPath, Vec<u8>>,
     codecs: &'a BTreeMap<LogicalPath, ItemCodec>,
     head: Option<&'a CommitManifest>,
     expected_vault: Option<&'a VaultId>,
@@ -1024,7 +1196,6 @@ async fn commit(
     let CommitInput {
         plan,
         objects,
-        merged,
         codecs,
         head,
         expected_vault,
@@ -1052,20 +1223,14 @@ async fn commit(
     let mut items: BTreeMap<LogicalPath, CommitItem> =
         head.map(|head| head.items.clone()).unwrap_or_default();
     for item in &plan.items {
-        if item.action == ItemAction::None && item.baseline.sha256 == item.remote.sha256 {
+        if !item.remote_changed {
             continue;
         }
-        // A push commits the local value; every other action commits the
-        // remote value the plan settled on.
-        let next = match item.action {
-            ItemAction::Push => &item.local,
-            ItemAction::Pull | ItemAction::Merge | ItemAction::None => &item.remote,
-        };
+        let next = &item.remote;
         match &next.sha256 {
             Some(sha) => {
-                let size = merged
+                let size = objects
                     .get(&item.logical)
-                    .or_else(|| objects.get(&item.logical))
                     .map_or(0, |bytes| bytes.len() as u64);
                 let revision = next
                     .document
@@ -1097,21 +1262,7 @@ async fn commit(
                 );
             }
             None => {
-                if let Some(previous) = &item.local.sha256 {
-                    items.insert(
-                        item.logical.clone(),
-                        CommitItem::Deleted(super::commit::Tombstone {
-                            deleted: super::commit::TombstoneBody {
-                                generation,
-                                device: device.id.clone(),
-                                at: super::clock::now_iso8601(),
-                                last_sha256: ObjectId::parse(previous).context(ObjectIdSnafu)?,
-                            },
-                        }),
-                    );
-                } else {
-                    items.remove(&item.logical);
-                }
+                items.remove(&item.logical);
             }
         }
     }
@@ -1302,8 +1453,9 @@ fn save_blocked(
     ports: &SyncPorts,
     loaded: &super::state::LoadedState,
     plan: &Plan,
+    local: &PortableState,
+    remote: &PortableState,
     outcomes: &BTreeMap<LogicalPath, ApplyOutcome>,
-    report: &CycleReport,
 ) -> Result<(), CycleError> {
     let mut records: BTreeMap<LogicalPath, super::state::BlockedRecord> = loaded
         .blocked
@@ -1321,12 +1473,8 @@ fn save_blocked(
                     item.logical.clone(),
                     super::state::BlockedRecord {
                         logical: item.logical.clone(),
-                        local: item_resulting_local(item),
-                        remote: item
-                            .remote
-                            .sha256
-                            .as_deref()
-                            .and_then(|sha| ObjectId::parse(sha).ok()),
+                        local: observed_id(local, &item.logical),
+                        remote: observed_id(remote, &item.logical),
                         reason: reason.clone(),
                         at: super::clock::now_iso8601(),
                     },
@@ -1339,7 +1487,6 @@ fn save_blocked(
     // Preserve only items the plan mentioned this cycle; anything else is stale.
     let active: BTreeSet<&LogicalPath> = plan.items.iter().map(|item| &item.logical).collect();
     records.retain(|logical, _| active.contains(logical));
-    let _ = report;
     let values: Vec<super::state::BlockedRecord> = records.into_values().collect();
     ports.state.save_blocked(&values).context(StateSnafu)
 }
@@ -1369,20 +1516,18 @@ fn resolution_map(
     conflicts
         .iter()
         .filter_map(|conflict| {
-            conflict.resolution.map(|choice| {
-                (
-                    conflict.id.clone(),
-                    match choice {
-                        nyanpasu_runtime_values::sync::ConflictChoice::Local => {
-                            nyanpasu_config::sync::ConflictSide::Local
-                        }
-                        nyanpasu_runtime_values::sync::ConflictChoice::Remote
-                        | nyanpasu_runtime_values::sync::ConflictChoice::KeepBoth => {
-                            nyanpasu_config::sync::ConflictSide::Remote
-                        }
-                    },
-                )
-            })
+            let side = match conflict.resolution? {
+                nyanpasu_runtime_values::sync::ConflictChoice::Local => {
+                    nyanpasu_config::sync::ConflictSide::Local
+                }
+                nyanpasu_runtime_values::sync::ConflictChoice::Remote => {
+                    nyanpasu_config::sync::ConflictSide::Remote
+                }
+                // Older stores may contain this choice. It never meant a
+                // safe copy, so reopen the conflict rather than preferring remote.
+                nyanpasu_runtime_values::sync::ConflictChoice::KeepBoth => return None,
+            };
+            Some((conflict.id.clone(), side))
         })
         .collect()
 }

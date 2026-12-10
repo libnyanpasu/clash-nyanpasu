@@ -30,6 +30,8 @@ const BLOCKED_KEY: &str = "refused";
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub))]
 pub enum StateError {
+    #[snafu(display("sync state is unavailable: {reason}"))]
+    Unavailable { reason: String },
     #[snafu(display("failed to open the sync state at {path}"))]
     Open {
         path: String,
@@ -81,6 +83,8 @@ pub struct SyncMeta {
     pub baseline_commit: Option<CommitId>,
     pub baseline_ancestors: Vec<CommitId>,
     pub last_success_at: Option<i64>,
+    #[serde(default)]
+    pub vault_change_pending: bool,
 }
 
 /// What the actor needs back from the store.

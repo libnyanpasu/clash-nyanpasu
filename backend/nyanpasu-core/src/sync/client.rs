@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings};
+use nyanpasu_contracts::sync::{
+    JoinStrategy, ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings,
+};
 use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflict, SyncStatus};
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -96,8 +98,8 @@ impl SyncClient {
         .await
     }
 
-    pub async fn enable(&self) -> Result<CycleReport, SyncFailure> {
-        self.call(Message::Enable).await
+    pub async fn enable(&self, strategy: Option<JoinStrategy>) -> Result<CycleReport, SyncFailure> {
+        self.call(|reply| Message::Enable { strategy, reply }).await
     }
 
     pub async fn disable(&self) -> Result<(), SyncFailure> {
@@ -105,8 +107,19 @@ impl SyncClient {
     }
 
     /// An explicit sync request; retries candidates the core refused.
-    pub async fn sync_now(&self) -> Result<CycleReport, SyncFailure> {
-        self.call(Message::SyncNow).await
+    pub async fn sync_now(
+        &self,
+        approved_deletions: Option<String>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.call(|reply| Message::SyncNow {
+            approved_deletions,
+            reply,
+        })
+        .await
+    }
+
+    pub async fn acknowledge_vault_change(&self) -> Result<(), SyncFailure> {
+        self.call(Message::AcknowledgeVaultChange).await
     }
 
     /// A scheduled or change-triggered run; does not retry refusals.

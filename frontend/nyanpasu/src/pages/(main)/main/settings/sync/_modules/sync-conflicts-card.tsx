@@ -13,7 +13,7 @@ import {
 } from '../../../_modules/settings-card'
 import SyncCardHeader from './sync-card-header'
 
-const CHOICES: ConflictChoice[] = ['local', 'remote', 'keep_both']
+const CHOICES: ConflictChoice[] = ['local', 'remote']
 
 export default function SyncConflictsCard() {
   return (
@@ -89,7 +89,9 @@ function SyncConflictsControls() {
                     disabled={sync.resolveConflict.isPending}
                     onClick={() => resolve(conflict.id, choice)}
                   >
-                    {m.settings_sync_resolution({ choice })}
+                    {choice === 'local'
+                      ? m.settings_sync_resolution_local()
+                      : m.settings_sync_resolution_remote()}
                   </Button>
                 ))}
               </div>

@@ -522,6 +522,7 @@ impl Actor for SyncActor {
                     .ports
                     .snapshots
                     .restore(&snapshot_id)
+                    .await
                     .map_err(|error| SyncFailure::Failed {
                         reason: error.to_string(),
                     });

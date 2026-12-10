@@ -87,7 +87,7 @@ A page that edits a draft and saves it as a whole shows its save actions in `Flo
 
 - Do not pin a save bar to the bottom of the page (`sticky bottom-0`) and do not put Save and Discard in the page flow.
 - Compose the dock with the page's own status text (for example the number of pages with unsaved changes), discard and save handlers, and a `slot` name; the dock names its parts `${slot}`, `${slot}-discard` and `${slot}-apply`.
-- Controls that are not part of saving, such as opening a YAML editor, belong in the `actions` of `PageTitle`, not in the dock.
+- Controls that are not part of saving, such as opening a YAML editor, are not in the dock. Give them their own group and item at the bottom of the page content, not a button in the `PageTitle` actions.
 - Leave room under the last control (`pb-20`) so the dock never covers it.
 
 ## Permitted non-dynamic color exceptions

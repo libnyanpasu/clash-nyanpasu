@@ -8,11 +8,11 @@ import {
   SettingsCardContent,
 } from '../../../../_modules/settings-card'
 import DnsSaveDock from './dns-save-dock'
-import DnsYamlButton from './dns-yaml-button'
+import DnsYamlEntry from './dns-yaml-entry'
 
 /**
- * The frame of a page that edits the shared draft: its title with the YAML
- * editor, and the controls read-only for a caller who cannot write. The save
+ * The frame of a page that edits the shared draft: its title, the entry to the
+ * YAML editor at the bottom, and the controls read-only for a caller who cannot write. The save
  * dock floats over it.
  */
 export default function DnsFormPage({
@@ -26,7 +26,7 @@ export default function DnsFormPage({
 
   return (
     <>
-      <PageTitle actions={<DnsYamlButton />} />
+      <PageTitle />
 
       <ReadOnlyScope permissions={['system:write']}>
         <div className="space-y-4 px-4 pb-20" data-slot="dns-settings-page">
@@ -39,6 +39,8 @@ export default function DnsFormPage({
           )}
 
           {children}
+
+          <DnsYamlEntry />
 
           <DnsSaveDock />
         </div>

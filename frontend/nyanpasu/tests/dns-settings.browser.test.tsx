@@ -12,7 +12,7 @@ import {
   DnsTextField,
 } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-fields'
 import DnsSaveDock from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-dock'
-import DnsYamlButton from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-yaml-button'
+import DnsYamlEntry from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-yaml-entry'
 
 const backend = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -144,7 +144,7 @@ function setup(
         placeholder="127.0.0.1:1053"
       />
 
-      <DnsYamlButton />
+      <DnsYamlEntry />
 
       <DnsSaveDock />
     </DnsDraftProvider>,

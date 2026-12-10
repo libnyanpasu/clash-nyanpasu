@@ -1,5 +1,5 @@
 import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
-import { Button } from '@nyanpasu/ui/button'
+import { ItemAction, ItemGroup, ItemSection } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -11,7 +11,7 @@ import { useDnsDraft } from './dns-draft'
  * Opens the editor window for the DNS and Hosts settings. The window edits the
  * saved settings, not this page's draft, so an edited draft comes first.
  */
-export default function DnsYamlButton() {
+export default function DnsYamlEntry() {
   const { dirty } = useDnsDraft()
 
   const handleOpen = useLockFn(async () => {
@@ -28,13 +28,14 @@ export default function DnsYamlButton() {
   })
 
   return (
-    <Button
-      className="flex items-center gap-1 px-4"
-      variant="stroked"
-      onClick={handleOpen}
-    >
-      <DataObjectRounded className="size-5" />
-      <span>{m.settings_clash_dns_yaml_open()}</span>
-    </Button>
+    <ItemSection data-slot="dns-yaml-entry">
+      <ItemGroup>
+        <ItemAction
+          leading={<DataObjectRounded />}
+          title={m.settings_clash_dns_yaml_open()}
+          onClick={handleOpen}
+        />
+      </ItemGroup>
+    </ItemSection>
   )
 }

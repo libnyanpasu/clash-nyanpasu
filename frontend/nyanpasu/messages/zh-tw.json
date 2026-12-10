@@ -2591,5 +2591,16 @@
   "settings_sync_snapshots_title": "快照",
   "settings_sync_no_snapshots": "還沒有快照。",
   "settings_sync_restore": "還原",
-  "settings_sync_restored": "快照已還原，將在下次同步時推送。"
+  "settings_sync_restored": "快照已還原，將在下次同步時推送。",
+  "editor_lua_global_ctx": "統一的轉換執行上下文表（`config / storage / options`），與 JavaScript `defineTransform` 對齊。`ctx.config` 與全域 `config` 指向同一張表，`ctx.storage` 與全域 `storage` 指向同一控制代碼。",
+  "editor_lua_global_storage": "綁定至目前腳本（預設 `\"script\"` 作用域）或目標訂閱（`scope = \"profile\"`）的作用域 JSON 鍵值儲存。執行期建置管線中為唯讀模式。",
+  "editor_lua_ctx_config": "目前管線步驟的 Clash 設定 OrderedMap（與全域 `config` 為同一參照）。腳本結尾回傳 `ctx.config` 即可。",
+  "editor_lua_ctx_storage": "作用域 JSON 鍵值儲存控制代碼（與全域 `storage` 為同一參照）。",
+  "editor_lua_ctx_options": "傳入目前轉換執行上下文的已解析選項表（OrderedMap）。",
+  "editor_lua_storage_get": "從作用域腳本儲存讀取 JSON 值，回傳 OrderedMap、陣列、基礎值，不存在時回傳 `nil`。傳入 `scope = \"profile\"` 可讀取單一訂閱覆寫項。",
+  "editor_lua_storage_has": "當所選作用域中存在鍵 `key` 時回傳 `true`（預設 `\"script\"`，或傳 `scope = \"profile\"`）。",
+  "editor_lua_storage_keys": "按字典序回傳所選儲存作用域內的全部鍵，可選傳 `scope = \"profile\", prefix = \"...\"` 過濾前綴。",
+  "editor_lua_storage_set": "向作用域儲存寫入可 JSON 序列化的值（執行期唯讀轉換模式下會報錯）。",
+  "editor_lua_storage_delete": "從所選儲存作用域刪除 `key`，若鍵存在則回傳 `true`（執行期唯讀轉換模式下會報錯）。",
+  "editor_lua_storage_clear": "清空所選儲存作用域內的全部鍵並回傳刪除筆數（執行期唯讀轉換模式下會報錯）。"
 }

@@ -8,9 +8,11 @@ import { m } from '@/paraglide/messages'
 import { resolveConfigPath, type ConfigKey } from './config-schema'
 import {
   getConsoleMethods,
+  getCtxProperties,
   getLuaGlobals,
   getLuaSnippets,
   getOrderedMapFunctions,
+  getStorageMethods,
   type LuaMemberDoc,
 } from './docs'
 import { LUA_STDLIB_GLOBALS, LUA_STDLIB_NAMESPACES } from './stdlib'
@@ -53,13 +55,14 @@ const configAccess = (key: string, parent = 'config'): string =>
   IDENTIFIER_SAFE_RE.test(key) ? `${parent}.${key}` : `${parent}["${key}"]`
 
 /**
- * An access path from `config`: property steps (`.tun`, `["proxy-groups"]`)
- * and array element steps (`[1]`, `[i]`).
+ * An access path from `config` or `ctx.config`: property steps (`.tun`,
+ * `["proxy-groups"]`) and array element steps (`[1]`, `[i]`).
  */
-const CONFIG_CHAIN = String.raw`config((?:\.[A-Za-z_][A-Za-z0-9_]*|\s*\[\s*(?:"[^"]*"|'[^']*'|\d+|[A-Za-z_][A-Za-z0-9_]*)\s*\])*)`
+const CONFIG_ROOT = String.raw`(ctx\.config|config)`
+const CONFIG_CHAIN = String.raw`${CONFIG_ROOT}((?:\.[A-Za-z_][A-Za-z0-9_]*|\s*\[\s*(?:"[^"]*"|'[^']*'|\d+|[A-Za-z_][A-Za-z0-9_]*)\s*\])*)`
 const CONFIG_STEP =
   /\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*(?:"([^"]*)"|'([^']*)'|(\d+)|([A-Za-z_][A-Za-z0-9_]*))\s*\]/g
-/** Not the tail of another expression such as `x.config`. */
+/** Not the tail of another expression such as `x.config` (while allowing `ctx.config`). */
 const NOT_AFTER_WORD = String.raw`(?<![A-Za-z0-9_.\]])`
 
 interface ConfigStep {
@@ -70,7 +73,7 @@ interface ConfigStep {
   readonly end: number
 }
 
-/** The steps of the chain text that follows `config` at `offset` in the line. */
+/** The steps of the chain text that follows `config`/`ctx.config` at `offset` in the line. */
 const parseConfigSteps = (chain: string, offset: number): ConfigStep[] =>
   [...chain.matchAll(CONFIG_STEP)].map((step) => ({
     key: step[1] ?? step[2] ?? step[3],
@@ -162,9 +165,11 @@ const bracketTarget = (text: string) => {
   if (!match) {
     return undefined
   }
-  const keys = keysAt(parseConfigSteps(match[1], match.index + 'config'.length))
+  const root = match[1]
+  const stepsText = match[2]
+  const keys = keysAt(parseConfigSteps(stepsText, match.index + root.length))
   return keys.length > 0
-    ? { keys, parent: `config${match[1]}`.trim() }
+    ? { keys, parent: `${root}${stepsText}`.trim() }
     : undefined
 }
 
@@ -174,9 +179,9 @@ const configKeyCompletions = (
 ): LuaCompletion[] => keys.map((key) => completionForConfigKey(key, parent))
 
 /**
- * Keys after `config.` or `config.tun.`. Identifier-safe keys insert as a bare
- * word; keys that need brackets (e.g. `proxy-groups`) insert `["key"]` and
- * replace the dot, because `config.proxy-groups` is not valid Lua.
+ * Keys after `config.`, `ctx.config.`, or `ctx.config.tun.`. Identifier-safe
+ * keys insert as a bare word; keys that need brackets (e.g. `proxy-groups`)
+ * insert `["key"]` and replace the dot, because `config.proxy-groups` is not valid Lua.
  */
 const configDotCompletions = (linePrefix: string): LuaCompletion[] => {
   const match = new RegExp(
@@ -186,15 +191,15 @@ const configDotCompletions = (linePrefix: string): LuaCompletion[] => {
     return []
   }
 
-  const keys = keysAt(parseConfigSteps(match[1], match.index + 'config'.length))
-  const parent = `config${match[1]}`.trim()
+  const root = match[1]
+  const stepsText = match[2]
+  const keys = keysAt(parseConfigSteps(stepsText, match.index + root.length))
+  const parent = `${root}${stepsText}`.trim()
   const dotOffset = match.index + parent.length
   const contentStart = dotOffset + 1
 
   return keys.map((key) => {
     if (IDENTIFIER_SAFE_RE.test(key.key)) {
-      // Replace everything after the dot, so a partial word (even one with a
-      // hyphen, which is not an identifier character) is fully replaced.
       return {
         ...completionForConfigKey(key, parent),
         replaceFrom: contentStart,
@@ -210,11 +215,8 @@ const configDotCompletions = (linePrefix: string): LuaCompletion[] => {
 }
 
 /**
- * Keys after `config[` / `config["` / `config['`, or the same below a path
- * such as `config.dns[`. When a quote was already typed we insert the key plus
- * the same closing quote; otherwise we insert a fully quoted `"key"`. This is
- * the simple choice: it assumes the editor's auto-closing bracket did not
- * already add the closing quote.
+ * Keys after `config[` / `ctx.config[` / `config["` / `config['`, or the same
+ * below a path such as `ctx.config.dns[`.
  */
 const configBracketCompletions = (
   linePrefix: string,
@@ -251,8 +253,8 @@ const configBracketCompletions = (
 
 /**
  * Completions for the text before the cursor on the current line. Returns the
- * config keys, the OrderedMap/console members, or the globals and snippets
- * depending on context, and nothing inside comments or plain strings.
+ * config keys, the ctx/storage/OrderedMap/console members, or the globals and
+ * snippets depending on context, and nothing inside comments or plain strings.
  */
 export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
   const state = scanLine(linePrefix)
@@ -272,6 +274,19 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
   const configBracket = configBracketCompletions(linePrefix, state)
   if (configBracket.length > 0) {
     return configBracket
+  }
+
+  const storageDot =
+    /(?:^|[^A-Za-z0-9_.])(?:(?:ctx|nyan)\.)?storage\.[A-Za-z0-9_]*$/.test(
+      linePrefix,
+    )
+  if (storageDot) {
+    return getStorageMethods().map(toCompletion)
+  }
+
+  const ctxDot = /(?:^|[^A-Za-z0-9_.])ctx\.[A-Za-z0-9_]*$/.test(linePrefix)
+  if (ctxDot) {
+    return getCtxProperties().map(toCompletion)
   }
 
   const orderedMapDot = /(?:^|[^A-Za-z0-9_.])OrderedMap\.[A-Za-z0-9_]*$/.test(
@@ -299,8 +314,6 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
   const wordStart = linePrefix.length - word.length
   const previous = wordStart > 0 ? linePrefix[wordStart - 1] : ''
 
-  // A dot or colon before the word is a member access, and the closing marks
-  // mean we are not starting an identifier here.
   if (
     previous === '.' ||
     previous === ':' ||
@@ -312,7 +325,6 @@ export const getLuaCompletions = (linePrefix: string): LuaCompletion[] => {
   }
 
   const globals = getLuaGlobals()
-  // The script environment's own `print` replaces the standard one.
   const stdlibGlobals = LUA_STDLIB_GLOBALS.filter(
     (doc) => !globals.some((global) => global.name === doc.name),
   )
@@ -334,8 +346,18 @@ const findDoc = (
   name: string,
 ): LuaMemberDoc | undefined => docs.find((doc) => doc.name === name)
 
-/** Markdown for a dotted token like `OrderedMap.fn` or `console.fn`. */
+/** Markdown for a dotted token like `ctx.storage`, `storage.get`, `OrderedMap.fn` or `console.fn`. */
 const dottedHover = (namespace: string, member: string): string | null => {
+  if (namespace === 'ctx') {
+    const doc = findDoc(getCtxProperties(), member)
+    return doc ? hoverFromDoc(doc) : null
+  }
+
+  if (namespace === 'storage') {
+    const doc = findDoc(getStorageMethods(), member)
+    return doc ? hoverFromDoc(doc) : null
+  }
+
   if (namespace === 'OrderedMap') {
     const doc = findDoc(getOrderedMapFunctions(), member)
     return doc ? hoverFromDoc(doc) : null
@@ -368,34 +390,15 @@ const GLOBAL_RE = /(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])/g
 const collectCandidates = (line: string): Candidate[] => {
   const candidates: Candidate[] = []
 
-  for (const match of line.matchAll(DOTTED_RE)) {
-    const text = match[0]
-    const lineStart = match.index ?? 0
-    const parts = text.split('.')
-    let offset = lineStart
-
-    // Consider every adjacent pair, so `config.dns.enable` documents
-    // `config.dns` while the cursor is on either of those two segments.
-    for (let i = 0; i < parts.length - 1; i++) {
-      const hover = dottedHover(parts[i], parts[i + 1])
-      if (hover) {
-        const end = offset + parts[i].length + 1 + parts[i + 1].length
-        // A library table keeps its own hover; only the member is the pair's.
-        const start = Object.hasOwn(LUA_STDLIB_NAMESPACES, parts[i])
-          ? offset + parts[i].length + 1
-          : offset
-        candidates.push({ start, end, hover })
-      }
-      offset += parts[i].length + 1
-    }
-  }
-
-  // Every step of a `config` path documents its own key. The first step also
-  // covers `config`, so the whole `config.dns` shows the `dns` key.
+  // Every step of a `config` or `ctx.config` path documents its own key first
+  // so `ctx.config.dns` shows the Clash `dns` schema description rather than
+  // stopping at `ctx.config`.
   const chainRe = new RegExp(`${NOT_AFTER_WORD}${CONFIG_CHAIN}`, 'g')
   for (const match of line.matchAll(chainRe)) {
     const start = match.index ?? 0
-    const steps = parseConfigSteps(match[1], start + 'config'.length)
+    const root = match[1]
+    const stepsText = match[2]
+    const steps = parseConfigSteps(stepsText, start + root.length)
     const { nodes } = resolveConfigPath(steps.map((step) => step.key))
 
     for (const [position, step] of steps.entries()) {
@@ -416,12 +419,34 @@ const collectCandidates = (line: string): Candidate[] => {
     }
   }
 
+  for (const match of line.matchAll(DOTTED_RE)) {
+    const text = match[0]
+    const lineStart = match.index ?? 0
+    const parts = text.split('.')
+    let offset = lineStart
+
+    for (let i = 0; i < parts.length - 1; i++) {
+      const hover = dottedHover(parts[i], parts[i + 1])
+      if (hover) {
+        const end = offset + parts[i].length + 1 + parts[i + 1].length
+        const start =
+          Object.hasOwn(LUA_STDLIB_NAMESPACES, parts[i]) ||
+          (i > 0 && parts[i] === 'storage')
+            ? offset + parts[i].length + 1
+            : offset
+        candidates.push({ start, end, hover })
+      }
+      offset += parts[i].length + 1
+    }
+  }
+
   return candidates
 }
 
 /**
- * Hover documentation for the dotted identifier or `config["key"]` under the
- * cursor. `column` is 1-based like Monaco. Returns null when nothing is known.
+ * Hover documentation for the dotted identifier or `config["key"]` /
+ * `ctx.config["key"]` under the cursor. `column` is 1-based like Monaco.
+ * Returns null when nothing is known.
  */
 export const getLuaHover = (line: string, column: number): LuaHover | null => {
   const offset = column - 1

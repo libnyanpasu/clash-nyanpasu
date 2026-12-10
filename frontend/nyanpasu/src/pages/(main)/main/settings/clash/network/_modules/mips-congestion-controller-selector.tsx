@@ -1,12 +1,17 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
 import { useCallback } from 'react'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -16,14 +21,6 @@ import {
   useRuntimeProfile,
 } from '@nyanpasu/query'
 import { TunCongestionController } from '@nyanpasu/rpc/types'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 const CONGESTION_CONTROLLER_LABELS: Record<TunCongestionController, string> = {
   cubic: 'CUBIC',
@@ -31,6 +28,9 @@ const CONGESTION_CONTROLLER_LABELS: Record<TunCongestionController, string> = {
   bbr: 'BBR',
   bbr3: 'BBRv3',
 }
+
+// A select value is a string, so the core's own default needs one of its own.
+const CORE_DEFAULT = 'core-default'
 
 /** The TCP congestion controller of the mips stack, shown while it is selected. */
 export default function MipsCongestionControllerSelector() {
@@ -65,52 +65,44 @@ export default function MipsCongestionControllerSelector() {
   }
 
   return (
-    <SettingsCard data-slot="mips-congestion-controller-selector-card">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent
-            data-slot="mips-congestion-controller-selector-trigger"
-            asChild
+    <Item data-slot="mips-congestion-controller-selector">
+      <ItemContent>
+        <ItemTitle>
+          {m.settings_clash_settings_tun_congestion_controller_label()}
+        </ItemTitle>
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={current ?? CORE_DEFAULT}
+          onValueChange={(value) =>
+            handleChange(
+              value === CORE_DEFAULT
+                ? null
+                : (value as TunCongestionController),
+            )
+          }
+        >
+          <SelectTrigger
+            aria-label={m.settings_clash_settings_tun_congestion_controller_label()}
           >
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_clash_settings_tun_congestion_controller_label()}
-                  </ItemLabelText>
+            <SelectValue />
+          </SelectTrigger>
 
-                  <ItemLabelDescription>
-                    {current
-                      ? CONGESTION_CONTROLLER_LABELS[current]
-                      : m.settings_clash_settings_tun_congestion_controller_core_default()}
-                  </ItemLabelDescription>
-                </ItemLabel>
+          <SelectContent>
+            <SelectItem value={CORE_DEFAULT}>
+              {m.settings_clash_settings_tun_congestion_controller_core_default()}
+            </SelectItem>
 
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          <DropdownMenuCheckboxItem
-            checked={current === null}
-            onSelect={() => handleChange(null)}
-          >
-            {m.settings_clash_settings_tun_congestion_controller_core_default()}
-          </DropdownMenuCheckboxItem>
-
-          {controllers.value.map((controller) => (
-            <DropdownMenuCheckboxItem
-              checked={current === controller}
-              key={controller}
-              onSelect={() => handleChange(controller)}
-            >
-              {CONGESTION_CONTROLLER_LABELS[controller]}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+            {controllers.value.map((controller) => (
+              <SelectItem key={controller} value={controller}>
+                {CONGESTION_CONTROLLER_LABELS[controller]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

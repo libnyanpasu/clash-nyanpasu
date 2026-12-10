@@ -8,6 +8,10 @@ import {
   useRef,
 } from 'react'
 import LogoSvg from '@/assets/image/logo.svg?react'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useLogoEasterEgg } from '@nyanpasu/query'
+import { cn } from '@nyanpasu/utils'
+import { LogoEasterEggAccessory } from './logo-easter-egg'
 
 const FAST_SPRING = [0.22, 1, 0.36, 1] as const // fast attack, soft landing
 const DRAMATIC_PRESENT = [0.2, 0.8, 0.2, 1] as const // dramatic entrance
@@ -42,6 +46,10 @@ export default function AnimatedLogo({
   const indeterminateRef = useRef(false)
   const swayTargetRef = useRef<HTMLDivElement>(null)
   const swayRef = useRef<Animation | null>(null)
+
+  const isDesktop = useMatchesPlatform('desktop')
+  const { query: easterEggQuery } = useLogoEasterEgg({ enabled: isDesktop })
+  const easterEgg = easterEggQuery.data
 
   const stopSway = useCallback(() => {
     swayRef.current?.cancel()
@@ -231,11 +239,20 @@ export default function AnimatedLogo({
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
     >
-      <div ref={swayTargetRef} className="h-full w-full" data-tauri-drag-region>
+      <div
+        ref={swayTargetRef}
+        className="relative h-full w-full"
+        data-tauri-drag-region
+      >
         <LogoSvg
-          className="logo-colorized h-full w-full"
+          className={cn(
+            'logo-colorized h-full w-full',
+            easterEgg === 'upside_down' && 'rotate-180',
+          )}
           data-tauri-drag-region
         />
+
+        {easterEgg != null && <LogoEasterEggAccessory egg={easterEgg} />}
       </div>
     </motion.div>
   )

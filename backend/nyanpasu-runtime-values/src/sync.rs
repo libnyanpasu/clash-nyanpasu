@@ -142,6 +142,14 @@ pub struct SyncResolution {
     pub choice: ConflictChoice,
 }
 
+/// What the last completed cycle moved, by item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncChanges {
+    pub pushed: u32,
+    pub pulled: u32,
+    pub merged: u32,
+}
+
 /// The full sync status, published as `SyncStatusChanged`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncStatus {
@@ -159,6 +167,10 @@ pub struct SyncStatus {
     /// The last cycle merged a diverged remote branch.
     #[serde(default)]
     pub diverged: bool,
+    /// What the last completed cycle moved. Kept in memory only, so it is
+    /// absent until a cycle completes after the application starts.
+    #[serde(default)]
+    pub last_changes: Option<SyncChanges>,
 }
 
 impl Default for SyncStatus {
@@ -175,6 +187,7 @@ impl Default for SyncStatus {
             blocked_items: Vec::new(),
             head: None,
             diverged: false,
+            last_changes: None,
         }
     }
 }

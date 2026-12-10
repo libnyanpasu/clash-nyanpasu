@@ -18,7 +18,9 @@ use nyanpasu_contracts::sync::{
     test_support::{ConditionalCreate, MemoryRemoteStore},
 };
 use nyanpasu_paths::{LogicalPath, PathResolver};
-use nyanpasu_runtime_values::sync::{SyncBlockedReason, SyncOutcome, SyncPhase, SyncStatus};
+use nyanpasu_runtime_values::sync::{
+    SyncBlockedReason, SyncChanges, SyncOutcome, SyncPhase, SyncStatus,
+};
 use nyanpasu_state_engine::Version;
 
 use super::{
@@ -1044,4 +1046,54 @@ async fn a_broken_state_store_stops_the_cycle() {
     })
     .await;
     assert!(result.is_err(), "a broken baseline stops the cycle");
+}
+
+/// Runs one cycle and returns the status it left, to read what it recorded.
+async fn status_after(device: &Device, vault: &MemoryRemoteStore) -> SyncStatus {
+    let meta = device.state.load().unwrap().meta;
+    let mut status = SyncStatus::default();
+    run_cycle(CycleInput {
+        ports: &device.ports,
+        store: Arc::new(vault.connect()),
+        meta: &meta,
+        settings: &device.settings,
+        status: &mut status,
+        retry_blocked: false,
+    })
+    .await
+    .unwrap();
+    status
+}
+
+#[tokio::test]
+async fn a_synced_cycle_reports_what_it_moved() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.put_file("a.yaml", b"proxies: []\n");
+    device.add_local_profile("a.yaml");
+    let status = status_after(&device, &vault).await;
+    let changes = status
+        .last_changes
+        .expect("a completed cycle reports changes");
+    assert!(changes.pushed > 0, "{changes:?}");
+    assert_eq!(changes.pulled, 0);
+    assert_eq!(changes.merged, 0);
+
+    let other = Device::new(&vault, "other");
+    let status = status_after(&other, &vault).await;
+    let changes = status
+        .last_changes
+        .expect("a completed cycle reports changes");
+    assert!(changes.pulled > 0, "{changes:?}");
+    assert_eq!(changes.pushed, 0);
+}
+
+#[tokio::test]
+async fn an_up_to_date_cycle_reports_zero_changes() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.sync(&vault).await;
+    let status = status_after(&device, &vault).await;
+    assert_eq!(status.last_result, Some(SyncOutcome::UpToDate));
+    assert_eq!(status.last_changes, Some(SyncChanges::default()));
 }

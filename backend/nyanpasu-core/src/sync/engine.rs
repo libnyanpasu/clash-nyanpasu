@@ -17,8 +17,8 @@ use nyanpasu_config::sync::{
 use nyanpasu_contracts::sync::{PutCondition, RemoteError, RemoteStore, RemoteStoreFactory};
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
 use nyanpasu_runtime_values::sync::{
-    BlockedItem, SyncBlockedReason, SyncConflict, SyncConflictKind, SyncOutcome, SyncPhase,
-    SyncProgress, SyncStatus,
+    BlockedItem, SyncBlockedReason, SyncChanges, SyncConflict, SyncConflictKind, SyncOutcome,
+    SyncPhase, SyncProgress, SyncStatus,
 };
 use snafu::{ResultExt as _, Snafu};
 
@@ -176,6 +176,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         report.outcome = Some(SyncOutcome::UpToDate);
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
+        status.last_changes = Some(SyncChanges::default());
         return Ok(report);
     }
     status.progress = Some(SyncProgress {
@@ -279,6 +280,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Idle;
     status.progress = None;
     status.last_result = report.outcome;
+    status.last_changes = Some(SyncChanges {
+        pushed: report.pushed,
+        pulled: report.pulled,
+        merged: report.merged,
+    });
     Ok(report)
 }
 

@@ -82,7 +82,7 @@ objc2-foundation = { version = '0.3', default-features = false, features = [
 nyanpasu-utils = { path = '../nyanpasu-runtime/crates/nyanpasu-utils', default-features = false, features = [
   'os'
 ] }
-windows-sys = { version = '0.61', features = [
+windows-sys = { version = '0.101', features = [
   'Win32_Foundation',
   'Win32_NetworkManagement_WiFi',
   'Win32_UI_WindowsAndMessaging'

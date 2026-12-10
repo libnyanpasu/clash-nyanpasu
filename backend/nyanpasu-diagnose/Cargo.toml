@@ -21,7 +21,7 @@ gpu-info = { git = 'https://github.com/libnyanpasu/gpu-info', rev = 'c4952b528bb
 ] }
 
 [target.'cfg(windows)'.dependencies]
-windows-registry = '0.6.0'
+windows-registry = '0.101.0'
 
 [dev-dependencies]
 serde_json = '1'

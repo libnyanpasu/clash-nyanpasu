@@ -121,6 +121,8 @@ impl AppWindow for MainWindow {
 pub enum EditorWindowType {
     Profile,
     CssEditor,
+    /// The `dns` and `hosts` settings as one YAML document.
+    DnsHosts,
 }
 
 impl EditorWindowType {
@@ -129,6 +131,7 @@ impl EditorWindowType {
         match self {
             Self::Profile => "profile",
             Self::CssEditor => "css",
+            Self::DnsHosts => "dns-hosts",
         }
     }
 
@@ -136,6 +139,7 @@ impl EditorWindowType {
         match self {
             Self::Profile => "profile",
             Self::CssEditor => "css",
+            Self::DnsHosts => "dns-hosts",
         }
     }
 }
@@ -162,6 +166,7 @@ impl EditorWindow {
                 let uid = uid.ok_or_else(|| anyhow::anyhow!("uid required for CSS editor"))?;
                 Self::css_editor(uid)
             }
+            EditorWindowType::DnsHosts => Self::dns_hosts(),
         };
         let mut builder = WindowParamsBuilder::new().param("type", window_type.type_str());
         if let Some(u) = uid {
@@ -193,6 +198,18 @@ impl EditorWindow {
                 uid
             ),
             window_type: EditorWindowType::CssEditor,
+        }
+    }
+
+    /// DNS and Hosts editor — a singleton, since the settings are one document.
+    fn dns_hosts() -> Self {
+        Self {
+            label: format!(
+                "{}-{}",
+                crate::consts::EDITOR_WINDOW_LABEL,
+                EditorWindowType::DnsHosts.label_suffix(),
+            ),
+            window_type: EditorWindowType::DnsHosts,
         }
     }
 }
@@ -231,7 +248,10 @@ impl AppWindow for EditorWindow {
     }
 
     fn config(&self) -> WindowConfig {
-        let singleton = matches!(self.window_type, EditorWindowType::CssEditor);
+        let singleton = matches!(
+            self.window_type,
+            EditorWindowType::CssEditor | EditorWindowType::DnsHosts
+        );
         WindowConfig::new()
             .singleton(singleton)
             .default_size(800.0, 636.0)
@@ -531,6 +551,16 @@ mod tests {
         assert_eq!(first.label(), again.label());
         assert_ne!(first.label(), second.label());
         assert!(first.config().singleton);
+    }
+
+    #[test]
+    fn the_dns_hosts_editor_needs_no_item_and_is_opened_once() {
+        let (first, params) = EditorWindow::for_type(EditorWindowType::DnsHosts, None).unwrap();
+        let (again, _) = EditorWindow::for_type(EditorWindowType::DnsHosts, None).unwrap();
+
+        assert_eq!(first.label(), again.label());
+        assert!(first.config().singleton);
+        assert_eq!(first.url_with_params(params.as_ref()), "/editor/dns-hosts");
     }
 
     #[test]

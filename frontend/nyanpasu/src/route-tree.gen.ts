@@ -27,6 +27,7 @@ import { Route as mainMainTopologyRouteRouteImport } from './pages/(main)/main/t
 import { Route as trayMenuTrayMenuIndexRouteImport } from './pages/(tray-menu)/tray-menu/index'
 import { Route as trayMenuTrayMenuProxiesRouteRouteImport } from './pages/(tray-menu)/tray-menu/proxies/route'
 import { Route as editorEditorCssIndexRouteImport } from './pages/(editor)/editor/css/index'
+import { Route as editorEditorDnsHostsIndexRouteImport } from './pages/(editor)/editor/dns-hosts/index'
 import { Route as editorEditorProfileIndexRouteImport } from './pages/(editor)/editor/profile/index'
 import { Route as mainMainConnectionsIndexRouteImport } from './pages/(main)/main/connections/index'
 import { Route as mainMainDashboardIndexRouteImport } from './pages/(main)/main/dashboard/index'
@@ -53,6 +54,7 @@ import { Route as mainMainProxiesGroupNameRouteImport } from './pages/(main)/mai
 import { Route as mainMainRulesListIndexRouteImport } from './pages/(main)/main/rules/list/index'
 import { Route as mainMainSettingsAboutIndexRouteImport } from './pages/(main)/main/settings/about/index'
 import { Route as mainMainSettingsAboutDeveloperDebugRouteRouteImport } from './pages/(main)/main/settings/about/developer-debug/route'
+import { Route as mainMainSettingsClashDnsRouteRouteImport } from './pages/(main)/main/settings/clash/dns/route'
 import { Route as mainMainSettingsClashRuntimeRouteRouteImport } from './pages/(main)/main/settings/clash/runtime/route'
 import { Route as mainMainSettingsNyanpasuInterfaceRouteRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/route'
 import { Route as mainMainSettingsNyanpasuTrayRouteRouteImport } from './pages/(main)/main/settings/nyanpasu/tray/route'
@@ -86,6 +88,12 @@ import { Route as mainMainSettingsNyanpasuTrayIndexRouteImport } from './pages/(
 import { Route as mainMainSettingsNyanpasuWidgetIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/widget/index'
 import { Route as mainMainSettingsSystemProxyIndexRouteImport } from './pages/(main)/main/settings/system/proxy/index'
 import { Route as mainMainSettingsSystemServiceIndexRouteImport } from './pages/(main)/main/settings/system/service/index'
+import { Route as mainMainSettingsClashDnsBasicIndexRouteImport } from './pages/(main)/main/settings/clash/dns/basic/index'
+import { Route as mainMainSettingsClashDnsFakeIpIndexRouteImport } from './pages/(main)/main/settings/clash/dns/fake-ip/index'
+import { Route as mainMainSettingsClashDnsHostsIndexRouteImport } from './pages/(main)/main/settings/clash/dns/hosts/index'
+import { Route as mainMainSettingsClashDnsPolicyIndexRouteImport } from './pages/(main)/main/settings/clash/dns/policy/index'
+import { Route as mainMainSettingsClashDnsToolsIndexRouteImport } from './pages/(main)/main/settings/clash/dns/tools/index'
+import { Route as mainMainSettingsClashDnsUpstreamIndexRouteImport } from './pages/(main)/main/settings/clash/dns/upstream/index'
 import { Route as mainMainSettingsClashRuntimeGroupIndexRouteImport } from './pages/(main)/main/settings/clash/runtime/$group/index'
 import { Route as mainMainSettingsNyanpasuInterfaceCustomCssIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/custom-css/index'
 import { Route as mainMainSettingsNyanpasuInterfacePresetsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/presets/index'
@@ -187,6 +195,12 @@ const editorEditorCssIndexRoute = editorEditorCssIndexRouteImport.update({
   path: '/css/',
   getParentRoute: () => editorEditorRouteRoute,
 } as any)
+const editorEditorDnsHostsIndexRoute =
+  editorEditorDnsHostsIndexRouteImport.update({
+    id: '/dns-hosts/',
+    path: '/dns-hosts/',
+    getParentRoute: () => editorEditorRouteRoute,
+  } as any)
 const editorEditorProfileIndexRoute =
   editorEditorProfileIndexRouteImport.update({
     id: '/profile/',
@@ -332,6 +346,12 @@ const mainMainSettingsAboutDeveloperDebugRouteRoute =
     path: '/developer-debug',
     getParentRoute: () => mainMainSettingsAboutRouteRoute,
   } as any)
+const mainMainSettingsClashDnsRouteRoute =
+  mainMainSettingsClashDnsRouteRouteImport.update({
+    id: '/clash/dns',
+    path: '/clash/dns',
+    getParentRoute: () => mainMainSettingsRouteRoute,
+  } as any)
 const mainMainSettingsClashRuntimeRouteRoute =
   mainMainSettingsClashRuntimeRouteRouteImport.update({
     id: '/clash/runtime',
@@ -448,9 +468,9 @@ const mainMainSettingsClashCoreIndexRoute =
   } as any)
 const mainMainSettingsClashDnsIndexRoute =
   mainMainSettingsClashDnsIndexRouteImport.update({
-    id: '/clash/dns/',
-    path: '/clash/dns/',
-    getParentRoute: () => mainMainSettingsRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
   } as any)
 const mainMainSettingsClashNetworkIndexRoute =
   mainMainSettingsClashNetworkIndexRouteImport.update({
@@ -530,6 +550,42 @@ const mainMainSettingsSystemServiceIndexRoute =
     path: '/system/service/',
     getParentRoute: () => mainMainSettingsRouteRoute,
   } as any)
+const mainMainSettingsClashDnsBasicIndexRoute =
+  mainMainSettingsClashDnsBasicIndexRouteImport.update({
+    id: '/basic/',
+    path: '/basic/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
+const mainMainSettingsClashDnsFakeIpIndexRoute =
+  mainMainSettingsClashDnsFakeIpIndexRouteImport.update({
+    id: '/fake-ip/',
+    path: '/fake-ip/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
+const mainMainSettingsClashDnsHostsIndexRoute =
+  mainMainSettingsClashDnsHostsIndexRouteImport.update({
+    id: '/hosts/',
+    path: '/hosts/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
+const mainMainSettingsClashDnsPolicyIndexRoute =
+  mainMainSettingsClashDnsPolicyIndexRouteImport.update({
+    id: '/policy/',
+    path: '/policy/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
+const mainMainSettingsClashDnsToolsIndexRoute =
+  mainMainSettingsClashDnsToolsIndexRouteImport.update({
+    id: '/tools/',
+    path: '/tools/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
+const mainMainSettingsClashDnsUpstreamIndexRoute =
+  mainMainSettingsClashDnsUpstreamIndexRouteImport.update({
+    id: '/upstream/',
+    path: '/upstream/',
+    getParentRoute: () => mainMainSettingsClashDnsRouteRoute,
+  } as any)
 const mainMainSettingsClashRuntimeGroupIndexRoute =
   mainMainSettingsClashRuntimeGroupIndexRouteImport.update({
     id: '/$group/',
@@ -596,6 +652,7 @@ export interface FileRoutesByFullPath {
   '/main/settings/about': typeof mainMainSettingsAboutRouteRouteWithChildren
   '/tray-menu/proxies/group': typeof trayMenuTrayMenuProxiesGroupRouteRouteWithChildren
   '/editor/css/': typeof editorEditorCssIndexRoute
+  '/editor/dns-hosts/': typeof editorEditorDnsHostsIndexRoute
   '/editor/profile/': typeof editorEditorProfileIndexRoute
   '/main/connections/': typeof mainMainConnectionsIndexRoute
   '/main/dashboard/': typeof mainMainDashboardIndexRoute
@@ -609,6 +666,7 @@ export interface FileRoutesByFullPath {
   '/main/topology/': typeof mainMainTopologyIndexRoute
   '/tray-menu/proxies/': typeof trayMenuTrayMenuProxiesIndexRoute
   '/main/settings/about/developer-debug': typeof mainMainSettingsAboutDeveloperDebugRouteRouteWithChildren
+  '/main/settings/clash/dns': typeof mainMainSettingsClashDnsRouteRouteWithChildren
   '/main/settings/clash/runtime': typeof mainMainSettingsClashRuntimeRouteRouteWithChildren
   '/main/settings/nyanpasu/interface': typeof mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren
   '/main/settings/nyanpasu/tray': typeof mainMainSettingsNyanpasuTrayRouteRouteWithChildren
@@ -651,6 +709,12 @@ export interface FileRoutesByFullPath {
   '/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
   '/main/settings/system/service/': typeof mainMainSettingsSystemServiceIndexRoute
+  '/main/settings/clash/dns/basic/': typeof mainMainSettingsClashDnsBasicIndexRoute
+  '/main/settings/clash/dns/fake-ip/': typeof mainMainSettingsClashDnsFakeIpIndexRoute
+  '/main/settings/clash/dns/hosts/': typeof mainMainSettingsClashDnsHostsIndexRoute
+  '/main/settings/clash/dns/policy/': typeof mainMainSettingsClashDnsPolicyIndexRoute
+  '/main/settings/clash/dns/tools/': typeof mainMainSettingsClashDnsToolsIndexRoute
+  '/main/settings/clash/dns/upstream/': typeof mainMainSettingsClashDnsUpstreamIndexRoute
   '/main/settings/clash/runtime/$group/': typeof mainMainSettingsClashRuntimeGroupIndexRoute
   '/main/settings/nyanpasu/interface/custom-css/': typeof mainMainSettingsNyanpasuInterfaceCustomCssIndexRoute
   '/main/settings/nyanpasu/interface/presets/': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
@@ -669,6 +733,7 @@ export interface FileRoutesByTo {
   '/main/profiles/inspect': typeof mainMainProfilesInspectRouteRoute
   '/tray-menu/proxies/group': typeof trayMenuTrayMenuProxiesGroupRouteRouteWithChildren
   '/editor/css': typeof editorEditorCssIndexRoute
+  '/editor/dns-hosts': typeof editorEditorDnsHostsIndexRoute
   '/editor/profile': typeof editorEditorProfileIndexRoute
   '/main/connections': typeof mainMainConnectionsIndexRoute
   '/main/dashboard': typeof mainMainDashboardIndexRoute
@@ -719,6 +784,12 @@ export interface FileRoutesByTo {
   '/main/settings/nyanpasu/widget': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/main/settings/system/proxy': typeof mainMainSettingsSystemProxyIndexRoute
   '/main/settings/system/service': typeof mainMainSettingsSystemServiceIndexRoute
+  '/main/settings/clash/dns/basic': typeof mainMainSettingsClashDnsBasicIndexRoute
+  '/main/settings/clash/dns/fake-ip': typeof mainMainSettingsClashDnsFakeIpIndexRoute
+  '/main/settings/clash/dns/hosts': typeof mainMainSettingsClashDnsHostsIndexRoute
+  '/main/settings/clash/dns/policy': typeof mainMainSettingsClashDnsPolicyIndexRoute
+  '/main/settings/clash/dns/tools': typeof mainMainSettingsClashDnsToolsIndexRoute
+  '/main/settings/clash/dns/upstream': typeof mainMainSettingsClashDnsUpstreamIndexRoute
   '/main/settings/clash/runtime/$group': typeof mainMainSettingsClashRuntimeGroupIndexRoute
   '/main/settings/nyanpasu/interface/custom-css': typeof mainMainSettingsNyanpasuInterfaceCustomCssIndexRoute
   '/main/settings/nyanpasu/interface/presets': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
@@ -751,6 +822,7 @@ export interface FileRoutesById {
   '/(main)/main/settings/about': typeof mainMainSettingsAboutRouteRouteWithChildren
   '/(tray-menu)/tray-menu/proxies/group': typeof trayMenuTrayMenuProxiesGroupRouteRouteWithChildren
   '/(editor)/editor/css/': typeof editorEditorCssIndexRoute
+  '/(editor)/editor/dns-hosts/': typeof editorEditorDnsHostsIndexRoute
   '/(editor)/editor/profile/': typeof editorEditorProfileIndexRoute
   '/(main)/main/connections/': typeof mainMainConnectionsIndexRoute
   '/(main)/main/dashboard/': typeof mainMainDashboardIndexRoute
@@ -764,6 +836,7 @@ export interface FileRoutesById {
   '/(main)/main/topology/': typeof mainMainTopologyIndexRoute
   '/(tray-menu)/tray-menu/proxies/': typeof trayMenuTrayMenuProxiesIndexRoute
   '/(main)/main/settings/about/developer-debug': typeof mainMainSettingsAboutDeveloperDebugRouteRouteWithChildren
+  '/(main)/main/settings/clash/dns': typeof mainMainSettingsClashDnsRouteRouteWithChildren
   '/(main)/main/settings/clash/runtime': typeof mainMainSettingsClashRuntimeRouteRouteWithChildren
   '/(main)/main/settings/nyanpasu/interface': typeof mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren
   '/(main)/main/settings/nyanpasu/tray': typeof mainMainSettingsNyanpasuTrayRouteRouteWithChildren
@@ -806,6 +879,12 @@ export interface FileRoutesById {
   '/(main)/main/settings/nyanpasu/widget/': typeof mainMainSettingsNyanpasuWidgetIndexRoute
   '/(main)/main/settings/system/proxy/': typeof mainMainSettingsSystemProxyIndexRoute
   '/(main)/main/settings/system/service/': typeof mainMainSettingsSystemServiceIndexRoute
+  '/(main)/main/settings/clash/dns/basic/': typeof mainMainSettingsClashDnsBasicIndexRoute
+  '/(main)/main/settings/clash/dns/fake-ip/': typeof mainMainSettingsClashDnsFakeIpIndexRoute
+  '/(main)/main/settings/clash/dns/hosts/': typeof mainMainSettingsClashDnsHostsIndexRoute
+  '/(main)/main/settings/clash/dns/policy/': typeof mainMainSettingsClashDnsPolicyIndexRoute
+  '/(main)/main/settings/clash/dns/tools/': typeof mainMainSettingsClashDnsToolsIndexRoute
+  '/(main)/main/settings/clash/dns/upstream/': typeof mainMainSettingsClashDnsUpstreamIndexRoute
   '/(main)/main/settings/clash/runtime/$group/': typeof mainMainSettingsClashRuntimeGroupIndexRoute
   '/(main)/main/settings/nyanpasu/interface/custom-css/': typeof mainMainSettingsNyanpasuInterfaceCustomCssIndexRoute
   '/(main)/main/settings/nyanpasu/interface/presets/': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
@@ -839,6 +918,7 @@ export interface FileRouteTypes {
     | '/main/settings/about'
     | '/tray-menu/proxies/group'
     | '/editor/css/'
+    | '/editor/dns-hosts/'
     | '/editor/profile/'
     | '/main/connections/'
     | '/main/dashboard/'
@@ -852,6 +932,7 @@ export interface FileRouteTypes {
     | '/main/topology/'
     | '/tray-menu/proxies/'
     | '/main/settings/about/developer-debug'
+    | '/main/settings/clash/dns'
     | '/main/settings/clash/runtime'
     | '/main/settings/nyanpasu/interface'
     | '/main/settings/nyanpasu/tray'
@@ -894,6 +975,12 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/widget/'
     | '/main/settings/system/proxy/'
     | '/main/settings/system/service/'
+    | '/main/settings/clash/dns/basic/'
+    | '/main/settings/clash/dns/fake-ip/'
+    | '/main/settings/clash/dns/hosts/'
+    | '/main/settings/clash/dns/policy/'
+    | '/main/settings/clash/dns/tools/'
+    | '/main/settings/clash/dns/upstream/'
     | '/main/settings/clash/runtime/$group/'
     | '/main/settings/nyanpasu/interface/custom-css/'
     | '/main/settings/nyanpasu/interface/presets/'
@@ -912,6 +999,7 @@ export interface FileRouteTypes {
     | '/main/profiles/inspect'
     | '/tray-menu/proxies/group'
     | '/editor/css'
+    | '/editor/dns-hosts'
     | '/editor/profile'
     | '/main/connections'
     | '/main/dashboard'
@@ -962,6 +1050,12 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/widget'
     | '/main/settings/system/proxy'
     | '/main/settings/system/service'
+    | '/main/settings/clash/dns/basic'
+    | '/main/settings/clash/dns/fake-ip'
+    | '/main/settings/clash/dns/hosts'
+    | '/main/settings/clash/dns/policy'
+    | '/main/settings/clash/dns/tools'
+    | '/main/settings/clash/dns/upstream'
     | '/main/settings/clash/runtime/$group'
     | '/main/settings/nyanpasu/interface/custom-css'
     | '/main/settings/nyanpasu/interface/presets'
@@ -993,6 +1087,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/about'
     | '/(tray-menu)/tray-menu/proxies/group'
     | '/(editor)/editor/css/'
+    | '/(editor)/editor/dns-hosts/'
     | '/(editor)/editor/profile/'
     | '/(main)/main/connections/'
     | '/(main)/main/dashboard/'
@@ -1006,6 +1101,7 @@ export interface FileRouteTypes {
     | '/(main)/main/topology/'
     | '/(tray-menu)/tray-menu/proxies/'
     | '/(main)/main/settings/about/developer-debug'
+    | '/(main)/main/settings/clash/dns'
     | '/(main)/main/settings/clash/runtime'
     | '/(main)/main/settings/nyanpasu/interface'
     | '/(main)/main/settings/nyanpasu/tray'
@@ -1048,6 +1144,12 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/nyanpasu/widget/'
     | '/(main)/main/settings/system/proxy/'
     | '/(main)/main/settings/system/service/'
+    | '/(main)/main/settings/clash/dns/basic/'
+    | '/(main)/main/settings/clash/dns/fake-ip/'
+    | '/(main)/main/settings/clash/dns/hosts/'
+    | '/(main)/main/settings/clash/dns/policy/'
+    | '/(main)/main/settings/clash/dns/tools/'
+    | '/(main)/main/settings/clash/dns/upstream/'
     | '/(main)/main/settings/clash/runtime/$group/'
     | '/(main)/main/settings/nyanpasu/interface/custom-css/'
     | '/(main)/main/settings/nyanpasu/interface/presets/'
@@ -1190,6 +1292,13 @@ declare module '@tanstack/react-router' {
       path: '/css'
       fullPath: '/editor/css/'
       preLoaderRoute: typeof editorEditorCssIndexRouteImport
+      parentRoute: typeof editorEditorRouteRoute
+    }
+    '/(editor)/editor/dns-hosts/': {
+      id: '/(editor)/editor/dns-hosts/'
+      path: '/dns-hosts'
+      fullPath: '/editor/dns-hosts/'
+      preLoaderRoute: typeof editorEditorDnsHostsIndexRouteImport
       parentRoute: typeof editorEditorRouteRoute
     }
     '/(editor)/editor/profile/': {
@@ -1374,6 +1483,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsAboutDeveloperDebugRouteRouteImport
       parentRoute: typeof mainMainSettingsAboutRouteRoute
     }
+    '/(main)/main/settings/clash/dns': {
+      id: '/(main)/main/settings/clash/dns'
+      path: '/clash/dns'
+      fullPath: '/main/settings/clash/dns'
+      preLoaderRoute: typeof mainMainSettingsClashDnsRouteRouteImport
+      parentRoute: typeof mainMainSettingsRouteRoute
+    }
     '/(main)/main/settings/clash/runtime': {
       id: '/(main)/main/settings/clash/runtime'
       path: '/clash/runtime'
@@ -1509,10 +1625,10 @@ declare module '@tanstack/react-router' {
     }
     '/(main)/main/settings/clash/dns/': {
       id: '/(main)/main/settings/clash/dns/'
-      path: '/clash/dns'
+      path: '/'
       fullPath: '/main/settings/clash/dns/'
       preLoaderRoute: typeof mainMainSettingsClashDnsIndexRouteImport
-      parentRoute: typeof mainMainSettingsRouteRoute
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
     }
     '/(main)/main/settings/clash/network/': {
       id: '/(main)/main/settings/clash/network/'
@@ -1604,6 +1720,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/main/settings/system/service/'
       preLoaderRoute: typeof mainMainSettingsSystemServiceIndexRouteImport
       parentRoute: typeof mainMainSettingsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/basic/': {
+      id: '/(main)/main/settings/clash/dns/basic/'
+      path: '/basic'
+      fullPath: '/main/settings/clash/dns/basic/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsBasicIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/fake-ip/': {
+      id: '/(main)/main/settings/clash/dns/fake-ip/'
+      path: '/fake-ip'
+      fullPath: '/main/settings/clash/dns/fake-ip/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsFakeIpIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/hosts/': {
+      id: '/(main)/main/settings/clash/dns/hosts/'
+      path: '/hosts'
+      fullPath: '/main/settings/clash/dns/hosts/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsHostsIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/policy/': {
+      id: '/(main)/main/settings/clash/dns/policy/'
+      path: '/policy'
+      fullPath: '/main/settings/clash/dns/policy/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsPolicyIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/tools/': {
+      id: '/(main)/main/settings/clash/dns/tools/'
+      path: '/tools'
+      fullPath: '/main/settings/clash/dns/tools/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsToolsIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
+    }
+    '/(main)/main/settings/clash/dns/upstream/': {
+      id: '/(main)/main/settings/clash/dns/upstream/'
+      path: '/upstream'
+      fullPath: '/main/settings/clash/dns/upstream/'
+      preLoaderRoute: typeof mainMainSettingsClashDnsUpstreamIndexRouteImport
+      parentRoute: typeof mainMainSettingsClashDnsRouteRoute
     }
     '/(main)/main/settings/clash/runtime/$group/': {
       id: '/(main)/main/settings/clash/runtime/$group/'
@@ -1808,6 +1966,38 @@ const mainMainSettingsAboutRouteRouteWithChildren =
     mainMainSettingsAboutRouteRouteChildren,
   )
 
+interface mainMainSettingsClashDnsRouteRouteChildren {
+  mainMainSettingsClashDnsIndexRoute: typeof mainMainSettingsClashDnsIndexRoute
+  mainMainSettingsClashDnsBasicIndexRoute: typeof mainMainSettingsClashDnsBasicIndexRoute
+  mainMainSettingsClashDnsFakeIpIndexRoute: typeof mainMainSettingsClashDnsFakeIpIndexRoute
+  mainMainSettingsClashDnsHostsIndexRoute: typeof mainMainSettingsClashDnsHostsIndexRoute
+  mainMainSettingsClashDnsPolicyIndexRoute: typeof mainMainSettingsClashDnsPolicyIndexRoute
+  mainMainSettingsClashDnsToolsIndexRoute: typeof mainMainSettingsClashDnsToolsIndexRoute
+  mainMainSettingsClashDnsUpstreamIndexRoute: typeof mainMainSettingsClashDnsUpstreamIndexRoute
+}
+
+const mainMainSettingsClashDnsRouteRouteChildren: mainMainSettingsClashDnsRouteRouteChildren =
+  {
+    mainMainSettingsClashDnsIndexRoute: mainMainSettingsClashDnsIndexRoute,
+    mainMainSettingsClashDnsBasicIndexRoute:
+      mainMainSettingsClashDnsBasicIndexRoute,
+    mainMainSettingsClashDnsFakeIpIndexRoute:
+      mainMainSettingsClashDnsFakeIpIndexRoute,
+    mainMainSettingsClashDnsHostsIndexRoute:
+      mainMainSettingsClashDnsHostsIndexRoute,
+    mainMainSettingsClashDnsPolicyIndexRoute:
+      mainMainSettingsClashDnsPolicyIndexRoute,
+    mainMainSettingsClashDnsToolsIndexRoute:
+      mainMainSettingsClashDnsToolsIndexRoute,
+    mainMainSettingsClashDnsUpstreamIndexRoute:
+      mainMainSettingsClashDnsUpstreamIndexRoute,
+  }
+
+const mainMainSettingsClashDnsRouteRouteWithChildren =
+  mainMainSettingsClashDnsRouteRoute._addFileChildren(
+    mainMainSettingsClashDnsRouteRouteChildren,
+  )
+
 interface mainMainSettingsClashRuntimeRouteRouteChildren {
   mainMainSettingsClashRuntimeIndexRoute: typeof mainMainSettingsClashRuntimeIndexRoute
   mainMainSettingsClashRuntimeGroupIndexRoute: typeof mainMainSettingsClashRuntimeGroupIndexRoute
@@ -1892,6 +2082,7 @@ const mainMainSettingsSystemProxyRouteRouteWithChildren =
 interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsAboutRouteRoute: typeof mainMainSettingsAboutRouteRouteWithChildren
   mainMainSettingsIndexRoute: typeof mainMainSettingsIndexRoute
+  mainMainSettingsClashDnsRouteRoute: typeof mainMainSettingsClashDnsRouteRouteWithChildren
   mainMainSettingsClashRuntimeRouteRoute: typeof mainMainSettingsClashRuntimeRouteRouteWithChildren
   mainMainSettingsNyanpasuInterfaceRouteRoute: typeof mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren
   mainMainSettingsNyanpasuTrayRouteRoute: typeof mainMainSettingsNyanpasuTrayRouteRouteWithChildren
@@ -1900,7 +2091,6 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsClashControlIndexRoute: typeof mainMainSettingsClashControlIndexRoute
   mainMainSettingsClashCoreManagerIndexRoute: typeof mainMainSettingsClashCoreManagerIndexRoute
   mainMainSettingsClashCoreIndexRoute: typeof mainMainSettingsClashCoreIndexRoute
-  mainMainSettingsClashDnsIndexRoute: typeof mainMainSettingsClashDnsIndexRoute
   mainMainSettingsClashNetworkIndexRoute: typeof mainMainSettingsClashNetworkIndexRoute
   mainMainSettingsNyanpasuIntegrationsIndexRoute: typeof mainMainSettingsNyanpasuIntegrationsIndexRoute
   mainMainSettingsNyanpasuLogsIndexRoute: typeof mainMainSettingsNyanpasuLogsIndexRoute
@@ -1915,6 +2105,8 @@ interface mainMainSettingsRouteRouteChildren {
 const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
   mainMainSettingsAboutRouteRoute: mainMainSettingsAboutRouteRouteWithChildren,
   mainMainSettingsIndexRoute: mainMainSettingsIndexRoute,
+  mainMainSettingsClashDnsRouteRoute:
+    mainMainSettingsClashDnsRouteRouteWithChildren,
   mainMainSettingsClashRuntimeRouteRoute:
     mainMainSettingsClashRuntimeRouteRouteWithChildren,
   mainMainSettingsNyanpasuInterfaceRouteRoute:
@@ -1929,7 +2121,6 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
   mainMainSettingsClashCoreManagerIndexRoute:
     mainMainSettingsClashCoreManagerIndexRoute,
   mainMainSettingsClashCoreIndexRoute: mainMainSettingsClashCoreIndexRoute,
-  mainMainSettingsClashDnsIndexRoute: mainMainSettingsClashDnsIndexRoute,
   mainMainSettingsClashNetworkIndexRoute:
     mainMainSettingsClashNetworkIndexRoute,
   mainMainSettingsNyanpasuIntegrationsIndexRoute:
@@ -2012,11 +2203,13 @@ const mainRouteRouteWithChildren = mainRouteRoute._addFileChildren(
 
 interface editorEditorRouteRouteChildren {
   editorEditorCssIndexRoute: typeof editorEditorCssIndexRoute
+  editorEditorDnsHostsIndexRoute: typeof editorEditorDnsHostsIndexRoute
   editorEditorProfileIndexRoute: typeof editorEditorProfileIndexRoute
 }
 
 const editorEditorRouteRouteChildren: editorEditorRouteRouteChildren = {
   editorEditorCssIndexRoute: editorEditorCssIndexRoute,
+  editorEditorDnsHostsIndexRoute: editorEditorDnsHostsIndexRoute,
   editorEditorProfileIndexRoute: editorEditorProfileIndexRoute,
 }
 

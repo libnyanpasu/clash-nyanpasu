@@ -1,13 +1,12 @@
 import { m } from '@/paraglide/messages'
 import { useClashSetting } from '@nyanpasu/query'
+import { useDnsDraft } from '../../_modules/dns-draft'
+import { MappingField } from '../../_modules/list-fields'
 import {
   SettingsCard,
   SettingsCardContent,
   SettingsGroup,
-  SettingsLabel,
-} from '../../../../_modules/settings-card'
-import { useDnsDraft } from './dns-draft'
-import { MappingField } from './list-fields'
+} from '../../../../../_modules/settings-card'
 
 export default function HostsSection() {
   const { draft, setHosts, features } = useDnsDraft()
@@ -16,8 +15,6 @@ export default function HostsSection() {
 
   return (
     <div data-slot="dns-hosts-settings">
-      <SettingsLabel>{m.settings_clash_dns_hosts_label()}</SettingsLabel>
-
       <SettingsGroup>
         <SettingsCard data-slot="dns-hosts-card">
           <SettingsCardContent>

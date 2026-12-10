@@ -23,8 +23,7 @@ import {
   SettingsCard,
   SettingsCardContent,
   SettingsGroup,
-  SettingsLabel,
-} from '../../../../_modules/settings-card'
+} from '../../../../../_modules/settings-card'
 
 const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'HTTPS', 'MX', 'TXT'] as const
 
@@ -182,8 +181,6 @@ function FlushButton({
 export default function DnsTools() {
   return (
     <div data-slot="dns-tools">
-      <SettingsLabel>{m.settings_clash_dns_tools_label()}</SettingsLabel>
-
       <SettingsGroup>
         <DnsQueryCard />
 

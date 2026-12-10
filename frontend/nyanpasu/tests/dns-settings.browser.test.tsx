@@ -1,13 +1,18 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { m } from '@/paraglide/messages'
+import { rpc } from '@/services/rpc'
+import { message } from '@/utils/notification'
 import type { DnsFeatures, DnsKey } from '@nyanpasu/rpc/types'
+import type { DnsDraft } from '../src/hooks/use-dns-settings'
+import { DnsDraftProvider } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-draft'
 import {
-  DnsDraftProvider,
-  type DnsDraft,
-} from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-draft'
-import DnsGeneralSection from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-general-section'
-import DnsSaveBar from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-bar'
+  DnsSwitch,
+  DnsTextField,
+} from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-fields'
+import DnsSaveDock from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-dock'
+import DnsYamlEntry from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-yaml-entry'
 
 const backend = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -20,6 +25,9 @@ vi.mock('@nyanpasu/query', () => ({
   useClashSetting: (key: string) => ({ value: backend.settings[key] }),
 }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
+vi.mock('@/services/rpc', () => ({
+  rpc: { createEditorWindow: vi.fn() },
+}))
 
 const ALL_KEYS: DnsKey[] = [
   'enable',
@@ -114,9 +122,31 @@ function setup(
 
   return render(
     <DnsDraftProvider saved={SAVED} features={features}>
-      <DnsGeneralSection />
+      <DnsSwitch
+        field="enable"
+        label={m.settings_clash_dns_enable_label()}
+        locked={Boolean(settings.enable_tun_mode)}
+      />
 
-      <DnsSaveBar />
+      <DnsSwitch
+        field="respect-rules"
+        label={m.settings_clash_dns_respect_rules_label()}
+      />
+
+      <DnsSwitch
+        field="use-system-hosts"
+        label={m.settings_clash_dns_use_system_hosts_label()}
+      />
+
+      <DnsTextField
+        field="listen"
+        label={m.settings_clash_dns_listen_label()}
+        placeholder="127.0.0.1:1053"
+      />
+
+      <DnsYamlEntry />
+
+      <DnsSaveDock />
     </DnsDraftProvider>,
   )
 }
@@ -127,13 +157,15 @@ test('saves the edited draft as one patch of dns and hosts', async ({
   const view = await setup(MIHOMO, {}, onTestFinished)
   onTestFinished(() => view.unmount())
 
-  const save = view.getByRole('button', { name: m.settings_clash_dns_save() })
-  await expect.element(save).toBeDisabled()
+  // The dock renders into `body`, and rises with the first edit.
+  expect(
+    page.getByRole('button', { name: m.settings_clash_dns_save() }).elements(),
+  ).toHaveLength(0)
 
   await view
     .getByRole('switch', { name: m.settings_clash_dns_respect_rules_label() })
     .click()
-  await save.click()
+  await page.getByRole('button', { name: m.settings_clash_dns_save() }).click()
 
   await expect
     .poll(() => backend.save.mock.lastCall)
@@ -181,119 +213,36 @@ test('keeps DNS on while TUN is on', async ({ onTestFinished }) => {
   await expect.element(enable).toBeDisabled()
 })
 
-test('a YAML edit fills the draft, keys without a field included', async ({
+test('shows the unsaved-changes notice instead of opening the editor window while the draft is edited', async ({
   onTestFinished,
 }) => {
   const view = await setup(MIHOMO, {}, onTestFinished)
   onTestFinished(() => view.unmount())
 
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
-    .click()
-  const editor = view.getByRole('textbox', {
-    name: m.settings_clash_dns_yaml_title(),
-  })
-  await editor.fill(
-    'dns:\n  enable: false\n  cache-algorithm: arc\nhosts:\n  router.lan: 192.168.1.1\n',
-  )
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_apply() })
-    .click()
-  await view.getByRole('button', { name: m.settings_clash_dns_save() }).click()
-
-  await expect
-    .poll(() => backend.save.mock.lastCall)
-    .toEqual([
-      {
-        dns: {
-          ...SAVED.dns,
-          enable: false,
-          extra: { 'cache-algorithm': 'arc' },
-        },
-        hosts: { 'router.lan': '192.168.1.1' },
-      },
-    ])
-})
-
-test('a YAML value of the wrong shape is refused', async ({
-  onTestFinished,
-}) => {
-  const view = await setup(MIHOMO, {}, onTestFinished)
-  onTestFinished(() => view.unmount())
-
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
-    .click()
-  await view
-    .getByRole('textbox', { name: m.settings_clash_dns_yaml_title() })
-    .fill('dns:\n  nameserver: 1.1.1.1\n')
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_apply() })
-    .click()
-
-  await expect
-    .element(
-      view.getByText(
-        m.settings_clash_dns_yaml_wrong_shape({
-          key: 'nameserver',
-          shape: 'list',
-        }),
-      ),
-    )
-    .toBeInTheDocument()
-})
-
-test('reopening the YAML editor loads the latest draft and clears previous errors', async ({
-  onTestFinished,
-}) => {
-  const view = await setup(MIHOMO, {}, onTestFinished)
-  onTestFinished(() => view.unmount())
-
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
-    .click()
-  await view
-    .getByRole('textbox', { name: m.settings_clash_dns_yaml_title() })
-    .fill('dns:\n  nameserver: 1.1.1.1\n')
-  await view
-    .getByRole('button', { name: m.settings_clash_dns_yaml_apply() })
-    .click()
-  await expect
-    .element(
-      view.getByText(
-        m.settings_clash_dns_yaml_wrong_shape({
-          key: 'nameserver',
-          shape: 'list',
-        }),
-      ),
-    )
-    .toBeInTheDocument()
-
-  await view.getByRole('button', { name: m.common_cancel() }).click()
-  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
-
-  // Update the draft via another control before reopening YAML.
   await view
     .getByRole('switch', { name: m.settings_clash_dns_respect_rules_label() })
     .click()
+  await view
+    .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
+    .click()
+
+  await expect
+    .poll(() => vi.mocked(message).mock.lastCall?.[0])
+    .toBe(m.settings_clash_dns_yaml_unsaved_notice())
+  expect(rpc.createEditorWindow).not.toHaveBeenCalled()
+})
+
+test('opens the DNS and Hosts editor window while nothing is edited', async ({
+  onTestFinished,
+}) => {
+  const view = await setup(MIHOMO, {}, onTestFinished)
+  onTestFinished(() => view.unmount())
 
   await view
     .getByRole('button', { name: m.settings_clash_dns_yaml_open() })
     .click()
-  const editor = view.getByRole('textbox', {
-    name: m.settings_clash_dns_yaml_title(),
-  })
+
   await expect
-    .poll(() => (editor.element() as HTMLTextAreaElement).value)
-    .toContain('respect-rules: true')
-  expect(
-    view
-      .getByText(
-        m.settings_clash_dns_yaml_wrong_shape({
-          key: 'nameserver',
-          shape: 'list',
-        }),
-      )
-      .elements(),
-  ).toHaveLength(0)
+    .poll(() => vi.mocked(rpc.createEditorWindow).mock.lastCall)
+    .toEqual(['dns-hosts', null])
 })

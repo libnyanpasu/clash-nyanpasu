@@ -7,35 +7,18 @@ import {
   useMemo,
   useState,
 } from 'react'
-import { useClashSystemSettings, useConfigFeatures } from '@nyanpasu/query'
-import type {
-  DnsFeatures,
-  DnsKey,
-  DnsSettings,
-  FallbackFilter,
-  OneOrMany,
-} from '@nyanpasu/rpc/types'
-
-/**
- * The saved DNS settings. Their fields have serde defaults, so the generated
- * type marks them optional, but the backend serializes every one.
- */
-export type DnsValues = Required<Omit<DnsSettings, 'fallback-filter'>> & {
-  'fallback-filter': Required<FallbackFilter>
-}
-
-export type Hosts = Record<string, OneOrMany>
-
-export type DnsDraft = {
-  dns: DnsValues
-  hosts: Hosts
-}
+import type { DnsDraft, DnsValues, Hosts } from '@/hooks/use-dns-settings'
+import { useClashSystemSettings } from '@nyanpasu/query'
+import type { DnsFeatures, DnsKey } from '@nyanpasu/rpc/types'
+import { dirtyDnsPages, type DnsPage } from './dns-pages'
 
 type DnsDraftContextValue = {
   draft: DnsDraft
   features: DnsFeatures
   /** Whether the draft differs from the saved settings. */
   dirty: boolean
+  /** The subpages whose settings differ from the saved ones. */
+  dirtyPages: DnsPage[]
   saving: boolean
   updateDns: (patch: Partial<DnsValues>) => void
   setHosts: (hosts: Hosts) => void
@@ -81,6 +64,8 @@ export function DnsDraftProvider({
     [draft, saved],
   )
 
+  const dirtyPages = useMemo(() => dirtyDnsPages(draft, saved), [draft, saved])
+
   const updateDns = useCallback(
     (patch: Partial<DnsValues>) =>
       setDraft((current) => ({
@@ -112,6 +97,7 @@ export function DnsDraftProvider({
       draft,
       features,
       dirty,
+      dirtyPages,
       saving: upsert.isPending,
       updateDns,
       setHosts,
@@ -124,6 +110,7 @@ export function DnsDraftProvider({
       draft,
       features,
       dirty,
+      dirtyPages,
       upsert.isPending,
       updateDns,
       setHosts,
@@ -138,21 +125,4 @@ export function DnsDraftProvider({
       {children}
     </DnsDraftContext.Provider>
   )
-}
-
-/** The saved DNS settings and the selected core's DNS features. */
-export const useSavedDns = () => {
-  const { query } = useClashSystemSettings()
-
-  const features = useConfigFeatures()
-
-  const saved = useMemo<DnsDraft | undefined>(
-    () =>
-      query.data?.dns && query.data.hosts
-        ? { dns: query.data.dns as DnsValues, hosts: query.data.hosts }
-        : undefined,
-    [query.data],
-  )
-
-  return { saved, features: features.data?.dns }
 }

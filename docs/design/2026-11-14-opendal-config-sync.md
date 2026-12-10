@@ -25,6 +25,8 @@ The committed Profiles reader and reconciler outcomes in §§6–8 incorporate t
 
 **D-9 (Q-6, 2026-12-08, a632079 msg#6058).** The design is implemented with deviations, not proposed. The data-protection corrections below revise the affected protocol rules as they land; the remaining deviations are not implied to be implemented by this status.
 
+**D-10 (Q-4, 2026-12-08, a632079 msg#6058).** An emptied or replaced vault is a join without a trusted base (§6.6 and §6.8). Report the changed vault once. A cycle that would delete more than half the local files must ask for confirmation before applying those deletions; the UI and confirmation path are part of the phase-1 conflict/join layer.
+
 ---
 
 ## 1. Current state (verified)
@@ -767,17 +769,18 @@ Object existence is never probed: the head manifest says which objects the remot
 
 **Between devices, naming mode `content`.** The commit is written to `commits/<n>-<id>.json`. Two devices can both write generation `n`. The head of a listing is the commit with the highest generation, lowest id on a tie. A device compares the head with its baseline:
 
-| Relation                                                            | Meaning      | Action                                                                                                                                                                                                           |
-| ------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| head is the baseline                                                | no change    | nothing                                                                                                                                                                                                          |
-| baseline id is in `head.ancestors`                                  | fast-forward | normal three-way plan with the baseline as base                                                                                                                                                                  |
-| otherwise, and a common id exists in both `ancestors` lists         | diverged     | fetch the common ancestor's manifest and base documents; three-way merge with base = common ancestor, local = this device's current state, remote = head; commit with `parent = head` and `merged = [orphan id]` |
-| no common ancestor within 64 generations, or a different `vault_id` | unrelated    | treat as a device without a baseline ([§6.8](#68-first-sync-and-rejoin))                                                                                                                                         |
+| Relation                                                                  | Meaning      | Action                                                                                                                                                         |
+| ------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| head is the baseline                                                      | same head    | normal three-way plan with the local baseline as base                                                                                                          |
+| baseline id lies on the head's parent chain                               | fast-forward | normal three-way plan with the local baseline as base, independent of the 64-entry ancestor cache                                                              |
+| otherwise, both parent chains reach a listed common ancestor              | diverged     | use the newest common ancestor's manifest for item hashes and its verified documents for unit-level base values; merge the current local state and remote head |
+| no provable common ancestor, missing format/head, or different `vault_id` | unrelated    | treat as a device without a baseline ([§6.8](#68-first-sync-and-rejoin))                                                                                       |
 
 - The base in the diverged case must be the common ancestor, not the device's own baseline. Using the baseline would read the other branch's lack of this device's changes as a remote revert and silently undo them.
+- Resolve ancestry by following parent IDs in the listed, verified manifests, not by constructing a commit filename from the ID or limiting the search to the ancestor cache. A missing link that prevents proving ancestry is not evidence of deletion. Store the vault identity with each confirmed baseline; a legacy baseline without a recorded identity can be used only when its ancestry is provable.
 - A device whose commit lost the tie loses nothing: its changes are still its local state and re-enter through the merge.
 - The same rule covers a backend that silently ignores `IfAbsent` after passing the self-test: an overwritten commit shows up as a baseline id that is not an ancestor of the head.
-- The `Confirm` listing narrows the window in which a fork goes unnoticed to one request; it is an optimisation, not a correctness step.
+- A commit that lost the exclusive generation claim or is not visible in the confirmation listing does not advance the baseline. Replan against the current history. A confirmed content-named sibling may advance to its own branch; a later diverged cycle uses the common ancestor.
 
 ### 6.7 Garbage collection
 
@@ -792,16 +795,15 @@ A device that stays offline past the retention window finds no common ancestor a
 
 ### 6.8 First sync and rejoin
 
-A device without a baseline cannot tell an addition from a deletion, so nothing is inferred:
+A device without a trustworthy baseline cannot tell an addition from a deletion, so no deletion is inferred, including when a tombstone is present. This covers first joins, unrelated or truncated history and a replaced or emptied vault:
 
-| Local   | Remote                                              | Action                                                                                                                        |
-| ------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| present | absent, no tombstone                                | push                                                                                                                          |
-| present | tombstone whose `last_sha256` equals the local hash | delete locally (after snapshot): it is the item that was deleted                                                              |
-| present | tombstone, different hash                           | push: it was edited here since                                                                                                |
-| absent  | present                                             | pull                                                                                                                          |
-| present | present, equal                                      | converged                                                                                                                     |
-| present | present, different                                  | documents: fields that differ follow the join strategy; catalog: union by profile id; files: conflict under the active policy |
+| Local   | Remote               | Action                                                                                                                        |
+| ------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| present | absent, no tombstone | push                                                                                                                          |
+| present | tombstone            | push: without a trustworthy base, it is not evidence that the local file should be deleted                                    |
+| absent  | present              | pull                                                                                                                          |
+| present | present, equal       | converged                                                                                                                     |
+| present | present, different   | documents: fields that differ follow the join strategy; catalog: union by profile id; files: conflict under the active policy |
 
 `enable_sync` takes an explicit `JoinStrategy` (`PreferRemote`, `PreferLocal`, `Review`) used only for this first cycle, and the client takes a full `create_backup` (new `BackupKind::Sync`, prefix `sync-`, keep 3) before it. An empty remote is initialised instead: self-test, `format.json`, then a normal push.
 

@@ -4,7 +4,6 @@ import { RestrictedContent } from '@/components/auth/restricted-content'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
-import { SettingsGroup } from '../../../_modules/settings-card'
 import CoreManagerCard from './_modules/core-manager-card'
 
 export const Route = createFileRoute(
@@ -26,9 +25,7 @@ function RouteComponent() {
         <ReadOnlyScope permissions={['system:write']}>
           <div className="space-y-4 px-4 pb-4">
             <div data-slot="core-manager-settings-container">
-              <SettingsGroup>
-                <CoreManagerCard />
-              </SettingsGroup>
+              <CoreManagerCard />
             </div>
           </div>
         </ReadOnlyScope>

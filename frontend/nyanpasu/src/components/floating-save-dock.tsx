@@ -2,14 +2,13 @@ import CheckRounded from '~icons/material-symbols/check-rounded'
 import UndoRounded from '~icons/material-symbols/undo-rounded'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { createPortal } from 'react-dom'
-import { ActionSwapText } from '@nyanpasu/ui/action-swap-text'
 import { Button } from '@nyanpasu/ui/button'
 import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
 
 /**
  * The save actions of a page that edits a draft, as a pill centered at the
- * bottom of the window. It rises with the first edit and leaves when `status`
- * is null, with the same spring as the dashboard's edit dock. Rendered into
+ * bottom of the window. It rises with the first edit and leaves when `visible`
+ * is false, with the same spring as the dashboard's edit dock. Rendered into
  * `body`, since the route transition transforms the page and would pin a
  * `fixed` box to the page instead of the window.
  *
@@ -17,7 +16,7 @@ import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
  */
 export function FloatingSaveDock({
   slot,
-  status,
+  visible,
   dirty,
   saving,
   discardLabel,
@@ -26,8 +25,8 @@ export function FloatingSaveDock({
   onSave,
 }: {
   slot: string
-  /** What the dock says, such as the unsaved changes; null hides the dock. */
-  status: string | null
+  /** Whether there is a draft to save or a save in flight. */
+  visible: boolean
   dirty: boolean
   saving: boolean
   discardLabel: string
@@ -39,7 +38,7 @@ export function FloatingSaveDock({
 
   return createPortal(
     <AnimatePresence>
-      {status !== null && (
+      {visible && (
         <motion.div
           data-slot={slot}
           className="fixed bottom-8 left-1/2 z-40 -translate-x-1/2"
@@ -52,16 +51,7 @@ export function FloatingSaveDock({
             duration: reduceMotion ? 0 : 0.45,
           }}
         >
-          <FloatingToolbar
-            role="status"
-            surface="glass"
-            className="gap-1.5 pl-4"
-          >
-            <ActionSwapText
-              className="text-on-surface text-sm font-medium whitespace-nowrap"
-              value={status}
-            />
-
+          <FloatingToolbar surface="glass" className="gap-1.5">
             <Button
               data-slot={`${slot}-discard`}
               variant="glass"

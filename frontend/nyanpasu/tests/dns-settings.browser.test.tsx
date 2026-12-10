@@ -246,16 +246,3 @@ test('opens the DNS and Hosts editor window while nothing is edited', async ({
     .poll(() => vi.mocked(rpc.createEditorWindow).mock.lastCall)
     .toEqual(['dns-hosts', null])
 })
-
-test('names the pages with unsaved changes', async ({ onTestFinished }) => {
-  const view = await setup(MIHOMO, {}, onTestFinished)
-  onTestFinished(() => view.unmount())
-
-  await view
-    .getByRole('switch', { name: m.settings_clash_dns_respect_rules_label() })
-    .click()
-
-  await expect
-    .element(page.getByText(m.settings_clash_dns_dirty_pages({ count: 1 })))
-    .toBeInTheDocument()
-})

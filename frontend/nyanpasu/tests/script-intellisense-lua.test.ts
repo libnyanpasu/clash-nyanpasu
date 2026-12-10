@@ -405,3 +405,63 @@ describe('documentation language', () => {
     }
   })
 })
+
+describe('unified ctx and storage completions', () => {
+  test('offers ctx and storage in global completions', () => {
+    expect(labels(getLuaCompletions(''))).toEqual(
+      expect.arrayContaining([
+        'ctx',
+        'config',
+        'storage',
+        'OrderedMap',
+        'console',
+      ]),
+    )
+  })
+
+  test('lists config, storage, and options after ctx.', () => {
+    expect(labels(getLuaCompletions('ctx.'))).toEqual([
+      'config',
+      'storage',
+      'options',
+    ])
+  })
+
+  test('completes Clash config keys and auto-brackets hyphenated keys below ctx.config', () => {
+    const items = getLuaCompletions('ctx.config.')
+    expect(items).toHaveLength(keys.length)
+    const item = byLabel(items).get(bracketKey!)
+    expect(item?.insertText).toBe(`["${bracketKey}"]`)
+    expect(item?.replaceFrom).toBe('ctx.config'.length)
+
+    const nested = getLuaCompletions('ctx.config.dns.')
+    expect(labels(nested)).toEqual(
+      expect.arrayContaining(['enable', 'nameserver']),
+    )
+  })
+
+  test('completes storage methods on storage., ctx.storage., and nyan.storage.', () => {
+    for (const prefix of ['storage.', 'ctx.storage.', 'nyan.storage.']) {
+      expect(labels(getLuaCompletions(prefix))).toEqual([
+        'get',
+        'has',
+        'keys',
+        'set',
+        'delete',
+        'clear',
+      ])
+    }
+  })
+
+  test('documents ctx, ctx.config paths, and ctx.storage.get on hover', () => {
+    expect(getLuaHover('return ctx', 8)?.contents).toContain(
+      'ctx: { config, storage, options }',
+    )
+    expect(getLuaHover('ctx.config.proxies', 12)?.contents).toContain(
+      'ctx.config.proxies',
+    )
+    expect(getLuaHover('ctx.storage.get("k")', 14)?.contents).toContain(
+      'storage.get(key, options?)',
+    )
+  })
+})

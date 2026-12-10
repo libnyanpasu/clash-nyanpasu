@@ -1,5 +1,5 @@
-//! Boa JavaScript bindings for `ctx.storage` passed as the second parameter to
-//! `main(config, ctx)` / `export default (config, ctx) => ...`.
+//! Boa JavaScript bindings for `ctx` (`{ storage, options, meta? }`) passed as
+//! the second parameter to `main(config, ctx)` and `defineTransform({ transform })`.
 
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ use boa_engine::{
     gc::{Finalize, Trace},
     js_string,
     object::{
-        ObjectInitializer,
+        IntegrityLevel, ObjectInitializer,
         builtins::{JsArray, JsPromise},
     },
     property::{Attribute, PropertyKey},
@@ -113,7 +113,7 @@ fn parse_options(
     };
     if raw.is_null_or_undefined() {
         return Ok((ScriptScopeSelector::Script, None));
-    }
+    };
     let Some(obj) = raw.as_object() else {
         return Err(JsNativeError::typ()
             .with_message("script storage options must be an object")
@@ -270,11 +270,13 @@ fn convert_object_or_array(
     Ok(serde_json::Value::Object(map))
 }
 
-/// Builds the second `ctx` parameter (`{ storage }`) passed to JavaScript
-/// transform entrypoints.
+/// Builds the frozen second `ctx` parameter (`{ storage, options, meta? }`)
+/// passed to JavaScript transform entrypoints.
 pub(crate) fn build_js_execution_context(
     port: Option<Arc<dyn ScriptStoragePort>>,
     exec_context: &ScriptExecutionContext,
+    options_obj: JsObject,
+    meta_obj: Option<JsObject>,
     ctx: &mut Context,
 ) -> JsResult<JsValue> {
     let capture = JsStorageCapture::from_parts(port, exec_context);
@@ -367,14 +369,17 @@ pub(crate) fn build_js_execution_context(
         .function(delete_fn, js_string!("delete"), 1)
         .function(clear_fn, js_string!("clear"), 0)
         .build();
+    storage_obj.set_integrity_level(IntegrityLevel::Frozen, ctx)?;
 
-    let ctx_obj = ObjectInitializer::new(ctx)
-        .property(
-            js_string!("storage"),
-            storage_obj,
-            Attribute::READONLY | Attribute::ENUMERABLE,
-        )
-        .build();
+    let ro_enum = Attribute::READONLY | Attribute::ENUMERABLE;
+    let mut ctx_init = ObjectInitializer::new(ctx);
+    ctx_init.property(js_string!("storage"), storage_obj, ro_enum);
+    ctx_init.property(js_string!("options"), options_obj, ro_enum);
+    if let Some(meta) = meta_obj {
+        ctx_init.property(js_string!("meta"), meta, ro_enum);
+    }
+    let ctx_obj = ctx_init.build();
+    ctx_obj.set_integrity_level(IntegrityLevel::Frozen, ctx)?;
 
     Ok(ctx_obj.into())
 }

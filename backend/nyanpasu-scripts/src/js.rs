@@ -2,6 +2,10 @@ use super::runner::{ConsoleSink, Runner};
 use crate::{
     ScriptDirs,
     extensions::{JavaScriptExtensions, ScriptExtensionFactory},
+    js_manifest::{
+        DefaultExportKind, build_empty_frozen_object, build_frozen_meta_object,
+        build_frozen_options_object, classify_default_export,
+    },
 };
 use anyhow::Context as _;
 use async_trait::async_trait;
@@ -15,12 +19,14 @@ use boa_engine::{
     object::builtins::JsPromise,
 };
 use boa_runtime::console::{Console, ConsoleState, Logger};
+use boa_utils::module::builtin::define_transform_brand_symbol;
 use nyanpasu_config::{
     profile::ScriptRuntime,
     runtime::executor::{
         ScriptExecutionContext, ScriptExecutionError, ScriptOperation, StepLogEntry, StepLogLevel,
     },
     script_storage::ScriptStoragePort,
+    script_transform::resolve_script_options,
 };
 use std::{
     cell::RefCell,
@@ -29,7 +35,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use utils::wrap_script_if_not_esm;
+pub(crate) use utils::wrap_script_if_not_esm;
 use yaml_serde::Mapping;
 
 use std::result::Result as StdResult;
@@ -113,7 +119,7 @@ impl JSRunner {
 /// Registers the Web APIs scripts may use. Only pure ones: timers, fetch and
 /// other time- or IO-bound APIs would make a transform's output depend on
 /// more than its input.
-fn register_web_apis(context: &mut Context) -> JsResult<()> {
+pub(crate) fn register_web_apis(context: &mut Context) -> JsResult<()> {
     boa_runtime::base64::register(None, context)?;
     boa_runtime::clone::register(None, context)?;
     boa_runtime::text::register(None, context)?;
@@ -191,9 +197,9 @@ fn settle(promise: &JsPromise, ctx: &mut Context) -> Result<JsValue> {
     Err(JsRunnerError::Other("the script didn't finish".to_string()))
 }
 
-/// Evaluates `script` as a module from memory, then calls its default export
-/// with `mapping` and awaits the result. Everything the script logs goes to
-/// `console`.
+/// Evaluates `script` as a module from memory, then invokes either its legacy
+/// default-exported function or its `defineTransform(...)` `transform(config, ctx)`
+/// entrypoint and awaits the result. Everything the script logs goes to `console`.
 fn run_module(
     scripts_dir: PathBuf,
     extensions: JavaScriptExtensions,
@@ -204,22 +210,51 @@ fn run_module(
     console: ConsoleSink,
 ) -> Result<Mapping> {
     let boa_runner = BoaRunner::try_new(scripts_dir, extensions)?;
-    (boa_runner.console)(console, &mut boa_runner.ctx.borrow_mut())?;
+    let brand_symbol = {
+        let mut ctx = boa_runner.ctx.borrow_mut();
+        (boa_runner.console)(console, &mut ctx)?;
+        define_transform_brand_symbol(&mut ctx)?
+    };
     let module = boa_runner.parse_module(script, "main")?;
     boa_runner.execute_module(&module)?;
 
     let ctx = boa_runner.get_ctx();
     let ctx = &mut ctx.borrow_mut();
-    let main = module.namespace(ctx).get(js_string!("default"), ctx)?;
-    let main = main
-        .as_callable()
-        .ok_or_else(|| JsNativeError::typ().with_message("the default export is not a function"))?;
+    let default_export = module.namespace(ctx).get(js_string!("default"), ctx)?;
+
+    let (entry_fn, options_obj, meta_obj) =
+        match classify_default_export(&default_export, &brand_symbol, ctx)
+            .map_err(|msg| JsNativeError::typ().with_message(msg))?
+        {
+            DefaultExportKind::LegacyFunction(main) => {
+                (main, build_empty_frozen_object(ctx)?, None)
+            }
+            DefaultExportKind::DeclarativeTransform {
+                manifest,
+                transform_fn,
+            } => {
+                let resolved = resolve_script_options(&manifest, &exec_context.options);
+                let options_obj = build_frozen_options_object(&manifest, &resolved, ctx)?;
+                let meta_obj = manifest
+                    .meta
+                    .as_ref()
+                    .map(|meta| build_frozen_meta_object(meta, ctx))
+                    .transpose()?;
+                (transform_fn, options_obj, meta_obj)
+            }
+        };
+
     let config = serde_json::to_value(&mapping)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let config = JsValue::from_json(&config, ctx)?;
-    let script_ctx =
-        crate::js_storage::build_js_execution_context(storage_port, exec_context, ctx)?;
-    let returned = main.call(&JsValue::undefined(), &[config, script_ctx], ctx)?;
+    let script_ctx = crate::js_storage::build_js_execution_context(
+        storage_port,
+        exec_context,
+        options_obj,
+        meta_obj,
+        ctx,
+    )?;
+    let returned = entry_fn.call(&JsValue::undefined(), &[config, script_ctx], ctx)?;
     let result = settle(&JsPromise::resolve(returned, ctx)?, ctx)?;
 
     // JSON.stringify rather than `JsValue::to_json`: it honours `toJSON` and

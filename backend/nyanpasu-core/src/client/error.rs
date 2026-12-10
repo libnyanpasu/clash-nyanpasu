@@ -15,6 +15,8 @@ pub enum ClientError {
     #[error(transparent)]
     ScriptStorage(#[from] nyanpasu_config::script_storage::ScriptStorageError),
     #[error(transparent)]
+    ScriptOptions(#[from] ScriptOptionsError),
+    #[error(transparent)]
     Anyhow(#[from] anyhow::Error),
     #[error(transparent)]
     Profiles(#[from] nyanpasu_runtime_values::profiles::ProfilesError),
@@ -122,4 +124,18 @@ impl From<&str> for ClientError {
     fn from(value: &str) -> Self {
         Self::Custom(value.to_string())
     }
+}
+
+/// Structured domain failures for declarative script transform option queries and mutations.
+#[derive(Debug, Clone, PartialEq, thiserror::Error, serde::Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ScriptOptionsError {
+    #[error("profile '{profile_id}' is not a script transform")]
+    NotScriptTransform { profile_id: String },
+    #[error("script transform '{profile_id}' does not declare configurable options")]
+    NoDeclarativeManifest { profile_id: String },
+    #[error("script transform '{profile_id}' has an invalid manifest: {reason}")]
+    ManifestInvalid { profile_id: String, reason: String },
+    #[error(transparent)]
+    ValidationFailed(#[from] nyanpasu_config::script_transform::ScriptOptionsValidationError),
 }

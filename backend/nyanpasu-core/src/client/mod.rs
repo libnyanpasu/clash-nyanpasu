@@ -130,7 +130,12 @@ use std::{path::PathBuf, sync::Arc};
 use struct_patch::Patch as _;
 use strum::VariantArray as _;
 
-pub use error::{ClashReadError, ClientError, CoreLogReadError, ProfileSyncReadError, Result};
+#[cfg(test)]
+mod script_options_tests;
+
+pub use error::{
+    ClashReadError, ClientError, CoreLogReadError, ProfileSyncReadError, Result, ScriptOptionsError,
+};
 pub use event_sink::{StateChanged, UiEventSink};
 use nyanpasu_contracts::system_dns::{SystemDnsCache, SystemDnsError};
 pub use ports::SessionPortResolver;
@@ -344,6 +349,7 @@ struct NyanpasuClientInner {
     paths: PathResolver,
     storage: Arc<dyn StorageSnapshot>,
     script_storage: Option<Arc<crate::script_storage::ScriptStorage>>,
+    runtime_build: Arc<dyn reconciler::ports::RuntimeBuildPort>,
     reconciler: reconciler::RuntimeReconcilerClient,
     /// Candidates kept for inspection after a failed change.
     candidates: Arc<candidate_inspection::CandidateStore>,
@@ -653,7 +659,7 @@ impl NyanpasuClient {
                     clash: clash_config.snapshot_handle(),
                     profile_content: profiles.content_reader(),
                     script_storage_revision,
-                    builder,
+                    builder: builder.clone(),
                     ports: ports.clone(),
                     revisions,
                     validator,
@@ -847,6 +853,7 @@ impl NyanpasuClient {
                 paths,
                 storage,
                 script_storage,
+                runtime_build: builder,
                 reconciler,
                 candidates,
                 refused_changes,
@@ -2243,6 +2250,178 @@ impl NyanpasuClient {
         let after = store.current_revision();
         self.notify_script_storage_changed(before, after).await;
         Ok(usage)
+    }
+
+    fn read_script_transform_entry(
+        &self,
+        transform_id: &ProfileId,
+    ) -> Result<(
+        nyanpasu_config::profile::ScriptRuntime,
+        std::collections::BTreeMap<String, serde_json::Value>,
+        String,
+    )> {
+        use nyanpasu_config::profile::TransformDefinition;
+
+        let snapshot = self.inner.profiles.snapshot();
+        let Some(item) = snapshot.items.get(transform_id) else {
+            return Err(ProfileNotFoundSnafu {
+                uid: transform_id.clone(),
+            }
+            .build()
+            .into());
+        };
+        let ProfileDefinition::Transform {
+            transform: TransformDefinition::Script(script),
+        } = &item.definition
+        else {
+            return Err(ScriptOptionsError::NotScriptTransform {
+                profile_id: transform_id.0.clone(),
+            }
+            .into());
+        };
+        let source_code = snafu::ResultExt::context(
+            self.inner.fs.read(&script.source.materialized().file),
+            ReadProfileFileSnafu {
+                uid: transform_id.clone(),
+            },
+        )?;
+        Ok((script.runtime, script.options.clone(), source_code))
+    }
+
+    pub async fn get_script_transform_options(
+        &self,
+        transform_id: &ProfileId,
+    ) -> Result<nyanpasu_config::script_transform::ScriptTransformOptionsSnapshot> {
+        use nyanpasu_config::script_transform::{
+            ScriptTransformOptionsSnapshot, resolve_script_options,
+        };
+
+        let (runtime, saved_values, source_code) =
+            self.read_script_transform_entry(transform_id)?;
+        match self
+            .inner
+            .runtime_build
+            .extract_script_manifest(runtime, source_code)
+            .await
+        {
+            Ok(Some(manifest)) => {
+                let effective_values = resolve_script_options(&manifest, &saved_values);
+                Ok(ScriptTransformOptionsSnapshot {
+                    manifest: Some(manifest),
+                    saved_values,
+                    effective_values,
+                    schema_error: None,
+                })
+            }
+            Ok(None) => Ok(ScriptTransformOptionsSnapshot {
+                manifest: None,
+                saved_values,
+                effective_values: Default::default(),
+                schema_error: None,
+            }),
+            Err(error) => {
+                tracing::debug!(
+                    transform_id = %transform_id,
+                    %error,
+                    "declarative script manifest extraction failed"
+                );
+                Ok(ScriptTransformOptionsSnapshot {
+                    manifest: None,
+                    saved_values,
+                    effective_values: Default::default(),
+                    schema_error: Some(error),
+                })
+            }
+        }
+    }
+
+    pub async fn set_script_transform_options(
+        &self,
+        transform_id: &ProfileId,
+        options: std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<nyanpasu_config::script_transform::ScriptTransformOptionsSnapshot> {
+        use nyanpasu_config::script_transform::{
+            ScriptTransformOptionsSnapshot, redact_secret_options, resolve_script_options,
+            validate_script_options,
+        };
+
+        let (runtime, _saved, source_code) = self.read_script_transform_entry(transform_id)?;
+        let manifest = match self
+            .inner
+            .runtime_build
+            .extract_script_manifest(runtime, source_code)
+            .await
+        {
+            Ok(Some(manifest)) => manifest,
+            Ok(None) => {
+                return Err(ScriptOptionsError::NoDeclarativeManifest {
+                    profile_id: transform_id.0.clone(),
+                }
+                .into());
+            }
+            Err(reason) => {
+                return Err(ScriptOptionsError::ManifestInvalid {
+                    profile_id: transform_id.0.clone(),
+                    reason,
+                }
+                .into());
+            }
+        };
+
+        validate_script_options(&manifest, &options).map_err(ScriptOptionsError::from)?;
+
+        let Some(report) = self
+            .inner
+            .profiles
+            .set_script_options(transform_id.clone(), options.clone())
+            .await?
+        else {
+            return Err(ScriptOptionsError::NotScriptTransform {
+                profile_id: transform_id.0.clone(),
+            }
+            .into());
+        };
+
+        let redacted = redact_secret_options(&manifest, &options);
+        tracing::debug!(
+            transform_id = %transform_id,
+            options = ?redacted,
+            "persisted declarative script transform options"
+        );
+
+        let _ = self.after_commit(&report).await;
+        let effective_values = resolve_script_options(&manifest, &options);
+        Ok(ScriptTransformOptionsSnapshot {
+            manifest: Some(manifest),
+            saved_values: options,
+            effective_values,
+            schema_error: None,
+        })
+    }
+
+    pub async fn reset_script_transform_options(
+        &self,
+        transform_id: &ProfileId,
+    ) -> Result<nyanpasu_config::script_transform::ScriptTransformOptionsSnapshot> {
+        let Some(report) = self
+            .inner
+            .profiles
+            .set_script_options(transform_id.clone(), Default::default())
+            .await?
+        else {
+            return Err(ScriptOptionsError::NotScriptTransform {
+                profile_id: transform_id.0.clone(),
+            }
+            .into());
+        };
+
+        tracing::debug!(
+            transform_id = %transform_id,
+            "reset declarative script transform options to defaults"
+        );
+
+        let _ = self.after_commit(&report).await;
+        self.get_script_transform_options(transform_id).await
     }
 
     pub async fn reorder_profile(

@@ -3,6 +3,7 @@ import CheckRounded from '~icons/material-symbols/check-rounded'
 import DeployedCodeUpdateOutlineRounded from '~icons/material-symbols/deployed-code-update-outline-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
+import { cva } from 'class-variance-authority'
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
@@ -14,6 +15,7 @@ import {
   useBlockTask,
   useBlockTaskContext,
 } from '@/components/providers/block-task-provider'
+import { CORE_PRESENTATION } from '@/components/widgets/core-status/core-presentation'
 import useCoreIcon from '@/hooks/use-core-icon'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -27,6 +29,7 @@ import {
   ClashCoresInfo,
   hasNewerCoreVersion,
   useClashCores,
+  useCoreView,
   useDeleteClashConnections,
   useSetting,
 } from '@nyanpasu/query'
@@ -173,6 +176,27 @@ const CORE_FAMILIES = [
 ] as const satisfies readonly Record<CoreChannel, ClashCore>[]
 
 type CoreChannel = 'stable' | 'alpha'
+
+// The current-core panel is tinted by the core's state: the theme color while
+// it runs, a calmer or warning container while it starts, restarts or stops.
+const currentCorePanelVariants = cva(
+  [
+    'rounded-extra-large-increased relative overflow-hidden p-5',
+    'flex flex-col gap-4',
+    'transition-colors duration-300 motion-reduce:transition-none',
+  ],
+  {
+    variants: {
+      tone: {
+        primary: 'bg-primary-container text-on-primary-container',
+        secondary: 'bg-secondary-container text-on-secondary-container',
+        tertiary: 'bg-tertiary-container text-on-tertiary-container',
+        error: 'bg-error-container text-on-error-container',
+        neutral: 'bg-surface-container-high text-on-surface',
+      },
+    },
+  },
+)
 
 const CoreVersion = ({
   core,
@@ -416,6 +440,10 @@ export default function CoreManagerCard() {
 
   const currentCoreIcon = useCoreIcon(currentCoreKey)
 
+  const { view: coreView } = useCoreView()
+
+  const panelTone = CORE_PRESENTATION[coreView.kind].pillTone
+
   const currentCore = currentCoreKey && clashCores.data?.[currentCoreKey]
 
   const switchCoreTask = useBlockTask(
@@ -516,16 +544,16 @@ export default function CoreManagerCard() {
     >
       <section
         data-slot="core-manager-current-core"
-        className={cn(
-          'rounded-extra-large-increased relative overflow-hidden p-5',
-          'bg-primary-container text-on-primary-container',
-          'flex flex-wrap items-center gap-x-4 gap-y-4',
-        )}
+        data-tone={panelTone}
+        className={currentCorePanelVariants({ tone: panelTone })}
       >
         <MaterialShape
-          spinning
+          spinning={panelTone === 'primary'}
+          petals={12}
+          depth={5}
+          spinDuration={16}
           aria-hidden
-          className="bg-on-primary-container/10 pointer-events-none absolute -top-10 -right-10 size-36"
+          className="pointer-events-none absolute -top-10 -right-10 size-36 bg-current/10"
         />
 
         <UpdateProgressBar
@@ -533,33 +561,35 @@ export default function CoreManagerCard() {
           progress={currentCoreUpdate.progress}
         />
 
-        <img
-          src={currentCoreIcon}
-          alt={currentCoreKey ? ClashCores[currentCoreKey] : undefined}
-          className="relative size-14 shrink-0"
-        />
+        <div className="relative flex items-center gap-4">
+          <img
+            src={currentCoreIcon}
+            alt={currentCoreKey ? ClashCores[currentCoreKey] : undefined}
+            className="size-14 shrink-0"
+          />
 
-        <div className="relative flex min-w-40 flex-1 flex-col gap-0.5">
-          <p className="text-sm font-bold tracking-wide">
-            {m.settings_clash_core_manager_card_current_core()}
-          </p>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <p className="text-sm font-bold tracking-wide">
+              {m.settings_clash_core_manager_card_current_core()}
+            </p>
 
-          <p className="text-2xl font-bold">
-            {currentCoreKey && ClashCores[currentCoreKey]}
-          </p>
+            <p className="text-2xl font-bold">
+              {currentCoreKey && ClashCores[currentCoreKey]}
+            </p>
 
-          <p className="text-base [overflow-wrap:anywhere]">
-            <CoreVersion
-              core={currentCoreKey}
-              item={currentCore}
-              isLoading={isLoading}
-              updaterStateLabel={currentCoreUpdate.stateLabel}
-              skeletonClassName="w-16"
-            />
-          </p>
+            <p className="text-base [overflow-wrap:anywhere]">
+              <CoreVersion
+                core={currentCoreKey}
+                item={currentCore}
+                isLoading={isLoading}
+                updaterStateLabel={currentCoreUpdate.stateLabel}
+                skeletonClassName="w-16"
+              />
+            </p>
+          </div>
         </div>
 
-        <div className="relative ml-auto flex items-center gap-2">
+        <div className="relative flex items-center justify-end gap-2">
           {canUpdate && (
             <Tooltip>
               <TooltipTrigger asChild>

@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   queryPending: false,
   queryFetching: false,
   currentCore: 'mihomo',
+  coreKind: 'running',
   cores: {
     mihomo: {
       name: 'Mihomo',
@@ -51,6 +52,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     restartSidecar: vi.fn(),
     fetchRemote: { mutateAsync: vi.fn(), isPending: false },
   }),
+  useCoreView: () => ({ view: { kind: state.coreKind } }),
   useDeleteClashConnections: () => ({ mutateAsync: vi.fn() }),
   useSetting: () => ({ value: state.currentCore, upsert: vi.fn() }),
 }))
@@ -268,6 +270,38 @@ test('the current core cannot be selected again', async ({
 
   expect(state.switchCore).not.toHaveBeenCalled()
 })
+
+test.for([
+  { kind: 'running', tone: 'primary', spinning: true },
+  { kind: 'restarting', tone: 'tertiary', spinning: false },
+  { kind: 'stopped', tone: 'neutral', spinning: false },
+])(
+  'the current core panel is tinted and animated by a $kind core',
+  async ({ kind, tone, spinning }, { onTestFinished }) => {
+    state.coreKind = kind
+    const view = await render(
+      <TooltipProvider>
+        <BlockTaskProvider>
+          <CoreManagerCard />
+        </BlockTaskProvider>
+      </TooltipProvider>,
+    )
+    onTestFinished(async () => {
+      state.coreKind = 'running'
+      await view.unmount()
+    })
+
+    const panel = view.container.querySelector(
+      '[data-slot="core-manager-current-core"]',
+    )!
+    expect(panel).toHaveAttribute('data-tone', tone)
+    expect(
+      panel.querySelector(
+        '[data-slot="material-shape"][data-spinning="true"]',
+      ) !== null,
+    ).toBe(spinning)
+  },
+)
 
 test('a unit failed state on UpdaterProgressSummary surfaces the error message', async ({
   onTestFinished,

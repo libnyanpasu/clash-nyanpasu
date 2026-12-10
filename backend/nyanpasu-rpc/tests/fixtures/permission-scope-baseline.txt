@@ -135,6 +135,7 @@ command | list_remote_access_tokens | remote_admin | query | desktop,local |  |
 command | list_remote_browser_sessions | remote_admin | query | desktop,local |  |
 command | list_script_storage_items | sensitive_read | query | desktop,http |  |
 command | list_sync_conflicts | sensitive_read | query | desktop |  |
+command | list_sync_devices | sensitive_read | query | desktop |  |
 command | list_sync_snapshots | read | query | desktop |  |
 command | measure_storage_usage | sensitive_read | query | desktop |  |
 command | mutate_proxies | proxy | mutation | desktop,http |  | presentation

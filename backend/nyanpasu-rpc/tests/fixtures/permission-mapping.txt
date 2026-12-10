@@ -135,6 +135,7 @@ command | list_remote_access_tokens | remote:read | remote.tokens |  |  | deskto
 command | list_remote_browser_sessions | remote:read | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | list_script_storage_items | profile:read | profile.script_storage | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | list_sync_conflicts | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
+command | list_sync_devices | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | list_sync_snapshots | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | measure_storage_usage | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | mutate_proxies | proxy:write | proxy.groups |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs

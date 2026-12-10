@@ -959,6 +959,7 @@ Facade methods on `NyanpasuClient` (domain operations, no generic access to the 
 | `sync_settings()`                     | query    | settings with `credentials_present: bool`, never the secrets |
 | `sync_provider_kinds()`               | query    | provider kinds compiled into this build                      |
 | `list_sync_conflicts()`               | query    | open conflicts with both values, or a diff summary for files |
+| `list_sync_devices()`                 | query    | devices that committed to the vault, from each newest commit |
 | `list_sync_snapshots()`               | query    | pre-image snapshots                                          |
 | `test_sync_connection(input)`         | mutation | `check` plus the capability self-test, without saving        |
 | `configure_sync(input)`               | mutation | save provider, secrets and options                           |

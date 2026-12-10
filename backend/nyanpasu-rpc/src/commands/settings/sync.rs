@@ -13,7 +13,7 @@ use nyanpasu_core::{
     sync::{SettingsReply, SnapshotSummary},
 };
 use nyanpasu_runtime_values::sync::{
-    SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus,
+    SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -62,6 +62,13 @@ pub async fn list_sync_conflicts(
 #[specta::specta]
 pub fn list_sync_snapshots(client: RpcState<'_, NyanpasuClient>) -> Vec<SnapshotSummary> {
     client.list_sync_snapshots()
+}
+
+/// Devices that committed to the vault, newest first; names are user-chosen.
+#[nyanpasu_rpc::rpc(query, sensitive)]
+#[specta::specta]
+pub async fn list_sync_devices(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<SyncDevice>> {
+    Ok(client.list_sync_devices().await?)
 }
 
 /// Saves the provider, its secrets and the sync options.

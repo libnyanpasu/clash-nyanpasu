@@ -1280,3 +1280,41 @@ async fn each_device_commits_under_its_own_stable_id() {
         first_ids[0]
     );
 }
+
+#[tokio::test]
+async fn devices_are_listed_once_each_newest_first() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.put_file("a.yaml", b"proxies: []\n");
+    second.add_local_profile("a.yaml");
+    second.sync(&vault).await;
+    first.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    let head = first.sync(&vault).await.head.expect("first committed");
+    let client = second.client(&vault).await;
+
+    let devices = client.devices().await.unwrap();
+
+    let names: Vec<&str> = devices.iter().map(|device| device.name.as_str()).collect();
+    assert_eq!(names, ["first", "second"]);
+    assert_eq!(devices[0].generation, head.generation);
+    assert_eq!(devices[0].last_commit_at, head.created_at);
+    assert!(!devices[0].this_device);
+    assert!(devices[1].this_device);
+}
+
+#[tokio::test]
+async fn devices_are_not_listed_while_sync_is_off() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let client = device.client(&vault).await;
+    client.disable().await.unwrap();
+
+    assert_eq!(
+        client.devices().await,
+        Err(super::SyncFailure::NotConfigured)
+    );
+}

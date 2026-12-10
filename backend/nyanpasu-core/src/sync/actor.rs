@@ -11,14 +11,14 @@ use nyanpasu_contracts::sync::{
     ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
 };
 use nyanpasu_runtime_values::sync::{
-    SyncAvailability, SyncConflict, SyncConnectionReport, SyncError, SyncOutcome, SyncPhase,
-    SyncResolution, SyncStatus,
+    SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice, SyncError, SyncOutcome,
+    SyncPhase, SyncResolution, SyncStatus,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    engine::{CycleError, CycleReport, fetch_head, open_store, run_cycle},
+    engine::{CycleError, CycleReport, fetch_head, list_commits, open_store, run_cycle},
     ports::SyncPorts,
     state::SyncMeta,
 };
@@ -49,6 +49,8 @@ pub(super) enum Message {
         reply: RpcReplyPort<Result<CycleReport, SyncFailure>>,
     },
     Conflicts(RpcReplyPort<Vec<SyncConflict>>),
+    /// The devices that committed to the configured vault, newest first.
+    Devices(RpcReplyPort<Result<Vec<SyncDevice>, SyncFailure>>),
     RestoreSnapshot {
         snapshot_id: String,
         reply: RpcReplyPort<Result<(), SyncFailure>>,
@@ -211,6 +213,43 @@ impl SyncActor {
         Ok(SyncConnectionReport {
             head: head.as_ref().map(super::status::head_of),
         })
+    }
+
+    /// Reads every commit of the vault and keeps each device's newest one.
+    async fn list_devices(state: &State) -> Result<Vec<SyncDevice>, SyncFailure> {
+        let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
+        if !state.settings.enabled {
+            return Err(SyncFailure::NotConfigured);
+        }
+        let store = open_store(adapters, &state.settings, &Self::secrets(state))
+            .map_err(|error| to_failure(&error))?;
+        let commits = list_commits(store.as_ref())
+            .await
+            .map_err(|error| to_failure(&error))?;
+        let this_device = state
+            .ports
+            .state
+            .load()
+            .ok()
+            .and_then(|loaded| loaded.meta.device_id);
+        let mut devices: Vec<SyncDevice> = Vec::new();
+        // Commits come newest first, so the first one seen per device wins.
+        for commit in commits {
+            if devices
+                .iter()
+                .any(|device| device.id == commit.device.id.as_str())
+            {
+                continue;
+            }
+            devices.push(SyncDevice {
+                id: commit.device.id.as_str().to_owned(),
+                name: commit.device.name,
+                last_commit_at: commit.created_at,
+                generation: commit.generation,
+                this_device: this_device.as_ref() == Some(&commit.device.id),
+            });
+        }
+        Ok(devices)
     }
 
     /// Tells the facade the committed settings, so it can re-register the job.
@@ -450,6 +489,9 @@ impl Actor for SyncActor {
             }
             Message::Conflicts(reply) => {
                 let _ = reply.send(state.conflicts.clone());
+            }
+            Message::Devices(reply) => {
+                let _ = reply.send(Self::list_devices(state).await);
             }
             Message::RestoreSnapshot { snapshot_id, reply } => {
                 let result = state

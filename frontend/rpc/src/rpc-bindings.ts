@@ -770,6 +770,9 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**  Devices that committed to the vault, newest first; names are user-chosen. */
+    listSyncDevices: (options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncDevice[]>('list_sync_devices', undefined, options),
     writeClipboardText: (text: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('write_clipboard_text', { text }, options),
     showNativeNotification: (
@@ -13409,6 +13412,16 @@ export type SyncConnectionReport_Deserialize = {
 export type SyncConnectionReport_Serialize = {
   /**  The newest commit of the vault there, or `None` for an empty endpoint. */
   head: SyncHead | null
+}
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice = {
+  id: string
+  name: string
+  last_commit_at: string
+  generation: number
+  /**  Whether this is the device answering. */
+  this_device: boolean
 }
 
 /**  A classified sync failure. The UI localizes by variant. */

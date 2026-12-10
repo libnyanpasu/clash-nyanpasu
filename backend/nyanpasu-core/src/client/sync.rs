@@ -16,7 +16,7 @@ use nyanpasu_config::{
 use nyanpasu_paths::{LogicalPath, PathResolver};
 use nyanpasu_runtime_values::{
     configuration::BackgroundChangeOrigin,
-    sync::{SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus},
+    sync::{SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus},
 };
 use nyanpasu_state_engine::Version;
 use snafu::{ResultExt as _, Snafu};
@@ -808,6 +808,10 @@ impl super::NyanpasuClient {
 
     pub fn list_sync_snapshots(&self) -> Vec<SnapshotSummary> {
         list_snapshots(&self.inner.paths)
+    }
+
+    pub async fn list_sync_devices(&self) -> Result<Vec<SyncDevice>, SyncFailure> {
+        self.sync().devices().await
     }
 
     pub async fn test_sync_connection(

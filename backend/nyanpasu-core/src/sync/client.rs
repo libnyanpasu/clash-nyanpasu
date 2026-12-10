@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings};
 use nyanpasu_runtime_values::sync::{
-    SyncConflict, SyncConnectionReport, SyncResolution, SyncStatus,
+    SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
 };
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -128,6 +128,11 @@ impl SyncClient {
             reply,
         })
         .await
+    }
+
+    /// The devices that committed to the configured vault, newest first.
+    pub async fn devices(&self) -> Result<Vec<SyncDevice>, SyncFailure> {
+        self.call(Message::Devices).await
     }
 
     /// Records the choices and runs one cycle; an unknown id records none.

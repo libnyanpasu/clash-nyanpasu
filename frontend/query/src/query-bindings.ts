@@ -674,6 +674,11 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['listSyncSnapshots', ...args],
         queryFn: () => commands.listSyncSnapshots(...args),
       }),
+    listSyncDevices: (...args: Parameters<typeof commands.listSyncDevices>) =>
+      queryOptions({
+        queryKey: ['listSyncDevices', ...args],
+        queryFn: () => commands.listSyncDevices(...args),
+      }),
   }
   const queryKeys = {
     rpcDescribe: (
@@ -1011,6 +1016,9 @@ export function createQueryBindings(rpc: RpcClient) {
     listSyncSnapshots: (
       ...args: Partial<Parameters<typeof commands.listSyncSnapshots>>
     ) => ['listSyncSnapshots', ...args],
+    listSyncDevices: (
+      ...args: Partial<Parameters<typeof commands.listSyncDevices>>
+    ) => ['listSyncDevices', ...args],
   }
   const mutations = {
     writeClipboardText: () =>

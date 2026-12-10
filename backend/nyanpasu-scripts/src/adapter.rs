@@ -14,6 +14,7 @@ use nyanpasu_config::{
         },
         value::ConfigValue,
     },
+    script_transform::ScriptManifest,
 };
 #[cfg(any(feature = "javascript", feature = "lua"))]
 use tracing::Instrument;
@@ -100,6 +101,43 @@ impl ScriptRunner for EnhanceScriptRunner {
             .into()),
             #[cfg(not(feature = "lua"))]
             ScriptRuntime::Lua => Err(ScriptExecutionError::StartEngine {
+                runtime,
+                operation: ScriptOperation::Transform,
+            }
+            .into()),
+        }
+    }
+
+    fn extract_manifest(
+        &self,
+        runtime: ScriptRuntime,
+        source: &str,
+    ) -> Result<Option<ScriptManifest>, PortError> {
+        #[cfg(not(feature = "javascript"))]
+        let _ = source;
+        match runtime {
+            ScriptRuntime::Lua => Ok(None),
+            #[cfg(feature = "javascript")]
+            ScriptRuntime::JavaScript => {
+                std::fs::create_dir_all(&self.dirs.scripts)
+                    .map_err(|e| format!("failed to create scripts dir: {e}"))?;
+                let scripts_dir = dunce::canonicalize(&self.dirs.scripts)
+                    .map_err(|e| format!("failed to canonicalize scripts dir: {e}"))?;
+                let admitted = self
+                    .extensions
+                    .javascript(&scripts_dir)
+                    .map_err(|e| e.to_string())?;
+                if admitted.is_none() {
+                    return Err(ScriptExecutionError::StartEngine {
+                        runtime: ScriptRuntime::JavaScript,
+                        operation: ScriptOperation::Transform,
+                    }
+                    .into());
+                }
+                crate::js_manifest::extract_js_manifest(source)
+            }
+            #[cfg(not(feature = "javascript"))]
+            ScriptRuntime::JavaScript => Err(ScriptExecutionError::StartEngine {
                 runtime,
                 operation: ScriptOperation::Transform,
             }
@@ -397,6 +435,19 @@ function main(config) {
             );
             assert!(logs.is_empty(), "a declined engine must not run a script");
         }
+        assert_start_engine(
+            runner
+                .extract_manifest(ScriptRuntime::JavaScript, "invalid ][")
+                .unwrap_err(),
+            ScriptRuntime::JavaScript,
+            ScriptOperation::Transform,
+        );
+        assert_eq!(
+            runner
+                .extract_manifest(ScriptRuntime::Lua, "return config")
+                .unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -444,6 +495,14 @@ function main(config) {
             )
             .unwrap_err();
         assert_start_engine(error, ScriptRuntime::JavaScript, ScriptOperation::Transform);
+        let manifest_err = runner
+            .extract_manifest(ScriptRuntime::JavaScript, "invalid")
+            .unwrap_err();
+        assert_start_engine(
+            manifest_err,
+            ScriptRuntime::JavaScript,
+            ScriptOperation::Transform,
+        );
     }
 
     #[cfg(not(feature = "lua"))]

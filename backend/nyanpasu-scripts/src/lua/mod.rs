@@ -1,5 +1,10 @@
+use std::sync::Arc;
+
 use mlua::prelude::*;
-use nyanpasu_config::runtime::executor::StepLogEntry;
+use nyanpasu_config::{
+    runtime::executor::{ScriptExecutionContext, StepLogEntry},
+    script_storage::ScriptStoragePort,
+};
 use yaml_serde::{Mapping, Value};
 
 use crate::extensions::LuaExtensions;
@@ -8,6 +13,7 @@ use super::runner::{ConsoleSink, Runner};
 
 mod console;
 pub mod ordered_map;
+mod storage;
 
 pub fn create_lua_context(extensions: &LuaExtensions) -> Result<Lua, anyhow::Error> {
     let lua = Lua::new_with(extensions.standard_libraries, LuaOptions::default())?;
@@ -19,12 +25,16 @@ pub fn create_lua_context(extensions: &LuaExtensions) -> Result<Lua, anyhow::Err
 /// `console`.
 fn run_script(
     extensions: &LuaExtensions,
+    storage_port: Option<Arc<dyn ScriptStoragePort>>,
+    exec_context: &ScriptExecutionContext,
     mapping: Mapping,
     script: &str,
     console: &ConsoleSink,
 ) -> anyhow::Result<Mapping> {
     let lua = create_lua_context(extensions)?;
     (extensions.console)(&lua, console)?;
+    storage::register(&lua, storage_port, exec_context)
+        .context("Failed to register script storage")?;
     let config = ordered_map::to_lua(&lua, &Value::Mapping(mapping))
         .context("Failed to convert mapping to value")?;
     lua.globals()
@@ -44,11 +54,26 @@ fn run_script(
 
 pub struct LuaRunner {
     extensions: LuaExtensions,
+    storage: Option<Arc<dyn ScriptStoragePort>>,
 }
 
 impl LuaRunner {
+    #[cfg(test)]
     pub fn new(extensions: LuaExtensions) -> Self {
-        Self { extensions }
+        Self {
+            extensions,
+            storage: None,
+        }
+    }
+
+    pub fn with_storage(
+        extensions: LuaExtensions,
+        storage: Option<Arc<dyn ScriptStoragePort>>,
+    ) -> Self {
+        Self {
+            extensions,
+            storage,
+        }
     }
 }
 
@@ -63,14 +88,22 @@ impl Runner for LuaRunner {
         let file = tokio::fs::read_to_string(path).await?;
         self.process_honey(mapping, &file, logs).await
     }
-    async fn process_honey(
+    async fn process_honey_with_context(
         &self,
         mapping: Mapping,
         script: &str,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> anyhow::Result<Mapping> {
         let console = ConsoleSink::default();
-        let result = run_script(&self.extensions, mapping, script, &console);
+        let result = run_script(
+            &self.extensions,
+            self.storage.clone(),
+            context,
+            mapping,
+            script,
+            &console,
+        );
         logs.extend(console.take());
         result
     }

@@ -180,7 +180,7 @@ impl EnhanceScriptRunner {
         runtime: ScriptRuntime,
         source: &str,
         config: &ConfigValue,
-        _context: &ScriptExecutionContext,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         let mapping = config_to_mapping(config)?;
@@ -192,7 +192,9 @@ impl EnhanceScriptRunner {
                 async {
                     let mut manager =
                         RunnerManager::new(self.dirs.clone(), self.extensions.clone());
-                    manager.process_script(&wrapper, mapping, logs).await
+                    manager
+                        .process_script(&wrapper, mapping, context, logs)
+                        .await
                 }
                 .in_current_span(),
             )

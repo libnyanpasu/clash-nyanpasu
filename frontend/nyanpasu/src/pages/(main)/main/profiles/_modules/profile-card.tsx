@@ -5,7 +5,7 @@ import InfoOutlineRounded from '~icons/material-symbols/info-outline-rounded'
 import PowerSettingsNewRounded from '~icons/material-symbols/power-settings-new-rounded'
 import StorageRounded from '~icons/material-symbols/storage-rounded'
 import { AnimatePresence, motion } from 'motion/react'
-import { memo, useRef } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
@@ -36,6 +36,10 @@ import ProfileCardSubscription, {
 import { ProfileMoveContextMenu, useProfileMove } from './profile-move-menu'
 import { PROFILE_DRAG_TYPE } from './resolve-profile-drop'
 import {
+  ScriptOptionsCardAction,
+  ScriptOptionsContextMenuItem,
+} from './script-options-dialog'
+import {
   ScriptStorageCardRoot,
   ScriptStorageContextMenuItem,
 } from './script-storage-dialog'
@@ -43,6 +47,7 @@ import { useActiveProfile } from './use-active-profile'
 import { useDeleteProfile } from './use-delete-profile'
 import {
   hasMaterializedFile,
+  isJavaScriptProfile,
   isProxyProfile,
   isScriptTransformProfile,
   profileTypeOf,
@@ -66,10 +71,12 @@ export const GridViewProfile = memo(function GridViewProfile({
   const activeProfile = useActiveProfile(profile)
   const deleteProfile = useDeleteProfile(profile)
   const move = useProfileMove(profile.uid)
+  const [optionsOpen, setOptionsOpen] = useState(false)
 
   const remote = getRemoteSource(profile)
   const featured = activeProfile.isActive && isProxyProfile(profile)
   const isScriptTransform = isScriptTransformProfile(profile)
+  const isJavaScriptTransform = isJavaScriptProfile(profile)
 
   const isPending = activeProfile.isPending || deleteProfile.isPending
 
@@ -207,6 +214,15 @@ export const GridViewProfile = memo(function GridViewProfile({
                       />
                     )}
 
+                    {isJavaScriptTransform && (
+                      <ScriptOptionsCardAction
+                        profile={profile}
+                        open={optionsOpen}
+                        onOpenChange={setOptionsOpen}
+                        disabled={isPending}
+                      />
+                    )}
+
                     {isScriptTransform && (
                       <ProfileCardAction
                         label={m.profile_script_storage_title()}
@@ -276,6 +292,13 @@ export const GridViewProfile = memo(function GridViewProfile({
 
           {isConfigItem(profile) && (
             <ProfileMoveContextMenu move={move} disabled={isPending} />
+          )}
+
+          {isJavaScriptTransform && (
+            <ScriptOptionsContextMenuItem
+              disabled={isPending}
+              onSelect={() => setOptionsOpen(true)}
+            />
           )}
 
           {isScriptTransform && (

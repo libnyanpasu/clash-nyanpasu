@@ -642,6 +642,7 @@ async fn replace_definition_kind_switch_rewrites_path_and_cleans_orphan() {
                 },
             },
             runtime: nyanpasu_config::profile::ScriptRuntime::Lua,
+            options: Default::default(),
         }),
     };
     let report = client

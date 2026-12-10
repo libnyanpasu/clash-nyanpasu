@@ -1073,7 +1073,11 @@ impl ProfilesActor {
                 transform: TransformDefinition::Overlay(OverlayTransform { source }),
             },
             Some(TransformKind::Script { runtime }) => ProfileDefinition::Transform {
-                transform: TransformDefinition::Script(ScriptTransform { source, runtime }),
+                transform: TransformDefinition::Script(ScriptTransform {
+                    source,
+                    runtime,
+                    options: Default::default(),
+                }),
             },
         }
     }

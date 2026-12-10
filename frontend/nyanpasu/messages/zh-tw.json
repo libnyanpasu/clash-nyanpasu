@@ -434,6 +434,7 @@
   "settings_user_interface_custom_css_large_warning": "CSS 內容較大，可能影響效能",
   "custom_css_legacy_item_name": "客製化 CSS",
   "settings_user_interface_custom_css_description": "已啟用的 CSS 依清單順序生效，可拖曳調整順序。預設優先生效，其後是你自己的 CSS。",
+  "settings_user_interface_custom_css_recovery": "若客製化 CSS 讓應用程式無法使用，可在終端機執行 `nyanpasu-cli custom-css clear` 清除全部客製化 CSS。這需要在 設定 › 整合 中開啟「允許命令列連線」，建議在嘗試之前先開啟。",
   "settings_user_interface_custom_css_add": "新增 CSS",
   "settings_user_interface_custom_css_add_title": "新增客製化 CSS",
   "settings_user_interface_custom_css_new_item_name": "客製化 CSS {number}",

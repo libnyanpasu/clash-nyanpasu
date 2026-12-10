@@ -434,6 +434,7 @@
   "settings_user_interface_custom_css_large_warning": "CSS 내용이 커서 성능에 영향을 줄 수 있습니다",
   "custom_css_legacy_item_name": "사용자 지정 CSS",
   "settings_user_interface_custom_css_description": "활성화된 CSS는 목록 순서대로 적용되며 드래그하여 순서를 바꿀 수 있습니다. 프리셋이 먼저 적용되고 그다음 내 CSS가 적용됩니다.",
+  "settings_user_interface_custom_css_recovery": "사용자 지정 CSS 때문에 앱을 사용할 수 없게 되면 터미널에서 `nyanpasu-cli custom-css clear`를 실행해 모두 삭제할 수 있습니다. 설정 › 연동 의 “명령줄 연결 허용”이 필요하므로, 시도하기 전에 미리 켜 두세요.",
   "settings_user_interface_custom_css_add": "CSS 추가",
   "settings_user_interface_custom_css_add_title": "사용자 지정 CSS 추가",
   "settings_user_interface_custom_css_new_item_name": "사용자 지정 CSS {number}",

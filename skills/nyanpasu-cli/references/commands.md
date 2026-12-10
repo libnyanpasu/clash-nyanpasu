@@ -30,6 +30,7 @@ Every command accepts the global flags `--json`, `--context <name>`,
 | `nyanpasu-cli traffic`                                       | `traffic:read`   | Traffic summary                            |
 | `nyanpasu-cli config get <path>`                             | `settings:read`  | Application settings, or one dotted path   |
 | `nyanpasu-cli config patch '<json object>'`                  | `settings:write` | Patches ordinary settings                  |
+| `nyanpasu-cli custom-css clear`                              | `settings:write` | Deletes all custom CSS, presets off        |
 | `nyanpasu-cli methods`                                       | none             | What this caller may call (`rpc_describe`) |
 | `nyanpasu-cli call <method> '<json object>'`                 | per method       | Raw call of any allowed command            |
 | `nyanpasu-cli completion bash`                               | none             | Shell completion script                    |

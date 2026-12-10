@@ -272,7 +272,7 @@ impl SyncSnapshotPort for NoSnapshots {
         Ok("test".to_owned())
     }
 
-    fn restore(&self, _snapshot_id: &str) -> Result<(), ApplyError> {
+    async fn restore(&self, _snapshot_id: &str) -> Result<(), ApplyError> {
         Ok(())
     }
 }
@@ -716,7 +716,7 @@ impl SyncSnapshotPort for RecordingSnapshots {
         Ok("cycle-test".to_owned())
     }
 
-    fn restore(&self, _snapshot_id: &str) -> Result<(), ApplyError> {
+    async fn restore(&self, _snapshot_id: &str) -> Result<(), ApplyError> {
         Ok(())
     }
 }
@@ -2012,7 +2012,7 @@ async fn failed_join_backup_prevents_any_apply_or_publication() {
         fn capture(&self, _: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
             panic!("must not capture pre-images after a failed backup")
         }
-        fn restore(&self, _: &str) -> Result<(), ApplyError> {
+        async fn restore(&self, _: &str) -> Result<(), ApplyError> {
             Ok(())
         }
     }

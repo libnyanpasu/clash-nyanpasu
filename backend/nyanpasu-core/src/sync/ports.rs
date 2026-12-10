@@ -131,7 +131,7 @@ pub trait SyncSnapshotPort: Send + Sync + 'static {
         pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
     ) -> Result<String, ApplyError>;
     /// Restores a snapshot's pre-images through the domain owners.
-    fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError>;
+    async fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError>;
 }
 
 /// The manifest of one snapshot, for the UI.

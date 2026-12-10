@@ -14,11 +14,17 @@ use nyanpasu_config::{
     application::NyanpasuAppConfig, clash::config::ClashConfig, sync::PortableDocument,
 };
 use nyanpasu_contracts::bundle_metadata::BundleMetadata;
-use nyanpasu_migration::backup::{
-    self, BackupKind, BackupRequest, BackupStore, KEEP_SYNC_BACKUPS, SYNC_PREFIX, StorageSnapshot,
-    StorageSource,
+use nyanpasu_migration::{
+    backup::{
+        self, BackupKind, BackupRequest, BackupStore, KEEP_SYNC_BACKUPS, SYNC_PREFIX,
+        StorageSnapshot, StorageSource,
+    },
+    modules::{
+        application::ApplicationFormat, clash_config::ClashConfigFormat, profiles::ProfilesFormat,
+    },
 };
 use nyanpasu_paths::{LogicalPath, PathResolver};
+use nyanpasu_persistence::format::Format as _;
 use nyanpasu_runtime_values::{
     configuration::BackgroundChangeOrigin,
     sync::{ConflictChoice, SyncConflict, SyncStatus},
@@ -395,6 +401,7 @@ pub struct FsSnapshotPort {
     paths: PathResolver,
     storage: Arc<dyn StorageSnapshot>,
     bundle_metadata: BundleMetadata,
+    owners: Arc<OwnerStatePort>,
 }
 
 impl FsSnapshotPort {
@@ -403,6 +410,7 @@ impl FsSnapshotPort {
         paths: PathResolver,
         storage: Arc<dyn StorageSnapshot>,
         bundle_metadata: BundleMetadata,
+        owners: Arc<OwnerStatePort>,
     ) -> Self {
         Self {
             root: paths
@@ -412,30 +420,12 @@ impl FsSnapshotPort {
             paths,
             storage,
             bundle_metadata,
+            owners,
         }
     }
 
     fn directory(&self, id: &str) -> PathBuf {
         self.root.join(id)
-    }
-
-    /// The physical path of a logical item, for the snapshot copy.
-    fn physical(&self, logical: &LogicalPath) -> Option<PathBuf> {
-        let mut segments = logical.segments();
-        let root = match segments.next() {
-            Some("profiles") => self.paths.app_profiles_dir(),
-            Some("icons") => self.paths.app_config_dir().join("icons"),
-            Some("app") => self.paths.app_config_dir().to_owned(),
-            _ => return None,
-        };
-        let mut path = root.into_std_path_buf();
-        for segment in segments {
-            path.push(segment);
-        }
-        if path.extension().is_none() {
-            path.set_extension("yaml");
-        }
-        Some(path)
     }
 }
 
@@ -507,7 +497,7 @@ impl SyncSnapshotPort for FsSnapshotPort {
         Ok(id)
     }
 
-    fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError> {
+    async fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError> {
         let directory = self.directory(snapshot_id);
         let manifest =
             std::fs::read(directory.join("manifest.json")).map_err(|error| ApplyError::File {
@@ -519,14 +509,17 @@ impl SyncSnapshotPort for FsSnapshotPort {
                 path: directory.display().to_string(),
                 reason: error.to_string(),
             })?;
+        let mut application = None;
+        let mut clash = None;
+        let mut profiles = None;
+        let mut files = Vec::new();
+        let resolver = ResolverFilePort::new(self.paths.clone());
+        // Read and decode all the pre-images before changing any live state.
         for item in manifest["items"].as_array().into_iter().flatten() {
             let Some(logical) = item
                 .as_str()
                 .and_then(|value| LogicalPath::parse(value).ok())
             else {
-                continue;
-            };
-            let Some(target) = self.physical(&logical) else {
                 continue;
             };
             let name = logical.as_str().replace('/', "__");
@@ -535,7 +528,75 @@ impl SyncSnapshotPort for FsSnapshotPort {
                 path: source.display().to_string(),
                 reason: error.to_string(),
             })?;
+            let decode_error = |error: anyhow::Error| ApplyError::Rejected {
+                item: logical.to_string(),
+                reason: error.to_string(),
+            };
+            match logical.as_str() {
+                "app/application" => {
+                    application = Some(
+                        ApplicationFormat::default()
+                            .deserialize(bytes.as_slice())
+                            .map_err(decode_error)?,
+                    );
+                }
+                "app/clash" => {
+                    clash = Some(
+                        ClashConfigFormat::default()
+                            .deserialize(bytes.as_slice())
+                            .map_err(decode_error)?,
+                    );
+                }
+                "app/profiles" => {
+                    profiles = Some(
+                        ProfilesFormat::default()
+                            .deserialize(bytes.as_slice())
+                            .map_err(decode_error)?,
+                    );
+                }
+                _ => files.push((resolver.physical(&logical)?, bytes)),
+            }
+        }
+        // Restore files before the catalog references them. Owners persist
+        // the full typed documents, publish their new state, and run effects.
+        for (target, bytes) in files {
             write_bytes(&target, &bytes)?;
+        }
+        if let Some(application) = application {
+            self.owners
+                .application
+                .replace_for(
+                    application,
+                    Attribution::from(BackgroundChangeOrigin::SyncApplication),
+                )
+                .await
+                .map_err(|error| ApplyError::Rejected {
+                    item: "app/application".to_owned(),
+                    reason: error.to_string(),
+                })?;
+        }
+        if let Some(clash) = clash {
+            self.owners
+                .clash
+                .replace_for(clash, Attribution::from(BackgroundChangeOrigin::SyncClash))
+                .await
+                .map_err(|error| ApplyError::Rejected {
+                    item: "app/clash".to_owned(),
+                    reason: error.to_string(),
+                })?;
+        }
+        if let Some(profiles) = profiles {
+            self.owners
+                .profiles
+                .replace_for(
+                    profiles,
+                    Attribution::from(BackgroundChangeOrigin::SyncProfiles),
+                )
+                .await
+                .map_err(|error| ApplyError::Rejected {
+                    item: "app/profiles".to_owned(),
+                    reason: error.to_string(),
+                })?;
         }
         Ok(())
     }
@@ -637,6 +698,12 @@ impl SyncSetup<'_> {
                 Arc::new(MissingSecrets) as Arc<dyn nyanpasu_contracts::sync::SecretStore>,
             ),
         };
+        let owners = Arc::new(OwnerStatePort {
+            application,
+            clash,
+            profiles,
+            paths: paths.clone(),
+        });
         let ports = SyncPorts {
             state: state_store,
             settings: settings_store,
@@ -644,14 +711,14 @@ impl SyncSetup<'_> {
             remote: remote.clone().unwrap_or_else(|| {
                 Arc::new(NoRemoteFactory) as Arc<dyn nyanpasu_contracts::sync::RemoteStoreFactory>
             }),
-            portable: Arc::new(OwnerStatePort {
-                application,
-                clash,
-                profiles,
-                paths: paths.clone(),
-            }),
+            portable: owners.clone(),
             files: Arc::new(ResolverFilePort::new(paths.clone())),
-            snapshots: Arc::new(FsSnapshotPort::new(paths.clone(), storage, bundle_metadata)),
+            snapshots: Arc::new(FsSnapshotPort::new(
+                paths.clone(),
+                storage,
+                bundle_metadata,
+                owners,
+            )),
             status: hub,
             paths: paths.clone(),
             shutdown: shutdown.clone(),
@@ -932,5 +999,140 @@ impl super::NyanpasuClient {
 
     pub async fn restore_sync_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {
         self.sync().restore_snapshot(snapshot_id).await
+    }
+}
+#[cfg(test)]
+mod snapshot_restore_tests {
+    use super::*;
+    use crate::client::test_support::facade::{local_config_request, test_client};
+    use nyanpasu_config::application::ThemeMode;
+
+    #[tokio::test]
+    async fn restoring_a_cycle_snapshot_commits_the_preimages_through_the_owners() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = test_client(&dir).await;
+        let paths = client.inner.paths.clone();
+        let mut application = client.inner.application.snapshot().state;
+        application.theme_mode = ThemeMode::Dark;
+        application.enable_silent_start = true;
+        client.inner.application.replace(application).await.unwrap();
+        let mut clash = client.inner.clash_config.snapshot().state;
+        clash.web_ui_list = vec!["before".into()];
+        client.inner.clash_config.replace(clash).await.unwrap();
+
+        client
+            .create_profile(local_config_request("before"), Some("proxies: []\n".into()))
+            .await
+            .unwrap();
+        let profiles = client.inner.profiles.snapshot();
+        let file = nyanpasu_config::sync::portable_profile_files(&profiles)
+            .into_iter()
+            .next()
+            .unwrap();
+        let managed = paths.app_profiles_dir().join(&file);
+        std::fs::create_dir_all(paths.app_profiles_dir()).unwrap();
+        let original = b"proxies: []\n";
+        std::fs::write(&managed, original).unwrap();
+        let icon = paths.app_config_dir().join("icons/fixture.png");
+        std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+        std::fs::write(&icon, b"old icon").unwrap();
+
+        let snapshots = FsSnapshotPort::new(
+            paths.clone(),
+            client.inner.storage.clone(),
+            client.inner.bundle_metadata,
+            Arc::new(OwnerStatePort {
+                application: client.inner.application.clone(),
+                clash: client.inner.clash_config.clone(),
+                profiles: client.inner.profiles.clone(),
+                paths: paths.clone(),
+            }),
+        );
+        let preimages = BTreeMap::from([
+            (
+                LogicalPath::parse("app/application").unwrap(),
+                std::fs::read(paths.application_config_path()).unwrap(),
+            ),
+            (
+                LogicalPath::parse("app/clash").unwrap(),
+                std::fs::read(paths.clash_config_path()).unwrap(),
+            ),
+            (
+                LogicalPath::parse("app/profiles").unwrap(),
+                std::fs::read(paths.profiles_path()).unwrap(),
+            ),
+            (
+                LogicalPath::parse(&format!("profiles/{file}")).unwrap(),
+                original.to_vec(),
+            ),
+            (
+                LogicalPath::parse("icons/fixture.png").unwrap(),
+                b"old icon".to_vec(),
+            ),
+        ]);
+        let id = snapshots.capture(&preimages).unwrap();
+
+        let mut application = client.inner.application.snapshot().state;
+        application.theme_mode = ThemeMode::Light;
+        application.enable_silent_start = false;
+        client.inner.application.replace(application).await.unwrap();
+        let mut clash = client.inner.clash_config.snapshot().state;
+        clash.web_ui_list = vec!["after".into()];
+        client.inner.clash_config.replace(clash).await.unwrap();
+        let mut profiles = (*client.inner.profiles.snapshot()).clone();
+        profiles.items.values_mut().next().unwrap().metadata.name = "after".into();
+        client.inner.profiles.replace(profiles).await.unwrap();
+        let revision = client.inner.profiles.snapshot().revision();
+        std::fs::write(&managed, b"proxies: []\nrules: []\n").unwrap();
+        std::fs::write(&icon, b"new icon").unwrap();
+
+        client.restore_sync_snapshot(id).await.unwrap();
+
+        assert_eq!(
+            client.inner.application.snapshot().state.theme_mode,
+            ThemeMode::Dark
+        );
+        assert!(
+            client
+                .inner
+                .application
+                .snapshot()
+                .state
+                .enable_silent_start
+        );
+        assert_eq!(
+            client.inner.clash_config.snapshot().state.web_ui_list,
+            ["before"]
+        );
+        let profiles = client.inner.profiles.snapshot();
+        assert_eq!(
+            profiles.items.values().next().unwrap().metadata.name,
+            "before"
+        );
+        assert!(profiles.revision() > revision);
+        assert_eq!(std::fs::read(&managed).unwrap(), original);
+        assert_eq!(std::fs::read(&icon).unwrap(), b"old icon");
+        let application: NyanpasuAppConfig = ApplicationFormat::default()
+            .deserialize(
+                std::fs::read(paths.application_config_path())
+                    .unwrap()
+                    .as_slice(),
+            )
+            .unwrap();
+        let clash: ClashConfig = ClashConfigFormat::default()
+            .deserialize(std::fs::read(paths.clash_config_path()).unwrap().as_slice())
+            .unwrap();
+        let persisted: nyanpasu_config::profile::Profiles = ProfilesFormat::default()
+            .deserialize(std::fs::read(paths.profiles_path()).unwrap().as_slice())
+            .unwrap();
+        assert_eq!(application.theme_mode, ThemeMode::Dark);
+        assert!(application.enable_silent_start);
+        assert_eq!(clash.web_ui_list, ["before"]);
+        assert_eq!(
+            persisted.items.values().next().unwrap().metadata.name,
+            "before"
+        );
+        assert_eq!(persisted.revision(), profiles.revision());
+        assert!(!paths.app_config_dir().join("clash.yaml").exists());
     }
 }

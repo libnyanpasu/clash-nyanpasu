@@ -912,7 +912,7 @@ Execute the local and remote targets independently: apply only changed local uni
 - Capture the Profiles document, version and relevant managed files together through the same guarded committed read as `Scan`; use the captured full document, not a separately copied live `profiles.yaml`. Release the guard after local capture and verify the captured version against the planned version before apply. If it changed, discard or recapture and replan; the apply's expected-version check still protects the interval after capture. No network operation runs under the guard.
 - The snapshot is written to a `.partial` directory and renamed, as `backup.rs` does. If it cannot be written, nothing is applied.
 - Retention: the newest 20 snapshots and anything younger than 30 days.
-- `restore_sync_snapshot` re-applies the pre-images through the owners. To sync, the restored state is an ordinary local change, which the next cycle pushes.
+- `restore_sync_snapshot` reads and decodes the full stamped pre-images before making changes. It restores files to the paths named by the resolver, then commits the full application, Clash and Profiles documents through their typed owners, including device fields; the Profiles owner advances its durable revision rather than resetting it to the snapshot's revision. The owners persist to their own paths (including `clash-config.yaml`) and notify their consumers as with ordinary mutations. To sync, the restored state is an ordinary local change. This is not yet an atomic multi-owner/file transaction; an owner refusal reports a failed restore, not a successful rollback of earlier writes.
 - The first sync on a device additionally takes a full `create_backup` ([§6.8](#68-first-sync-and-rejoin)).
 
 ---

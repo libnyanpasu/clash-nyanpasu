@@ -6,9 +6,6 @@ import { m } from '@/paraglide/messages'
 import { ClashCores } from '@nyanpasu/query'
 import CoreManagerCard from '../src/pages/(main)/main/settings/clash/core-manager/_modules/core-manager-card'
 
-// Mihomo, Clash Rust and Meow each ship a stable and an alpha build.
-const CORE_FAMILY_COUNT = 3
-
 const state = vi.hoisted(() => ({
   queryPending: false,
   queryFetching: false,
@@ -270,35 +267,6 @@ test('the current core cannot be selected again', async ({
   current.click()
 
   expect(state.switchCore).not.toHaveBeenCalled()
-})
-
-test('the channel filter limits every family to one build', async ({
-  onTestFinished,
-}) => {
-  state.currentCore = 'mihomo'
-  const view = await render(
-    <TooltipProvider>
-      <BlockTaskProvider>
-        <CoreManagerCard />
-      </BlockTaskProvider>
-    </TooltipProvider>,
-  )
-  onTestFinished(async () => view.unmount())
-
-  await view
-    .getByRole('radio', {
-      name: m.settings_clash_core_manager_card_channel_alpha(),
-    })
-    .click()
-
-  await expect
-    .poll(() => view.container.querySelectorAll('[data-core]').length)
-    .toBe(CORE_FAMILY_COUNT)
-  for (const core of Object.keys(ClashCores)) {
-    expect(view.container.querySelector(`[data-core="${core}"]`) !== null).toBe(
-      core.endsWith('-alpha'),
-    )
-  }
 })
 
 test('a unit failed state on UpdaterProgressSummary surfaces the error message', async ({

@@ -6,14 +6,9 @@ import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import { motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import {
-  ConnectedButtonGroup,
-  ConnectedButtonGroupItem,
-} from '@nyanpasu/ui/button-group'
 import { Card } from '@nyanpasu/ui/card'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
-import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import {
   useBlockTask,
@@ -179,8 +174,6 @@ const CORE_FAMILIES = [
 
 type CoreChannel = 'stable' | 'alpha'
 
-type CoreChannelFilter = 'all' | CoreChannel
-
 const CoreVersion = ({
   core,
   item,
@@ -229,7 +222,7 @@ const CoreVersion = ({
     )
   ) {
     return (
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex flex-wrap items-center gap-x-1">
         <span>{item?.currentVersion}</span>
         <ArrowRightAltRounded />
         <span className="text-ok">{item?.latestVersion}</span>
@@ -303,13 +296,22 @@ const CoreItem = ({
       />
 
       <div className="relative flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-xs font-bold tracking-wide">
-          {channel === 'stable'
-            ? m.settings_clash_core_manager_card_channel_stable()
-            : m.settings_clash_core_manager_card_channel_alpha()}
-        </span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold tracking-wide">
+            {channel === 'stable'
+              ? m.settings_clash_core_manager_card_channel_stable()
+              : m.settings_clash_core_manager_card_channel_alpha()}
+          </span>
 
-        <TextMarquee className="text-base font-semibold">
+          {isSelected && (
+            <span className="flex items-center gap-1 text-xs font-medium">
+              <CheckRounded aria-hidden />
+              {m.settings_clash_core_manager_card_in_use()}
+            </span>
+          )}
+        </div>
+
+        <p className="text-base font-semibold [overflow-wrap:anywhere]">
           <CoreVersion
             core={core}
             item={item}
@@ -317,15 +319,8 @@ const CoreItem = ({
             updaterStateLabel={updaterStateLabel}
             skeletonClassName="w-24"
           />
-        </TextMarquee>
+        </p>
       </div>
-
-      {isSelected && (
-        <span className="relative flex items-center gap-1 text-sm font-medium">
-          <CheckRounded aria-hidden />
-          {m.settings_clash_core_manager_card_in_use()}
-        </span>
-      )}
 
       {canUpdate && (
         <Tooltip>
@@ -359,14 +354,12 @@ const CoreItem = ({
 
 const CoreFamilyCard = ({
   family,
-  channelFilter,
   cores,
   locked,
   isLoading,
   onSelect,
 }: {
   family: (typeof CORE_FAMILIES)[number]
-  channelFilter: CoreChannelFilter
   cores?: ClashCoresInfo
   locked: boolean
   isLoading: boolean
@@ -382,34 +375,28 @@ const CoreFamilyCard = ({
       className="flex flex-col gap-4 p-4"
     >
       <div className="flex items-center gap-4">
-        <MaterialShape className="bg-primary-container size-14 shrink-0">
-          <img src={icon} alt="" className="size-9" />
-        </MaterialShape>
+        <img src={icon} alt="" className="size-10 shrink-0" />
 
         <h3 className="text-xl font-bold">{ClashCores[family.stable]}</h3>
       </div>
 
       <div className="flex flex-col gap-2">
-        {(['stable', 'alpha'] as const)
-          .filter(
-            (channel) => channelFilter === 'all' || channelFilter === channel,
-          )
-          .map((channel) => (
-            <CoreItem
-              key={family[channel]}
-              core={family[channel]}
-              channel={channel}
-              item={
-                cores?.[family[channel]] ?? {
-                  name: ClashCores[family[channel]],
-                  currentVersion: '',
-                }
+        {(['stable', 'alpha'] as const).map((channel) => (
+          <CoreItem
+            key={family[channel]}
+            core={family[channel]}
+            channel={channel}
+            item={
+              cores?.[family[channel]] ?? {
+                name: ClashCores[family[channel]],
+                currentVersion: '',
               }
-              locked={locked}
-              isLoading={isLoading}
-              onClick={onSelect}
-            />
-          ))}
+            }
+            locked={locked}
+            isLoading={isLoading}
+            onClick={onSelect}
+          />
+        ))}
       </div>
     </Card>
   )
@@ -430,8 +417,6 @@ export default function CoreManagerCard() {
   const currentCoreIcon = useCoreIcon(currentCoreKey)
 
   const currentCore = currentCoreKey && clashCores.data?.[currentCoreKey]
-
-  const [channelFilter, setChannelFilter] = useState<CoreChannelFilter>('all')
 
   const switchCoreTask = useBlockTask(
     'core-manager-switch',
@@ -532,34 +517,38 @@ export default function CoreManagerCard() {
       <section
         data-slot="core-manager-current-core"
         className={cn(
-          'rounded-extra-large-increased relative overflow-hidden p-6',
+          'rounded-extra-large-increased relative overflow-hidden p-5',
           'bg-primary-container text-on-primary-container',
-          'flex flex-wrap items-center gap-x-6 gap-y-4',
+          'flex flex-wrap items-center gap-x-4 gap-y-4',
         )}
       >
+        <MaterialShape
+          spinning
+          aria-hidden
+          className="bg-on-primary-container/10 pointer-events-none absolute -top-10 -right-10 size-36"
+        />
+
         <UpdateProgressBar
           isPending={currentCoreUpdate.task.isPending}
           progress={currentCoreUpdate.progress}
         />
 
-        <MaterialShape className="bg-surface-container-lowest size-24 shrink-0">
-          <img
-            src={currentCoreIcon}
-            alt={currentCoreKey ? ClashCores[currentCoreKey] : undefined}
-            className="size-16"
-          />
-        </MaterialShape>
+        <img
+          src={currentCoreIcon}
+          alt={currentCoreKey ? ClashCores[currentCoreKey] : undefined}
+          className="relative size-14 shrink-0"
+        />
 
-        <div className="relative flex min-w-48 flex-1 flex-col gap-1">
+        <div className="relative flex min-w-40 flex-1 flex-col gap-0.5">
           <p className="text-sm font-bold tracking-wide">
             {m.settings_clash_core_manager_card_current_core()}
           </p>
 
-          <p className="text-3xl font-bold">
+          <p className="text-2xl font-bold">
             {currentCoreKey && ClashCores[currentCoreKey]}
           </p>
 
-          <p className="flex items-center gap-1 text-lg">
+          <p className="text-base [overflow-wrap:anywhere]">
             <CoreVersion
               core={currentCoreKey}
               item={currentCore}
@@ -570,7 +559,7 @@ export default function CoreManagerCard() {
           </p>
         </div>
 
-        <div className="relative flex items-center gap-3">
+        <div className="relative ml-auto flex items-center gap-2">
           {canUpdate && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -592,7 +581,6 @@ export default function CoreManagerCard() {
 
           <Button
             variant="flat"
-            size="md"
             disabled={isLocked}
             onClick={() => restartSidecarTask.execute()}
             loading={restartSidecarTask.isPending}
@@ -613,41 +601,16 @@ export default function CoreManagerCard() {
             {m.settings_clash_core_manager_card_available_cores()}
           </h2>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <ConnectedButtonGroup
-              type="single"
-              value={channelFilter}
-              aria-label={m.settings_clash_core_manager_card_channel_filter()}
-              onValueChange={(value) => {
-                if (value) {
-                  setChannelFilter(value as CoreChannelFilter)
-                }
-              }}
-            >
-              <ConnectedButtonGroupItem value="all">
-                {m.settings_clash_core_manager_card_channel_all()}
-              </ConnectedButtonGroupItem>
+          <Button
+            variant="tonal"
+            disabled={isLocked}
+            onClick={handleFetchRemote}
+            loading={fetchRemote.isPending}
+          >
+            <RefreshRounded className="size-5" />
 
-              <ConnectedButtonGroupItem value="stable">
-                {m.settings_clash_core_manager_card_channel_stable()}
-              </ConnectedButtonGroupItem>
-
-              <ConnectedButtonGroupItem value="alpha">
-                {m.settings_clash_core_manager_card_channel_alpha()}
-              </ConnectedButtonGroupItem>
-            </ConnectedButtonGroup>
-
-            <Button
-              variant="tonal"
-              disabled={isLocked}
-              onClick={handleFetchRemote}
-              loading={fetchRemote.isPending}
-            >
-              <RefreshRounded className="size-5" />
-
-              {m.settings_clash_core_manager_card_fetch_remote()}
-            </Button>
-          </div>
+            {m.settings_clash_core_manager_card_fetch_remote()}
+          </Button>
         </div>
 
         <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
@@ -655,7 +618,6 @@ export default function CoreManagerCard() {
             <CoreFamilyCard
               key={family.stable}
               family={family}
-              channelFilter={channelFilter}
               cores={clashCores.data}
               locked={isLocked}
               isLoading={isLoading}

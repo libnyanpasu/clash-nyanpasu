@@ -644,8 +644,6 @@
   "settings_clash_core_manager_card_reinstall_core": "重新安装内核",
   "settings_clash_core_manager_card_current_core": "当前内核",
   "settings_clash_core_manager_card_available_cores": "可用内核",
-  "settings_clash_core_manager_card_channel_filter": "版本通道",
-  "settings_clash_core_manager_card_channel_all": "全部",
   "settings_clash_core_manager_card_channel_stable": "稳定版",
   "settings_clash_core_manager_card_channel_alpha": "Alpha",
   "settings_clash_core_manager_card_in_use": "使用中",

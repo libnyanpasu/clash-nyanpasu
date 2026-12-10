@@ -644,8 +644,6 @@
   "settings_clash_core_manager_card_reinstall_core": "코어 다시 설치",
   "settings_clash_core_manager_card_current_core": "현재 코어",
   "settings_clash_core_manager_card_available_cores": "사용 가능한 코어",
-  "settings_clash_core_manager_card_channel_filter": "릴리스 채널",
-  "settings_clash_core_manager_card_channel_all": "전체",
   "settings_clash_core_manager_card_channel_stable": "안정 버전",
   "settings_clash_core_manager_card_channel_alpha": "Alpha",
   "settings_clash_core_manager_card_in_use": "사용 중",

@@ -680,8 +680,6 @@
   "settings_clash_core_manager_card_reinstall_core": "Reinstall core",
   "settings_clash_core_manager_card_current_core": "Current Core",
   "settings_clash_core_manager_card_available_cores": "Available Cores",
-  "settings_clash_core_manager_card_channel_filter": "Release channel",
-  "settings_clash_core_manager_card_channel_all": "All",
   "settings_clash_core_manager_card_channel_stable": "Stable",
   "settings_clash_core_manager_card_channel_alpha": "Alpha",
   "settings_clash_core_manager_card_in_use": "In use",

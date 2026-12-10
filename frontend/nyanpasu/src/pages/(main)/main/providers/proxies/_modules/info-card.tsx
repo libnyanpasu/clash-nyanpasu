@@ -1,12 +1,12 @@
-import MonitorHeartRounded from '~icons/material-symbols/monitor-heart-rounded'
-import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import { Button } from '@nyanpasu/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
+import { ItemGroup } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
 import { useLockFn } from '@nyanpasu/hooks'
 import { ClashProxiesProviderQueryItem } from '@nyanpasu/query'
+import { InfoItem } from '../../_modules/info-item'
 import { useProxiesProviderHealthcheck } from '../../_modules/use-proxies-provider-healthcheck'
 import { useProxiesProviderUpdate } from '../../_modules/use-proxies-provider-update'
 
@@ -24,54 +24,45 @@ export const InfoCard = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
   })
 
   return (
-    <Card className="col-span-2 flex flex-col justify-between">
+    <Card variant="raised" data-slot="providers-info-card">
       <CardHeader>{m.providers_info_title()}</CardHeader>
 
       <CardContent>
-        <div className="flex items-center justify-between px-1">
-          <div className="text-secondary text-sm">
-            {m.providers_proxies_proxy_count_label({
-              count: data.proxyCount,
-            })}
-          </div>
-
-          <div className="text-on-surface-variant text-sm">
-            {data.vehicleType}/{data.type}
-          </div>
+        <div className="text-4xl font-bold tracking-tight">
+          {m.providers_proxies_proxy_count_label({
+            count: data.proxyCount,
+          })}
         </div>
+
+        <ItemGroup>
+          <InfoItem label={m.providers_info_type_label()}>
+            {data.vehicleType}/{data.type}
+          </InfoItem>
+
+          <InfoItem label={m.providers_info_updated_label()}>
+            {formatRelativeTime(data.updatedAt, Date.now(), getLocale())}
+          </InfoItem>
+        </ItemGroup>
       </CardContent>
 
+      {/* The footer lays its children out in reverse, so the main action is first. */}
       <CardFooter>
         <Button
-          className="flex items-center gap-2"
+          variant="flat"
           onClick={handleRefreshClick}
           loading={blockTask.isPending}
         >
-          <RefreshRounded />
-          <span>{m.providers_update_provider()}</span>
+          {m.providers_update_provider()}
         </Button>
 
         <Button
+          variant="tonal"
           data-slot="providers-healthcheck-button"
-          className="flex items-center gap-2"
           onClick={handleHealthcheckClick}
           loading={healthcheck.isPending}
         >
-          <MonitorHeartRounded />
-          <span>{m.providers_healthcheck_provider()}</span>
+          {m.providers_healthcheck_provider()}
         </Button>
-
-        <div className="flex-1" />
-
-        <div className="hover:bg-on-surface/8 text-secondary rounded-full px-3 py-2 text-xs font-semibold">
-          {m.profile_subscription_updated_at({
-            updated: formatRelativeTime(
-              data.updatedAt,
-              Date.now(),
-              getLocale(),
-            ),
-          })}
-        </div>
       </CardFooter>
     </Card>
   )

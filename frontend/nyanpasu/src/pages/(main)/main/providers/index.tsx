@@ -1,6 +1,8 @@
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import { cva } from 'class-variance-authority'
 import { ComponentProps, PropsWithChildren } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { Card, CardContent, CardFooter } from '@nyanpasu/ui/card'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
@@ -31,25 +33,78 @@ export const Route = createFileRoute('/(main)/main/providers/')({
   component: RouteComponent,
 })
 
-const NavigateButton = ({
-  className,
-  ...props
-}: ComponentProps<typeof Button>) => {
+const providerCardVariants = cva([
+  'flex flex-col justify-between',
+  'transition-colors duration-200 motion-reduce:transition-none',
+  'hover:bg-surface-container-highest',
+])
+
+const providerCardLinkVariants = cva([
+  'flex-1 pb-0 outline-none',
+  'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
+])
+
+const ProviderCard = ({ className, ...props }: ComponentProps<typeof Card>) => {
   return (
-    <Button
-      variant="fab"
-      className={cn(
-        'flex h-auto w-full flex-col items-stretch justify-center gap-1 p-3 text-left',
-        'bg-on-background/3!',
-        'dark:bg-surface!',
-        'shadow-none',
-        'hover:shadow-none',
-        'hover:bg-on-surface/8',
-        className,
-      )}
-      asChild
+    <Card
+      variant="raised"
+      className={cn(providerCardVariants(), className)}
+      data-slot="providers-card"
       {...props}
     />
+  )
+}
+
+const ProviderCardHeader = ({ name, type }: { name: string; type: string }) => {
+  return (
+    <div className="flex flex-col">
+      <TextMarquee className="text-base font-semibold">{name}</TextMarquee>
+
+      <div className="text-on-surface-variant text-xs">{type}</div>
+    </div>
+  )
+}
+
+const ProviderCardCount = ({ children }: PropsWithChildren) => {
+  return (
+    <div
+      className="text-2xl font-bold tracking-tight"
+      data-slot="providers-card-count"
+    >
+      {children}
+    </div>
+  )
+}
+
+const ProviderCardFooter = ({
+  name,
+  updatedAt,
+  loading,
+  onRefresh,
+}: {
+  name: string
+  updatedAt: Parameters<typeof formatRelativeTime>[0]
+  loading: boolean
+  onRefresh: () => void
+}) => {
+  return (
+    // The footer lays its children out in reverse, so the button comes first.
+    <CardFooter className="justify-between pl-4">
+      <Button
+        variant="tonal"
+        size="sm"
+        icon
+        aria-label={`${m.providers_update_provider()} ${name}`}
+        loading={loading}
+        onClick={onRefresh}
+      >
+        <RefreshRounded />
+      </Button>
+
+      <div className="text-on-surface-variant text-xs text-nowrap">
+        {formatRelativeTime(updatedAt, Date.now(), getLocale())}
+      </div>
+    </CardFooter>
   )
 }
 
@@ -64,10 +119,7 @@ const Group = ({ children }: PropsWithChildren) => {
 const GroupTitle = ({ children }: PropsWithChildren) => {
   return (
     <div
-      className={cn(
-        'sticky top-16 z-10 pl-1 text-lg font-semibold',
-        'text-secondary bg-surface-container-low dark:bg-surface flex h-16 items-center justify-between',
-      )}
+      className="text-on-surface flex h-16 items-center justify-between pl-1 text-xl font-semibold"
       data-slot="providers-group-title"
     >
       {children}
@@ -78,7 +130,7 @@ const GroupTitle = ({ children }: PropsWithChildren) => {
 const GroupContent = ({ children }: PropsWithChildren) => {
   return (
     <div
-      className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4"
+      className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4"
       data-slot="providers-group-content"
     >
       {children}
@@ -95,28 +147,27 @@ const Proxies = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
   const handleClick = useLockFn(blockTask.execute)
 
   return (
-    <NavigateButton className="flex flex-col gap-2">
-      <Link
-        to="/main/providers/proxies/$key"
-        params={{
-          key: data.name,
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <TextMarquee className="text-sm font-medium">{data.name}</TextMarquee>
+    <ProviderCard>
+      <CardContent className={providerCardLinkVariants()} asChild>
+        <Link
+          to="/main/providers/proxies/$key"
+          params={{
+            key: data.name,
+          }}
+        >
+          <ProviderCardHeader
+            name={data.name}
+            type={`${data.vehicleType}/${data.type}`}
+          />
 
-          <div className="text-on-surface text-xs text-nowrap">
-            {formatRelativeTime(data.updatedAt, Date.now(), getLocale())}
-          </div>
-        </div>
+          <ProviderCardCount>
+            {m.providers_proxies_proxy_count_label({
+              count: data.proxyCount,
+            })}
+          </ProviderCardCount>
 
-        <div className="text-on-surface-variant text-xs">
-          {data.vehicleType}/{data.type}
-        </div>
-
-        <div className="text-on-surface-variant flex flex-1 flex-col gap-2 text-xs">
           {hasSubscriptionInfo && (
-            <>
+            <div className="text-on-surface-variant flex flex-col gap-2 text-xs">
               <LinearProgress value={progress} />
 
               <TextMarquee>
@@ -128,32 +179,18 @@ const Proxies = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
                   </div>
                 </div>
               </TextMarquee>
-            </>
+            </div>
           )}
-        </div>
+        </Link>
+      </CardContent>
 
-        <div className="flex items-center justify-between">
-          <div className="bg-surface-container-highest text-secondary rounded-full px-2 py-1 text-[10px]">
-            {m.providers_proxies_proxy_count_label({
-              count: data.proxyCount,
-            })}
-          </div>
-
-          <Button
-            className="size-6"
-            icon
-            loading={blockTask.isPending}
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              handleClick()
-            }}
-          >
-            <RefreshRounded />
-          </Button>
-        </div>
-      </Link>
-    </NavigateButton>
+      <ProviderCardFooter
+        name={data.name}
+        updatedAt={data.updatedAt}
+        loading={blockTask.isPending}
+        onRefresh={handleClick}
+      />
+    </ProviderCard>
   )
 }
 
@@ -163,47 +200,34 @@ const Rules = ({ data }: { data: ClashRulesProviderQueryItem }) => {
   const handleClick = useLockFn(blockTask.execute)
 
   return (
-    <NavigateButton className="flex flex-col gap-2">
-      <Link
-        to="/main/providers/rules/$key"
-        params={{
-          key: data.name,
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <TextMarquee className="text-sm font-medium">{data.name}</TextMarquee>
+    <ProviderCard>
+      <CardContent className={providerCardLinkVariants()} asChild>
+        <Link
+          to="/main/providers/rules/$key"
+          params={{
+            key: data.name,
+          }}
+        >
+          <ProviderCardHeader
+            name={data.name}
+            type={`${data.vehicleType}/${data.type}`}
+          />
 
-          <div className="text-on-surface text-xs text-nowrap">
-            {formatRelativeTime(data.updatedAt, Date.now(), getLocale())}
-          </div>
-        </div>
-
-        <div className="text-on-surface-variant text-xs">
-          {data.vehicleType}/{data.type}
-        </div>
-
-        <div className="flex items-center justify-between">
-          <div className="bg-surface-container-highest text-secondary rounded-full px-2 py-1 text-[10px]">
+          <ProviderCardCount>
             {m.providers_rules_rule_count_label({
               count: data.ruleCount ?? 0,
             })}
-          </div>
+          </ProviderCardCount>
+        </Link>
+      </CardContent>
 
-          <Button
-            className="size-6"
-            icon
-            loading={blockTask.isPending}
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              handleClick()
-            }}
-          >
-            <RefreshRounded />
-          </Button>
-        </div>
-      </Link>
-    </NavigateButton>
+      <ProviderCardFooter
+        name={data.name}
+        updatedAt={data.updatedAt}
+        loading={blockTask.isPending}
+        onRefresh={handleClick}
+      />
+    </ProviderCard>
   )
 }
 
@@ -277,11 +301,12 @@ function RouteComponent() {
             <span>{m.providers_proxies_title()}</span>
 
             <Button
-              icon
+              variant="tonal"
+              size="sm"
               onClick={handleUpdateProxies}
               loading={proxiesBlockTask.isPending}
             >
-              <RefreshRounded />
+              {m.providers_update_provider()}
             </Button>
           </GroupTitle>
 
@@ -304,11 +329,12 @@ function RouteComponent() {
             <span>{m.providers_rules_title()}</span>
 
             <Button
-              icon
+              variant="tonal"
+              size="sm"
               onClick={handleUpdateRules}
               loading={rulesBlockTask.isPending}
             >
-              <RefreshRounded />
+              {m.providers_update_provider()}
             </Button>
           </GroupTitle>
 

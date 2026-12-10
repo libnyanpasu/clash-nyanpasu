@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { DelayHistoryTooltip } from '@/components/proxies/delay-history'
-import ProxyNodeButton from '@/pages/(main)/main/proxies/group/_modules/proxy-node-button'
+import ProxyNodeButton from '@/pages/(main)/main/_modules/proxy-node-button'
 import type { ClashProxiesQueryProxyItem } from '@nyanpasu/query'
 import { AllPermissions } from './all-permissions'
 

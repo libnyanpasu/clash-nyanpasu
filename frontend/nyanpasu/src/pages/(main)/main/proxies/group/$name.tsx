@@ -29,6 +29,7 @@ import {
 } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import ProxyNodeButton from '../../_modules/proxy-node-button'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import DelayTestButton from './_modules/delay-test-button'
 import GroupHeader from './_modules/group-header'
@@ -52,7 +53,6 @@ import {
   SearchNodesButton,
   SortNodesButton,
 } from './_modules/node-list-toolbar'
-import ProxyNodeButton from './_modules/proxy-node-button'
 
 export const Route = createFileRoute('/(main)/main/proxies/group/$name')({
   component: RouteComponent,

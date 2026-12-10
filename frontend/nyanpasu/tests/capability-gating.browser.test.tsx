@@ -13,7 +13,7 @@ import { RestrictedContent } from '@/components/auth/restricted-content'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { DelayHistoryTooltip } from '@/components/proxies/delay-history'
 import { m } from '@/paraglide/messages'
-import ProxyNodeButton from '../src/pages/(main)/main/proxies/group/_modules/proxy-node-button'
+import ProxyNodeButton from '../src/pages/(main)/main/_modules/proxy-node-button'
 import { withPermissions } from './all-permissions'
 
 function Tiers() {

@@ -7,7 +7,7 @@ import { createFileRoute } from '@tanstack/react-router'
 export const Route = createFileRoute('/(main)/main/providers')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_providers(), hub: true },
+    crumb: { title: () => m.navbar_label_providers() },
   },
 })
 

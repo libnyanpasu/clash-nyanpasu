@@ -1,3 +1,4 @@
+import LanRounded from '~icons/material-symbols/lan-rounded'
 import {
   ItemGroup,
   ItemSection,
@@ -12,6 +13,7 @@ import { m } from '@/paraglide/messages'
 import { PlatformLinux } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import ManagedGuardFieldSelector from '../_modules/managed-guard-field-selector'
+import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import AllowLanSwitch from './_modules/allow-lan-switch'
 import MipsCongestionControllerSelector from './_modules/mips-congestion-controller-selector'
 import {
@@ -23,7 +25,6 @@ import TunStackSelector from './_modules/tun-stack-selector'
 
 export const Route = createFileRoute('/(main)/main/settings/clash/network/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_network() } },
 })
 
 const PortSettings = () => {
@@ -57,6 +58,16 @@ const LanSettings = () => {
 
       <ItemGroup>
         <AllowLanSwitch />
+
+        <RequireCapability permission="remote:read">
+          <SettingsLinkRow
+            to="/main/settings/clash/network/lan-addresses"
+            leading={<LanRounded className="size-6" />}
+            title={m.settings_clash_settings_allow_lan_addresses_button()}
+            description={m.settings_clash_settings_allow_lan_addresses_description()}
+            data-slot="allow-lan-addresses-entry"
+          />
+        </RequireCapability>
 
         <ManagedGuardFieldSelector field="ipv6" />
       </ItemGroup>

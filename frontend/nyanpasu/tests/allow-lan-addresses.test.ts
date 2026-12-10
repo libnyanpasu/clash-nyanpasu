@@ -5,7 +5,7 @@ import {
   formatLanAddress,
   parseSocketAddress,
   resolveLiveLanPorts,
-} from '../src/pages/(main)/main/settings/clash/network/_modules/lan-addresses'
+} from '../src/pages/(main)/main/settings/clash/network/lan-addresses/_modules/lan-addresses'
 
 const networks = [
   { interface: 'Ethernet', address: '192.168.1.20', network: '192.168.1.0/24' },

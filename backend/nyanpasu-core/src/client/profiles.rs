@@ -497,6 +497,22 @@ impl ProfilesClient {
         .await
     }
 
+    pub async fn set_script_options(
+        &self,
+        uid: ProfileId,
+        options: std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<Option<CommitReport>, ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::SetScriptOptions {
+                uid,
+                options,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub async fn refresh(
         &self,

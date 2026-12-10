@@ -1227,3 +1227,170 @@ async fn a_broken_state_store_stops_the_cycle() {
     .await;
     assert!(result.is_err(), "a broken baseline stops the cycle");
 }
+
+/// Simulates a newer device writing a valid projection and a new immutable
+/// commit through the memory-only vault. The older owner remains unchanged.
+async fn publish_application_fixture(
+    vault: &MemoryRemoteStore,
+    document: &PortableDocument,
+) -> nyanpasu_config::sync::ObjectId {
+    use super::commit::{
+        ChangedAt, CommitCodec, CommitDevice, CommitItem, CommitManifest, DeviceId, LiveItem,
+    };
+    use nyanpasu_contracts::sync::PutCondition;
+
+    let head = fixture_head(vault).await;
+    let generation = head.next_generation();
+    let bytes = document.to_canonical_bytes();
+    let hash = document.object_id();
+    let size = bytes.len() as u64;
+    let device = CommitDevice {
+        id: DeviceId::new("newer-fixture"),
+        name: "newer-fixture".to_owned(),
+    };
+    vault
+        .put(
+            &format!("objects/{}/{}", &hash.as_str()[..2], hash.as_str()),
+            bytes.into(),
+            PutCondition::IfAbsent,
+        )
+        .await
+        .unwrap();
+    let mut items = head.items.clone();
+    items.insert(
+        LogicalPath::parse("app/application").unwrap(),
+        CommitItem::Live(LiveItem {
+            codec: CommitCodec::Document,
+            sha256: hash.clone(),
+            size,
+            portable_revision: Some(document.portable_revision),
+            changed: ChangedAt {
+                generation,
+                device: device.id.clone(),
+            },
+        }),
+    );
+    let next = CommitManifest::new(
+        generation,
+        Some(head.id.clone()),
+        head.child_ancestors(),
+        device,
+        "2026-12-08T00:00:00Z".to_owned(),
+        None,
+        items,
+    )
+    .unwrap();
+    // This fixture uses the honored conditional-create store.
+    vault
+        .put(
+            &format!("commits/{generation:012}.json"),
+            next.to_bytes().unwrap().into(),
+            PutCondition::IfAbsent,
+        )
+        .await
+        .unwrap();
+    hash
+}
+
+#[tokio::test]
+async fn an_older_device_preserves_additive_portable_fields() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let newer = Device::new(&vault, "newer");
+    let older = Device::new(&vault, "older");
+    newer.sync(&vault).await;
+    older.sync(&vault).await;
+    let logical = LogicalPath::parse("app/application").unwrap();
+    let mut projected = newer.state.load().unwrap().baseline_documents[&logical].clone();
+    projected.payload.insert(
+        "fixture_future_field".to_owned(),
+        serde_json::json!("preserve me"),
+    );
+    projected
+        .payload
+        .insert("theme_mode".to_owned(), serde_json::json!("dark"));
+    let hash = publish_application_fixture(&vault, &projected).await;
+
+    older.sync(&vault).await;
+    let settled = fixture_head(&vault).await.id;
+    for _ in 0..2 {
+        let report = older.sync(&vault).await;
+        assert!(report.conflicts.is_empty(), "{report:?}");
+        assert_eq!(older.theme(), ThemeMode::Dark);
+        let head = fixture_head(&vault).await;
+        assert_eq!(head.items[&logical].sha256(), Some(&hash));
+        assert_eq!(
+            head.id, settled,
+            "unchanged known units must not create another commit"
+        );
+    }
+
+    older.set_language(I18nLanguage::Japanese);
+    older.sync(&vault).await;
+    let head = fixture_head(&vault).await;
+    let hash = head.items[&logical].sha256().unwrap().as_str();
+    let bytes = vault
+        .get(&format!("objects/{}/{}", &hash[..2], hash))
+        .await
+        .unwrap();
+    let merged = PortableDocument::from_bytes(&bytes).unwrap();
+    assert_eq!(
+        merged.payload["fixture_future_field"],
+        projected.payload["fixture_future_field"]
+    );
+    assert_eq!(
+        merged.payload["language"],
+        serde_json::to_value(I18nLanguage::Japanese).unwrap()
+    );
+}
+
+#[tokio::test]
+async fn a_newer_portable_revision_remains_intact_in_manual_mode() {
+    assert_newer_revision_protected(nyanpasu_config::sync::ConflictPolicy::Manual).await;
+}
+
+#[tokio::test]
+async fn a_newer_portable_revision_remains_intact_under_local_wins() {
+    assert_newer_revision_protected(nyanpasu_config::sync::ConflictPolicy::LocalWins).await;
+}
+
+#[tokio::test]
+async fn a_newer_portable_revision_remains_intact_under_remote_wins() {
+    assert_newer_revision_protected(nyanpasu_config::sync::ConflictPolicy::RemoteWins).await;
+}
+
+async fn assert_newer_revision_protected(policy: nyanpasu_config::sync::ConflictPolicy) {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let newer = Device::new(&vault, "newer");
+    let mut older = Device::new(&vault, "older");
+    newer.sync(&vault).await;
+    older.sync(&vault).await;
+    older.settings.conflict_policy = policy;
+    older.set_theme(ThemeMode::Light);
+    let logical = LogicalPath::parse("app/application").unwrap();
+    let baseline = older.state.load().unwrap().baseline[&logical].clone();
+    let mut projected = newer.state.load().unwrap().baseline_documents[&logical].clone();
+    projected.portable_revision += 1;
+    projected
+        .payload
+        .insert("theme_mode".to_owned(), serde_json::json!("dark"));
+    let hash = publish_application_fixture(&vault, &projected).await;
+    let report = older.sync(&vault).await;
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|item| item.item == logical.as_str()),
+        "{report:?}"
+    );
+    assert_eq!(older.theme(), ThemeMode::Light);
+    assert_eq!(
+        older.state.load().unwrap().baseline.get(&logical),
+        Some(&baseline)
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&hash)
+    );
+}

@@ -248,13 +248,13 @@ fn plan_item(
     if local.sha256 == remote.sha256 {
         return Ok(keep(ItemAction::None, local));
     }
-    if local.sha256 == base.sha256 {
-        return Ok(keep(ItemAction::Pull, remote));
-    }
-    if remote.sha256 == base.sha256 {
-        return Ok(keep(ItemAction::Push, local));
-    }
     let Some((local_document, remote_document)) = pair else {
+        if local.sha256 == base.sha256 {
+            return Ok(keep(ItemAction::Pull, remote));
+        }
+        if remote.sha256 == base.sha256 {
+            return Ok(keep(ItemAction::Push, local));
+        }
         // A file has no units to merge: the policy settles the whole item.
         let conflict = conflict(logical, "file", ConflictKind::ModifyModify, local, remote);
         let chosen = resolutions.get(&conflict.unit).copied().or(match policy {
@@ -281,6 +281,8 @@ fn plan_item(
             conflicts,
         ));
     };
+    // A whole-document hash cannot establish which known fields changed:
+    // the remote projection may contain fields this build never projects.
     let output = merge_document(MergeInput {
         base: base_document,
         local: local_document,
@@ -297,6 +299,21 @@ fn plan_item(
         logical: logical.clone(),
         source,
     })?;
+    let next_local = SideItem::document(output.local);
+    let next_remote = SideItem::document(output.remote);
+    let action = if !output.conflicts.is_empty() {
+        ItemAction::Merge
+    } else if !output.local_changed && !output.remote_changed {
+        ItemAction::None
+    } else if !output.local_changed && next_remote.sha256 == local.sha256 {
+        // The original local bytes already contain the entire merged value.
+        ItemAction::Push
+    } else if !output.remote_changed && next_local.sha256 == remote.sha256 {
+        // Likewise, the original remote bytes can be applied unchanged.
+        ItemAction::Pull
+    } else {
+        ItemAction::Merge
+    };
     let conflicts = output
         .conflicts
         .iter()
@@ -308,9 +325,9 @@ fn plan_item(
     Ok((
         PlannedItem {
             logical: logical.clone(),
-            action: ItemAction::Merge,
-            local: SideItem::document(output.local),
-            remote: SideItem::document(output.remote),
+            action,
+            local: next_local,
+            remote: next_remote,
             baseline: SideItem::document(output.baseline),
         },
         conflicts,

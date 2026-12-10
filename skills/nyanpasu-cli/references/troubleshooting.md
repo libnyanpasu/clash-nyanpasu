@@ -48,3 +48,11 @@ from the app's Settings › Integrations, which runs `nyanpasu-cli install` for 
 same page shows a Windows user the command that adds it to `PATH`. Do not link it or change
 `PATH` yourself. `nyanpasu-cli --json install --check`, run by its full path, reports
 whether it is callable and changes nothing.
+
+## The interface is unusable because of custom CSS
+
+Custom CSS can hide or cover the interface so that the user cannot reach the settings
+that would remove it. While the app is running, `nyanpasu-cli custom-css clear` deletes
+every custom CSS item and turns off every bundled preset; every open window returns to
+the default style at once. Run it only when the user asks. The deleted CSS cannot be
+restored, so suggest they copy any CSS they still want first, if they can still read it.

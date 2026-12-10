@@ -445,6 +445,7 @@
   "settings_user_interface_custom_css_large_warning": "CSS содержимое велико, может влиять на производительность",
   "custom_css_legacy_item_name": "Пользовательский CSS",
   "settings_user_interface_custom_css_description": "Включённый CSS применяется в порядке списка; порядок можно менять перетаскиванием. Сначала применяются пресеты, затем ваш CSS.",
+  "settings_user_interface_custom_css_recovery": "Если пользовательский CSS сделал приложение непригодным для работы, выполните в терминале `nyanpasu-cli custom-css clear`, чтобы удалить весь CSS. Для этого нужен параметр «Разрешить подключения из командной строки» в Настройки › Интеграции, поэтому включите его заранее.",
   "settings_user_interface_custom_css_add": "Добавить CSS",
   "settings_user_interface_custom_css_add_title": "Добавить пользовательский CSS",
   "settings_user_interface_custom_css_new_item_name": "Пользовательский CSS {number}",

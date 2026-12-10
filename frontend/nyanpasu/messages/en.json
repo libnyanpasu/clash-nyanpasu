@@ -461,6 +461,7 @@
   "settings_user_interface_custom_css_large_warning": "CSS content is large, may affect performance",
   "custom_css_legacy_item_name": "Custom CSS",
   "settings_user_interface_custom_css_description": "Enabled CSS applies in the order listed, and you can drag to reorder. Presets apply first, then your own CSS.",
+  "settings_user_interface_custom_css_recovery": "If custom CSS makes the app unusable, run `nyanpasu-cli custom-css clear` in a terminal to delete all of it. This needs “Allow command-line connections” in Settings › Integrations, so turn it on before you experiment.",
   "settings_user_interface_custom_css_add": "Add CSS",
   "settings_user_interface_custom_css_add_title": "Add custom CSS",
   "settings_user_interface_custom_css_new_item_name": "Custom CSS {number}",

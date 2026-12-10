@@ -186,6 +186,18 @@ fn patch_config(input: &Value) -> Result<Value, CliError> {
     }
 }
 
+/// The frontend storage key that holds every custom CSS item and enabled preset.
+const CUSTOM_CSS_STORAGE_KEY: &str = "custom-css-items";
+
+/// The stored value with no item and no preset. It is written rather than removing the key,
+/// because the interface carries the single CSS string of earlier versions over whenever the
+/// key has never been written.
+const EMPTY_CUSTOM_CSS_STATE: &str = r#"{"items":[],"enabledPresets":[]}"#;
+
+fn clear_custom_css(_: &Value) -> Result<Value, CliError> {
+    Ok(json!({ "key": CUSTOM_CSS_STORAGE_KEY, "value": EMPTY_CUSTOM_CSS_STATE }))
+}
+
 /// The curated operations, in `--help` order.
 pub const COMMANDS: &[CuratedCommand] = &[
     CuratedCommand {
@@ -413,6 +425,15 @@ pub const COMMANDS: &[CuratedCommand] = &[
         input_schema: r#"{"type":"object","properties":{"patch":{"type":"object"}},"required":["patch"]}"#,
         build: patch_config,
     },
+    CuratedCommand {
+        name: "custom_css_clear",
+        invocation: Invocation::Method("set_storage_item"),
+        permission: Permission::new(Resource::Settings, Access::Write),
+        effect: Effect::Mutation { destructive: true },
+        description: "Delete every custom CSS item and turn off every bundled preset, to recover an interface that custom CSS made unusable.",
+        input_schema: r#"{"type":"object","properties":{}}"#,
+        build: clear_custom_css,
+    },
 ];
 
 /// Looks up a curated operation by its stable name.
@@ -610,5 +631,18 @@ mod tests {
                 .params(&json!({"mode": "x"}))
                 .is_err()
         );
+    }
+
+    /// The interface stores `{ items, enabledPresets }` under this key, and reads the key as
+    /// never written (and migrates the legacy CSS) only when it is absent.
+    #[test]
+    fn clearing_custom_css_writes_the_empty_state_instead_of_removing_the_key() {
+        let params = find("custom_css_clear")
+            .unwrap()
+            .params(&json!({}))
+            .unwrap();
+        assert_eq!(params["key"], "custom-css-items");
+        let state: Value = serde_json::from_str(params["value"].as_str().unwrap()).unwrap();
+        assert_eq!(state, json!({"items": [], "enabledPresets": []}));
     }
 }

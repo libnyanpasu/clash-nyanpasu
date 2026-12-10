@@ -434,6 +434,7 @@
   "settings_user_interface_custom_css_large_warning": "CSS の内容が大きいため、パフォーマンスに影響する可能性があります",
   "custom_css_legacy_item_name": "カスタム CSS",
   "settings_user_interface_custom_css_description": "有効な CSS は一覧の順に適用され、ドラッグで並べ替えられます。プリセットが先に適用され、その後にあなたの CSS が適用されます。",
+  "settings_user_interface_custom_css_recovery": "カスタム CSS でアプリが使えなくなった場合は、ターミナルで `nyanpasu-cli custom-css clear` を実行するとすべて削除できます。設定 › 連携 の「コマンドラインからの接続を許可」が必要なので、試す前にオンにしておいてください。",
   "settings_user_interface_custom_css_add": "CSS を追加",
   "settings_user_interface_custom_css_add_title": "カスタム CSS を追加",
   "settings_user_interface_custom_css_new_item_name": "カスタム CSS {number}",

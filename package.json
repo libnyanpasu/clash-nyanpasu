@@ -126,7 +126,7 @@
     "lint-staged": "17.7.0",
     "npm-run-all2": "9.1.0",
     "oxlint": "1.97.0",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "postcss": "8.5.34",
     "postcss-html": "2.0.1",
     "prettier": "3.10.2",

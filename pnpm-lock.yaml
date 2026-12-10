@@ -234,8 +234,8 @@ importers:
         specifier: 2.1.1
         version: 2.1.1
       knip:
-        specifier: 6.54.0
-        version: 6.54.0
+        specifier: 6.55.0
+        version: 6.55.0
       lint-staged:
         specifier: 17.7.0
         version: 17.7.0
@@ -5589,8 +5589,8 @@ packages:
   khroma@2.1.0:
     resolution: {integrity: sha512-Ls993zuzfayK269Svk9hzpeGUKob/sIgZzyHYdjQoAdQetRKpOLj+k/QQQ/6Qi0Yz65mlROrfd+Ev+1+7dz9Kw==}
 
-  knip@6.54.0:
-    resolution: {integrity: sha512-RRTgdAqE2ejZCX/6MnYhL6Id/orW4ZFPawukRbO6NKcuTyxBWnw2t8JOX2PfIhf+N2cBOGlMmochxVLJl1GMlg==}
+  knip@6.55.0:
+    resolution: {integrity: sha512-in9W70/o85y4Ogy060DARmwvzVkvqfurrVX0yOyOFyMV2qlqVXIAt9GumiG5pIH1WfK5ZjUZllLNQ253N5HxXQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -11824,7 +11824,7 @@ snapshots:
 
   khroma@2.1.0: {}
 
-  knip@6.54.0:
+  knip@6.55.0:
     dependencies:
       formatly: 0.12.3
       get-tsconfig: 4.14.6

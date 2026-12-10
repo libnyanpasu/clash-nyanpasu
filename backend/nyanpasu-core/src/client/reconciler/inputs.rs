@@ -29,6 +29,7 @@ pub struct RuntimeInputs {
     pub clash: ClashConfig,
     pub profiles: Arc<Profiles>,
     pub content: FrozenProfileContent,
+    pub script_storage_revision: u64,
 }
 
 impl RuntimeInputs {
@@ -40,6 +41,7 @@ impl RuntimeInputs {
             impact::clash_target(&self.clash)?,
             impact::profiles_target(&self.profiles)?,
             &self.content.0,
+            self.script_storage_revision,
         );
         Some(nyanpasu_core_manager::payload_digest(
             &serde_json::to_vec(&projections).ok()?,
@@ -57,6 +59,7 @@ mod tests {
             clash: ClashConfig::default(),
             profiles: Arc::new(Profiles::default()),
             content: FrozenProfileContent::default(),
+            script_storage_revision: 0,
         }
     }
 
@@ -82,6 +85,9 @@ mod tests {
             .content
             .0
             .insert("profile.yaml".into(), Ok("mode: direct".into()));
-        assert_ne!(inputs.target_key().unwrap(), content_changed);
+        let direct_changed = inputs.target_key().unwrap();
+        assert_ne!(direct_changed, content_changed);
+        inputs.script_storage_revision = 1;
+        assert_ne!(inputs.target_key().unwrap(), direct_changed);
     }
 }

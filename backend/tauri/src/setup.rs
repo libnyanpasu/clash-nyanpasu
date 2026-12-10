@@ -189,6 +189,10 @@ pub(crate) enum Error {
     OpenStorage {
         source: nyanpasu_core::storage::StorageOperationError,
     },
+    #[snafu(display("failed to open script storage"))]
+    OpenScriptStorage {
+        source: nyanpasu_core::script_storage::ScriptStorageOpenError,
+    },
     #[snafu(display("failed to build client"))]
     BuildClient {
         source: nyanpasu_core::client::SetupError,
@@ -344,6 +348,12 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let storage = nyanpasu_core::storage::Storage::try_new(paths.storage_path().as_std_path())
         .context(OpenStorageSnafu)?;
     app.manage(storage.clone());
+    let script_storage = Arc::new(
+        nyanpasu_core::script_storage::ScriptStorage::try_new(
+            paths.script_storage_path().as_std_path(),
+        )
+        .context(OpenScriptStorageSnafu)?,
+    );
     // The core runs with the app data dir as its home, where its geo databases live.
     let geo_index = Arc::new(nyanpasu_core::geo::FsCountryIndexSource::new(
         paths.app_data_dir().as_std_path().to_owned(),
@@ -450,6 +460,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                             paths.scripts_dir().into_std_path_buf(),
                             paths.cache_dir().into_std_path_buf(),
                         );
+                        let script_storage_port: Option<
+                            Arc<dyn nyanpasu_config::script_storage::ScriptStoragePort>,
+                        > = Some(script_storage.clone());
                         Arc::new(move || {
                             #[cfg(feature = "script-javascript")]
                             let source = CachedHttpModuleSource::new(
@@ -462,9 +475,13 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                                 runtime.clone(),
                             );
                             #[cfg(feature = "script-javascript")]
-                            let extensions = DesktopScriptExtensions::new(Arc::new(source));
+                            let extensions = DesktopScriptExtensions::new(
+                                Arc::new(source),
+                                script_storage_port.clone(),
+                            );
                             #[cfg(not(feature = "script-javascript"))]
-                            let extensions = DesktopScriptExtensions {};
+                            let extensions =
+                                DesktopScriptExtensions::new(script_storage_port.clone());
                             Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
                                 dirs.clone(),
                                 Arc::new(extensions),
@@ -520,6 +537,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         },
         paths: paths.clone(),
         storage: Arc::new(storage.clone()),
+        script_storage: Some(script_storage),
         runtime_paths: runtime_paths.clone(),
         remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
             nyanpasu_os::remote_auth::OsAuthClock::new(),

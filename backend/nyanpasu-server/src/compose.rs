@@ -284,19 +284,31 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     let runtime_paths = RuntimePaths::from_resolver(&paths);
     let storage_paths = paths.clone();
     let host_runtime_paths = runtime_paths.clone();
-    let (storage, host_adapters, logging, traffic_store) = tokio::task::spawn_blocking(move || {
-        let storage =
-            Storage::try_new(storage_paths.storage_path().as_std_path()).context("open storage")?;
-        let host = host_adapters(&storage_paths, &host_runtime_paths, bundle_metadata);
-        let logging = logging(&storage_paths, service_ipc);
-        let traffic = open_traffic_store(&storage_paths);
-        Ok::<_, anyhow::Error>((storage, host, logging, traffic))
-    })
-    .await
-    .map_err(|error| match error.try_into_panic() {
-        Ok(payload) => std::panic::resume_unwind(payload),
-        Err(error) => anyhow::Error::from(error),
-    })??;
+    let (storage, script_storage, host_adapters, logging, traffic_store) =
+        tokio::task::spawn_blocking(move || {
+            let storage = Storage::try_new(storage_paths.storage_path().as_std_path())
+                .context("open storage")?;
+            let script_storage = Arc::new(
+                nyanpasu_core::script_storage::ScriptStorage::try_new(
+                    storage_paths.script_storage_path().as_std_path(),
+                )
+                .context("open script storage")?,
+            );
+            let host = host_adapters(
+                &storage_paths,
+                &host_runtime_paths,
+                bundle_metadata,
+                Some(script_storage.clone()),
+            );
+            let logging = logging(&storage_paths, service_ipc);
+            let traffic = open_traffic_store(&storage_paths);
+            Ok::<_, anyhow::Error>((storage, script_storage, host, logging, traffic))
+        })
+        .await
+        .map_err(|error| match error.try_into_panic() {
+            Ok(payload) => std::panic::resume_unwind(payload),
+            Err(error) => anyhow::Error::from(error),
+        })??;
     let destination = install_dir.to_owned();
     let updater_paths = paths.clone();
     let client = NyanpasuClient::try_new(ClientSetupArgs {
@@ -314,6 +326,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         logging,
         paths: paths.clone(),
         storage: Arc::new(storage.clone()),
+        script_storage: Some(script_storage),
         runtime_paths,
         remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
             nyanpasu_os::remote_auth::OsAuthClock::new(),
@@ -392,6 +405,7 @@ fn host_adapters(
     paths: &PathResolver,
     runtime_paths: &RuntimePaths,
     metadata: BundleMetadata,
+    script_storage: Option<Arc<dyn nyanpasu_config::script_storage::ScriptStoragePort>>,
 ) -> ClientHostAdapters {
     let network = Arc::new(ReqwestNetworkAdapter::new(
         metadata,
@@ -443,6 +457,7 @@ fn host_adapters(
                         dirs.clone(),
                         Arc::new(crate::script_extensions::ServerScriptExtensions::new(
                             Arc::new(source),
+                            script_storage.clone(),
                         )),
                     )?))
                 }),

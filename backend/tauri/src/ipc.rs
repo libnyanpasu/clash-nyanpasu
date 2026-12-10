@@ -318,8 +318,8 @@ mod tests {
             profile::ScriptRuntime,
             runtime::{
                 executor::{
-                    PortError, ProfileContentSource, ScriptExecutionError, ScriptOperation,
-                    ScriptRunner, StepLogEntry,
+                    PortError, ProfileContentSource, ScriptExecutionContext, ScriptExecutionError,
+                    ScriptOperation, ScriptRunner, StepLogEntry,
                 },
                 value::ConfigValue,
             },
@@ -337,6 +337,7 @@ mod tests {
                 runtime: ScriptRuntime,
                 _: &str,
                 config: &ConfigValue,
+                _: &ScriptExecutionContext,
                 _: &mut Vec<StepLogEntry>,
             ) -> Result<ConfigValue, PortError> {
                 if self.0.load(Ordering::SeqCst) {

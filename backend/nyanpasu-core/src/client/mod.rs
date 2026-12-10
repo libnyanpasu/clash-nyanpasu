@@ -144,6 +144,8 @@ pub struct ClientSetupArgs {
     /// Opened by the composition root, which also manages the same instance
     /// for the storage commands.
     pub storage: Arc<dyn StorageSnapshot>,
+    /// Isolated script storage shared with the script runner adapter.
+    pub script_storage: Option<Arc<crate::script_storage::ScriptStorage>>,
     pub runtime_paths: RuntimePaths,
     /// The infrastructure of the remote-access authentication owner: time, randomness and the
     /// owner-only secret file.
@@ -341,6 +343,7 @@ struct NyanpasuClientInner {
     profiles_dir: PathBuf,
     paths: PathResolver,
     storage: Arc<dyn StorageSnapshot>,
+    script_storage: Option<Arc<crate::script_storage::ScriptStorage>>,
     reconciler: reconciler::RuntimeReconcilerClient,
     /// Candidates kept for inspection after a failed change.
     candidates: Arc<candidate_inspection::CandidateStore>,
@@ -388,6 +391,7 @@ impl NyanpasuClient {
             logging,
             paths,
             storage,
+            script_storage,
             runtime_paths,
             remote_auth,
             ui_sink,
@@ -460,6 +464,7 @@ impl NyanpasuClient {
             instance_config_dir,
             paths,
             storage,
+            script_storage,
             remote_auth,
             host_adapters,
             ui_sink,
@@ -501,6 +506,7 @@ impl NyanpasuClient {
         instance_config_dir: PathBuf,
         paths: PathResolver,
         storage: Arc<dyn StorageSnapshot>,
+        script_storage: Option<Arc<crate::script_storage::ScriptStorage>>,
         remote_auth: RemoteAccessAuthPorts,
         host_adapters: ClientHostAdapters,
         ui_sink: Arc<dyn UiEventSink>,
@@ -615,6 +621,8 @@ impl NyanpasuClient {
         let candidates = Arc::new(candidate_inspection::CandidateStore::new(Arc::new(
             candidate_inspection::TempCandidateFiles::new(&paths),
         )));
+        let script_storage_revision =
+            reconciler::ScriptStorageRevisionReader::from_storage(script_storage.as_ref());
         let reconciler =
             reconciler::RuntimeReconcilerClient::spawn(reconciler::RuntimeReconcilerArgs {
                 revisions: revisions.clone(),
@@ -622,6 +630,7 @@ impl NyanpasuClient {
                 application: application.snapshot_handle(),
                 clash: clash_config.snapshot_handle(),
                 profile_content: profiles.content_reader(),
+                script_storage_revision: script_storage_revision.clone(),
                 core: core_v2.clone(),
                 service,
                 builder: builder.clone(),
@@ -643,6 +652,7 @@ impl NyanpasuClient {
                     application: application.snapshot_handle(),
                     clash: clash_config.snapshot_handle(),
                     profile_content: profiles.content_reader(),
+                    script_storage_revision,
                     builder,
                     ports: ports.clone(),
                     revisions,
@@ -836,6 +846,7 @@ impl NyanpasuClient {
                 profiles_dir,
                 paths,
                 storage,
+                script_storage,
                 reconciler,
                 candidates,
                 refused_changes,
@@ -2044,8 +2055,194 @@ impl NyanpasuClient {
         &self,
         uid: ProfileId,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
-        let report = self.inner.profiles.delete(uid).await?;
+        let deleted_is_transform = self
+            .inner
+            .profiles
+            .snapshot()
+            .items
+            .get(&uid)
+            .map(|item| matches!(item.definition, ProfileDefinition::Transform { .. }));
+        let report = self.inner.profiles.delete(uid.clone()).await?;
+        if let Some(script_storage) = &self.inner.script_storage {
+            let cleanup_result = match deleted_is_transform {
+                Some(true) => script_storage.clear_transform(&uid),
+                Some(false) => script_storage.clear_target_profile(&uid),
+                None => script_storage.clear_transform(&uid).and_then(|removed_tx| {
+                    script_storage
+                        .clear_target_profile(&uid)
+                        .map(|removed_cfg| removed_tx + removed_cfg)
+                }),
+            };
+            if let Err(error) = cleanup_result {
+                tracing::warn!(
+                    profile_id = %uid,
+                    %error,
+                    "failed to cascade-clean script storage after profile deletion"
+                );
+            }
+        }
         Ok(self.after_commit(&report).await)
+    }
+
+    pub fn script_storage(&self) -> Option<&Arc<crate::script_storage::ScriptStorage>> {
+        self.inner.script_storage.as_ref()
+    }
+
+    fn require_script_storage(&self) -> Result<&Arc<crate::script_storage::ScriptStorage>> {
+        self.inner.script_storage.as_ref().ok_or_else(|| {
+            nyanpasu_config::script_storage::ScriptStorageError::Backend {
+                message: "script storage is not configured".to_owned(),
+            }
+            .into()
+        })
+    }
+
+    fn ensure_transform_profile_exists(&self, transform_id: &ProfileId) -> Result<()> {
+        let snapshot = self.inner.profiles.snapshot();
+        let Some(item) = snapshot.items.get(transform_id) else {
+            return Err(ProfileNotFoundSnafu {
+                uid: transform_id.clone(),
+            }
+            .build()
+            .into());
+        };
+        if !matches!(item.definition, ProfileDefinition::Transform { .. }) {
+            return Err(
+                nyanpasu_config::script_storage::ScriptStorageError::InvalidProfileId {
+                    profile_id: transform_id.0.clone(),
+                    reason: "profile is not a transform profile".to_owned(),
+                }
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
+    fn ensure_target_config_profile_exists(
+        &self,
+        scope: &nyanpasu_config::script_storage::ScriptStorageScope,
+    ) -> Result<()> {
+        if let nyanpasu_config::script_storage::ScriptStorageScope::Profile { target_profile_id } =
+            scope
+        {
+            let snapshot = self.inner.profiles.snapshot();
+            let Some(item) = snapshot.items.get(target_profile_id) else {
+                return Err(ProfileNotFoundSnafu {
+                    uid: target_profile_id.clone(),
+                }
+                .build()
+                .into());
+            };
+            if !matches!(item.definition, ProfileDefinition::Config { .. }) {
+                return Err(
+                    nyanpasu_config::script_storage::ScriptStorageError::InvalidProfileId {
+                        profile_id: target_profile_id.0.clone(),
+                        reason: "target profile is not a config profile".to_owned(),
+                    }
+                    .into(),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub fn list_script_storage_items(
+        &self,
+        transform_id: &ProfileId,
+        scope: Option<&nyanpasu_config::script_storage::ScriptStorageScope>,
+    ) -> Result<nyanpasu_config::script_storage::ScriptStorageList> {
+        self.ensure_transform_profile_exists(transform_id)?;
+        let store = self.require_script_storage()?;
+        Ok(store.list_items(transform_id, scope)?)
+    }
+
+    async fn notify_script_storage_changed(&self, previous_revision: u64, current_revision: u64) {
+        if current_revision > previous_revision {
+            self.inner
+                .reconciler
+                .script_storage_committed(current_revision);
+            let _ = self
+                .inner
+                .reconciler
+                .script_storage_settled(current_revision)
+                .await;
+        }
+    }
+
+    pub async fn set_script_storage_item(
+        &self,
+        transform_id: &ProfileId,
+        key: &str,
+        value: &serde_json::Value,
+        scope: Option<nyanpasu_config::script_storage::ScriptStorageScope>,
+    ) -> Result<nyanpasu_config::script_storage::ScriptStorageUsage> {
+        use nyanpasu_config::script_storage::{
+            ScriptStoragePort as _, ScriptStorageScope, StorageAccessMode,
+        };
+        self.ensure_transform_profile_exists(transform_id)?;
+        let resolved_scope = scope.unwrap_or(ScriptStorageScope::Script);
+        self.ensure_target_config_profile_exists(&resolved_scope)?;
+        let store = self.require_script_storage()?;
+        let before = store.current_revision();
+        store.set(
+            transform_id,
+            &resolved_scope,
+            key,
+            value,
+            StorageAccessMode::ReadWrite,
+        )?;
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
+    }
+
+    pub async fn delete_script_storage_item(
+        &self,
+        transform_id: &ProfileId,
+        key: &str,
+        scope: Option<nyanpasu_config::script_storage::ScriptStorageScope>,
+    ) -> Result<nyanpasu_config::script_storage::ScriptStorageUsage> {
+        use nyanpasu_config::script_storage::{
+            ScriptStoragePort as _, ScriptStorageScope, StorageAccessMode,
+        };
+        self.ensure_transform_profile_exists(transform_id)?;
+        let resolved_scope = scope.unwrap_or(ScriptStorageScope::Script);
+        let store = self.require_script_storage()?;
+        let before = store.current_revision();
+        store.delete(
+            transform_id,
+            &resolved_scope,
+            key,
+            StorageAccessMode::ReadWrite,
+        )?;
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
+    }
+
+    pub async fn clear_script_storage(
+        &self,
+        transform_id: &ProfileId,
+        scope: Option<nyanpasu_config::script_storage::ScriptStorageScope>,
+    ) -> Result<nyanpasu_config::script_storage::ScriptStorageUsage> {
+        use nyanpasu_config::script_storage::{ScriptStoragePort as _, StorageAccessMode};
+        self.ensure_transform_profile_exists(transform_id)?;
+        let store = self.require_script_storage()?;
+        let before = store.current_revision();
+        match scope {
+            Some(resolved_scope) => {
+                store.clear(transform_id, &resolved_scope, StorageAccessMode::ReadWrite)?;
+            }
+            None => {
+                store.clear_transform(transform_id)?;
+            }
+        }
+        let usage = store.usage(transform_id)?;
+        let after = store.current_revision();
+        self.notify_script_storage_changed(before, after).await;
+        Ok(usage)
     }
 
     pub async fn reorder_profile(
@@ -3287,6 +3484,7 @@ pub(crate) mod tests {
             logging: logs::test_setup(paths.app_logs_dir().into_std_path_buf()),
             paths,
             storage: Arc::new(storage),
+            script_storage: None,
             runtime_paths,
             remote_auth: crate::client::test_support::test_remote_auth_ports(),
             ui_sink: Arc::new(crate::client::event_sink::NoopUiEventSink),

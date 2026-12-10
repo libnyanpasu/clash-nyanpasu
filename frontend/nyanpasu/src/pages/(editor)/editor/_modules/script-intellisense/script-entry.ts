@@ -5,6 +5,40 @@
  * completion for the Clash config it receives.
  */
 export const SCRIPT_ENTRY_DTS = `
-/** A profile script: receives the Clash config and returns the one to use. */
-type config = (profile: ClashConfig) => ClashConfig | Promise<ClashConfig>
+type ScriptStorageScopeKind = 'script' | 'profile'
+
+interface ScriptStorageOptions {
+  /** Logical scope: 'script' (default) or 'profile' (bound to target profile). */
+  scope?: ScriptStorageScopeKind
+}
+
+interface ScriptStorageKeysOptions extends ScriptStorageOptions {
+  /** Optional prefix filter applied to logical keys. */
+  prefix?: string
+}
+
+interface ScriptStorage {
+  /** Read a JSON value from scoped script storage, or \`undefined\` when absent. */
+  get<T = unknown>(key: string, options?: ScriptStorageOptions): T | undefined
+  /** Check whether \`key\` exists in the selected storage scope. */
+  has(key: string, options?: ScriptStorageOptions): boolean
+  /** List sorted keys in the selected storage scope. */
+  keys(options?: ScriptStorageKeysOptions): string[]
+  /** Persist a JSON-serializable value (throws in read-only transform mode). */
+  set(key: string, value: unknown, options?: ScriptStorageOptions): void
+  /** Delete \`key\` from the selected storage scope (throws in read-only transform mode). */
+  delete(key: string, options?: ScriptStorageOptions): boolean
+  /** Clear all keys in the selected storage scope (throws in read-only transform mode). */
+  clear(options?: ScriptStorageOptions): number
+}
+
+interface ScriptExecutionContext {
+  readonly storage: ScriptStorage
+}
+
+/** A profile script: receives the Clash config and optional execution context, returning the config to use. */
+type config = (
+  profile: ClashConfig,
+  ctx?: ScriptExecutionContext,
+) => ClashConfig | Promise<ClashConfig>
 `

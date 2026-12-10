@@ -7,8 +7,12 @@ mod adapter;
 pub use adapter::EnhanceScriptRunner;
 #[cfg(feature = "javascript")]
 mod js;
+#[cfg(feature = "javascript")]
+mod js_storage;
 #[cfg(feature = "lua")]
 mod lua;
+#[cfg(all(test, feature = "javascript", feature = "lua"))]
+mod storage_tests;
 pub use runner::{ConsoleSink, ScriptDirs};
 pub mod extensions;
 mod runner;

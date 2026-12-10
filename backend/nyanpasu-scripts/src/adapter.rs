@@ -8,7 +8,10 @@ use std::sync::Arc;
 use nyanpasu_config::{
     profile::ScriptRuntime,
     runtime::{
-        executor::{PortError, ScriptExecutionError, ScriptOperation, ScriptRunner, StepLogEntry},
+        executor::{
+            PortError, ScriptExecutionContext, ScriptExecutionError, ScriptOperation, ScriptRunner,
+            StepLogEntry,
+        },
         value::ConfigValue,
     },
 };
@@ -79,15 +82,16 @@ impl ScriptRunner for EnhanceScriptRunner {
         runtime: ScriptRuntime,
         source: &str,
         config: &ConfigValue,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         #[cfg(not(any(feature = "javascript", feature = "lua")))]
-        let _ = (source, config, logs);
+        let _ = (source, config, context, logs);
         match runtime {
             #[cfg(feature = "javascript")]
-            ScriptRuntime::JavaScript => self.run_transform(runtime, source, config, logs),
+            ScriptRuntime::JavaScript => self.run_transform(runtime, source, config, context, logs),
             #[cfg(feature = "lua")]
-            ScriptRuntime::Lua => self.run_transform(runtime, source, config, logs),
+            ScriptRuntime::Lua => self.run_transform(runtime, source, config, context, logs),
             #[cfg(not(feature = "javascript"))]
             ScriptRuntime::JavaScript => Err(ScriptExecutionError::StartEngine {
                 runtime,
@@ -176,6 +180,7 @@ impl EnhanceScriptRunner {
         runtime: ScriptRuntime,
         source: &str,
         config: &ConfigValue,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         let mapping = config_to_mapping(config)?;
@@ -187,7 +192,9 @@ impl EnhanceScriptRunner {
                 async {
                     let mut manager =
                         RunnerManager::new(self.dirs.clone(), self.extensions.clone());
-                    manager.process_script(&wrapper, mapping, logs).await
+                    manager
+                        .process_script(&wrapper, mapping, context, logs)
+                        .await
                 }
                 .in_current_span(),
             )
@@ -235,6 +242,7 @@ function main(config) {
                 ScriptRuntime::JavaScript,
                 script,
                 &value("mixed-port: 7890\n"),
+                &ScriptExecutionContext::default(),
                 &mut logs,
             )
             .expect("script should succeed");
@@ -255,6 +263,7 @@ function main(config) {
             ScriptRuntime::JavaScript,
             "not valid js ][",
             &value("a: 1\n"),
+            &ScriptExecutionContext::default(),
             &mut Vec::new(),
         );
         assert!(result.is_err());
@@ -375,7 +384,13 @@ function main(config) {
             let mut logs = Vec::new();
             assert_start_engine(
                 runner
-                    .run(runtime, "invalid ][", &value("{}"), &mut logs)
+                    .run(
+                        runtime,
+                        "invalid ][",
+                        &value("{}"),
+                        &ScriptExecutionContext::default(),
+                        &mut logs,
+                    )
                     .unwrap_err(),
                 runtime,
                 ScriptOperation::Transform,
@@ -424,6 +439,7 @@ function main(config) {
                 ScriptRuntime::JavaScript,
                 "invalid",
                 &value("[]"),
+                &ScriptExecutionContext::default(),
                 &mut vec![],
             )
             .unwrap_err();
@@ -435,7 +451,13 @@ function main(config) {
     fn lua_disabled_returns_start_engine_error() {
         let (_dir, runner) = runner();
         let error = runner
-            .run(ScriptRuntime::Lua, "invalid", &value("[]"), &mut vec![])
+            .run(
+                ScriptRuntime::Lua,
+                "invalid",
+                &value("[]"),
+                &ScriptExecutionContext::default(),
+                &mut vec![],
+            )
             .unwrap_err();
         assert_start_engine(error, ScriptRuntime::Lua, ScriptOperation::Transform);
     }
@@ -475,7 +497,13 @@ function main(config) {
             };
             if enabled {
                 let error = runner
-                    .run(runtime, "invalid ][", &value("{}"), &mut vec![])
+                    .run(
+                        runtime,
+                        "invalid ][",
+                        &value("{}"),
+                        &ScriptExecutionContext::default(),
+                        &mut vec![],
+                    )
                     .unwrap_err();
                 assert!(
                     error.downcast_ref::<ScriptExecutionError>().is_none(),

@@ -426,6 +426,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
                 profiles.snapshot_handle(),
                 Default::default(),
             ),
+            script_storage_revision: Default::default(),
             core: match setup.handoff_budget {
                 Some(budget) => core.clone().impatient(budget),
                 None => core.clone(),
@@ -448,6 +449,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
         super::super::check::CandidateCheck::new(super::super::check::Args {
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
+            script_storage_revision: Default::default(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),
                 Default::default(),

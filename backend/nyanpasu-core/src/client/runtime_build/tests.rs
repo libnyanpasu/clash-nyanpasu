@@ -7,7 +7,9 @@ use nyanpasu_config::{
     clash::config::ClashConfig,
     profile::{ManagedProfilePath, Profiles, ScriptRuntime},
     runtime::{
-        executor::{PortError, ProfileContentSource, ScriptRunner, StepLogEntry},
+        executor::{
+            PortError, ProfileContentSource, ScriptExecutionContext, ScriptRunner, StepLogEntry,
+        },
         value::ConfigValue,
     },
 };
@@ -35,6 +37,7 @@ impl ScriptRunner for EchoScripts {
         _runtime: ScriptRuntime,
         _source: &str,
         config: &ConfigValue,
+        _context: &ScriptExecutionContext,
         _logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         Ok(config.clone())
@@ -110,6 +113,7 @@ async fn frozen_content_preserves_lenient_build_and_strict_candidate_policy() {
                 clash: ClashConfig::default(),
                 app: NyanpasuAppConfig::default(),
                 content: captured.clone(),
+                script_storage_revision: 0,
             },
             nyanpasu_config::runtime::executor::ResolvedPortBindings {
                 mixed_port: 7890,
@@ -175,6 +179,7 @@ async fn a_stopped_composition_keeps_the_members_before_the_failure() {
                 clash: ClashConfig::default(),
                 app: NyanpasuAppConfig::default(),
                 content,
+                script_storage_revision: 0,
             },
             nyanpasu_config::runtime::executor::ResolvedPortBindings {
                 mixed_port: 7890,

@@ -18,6 +18,7 @@ use super::{
 /// would notice first.
 const COMPARED_FILES: &[(Root, &str)] = &[
     (Root::Data, nyanpasu_paths::STORAGE_DB),
+    (Root::Data, nyanpasu_paths::SCRIPT_STORAGE_DB),
     (Root::Data, "jobs.redb"),
     (Root::Data, "sync/state.redb"),
 ];

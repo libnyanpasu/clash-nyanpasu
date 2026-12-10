@@ -13,6 +13,7 @@ use boa_utils::module::{
     combine::CombineModuleLoader,
     http::{CachedItem, HttpModuleError, HttpModuleLoader, HttpModuleSource},
 };
+use nyanpasu_config::script_storage::ScriptStoragePort;
 use nyanpasu_scripts::{
     ConsoleSink,
     extensions::{JavaScriptExtensions, LuaExtensions, ScriptExtensionFactory},
@@ -20,15 +21,26 @@ use nyanpasu_scripts::{
 
 pub(crate) struct ServerScriptExtensions {
     source: Arc<dyn HttpModuleSource>,
+    script_storage: Option<Arc<dyn ScriptStoragePort>>,
 }
 
 impl ServerScriptExtensions {
-    pub(crate) fn new(source: Arc<dyn HttpModuleSource>) -> Self {
-        Self { source }
+    pub(crate) fn new(
+        source: Arc<dyn HttpModuleSource>,
+        script_storage: Option<Arc<dyn ScriptStoragePort>>,
+    ) -> Self {
+        Self {
+            source,
+            script_storage,
+        }
     }
 }
 
 impl ScriptExtensionFactory for ServerScriptExtensions {
+    fn script_storage(&self) -> Option<Arc<dyn ScriptStoragePort>> {
+        self.script_storage.clone()
+    }
+
     fn javascript(&self, scripts_dir: &Path) -> JsResult<Option<JavaScriptExtensions>> {
         Ok(Some(JavaScriptExtensions::new(
             Rc::new(CombineModuleLoader::new(

@@ -97,6 +97,10 @@ pub(crate) async fn test_client_from_typed_clients(
     let ports = Arc::new(SessionPortResolver::default());
     let (core_v2, service) = test_v2_clients().await;
     let (backup_paths, storage) = test_backup_deps(&dir);
+    let script_storage = crate::script_storage::ScriptStorage::try_new(
+        backup_paths.script_storage_path().as_std_path(),
+    )
+    .expect("test script storage");
     let client = NyanpasuClient::with_parts(
         None,
         BundleMetadata {
@@ -122,6 +126,7 @@ pub(crate) async fn test_client_from_typed_clients(
         PathBuf::new(),
         backup_paths,
         Arc::new(storage),
+        Some(Arc::new(script_storage)),
         super::test_remote_auth_ports(),
         ClientHostAdapters {
             runtime_build: Arc::new(
@@ -208,6 +213,10 @@ pub async fn test_client_with_profile_ports(
     .expect("profiles client should be created");
     let (core_v2, service) = test_v2_clients().await;
     let (backup_paths, storage) = test_backup_deps(&dir);
+    let script_storage = crate::script_storage::ScriptStorage::try_new(
+        backup_paths.script_storage_path().as_std_path(),
+    )
+    .expect("test script storage");
     let client = NyanpasuClient::with_parts(
         None,
         BundleMetadata {
@@ -233,6 +242,7 @@ pub async fn test_client_with_profile_ports(
         PathBuf::new(),
         backup_paths,
         Arc::new(storage),
+        Some(Arc::new(script_storage)),
         super::test_remote_auth_ports(),
         host_adapters,
         Arc::new(crate::client::event_sink::NoopUiEventSink),
@@ -327,6 +337,10 @@ pub async fn test_client_with_materialization(
     let ports = Arc::new(SessionPortResolver::default());
     let (core_v2, service) = test_v2_clients().await;
     let (backup_paths, storage) = test_backup_deps(dir);
+    let script_storage = crate::script_storage::ScriptStorage::try_new(
+        backup_paths.script_storage_path().as_std_path(),
+    )
+    .expect("test script storage");
     let client = NyanpasuClient::with_parts(
         None,
         BundleMetadata {
@@ -352,6 +366,7 @@ pub async fn test_client_with_materialization(
         PathBuf::new(),
         backup_paths,
         Arc::new(storage),
+        Some(Arc::new(script_storage)),
         super::test_remote_auth_ports(),
         ClientHostAdapters {
             runtime_build: Arc::new(

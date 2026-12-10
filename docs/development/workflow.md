@@ -380,3 +380,41 @@ Mention these only when they are genuinely non-obvious:
 - New test commands or tools that do not yet exist in the project.
 - Non-standard configuration required to reproduce the result.
 - Unusual constraints that affect how the data should be interpreted.
+
+## Documentation site synchronization
+
+User-facing documentation lives in [`libnyanpasu/libnyanpasu.github.io`](https://github.com/libnyanpasu/libnyanpasu.github.io) (Astro + Starlight, bilingual English and Simplified Chinese). Every change in `clash-nyanpasu` must assess whether it alters user-visible behavior and synchronize the documentation site as part of the task.
+
+### When to synchronize
+
+Update `libnyanpasu.github.io` whenever a change adds, modifies, renames, or removes:
+
+- UI workflows, settings labels, capability gates, or default behaviors visible to users.
+- Profile sources, composition rules, or transform engine contracts (YAML Overlay directives, JavaScript/Boa modules and `ctx` APIs, Lua globals and helpers, scoped script storage, or quota rules).
+- `nyanpasu-cli` subcommands, flags, exit codes, or output contracts.
+- Storage categories, offline directory relocation rules, local backup inclusions/exclusions, or multi-device cloud sync behavior.
+- Remote browser access, TLS/CA trust flows, token roles, permission scopes, or external Clash Web UI integration.
+- Core runtime compatibility (`mihomo`, `clash-rs`, `meow`, `sing-box`), post-processing field ownership, DNS/TUN behavior, or recurring troubleshooting symptoms.
+
+Skip a documentation-site update for internal architecture refactors, crate/actor extractions, dependency updates, CI/tooling scripts, test-only changes, or bug fixes that restore already-documented behavior without changing user-visible contracts. Note briefly in the task or pull request summary when a change was assessed and confirmed to have no documentation impact.
+
+### Where topics live in `libnyanpasu.github.io`
+
+| Change area in `clash-nyanpasu`                                                                    | Target paths in `libnyanpasu.github.io`                                                                |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Profile sources, compositions, folders, sync history, script storage UI, Monaco intellisense       | `src/content/docs/{,zh-cn/}features/profiles-and-subscriptions.mdx`                                    |
+| Transform concepts, engine comparison, scoped vs. global attachment                                | `src/content/docs/{,zh-cn/}features/proxy-chain.mdx`                                                   |
+| YAML Overlay directives, JS/Lua runtime APIs, scoped script storage API & quotas, client migration | `src/content/docs/{,zh-cn/}features/transform-engines.mdx`, `chains/<name>/`                           |
+| Pipeline stages, post-processing field ownership, `include-all` timing, `Inspect` debugging        | `src/content/docs/{,zh-cn/}features/pipeline-and-debugging.mdx`                                        |
+| Proxies, groups, providers, connections, rules, traffic, or logs                                   | `src/content/docs/{,zh-cn/}features/{proxies-and-groups,providers,connections-rules-traffic,logs}.mdx` |
+| Cores, system proxy, TUN, DNS, hosts, network rules                                                | `src/content/docs/{,zh-cn/}networking/*.mdx`                                                           |
+| Storage usage breakdown, relocation, local backups, cloud sync                                     | `src/content/docs/{,zh-cn/}integrations/storage-backup-sync.mdx`                                       |
+| Remote browser access, access tokens, capability scopes, external Web UI                           | `src/content/docs/{,zh-cn/}integrations/remote-access-and-webui.mdx`                                   |
+| `nyanpasu-cli`, tray/hotkeys, custom themes and CSS                                                | `src/content/docs/{,zh-cn/}integrations/{cli-and-ai-agents,desktop-efficiency,theme-and-css}.mdx`      |
+| Common failure modes, symptom diagnostics, FAQ                                                     | `src/content/docs/{,zh-cn/}troubleshooting/*.mdx`                                                      |
+
+### Bilingual parity and verification
+
+- Keep English (`src/content/docs/<section>/<page>.mdx`, `chains/<name>/readme.md`) and Simplified Chinese (`src/content/docs/zh-cn/<section>/<page>.mdx`, `chains/<name>/readme.zh-cn.md`) pages updated together in the same documentation commit.
+- Follow `libnyanpasu.github.io`'s own `AGENTS.md` and `docs/development/` guides: verify with `pnpm check`, `pnpm lint`, `pnpm fmt:check`, and `pnpm exec astro build` (removing any generated `project.inlang/cache` directory afterward), stage explicit paths only, and produce atomic `docs(<scope>): ...` commits.
+- Check for an existing sibling checkout of `libnyanpasu.github.io` next to the `clash-nyanpasu` checkout first; in isolated cloud or agent workspaces without one, clone `libnyanpasu/libnyanpasu.github.io` on a dedicated `docs/<topic>` branch and deliver its commits/patches alongside the application changes.

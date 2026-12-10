@@ -394,6 +394,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['readProfileFile', ...args],
         queryFn: () => commands.readProfileFile(...args),
       }),
+    listScriptStorageItems: (
+      ...args: Parameters<typeof commands.listScriptStorageItems>
+    ) =>
+      queryOptions({
+        queryKey: ['listScriptStorageItems', ...args],
+        queryFn: () => commands.listScriptStorageItems(...args),
+      }),
     statusService: (...args: Parameters<typeof commands.statusService>) =>
       queryOptions({
         queryKey: ['statusService', ...args],
@@ -858,6 +865,9 @@ export function createQueryBindings(rpc: RpcClient) {
     readProfileFile: (
       ...args: Partial<Parameters<typeof commands.readProfileFile>>
     ) => ['readProfileFile', ...args],
+    listScriptStorageItems: (
+      ...args: Partial<Parameters<typeof commands.listScriptStorageItems>>
+    ) => ['listScriptStorageItems', ...args],
     statusService: (
       ...args: Partial<Parameters<typeof commands.statusService>>
     ) => ['statusService', ...args],
@@ -1585,6 +1595,44 @@ export function createQueryBindings(rpc: RpcClient) {
           fileData: Parameters<typeof commands.saveProfileFile>[1]
         }) => commands.saveProfileFile(input.uid, input.fileData),
       }),
+    setScriptStorageItem: () =>
+      mutationOptions({
+        mutationKey: ['setScriptStorageItem'],
+        mutationFn: (input: {
+          transformId: Parameters<typeof commands.setScriptStorageItem>[0]
+          key: Parameters<typeof commands.setScriptStorageItem>[1]
+          value: Parameters<typeof commands.setScriptStorageItem>[2]
+          scope: Parameters<typeof commands.setScriptStorageItem>[3]
+        }) =>
+          commands.setScriptStorageItem(
+            input.transformId,
+            input.key,
+            input.value,
+            input.scope,
+          ),
+      }),
+    deleteScriptStorageItem: () =>
+      mutationOptions({
+        mutationKey: ['deleteScriptStorageItem'],
+        mutationFn: (input: {
+          transformId: Parameters<typeof commands.deleteScriptStorageItem>[0]
+          key: Parameters<typeof commands.deleteScriptStorageItem>[1]
+          scope: Parameters<typeof commands.deleteScriptStorageItem>[2]
+        }) =>
+          commands.deleteScriptStorageItem(
+            input.transformId,
+            input.key,
+            input.scope,
+          ),
+      }),
+    clearScriptStorage: () =>
+      mutationOptions({
+        mutationKey: ['clearScriptStorage'],
+        mutationFn: (input: {
+          transformId: Parameters<typeof commands.clearScriptStorage>[0]
+          scope: Parameters<typeof commands.clearScriptStorage>[1]
+        }) => commands.clearScriptStorage(input.transformId, input.scope),
+      }),
     installService: () =>
       mutationOptions({
         mutationKey: ['installService'],
@@ -1954,6 +2002,9 @@ export function createQueryBindings(rpc: RpcClient) {
     openProfile: () => ['openProfile'],
     setProfileFileOpener: () => ['setProfileFileOpener'],
     saveProfileFile: () => ['saveProfileFile'],
+    setScriptStorageItem: () => ['setScriptStorageItem'],
+    deleteScriptStorageItem: () => ['deleteScriptStorageItem'],
+    clearScriptStorage: () => ['clearScriptStorage'],
     installService: () => ['installService'],
     updateService: () => ['updateService'],
     uninstallService: () => ['uninstallService'],

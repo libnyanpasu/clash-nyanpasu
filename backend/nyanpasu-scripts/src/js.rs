@@ -17,7 +17,10 @@ use boa_engine::{
 use boa_runtime::console::{Console, ConsoleState, Logger};
 use nyanpasu_config::{
     profile::ScriptRuntime,
-    runtime::executor::{ScriptExecutionError, ScriptOperation, StepLogEntry, StepLogLevel},
+    runtime::executor::{
+        ScriptExecutionContext, ScriptExecutionError, ScriptOperation, StepLogEntry, StepLogLevel,
+    },
+    script_storage::ScriptStoragePort,
 };
 use std::{
     cell::RefCell,
@@ -194,6 +197,8 @@ fn settle(promise: &JsPromise, ctx: &mut Context) -> Result<JsValue> {
 fn run_module(
     scripts_dir: PathBuf,
     extensions: JavaScriptExtensions,
+    storage_port: Option<Arc<dyn ScriptStoragePort>>,
+    exec_context: &ScriptExecutionContext,
     script: &str,
     mapping: Mapping,
     console: ConsoleSink,
@@ -212,7 +217,9 @@ fn run_module(
     let config = serde_json::to_value(&mapping)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let config = JsValue::from_json(&config, ctx)?;
-    let returned = main.call(&JsValue::undefined(), &[config], ctx)?;
+    let script_ctx =
+        crate::js_storage::build_js_execution_context(storage_port, exec_context, ctx)?;
+    let returned = main.call(&JsValue::undefined(), &[config, script_ctx], ctx)?;
     let result = settle(&JsPromise::resolve(returned, ctx)?, ctx)?;
 
     // JSON.stringify rather than `JsValue::to_json`: it honours `toJSON` and
@@ -246,13 +253,15 @@ impl Runner for JSRunner {
         self.process_honey(mapping, &content, logs).await
     }
 
-    async fn process_honey(
+    async fn process_honey_with_context(
         &self,
         mapping: Mapping,
         script: &str,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> anyhow::Result<Mapping> {
         let script = script.to_owned();
+        let exec_context = context.clone();
         // boa engine is single-thread runner so that we can use it in tokio::task::spawn_blocking
         let scripts_dir = self.scripts_dir.clone();
         let extensions = self.extensions.clone();
@@ -261,6 +270,7 @@ impl Runner for JSRunner {
             // context and only its entries cross back.
             let console = ConsoleSink::default();
             let result = (|| {
+                let storage_port = extensions.script_storage();
                 let extensions = extensions
                     .javascript(&scripts_dir)
                     .map_err(|error| anyhow::anyhow!("{}", JsRunnerError::from(error)))?
@@ -269,14 +279,21 @@ impl Runner for JSRunner {
                         operation: ScriptOperation::Transform,
                     })?;
                 let script = wrap_script_if_not_esm(&script)?;
-                run_module(scripts_dir, extensions, &script, mapping, console.clone()).map_err(
-                    |e| {
-                        // Display, not Debug: a JsError's Display carries the
-                        // script's stack with file, line and column.
-                        tracing::error!("error: {e}");
-                        anyhow::anyhow!("{e}")
-                    },
+                run_module(
+                    scripts_dir,
+                    extensions,
+                    storage_port,
+                    &exec_context,
+                    &script,
+                    mapping,
+                    console.clone(),
                 )
+                .map_err(|e| {
+                    // Display, not Debug: a JsError's Display carries the
+                    // script's stack with file, line and column.
+                    tracing::error!("error: {e}");
+                    anyhow::anyhow!("{e}")
+                })
             })();
             (result, console.take())
         })
@@ -438,6 +455,8 @@ mod test {
         let result = super::run_module(
             root,
             extensions,
+            None,
+            &super::ScriptExecutionContext::default(),
             r#"
             import { marker as imported } from './main.mjs';
             export const marker = {};

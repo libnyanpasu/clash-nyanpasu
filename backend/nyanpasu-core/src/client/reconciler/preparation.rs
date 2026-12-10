@@ -39,6 +39,27 @@ impl From<RuntimeError> for PrepareFailure {
     }
 }
 
+/// Read-only view of the monotonic script storage revision counter.
+#[derive(Clone, Default)]
+pub(in crate::client) struct ScriptStorageRevisionReader(
+    Option<Arc<dyn Fn() -> u64 + Send + Sync>>,
+);
+
+impl ScriptStorageRevisionReader {
+    pub(in crate::client) fn from_storage(
+        storage: Option<&Arc<crate::script_storage::ScriptStorage>>,
+    ) -> Self {
+        Self(storage.map(|store| {
+            let store = Arc::clone(store);
+            Arc::new(move || store.current_revision()) as Arc<dyn Fn() -> u64 + Send + Sync>
+        }))
+    }
+
+    pub(super) fn read(&self) -> u64 {
+        self.0.as_ref().map_or(0, |reader| reader())
+    }
+}
+
 /// Builds runtime candidates from committed source config. It holds read-only
 /// state handles, never a domain client: build capture must not write the source
 /// domains it reads.
@@ -47,6 +68,7 @@ pub(super) struct RuntimePreparation {
     builder: Arc<dyn RuntimeBuildPort>,
     ports: Arc<SessionPortResolver>,
     revisions: runtime::RuntimeRevisionAllocator,
+    script_storage_revision: ScriptStorageRevisionReader,
 }
 
 impl RuntimePreparation {
@@ -60,11 +82,20 @@ impl RuntimePreparation {
             builder,
             ports,
             revisions: runtime::RuntimeRevisionAllocator::new(),
+            script_storage_revision: ScriptStorageRevisionReader::default(),
         }
     }
 
     pub(super) fn with_revisions(mut self, revisions: runtime::RuntimeRevisionAllocator) -> Self {
         self.revisions = revisions;
+        self
+    }
+
+    pub(super) fn with_script_storage_revision(
+        mut self,
+        script_storage_revision: ScriptStorageRevisionReader,
+    ) -> Self {
+        self.script_storage_revision = script_storage_revision;
         self
     }
 
@@ -87,6 +118,7 @@ impl RuntimePreparation {
         clash: ClashConfig,
         profiles: Arc<Profiles>,
     ) -> super::inputs::RuntimeInputs {
+        let script_storage_revision = self.script_storage_revision.read();
         let content = self
             .profile_content
             .candidate(self.builder.capture_content(&profiles))
@@ -96,6 +128,7 @@ impl RuntimePreparation {
             clash,
             profiles,
             content,
+            script_storage_revision,
         }
     }
 
@@ -104,8 +137,10 @@ impl RuntimePreparation {
         app: NyanpasuAppConfig,
         clash: ClashConfig,
     ) -> (nyanpasu_state_engine::Version, super::inputs::RuntimeInputs) {
+        let revision_reader = self.script_storage_revision.clone();
         self.profile_content
             .committed(|profiles| async move {
+                let script_storage_revision = revision_reader.read();
                 let content = self.builder.capture_content(&profiles.state).await;
                 (
                     profiles.version,
@@ -114,6 +149,7 @@ impl RuntimePreparation {
                         clash,
                         profiles: Arc::new(profiles.state.clone()),
                         content,
+                        script_storage_revision,
                     },
                 )
             })

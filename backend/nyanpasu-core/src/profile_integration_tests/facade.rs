@@ -1,13 +1,12 @@
 //! Facade integration with real profile, log, backup and runtime files.
 
 use super::test_support::{test_client_args_with_endpoint, test_client_with_fetcher};
-#[cfg(unix)]
-use crate::client::test_support::facade::local_config_request;
 use crate::{
     client::{
         NyanpasuClient, test_support,
         test_support::{
-            TestCheckAnswer, TestControlEndpoint, facade::test_client,
+            TestCheckAnswer, TestControlEndpoint,
+            facade::{local_config_request, test_client},
             minimal_file_profile_request, test_runtime_paths,
         },
     },
@@ -385,4 +384,452 @@ async fn managed_edit_uses_candidate_bytes_and_rejects_invalid_runtime_without_o
         client.wait_shutdown().await;
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn delete_profile_cascades_script_and_profile_scoped_storage_cleanup() {
+    use nyanpasu_config::{
+        profile::{
+            LocalBinding, ManagedProfilePath, MaterializedFile, NewProfileRequest,
+            ProfileDefinition, ProfileMetadata, ProfileSource, ScriptRuntime, ScriptTransform,
+            TransformDefinition,
+        },
+        script_storage::{ScriptStoragePort as _, ScriptStorageScope},
+    };
+    use serde_json::json;
+
+    fn script_transform_request(name: &str) -> NewProfileRequest {
+        NewProfileRequest {
+            metadata: ProfileMetadata {
+                name: name.into(),
+                desc: None,
+                custom_name: true,
+            },
+            definition: ProfileDefinition::Transform {
+                transform: TransformDefinition::Script(ScriptTransform {
+                    source: ProfileSource::Local {
+                        binding: LocalBinding::Managed {
+                            materialized: MaterializedFile {
+                                file: ManagedProfilePath::new("pending.js").unwrap(),
+                                updated_at: None,
+                            },
+                        },
+                    },
+                    runtime: ScriptRuntime::JavaScript,
+                }),
+            },
+            folder: None,
+        }
+    }
+
+    let dir = tempdir().unwrap();
+    let client = test_client(&dir).await;
+
+    let cfg_active = client
+        .create_profile(
+            local_config_request("active-cfg"),
+            Some("proxies: [{name: a, type: direct}]\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let cfg_delete = client
+        .create_profile(
+            local_config_request("delete-cfg"),
+            Some("proxies: [{name: b, type: direct}]\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let tx_one = client
+        .create_profile(
+            script_transform_request("tx-one"),
+            Some("function main(c) { return c; }\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let tx_two = client
+        .create_profile(
+            script_transform_request("tx-two"),
+            Some("function main(c) { return c; }\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+
+    // Seed script-scoped and profile-scoped entries across both transforms and configs.
+    client
+        .set_script_storage_item(&tx_one, "s1", &json!("tx1-script"), None)
+        .await
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_one,
+            "p_del",
+            &json!("tx1-del"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_delete.clone(),
+            }),
+        )
+        .await
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_one,
+            "p_act",
+            &json!("tx1-act"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_active.clone(),
+            }),
+        )
+        .await
+        .unwrap();
+    client
+        .set_script_storage_item(&tx_two, "s2", &json!("tx2-script"), None)
+        .await
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_two,
+            "p_del",
+            &json!("tx2-del"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_delete.clone(),
+            }),
+        )
+        .await
+        .unwrap();
+
+    let store = client.script_storage().unwrap().clone();
+
+    // Attempting to delete the active profile is rejected and must leave storage untouched.
+    assert!(client.delete_profile(cfg_active.clone()).await.is_err());
+    assert!(
+        store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active.clone(),
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+
+    // Deleting Config Profile `cfg_delete` cascades cleanup across BOTH transforms
+    // for `p:*:<cfg_delete>:*`, leaving script-scoped keys and `cfg_active` intact.
+    client.delete_profile(cfg_delete.clone()).await.unwrap();
+    assert!(
+        !store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_delete.clone(),
+                },
+                "p_del",
+            )
+            .unwrap()
+    );
+    assert!(
+        !store
+            .has(
+                &tx_two,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_delete,
+                },
+                "p_del",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active.clone(),
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_two, &ScriptStorageScope::Script, "s2")
+            .unwrap()
+    );
+
+    // Deleting Transform Profile `tx_one` clears both its `s:<tx_one>:*` and
+    // remaining `p:<tx_one>:*:*`, leaving `tx_two` intact.
+    client.delete_profile(tx_one.clone()).await.unwrap();
+    assert!(
+        !store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
+            .unwrap()
+    );
+    assert!(
+        !store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active,
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_two, &ScriptStorageScope::Script, "s2")
+            .unwrap()
+    );
+
+    client.request_shutdown();
+    client.wait_shutdown().await;
+}
+
+#[tokio::test]
+async fn script_storage_mutations_invalidate_reconciler_target_and_enforce_readonly_transforms() {
+    use crate::client::{
+        host_adapters::ClientHostAdapters,
+        runtime,
+        runtime_build::RuntimeBuildService,
+        test_support::{
+            TestControlEndpoint, profile_test_adapters, test_client_args_with_endpoint,
+        },
+    };
+    use nyanpasu_config::{
+        profile::{
+            LocalBinding, ManagedProfilePath, MaterializedFile, NewProfileRequest,
+            ProfileDefinition, ProfileMetadata, ProfileSource, ScriptRuntime, ScriptTransform,
+            TransformDefinition,
+        },
+        runtime::{
+            executor::{
+                PortError, ProfileContentSource, ScriptExecutionContext, ScriptRunner, StepLogEntry,
+            },
+            value::ConfigValue,
+        },
+        script_storage::{
+            ScopedScriptStorage, ScriptScopeSelector, ScriptStoragePort, ScriptStorageScope,
+        },
+    };
+    use serde_json::json;
+
+    fn script_transform_request(name: &str) -> NewProfileRequest {
+        NewProfileRequest {
+            metadata: ProfileMetadata {
+                name: name.into(),
+                desc: None,
+                custom_name: true,
+            },
+            definition: ProfileDefinition::Transform {
+                transform: TransformDefinition::Script(ScriptTransform {
+                    source: ProfileSource::Local {
+                        binding: LocalBinding::Managed {
+                            materialized: MaterializedFile {
+                                file: ManagedProfilePath::new("pending.js").unwrap(),
+                                updated_at: None,
+                            },
+                        },
+                    },
+                    runtime: ScriptRuntime::JavaScript,
+                }),
+            },
+            folder: None,
+        }
+    }
+
+    struct FsPortContent(Arc<dyn nyanpasu_contracts::profiles::ports::ProfileFsPort>);
+    impl ProfileContentSource for FsPortContent {
+        fn read(&self, path: &ManagedProfilePath) -> std::result::Result<String, PortError> {
+            self.0.read(path).map_err(|err| err.to_string().into())
+        }
+    }
+
+    struct StorageBackedTestRunner {
+        store: Arc<dyn ScriptStoragePort>,
+    }
+
+    impl ScriptRunner for StorageBackedTestRunner {
+        fn run(
+            &self,
+            _runtime: ScriptRuntime,
+            source: &str,
+            config: &ConfigValue,
+            context: &ScriptExecutionContext,
+            _logs: &mut Vec<StepLogEntry>,
+        ) -> std::result::Result<ConfigValue, PortError> {
+            if context.transform_id.is_none() {
+                return Ok(config.clone());
+            }
+            let scoped = ScopedScriptStorage::new(Arc::clone(&self.store), context.clone());
+            if source.contains("ATTEMPT_DIRTY_WRITE") {
+                scoped
+                    .set(
+                        "dirty-key",
+                        &json!("dirty-value"),
+                        ScriptScopeSelector::Script,
+                    )
+                    .map_err(|err| -> PortError { err.to_string().into() })?;
+                return Ok(config.clone());
+            }
+            let suffix = scoped
+                .get("proxy-suffix", ScriptScopeSelector::Script)
+                .map_err(|err| -> PortError { err.to_string().into() })?
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_else(|| "unset".to_owned());
+            let mut next = config.clone();
+            if let ConfigValue::Object(obj) = &mut next {
+                let mut hosts = nyanpasu_config::runtime::value::ConfigObject::new();
+                hosts.insert(
+                    "storage.nyanpasu.local".into(),
+                    ConfigValue::String(suffix.into()),
+                );
+                Arc::make_mut(obj).insert("hosts".into(), ConfigValue::Object(Arc::new(hosts)));
+            }
+            Ok(next)
+        }
+
+        fn eval_item_predicate(
+            &self,
+            _expr: &str,
+            _item: &ConfigValue,
+        ) -> std::result::Result<bool, PortError> {
+            Ok(true)
+        }
+
+        fn eval_item_expr(
+            &self,
+            _expr: &str,
+            item: &ConfigValue,
+        ) -> std::result::Result<ConfigValue, PortError> {
+            Ok(item.clone())
+        }
+    }
+
+    let dir = tempdir().unwrap();
+    let endpoint = TestControlEndpoint::succeeding();
+    let base_adapters = profile_test_adapters(&dir);
+    let mut args = test_client_args_with_endpoint(&dir, endpoint.clone(), base_adapters).await;
+    let store_port: Arc<dyn ScriptStoragePort> = args
+        .script_storage
+        .as_ref()
+        .expect("test args configure script storage")
+        .clone();
+    let shared_files =
+        (args.host_adapters.profile_files)(Arc::new(crate::client::SessionPortResolver::default()));
+    let shared_fs = shared_files.fs.clone();
+    let runtime_paths = runtime::RuntimePaths::from_resolver(&args.paths);
+    args.host_adapters = ClientHostAdapters {
+        profile_files: Arc::new(move |_| crate::client::host_adapters::ProfileFilePorts {
+            fs: shared_files.fs.clone(),
+            fetcher: shared_files.fetcher.clone(),
+            materialization: shared_files.materialization.clone(),
+        }),
+        runtime_build: Arc::new(RuntimeBuildService::new(
+            Arc::new(FsPortContent(shared_fs)),
+            Arc::new(|core| crate::client::test_support::runtime_core_spec(core)),
+            runtime_paths,
+            Arc::new(move || {
+                Ok(Box::new(StorageBackedTestRunner {
+                    store: Arc::clone(&store_port),
+                }))
+            }),
+        )),
+        ..args.host_adapters
+    };
+
+    let client = crate::client::NyanpasuClient::try_new(args).await.unwrap();
+    endpoint.prime(&client).await;
+
+    let _cfg_id = client
+        .create_profile(
+            local_config_request("Main Config"),
+            Some("proxies: [{name: a, type: direct}]\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+
+    let tx_id = client
+        .create_profile(
+            script_transform_request("Storage Reader"),
+            Some("// reads proxy-suffix\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+
+    client
+        .set_global_transforms(vec![tx_id.clone()])
+        .await
+        .unwrap();
+
+    let initial_snapshot = client.promoted_runtime().await.expect("promoted runtime");
+    assert!(
+        initial_snapshot
+            .config_text
+            .contains("storage.nyanpasu.local: unset"),
+        "unexpected initial config_text:\n{}",
+        initial_snapshot.config_text
+    );
+
+    client
+        .set_script_storage_item(&tx_id, "proxy-suffix", &json!("tokyo-v2"), None)
+        .await
+        .unwrap();
+
+    let updated_snapshot = client.promoted_runtime().await.expect("updated runtime");
+    assert_ne!(updated_snapshot.revision, initial_snapshot.revision);
+    assert!(
+        updated_snapshot
+            .config_text
+            .contains("storage.nyanpasu.local: tokyo-v2"),
+        "expected updated stored value in config_text:\n{}",
+        updated_snapshot.config_text
+    );
+
+    let err = client
+        .save_profile_file(tx_id.clone(), "// ATTEMPT_DIRTY_WRITE\n".into())
+        .await
+        .expect_err("transform attempting storage write during CandidateCheck must be rejected");
+    assert!(
+        format!("{err:?}")
+            .contains("script storage is read-only during profile transform execution"),
+        "unexpected error: {err:?}"
+    );
+    let listed = client
+        .list_script_storage_items(&tx_id, Some(&ScriptStorageScope::Script))
+        .unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].key, "proxy-suffix");
+    assert!(
+        !listed.items.iter().any(|item| item.key == "dirty-key"),
+        "CandidateCheck failure must leave zero dirty writes in redb"
+    );
+
+    client.clear_script_storage(&tx_id, None).await.unwrap();
+    let cleared_snapshot = client.promoted_runtime().await.expect("cleared runtime");
+    assert!(
+        cleared_snapshot
+            .config_text
+            .contains("storage.nyanpasu.local: unset"),
+        "expected cleared value in config_text:\n{}",
+        cleared_snapshot.config_text
+    );
+
+    client.request_shutdown();
+    client.wait_shutdown().await;
 }

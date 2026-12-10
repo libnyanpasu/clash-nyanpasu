@@ -1,6 +1,9 @@
 //! Host construction inputs for script capabilities, without engine-owned infrastructure.
+use std::sync::Arc;
 #[cfg(feature = "javascript")]
 use std::{path::Path, rc::Rc};
+
+use nyanpasu_config::script_storage::ScriptStoragePort;
 
 #[cfg(feature = "javascript")]
 use boa_engine::{Context, JsResult};
@@ -29,6 +32,11 @@ pub trait ScriptExtensionFactory: Send + Sync {
     /// Supplies the Lua library set and per-run console registration.
     #[cfg(feature = "lua")]
     fn lua(&self) -> Option<LuaExtensions> {
+        None
+    }
+
+    /// Supplies the host's scoped persistent storage port, when enabled.
+    fn script_storage(&self) -> Option<Arc<dyn ScriptStoragePort>> {
         None
     }
 }

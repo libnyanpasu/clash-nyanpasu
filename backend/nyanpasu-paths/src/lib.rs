@@ -45,6 +45,7 @@ pub mod usage;
 pub const CLASH_CFG_GUARD_OVERRIDES: &str = "clash-guard-overrides.yaml";
 pub const NYANPASU_CONFIG: &str = "nyanpasu-config.yaml";
 pub const PROFILE_YAML: &str = "profiles.yaml";
+pub const SCRIPT_STORAGE_DB: &str = "script-storage.redb";
 pub const STORAGE_DB: &str = "storage.db";
 
 /// Files the application copies from its bundled resources into the data dir: geodata and,
@@ -213,6 +214,10 @@ impl PathResolver {
 
     pub fn storage_path(&self) -> Utf8PathBuf {
         self.app_data_dir().join(STORAGE_DB)
+    }
+
+    pub fn script_storage_path(&self) -> Utf8PathBuf {
+        self.app_data_dir().join(SCRIPT_STORAGE_DB)
     }
 
     pub fn jobs_path(&self) -> Utf8PathBuf {

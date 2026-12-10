@@ -38,6 +38,7 @@ pub mod logs;
 mod migration_integration_tests;
 #[cfg(test)]
 mod profile_integration_tests;
+pub mod script_storage;
 pub mod service;
 pub mod storage;
 pub mod sync;

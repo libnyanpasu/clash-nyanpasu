@@ -24,6 +24,7 @@ command | clash_api_update_providers_rules | profile:write |  | mutation | deskt
 command | clear_clash_ws_history | traffic:write |  | mutation | desktop,http |  |
 command | clear_core_logs | logs:write |  | mutation | desktop,http |  |
 command | clear_proxy_fixed | proxy:write |  | mutation | desktop,http |  | presentation
+command | clear_script_storage | profile:write |  | mutation | desktop,http |  |
 command | clear_storage | settings:write |  | mutation | desktop,http |  |
 command | close_log_session | logs:read |  | mutation | desktop,http,local |  |
 command | collect_logs | system:write |  | mutation | desktop | dialog |
@@ -40,6 +41,7 @@ command | create_proxy_group_folder | profile:write |  | mutation | desktop,http
 command | create_remote_access_token | remote:write |  | mutation | desktop,local |  |
 command | delete_config_backup | settings:write |  | mutation | desktop |  |
 command | delete_profile | profile:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
+command | delete_script_storage_item | profile:write |  | mutation | desktop,http |  |
 command | disable_sync | settings:write |  | mutation | desktop |  |
 command | discard_app_update_package | system:write |  | mutation | desktop | app_update |
 command | dismiss_storage_notice | system:write |  | mutation | desktop |  |
@@ -131,6 +133,7 @@ command | list_local_networks | remote:read |  | query | desktop |  |
 command | list_log_files | logs:read |  | query | desktop,http,local |  |
 command | list_remote_access_tokens | remote:read |  | query | desktop,local |  |
 command | list_remote_browser_sessions | remote:read |  | query | desktop,local |  |
+command | list_script_storage_items | profile:read | sensitive | query | desktop,http |  |
 command | list_sync_conflicts | settings:read | sensitive | query | desktop |  |
 command | list_sync_snapshots | settings:read |  | query | desktop |  |
 command | measure_storage_usage | system:read | sensitive | query | desktop | caller_webview |
@@ -207,6 +210,7 @@ command | set_proxy_group_layout | profile:write |  | mutation | desktop,http | 
 command | set_proxy_mode | proxy:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | set_release_channel | settings:write |  | mutation | desktop |  |
 command | set_remote_access | remote:write |  | mutation | desktop,local | http_server |
+command | set_script_storage_item | profile:write |  | mutation | desktop,http |  |
 command | set_service_mode | system:write |  | mutation | desktop |  | elevation,os_integration,presentation
 command | set_storage_item | settings:write |  | mutation | desktop,http,local |  |
 command | set_tray_icon | system:write |  | mutation | desktop | presentation |

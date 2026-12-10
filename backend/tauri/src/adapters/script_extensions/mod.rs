@@ -1,6 +1,9 @@
 //! Desktop composition of capabilities available to profile scripts.
+use std::sync::Arc;
 #[cfg(feature = "script-javascript")]
-use std::{path::Path, rc::Rc, sync::Arc};
+use std::{path::Path, rc::Rc};
+
+use nyanpasu_config::script_storage::ScriptStoragePort;
 
 #[cfg(feature = "script-javascript")]
 use boa_engine::{JsResult, module::SimpleModuleLoader};
@@ -24,16 +27,34 @@ pub(crate) mod http;
 pub(crate) struct DesktopScriptExtensions {
     #[cfg(feature = "script-javascript")]
     source: Arc<dyn HttpModuleSource>,
+    script_storage: Option<Arc<dyn ScriptStoragePort>>,
 }
 
 #[cfg(feature = "script-javascript")]
 impl DesktopScriptExtensions {
-    pub(crate) fn new(source: Arc<dyn HttpModuleSource>) -> Self {
-        Self { source }
+    pub(crate) fn new(
+        source: Arc<dyn HttpModuleSource>,
+        script_storage: Option<Arc<dyn ScriptStoragePort>>,
+    ) -> Self {
+        Self {
+            source,
+            script_storage,
+        }
+    }
+}
+
+#[cfg(not(feature = "script-javascript"))]
+impl DesktopScriptExtensions {
+    pub(crate) fn new(script_storage: Option<Arc<dyn ScriptStoragePort>>) -> Self {
+        Self { script_storage }
     }
 }
 
 impl ScriptExtensionFactory for DesktopScriptExtensions {
+    fn script_storage(&self) -> Option<Arc<dyn ScriptStoragePort>> {
+        self.script_storage.clone()
+    }
+
     #[cfg(feature = "script-javascript")]
     fn javascript(&self, scripts_dir: &Path) -> JsResult<Option<JavaScriptExtensions>> {
         let loader = Rc::new(CombineModuleLoader::new(

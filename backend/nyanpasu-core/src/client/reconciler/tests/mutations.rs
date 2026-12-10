@@ -333,6 +333,7 @@ pub(super) async fn fixture_from(
             clash: clash.snapshot_handle().load().state.clone(),
             profiles: Arc::new(profiles.snapshot_handle().load().state.clone()),
             content: super::super::inputs::FrozenProfileContent::default(),
+            script_storage_revision: 0,
         }
         .target_key();
         store.confirm_applied(Arc::new(receipt));
@@ -357,6 +358,7 @@ pub(super) async fn fixture_from(
                 profiles.snapshot_handle(),
                 Default::default(),
             ),
+            script_storage_revision: Default::default(),
             core: core.clone(),
             service,
             builder: builder.clone(),
@@ -376,6 +378,7 @@ pub(super) async fn fixture_from(
         super::super::check::CandidateCheck::new(super::super::check::Args {
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
+            script_storage_revision: Default::default(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),
                 Default::default(),
@@ -561,8 +564,8 @@ async fn unsupported_engine_is_rejected_before_source_persistence() {
         profile::ScriptRuntime,
         runtime::{
             executor::{
-                PortError, ProfileContentSource, RuntimePipelineError, ScriptExecutionError,
-                ScriptOperation, ScriptRunner, StepLogEntry,
+                PortError, ProfileContentSource, RuntimePipelineError, ScriptExecutionContext,
+                ScriptExecutionError, ScriptOperation, ScriptRunner, StepLogEntry,
             },
             value::ConfigValue,
         },
@@ -583,6 +586,7 @@ async fn unsupported_engine_is_rejected_before_source_persistence() {
             runtime: ScriptRuntime,
             _: &str,
             config: &ConfigValue,
+            _: &ScriptExecutionContext,
             _: &mut Vec<StepLogEntry>,
         ) -> Result<ConfigValue, PortError> {
             if self.0.load(Ordering::SeqCst) {

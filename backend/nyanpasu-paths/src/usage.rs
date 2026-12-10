@@ -575,7 +575,8 @@ mod tests {
         write(&data.join("cores/meow/meow"), 16);
         write(&data.join(platform::executable_name("mihomo")), 32);
         write(&data.join("Country.mmdb"), 64);
-        write(&paths.storage_path(), 128);
+        write(&paths.storage_path(), 96);
+        write(&paths.script_storage_path(), 32);
         write(&data.join("traffic/series/0001.seg"), 256);
         write(&paths.backups_dir().join("manual-x/manifest.json"), 512);
         write(&paths.app_logs_dir().join("core/mihomo.log"), 1024);
@@ -606,7 +607,7 @@ mod tests {
         assert_eq!(config.bytes + data.bytes, total(&usage));
         assert_eq!((config.unreadable, data.unreadable), (0, 0));
         let files: Vec<_> = usage.categories.iter().map(|entry| entry.files).collect();
-        assert_eq!(files, [4, 3, 2, 1, 1, 4]);
+        assert_eq!(files, [4, 3, 3, 1, 1, 4]);
         assert!(usage.done);
     }
 

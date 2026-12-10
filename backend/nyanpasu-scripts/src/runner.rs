@@ -11,7 +11,9 @@ use async_trait::async_trait;
 #[cfg(any(feature = "javascript", feature = "lua"))]
 use nyanpasu_config::profile::ScriptRuntime;
 #[cfg(any(feature = "javascript", feature = "lua"))]
-use nyanpasu_config::runtime::executor::{ScriptExecutionError, ScriptOperation};
+use nyanpasu_config::runtime::executor::{
+    ScriptExecutionContext, ScriptExecutionError, ScriptOperation,
+};
 use nyanpasu_config::runtime::executor::{StepLogEntry, StepLogLevel};
 #[cfg(any(feature = "javascript", feature = "lua"))]
 use yaml_serde::Mapping;
@@ -89,6 +91,17 @@ pub trait Runner: Send + Sync {
         &self,
         mapping: Mapping,
         script: &str,
+        logs: &mut Vec<StepLogEntry>,
+    ) -> anyhow::Result<Mapping> {
+        self.process_honey_with_context(mapping, script, &ScriptExecutionContext::default(), logs)
+            .await
+    }
+
+    async fn process_honey_with_context(
+        &self,
+        mapping: Mapping,
+        script: &str,
+        _context: &ScriptExecutionContext,
         _logs: &mut Vec<StepLogEntry>,
     ) -> anyhow::Result<Mapping> {
         tracing::debug!("mapping: {:?}\nscript:{}", mapping, script);
@@ -137,7 +150,10 @@ impl RunnerManager {
                                 runtime: *script_type,
                                 operation: ScriptOperation::Transform,
                             })?;
-                    Box::new(lua::LuaRunner::new(extensions)) as Box<dyn Runner>
+                    Box::new(lua::LuaRunner::with_storage(
+                        extensions,
+                        self.extensions.script_storage(),
+                    )) as Box<dyn Runner>
                 }
                 #[cfg(not(feature = "javascript"))]
                 ScriptRuntime::JavaScript => {
@@ -161,15 +177,18 @@ impl RunnerManager {
         Ok(self.runners.get(script_type).unwrap().as_ref())
     }
 
-    #[tracing::instrument(skip(self, script, config, logs), fields(script_kind = ?script.0))]
+    #[tracing::instrument(skip(self, script, config, context, logs), fields(script_kind = ?script.0))]
     pub(super) async fn process_script(
         &mut self,
         script: &ScriptWrapper,
         config: Mapping,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> anyhow::Result<Mapping> {
         let runner = self.get_or_init_runner(&script.0)?;
         tracing::trace!(script_kind = ?script.0, script_code = %nyanpasu_log_preview::text(&script.1), "process config with script");
-        runner.process_honey(config, script.1.as_str(), logs).await
+        runner
+            .process_honey_with_context(config, script.1.as_str(), context, logs)
+            .await
     }
 }

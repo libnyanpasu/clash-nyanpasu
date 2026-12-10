@@ -182,7 +182,7 @@ type CoreChannel = 'stable' | 'alpha'
 const currentCorePanelVariants = cva(
   [
     'rounded-extra-large-increased relative overflow-hidden p-5',
-    'flex flex-col gap-4',
+    'flex flex-wrap items-center gap-x-4 gap-y-4',
     'transition-colors duration-300 motion-reduce:transition-none',
   ],
   {
@@ -561,7 +561,7 @@ export default function CoreManagerCard() {
           progress={currentCoreUpdate.progress}
         />
 
-        <div className="relative flex items-center gap-4">
+        <div className="relative flex min-w-64 flex-1 items-center gap-4">
           <img
             src={currentCoreIcon}
             alt={currentCoreKey ? ClashCores[currentCoreKey] : undefined}
@@ -589,7 +589,7 @@ export default function CoreManagerCard() {
           </div>
         </div>
 
-        <div className="relative flex items-center justify-end gap-2">
+        <div className="relative ml-auto flex items-center justify-end gap-2 self-end">
           {canUpdate && (
             <Tooltip>
               <TooltipTrigger asChild>

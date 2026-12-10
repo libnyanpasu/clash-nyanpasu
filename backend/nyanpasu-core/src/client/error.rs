@@ -13,6 +13,8 @@ pub enum ClientError {
     #[error(transparent)]
     Storage(#[from] StorageOperationError),
     #[error(transparent)]
+    ScriptStorage(#[from] nyanpasu_config::script_storage::ScriptStorageError),
+    #[error(transparent)]
     Anyhow(#[from] anyhow::Error),
     #[error(transparent)]
     Profiles(#[from] nyanpasu_runtime_values::profiles::ProfilesError),

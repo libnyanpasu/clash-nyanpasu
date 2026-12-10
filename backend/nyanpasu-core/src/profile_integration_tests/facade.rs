@@ -386,3 +386,210 @@ async fn managed_edit_uses_candidate_bytes_and_rejects_invalid_runtime_without_o
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn delete_profile_cascades_script_and_profile_scoped_storage_cleanup() {
+    use crate::client::test_support::facade::local_config_request;
+    use nyanpasu_config::{
+        profile::{
+            LocalBinding, ManagedProfilePath, MaterializedFile, NewProfileRequest,
+            ProfileDefinition, ProfileMetadata, ProfileSource, ScriptRuntime, ScriptTransform,
+            TransformDefinition,
+        },
+        script_storage::{ScriptStoragePort as _, ScriptStorageScope},
+    };
+    use serde_json::json;
+
+    fn script_transform_request(name: &str) -> NewProfileRequest {
+        NewProfileRequest {
+            metadata: ProfileMetadata {
+                name: name.into(),
+                desc: None,
+                custom_name: true,
+            },
+            definition: ProfileDefinition::Transform {
+                transform: TransformDefinition::Script(ScriptTransform {
+                    source: ProfileSource::Local {
+                        binding: LocalBinding::Managed {
+                            materialized: MaterializedFile {
+                                file: ManagedProfilePath::new("pending.js").unwrap(),
+                                updated_at: None,
+                            },
+                        },
+                    },
+                    runtime: ScriptRuntime::JavaScript,
+                }),
+            },
+            folder: None,
+        }
+    }
+
+    let dir = tempdir().unwrap();
+    let client = test_client(&dir).await;
+
+    let cfg_active = client
+        .create_profile(
+            local_config_request("active-cfg"),
+            Some("proxies: [{name: a, type: direct}]\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let cfg_delete = client
+        .create_profile(
+            local_config_request("delete-cfg"),
+            Some("proxies: [{name: b, type: direct}]\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let tx_one = client
+        .create_profile(
+            script_transform_request("tx-one"),
+            Some("function main(c) { return c; }\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+    let tx_two = client
+        .create_profile(
+            script_transform_request("tx-two"),
+            Some("function main(c) { return c; }\n".into()),
+        )
+        .await
+        .unwrap()
+        .value()
+        .clone();
+
+    // Seed script-scoped and profile-scoped entries across both transforms and configs.
+    client
+        .set_script_storage_item(&tx_one, "s1", &json!("tx1-script"), None)
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_one,
+            "p_del",
+            &json!("tx1-del"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_delete.clone(),
+            }),
+        )
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_one,
+            "p_act",
+            &json!("tx1-act"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_active.clone(),
+            }),
+        )
+        .unwrap();
+    client
+        .set_script_storage_item(&tx_two, "s2", &json!("tx2-script"), None)
+        .unwrap();
+    client
+        .set_script_storage_item(
+            &tx_two,
+            "p_del",
+            &json!("tx2-del"),
+            Some(ScriptStorageScope::Profile {
+                target_profile_id: cfg_delete.clone(),
+            }),
+        )
+        .unwrap();
+
+    let store = client.script_storage().unwrap().clone();
+
+    // Attempting to delete the active profile is rejected and must leave storage untouched.
+    assert!(client.delete_profile(cfg_active.clone()).await.is_err());
+    assert!(
+        store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active.clone(),
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+
+    // Deleting Config Profile `cfg_delete` cascades cleanup across BOTH transforms
+    // for `p:*:<cfg_delete>:*`, leaving script-scoped keys and `cfg_active` intact.
+    client.delete_profile(cfg_delete.clone()).await.unwrap();
+    assert!(
+        !store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_delete.clone(),
+                },
+                "p_del",
+            )
+            .unwrap()
+    );
+    assert!(
+        !store
+            .has(
+                &tx_two,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_delete,
+                },
+                "p_del",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active.clone(),
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_two, &ScriptStorageScope::Script, "s2")
+            .unwrap()
+    );
+
+    // Deleting Transform Profile `tx_one` clears both its `s:<tx_one>:*` and
+    // remaining `p:<tx_one>:*:*`, leaving `tx_two` intact.
+    client.delete_profile(tx_one.clone()).await.unwrap();
+    assert!(
+        !store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
+            .unwrap()
+    );
+    assert!(
+        !store
+            .has(
+                &tx_one,
+                &ScriptStorageScope::Profile {
+                    target_profile_id: cfg_active,
+                },
+                "p_act",
+            )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_two, &ScriptStorageScope::Script, "s2")
+            .unwrap()
+    );
+
+    client.request_shutdown();
+    client.wait_shutdown().await;
+}

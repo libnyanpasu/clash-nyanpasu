@@ -847,6 +847,9 @@ pub async fn test_client_args_with_endpoint(
     host_adapters: ClientHostAdapters,
 ) -> ClientSetupArgs {
     let (paths, storage) = test_backup_deps(dir);
+    let script_storage =
+        crate::script_storage::ScriptStorage::try_new(paths.script_storage_path().as_std_path())
+            .expect("test script storage");
     seed_test_clash_config(paths.clash_config_path());
     let runtime_paths = RuntimePaths::from_resolver(&paths);
     let (shutdown, tasks) = (
@@ -867,6 +870,7 @@ pub async fn test_client_args_with_endpoint(
         logging: logs::test_setup(paths.app_logs_dir().into_std_path_buf()),
         paths,
         storage: Arc::new(storage),
+        script_storage: Some(Arc::new(script_storage)),
         runtime_paths,
         remote_auth: test_remote_auth_ports(),
         ui_sink: Arc::new(crate::client::event_sink::NoopUiEventSink),

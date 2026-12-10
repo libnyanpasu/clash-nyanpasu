@@ -314,6 +314,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         logging,
         paths: paths.clone(),
         storage: Arc::new(storage.clone()),
+        script_storage: None,
         runtime_paths,
         remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
             nyanpasu_os::remote_auth::OsAuthClock::new(),

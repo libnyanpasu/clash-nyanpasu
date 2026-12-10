@@ -520,6 +520,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         },
         paths: paths.clone(),
         storage: Arc::new(storage.clone()),
+        script_storage: None,
         runtime_paths: runtime_paths.clone(),
         remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
             nyanpasu_os::remote_auth::OsAuthClock::new(),

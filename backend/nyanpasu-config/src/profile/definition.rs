@@ -154,6 +154,8 @@ pub struct OverlayTransform {
 pub struct ScriptTransform {
     pub source: ProfileSource,
     pub runtime: ScriptRuntime,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub options: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
@@ -334,6 +336,8 @@ mod specta_wire {
         Script {
             source: crate::profile::ProfileSource,
             runtime: crate::profile::ScriptRuntime,
+            #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+            options: std::collections::BTreeMap<String, serde_json::Value>,
         },
     }
 }

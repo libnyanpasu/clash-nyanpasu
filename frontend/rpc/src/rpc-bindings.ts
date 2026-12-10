@@ -13413,11 +13413,13 @@ export type ScriptTransform =
 export type ScriptTransform_Deserialize = {
   source: ProfileSource_Deserialize
   runtime: ScriptRuntime
+  options?: { [key in string]: Value }
 }
 
 export type ScriptTransform_Serialize = {
   source: ProfileSource_Serialize
   runtime: ScriptRuntime
+  options?: { [key in string]: Value }
 }
 
 /**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */
@@ -14864,6 +14866,7 @@ export type TransformDefinition_Deserialize =
       type: 'script'
       source: ProfileSource_Deserialize
       runtime: ScriptRuntime
+      options?: { [key in string]: Value }
     }
 
 /**  A named config transformer. Transform profiles are reusable but not activatable. */
@@ -14871,7 +14874,12 @@ export type TransformDefinition_Serialize =
   /**  Declarative YAML overlay/patch. This is the new name for legacy Merge. */
   | { type: 'overlay'; source: ProfileSource_Serialize }
   /**  Imperative JS/Lua transform. */
-  | { type: 'script'; source: ProfileSource_Serialize; runtime: ScriptRuntime }
+  | {
+      type: 'script'
+      source: ProfileSource_Serialize
+      runtime: ScriptRuntime
+      options?: { [key in string]: Value }
+    }
 
 export type TransformFailure =
   { kind: 'profile'; id: string } | { kind: 'builtin'; name: string }

@@ -6,9 +6,12 @@
 //! checks, and quota rules live here so neither scripts nor transport adapters
 //! can forge namespaces or bypass host limits.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicU32, Ordering},
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -99,6 +102,8 @@ pub struct ScriptExecutionContext {
     pub target_profile_id: Option<ProfileId>,
     /// Host-enforced storage access mode (`ReadOnly` during `RuntimePipeline`).
     pub storage_mode: StorageAccessMode,
+    /// Persisted user option overrides from [`crate::profile::ScriptTransform::options`].
+    pub options: BTreeMap<String, serde_json::Value>,
 }
 
 impl ScriptExecutionContext {
@@ -111,6 +116,7 @@ impl ScriptExecutionContext {
             transform_id: Some(transform_id),
             target_profile_id,
             storage_mode: StorageAccessMode::ReadOnly,
+            options: BTreeMap::new(),
         }
     }
 
@@ -123,6 +129,7 @@ impl ScriptExecutionContext {
             transform_id: Some(transform_id),
             target_profile_id,
             storage_mode: StorageAccessMode::ReadWrite,
+            options: BTreeMap::new(),
         }
     }
 
@@ -132,7 +139,15 @@ impl ScriptExecutionContext {
             transform_id: None,
             target_profile_id,
             storage_mode: StorageAccessMode::ReadOnly,
+            options: BTreeMap::new(),
         }
+    }
+
+    /// Attaches persisted option values to this execution context.
+    #[must_use]
+    pub fn with_options(mut self, options: BTreeMap<String, serde_json::Value>) -> Self {
+        self.options = options;
+        self
     }
 
     /// Resolves the caller's scope selector against this execution context for

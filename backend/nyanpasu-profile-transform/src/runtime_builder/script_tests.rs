@@ -65,6 +65,7 @@ fn builder_runs_a_managed_script_through_the_platform_adapters() {
                     },
                 },
                 runtime: ScriptRuntime::JavaScript,
+                options: Default::default(),
             }),
         },
     });

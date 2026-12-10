@@ -394,6 +394,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['readProfileFile', ...args],
         queryFn: () => commands.readProfileFile(...args),
       }),
+    getScriptTransformOptions: (
+      ...args: Parameters<typeof commands.getScriptTransformOptions>
+    ) =>
+      queryOptions({
+        queryKey: ['getScriptTransformOptions', ...args],
+        queryFn: () => commands.getScriptTransformOptions(...args),
+      }),
     listScriptStorageItems: (
       ...args: Parameters<typeof commands.listScriptStorageItems>
     ) =>
@@ -865,6 +872,9 @@ export function createQueryBindings(rpc: RpcClient) {
     readProfileFile: (
       ...args: Partial<Parameters<typeof commands.readProfileFile>>
     ) => ['readProfileFile', ...args],
+    getScriptTransformOptions: (
+      ...args: Partial<Parameters<typeof commands.getScriptTransformOptions>>
+    ) => ['getScriptTransformOptions', ...args],
     listScriptStorageItems: (
       ...args: Partial<Parameters<typeof commands.listScriptStorageItems>>
     ) => ['listScriptStorageItems', ...args],
@@ -1595,6 +1605,24 @@ export function createQueryBindings(rpc: RpcClient) {
           fileData: Parameters<typeof commands.saveProfileFile>[1]
         }) => commands.saveProfileFile(input.uid, input.fileData),
       }),
+    setScriptTransformOptions: () =>
+      mutationOptions({
+        mutationKey: ['setScriptTransformOptions'],
+        mutationFn: (input: {
+          transformId: Parameters<typeof commands.setScriptTransformOptions>[0]
+          options: Parameters<typeof commands.setScriptTransformOptions>[1]
+        }) =>
+          commands.setScriptTransformOptions(input.transformId, input.options),
+      }),
+    resetScriptTransformOptions: () =>
+      mutationOptions({
+        mutationKey: ['resetScriptTransformOptions'],
+        mutationFn: (input: {
+          transformId: Parameters<
+            typeof commands.resetScriptTransformOptions
+          >[0]
+        }) => commands.resetScriptTransformOptions(input.transformId),
+      }),
     setScriptStorageItem: () =>
       mutationOptions({
         mutationKey: ['setScriptStorageItem'],
@@ -2002,6 +2030,8 @@ export function createQueryBindings(rpc: RpcClient) {
     openProfile: () => ['openProfile'],
     setProfileFileOpener: () => ['setProfileFileOpener'],
     saveProfileFile: () => ['saveProfileFile'],
+    setScriptTransformOptions: () => ['setScriptTransformOptions'],
+    resetScriptTransformOptions: () => ['resetScriptTransformOptions'],
     setScriptStorageItem: () => ['setScriptStorageItem'],
     deleteScriptStorageItem: () => ['deleteScriptStorageItem'],
     clearScriptStorage: () => ['clearScriptStorage'],

@@ -462,6 +462,15 @@ export function createRpcClient(
       ),
     readProfileFile: (uid: ProfileId, options?: InvokeOptions) =>
       __RPC_INVOKE<string>('read_profile_file', { uid }, options),
+    getScriptTransformOptions: (
+      transformId: ProfileId,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'get_script_transform_options',
+        { transformId },
+        options,
+      ),
     listScriptStorageItems: (
       transformId: ProfileId,
       scope: ScriptStorageScope | null,
@@ -1317,6 +1326,25 @@ export function createRpcClient(
         { uid, fileData },
         options,
       ),
+    setScriptTransformOptions: (
+      transformId: ProfileId,
+      options: { [key in string]: Value },
+      _options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'set_script_transform_options',
+        { transformId, options },
+        _options,
+      ),
+    resetScriptTransformOptions: (
+      transformId: ProfileId,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'reset_script_transform_options',
+        { transformId },
+        options,
+      ),
     setScriptStorageItem: (
       transformId: ProfileId,
       key: string,
@@ -1861,6 +1889,27 @@ export const HTTP_COMMANDS = [
     permission: { resource: 'profile', access: 'read' },
     effect: 'query',
     sensitive: true,
+  },
+  {
+    name: 'get_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'set_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'reset_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
   },
   {
     name: 'list_script_storage_items',
@@ -7114,6 +7163,24 @@ export type IpcError_Serialize = {
 
 export type JournalDto =
   { kind: 'durable' } | { kind: 'degraded'; code: string }
+
+/**  One labeled constant entry inside a JSON Schema `oneOf` enum list. */
+export type JsonSchemaChoice =
+  JsonSchemaChoice_Serialize | JsonSchemaChoice_Deserialize
+
+/**  One labeled constant entry inside a JSON Schema `oneOf` enum list. */
+export type JsonSchemaChoice_Deserialize = {
+  const: string
+  title?: string | null
+  description?: string | null
+}
+
+/**  One labeled constant entry inside a JSON Schema `oneOf` enum list. */
+export type JsonSchemaChoice_Serialize = {
+  const: string
+  title?: string
+  description?: string
+}
 
 /**
  *  Type-only description of an arbitrary JSON value, used to give the `extra`
@@ -12454,6 +12521,30 @@ export type RuntimePipelineError =
  */
 export type SchemeRequestReceivedEvent = null
 
+/**  Element schema for `type: "array"` script option properties. */
+export type ScriptArrayItemsSchema =
+  ScriptArrayItemsSchema_Serialize | ScriptArrayItemsSchema_Deserialize
+
+/**  Element schema for `type: "array"` script option properties. */
+export type ScriptArrayItemsSchema_Deserialize = {
+  type?: string
+  pattern?: string | null
+  minLength?: number | null
+  maxLength?: number | null
+  enum?: string[] | null
+  oneOf?: JsonSchemaChoice_Deserialize[] | null
+}
+
+/**  Element schema for `type: "array"` script option properties. */
+export type ScriptArrayItemsSchema_Serialize = {
+  type: string
+  pattern?: string
+  minLength?: number
+  maxLength?: number
+  enum?: string[]
+  oneOf?: JsonSchemaChoice_Serialize[]
+}
+
 /**  A missing engine rejects the entire build, even when transforms are lenient. */
 export type ScriptExecutionError = {
   kind: 'start_engine'
@@ -12461,8 +12552,173 @@ export type ScriptExecutionError = {
   operation: ScriptOperation
 }
 
+/**  Root JSON Schema (`type: "object"`) describing script-configurable options. */
+export type ScriptJsonSchema =
+  ScriptJsonSchema_Serialize | ScriptJsonSchema_Deserialize
+
+/**  Root JSON Schema (`type: "object"`) describing script-configurable options. */
+export type ScriptJsonSchema_Deserialize = {
+  $schema?: string | null
+  type?: string
+  title?: string | null
+  description?: string | null
+  /**  Option property schemas in the exact insertion order declared by the script. */
+  properties?: { [key in string]: ScriptPropertySchema_Deserialize }
+  required?: string[]
+  additionalProperties?: boolean | null
+}
+
+/**  Root JSON Schema (`type: "object"`) describing script-configurable options. */
+export type ScriptJsonSchema_Serialize = {
+  $schema?: string
+  type: string
+  title?: string
+  description?: string
+  /**  Option property schemas in the exact insertion order declared by the script. */
+  properties: { [key in string]: ScriptPropertySchema_Serialize }
+  required?: string[]
+  additionalProperties?: boolean
+}
+
+/**
+ *  Declarative metadata, JSON Schema (Draft 2020-12), and optional JSON Forms
+ *  `uiSchema` extracted from a `defineTransform(...)` script.
+ */
+export type ScriptManifest =
+  ScriptManifest_Serialize | ScriptManifest_Deserialize
+
+/**
+ *  Declarative metadata, JSON Schema (Draft 2020-12), and optional JSON Forms
+ *  `uiSchema` extracted from a `defineTransform(...)` script.
+ */
+export type ScriptManifest_Deserialize = {
+  meta?: ScriptTransformMeta_Deserialize | null
+  /**  Root JSON Schema (`type: "object"`) preserving property declaration order. */
+  schema?: ScriptJsonSchema_Deserialize
+} & ({
+  /**  Optional JSON Forms layout, control options, and visibility/enablement rules. */
+  uiSchema?: UiSchemaElement_Deserialize | null
+} & {
+  /**  Optional JSON Forms layout, control options, and visibility/enablement rules. */
+  uischema?: UiSchemaElement_Deserialize | null
+} & {
+  /**  Optional JSON Forms layout, control options, and visibility/enablement rules. */
+  ui_schema?: UiSchemaElement_Deserialize | null
+})
+
+/**
+ *  Declarative metadata, JSON Schema (Draft 2020-12), and optional JSON Forms
+ *  `uiSchema` extracted from a `defineTransform(...)` script.
+ */
+export type ScriptManifest_Serialize = {
+  meta?: ScriptTransformMeta_Serialize
+  /**  Root JSON Schema (`type: "object"`) preserving property declaration order. */
+  schema: ScriptJsonSchema_Serialize
+  /**  Optional JSON Forms layout, control options, and visibility/enablement rules. */
+  uiSchema?: UiSchemaElement_Serialize
+}
+
 /**  The operation that requires a compiled script engine. */
 export type ScriptOperation = 'transform' | 'item_predicate' | 'item_expression'
+
+/**  Strictly controlled JSON Schema Draft 2020-12 property primitives. */
+export type ScriptPropertySchema =
+  ScriptPropertySchema_Serialize | ScriptPropertySchema_Deserialize
+
+/**  Strictly controlled JSON Schema Draft 2020-12 property primitives. */
+export type ScriptPropertySchema_Deserialize =
+  | {
+      type: 'boolean'
+      title?: string | null
+      description?: string | null
+      default?: boolean | null
+    }
+  | {
+      type: 'string'
+      title?: string | null
+      description?: string | null
+      default?: string | null
+      format?: string | null
+      writeOnly?: boolean
+      pattern?: string | null
+      minLength?: number | null
+      maxLength?: number | null
+      enum?: string[] | null
+      oneOf?: JsonSchemaChoice_Deserialize[] | null
+    }
+  | {
+      type: 'number'
+      title?: string | null
+      description?: string | null
+      default?: number | null
+      minimum?: number | null
+      maximum?: number | null
+      multipleOf?: number | null
+    }
+  | {
+      type: 'integer'
+      title?: string | null
+      description?: string | null
+      default?: number | null
+      minimum?: number | null
+      maximum?: number | null
+      multipleOf?: number | null
+    }
+  | {
+      type: 'array'
+      title?: string | null
+      description?: string | null
+      default?: string[] | null
+      items: ScriptArrayItemsSchema_Deserialize
+      minItems?: number | null
+      maxItems?: number | null
+      uniqueItems?: boolean
+    }
+
+/**  Strictly controlled JSON Schema Draft 2020-12 property primitives. */
+export type ScriptPropertySchema_Serialize =
+  | { type: 'boolean'; title?: string; description?: string; default?: boolean }
+  | {
+      type: 'string'
+      title?: string
+      description?: string
+      default?: string
+      format?: string
+      writeOnly?: boolean
+      pattern?: string
+      minLength?: number
+      maxLength?: number
+      enum?: string[]
+      oneOf?: JsonSchemaChoice_Serialize[]
+    }
+  | {
+      type: 'number'
+      title?: string
+      description?: string
+      default?: number | null
+      minimum?: number | null
+      maximum?: number | null
+      multipleOf?: number | null
+    }
+  | {
+      type: 'integer'
+      title?: string
+      description?: string
+      default?: number
+      minimum?: number
+      maximum?: number
+      multipleOf?: number
+    }
+  | {
+      type: 'array'
+      title?: string
+      description?: string
+      default?: string[]
+      items: ScriptArrayItemsSchema_Serialize
+      minItems?: number
+      maxItems?: number
+      uniqueItems?: boolean
+    }
 
 export type ScriptRuntime = 'javascript' | 'lua'
 
@@ -12507,6 +12763,47 @@ export type ScriptStorageUsage = {
 
 export type ScriptTransform =
   ScriptTransform_Serialize | ScriptTransform_Deserialize
+
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta =
+  ScriptTransformMeta_Serialize | ScriptTransformMeta_Deserialize
+
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta_Deserialize = {
+  name?: string | null
+  version?: string | null
+  description?: string | null
+  author?: string | null
+}
+
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta_Serialize = {
+  name?: string
+  version?: string
+  description?: string
+  author?: string
+}
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot =
+  | ScriptTransformOptionsSnapshot_Serialize
+  | ScriptTransformOptionsSnapshot_Deserialize
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot_Deserialize = {
+  manifest?: ScriptManifest_Deserialize | null
+  saved_values?: { [key in string]: Value }
+  effective_values?: { [key in string]: Value }
+  schema_error?: string | null
+}
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot_Serialize = {
+  manifest?: ScriptManifest_Serialize
+  saved_values: { [key in string]: Value }
+  effective_values: { [key in string]: Value }
+  schema_error?: string
+}
 
 export type ScriptTransform_Deserialize = {
   source: ProfileSource_Deserialize
@@ -14119,6 +14416,134 @@ export type TunStack =
    *  processor architecture.
    */
   | 'mips'
+
+/**  JSON Schema predicate inside a JSON Forms [`UiRuleCondition`]. */
+export type UiConditionSchema =
+  UiConditionSchema_Serialize | UiConditionSchema_Deserialize
+
+/**  JSON Schema predicate inside a JSON Forms [`UiRuleCondition`]. */
+export type UiConditionSchema_Deserialize = {
+  const?: Value | null
+  enum?: Value[] | null
+}
+
+/**  JSON Schema predicate inside a JSON Forms [`UiRuleCondition`]. */
+export type UiConditionSchema_Serialize = {
+  const?: Value
+  enum?: Value[]
+}
+
+/**  Rendering hints inside a JSON Forms `Control.options` object. */
+export type UiControlOptions =
+  UiControlOptions_Serialize | UiControlOptions_Deserialize
+
+/**  Rendering hints inside a JSON Forms `Control.options` object. */
+export type UiControlOptions_Deserialize = {
+  placeholder?: string | null
+  multi?: boolean
+  format?: string | null
+}
+
+/**  Rendering hints inside a JSON Forms `Control.options` object. */
+export type UiControlOptions_Serialize = {
+  placeholder?: string
+  multi?: boolean
+  format?: string
+}
+
+/**  Declarative JSON Forms visibility or enablement rule. */
+export type UiRule = UiRule_Serialize | UiRule_Deserialize
+
+/**  Declarative JSON Forms `SchemaBasedCondition` (`{ scope: "#/properties/<key>", schema: { const | enum } }`). */
+export type UiRuleCondition =
+  UiRuleCondition_Serialize | UiRuleCondition_Deserialize
+
+/**  Declarative JSON Forms `SchemaBasedCondition` (`{ scope: "#/properties/<key>", schema: { const | enum } }`). */
+export type UiRuleCondition_Deserialize = {
+  scope: string
+  schema: UiConditionSchema_Deserialize
+}
+
+/**  Declarative JSON Forms `SchemaBasedCondition` (`{ scope: "#/properties/<key>", schema: { const | enum } }`). */
+export type UiRuleCondition_Serialize = {
+  scope: string
+  schema: UiConditionSchema_Serialize
+}
+
+/**  JSON Forms rule effect (`SHOW`, `HIDE`, `ENABLE`, `DISABLE`). */
+export type UiRuleEffect = 'SHOW' | 'HIDE' | 'ENABLE' | 'DISABLE'
+
+/**  Declarative JSON Forms visibility or enablement rule. */
+export type UiRule_Deserialize = {
+  effect: UiRuleEffect
+  condition: UiRuleCondition_Deserialize
+}
+
+/**  Declarative JSON Forms visibility or enablement rule. */
+export type UiRule_Serialize = {
+  effect: UiRuleEffect
+  condition: UiRuleCondition_Serialize
+}
+
+/**  Standard JSON Forms `uischema` layout and control tree. */
+export type UiSchemaElement =
+  UiSchemaElement_Serialize | UiSchemaElement_Deserialize
+
+/**  Standard JSON Forms `uischema` layout and control tree. */
+export type UiSchemaElement_Deserialize =
+  | {
+      type: 'VerticalLayout'
+      elements: UiSchemaElement_Deserialize[]
+      rule?: UiRule_Deserialize | null
+    }
+  | {
+      type: 'HorizontalLayout'
+      elements: UiSchemaElement_Deserialize[]
+      rule?: UiRule_Deserialize | null
+    }
+  | {
+      type: 'Group'
+      label: string
+      description?: string | null
+      elements: UiSchemaElement_Deserialize[]
+      rule?: UiRule_Deserialize | null
+    }
+  | {
+      type: 'Control'
+      scope: string
+      label?: string | null
+      description?: string | null
+      options?: UiControlOptions_Deserialize | null
+      rule?: UiRule_Deserialize | null
+    }
+
+/**  Standard JSON Forms `uischema` layout and control tree. */
+export type UiSchemaElement_Serialize =
+  | {
+      type: 'VerticalLayout'
+      elements: UiSchemaElement_Serialize[]
+      rule?: UiRule_Serialize
+    }
+  | {
+      type: 'HorizontalLayout'
+      elements: UiSchemaElement_Serialize[]
+      rule?: UiRule_Serialize
+    }
+  | {
+      type: 'Group'
+      label: string
+      description?: string
+      elements: UiSchemaElement_Serialize[]
+      rule?: UiRule_Serialize
+    }
+  | {
+      type: 'Control'
+      scope: string
+      label?: string
+      description?: string
+      options?: UiControlOptions_Serialize
+      rule?: UiRule_Serialize
+    }
 
 /**  A value in the final runtime config that the selected core rejects. */
 export type UnsupportedConfigValue = {

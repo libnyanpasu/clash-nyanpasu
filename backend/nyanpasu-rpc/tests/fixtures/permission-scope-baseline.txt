@@ -97,6 +97,7 @@ command | get_remote_access_certificate | remote_admin | query | desktop |  |
 command | get_runtime_config | sensitive_read | query | desktop,http |  |
 command | get_runtime_exists | read | query | desktop,http |  |
 command | get_runtime_yaml | sensitive_read | query | desktop,http |  |
+command | get_script_transform_options | sensitive_read | query | desktop,http |  |
 command | get_service_install_prompt | sensitive_read | query | desktop,http |  |
 command | get_service_status_summary | read | query | desktop,http |  |
 command | get_storage_item | sensitive_read | query | desktop,http,local |  |
@@ -185,6 +186,7 @@ command | report_issue | system | mutation | desktop | opener |
 command | report_window_ready | system | mutation | desktop | caller_webview |
 command | request_wifi_name_access | system | mutation | desktop |  |
 command | reset_remote_access_tls | remote_admin | mutation | desktop,local | http_server |
+command | reset_script_transform_options | profile | mutation | desktop,http |  |
 command | resolve_sync_conflict | settings | mutation | desktop |  |
 command | restart_application | system | mutation | desktop | lifecycle |
 command | restart_service | system | mutation | desktop | elevation | presentation
@@ -211,6 +213,7 @@ command | set_proxy_mode | proxy | mutation | desktop,http,local |  | elevation,
 command | set_release_channel | settings | mutation | desktop |  |
 command | set_remote_access | remote_admin | mutation | desktop,local | http_server |
 command | set_script_storage_item | profile | mutation | desktop,http |  |
+command | set_script_transform_options | profile | mutation | desktop,http |  |
 command | set_service_mode | system | mutation | desktop |  | elevation,os_integration,presentation
 command | set_storage_item | settings | mutation | desktop,http,local |  |
 command | set_tray_icon | system | mutation | desktop | presentation |

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type {
   SyncConflict,
+  SyncDevice,
   SyncResolution,
   SyncSecrets,
   SyncSettings,
@@ -14,6 +15,7 @@ export const SYNC_STATUS_QUERY_KEY = ['getSyncStatus'] as const
 export const SYNC_SETTINGS_QUERY_KEY = ['getSyncSettings'] as const
 export const SYNC_CONFLICTS_QUERY_KEY = ['listSyncConflicts'] as const
 export const SYNC_SNAPSHOTS_QUERY_KEY = ['listSyncSnapshots'] as const
+export const SYNC_DEVICES_QUERY_KEY = ['listSyncDevices'] as const
 
 /** Keeps the newer of two statuses; a delayed read never replaces a newer one. */
 export function acceptSyncStatus(
@@ -24,7 +26,8 @@ export function acceptSyncStatus(
 }
 
 /**
- * The desktop sync surface: status, settings, conflicts and snapshots.
+ * The desktop sync surface: status, settings, conflicts, snapshots and the
+ * devices sharing the vault, which are read only while sync is on.
  * Every operation is a desktop-only command, so a browser surface disables it.
  */
 export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
@@ -63,6 +66,12 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     queryFn: async () => await api.listSyncSnapshots(),
   })
 
+  const devices = useQuery({
+    queryKey: SYNC_DEVICES_QUERY_KEY,
+    enabled: enabled && settings.data?.settings.enabled === true,
+    queryFn: async () => await api.listSyncDevices(),
+  })
+
   useEffect(() => {
     if (!enabled) return
     let disposed = false
@@ -71,6 +80,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: SYNC_CONFLICTS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: SYNC_SNAPSHOTS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: SYNC_DEVICES_QUERY_KEY }),
       ]).catch((error: unknown) =>
         console.error('failed to refresh sync state:', error),
       )
@@ -119,6 +129,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
         SYNC_SETTINGS_QUERY_KEY,
         SYNC_CONFLICTS_QUERY_KEY,
         SYNC_SNAPSHOTS_QUERY_KEY,
+        SYNC_DEVICES_QUERY_KEY,
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     )
 
@@ -188,6 +199,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     settings,
     conflicts,
     snapshots,
+    devices,
     configure,
     testConnection,
     enable,
@@ -198,4 +210,4 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   }
 }
 
-export type { SyncConflict, SyncSettings, SyncSettingsView }
+export type { SyncConflict, SyncDevice, SyncSettings, SyncSettingsView }

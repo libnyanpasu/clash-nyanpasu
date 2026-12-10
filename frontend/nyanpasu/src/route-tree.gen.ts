@@ -41,6 +41,7 @@ import { Route as mainMainProxiesIndexRouteImport } from './pages/(main)/main/pr
 import { Route as mainMainRulesIndexRouteImport } from './pages/(main)/main/rules/index'
 import { Route as mainMainSettingsIndexRouteImport } from './pages/(main)/main/settings/index'
 import { Route as mainMainSettingsAboutRouteRouteImport } from './pages/(main)/main/settings/about/route'
+import { Route as mainMainSettingsSyncRouteRouteImport } from './pages/(main)/main/settings/sync/route'
 import { Route as mainMainTopologyIndexRouteImport } from './pages/(main)/main/topology/index'
 import { Route as trayMenuTrayMenuProxiesIndexRouteImport } from './pages/(tray-menu)/tray-menu/proxies/index'
 import { Route as trayMenuTrayMenuProxiesGroupRouteRouteImport } from './pages/(tray-menu)/tray-menu/proxies/group/route'
@@ -273,6 +274,12 @@ const mainMainSettingsAboutRouteRoute =
     path: '/about',
     getParentRoute: () => mainMainSettingsRouteRoute,
   } as any)
+const mainMainSettingsSyncRouteRoute =
+  mainMainSettingsSyncRouteRouteImport.update({
+    id: '/sync',
+    path: '/sync',
+    getParentRoute: () => mainMainSettingsRouteRoute,
+  } as any)
 const mainMainTopologyIndexRoute = mainMainTopologyIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -380,9 +387,9 @@ const mainMainSettingsNyanpasuTrayRouteRoute =
   } as any)
 const mainMainSettingsSyncIndexRoute =
   mainMainSettingsSyncIndexRouteImport.update({
-    id: '/sync/',
-    path: '/sync/',
-    getParentRoute: () => mainMainSettingsRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => mainMainSettingsSyncRouteRoute,
   } as any)
 const mainMainSettingsSystemProxyRouteRoute =
   mainMainSettingsSystemProxyRouteRouteImport.update({
@@ -664,6 +671,7 @@ export interface FileRoutesByFullPath {
   '/main/profiles/global': typeof mainMainProfilesGlobalRouteRoute
   '/main/profiles/inspect': typeof mainMainProfilesInspectRouteRoute
   '/main/settings/about': typeof mainMainSettingsAboutRouteRouteWithChildren
+  '/main/settings/sync': typeof mainMainSettingsSyncRouteRouteWithChildren
   '/tray-menu/proxies/group': typeof trayMenuTrayMenuProxiesGroupRouteRouteWithChildren
   '/editor/css/': typeof editorEditorCssIndexRoute
   '/editor/dns-hosts/': typeof editorEditorDnsHostsIndexRoute
@@ -837,6 +845,7 @@ export interface FileRoutesById {
   '/(main)/main/profiles/global': typeof mainMainProfilesGlobalRouteRoute
   '/(main)/main/profiles/inspect': typeof mainMainProfilesInspectRouteRoute
   '/(main)/main/settings/about': typeof mainMainSettingsAboutRouteRouteWithChildren
+  '/(main)/main/settings/sync': typeof mainMainSettingsSyncRouteRouteWithChildren
   '/(tray-menu)/tray-menu/proxies/group': typeof trayMenuTrayMenuProxiesGroupRouteRouteWithChildren
   '/(editor)/editor/css/': typeof editorEditorCssIndexRoute
   '/(editor)/editor/dns-hosts/': typeof editorEditorDnsHostsIndexRoute
@@ -935,6 +944,7 @@ export interface FileRouteTypes {
     | '/main/profiles/global'
     | '/main/profiles/inspect'
     | '/main/settings/about'
+    | '/main/settings/sync'
     | '/tray-menu/proxies/group'
     | '/editor/css/'
     | '/editor/dns-hosts/'
@@ -1107,6 +1117,7 @@ export interface FileRouteTypes {
     | '/(main)/main/profiles/global'
     | '/(main)/main/profiles/inspect'
     | '/(main)/main/settings/about'
+    | '/(main)/main/settings/sync'
     | '/(tray-menu)/tray-menu/proxies/group'
     | '/(editor)/editor/css/'
     | '/(editor)/editor/dns-hosts/'
@@ -1416,6 +1427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsAboutRouteRouteImport
       parentRoute: typeof mainMainSettingsRouteRoute
     }
+    '/(main)/main/settings/sync': {
+      id: '/(main)/main/settings/sync'
+      path: '/sync'
+      fullPath: '/main/settings/sync'
+      preLoaderRoute: typeof mainMainSettingsSyncRouteRouteImport
+      parentRoute: typeof mainMainSettingsRouteRoute
+    }
     '/(main)/main/topology/': {
       id: '/(main)/main/topology/'
       path: '/'
@@ -1544,10 +1562,10 @@ declare module '@tanstack/react-router' {
     }
     '/(main)/main/settings/sync/': {
       id: '/(main)/main/settings/sync/'
-      path: '/sync'
+      path: '/'
       fullPath: '/main/settings/sync/'
       preLoaderRoute: typeof mainMainSettingsSyncIndexRouteImport
-      parentRoute: typeof mainMainSettingsRouteRoute
+      parentRoute: typeof mainMainSettingsSyncRouteRoute
     }
     '/(main)/main/settings/system/proxy': {
       id: '/(main)/main/settings/system/proxy'
@@ -2004,6 +2022,20 @@ const mainMainSettingsAboutRouteRouteWithChildren =
     mainMainSettingsAboutRouteRouteChildren,
   )
 
+interface mainMainSettingsSyncRouteRouteChildren {
+  mainMainSettingsSyncIndexRoute: typeof mainMainSettingsSyncIndexRoute
+}
+
+const mainMainSettingsSyncRouteRouteChildren: mainMainSettingsSyncRouteRouteChildren =
+  {
+    mainMainSettingsSyncIndexRoute: mainMainSettingsSyncIndexRoute,
+  }
+
+const mainMainSettingsSyncRouteRouteWithChildren =
+  mainMainSettingsSyncRouteRoute._addFileChildren(
+    mainMainSettingsSyncRouteRouteChildren,
+  )
+
 interface mainMainSettingsClashDnsRouteRouteChildren {
   mainMainSettingsClashDnsIndexRoute: typeof mainMainSettingsClashDnsIndexRoute
   mainMainSettingsClashDnsBasicIndexRoute: typeof mainMainSettingsClashDnsBasicIndexRoute
@@ -2137,6 +2169,7 @@ const mainMainSettingsSystemProxyRouteRouteWithChildren =
 
 interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsAboutRouteRoute: typeof mainMainSettingsAboutRouteRouteWithChildren
+  mainMainSettingsSyncRouteRoute: typeof mainMainSettingsSyncRouteRouteWithChildren
   mainMainSettingsIndexRoute: typeof mainMainSettingsIndexRoute
   mainMainSettingsClashDnsRouteRoute: typeof mainMainSettingsClashDnsRouteRouteWithChildren
   mainMainSettingsClashNetworkRouteRoute: typeof mainMainSettingsClashNetworkRouteRouteWithChildren
@@ -2144,7 +2177,6 @@ interface mainMainSettingsRouteRouteChildren {
   mainMainSettingsNyanpasuInterfaceRouteRoute: typeof mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren
   mainMainSettingsNyanpasuTrayRouteRoute: typeof mainMainSettingsNyanpasuTrayRouteRouteWithChildren
   mainMainSettingsSystemProxyRouteRoute: typeof mainMainSettingsSystemProxyRouteRouteWithChildren
-  mainMainSettingsSyncIndexRoute: typeof mainMainSettingsSyncIndexRoute
   mainMainSettingsClashControlIndexRoute: typeof mainMainSettingsClashControlIndexRoute
   mainMainSettingsClashCoreManagerIndexRoute: typeof mainMainSettingsClashCoreManagerIndexRoute
   mainMainSettingsClashCoreIndexRoute: typeof mainMainSettingsClashCoreIndexRoute
@@ -2160,6 +2192,7 @@ interface mainMainSettingsRouteRouteChildren {
 
 const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
   mainMainSettingsAboutRouteRoute: mainMainSettingsAboutRouteRouteWithChildren,
+  mainMainSettingsSyncRouteRoute: mainMainSettingsSyncRouteRouteWithChildren,
   mainMainSettingsIndexRoute: mainMainSettingsIndexRoute,
   mainMainSettingsClashDnsRouteRoute:
     mainMainSettingsClashDnsRouteRouteWithChildren,
@@ -2173,7 +2206,6 @@ const mainMainSettingsRouteRouteChildren: mainMainSettingsRouteRouteChildren = {
     mainMainSettingsNyanpasuTrayRouteRouteWithChildren,
   mainMainSettingsSystemProxyRouteRoute:
     mainMainSettingsSystemProxyRouteRouteWithChildren,
-  mainMainSettingsSyncIndexRoute: mainMainSettingsSyncIndexRoute,
   mainMainSettingsClashControlIndexRoute:
     mainMainSettingsClashControlIndexRoute,
   mainMainSettingsClashCoreManagerIndexRoute:

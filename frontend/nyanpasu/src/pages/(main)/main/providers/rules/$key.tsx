@@ -24,7 +24,7 @@ function RouteComponent() {
     <>
       <PageTitle title={key} />
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] gap-4 p-4 pt-0">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-4 p-4 pt-0">
         <InfoCard data={currentRule} />
 
         <ReferencesCard provider={key} />

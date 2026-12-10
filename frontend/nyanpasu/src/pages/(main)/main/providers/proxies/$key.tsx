@@ -26,7 +26,7 @@ function RouteComponent() {
       <PageTitle title={key} />
 
       <div className="flex flex-col gap-6 p-4 pt-0">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-4">
           <InfoCard data={currentProxy} />
 
           <SubscriptionCard data={currentProxy} />

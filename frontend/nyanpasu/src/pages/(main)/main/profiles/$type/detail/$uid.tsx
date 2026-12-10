@@ -17,7 +17,12 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { PROFILE_TYPE_NAMES, ProfileType } from '../../_modules/consts'
-import { isChainProfile, isProxyProfile } from '../../_modules/utils'
+import { ScriptStorageDetailSection } from '../../_modules/script-storage-dialog'
+import {
+  isChainProfile,
+  isProxyProfile,
+  isScriptTransformProfile,
+} from '../../_modules/utils'
 import DeleteSection from './_modules/delete-section'
 import {
   DETAIL_PANELS,
@@ -203,6 +208,13 @@ function RouteComponent() {
                     uid={currentProfile.uid}
                     profiles={profiles}
                     globalTransforms={query.data?.global_transforms ?? []}
+                  />
+                )}
+
+                {isScriptTransformProfile(currentProfile) && (
+                  <ScriptStorageDetailSection
+                    profile={currentProfile}
+                    profiles={profiles}
                   />
                 )}
 

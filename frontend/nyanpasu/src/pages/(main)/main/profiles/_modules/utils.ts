@@ -53,6 +53,11 @@ export const isLuaProfile = <T extends ProfileSummaryLike>(
   profile.transform.type === 'script' &&
   profile.transform.runtime === 'lua'
 
+export const isScriptTransformProfile = <T extends ProfileSummaryLike>(
+  profile: T,
+): profile is TransformProfile<T> =>
+  isJavaScriptProfile(profile) || isLuaProfile(profile)
+
 export const isMergeProfile = <T extends ProfileSummaryLike>(
   profile: T,
 ): profile is TransformProfile<T> =>

@@ -7,10 +7,11 @@ import { Button } from '@nyanpasu/ui/button'
 import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
 
 /**
- * The save actions of a page that edits a draft, as a pill in the window's
- * bottom-right corner. It rises with the first edit and leaves when `status`
- * is null. Rendered into `body`, since the route transition transforms the
- * page and would pin a `fixed` box to the page instead of the window.
+ * The save actions of a page that edits a draft, as a pill centered at the
+ * bottom of the window. It rises with the first edit and leaves when `status`
+ * is null, with the same spring as the dashboard's edit dock. Rendered into
+ * `body`, since the route transition transforms the page and would pin a
+ * `fixed` box to the page instead of the window.
  *
  * Its parts are named `${slot}`, `${slot}-discard` and `${slot}-apply`.
  */
@@ -41,11 +42,15 @@ export function FloatingSaveDock({
       {status !== null && (
         <motion.div
           data-slot={slot}
-          className="fixed right-4 bottom-4 z-40"
-          initial={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
-          transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+          className="fixed bottom-8 left-1/2 z-40 -translate-x-1/2"
+          initial={{ scale: 0.8, opacity: 0, y: 128 }}
+          animate={{ scale: 1, opacity: 1, y: 0 }}
+          exit={{ scale: 0.8, opacity: 0, y: 128 }}
+          transition={{
+            type: 'spring',
+            bounce: 0,
+            duration: reduceMotion ? 0 : 0.45,
+          }}
         >
           <FloatingToolbar
             role="status"

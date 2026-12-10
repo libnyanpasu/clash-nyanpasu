@@ -17,9 +17,11 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import { PROFILE_TYPE_NAMES, ProfileType } from '../../_modules/consts'
+import { ScriptOptionsDetailSection } from '../../_modules/script-options-dialog'
 import { ScriptStorageDetailSection } from '../../_modules/script-storage-dialog'
 import {
   isChainProfile,
+  isJavaScriptProfile,
   isProxyProfile,
   isScriptTransformProfile,
 } from '../../_modules/utils'
@@ -209,6 +211,10 @@ function RouteComponent() {
                     profiles={profiles}
                     globalTransforms={query.data?.global_transforms ?? []}
                   />
+                )}
+
+                {isJavaScriptProfile(currentProfile) && (
+                  <ScriptOptionsDetailSection profile={currentProfile} />
                 )}
 
                 {isScriptTransformProfile(currentProfile) && (

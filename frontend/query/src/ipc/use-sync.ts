@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type {
-  ConflictChoice,
   SyncConflict,
+  SyncResolution,
   SyncSecrets,
   SyncSettings,
   SyncSettingsView,
@@ -167,13 +167,10 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     onSettled: refreshAll,
   })
 
-  const resolveConflict = useMutation({
-    mutationFn: async (input: {
-      conflictId: string
-      choice: ConflictChoice
-    }) => {
+  const resolveConflicts = useMutation({
+    mutationFn: async (resolutions: SyncResolution[]) => {
       requireEnabled()
-      return await api.resolveSyncConflict(input.conflictId, input.choice)
+      return await api.resolveSyncConflicts(resolutions)
     },
     onSettled: refreshAll,
   })
@@ -196,7 +193,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     enable,
     disable,
     syncNow,
-    resolveConflict,
+    resolveConflicts,
     restoreSnapshot,
   }
 }

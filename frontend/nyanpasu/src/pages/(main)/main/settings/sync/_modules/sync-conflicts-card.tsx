@@ -42,7 +42,9 @@ function SyncConflictsControls() {
 
   const resolve = async (conflictId: string, choice: ConflictChoice) => {
     try {
-      await sync.resolveConflict.mutateAsync({ conflictId, choice })
+      await sync.resolveConflicts.mutateAsync([
+        { conflict_id: conflictId, choice },
+      ])
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
     }
@@ -86,7 +88,7 @@ function SyncConflictsControls() {
                   <Button
                     key={choice}
                     variant="stroked"
-                    disabled={sync.resolveConflict.isPending}
+                    disabled={sync.resolveConflicts.isPending}
                     onClick={() => resolve(conflict.id, choice)}
                   >
                     {m.settings_sync_resolution({ choice })}

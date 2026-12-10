@@ -1097,3 +1097,120 @@ async fn an_up_to_date_cycle_reports_zero_changes() {
     assert_eq!(status.last_result, Some(SyncOutcome::UpToDate));
     assert_eq!(status.last_changes, Some(SyncChanges::default()));
 }
+
+impl Device {
+    /// Ports for an actor over this device's state and documents.
+    fn actor_ports(&self, vault: &MemoryRemoteStore) -> SyncPorts {
+        SyncPorts {
+            state: self.state.clone(),
+            settings: Arc::new(NoSettings),
+            secrets: Arc::new(NoSecrets),
+            remote: Arc::new(FixedFactory(Arc::new(vault.connect()))),
+            portable: self.portable.clone(),
+            files: self.files.clone(),
+            snapshots: Arc::new(NoSnapshots),
+            status: Arc::new(NoStatus),
+            paths: self.ports.paths.clone(),
+            shutdown: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
+    /// Starts the owner over this device, configured for the vault.
+    async fn client(&self, vault: &MemoryRemoteStore) -> super::SyncClient {
+        let settings = SyncSettings {
+            provider: Some(ProviderConfig::Fs {
+                root: "vault".to_owned(),
+            }),
+            ..self.settings.clone()
+        };
+        let (settings_tx, _settings_rx) = tokio::sync::watch::channel(settings.clone());
+        let adapters: Arc<dyn RemoteStoreFactory> =
+            Arc::new(FixedFactory(Arc::new(vault.connect())));
+        super::SyncClient::spawn(
+            self.actor_ports(vault),
+            settings,
+            Some(adapters),
+            settings_tx,
+            tokio_util::sync::CancellationToken::new(),
+            &tokio_util::task::TaskTracker::new(),
+        )
+        .await
+        .unwrap()
+    }
+}
+
+/// Leaves `second` with open theme and language conflicts against `first`.
+async fn two_open_conflicts(vault: &MemoryRemoteStore) -> (Device, Device) {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let first = Device::new(vault, "first");
+    let second = Device::new(vault, "second");
+    first.sync(vault).await;
+    second.sync(vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.set_language(I18nLanguage::Japanese);
+    second.set_theme(ThemeMode::Light);
+    second.set_language(I18nLanguage::English);
+    first.sync(vault).await;
+    let report = second.sync(vault).await;
+    assert_eq!(report.conflicts.len(), 2, "{:?}", report.conflicts);
+    (first, second)
+}
+
+fn resolution(
+    conflict: &nyanpasu_runtime_values::sync::SyncConflict,
+    choice: nyanpasu_runtime_values::sync::ConflictChoice,
+) -> nyanpasu_runtime_values::sync::SyncResolution {
+    nyanpasu_runtime_values::sync::SyncResolution {
+        conflict_id: conflict.id.clone(),
+        choice,
+    }
+}
+
+#[tokio::test]
+async fn a_batch_of_resolutions_is_consumed_by_one_cycle() {
+    use nyanpasu_runtime_values::sync::ConflictChoice;
+    let vault = store();
+    let (_first, second) = two_open_conflicts(&vault).await;
+    let client = second.client(&vault).await;
+    let conflicts = client.conflicts().await.unwrap();
+    let resolutions = conflicts
+        .iter()
+        .map(|conflict| {
+            let choice = if conflict.unit.contains("theme") {
+                ConflictChoice::Local
+            } else {
+                ConflictChoice::Remote
+            };
+            resolution(conflict, choice)
+        })
+        .collect();
+
+    let report = client.resolve_conflicts(resolutions).await.unwrap();
+
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert!(client.conflicts().await.unwrap().is_empty());
+    assert_eq!(client.status().await.unwrap().open_conflicts, 0);
+}
+
+#[tokio::test]
+async fn a_batch_with_an_unknown_conflict_records_nothing() {
+    use nyanpasu_runtime_values::sync::{ConflictChoice, SyncResolution};
+    let vault = store();
+    let (_first, second) = two_open_conflicts(&vault).await;
+    let client = second.client(&vault).await;
+    let conflicts = client.conflicts().await.unwrap();
+    let mut resolutions = vec![resolution(&conflicts[0], ConflictChoice::Local)];
+    resolutions.push(SyncResolution {
+        conflict_id: "missing".to_owned(),
+        choice: ConflictChoice::Remote,
+    });
+
+    let result = client.resolve_conflicts(resolutions).await;
+
+    assert!(result.is_err(), "{result:?}");
+    let after = client.conflicts().await.unwrap();
+    assert!(
+        after.iter().all(|conflict| conflict.resolution.is_none()),
+        "{after:?}"
+    );
+}

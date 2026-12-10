@@ -16,7 +16,7 @@ use nyanpasu_config::{
 use nyanpasu_paths::{LogicalPath, PathResolver};
 use nyanpasu_runtime_values::{
     configuration::BackgroundChangeOrigin,
-    sync::{ConflictChoice, SyncConflict, SyncStatus},
+    sync::{SyncConflict, SyncResolution, SyncStatus},
 };
 use nyanpasu_state_engine::Version;
 use snafu::{ResultExt as _, Snafu};
@@ -838,12 +838,11 @@ impl super::NyanpasuClient {
         self.sync().sync_now().await
     }
 
-    pub async fn resolve_sync_conflict(
+    pub async fn resolve_sync_conflicts(
         &self,
-        conflict_id: String,
-        choice: ConflictChoice,
+        resolutions: Vec<SyncResolution>,
     ) -> Result<CycleReport, SyncFailure> {
-        self.sync().resolve_conflict(conflict_id, choice).await
+        self.sync().resolve_conflicts(resolutions).await
     }
 
     pub async fn restore_sync_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {

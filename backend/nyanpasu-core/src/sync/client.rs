@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings};
-use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflict, SyncStatus};
+use nyanpasu_runtime_values::sync::{SyncConflict, SyncResolution, SyncStatus};
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
@@ -127,17 +127,13 @@ impl SyncClient {
         .await
     }
 
-    pub async fn resolve_conflict(
+    /// Records the choices and runs one cycle; an unknown id records none.
+    pub async fn resolve_conflicts(
         &self,
-        conflict_id: String,
-        choice: ConflictChoice,
+        resolutions: Vec<SyncResolution>,
     ) -> Result<CycleReport, SyncFailure> {
-        self.call(|reply| Message::ResolveConflict {
-            conflict_id,
-            choice,
-            reply,
-        })
-        .await
+        self.call(|reply| Message::ResolveConflicts { resolutions, reply })
+            .await
     }
 
     pub async fn restore_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {

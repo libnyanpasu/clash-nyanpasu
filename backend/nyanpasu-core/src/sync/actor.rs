@@ -11,7 +11,7 @@ use nyanpasu_contracts::sync::{
     ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
 };
 use nyanpasu_runtime_values::sync::{
-    ConflictChoice, SyncAvailability, SyncConflict, SyncError, SyncOutcome, SyncPhase, SyncStatus,
+    SyncAvailability, SyncConflict, SyncError, SyncOutcome, SyncPhase, SyncResolution, SyncStatus,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
@@ -42,9 +42,9 @@ pub(super) enum Message {
         secrets: Option<ProviderSecrets>,
         reply: RpcReplyPort<Result<(), SyncFailure>>,
     },
-    ResolveConflict {
-        conflict_id: String,
-        choice: ConflictChoice,
+    /// Records every choice, then runs one cycle that consumes them all.
+    ResolveConflicts {
+        resolutions: Vec<SyncResolution>,
         reply: RpcReplyPort<Result<CycleReport, SyncFailure>>,
     },
     Conflicts(RpcReplyPort<Vec<SyncConflict>>),
@@ -397,24 +397,27 @@ impl Actor for SyncActor {
                 };
                 let _ = reply.send(result);
             }
-            Message::ResolveConflict {
-                conflict_id,
-                choice,
-                reply,
-            } => {
-                let mut found = false;
-                for conflict in &mut state.conflicts {
-                    if conflict.id == conflict_id {
-                        conflict.resolution = Some(choice);
-                        found = true;
-                    }
-                }
-                if !found {
+            Message::ResolveConflicts { resolutions, reply } => {
+                // Every id must name an open conflict before any choice is
+                // recorded, so a stale batch changes nothing.
+                if let Some(unknown) = resolutions.iter().find(|resolution| {
+                    !state
+                        .conflicts
+                        .iter()
+                        .any(|conflict| conflict.id == resolution.conflict_id)
+                }) {
                     let failure = SyncFailure::Failed {
-                        reason: format!("no open conflict {conflict_id:?}"),
+                        reason: format!("no open conflict {:?}", unknown.conflict_id),
                     };
                     let _ = reply.send(Err(failure));
                     return Ok(());
+                }
+                for resolution in &resolutions {
+                    for conflict in &mut state.conflicts {
+                        if conflict.id == resolution.conflict_id {
+                            conflict.resolution = Some(resolution.choice);
+                        }
+                    }
                 }
                 state.status.open_conflicts = state
                     .conflicts

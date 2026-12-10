@@ -185,7 +185,7 @@ command | report_issue | system | mutation | desktop | opener |
 command | report_window_ready | system | mutation | desktop | caller_webview |
 command | request_wifi_name_access | system | mutation | desktop |  |
 command | reset_remote_access_tls | remote_admin | mutation | desktop,local | http_server |
-command | resolve_sync_conflict | settings | mutation | desktop |  |
+command | resolve_sync_conflicts | settings | mutation | desktop |  |
 command | restart_application | system | mutation | desktop | lifecycle |
 command | restart_service | system | mutation | desktop | elevation | presentation
 command | restart_sidecar | system | mutation | desktop,http,local |  | elevation,os_integration,presentation

@@ -1546,15 +1546,17 @@ export function createRpcClient(
     /**  Runs one cycle now. */
     syncNow: (options?: InvokeOptions) =>
       __RPC_INVOKE<SyncRunView_Serialize>('sync_now', undefined, options),
-    /**  Records a conflict resolution and runs a cycle. */
-    resolveSyncConflict: (
-      conflictId: string,
-      choice: ConflictChoice,
+    /**
+     *  Records several conflict resolutions and runs one cycle; an unknown
+     *  conflict id records none of them.
+     */
+    resolveSyncConflicts: (
+      resolutions: SyncResolution[],
       options?: InvokeOptions,
     ) =>
       __RPC_INVOKE<SyncRunView_Serialize>(
-        'resolve_sync_conflict',
-        { conflictId, choice },
+        'resolve_sync_conflicts',
+        { resolutions },
         options,
       ),
     /**  Re-applies a snapshot's pre-images; the next cycle pushes them. */
@@ -13437,6 +13439,12 @@ export type SyncPhase =
 export type SyncProgress = {
   done: number
   total: number
+}
+
+/**  A recorded decision the next cycle consumes. */
+export type SyncResolution = {
+  conflict_id: string
+  choice: ConflictChoice
 }
 
 export type SyncRunPageSummary =

@@ -12,7 +12,7 @@ use nyanpasu_core::{
     client::NyanpasuClient,
     sync::{SettingsReply, SnapshotSummary},
 };
-use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflict, SyncStatus};
+use nyanpasu_runtime_values::sync::{SyncConflict, SyncResolution, SyncStatus};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -109,18 +109,15 @@ pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunVie
     Ok(client.sync_now().await?.into())
 }
 
-/// Records a conflict resolution and runs a cycle.
+/// Records several conflict resolutions and runs one cycle; an unknown
+/// conflict id records none of them.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
-pub async fn resolve_sync_conflict(
+pub async fn resolve_sync_conflicts(
     client: RpcState<'_, NyanpasuClient>,
-    conflict_id: String,
-    choice: ConflictChoice,
+    resolutions: Vec<SyncResolution>,
 ) -> Result<SyncRunView> {
-    Ok(client
-        .resolve_sync_conflict(conflict_id, choice)
-        .await?
-        .into())
+    Ok(client.resolve_sync_conflicts(resolutions).await?.into())
 }
 
 /// Re-applies a snapshot's pre-images; the next cycle pushes them.

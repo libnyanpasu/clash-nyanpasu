@@ -2,7 +2,7 @@ import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import { cva } from 'class-variance-authority'
 import { ComponentProps, PropsWithChildren } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { Card } from '@nyanpasu/ui/card'
+import { Card, CardContent, CardFooter } from '@nyanpasu/ui/card'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
@@ -34,14 +34,13 @@ export const Route = createFileRoute('/(main)/main/providers/')({
 })
 
 const providerCardVariants = cva([
-  'rounded-lg-inc flex flex-col justify-between gap-4',
-  'border-outline-variant border',
+  'flex flex-col justify-between',
   'transition-colors duration-200 motion-reduce:transition-none',
-  'hover:bg-surface-container-highest hover:border-outline',
+  'hover:bg-surface-container-highest',
 ])
 
 const providerCardLinkVariants = cva([
-  'flex flex-1 flex-col gap-3 p-4 pb-0 outline-none',
+  'flex-1 pb-0 outline-none',
   'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
 ])
 
@@ -58,7 +57,7 @@ const ProviderCard = ({ className, ...props }: ComponentProps<typeof Card>) => {
 
 const ProviderCardHeader = ({ name, type }: { name: string; type: string }) => {
   return (
-    <div className="flex flex-col" data-slot="providers-card-header">
+    <div className="flex flex-col">
       <TextMarquee className="text-base font-semibold">{name}</TextMarquee>
 
       <div className="text-on-surface-variant text-xs">{type}</div>
@@ -89,14 +88,8 @@ const ProviderCardFooter = ({
   onRefresh: () => void
 }) => {
   return (
-    <div
-      className="flex items-center justify-between gap-2 pr-2 pb-2 pl-4"
-      data-slot="providers-card-footer"
-    >
-      <div className="text-on-surface-variant text-xs text-nowrap">
-        {formatRelativeTime(updatedAt, Date.now(), getLocale())}
-      </div>
-
+    // The footer lays its children out in reverse, so the button comes first.
+    <CardFooter className="justify-between pl-4">
       <Button
         variant="tonal"
         size="sm"
@@ -107,7 +100,11 @@ const ProviderCardFooter = ({
       >
         <RefreshRounded />
       </Button>
-    </div>
+
+      <div className="text-on-surface-variant text-xs text-nowrap">
+        {formatRelativeTime(updatedAt, Date.now(), getLocale())}
+      </div>
+    </CardFooter>
   )
 }
 
@@ -151,41 +148,41 @@ const Proxies = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
 
   return (
     <ProviderCard>
-      <Link
-        className={providerCardLinkVariants()}
-        to="/main/providers/proxies/$key"
-        params={{
-          key: data.name,
-        }}
-        data-slot="providers-card-link"
-      >
-        <ProviderCardHeader
-          name={data.name}
-          type={`${data.vehicleType}/${data.type}`}
-        />
+      <CardContent className={providerCardLinkVariants()} asChild>
+        <Link
+          to="/main/providers/proxies/$key"
+          params={{
+            key: data.name,
+          }}
+        >
+          <ProviderCardHeader
+            name={data.name}
+            type={`${data.vehicleType}/${data.type}`}
+          />
 
-        <ProviderCardCount>
-          {m.providers_proxies_proxy_count_label({
-            count: data.proxyCount,
-          })}
-        </ProviderCardCount>
+          <ProviderCardCount>
+            {m.providers_proxies_proxy_count_label({
+              count: data.proxyCount,
+            })}
+          </ProviderCardCount>
 
-        {hasSubscriptionInfo && (
-          <div className="text-on-surface-variant flex flex-col gap-2 text-xs">
-            <LinearProgress value={progress} />
+          {hasSubscriptionInfo && (
+            <div className="text-on-surface-variant flex flex-col gap-2 text-xs">
+              <LinearProgress value={progress} />
 
-            <TextMarquee>
-              <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                <div>{progress.toFixed(2)}%</div>
+              <TextMarquee>
+                <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                  <div>{progress.toFixed(2)}%</div>
 
-                <div>
-                  {formatBytes(used)} / {formatBytes(total)}
+                  <div>
+                    {formatBytes(used)} / {formatBytes(total)}
+                  </div>
                 </div>
-              </div>
-            </TextMarquee>
-          </div>
-        )}
-      </Link>
+              </TextMarquee>
+            </div>
+          )}
+        </Link>
+      </CardContent>
 
       <ProviderCardFooter
         name={data.name}
@@ -204,25 +201,25 @@ const Rules = ({ data }: { data: ClashRulesProviderQueryItem }) => {
 
   return (
     <ProviderCard>
-      <Link
-        className={providerCardLinkVariants()}
-        to="/main/providers/rules/$key"
-        params={{
-          key: data.name,
-        }}
-        data-slot="providers-card-link"
-      >
-        <ProviderCardHeader
-          name={data.name}
-          type={`${data.vehicleType}/${data.type}`}
-        />
+      <CardContent className={providerCardLinkVariants()} asChild>
+        <Link
+          to="/main/providers/rules/$key"
+          params={{
+            key: data.name,
+          }}
+        >
+          <ProviderCardHeader
+            name={data.name}
+            type={`${data.vehicleType}/${data.type}`}
+          />
 
-        <ProviderCardCount>
-          {m.providers_rules_rule_count_label({
-            count: data.ruleCount ?? 0,
-          })}
-        </ProviderCardCount>
-      </Link>
+          <ProviderCardCount>
+            {m.providers_rules_rule_count_label({
+              count: data.ruleCount ?? 0,
+            })}
+          </ProviderCardCount>
+        </Link>
+      </CardContent>
 
       <ProviderCardFooter
         name={data.name}

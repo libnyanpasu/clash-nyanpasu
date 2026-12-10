@@ -1,23 +1,20 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSetting } from '@nyanpasu/query'
 import { LoggingLevel_Serialize } from '@nyanpasu/rpc/types'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function AppLogLevelSelector() {
   const { value, upsert } = useSetting('app_log_level')
@@ -36,40 +33,32 @@ export default function AppLogLevelSelector() {
   } satisfies Record<LoggingLevel_Serialize, string>
 
   return (
-    <SettingsCard data-slot="log-level-selector">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent data-slot="log-level-selector-trigger" asChild>
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_nyanpasu_app_log_level_label()}
-                  </ItemLabelText>
+    <Item data-slot="app-log-level-selector">
+      <ItemContent>
+        <ItemTitle>{m.settings_nyanpasu_app_log_level_label()}</ItemTitle>
+      </ItemContent>
 
-                  <ItemLabelDescription>
-                    {value ? messages[value] : null}
-                  </ItemLabelDescription>
-                </ItemLabel>
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={value}
+          onValueChange={(level) =>
+            handleChange(level as LoggingLevel_Serialize)
+          }
+        >
+          <SelectTrigger aria-label={m.settings_nyanpasu_app_log_level_label()}>
+            <SelectValue />
+          </SelectTrigger>
 
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(messages).map(([key, message]) => (
-            <DropdownMenuCheckboxItem
-              checked={value === key}
-              key={key}
-              onSelect={() => handleChange(key as LoggingLevel_Serialize)}
-            >
-              {message}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(messages).map(([key, message]) => (
+              <SelectItem key={key} value={key}>
+                {message}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

@@ -1,11 +1,16 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { byteUnitLabel } from '@/utils/information-unit'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -16,10 +21,6 @@ import {
 } from '@nyanpasu/rpc/types'
 import { SettingsSliderRow } from '../../../_modules/settings-slider-row'
 import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
   SettingsCard,
   SettingsCardContent,
 } from '../../../../_modules/settings-card'
@@ -97,46 +98,37 @@ export default function CoreLogStorageConfig() {
         </SettingsCardContent>
       </SettingsCard>
 
-      <SettingsCard data-slot="core-log-compression-selector">
-        <DropdownMenu align="end">
-          <DropdownMenuTrigger asChild>
-            <SettingsCardContent
-              data-slot="core-log-compression-selector-trigger"
-              asChild
+      <Item data-slot="core-log-compression-selector">
+        <ItemContent>
+          <ItemTitle>
+            {m.settings_clash_settings_core_log_compression_label()}
+          </ItemTitle>
+        </ItemContent>
+
+        <ItemTrailing>
+          <Select
+            variant="chip"
+            value={settings.compression}
+            onValueChange={(compression) =>
+              handleCompressionChange(compression as CoreLogCompression)
+            }
+          >
+            <SelectTrigger
+              aria-label={m.settings_clash_settings_core_log_compression_label()}
             >
-              <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-                <ItemContainer>
-                  <ItemLabel>
-                    <ItemLabelText>
-                      {m.settings_clash_settings_core_log_compression_label()}
-                    </ItemLabelText>
+              <SelectValue />
+            </SelectTrigger>
 
-                    <ItemLabelDescription>
-                      {compressionMessages[settings.compression]}
-                    </ItemLabelDescription>
-                  </ItemLabel>
-
-                  <ArrowForwardIosRounded />
-                </ItemContainer>
-              </Button>
-            </SettingsCardContent>
-          </DropdownMenuTrigger>
-
-          <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-            {Object.entries(compressionMessages).map(([key, message]) => (
-              <DropdownMenuCheckboxItem
-                checked={settings.compression === key}
-                key={key}
-                onSelect={() =>
-                  handleCompressionChange(key as CoreLogCompression)
-                }
-              >
-                {message}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SettingsCard>
+            <SelectContent>
+              {Object.entries(compressionMessages).map(([key, message]) => (
+                <SelectItem key={key} value={key}>
+                  {message}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </ItemTrailing>
+      </Item>
     </>
   )
 }

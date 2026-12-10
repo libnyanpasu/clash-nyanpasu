@@ -74,16 +74,14 @@ test('release channel is part of update preferences and can be changed', async (
   const view = await render(<UpdatePreferencesCard />)
   onTestFinished(async () => view.unmount())
 
-  const channel = view.getByRole('button', {
+  const channel = view.getByRole('combobox', {
     name: m.release_channel_label(),
   })
   await expect
     .element(channel.getByText(m.release_channel_stable(), { exact: true }))
     .toBeVisible()
   await channel.click()
-  await view
-    .getByRole('menuitemcheckbox', { name: m.release_channel_beta() })
-    .click()
+  await view.getByRole('option', { name: m.release_channel_beta() }).click()
 
   expect(state.changeChannel).toHaveBeenCalledWith('beta')
 })

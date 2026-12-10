@@ -17,9 +17,12 @@ import {
   ItemTitle,
 } from '@nyanpasu/ui/item-group'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -162,18 +165,25 @@ const PortStrategyForm = ({
           control={form.control}
           render={({ field }) => (
             <div className="flex flex-col gap-2">
-              <SegmentedButton
+              <Select
+                variant="outlined"
                 value={field.value}
-                onValueChange={(next) => {
-                  if (next) field.onChange(next)
-                }}
+                onValueChange={(next) => field.onChange(next)}
               >
-                {PORT_STRATEGY_KINDS.map((item) => (
-                  <SegmentedButtonItem key={item} value={item}>
-                    {STRATEGY_LABELS[item]()}
-                  </SegmentedButtonItem>
-                ))}
-              </SegmentedButton>
+                <SelectTrigger data-slot="proxy-port-strategy">
+                  <SelectValue
+                    placeholder={m.settings_clash_settings_port_strategy_label()}
+                  />
+                </SelectTrigger>
+
+                <SelectContent>
+                  {PORT_STRATEGY_KINDS.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {STRATEGY_LABELS[item]()}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               <p className="text-on-surface-variant px-1 text-sm">
                 {STRATEGY_DESCRIPTIONS[field.value]()}

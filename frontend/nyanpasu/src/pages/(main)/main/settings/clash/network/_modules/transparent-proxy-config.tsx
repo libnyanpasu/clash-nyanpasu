@@ -17,9 +17,12 @@ import {
 } from '@nyanpasu/ui/dialog'
 import { Input } from '@nyanpasu/ui/input'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -284,7 +287,7 @@ export default function TransparentProxyConfigSettings() {
       <SettingsGroup>
         <SettingsCard data-slot="transparent-proxy-config-card">
           <SettingsCardContent className="flex flex-col gap-4 py-4">
-            <div className="flex flex-col gap-2">
+            <ItemContainer>
               <ItemLabel>
                 <ItemLabelText>
                   {m.settings_clash_transparent_proxy_mode_label()}
@@ -294,32 +297,41 @@ export default function TransparentProxyConfigSettings() {
                 </ItemLabelDescription>
               </ItemLabel>
 
-              <SegmentedButton
+              <Select
+                variant="chip"
                 value={config.mode}
                 onValueChange={handleModeChange}
                 disabled={transparentProxy.isPending}
               >
-                {(['disabled', 'redir', 'tproxy'] as const).map((mode) => (
-                  <SegmentedButtonItem
-                    key={mode}
-                    value={mode}
-                    disabled={
-                      mode !== 'disabled' &&
-                      activationDisabled &&
-                      config.mode === 'disabled'
-                    }
-                  >
-                    {modeLabels[mode]}
-                  </SegmentedButtonItem>
-                ))}
-              </SegmentedButton>
+                <SelectTrigger
+                  aria-label={m.settings_clash_transparent_proxy_mode_label()}
+                >
+                  <SelectValue />
+                </SelectTrigger>
 
-              {!serviceMode.value && (
-                <p className="text-on-surface-variant text-sm">
-                  {m.settings_clash_transparent_proxy_service_mode_required()}
-                </p>
-              )}
-            </div>
+                <SelectContent>
+                  {(['disabled', 'redir', 'tproxy'] as const).map((mode) => (
+                    <SelectItem
+                      key={mode}
+                      value={mode}
+                      disabled={
+                        mode !== 'disabled' &&
+                        activationDisabled &&
+                        config.mode === 'disabled'
+                      }
+                    >
+                      {modeLabels[mode]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ItemContainer>
+
+            {!serviceMode.value && (
+              <p className="text-on-surface-variant text-sm">
+                {m.settings_clash_transparent_proxy_service_mode_required()}
+              </p>
+            )}
           </SettingsCardContent>
         </SettingsCard>
 

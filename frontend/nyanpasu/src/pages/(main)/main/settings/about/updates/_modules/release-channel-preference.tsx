@@ -1,10 +1,17 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -36,51 +43,46 @@ export default function ReleaseChannelPreference() {
   })
 
   return (
-    <DropdownMenu align="end">
-      <DropdownMenuTrigger asChild>
-        <button
-          data-slot="about-release-channel-preference"
-          aria-label={m.release_channel_label()}
+    <Item data-slot="about-release-channel-preference">
+      <ItemContent>
+        <ItemTitle>{m.settings_about_channel_title()}</ItemTitle>
+
+        {isChannelLocked ? (
+          <ItemDescription>{notices.nightly}</ItemDescription>
+        ) : null}
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={releaseChannel}
           disabled={
             !releaseChannel || isChannelLocked || isBusy || mutation.isPending
           }
-          type="button"
-          className="bg-surface-container dark:bg-surface-container-high hover:bg-on-surface/8 flex h-16 w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          onValueChange={(channel) => handleChange(channel as ReleaseChannel)}
         >
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span>{m.settings_about_channel_title()}</span>
+          <SelectTrigger aria-label={m.release_channel_label()}>
+            <SelectValue>
+              {releaseChannel && labels[releaseChannel]}
+            </SelectValue>
+          </SelectTrigger>
 
-            <span className="text-on-surface-variant truncate text-xs">
-              {isChannelLocked
-                ? notices.nightly
-                : releaseChannel
-                  ? labels[releaseChannel]
-                  : null}
-            </span>
-          </div>
-
-          <ArrowForwardIosRounded className="shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
-
-      <DropdownMenuContent>
-        {(Object.keys(labels) as ReleaseChannel[]).map((channel) => (
-          <DropdownMenuCheckboxItem
-            key={channel}
-            checked={releaseChannel === channel}
-            onSelect={() => handleChange(channel)}
-          >
-            <span className="flex flex-col gap-0.5">
-              <span>{labels[channel]}</span>
-              {notices[channel] && (
-                <span className="text-on-surface-variant text-xs">
-                  {notices[channel]}
+          <SelectContent>
+            {(Object.keys(labels) as ReleaseChannel[]).map((channel) => (
+              <SelectItem key={channel} value={channel}>
+                <span className="flex flex-col gap-0.5">
+                  <span>{labels[channel]}</span>
+                  {notices[channel] && (
+                    <span className="text-on-surface-variant text-xs">
+                      {notices[channel]}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

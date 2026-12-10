@@ -29,8 +29,8 @@ test('shows that ipv6 is forced off and hands it to the profile', async ({
     vi.clearAllMocks()
   })
 
-  const trigger = view.getByRole('button', {
-    name: new RegExp(m.settings_clash_settings_ipv6_label()),
+  const trigger = view.getByRole('combobox', {
+    name: m.settings_clash_settings_ipv6_label(),
   })
   await expect
     .poll(() => trigger.element().textContent)
@@ -38,7 +38,7 @@ test('shows that ipv6 is forced off and hands it to the profile', async ({
 
   await trigger.click()
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_clash_settings_managed_guard_field_unmanaged(),
     })
     .click()
@@ -58,12 +58,12 @@ test('shows an error when saving ipv6 fails', async ({ onTestFinished }) => {
   })
 
   await view
-    .getByRole('button', {
-      name: new RegExp(m.settings_clash_settings_ipv6_label()),
+    .getByRole('combobox', {
+      name: m.settings_clash_settings_ipv6_label(),
     })
     .click()
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_clash_settings_managed_guard_field_enabled(),
     })
     .click()

@@ -58,6 +58,16 @@ const customStyle = () => document.getElementById('custom-theme')?.innerHTML
 const press = (locator: { element: () => Element }) =>
   (locator.element() as HTMLElement).click()
 
+type View = Awaited<ReturnType<typeof renderPage>>['view']
+
+// Opens the chip select named `label` and presses its option `option`.
+async function pick(view: View, label: string, option: string) {
+  press(view.getByRole('combobox', { name: label }))
+  const choice = view.getByRole('option', { name: option })
+  await expect.element(choice).toBeInTheDocument()
+  press(choice)
+}
+
 async function renderPage(
   onTestFinished: (fn: () => void | Promise<void>) => void,
 ) {
@@ -137,15 +147,15 @@ test('Apply saves every changed option in one patch, then the dock leaves', asyn
       name: m.settings_user_interface_theme_style_fruit_salad(),
     }),
   )
-  press(
-    view.getByRole('radio', {
-      name: m.settings_user_interface_theme_contrast_high(),
-    }),
+  await pick(
+    view,
+    m.settings_user_interface_theme_contrast_label(),
+    m.settings_user_interface_theme_contrast_high(),
   )
-  press(
-    view.getByRole('radio', {
-      name: m.settings_user_interface_theme_spec_2021(),
-    }),
+  await pick(
+    view,
+    m.settings_user_interface_theme_spec_label(),
+    m.settings_user_interface_theme_spec_2021(),
   )
   await expect.poll(dockVisible).toBe(true)
 

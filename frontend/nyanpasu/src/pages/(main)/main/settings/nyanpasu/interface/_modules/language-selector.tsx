@@ -1,22 +1,19 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { useLanguage } from '@/components/providers/language-provider'
 import { m } from '@/paraglide/messages'
 import { Locale, locales } from '@/paraglide/runtime'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function LanguageSelector() {
   const { language, setLanguage } = useLanguage()
@@ -26,42 +23,32 @@ export default function LanguageSelector() {
   }
 
   return (
-    <SettingsCard data-slot="language-selector-card">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent data-slot="language-selector-trigger" asChild>
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_user_interface_language_label()}
-                  </ItemLabelText>
+    <Item data-slot="language-selector">
+      <ItemContent>
+        <ItemTitle>{m.settings_user_interface_language_label()}</ItemTitle>
+      </ItemContent>
 
-                  <ItemLabelDescription>
-                    {language
-                      ? m.language(language, { locale: language })
-                      : null}
-                  </ItemLabelDescription>
-                </ItemLabel>
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={language}
+          onValueChange={handleLanguageChange}
+        >
+          <SelectTrigger
+            aria-label={m.settings_user_interface_language_label()}
+          >
+            <SelectValue />
+          </SelectTrigger>
 
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(locales).map(([key, locale]) => (
-            <DropdownMenuCheckboxItem
-              checked={language === locale}
-              key={key}
-              onSelect={() => handleLanguageChange(locale)}
-            >
-              {m.language(key, { locale })}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(locales).map(([key, locale]) => (
+              <SelectItem key={key} value={locale}>
+                {m.language(key, { locale })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

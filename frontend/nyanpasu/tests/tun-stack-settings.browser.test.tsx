@@ -73,16 +73,16 @@ test('lists only the stacks the core reads and saves the selected one', async ({
   onTestFinished(() => view.unmount())
 
   await view
-    .getByRole('button', {
-      name: new RegExp(m.settings_clash_settings_tun_stack_label()),
+    .getByRole('combobox', {
+      name: m.settings_clash_settings_tun_stack_label(),
     })
     .click()
   await expect
-    .element(view.getByRole('menuitemcheckbox', { name: 'gVisor' }))
-    .toBeChecked()
-  expect(view.getByRole('menuitemcheckbox').elements()).toHaveLength(2)
+    .element(view.getByRole('option', { name: 'gVisor' }))
+    .toHaveAttribute('data-state', 'checked')
+  expect(view.getByRole('option').elements()).toHaveLength(2)
 
-  await view.getByRole('menuitemcheckbox', { name: 'System' }).click()
+  await view.getByRole('option', { name: 'System' }).click()
   await expect
     .poll(() => backend.upsert.mock.lastCall)
     .toEqual(['tun_stack', 'system'])
@@ -135,18 +135,16 @@ test('sets the congestion controller and hands it back to the core', async ({
   onTestFinished(() => view.unmount())
 
   await view
-    .getByRole('button', {
-      name: new RegExp(
-        m.settings_clash_settings_tun_congestion_controller_label(),
-      ),
+    .getByRole('combobox', {
+      name: m.settings_clash_settings_tun_congestion_controller_label(),
     })
     .click()
   await expect
-    .element(view.getByRole('menuitemcheckbox', { name: 'BBR', exact: true }))
-    .toBeChecked()
+    .element(view.getByRole('option', { name: 'BBR', exact: true }))
+    .toHaveAttribute('data-state', 'checked')
 
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_clash_settings_tun_congestion_controller_core_default(),
     })
     .click()

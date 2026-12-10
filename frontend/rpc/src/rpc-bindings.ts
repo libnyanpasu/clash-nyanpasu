@@ -462,6 +462,15 @@ export function createRpcClient(
       ),
     readProfileFile: (uid: ProfileId, options?: InvokeOptions) =>
       __RPC_INVOKE<string>('read_profile_file', { uid }, options),
+    getScriptTransformOptions: (
+      transformId: ProfileId,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'get_script_transform_options',
+        { transformId },
+        options,
+      ),
     listScriptStorageItems: (
       transformId: ProfileId,
       scope: ScriptStorageScope | null,
@@ -1317,6 +1326,25 @@ export function createRpcClient(
         { uid, fileData },
         options,
       ),
+    setScriptTransformOptions: (
+      transformId: ProfileId,
+      options: { [key in string]: Value },
+      _options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'set_script_transform_options',
+        { transformId, options },
+        _options,
+      ),
+    resetScriptTransformOptions: (
+      transformId: ProfileId,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptTransformOptionsSnapshot_Serialize>(
+        'reset_script_transform_options',
+        { transformId },
+        options,
+      ),
     setScriptStorageItem: (
       transformId: ProfileId,
       key: string,
@@ -1861,6 +1889,27 @@ export const HTTP_COMMANDS = [
     permission: { resource: 'profile', access: 'read' },
     effect: 'query',
     sensitive: true,
+  },
+  {
+    name: 'get_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'set_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'reset_script_transform_options',
+    namespace: 'profile.script_options',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
   },
   {
     name: 'list_script_storage_items',
@@ -12461,8 +12510,153 @@ export type ScriptExecutionError = {
   operation: ScriptOperation
 }
 
+/**  Declarative metadata and option schema extracted from a `defineTransform(...)` script. */
+export type ScriptManifest =
+  ScriptManifest_Serialize | ScriptManifest_Deserialize
+
+/**  Declarative metadata and option schema extracted from a `defineTransform(...)` script. */
+export type ScriptManifest_Deserialize = {
+  meta?: ScriptTransformMeta_Deserialize | null
+  /**  Option fields in the exact insertion order declared by the script. */
+  options?: ScriptOptionField_Deserialize[]
+}
+
+/**  Declarative metadata and option schema extracted from a `defineTransform(...)` script. */
+export type ScriptManifest_Serialize = {
+  meta?: ScriptTransformMeta_Serialize
+  /**  Option fields in the exact insertion order declared by the script. */
+  options: ScriptOptionField_Serialize[]
+}
+
 /**  The operation that requires a compiled script engine. */
 export type ScriptOperation = 'transform' | 'item_predicate' | 'item_expression'
+
+/**  One selectable choice inside a `select` or `multiselect` option field. */
+export type ScriptOptionChoice =
+  ScriptOptionChoice_Serialize | ScriptOptionChoice_Deserialize
+
+/**  One selectable choice inside a `select` or `multiselect` option field. */
+export type ScriptOptionChoice_Deserialize = {
+  label: string
+  value: string
+  description?: string | null
+}
+
+/**  One selectable choice inside a `select` or `multiselect` option field. */
+export type ScriptOptionChoice_Serialize = {
+  label: string
+  value: string
+  description?: string
+}
+
+/**  Pure declarative visibility condition referencing another field in the same manifest. */
+export type ScriptOptionCondition =
+  | ({ field: string; equals: Value } & { one_of?: never })
+  | ({ field: string; one_of: Value[] } & { equals?: never })
+
+/**  One declarative configuration field inside [`ScriptManifest::options`]. */
+export type ScriptOptionField =
+  ScriptOptionField_Serialize | ScriptOptionField_Deserialize
+
+/**  Strictly controlled primitive kinds for script option fields. */
+export type ScriptOptionFieldSpec =
+  ScriptOptionFieldSpec_Serialize | ScriptOptionFieldSpec_Deserialize
+
+/**  Strictly controlled primitive kinds for script option fields. */
+export type ScriptOptionFieldSpec_Deserialize =
+  | { type: 'boolean'; default?: boolean | null }
+  | {
+      type: 'string'
+      default?: string | null
+      placeholder?: string | null
+      multiline?: boolean
+      secret?: boolean
+      pattern?: string | null
+      min_length?: number | null
+      max_length?: number | null
+    }
+  | {
+      type: 'number'
+      default?: number | null
+      min?: number | null
+      max?: number | null
+      step?: number | null
+      integer?: boolean
+    }
+  | {
+      type: 'select'
+      default?: string | null
+      options: ScriptOptionChoice_Deserialize[]
+    }
+  | {
+      type: 'multiselect'
+      default?: string[] | null
+      options: ScriptOptionChoice_Deserialize[]
+    }
+  | {
+      type: 'string_list'
+      default?: string[] | null
+      placeholder?: string | null
+      max_items?: number | null
+    }
+
+/**  Strictly controlled primitive kinds for script option fields. */
+export type ScriptOptionFieldSpec_Serialize =
+  | { type: 'boolean'; default?: boolean }
+  | {
+      type: 'string'
+      default?: string
+      placeholder?: string
+      multiline: boolean
+      secret: boolean
+      pattern?: string
+      min_length?: number
+      max_length?: number
+    }
+  | {
+      type: 'number'
+      default?: number | null
+      min?: number | null
+      max?: number | null
+      step?: number | null
+      integer: boolean
+    }
+  | {
+      type: 'select'
+      default?: string
+      options: ScriptOptionChoice_Serialize[]
+    }
+  | {
+      type: 'multiselect'
+      default?: string[]
+      options: ScriptOptionChoice_Serialize[]
+    }
+  | {
+      type: 'string_list'
+      default?: string[]
+      placeholder?: string
+      max_items?: number
+    }
+
+/**  One declarative configuration field inside [`ScriptManifest::options`]. */
+export type ScriptOptionField_Deserialize = {
+  key: string
+  label: string
+  description?: string | null
+  group?: string | null
+  required?: boolean
+  visible_when?: ScriptOptionCondition | null
+} & ScriptOptionFieldSpec_Deserialize
+
+/**  One declarative configuration field inside [`ScriptManifest::options`]. */
+export type ScriptOptionField_Serialize = {
+  key: string
+  label: string
+  description?: string
+  group?: string
+  required: boolean
+  visible_when?: ScriptOptionCondition
+} & ScriptOptionFieldSpec_Serialize
 
 export type ScriptRuntime = 'javascript' | 'lua'
 
@@ -12508,14 +12702,57 @@ export type ScriptStorageUsage = {
 export type ScriptTransform =
   ScriptTransform_Serialize | ScriptTransform_Deserialize
 
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta =
+  ScriptTransformMeta_Serialize | ScriptTransformMeta_Deserialize
+
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta_Deserialize = {
+  name?: string | null
+  version?: string | null
+  description?: string | null
+  author?: string | null
+}
+
+/**  Optional descriptive metadata declared inside `defineTransform({ meta })`. */
+export type ScriptTransformMeta_Serialize = {
+  name?: string
+  version?: string
+  description?: string
+  author?: string
+}
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot =
+  | ScriptTransformOptionsSnapshot_Serialize
+  | ScriptTransformOptionsSnapshot_Deserialize
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot_Deserialize = {
+  manifest?: ScriptManifest_Deserialize | null
+  saved_values?: { [key in string]: Value }
+  effective_values?: { [key in string]: Value }
+  schema_error?: string | null
+}
+
+/**  Snapshot returned by script transform options inspection and mutations. */
+export type ScriptTransformOptionsSnapshot_Serialize = {
+  manifest?: ScriptManifest_Serialize
+  saved_values: { [key in string]: Value }
+  effective_values: { [key in string]: Value }
+  schema_error?: string
+}
+
 export type ScriptTransform_Deserialize = {
   source: ProfileSource_Deserialize
   runtime: ScriptRuntime
+  options?: { [key in string]: Value }
 }
 
 export type ScriptTransform_Serialize = {
   source: ProfileSource_Serialize
   runtime: ScriptRuntime
+  options?: { [key in string]: Value }
 }
 
 /**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */
@@ -13913,6 +14150,7 @@ export type TransformDefinition_Deserialize =
       type: 'script'
       source: ProfileSource_Deserialize
       runtime: ScriptRuntime
+      options?: { [key in string]: Value }
     }
 
 /**  A named config transformer. Transform profiles are reusable but not activatable. */
@@ -13920,7 +14158,12 @@ export type TransformDefinition_Serialize =
   /**  Declarative YAML overlay/patch. This is the new name for legacy Merge. */
   | { type: 'overlay'; source: ProfileSource_Serialize }
   /**  Imperative JS/Lua transform. */
-  | { type: 'script'; source: ProfileSource_Serialize; runtime: ScriptRuntime }
+  | {
+      type: 'script'
+      source: ProfileSource_Serialize
+      runtime: ScriptRuntime
+      options?: { [key in string]: Value }
+    }
 
 export type TransformFailure =
   { kind: 'profile'; id: string } | { kind: 'builtin'; name: string }

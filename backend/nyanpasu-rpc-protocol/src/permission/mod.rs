@@ -159,6 +159,7 @@ mod tests {
                 "get_proxy_group_icons",
                 "get_runtime_config",
                 "get_runtime_yaml",
+                "get_script_transform_options",
                 "get_service_install_prompt",
                 "get_storage_item",
                 "get_storage_locations",

@@ -133,3 +133,40 @@ test('the script template types its profile parameter', async () => {
     expect.arrayContaining(['proxies', 'rules', 'dns']),
   )
 })
+
+test('defineTransform from nyan:sdk narrows ctx.options in the real worker', async () => {
+  const model = open(
+    'declarative.js',
+    'javascript',
+    [
+      "import { defineTransform } from 'nyan:sdk'",
+      'export default defineTransform({',
+      '  options: {',
+      '    mode: {',
+      "      type: 'select',",
+      "      label: 'Mode',",
+      "      default: 'rule',",
+      '      options: [',
+      "        { label: 'Rule', value: 'rule' },",
+      "        { label: 'Global', value: 'global' },",
+      '      ],',
+      '    },',
+      '  },',
+      '  transform(config, ctx) {',
+      '    ctx.options.mode',
+      '    return config',
+      '  },',
+      '})',
+    ].join('\n'),
+  )
+  const worker = await javaScriptWorker(model.uri)
+  const uri = model.uri.toString()
+
+  const info = (await worker.getQuickInfoAtPosition(
+    uri,
+    model.getOffsetAt({ lineNumber: 15, column: 18 }),
+  )) as { displayParts: { text: string }[] } | undefined
+  expect(info?.displayParts.map(({ text }) => text).join('')).toContain(
+    'mode: "rule" | "global"',
+  )
+})

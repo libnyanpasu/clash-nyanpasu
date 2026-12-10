@@ -11,6 +11,34 @@ export interface JavaScriptSnippet {
 /** The snippets with their descriptions in the current language. */
 export const getJavaScriptSnippetList = (): readonly JavaScriptSnippet[] => [
   {
+    label: 'nyan-transform',
+    detail: 'export default defineTransform({ … })',
+    insertText: [
+      "import { defineTransform } from 'nyan:sdk'",
+      '',
+      'export default defineTransform({',
+      '\tmeta: {',
+      "\t\tname: '${1:My Transform}',",
+      "\t\tversion: '${2:1.0.0}',",
+      '\t},',
+      '\toptions: {',
+      '\t\t${3:enabled}: {',
+      "\t\t\ttype: 'boolean',",
+      "\t\t\tlabel: '${4:Enable Transform}',",
+      '\t\t\tdefault: true,',
+      '\t\t},',
+      '\t},',
+      '\ttransform(config, ctx) {',
+      '\t\tif (!ctx.options.${3:enabled}) {',
+      '\t\t\treturn config',
+      '\t\t}',
+      '\t\t$0',
+      '\t\treturn config',
+      '\t},',
+      '})',
+    ].join('\n'),
+  },
+  {
     label: 'nyanpasu-script',
     detail: 'export default function main(config)',
     insertText: [
@@ -31,6 +59,11 @@ export const getJavaScriptSnippetList = (): readonly JavaScriptSnippet[] => [
       '\treturn config',
       '}',
     ].join('\n'),
+  },
+  {
+    label: 'import-sdk',
+    detail: "import { defineTransform } from 'nyan:sdk'",
+    insertText: "import { defineTransform } from 'nyan:sdk'",
   },
   {
     label: 'import-utils',

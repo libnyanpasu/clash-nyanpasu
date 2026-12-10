@@ -178,6 +178,7 @@ describe('Boa runtime globals', () => {
 
 describe('nyan: modules', () => {
   const imports = [
+    "import { defineTransform } from 'nyan:sdk'",
     "import { yaml } from 'nyan:utils'",
     "import YAML, { parse } from 'nyan:yaml'",
     "import { isEqual, chunk } from 'nyan:es-toolkit'",
@@ -187,18 +188,24 @@ describe('nyan: modules', () => {
 
   test('resolve every builtin module without type errors', () => {
     const source = `${imports}
-export default function main(config) {
-  const doc = yaml\`a: 1\`
-  const text = YAML.stringify(parse('a: 1'))
-  return { doc, text, same: isEqual(1, 1), c: chunk([1, 2], 1), d: dedent('x'), b: Base64.encode('x') }
-}`
+export default defineTransform({
+  transform(config) {
+    const doc = yaml\`a: 1\`
+    const text = YAML.stringify(parse('a: 1'))
+    void { doc, text, same: isEqual(1, 1), c: chunk([1, 2], 1), d: dedent('x'), b: Base64.encode('x') }
+    return config
+  },
+})`
 
     expect(diagnosticMessages('getSemanticDiagnostics', source)).toEqual([])
   })
 
-  test('document the engine-local nyan:utils yaml template', () => {
+  test('document the engine-local nyan:utils yaml template and nyan:sdk defineTransform', () => {
     expect(hoverText("import { ya|ml } from 'nyan:utils'")).toContain(
       'function yaml',
+    )
+    expect(hoverText("import { define|Transform } from 'nyan:sdk'")).toContain(
+      'function defineTransform',
     )
   })
 
@@ -210,17 +217,156 @@ export default function main(config) {
     expect(completionNames("import { | } from 'nyan:es-toolkit'")).toEqual(
       expect.arrayContaining(['chunk', 'isEqual', 'groupBy']),
     )
+    expect(completionNames("import { | } from 'nyan:sdk'")).toContain(
+      'defineTransform',
+    )
   })
 
   test('suggest the module specifiers', () => {
     expect(completionNames("import x from 'nyan:|'")).toEqual(
       expect.arrayContaining([
+        'nyan:sdk',
         'nyan:utils',
         'nyan:yaml',
         'nyan:es-toolkit',
         'nyan:dedent',
         'nyan:js-base64',
       ]),
+    )
+  })
+})
+
+describe('defineTransform typed schema inference', () => {
+  const declarativeScript = (body: string) =>
+    [
+      '// @ts-check',
+      "import { defineTransform } from 'nyan:sdk'",
+      '',
+      'export default defineTransform({',
+      '  meta: {',
+      "    name: 'Smart Routing',",
+      "    version: '1.2.0',",
+      '  },',
+      '  options: {',
+      '    enableIpv6: {',
+      "      type: 'boolean',",
+      "      label: 'Enable IPv6',",
+      '      default: true,',
+      '    },',
+      '    mode: {',
+      "      type: 'select',",
+      "      label: 'Routing Mode',",
+      "      default: 'balanced',",
+      "      visibleWhen: { field: 'enableIpv6', equals: true },",
+      '      options: [',
+      "        { label: 'Balanced', value: 'balanced', description: 'Default' },",
+      "        { label: 'Strict', value: 'strict' },",
+      '      ],',
+      '    },',
+      '    apiKey: {',
+      "      type: 'string',",
+      "      label: 'API Key',",
+      '      secret: true,',
+      '    },',
+      '    timeoutSec: {',
+      "      type: 'number',",
+      "      label: 'Timeout',",
+      '      default: 10,',
+      '      min: 1,',
+      '      max: 60,',
+      '      integer: true,',
+      '    },',
+      '    regions: {',
+      "      type: 'multiselect',",
+      "      label: 'Regions',",
+      '      required: true,',
+      '      options: [',
+      "        { label: 'Hong Kong', value: 'hk' },",
+      "        { label: 'Japan', value: 'jp' },",
+      '      ],',
+      '    },',
+      '    bypassDomains: {',
+      "      type: 'string_list',",
+      "      label: 'Bypass Domains',",
+      "      default: ['+.lan'],",
+      '      maxItems: 16,',
+      '    },',
+      '  },',
+      '  transform(config, ctx) {',
+      body,
+      '    return config',
+      '  },',
+      '})',
+    ].join('\n')
+
+  test('completes config, ctx members, and declared ctx.options keys', () => {
+    expect(completionNames(declarativeScript('    config.|'))).toEqual(
+      expect.arrayContaining(['proxies', 'rules', 'dns', 'tun', 'ipv6']),
+    )
+    expect(completionNames(declarativeScript('    ctx.|'))).toEqual(
+      expect.arrayContaining(['storage', 'options', 'meta']),
+    )
+    expect(completionNames(declarativeScript('    ctx.options.|'))).toEqual(
+      expect.arrayContaining([
+        'enableIpv6',
+        'mode',
+        'apiKey',
+        'timeoutSec',
+        'regions',
+        'bypassDomains',
+      ]),
+    )
+  })
+
+  test('narrows primitive and literal union option types on ctx.options', () => {
+    expect(
+      hoverText(declarativeScript('    ctx.options.enable|Ipv6')),
+    ).toContain('enableIpv6: boolean')
+    expect(hoverText(declarativeScript('    ctx.options.mo|de'))).toContain(
+      'mode: "balanced" | "strict"',
+    )
+    expect(hoverText(declarativeScript('    ctx.options.api|Key'))).toContain(
+      'apiKey?: string',
+    )
+    expect(
+      hoverText(declarativeScript('    ctx.options.timeout|Sec')),
+    ).toContain('timeoutSec: number')
+    expect(hoverText(declarativeScript('    ctx.options.reg|ions'))).toContain(
+      'regions: readonly ("hk" | "jp")[]',
+    )
+    expect(
+      hoverText(declarativeScript('    ctx.options.bypass|Domains')),
+    ).toContain('bypassDomains: readonly string[]')
+
+    expect(
+      completionNames(
+        declarativeScript("    if (ctx.options.mode === '|') {}"),
+      ),
+    ).toEqual(expect.arrayContaining(['balanced', 'strict']))
+  })
+
+  test('passes semantic check with zero errors when using ctx.options and ctx.storage together', () => {
+    const source = declarativeScript(
+      [
+        '    config.ipv6 = ctx.options.enableIpv6',
+        "    if (ctx.options.mode === 'strict' && ctx.options.apiKey) {",
+        "      ctx.storage.set('lastRegion', ctx.options.regions[0])",
+        '    }',
+      ].join('\n'),
+    )
+    expect(diagnosticMessages('getSemanticDiagnostics', source)).toEqual([])
+  })
+
+  test('exposes storage, options, and meta on legacy @type {config} scripts', () => {
+    const legacy = [
+      '/** @type {config} */',
+      'export default function (profile, ctx) {',
+      '  ctx?.|',
+      '  return profile',
+      '}',
+    ].join('\n')
+    expect(completionNames(legacy)).toEqual(
+      expect.arrayContaining(['storage', 'options', 'meta']),
     )
   })
 })
@@ -284,11 +430,20 @@ export default function main(config) { document.title = "x"; return config }`
 })
 
 describe('snippets', () => {
-  test('offers the script skeleton with a JSDoc ClashConfig parameter', () => {
+  test('offers the defineTransform and legacy script skeletons', () => {
+    const transformSnippet = getJavaScriptSnippetList().find(
+      (snippet) => snippet.label === 'nyan-transform',
+    )
+    expect(transformSnippet?.insertText).toContain(
+      "import { defineTransform } from 'nyan:sdk'",
+    )
+    expect(transformSnippet?.insertText).toContain(
+      'export default defineTransform({',
+    )
+
     const skeleton = getJavaScriptSnippetList().find(
       (snippet) => snippet.label === 'nyanpasu-script',
     )
-
     expect(skeleton?.insertText).toContain('@param {ClashConfig} config')
     expect(skeleton?.insertText).toContain(
       'export default function main(config)',
@@ -301,6 +456,7 @@ describe('snippets', () => {
     )
 
     for (const specifier of [
+      'nyan:sdk',
       'nyan:utils',
       'nyan:yaml',
       'nyan:es-toolkit',

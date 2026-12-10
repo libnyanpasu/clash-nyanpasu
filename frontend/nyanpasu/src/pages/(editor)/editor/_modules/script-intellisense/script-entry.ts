@@ -32,8 +32,26 @@ interface ScriptStorage {
   clear(options?: ScriptStorageOptions): number
 }
 
-interface ScriptExecutionContext {
+interface ScriptTransformMeta {
+  /** Human-readable display name for this script transform. */
+  readonly name?: string
+  /** Semantic version or revision label. */
+  readonly version?: string
+  /** Short plain-text summary shown in the Options dialog. */
+  readonly description?: string
+  /** Author or maintainer name. */
+  readonly author?: string
+}
+
+interface ScriptExecutionContext<
+  TOptions extends Record<string, unknown> = Record<string, unknown>,
+> {
+  /** Scoped JSON key-value storage bound to this script or target profile. */
   readonly storage: ScriptStorage
+  /** Frozen resolved option values declared via \`defineTransform({ options })\`. */
+  readonly options: Readonly<TOptions>
+  /** Frozen transform metadata declared via \`defineTransform({ meta })\`, when present. */
+  readonly meta?: Readonly<ScriptTransformMeta>
 }
 
 /** A profile script: receives the Clash config and optional execution context, returning the config to use. */

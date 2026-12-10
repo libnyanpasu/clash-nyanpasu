@@ -55,3 +55,12 @@ across, the size of the hand-exported icons it replaces. Any margin would only
 shrink the cat in the tray, which scales the whole square to its slot; on
 macOS the tray loader adds the menu bar's padding itself. The tray loader reads
 the PNGs; application and installer icons remain at `icons/`.
+
+## Easter egg window icons
+
+The same command renders `icons/easter-eggs/<look>.png`, the window icons of
+the logo's holiday looks, from `logo.svg` and the accessory art in
+`frontend/nyanpasu/src/assets/image/easter-eggs/`. Each is 512 × 512 on the
+canvas of the original Christmas icon (`logo-christmas.png`): the cat keeps the
+app icon's size, and the accessories must stay inside that canvas, which
+`lint:tray-icons` and its tests check. The tray does not wear the looks yet.

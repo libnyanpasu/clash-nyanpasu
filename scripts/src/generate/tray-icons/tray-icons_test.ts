@@ -6,16 +6,22 @@ import { test } from 'node:test'
 import { Resvg } from '@resvg/resvg-js'
 import { WORKSPACE_ROOT } from '../../shared/repo-paths.ts'
 import {
+  EASTER_EGG_CANVAS,
+  LOGO_EASTER_EGG_ASSETS,
+  renderEasterEggWindowIcon,
   renderTrayIcon,
+  renderTrayIcons,
   squareCanvas,
   staleTrayIcons,
   TRAY_ICON_ASSETS,
   TRAY_ICON_SIZE,
   trayIconDirs,
+  WINDOW_ICON_SIZE,
   writeTrayIcons,
 } from './tray-icons.ts'
 
-const { sourceDir } = trayIconDirs(WORKSPACE_ROOT)
+const dirs = trayIconDirs(WORKSPACE_ROOT)
+const { sourceDir } = dirs
 
 const readLogo = (name: string) => readFile(path.join(sourceDir, name), 'utf8')
 
@@ -91,22 +97,88 @@ test('the cat fills the height and is centered across', async () => {
   assert.ok(right >= 177 && right <= 178, `right edge at ${right}`)
 })
 
+test('every easter egg has a window icon the size of the app icon', async () => {
+  const rendered = await renderTrayIcons(dirs)
+
+  for (const { name } of LOGO_EASTER_EGG_ASSETS) {
+    const window = rendered.get(`easter-eggs/${name}.png`)
+    assert.ok(window != null, name)
+    assert.equal(pngHeader(window).width, WINDOW_ICON_SIZE)
+    assert.equal(pngHeader(window).height, WINDOW_ICON_SIZE)
+  }
+})
+
+test('every accessory stays inside the easter egg canvas', async () => {
+  // Drawn on a canvas three times as large, the art must leave the border
+  // empty: anything there would be cut off where the logo is shown.
+  const { x, y, size } = EASTER_EGG_CANVAS
+  for (const { name, accessory } of LOGO_EASTER_EGG_ASSETS) {
+    if (accessory == null) continue
+    const art = await readLogo(`easter-eggs/${accessory}`)
+    const content = /<svg\b[^>]*>([\s\S]*)<\/svg>/.exec(art)?.[1] ?? ''
+    const image = new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${3 * size}" height="${3 * size}" viewBox="${x - size} ${y - size} ${3 * size} ${3 * size}"><g color="#000">${content}</g></svg>`,
+    ).render()
+    const { pixels, width } = image
+
+    let inside = 0
+    for (let row = 0; row < image.height; row++) {
+      for (let column = 0; column < width; column++) {
+        if (pixels[(row * width + column) * 4 + 3] === 0) continue
+        const within =
+          column >= size && column < 2 * size && row >= size && row < 2 * size
+        assert.ok(within, `${name} draws outside the canvas`)
+        inside++
+      }
+    }
+    assert.ok(inside > 0, `${name} draws nothing`)
+  }
+})
+
+test('the Christmas window icon is the original Christmas icon', async () => {
+  const side = 128
+  // Both scaled down alike, so antialiasing differs only at the edges.
+  const pixelsOf = (png: Buffer) =>
+    new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><image href="data:image/png;base64,${png.toString('base64')}" width="${side}" height="${side}"/></svg>`,
+    ).render().pixels
+  const original = pixelsOf(
+    await readFile(path.join(sourceDir, 'logo-christmas.png')),
+  )
+  const generated = pixelsOf(
+    renderEasterEggWindowIcon(
+      await readLogo('logo.svg'),
+      { name: 'christmas-hat' },
+      await readLogo('easter-eggs/christmas-hat.svg'),
+    ),
+  )
+
+  let differing = 0
+  for (let pixel = 0; pixel < side * side; pixel++) {
+    const opaque = (pixels: Buffer) => pixels[pixel * 4 + 3] > 127
+    if (opaque(original) !== opaque(generated)) differing++
+  }
+  assert.ok(
+    differing / (side * side) < 0.02,
+    `${differing} of ${side * side} pixels differ`,
+  )
+})
+
 test('the check finds missing and drifted icons', async (t) => {
   const outputDir = await mkdtemp(path.join(tmpdir(), 'nyanpasu-tray-icons-'))
   t.after(() => rm(outputDir, { recursive: true, force: true }))
-  const dirs = { sourceDir, outputDir }
+  const scratch = { ...dirs, outputDir }
 
-  assert.deepEqual(
-    await staleTrayIcons(dirs),
-    TRAY_ICON_ASSETS.map(({ output }) => output),
-  )
+  assert.deepEqual(await staleTrayIcons(scratch), [
+    ...(await renderTrayIcons(dirs)).keys(),
+  ])
 
-  await writeTrayIcons(dirs)
-  assert.deepEqual(await staleTrayIcons(dirs), [])
+  await writeTrayIcons(scratch)
+  assert.deepEqual(await staleTrayIcons(scratch), [])
 
-  const tun = path.join(outputDir, 'tun.png')
+  const tun = path.join(outputDir, 'tray/cat/tun.png')
   const png = await readFile(tun)
   png[png.length - 20] ^= 0xff
   await writeFile(tun, png)
-  assert.deepEqual(await staleTrayIcons(dirs), ['tun.png'])
+  assert.deepEqual(await staleTrayIcons(scratch), ['tray/cat/tun.png'])
 })

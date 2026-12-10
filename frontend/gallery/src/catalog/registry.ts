@@ -159,6 +159,8 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'color',
       'color-scheme',
       'swatch',
+      'json-schema',
+      'form',
     ],
     uiModules: [
       'input',
@@ -176,6 +178,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'chip',
       'hct-color-picker',
       'color-scheme-swatch',
+      'json-schema-form',
     ],
   },
   {

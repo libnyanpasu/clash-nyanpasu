@@ -74,6 +74,15 @@ pub trait RuntimeBuildPort: Send + Sync + 'static {
     ) -> Result<Arc<runtime::RuntimeSnapshot>, RuntimeBuildFailure>;
     async fn publish(&self, snapshot: &runtime::RuntimeSnapshot)
     -> Result<(), PublishRuntimeError>;
+    /// Evaluates top-level declarative script metadata/schema in an isolated
+    /// sandbox without invoking `transform()` or mutating script storage.
+    async fn extract_script_manifest(
+        &self,
+        _runtime: nyanpasu_config::profile::ScriptRuntime,
+        _source: String,
+    ) -> Result<Option<nyanpasu_config::script_transform::ScriptManifest>, String> {
+        Ok(None)
+    }
 }
 
 /// One advisory check of a candidate runtime. The document is the built

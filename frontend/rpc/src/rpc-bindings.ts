@@ -695,6 +695,13 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**  The look the logo wears now: the day's, or the one previewed. */
+    getLogoEasterEgg: (options?: InvokeOptions) =>
+      __RPC_INVOKE<LogoEasterEgg | null>(
+        'get_logo_easter_egg',
+        undefined,
+        options,
+      ),
     getSystemAccentColor: (options?: InvokeOptions) =>
       __RPC_INVOKE<string | null>(
         'get_system_accent_color',
@@ -1449,6 +1456,14 @@ export function createRpcClient(
       path: string | null,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('set_widget_icon', { mode, path }, options),
+    /**
+     *  Shows `egg` on the logo and the window icons until the app quits, or the
+     *  day's look again when it is `None`.
+     */
+    setLogoEasterEggPreview: (
+      egg: LogoEasterEgg | null,
+      options?: InvokeOptions,
+    ) => __RPC_INVOKE<null>('set_logo_easter_egg_preview', { egg }, options),
     openThat: (path: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_that', { path }, options),
     setStorageItem: (key: string, value: string, options?: InvokeOptions) =>
@@ -7494,6 +7509,25 @@ export type LoggingLevel_Serialize =
  *  cannot hold together.
  */
 export type LogicalPath = string
+
+/**  A look of the cat logo for one day of the year. */
+export type LogoEasterEgg =
+  /**  Christmas Eve. */
+  | 'christmas_hat'
+  /**  New Year's Day. */
+  | 'kagami_mochi'
+  /**  Hatsune Miku's day (March 9) and birthday (August 31). */
+  | 'leek'
+  /**  Renge Miyauchi's birthday, who says "nyanpasu". */
+  | 'party_hat'
+  /**  July 21. */
+  | 'pink_remote'
+  /**  Halloween. */
+  | 'pumpkin'
+  /**  April Fools' Day. */
+  | 'upside_down'
+  /**  October 17. */
+  | 'witch_hat'
 
 /**  A runtime config field that Nyanpasu may take over from the profiles. */
 export type ManageableField<T> =

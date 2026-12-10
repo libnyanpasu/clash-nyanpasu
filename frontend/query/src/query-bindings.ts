@@ -601,6 +601,11 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getReleaseChannel', ...args],
         queryFn: () => commands.getReleaseChannel(...args),
       }),
+    getLogoEasterEgg: (...args: Parameters<typeof commands.getLogoEasterEgg>) =>
+      queryOptions({
+        queryKey: ['getLogoEasterEgg', ...args],
+        queryFn: () => commands.getLogoEasterEgg(...args),
+      }),
     getSystemAccentColor: (
       ...args: Parameters<typeof commands.getSystemAccentColor>
     ) =>
@@ -974,6 +979,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getReleaseChannel: (
       ...args: Partial<Parameters<typeof commands.getReleaseChannel>>
     ) => ['getReleaseChannel', ...args],
+    getLogoEasterEgg: (
+      ...args: Partial<Parameters<typeof commands.getLogoEasterEgg>>
+    ) => ['getLogoEasterEgg', ...args],
     getSystemAccentColor: (
       ...args: Partial<Parameters<typeof commands.getSystemAccentColor>>
     ) => ['getSystemAccentColor', ...args],
@@ -1758,6 +1766,13 @@ export function createQueryBindings(rpc: RpcClient) {
           path: Parameters<typeof commands.setWidgetIcon>[1]
         }) => commands.setWidgetIcon(input.mode, input.path),
       }),
+    setLogoEasterEggPreview: () =>
+      mutationOptions({
+        mutationKey: ['setLogoEasterEggPreview'],
+        mutationFn: (input: {
+          egg: Parameters<typeof commands.setLogoEasterEggPreview>[0]
+        }) => commands.setLogoEasterEggPreview(input.egg),
+      }),
     openThat: () =>
       mutationOptions({
         mutationKey: ['openThat'],
@@ -2027,6 +2042,7 @@ export function createQueryBindings(rpc: RpcClient) {
     restartApplication: () => ['restartApplication'],
     setTrayIcon: () => ['setTrayIcon'],
     setWidgetIcon: () => ['setWidgetIcon'],
+    setLogoEasterEggPreview: () => ['setLogoEasterEggPreview'],
     openThat: () => ['openThat'],
     setStorageItem: () => ['setStorageItem'],
     removeStorageItem: () => ['removeStorageItem'],

@@ -97,6 +97,7 @@ command | get_remote_access_certificate | remote:read |  | query | desktop |  |
 command | get_runtime_config | profile:read | sensitive | query | desktop,http |  |
 command | get_runtime_exists | profile:read |  | query | desktop,http |  |
 command | get_runtime_yaml | profile:read | sensitive | query | desktop,http |  |
+command | get_script_transform_options | profile:read | sensitive | query | desktop,http |  |
 command | get_service_install_prompt | system:read | sensitive | query | desktop,http |  |
 command | get_service_status_summary | system:read |  | query | desktop,http |  |
 command | get_storage_item | settings:read | sensitive | query | desktop,http,local |  |
@@ -185,6 +186,7 @@ command | report_issue | system:write |  | mutation | desktop | opener |
 command | report_window_ready | system:write |  | mutation | desktop | caller_webview |
 command | request_wifi_name_access | system:write |  | mutation | desktop |  |
 command | reset_remote_access_tls | remote:write |  | mutation | desktop,local | http_server |
+command | reset_script_transform_options | profile:write |  | mutation | desktop,http |  |
 command | resolve_sync_conflict | settings:write |  | mutation | desktop |  |
 command | restart_application | system:write |  | mutation | desktop | lifecycle |
 command | restart_service | system:write |  | mutation | desktop | elevation | presentation
@@ -211,6 +213,7 @@ command | set_proxy_mode | proxy:write |  | mutation | desktop,http,local |  | e
 command | set_release_channel | settings:write |  | mutation | desktop |  |
 command | set_remote_access | remote:write |  | mutation | desktop,local | http_server |
 command | set_script_storage_item | profile:write |  | mutation | desktop,http |  |
+command | set_script_transform_options | profile:write |  | mutation | desktop,http |  |
 command | set_service_mode | system:write |  | mutation | desktop |  | elevation,os_integration,presentation
 command | set_storage_item | settings:write |  | mutation | desktop,http,local |  |
 command | set_tray_icon | system:write |  | mutation | desktop | presentation |

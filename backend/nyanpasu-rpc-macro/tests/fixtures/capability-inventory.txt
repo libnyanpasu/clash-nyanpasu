@@ -99,6 +99,7 @@ get_remote_access_certificate | desktop | - | - | query | remote:read
 get_runtime_config | desktop,http | - | - | query | profile:read
 get_runtime_exists | desktop,http | - | - | query | profile:read
 get_runtime_yaml | desktop,http | - | - | query | profile:read
+get_script_transform_options | desktop,http | - | - | query | profile:read
 get_service_install_prompt | desktop,http | - | - | query | system:read
 get_service_status_summary | desktop,http | - | - | query | system:read
 get_storage_item | desktop,http,local | - | - | query | settings:read
@@ -187,6 +188,7 @@ report_issue | desktop | opener | - | mutation | system:write
 report_window_ready | desktop | caller_webview | - | mutation | system:write
 request_wifi_name_access | desktop | - | - | mutation | system:write
 reset_remote_access_tls | desktop,local | http_server | - | mutation | remote:write
+reset_script_transform_options | desktop,http | - | - | mutation | profile:write
 resolve_sync_conflict | desktop | - | - | mutation | settings:write
 restart_application | desktop | lifecycle | - | mutation | system:write
 restart_service | desktop | elevation | presentation | mutation | system:write
@@ -213,6 +215,7 @@ set_proxy_mode | desktop,http,local | - | elevation,os_integration,presentation 
 set_release_channel | desktop | - | - | mutation | settings:write
 set_remote_access | desktop,local | http_server | - | mutation | remote:write
 set_script_storage_item | desktop,http | - | - | mutation | profile:write
+set_script_transform_options | desktop,http | - | - | mutation | profile:write
 set_service_mode | desktop | - | elevation,os_integration,presentation | mutation | system:write
 set_storage_item | desktop,http,local | - | - | mutation | settings:write
 set_tray_icon | desktop | presentation | - | mutation | system:write

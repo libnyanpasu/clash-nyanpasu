@@ -14,7 +14,6 @@ import {
   ItemSectionTitle,
 } from '@nyanpasu/ui/item-group'
 import { RequireCapability } from '@/components/auth/capabilities'
-import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { createFileRoute, Link, type LinkProps } from '@tanstack/react-router'
 import {
@@ -179,34 +178,30 @@ function DnsEntries() {
 
 function RouteComponent() {
   return (
-    <>
-      <PageTitle />
+    <DnsFormPage profileNotice={false}>
+      <DnsControlSwitches />
 
-      <DnsFormPage profileNotice={false}>
-        <DnsControlSwitches />
+      <DnsEntries />
 
-        <DnsEntries />
+      {/* The tools act on the running core, under `proxy`, not the settings. */}
+      <RequireCapability command="clash_api_query_dns">
+        <ItemSection data-slot="dns-tools-entries">
+          <ItemSectionHeader>
+            <ItemSectionTitle>
+              {m.settings_clash_dns_tools_label()}
+            </ItemSectionTitle>
+          </ItemSectionHeader>
 
-        {/* The tools act on the running core, under `proxy`, not the settings. */}
-        <RequireCapability command="clash_api_query_dns">
-          <ItemSection data-slot="dns-tools-entries">
-            <ItemSectionHeader>
-              <ItemSectionTitle>
-                {m.settings_clash_dns_tools_label()}
-              </ItemSectionTitle>
-            </ItemSectionHeader>
-
-            <ItemGroup>
-              <DnsEntry
-                to="/main/settings/clash/dns/tools"
-                icon={<SearchRounded />}
-                title={m.settings_clash_dns_tools_entry_label()}
-                description={m.settings_clash_dns_tools_description()}
-              />
-            </ItemGroup>
-          </ItemSection>
-        </RequireCapability>
-      </DnsFormPage>
-    </>
+          <ItemGroup>
+            <DnsEntry
+              to="/main/settings/clash/dns/tools"
+              icon={<SearchRounded />}
+              title={m.settings_clash_dns_tools_entry_label()}
+              description={m.settings_clash_dns_tools_description()}
+            />
+          </ItemGroup>
+        </ItemSection>
+      </RequireCapability>
+    </DnsFormPage>
   )
 }

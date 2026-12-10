@@ -1,16 +1,19 @@
 import type { PropsWithChildren } from 'react'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
+import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { useClashSetting } from '@nyanpasu/query'
 import {
   SettingsCard,
   SettingsCardContent,
 } from '../../../../_modules/settings-card'
-import DnsSaveBar from './dns-save-bar'
+import DnsSaveDock from './dns-save-dock'
+import DnsYamlButton from './dns-yaml-button'
 
 /**
- * The frame of a page that edits the shared draft: read-only for a caller who
- * cannot write, with the save bar at the bottom.
+ * The frame of a page that edits the shared draft: its title with the YAML
+ * editor, and the controls read-only for a caller who cannot write. The save
+ * dock floats over it.
  */
 export default function DnsFormPage({
   profileNotice = true,
@@ -22,20 +25,24 @@ export default function DnsFormPage({
   const dnsControl = useClashSetting('dns_control')
 
   return (
-    <ReadOnlyScope permissions={['system:write']}>
-      <div className="space-y-4 px-4 pb-4" data-slot="dns-settings-page">
-        {profileNotice && dnsControl.value !== 'nyanpasu' && (
-          <SettingsCard data-slot="dns-profile-control-card">
-            <SettingsCardContent className="text-on-surface-variant text-sm">
-              {m.settings_clash_dns_profile_control_notice()}
-            </SettingsCardContent>
-          </SettingsCard>
-        )}
+    <>
+      <PageTitle actions={<DnsYamlButton />} />
 
-        {children}
+      <ReadOnlyScope permissions={['system:write']}>
+        <div className="space-y-4 px-4 pb-20" data-slot="dns-settings-page">
+          {profileNotice && dnsControl.value !== 'nyanpasu' && (
+            <SettingsCard data-slot="dns-profile-control-card">
+              <SettingsCardContent className="text-on-surface-variant text-sm">
+                {m.settings_clash_dns_profile_control_notice()}
+              </SettingsCardContent>
+            </SettingsCard>
+          )}
 
-        <DnsSaveBar />
-      </div>
-    </ReadOnlyScope>
+          {children}
+
+          <DnsSaveDock />
+        </div>
+      </ReadOnlyScope>
+    </>
   )
 }

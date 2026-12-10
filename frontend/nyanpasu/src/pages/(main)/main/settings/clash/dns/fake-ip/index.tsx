@@ -1,4 +1,3 @@
-import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
 import DnsFormPage from '../_modules/dns-form-page'
@@ -13,12 +12,8 @@ export const Route = createFileRoute(
 
 function RouteComponent() {
   return (
-    <>
-      <PageTitle />
-
-      <DnsFormPage>
-        <FakeIpSettings />
-      </DnsFormPage>
-    </>
+    <DnsFormPage>
+      <FakeIpSettings />
+    </DnsFormPage>
   )
 }

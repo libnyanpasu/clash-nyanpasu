@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { message } from '@/utils/notification'
@@ -10,7 +11,8 @@ import {
   DnsSwitch,
   DnsTextField,
 } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-fields'
-import DnsSaveBar from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-bar'
+import DnsSaveDock from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-dock'
+import DnsYamlButton from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-yaml-button'
 
 const backend = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -142,7 +144,9 @@ function setup(
         placeholder="127.0.0.1:1053"
       />
 
-      <DnsSaveBar />
+      <DnsYamlButton />
+
+      <DnsSaveDock />
     </DnsDraftProvider>,
   )
 }
@@ -153,13 +157,15 @@ test('saves the edited draft as one patch of dns and hosts', async ({
   const view = await setup(MIHOMO, {}, onTestFinished)
   onTestFinished(() => view.unmount())
 
-  const save = view.getByRole('button', { name: m.settings_clash_dns_save() })
-  await expect.element(save).toBeDisabled()
+  // The dock renders into `body`, and rises with the first edit.
+  expect(
+    page.getByRole('button', { name: m.settings_clash_dns_save() }).elements(),
+  ).toHaveLength(0)
 
   await view
     .getByRole('switch', { name: m.settings_clash_dns_respect_rules_label() })
     .click()
-  await save.click()
+  await page.getByRole('button', { name: m.settings_clash_dns_save() }).click()
 
   await expect
     .poll(() => backend.save.mock.lastCall)
@@ -250,6 +256,6 @@ test('names the pages with unsaved changes', async ({ onTestFinished }) => {
     .click()
 
   await expect
-    .element(view.getByText(m.settings_clash_dns_dirty_pages({ count: 1 })))
+    .element(page.getByText(m.settings_clash_dns_dirty_pages({ count: 1 })))
     .toBeInTheDocument()
 })

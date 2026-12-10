@@ -12,12 +12,11 @@ import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
 import EnableBuiltinEnhancedSwitch from './_modules/enable-builtin-enhanced-switch'
 import ExpandIncludeAllSwitch from './_modules/expand-include-all-switch'
-import FieldFilterCard from './_modules/field-filter-card'
+import FieldFilterGroups from './_modules/field-filter-groups'
 import FieldFilterSwitch from './_modules/field-filter-switch'
 
 export const Route = createFileRoute('/(main)/main/settings/clash/runtime/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_runtime() } },
 })
 
 const FieldFilterSettings = () => {
@@ -33,7 +32,7 @@ const FieldFilterSettings = () => {
         <FieldFilterSwitch />
       </ItemGroup>
 
-      <FieldFilterCard />
+      <FieldFilterGroups />
     </ItemSection>
   )
 }

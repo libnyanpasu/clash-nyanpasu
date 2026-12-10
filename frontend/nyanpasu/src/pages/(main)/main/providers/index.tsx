@@ -122,10 +122,7 @@ const Group = ({ children }: PropsWithChildren) => {
 const GroupTitle = ({ children }: PropsWithChildren) => {
   return (
     <div
-      className={cn(
-        'sticky top-16 z-10 pl-1 text-xl font-semibold',
-        'text-on-surface bg-surface-container-low dark:bg-surface flex h-16 items-center justify-between',
-      )}
+      className="text-on-surface flex h-16 items-center justify-between pl-1 text-xl font-semibold"
       data-slot="providers-group-title"
     >
       {children}

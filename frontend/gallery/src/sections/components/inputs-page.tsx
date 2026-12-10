@@ -16,6 +16,7 @@ import {
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
 import {
   AssistChip,
+  buildInitialJsonSchemaDraftValues,
   Button,
   Checkbox,
   ChipGroup,
@@ -49,6 +50,7 @@ import {
   HctColorPickerSliders,
   Input,
   InputChip,
+  JsonSchemaForm,
   Label,
   NumberStepper,
   NumericInput,
@@ -67,10 +69,68 @@ import {
   Switch,
   SwitchItem,
   Textarea,
+  validateJsonSchemaValues,
+  type JsonFormValue,
+  type JsonObjectSchema,
+  type JsonSchemaDraftValues,
+  type UiSchemaElement,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
 
 const INITIAL_INPUT_CHIPS = ['DIRECT', 'HK-Edge-01', 'geosite:cn'] as const
+
+const TRANSFORM_SCHEMA = {
+  type: 'object',
+  required: ['endpoint'],
+  properties: {
+    enableSmart: {
+      type: 'boolean',
+      title: 'Enable Smart Routing',
+      default: true,
+    },
+    mode: {
+      type: 'string',
+      title: 'Routing Mode',
+      default: 'balanced',
+      oneOf: [
+        { const: 'balanced', title: 'Balanced' },
+        { const: 'strict', title: 'Strict' },
+      ],
+    },
+    endpoint: {
+      type: 'string',
+      title: 'Endpoint',
+      minLength: 4,
+    },
+    retries: {
+      type: 'integer',
+      title: 'Max Retries',
+      default: 3,
+      minimum: 1,
+      maximum: 10,
+    },
+  },
+} as const satisfies JsonObjectSchema
+
+const TRANSFORM_UI_SCHEMA = {
+  type: 'VerticalLayout',
+  elements: [
+    { type: 'Control', scope: '#/properties/enableSmart' },
+    {
+      type: 'Control',
+      scope: '#/properties/mode',
+      rule: {
+        effect: 'SHOW',
+        condition: {
+          scope: '#/properties/enableSmart',
+          schema: { const: true },
+        },
+      },
+    },
+    { type: 'Control', scope: '#/properties/endpoint' },
+    { type: 'Control', scope: '#/properties/retries' },
+  ],
+} as const satisfies UiSchemaElement
 
 const SCHEME_SWATCH_SEED = '#3e64a7'
 
@@ -127,6 +187,17 @@ export function InputsPage() {
   const [fieldValue, setFieldValue] = useState('127.0.0.1:9090')
   const [fieldError, setFieldError] = useState<string | null>(null)
   const [fieldCheckbox, setFieldCheckbox] = useState(true)
+  const [schemaValues, setSchemaValues] = useState<JsonSchemaDraftValues>(() =>
+    buildInitialJsonSchemaDraftValues(TRANSFORM_SCHEMA, {}),
+  )
+  const [schemaRawNumbers, setSchemaRawNumbers] = useState<
+    Record<string, string>
+  >({})
+  const schemaErrors = validateJsonSchemaValues(
+    TRANSFORM_SCHEMA,
+    schemaValues,
+    schemaRawNumbers,
+  )
 
   return (
     <div className="flex flex-col gap-6" data-slot="gallery-inputs-page">
@@ -890,6 +961,39 @@ export function InputsPage() {
             <ColorSchemeSwatch key={swatch.value} {...swatch} />
           ))}
         </ColorSchemeSwatchGroup>
+      </SpecimenCard>
+
+      <SpecimenCard
+        title="JsonSchemaForm"
+        description="Renders a JSON Schema subset with a JSON Forms uiSchema as native controls; SHOW rules hide Routing Mode when smart routing is off, and validation issues surface as field errors."
+        code={`<JsonSchemaForm
+  schema={schema}
+  uiSchema={uiSchema}
+  values={values}
+  rawNumberInputs={rawNumbers}
+  errors={validateJsonSchemaValues(schema, values, rawNumbers)}
+  onFieldChange={(key, next) => setValues((prev) => ({ ...prev, [key]: next }))}
+  onRawNumberInputChange={(key, raw) => ...}
+/>`}
+      >
+        <div className="max-w-md">
+          <JsonSchemaForm
+            schema={TRANSFORM_SCHEMA}
+            uiSchema={TRANSFORM_UI_SCHEMA}
+            values={schemaValues}
+            rawNumberInputs={schemaRawNumbers}
+            errors={schemaErrors}
+            onFieldChange={(key: string, next: JsonFormValue | undefined) =>
+              setSchemaValues((prev) => ({ ...prev, [key]: next }))
+            }
+            onRawNumberInputChange={(key, raw) =>
+              setSchemaRawNumbers((prev) => {
+                const { [key]: _removed, ...rest } = prev
+                return raw === undefined ? rest : { ...rest, [key]: raw }
+              })
+            }
+          />
+        </div>
       </SpecimenCard>
     </div>
   )

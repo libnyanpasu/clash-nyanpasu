@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Alert } from '@nyanpasu/ui/alert'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -211,10 +214,7 @@ export default function ServerSettings() {
 
         <SettingsCard>
           <SettingsCardContent>
-            <div
-              className="flex flex-col gap-3"
-              data-slot="remote-access-listen"
-            >
+            <ItemContainer data-slot="remote-access-listen">
               <ItemLabel>
                 <ItemLabelText>
                   {m.settings_remote_access_listen_title()}
@@ -225,28 +225,35 @@ export default function ServerSettings() {
                 </ItemLabelDescription>
               </ItemLabel>
 
-              <SegmentedButton
-                className="w-full"
-                aria-label={m.settings_remote_access_listen_title()}
+              <Select
+                variant="chip"
                 disabled={locked}
                 value={listen}
                 onValueChange={(next) => {
-                  if (next && next !== listen) {
+                  if (next !== listen) {
                     chooseListen(next as HttpListen)
                   }
                 }}
               >
-                {LISTEN_SCOPES.map((scope) => (
-                  <SegmentedButtonItem
-                    key={scope}
-                    value={scope}
-                    disabled={scope === 'lan' && noLanNetwork}
-                  >
-                    {listenLabels[scope]}
-                  </SegmentedButtonItem>
-                ))}
-              </SegmentedButton>
-            </div>
+                <SelectTrigger
+                  aria-label={m.settings_remote_access_listen_title()}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+
+                <SelectContent>
+                  {LISTEN_SCOPES.map((scope) => (
+                    <SelectItem
+                      key={scope}
+                      value={scope}
+                      disabled={scope === 'lan' && noLanNetwork}
+                    >
+                      {listenLabels[scope]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ItemContainer>
 
             {listen !== 'local' && (
               <Alert
@@ -274,7 +281,7 @@ export default function ServerSettings() {
 
         <SettingsCard>
           <SettingsCardContent>
-            <div className="flex flex-col gap-3" data-slot="remote-access-auth">
+            <ItemContainer data-slot="remote-access-auth">
               <ItemLabel>
                 <ItemLabelText>
                   {m.settings_remote_access_auth_title()}
@@ -287,28 +294,35 @@ export default function ServerSettings() {
                 </ItemLabelDescription>
               </ItemLabel>
 
-              <SegmentedButton
-                className="w-full"
-                aria-label={m.settings_remote_access_auth_title()}
+              <Select
+                variant="chip"
                 disabled={locked}
                 value={auth}
                 onValueChange={(next) => {
-                  if (next && next !== auth) {
+                  if (next !== auth) {
                     change({ auth: next as HttpAuthentication })
                   }
                 }}
               >
-                {AUTH_MODES.map((mode) => (
-                  <SegmentedButtonItem
-                    key={mode}
-                    value={mode}
-                    disabled={mode === 'optional' && listen !== 'local'}
-                  >
-                    {authLabels[mode]}
-                  </SegmentedButtonItem>
-                ))}
-              </SegmentedButton>
-            </div>
+                <SelectTrigger
+                  aria-label={m.settings_remote_access_auth_title()}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+
+                <SelectContent>
+                  {AUTH_MODES.map((mode) => (
+                    <SelectItem
+                      key={mode}
+                      value={mode}
+                      disabled={mode === 'optional' && listen !== 'local'}
+                    >
+                      {authLabels[mode]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </ItemContainer>
 
             {auth === 'optional' && (
               <>

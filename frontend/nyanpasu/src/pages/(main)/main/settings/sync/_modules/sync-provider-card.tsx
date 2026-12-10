@@ -3,9 +3,12 @@ import { useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Input, PasswordInput } from '@nyanpasu/ui/input'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { SwitchItem } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -158,16 +161,23 @@ function SyncProviderControls() {
         {m.settings_sync_provider_title()}
       </SyncCardHeader>
       <SettingsCardContent className="gap-3 pt-2">
-        <SegmentedButton
+        <Select
+          variant="outlined"
           value={availableKind}
           onValueChange={(value) => setKind(value as ProviderKind)}
         >
-          {kinds.map((available) => (
-            <SegmentedButtonItem key={available} value={available}>
-              {available}
-            </SegmentedButtonItem>
-          ))}
-        </SegmentedButton>
+          <SelectTrigger data-slot="sync-provider-kind">
+            <SelectValue placeholder={m.settings_sync_provider_title()} />
+          </SelectTrigger>
+
+          <SelectContent>
+            {kinds.map((available) => (
+              <SelectItem key={available} value={available}>
+                {available}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         {availableKind !== 'fs' ? (
           <Input

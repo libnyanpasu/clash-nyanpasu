@@ -1,8 +1,11 @@
-import { cva } from 'class-variance-authority'
+import { ItemContent, ItemTitle, ItemTrailing } from '@nyanpasu/ui/item-group'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import type { ThemeOptions } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
 import type { ThemeSpecVersion } from '@nyanpasu/theme'
@@ -32,8 +35,6 @@ const SPEC_OPTIONS: readonly {
   },
 ]
 
-const fieldLabelVariants = cva('text-on-surface-variant text-xs font-medium')
-
 export function ThemeContrastSection({
   className,
   draft,
@@ -54,58 +55,68 @@ export function ThemeContrastSection({
       title={m.settings_user_interface_theme_contrast_title()}
       description={m.settings_user_interface_theme_contrast_description()}
     >
-      <div data-slot="theme-contrast-level" className="flex flex-col gap-2">
-        <span className={fieldLabelVariants()}>
-          {m.settings_user_interface_theme_contrast_label()}
-        </span>
+      <div data-slot="theme-contrast-level" className="flex items-center gap-4">
+        <ItemContent>
+          <ItemTitle>
+            {m.settings_user_interface_theme_contrast_label()}
+          </ItemTitle>
+        </ItemContent>
 
-        <SegmentedButton
-          aria-label={m.settings_user_interface_theme_contrast_label()}
-          className="w-full"
-          value={String(draft.contrastLevel)}
-          onValueChange={(next) => {
-            if (next) {
-              onContrastLevelChange(Number(next))
-            }
-          }}
-        >
-          {CONTRAST_OPTIONS.map((option) => (
-            <SegmentedButtonItem
-              key={option.value}
-              value={String(option.value)}
-              className="flex-1"
+        <ItemTrailing>
+          <Select
+            variant="chip"
+            value={String(draft.contrastLevel)}
+            onValueChange={(next) => onContrastLevelChange(Number(next))}
+          >
+            <SelectTrigger
+              aria-label={m.settings_user_interface_theme_contrast_label()}
             >
-              {option.label()}
-            </SegmentedButtonItem>
-          ))}
-        </SegmentedButton>
+              <SelectValue />
+            </SelectTrigger>
+
+            <SelectContent>
+              {CONTRAST_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={String(option.value)}>
+                  {option.label()}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </ItemTrailing>
       </div>
 
       <div data-slot="theme-spec-version" className="flex flex-col gap-2">
-        <span className={fieldLabelVariants()}>
-          {m.settings_user_interface_theme_spec_label()}
-        </span>
+        <div className="flex items-center gap-4">
+          <ItemContent>
+            <ItemTitle>
+              {m.settings_user_interface_theme_spec_label()}
+            </ItemTitle>
+          </ItemContent>
 
-        <SegmentedButton
-          aria-label={m.settings_user_interface_theme_spec_label()}
-          className="w-full"
-          value={draft.specVersion}
-          onValueChange={(next) => {
-            if (next) {
-              onSpecVersionChange(next as ThemeSpecVersion)
-            }
-          }}
-        >
-          {SPEC_OPTIONS.map((option) => (
-            <SegmentedButtonItem
-              key={option.value}
-              value={option.value}
-              className="flex-1"
+          <ItemTrailing>
+            <Select
+              variant="chip"
+              value={draft.specVersion}
+              onValueChange={(next) =>
+                onSpecVersionChange(next as ThemeSpecVersion)
+              }
             >
-              {option.label()}
-            </SegmentedButtonItem>
-          ))}
-        </SegmentedButton>
+              <SelectTrigger
+                aria-label={m.settings_user_interface_theme_spec_label()}
+              >
+                <SelectValue />
+              </SelectTrigger>
+
+              <SelectContent>
+                {SPEC_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label()}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </ItemTrailing>
+        </div>
 
         {spec && (
           <p className="text-on-surface-variant text-xs leading-5">

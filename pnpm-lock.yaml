@@ -775,8 +775,8 @@ importers:
         specifier: 1.13.0
         version: 1.13.0
       globby:
-        specifier: 16.2.4
-        version: 16.2.4
+        specifier: 17.0.0
+        version: 17.0.0
       grammy:
         specifier: 1.48.0
         version: 1.48.0(supports-color@7.2.0)
@@ -5336,9 +5336,9 @@ packages:
     resolution: {integrity: sha512-1pgFdhK3J2LeM+dVf2Pd424yHx2ou338lC0ErNP2hPx4j8eW1Sp0XqSjNxtk6Tc4Kr5wlWtSvz8cn2yb7/SG/w==}
     engines: {node: '>=20'}
 
-  globby@16.2.4:
-    resolution: {integrity: sha512-c8B/VNLmxRcmqqenRA9t+9IyOjf9+V6lTxPaUJLqOCONdQkWZ0ETYgX0qbtJqPsgCNusT9MZ5Jeidw8Eb9tn2g==}
-    engines: {node: '>=20'}
+  globby@17.0.0:
+    resolution: {integrity: sha512-g9tl6XCKBsYsGAuKvg8BismI/a8cx+hG0vnrLnX6yHv8AiHRJG6RguvnpMTY3H/JW1ahfBy7v++GvnoDIZKI/w==}
+    engines: {node: '>=22'}
 
   globster@1.0.1:
     resolution: {integrity: sha512-vQKXkjX2W/gG5tm4ONpQTQe/7kDnij4Zb7M+QD7px80jVo9xZLwep2jz3UuYvY18WrsJkzKPGafp1nvwshe/0w==}
@@ -5413,6 +5413,10 @@ packages:
 
   ignore@7.0.14:
     resolution: {integrity: sha512-wCBiZ77u1tuWde6G/nfOtLaCTYcFDU5yCzARzK10y+rLhzYoL7a7yEemcopcc2Mzow7gZOIjnV2ym1NYmdiJOQ==}
+    engines: {node: '>= 4'}
+
+  ignore@7.0.17:
+    resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
   import-fresh@3.3.0:
@@ -6609,10 +6613,6 @@ packages:
   sirv@3.0.2:
     resolution: {integrity: sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g==}
     engines: {node: '>=18'}
-
-  slash@5.1.0:
-    resolution: {integrity: sha512-ZA6oR3T/pEyuqwMgAKT0/hAv8oAXckzbkmR0UkUosQ+Mc4RxGoJkRmwHgHufaenlyAgE1Mxgpdcrf75y6XcnDg==}
-    engines: {node: '>=14.16'}
 
   slide@1.1.6:
     resolution: {integrity: sha512-NwrtjCg+lZoqhFU8fOwl4ay2ei8PaqCBOUV3/ektPY9trO1yQ1oXEfmHAhKArUVUr/hOHvy5f6AdP17dCM0zMw==}
@@ -11575,14 +11575,13 @@ snapshots:
     dependencies:
       ini: 6.0.0
 
-  globby@16.2.4:
+  globby@17.0.0:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
       fast-glob: 3.3.3
-      ignore: 7.0.14
+      ignore: 7.0.17
       is-path-inside: 4.0.0
       micromatch: 4.0.8
-      slash: 5.1.0
       unicorn-magic: 0.4.1
 
   globster@1.0.1:
@@ -11693,6 +11692,8 @@ snapshots:
   ieee754@1.2.1: {}
 
   ignore@7.0.14: {}
+
+  ignore@7.0.17: {}
 
   import-fresh@3.3.0:
     dependencies:
@@ -13199,8 +13200,6 @@ snapshots:
       '@polka/url': 1.0.0-next.29
       mrmime: 2.0.1
       totalist: 3.0.1
-
-  slash@5.1.0: {}
 
   slide@1.1.6: {}
 

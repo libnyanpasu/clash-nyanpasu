@@ -1,23 +1,20 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSetting } from '@nyanpasu/query'
 import type { NetworkStatisticWidgetLogoSource } from '@nyanpasu/rpc/types'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function NetworkStatisticWidgetLogoSourceSelector() {
   const { value, upsert } = useSetting('network_statistic_widget_logo')
@@ -38,45 +35,36 @@ export default function NetworkStatisticWidgetLogoSourceSelector() {
   const current = value?.source ?? 'tray'
 
   return (
-    <SettingsCard data-slot="network-statistic-widget-logo-source-selector">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent
-            data-slot="network-statistic-widget-logo-source-selector-trigger"
-            asChild
+    <Item data-slot="network-statistic-widget-logo-source-selector">
+      <ItemContent>
+        <ItemTitle>
+          {m.settings_nyanpasu_network_statistic_widget_logo_source_label()}
+        </ItemTitle>
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={current}
+          onValueChange={(source) =>
+            handleChange(source as NetworkStatisticWidgetLogoSource)
+          }
+        >
+          <SelectTrigger
+            aria-label={m.settings_nyanpasu_network_statistic_widget_logo_source_label()}
           >
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_nyanpasu_network_statistic_widget_logo_source_label()}
-                  </ItemLabelText>
+            <SelectValue />
+          </SelectTrigger>
 
-                  <ItemLabelDescription>
-                    {messages[current]}
-                  </ItemLabelDescription>
-                </ItemLabel>
-
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(messages).map(([key, message]) => (
-            <DropdownMenuCheckboxItem
-              checked={current === key}
-              key={key}
-              onSelect={() =>
-                handleChange(key as NetworkStatisticWidgetLogoSource)
-              }
-            >
-              {message}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(messages).map(([key, message]) => (
+              <SelectItem key={key} value={key}>
+                {message}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

@@ -1,11 +1,16 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { useSetting } from '@nyanpasu/query'
 import {
@@ -15,10 +20,6 @@ import {
   WindowCloseSettingsPatch_Serialize,
 } from '@nyanpasu/rpc/types'
 import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
   SettingsCard,
   SettingsCardContent,
 } from '../../../../_modules/settings-card'
@@ -60,37 +61,31 @@ function WindowCloseRow<V extends string>({
   onChange: (value: V) => void
 }) {
   return (
-    <SettingsCard data-slot={slot}>
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent data-slot={`${slot}-trigger`} asChild>
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>{label}</ItemLabelText>
+    <Item data-slot={slot}>
+      <ItemContent>
+        <ItemTitle>{label}</ItemTitle>
+      </ItemContent>
 
-                  <ItemLabelDescription>{messages[value]}</ItemLabelDescription>
-                </ItemLabel>
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={value}
+          onValueChange={(next) => onChange(next as V)}
+        >
+          <SelectTrigger aria-label={label}>
+            <SelectValue />
+          </SelectTrigger>
 
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(messages).map(([key, message]) => (
-            <DropdownMenuCheckboxItem
-              checked={value === key}
-              key={key}
-              onSelect={() => onChange(key as V)}
-            >
-              {message as string}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(messages).map(([key, message]) => (
+              <SelectItem key={key} value={key}>
+                {message as string}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }
 

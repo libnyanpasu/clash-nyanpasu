@@ -33,19 +33,19 @@ test('shows the current retention and saves the selected option', async ({
     vi.clearAllMocks()
   })
 
-  const trigger = view.getByRole('button', {
-    name: new RegExp(m.settings_nyanpasu_traffic_retention_label()),
+  const trigger = view.getByRole('combobox', {
+    name: m.settings_nyanpasu_traffic_retention_label(),
   })
   await expect
     .poll(() => trigger.element().textContent)
     .toContain(m.settings_nyanpasu_traffic_retention_7d())
   await expect
-    .poll(() => trigger.element().textContent)
-    .toContain(m.settings_nyanpasu_traffic_retention_hint())
+    .element(view.getByText(m.settings_nyanpasu_traffic_retention_hint()))
+    .toBeVisible()
 
   await trigger.click()
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_nyanpasu_traffic_retention_30d(),
     })
     .click()
@@ -65,25 +65,23 @@ test('offers every retention option', async ({ onTestFinished }) => {
   })
 
   await view
-    .getByRole('button', {
-      name: new RegExp(m.settings_nyanpasu_traffic_retention_label()),
+    .getByRole('combobox', {
+      name: m.settings_nyanpasu_traffic_retention_label(),
     })
     .click()
   await expect
     .element(
-      view.getByRole('menuitemcheckbox', {
+      view.getByRole('option', {
         name: m.settings_nyanpasu_traffic_retention_90d(),
       }),
     )
-    .toBeChecked()
+    .toHaveAttribute('data-state', 'checked')
   for (const name of [
     m.settings_nyanpasu_traffic_retention_1d(),
     m.settings_nyanpasu_traffic_retention_7d(),
     m.settings_nyanpasu_traffic_retention_30d(),
     m.settings_nyanpasu_traffic_retention_forever(),
   ]) {
-    await expect
-      .element(view.getByRole('menuitemcheckbox', { name }))
-      .toBeInTheDocument()
+    await expect.element(view.getByRole('option', { name })).toBeInTheDocument()
   }
 })

@@ -58,20 +58,20 @@ test('chooses a preset and a native-dialog custom path through the dedicated com
     </PlatformProvider>
   )
   const view = await render(selector('windows'))
-  const trigger = view.getByRole('button', {
-    name: new RegExp(m.settings_user_interface_file_opener()),
+  const trigger = view.getByRole('combobox', {
+    name: m.settings_user_interface_file_opener(),
   })
   await expect.element(trigger).toBeEnabled()
   await trigger.click()
   await expect
-    .element(page.getByRole('menuitemcheckbox', { name: 'Notepad++' }))
+    .element(page.getByRole('option', { name: 'Notepad++' }))
     .toBeVisible()
-  await page.getByRole('menuitemcheckbox', { name: 'VS Code' }).click()
+  await page.getByRole('option', { name: 'VS Code' }).click()
   await expect.poll(() => writes).toEqual([{ type: 'vs_code' }])
   await expect.element(view.getByText('VS Code')).toBeVisible()
   await trigger.click()
   await page
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_user_interface_file_opener_custom(),
     })
     .click()
@@ -84,6 +84,6 @@ test('chooses a preset and a native-dialog custom path through the dedicated com
   await view.rerender(selector('linux'))
   await trigger.click()
   await expect
-    .element(page.getByRole('menuitemcheckbox', { name: 'Notepad++' }))
+    .element(page.getByRole('option', { name: 'Notepad++' }))
     .not.toBeInTheDocument()
 })

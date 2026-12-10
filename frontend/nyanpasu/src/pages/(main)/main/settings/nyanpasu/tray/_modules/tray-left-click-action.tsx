@@ -1,24 +1,22 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import type { TrayLeftClickAction } from '@nyanpasu/rpc/types'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function TrayLeftClickActionSelector() {
   const { value, upsert } = useSetting('tray_left_click_action')
@@ -39,45 +37,40 @@ export default function TrayLeftClickActionSelector() {
   } satisfies Record<TrayLeftClickAction, string>
 
   return (
-    <SettingsCard data-slot="tray-left-click-action-selector">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild disabled={panelDecides}>
-          <SettingsCardContent
-            data-slot="tray-left-click-action-selector-trigger"
-            asChild
+    <Item data-slot="tray-left-click-action-selector">
+      <ItemContent>
+        <ItemTitle>{m.settings_nyanpasu_tray_left_click_action()}</ItemTitle>
+        {panelDecides ? (
+          <ItemDescription>
+            {m.settings_nyanpasu_tray_left_click_action_linux_native()}
+          </ItemDescription>
+        ) : null}
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={value}
+          disabled={panelDecides}
+          onValueChange={(action) =>
+            handleChange(action as TrayLeftClickAction)
+          }
+        >
+          <SelectTrigger
+            aria-label={m.settings_nyanpasu_tray_left_click_action()}
           >
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_nyanpasu_tray_left_click_action()}
-                  </ItemLabelText>
+            <SelectValue />
+          </SelectTrigger>
 
-                  <ItemLabelDescription>
-                    {panelDecides
-                      ? m.settings_nyanpasu_tray_left_click_action_linux_native()
-                      : value && messages[value]}
-                  </ItemLabelDescription>
-                </ItemLabel>
-
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(messages).map(([key, message]) => (
-            <DropdownMenuCheckboxItem
-              checked={value === key}
-              key={key}
-              onSelect={() => handleChange(key as TrayLeftClickAction)}
-            >
-              {message}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(messages).map(([key, message]) => (
+              <SelectItem key={key} value={key}>
+                {message}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

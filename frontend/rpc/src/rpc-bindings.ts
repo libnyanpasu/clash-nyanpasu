@@ -6169,7 +6169,11 @@ export type DownloaderState =
  *  Type of content the editor window displays.
  *  Used to derive the window label (for singleton logic) and URL path params.
  */
-export type EditorWindowType = 'profile' | 'css-editor'
+export type EditorWindowType =
+  | 'profile'
+  | 'css-editor'
+  /**  The `dns` and `hosts` settings as one YAML document. */
+  | 'dns-hosts'
 
 export type EffectConvergence =
   EffectConvergence_Serialize | EffectConvergence_Deserialize

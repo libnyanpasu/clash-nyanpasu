@@ -6,5 +6,6 @@ pub mod content;
 pub mod layout;
 pub mod providers;
 pub mod runtime;
+pub mod script_storage;
 pub mod store;
 pub mod sync;

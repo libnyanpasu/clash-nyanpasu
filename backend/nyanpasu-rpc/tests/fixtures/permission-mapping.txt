@@ -24,6 +24,7 @@ command | clash_api_update_providers_rules | profile:write | profile.providers |
 command | clear_clash_ws_history | traffic:write | traffic.connections |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
 command | clear_core_logs | logs:write | logs.core |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
 command | clear_proxy_fixed | proxy:write | proxy.groups |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
+command | clear_script_storage | profile:write | profile.script_storage |  |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | clear_storage | settings:write | settings.storage |  |  | desktop,http | nyanpasu-rpc/src/commands/storage.rs
 command | close_log_session | logs:read | logs.app |  | read | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | collect_logs | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
@@ -40,6 +41,7 @@ command | create_proxy_group_folder | profile:write | profile.layout |  |  | des
 command | create_remote_access_token | remote:write | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | delete_config_backup | settings:write | settings.backup |  |  | desktop | tauri/src/ipc/settings/backup.rs
 command | delete_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
+command | delete_script_storage_item | profile:write | profile.script_storage |  |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | disable_sync | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | discard_app_update_package | system:write | system.update |  |  | desktop | tauri/src/ipc.rs
 command | dismiss_storage_notice | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs
@@ -131,6 +133,7 @@ command | list_local_networks | remote:read | remote.settings |  |  | desktop | 
 command | list_log_files | logs:read | logs.app |  |  | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | list_remote_access_tokens | remote:read | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | list_remote_browser_sessions | remote:read | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
+command | list_script_storage_items | profile:read | profile.script_storage | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | list_sync_conflicts | settings:read | settings.sync | sensitive |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | list_sync_snapshots | settings:read | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs
 command | measure_storage_usage | system:read | system.app_dirs | sensitive |  | desktop | tauri/src/ipc/system/app_dirs.rs
@@ -207,6 +210,7 @@ command | set_proxy_group_layout | profile:write | profile.layout |  |  | deskto
 command | set_proxy_mode | proxy:write | proxy.mode |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | set_release_channel | settings:write | settings.app |  |  | desktop | tauri/src/ipc.rs
 command | set_remote_access | remote:write | remote.settings |  |  | desktop,local | nyanpasu-rpc/src/commands/host.rs
+command | set_script_storage_item | profile:write | profile.script_storage |  |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | set_service_mode | system:write | system.service |  |  | desktop | nyanpasu-rpc/src/commands/host.rs
 command | set_storage_item | settings:write | settings.storage |  |  | desktop,http,local | nyanpasu-rpc/src/commands/storage.rs
 command | set_tray_icon | system:write | system.icons |  |  | desktop | tauri/src/ipc.rs

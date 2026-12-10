@@ -26,6 +26,7 @@ clash_api_update_providers_rules | desktop,http | - | - | mutation | profile:wri
 clear_clash_ws_history | desktop,http | - | - | mutation | traffic:write
 clear_core_logs | desktop,http | - | - | mutation | logs:write
 clear_proxy_fixed | desktop,http | - | presentation | mutation | proxy:write
+clear_script_storage | desktop,http | - | - | mutation | profile:write
 clear_storage | desktop,http | - | - | mutation | settings:write
 close_log_session | desktop,http,local | - | - | mutation | logs:read
 collect_logs | desktop | dialog | - | mutation | system:write
@@ -42,6 +43,7 @@ create_proxy_group_folder | desktop,http | - | presentation | mutation | profile
 create_remote_access_token | desktop,local | - | - | mutation | remote:write
 delete_config_backup | desktop | - | - | mutation | settings:write
 delete_profile | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
+delete_script_storage_item | desktop,http | - | - | mutation | profile:write
 disable_sync | desktop | - | - | mutation | settings:write
 discard_app_update_package | desktop | app_update | - | mutation | system:write
 dismiss_storage_notice | desktop | - | - | mutation | system:write
@@ -133,6 +135,7 @@ list_local_networks | desktop | - | - | query | remote:read
 list_log_files | desktop,http,local | - | - | query | logs:read
 list_remote_access_tokens | desktop,local | - | - | query | remote:read
 list_remote_browser_sessions | desktop,local | - | - | query | remote:read
+list_script_storage_items | desktop,http | - | - | query | profile:read
 list_sync_conflicts | desktop | - | - | query | settings:read
 list_sync_snapshots | desktop | - | - | query | settings:read
 measure_storage_usage | desktop | caller_webview | - | query | system:read
@@ -209,6 +212,7 @@ set_proxy_group_layout | desktop,http | - | presentation | mutation | profile:wr
 set_proxy_mode | desktop,http,local | - | elevation,os_integration,presentation | mutation | proxy:write
 set_release_channel | desktop | - | - | mutation | settings:write
 set_remote_access | desktop,local | http_server | - | mutation | remote:write
+set_script_storage_item | desktop,http | - | - | mutation | profile:write
 set_service_mode | desktop | - | elevation,os_integration,presentation | mutation | system:write
 set_storage_item | desktop,http,local | - | - | mutation | settings:write
 set_tray_icon | desktop | presentation | - | mutation | system:write

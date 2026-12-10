@@ -173,6 +173,7 @@ mod tests {
                 "inspect_runtime_node",
                 "inspect_updater",
                 "list_config_backups",
+                "list_script_storage_items",
                 "list_sync_conflicts",
                 "measure_storage_usage",
                 "probe_profile_url",

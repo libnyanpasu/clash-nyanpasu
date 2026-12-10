@@ -462,6 +462,16 @@ export function createRpcClient(
       ),
     readProfileFile: (uid: ProfileId, options?: InvokeOptions) =>
       __RPC_INVOKE<string>('read_profile_file', { uid }, options),
+    listScriptStorageItems: (
+      transformId: ProfileId,
+      scope: ScriptStorageScope | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptStorageList>(
+        'list_script_storage_items',
+        { transformId, scope },
+        options,
+      ),
     statusService: (options?: InvokeOptions) =>
       __RPC_INVOKE<ServiceStatusInfo_Serialize>(
         'status_service',
@@ -1307,6 +1317,39 @@ export function createRpcClient(
         { uid, fileData },
         options,
       ),
+    setScriptStorageItem: (
+      transformId: ProfileId,
+      key: string,
+      value: Value,
+      scope: ScriptStorageScope | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptStorageUsage>(
+        'set_script_storage_item',
+        { transformId, key, value, scope },
+        options,
+      ),
+    deleteScriptStorageItem: (
+      transformId: ProfileId,
+      key: string,
+      scope: ScriptStorageScope | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptStorageUsage>(
+        'delete_script_storage_item',
+        { transformId, key, scope },
+        options,
+      ),
+    clearScriptStorage: (
+      transformId: ProfileId,
+      scope: ScriptStorageScope | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<ScriptStorageUsage>(
+        'clear_script_storage',
+        { transformId, scope },
+        options,
+      ),
     installService: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('install_service', undefined, options),
     updateService: (options?: InvokeOptions) =>
@@ -1818,6 +1861,34 @@ export const HTTP_COMMANDS = [
     permission: { resource: 'profile', access: 'read' },
     effect: 'query',
     sensitive: true,
+  },
+  {
+    name: 'list_script_storage_items',
+    namespace: 'profile.script_storage',
+    permission: { resource: 'profile', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'set_script_storage_item',
+    namespace: 'profile.script_storage',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'delete_script_storage_item',
+    namespace: 'profile.script_storage',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'clear_script_storage',
+    namespace: 'profile.script_storage',
+    permission: { resource: 'profile', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
   },
   {
     name: 'activate_profile',
@@ -12391,6 +12462,45 @@ export type ScriptOperation = 'transform' | 'item_predicate' | 'item_expression'
 
 export type ScriptRuntime = 'javascript' | 'lua'
 
+/**  One stored JSON entry belonging to a transform script. */
+export type ScriptStorageEntry = {
+  scope: ScriptStorageScope
+  key: string
+  value: Value
+  size_bytes: number
+}
+
+/**  Listing payload returned by script storage inspection queries. */
+export type ScriptStorageList = {
+  items: ScriptStorageEntry[]
+  usage: ScriptStorageUsage
+}
+
+/**
+ *  Resolved logical scope under a specific `transform_id`.
+ *
+ *  v1 intentionally omits any `global` or `shared` cross-script scope so remote
+ *  or third-party transforms cannot leak or poison data across script boundaries.
+ */
+export type ScriptStorageScope =
+  /**  Bound to `transform_id` (`s:<transform_id>:<key>`). */
+  | { kind: 'script' }
+  /**
+   *  Bound to `(transform_id, target_profile_id)`
+   *  (`p:<transform_id>:<target_profile_id>:<key>`).
+   */
+  | { kind: 'profile'; target_profile_id: ProfileId }
+
+/**  Quota usage snapshot for a single `transform_id` plus global script storage. */
+export type ScriptStorageUsage = {
+  key_count: number
+  max_keys: number
+  used_bytes: number
+  max_bytes: number
+  global_used_bytes: number
+  max_global_bytes: number
+}
+
 export type ScriptTransform =
   ScriptTransform_Serialize | ScriptTransform_Deserialize
 
@@ -14106,6 +14216,9 @@ export type UsagePage_Serialize = {
   other: Usage
   next: UsageCursor | null
 }
+
+export type Value =
+  null | boolean | number | string | Value[] | { [key in string]: Value }
 
 export type VehicleType = 'File' | 'HTTP' | 'Compatible' | 'Inline' | string
 

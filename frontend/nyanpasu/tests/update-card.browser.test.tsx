@@ -1,21 +1,9 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { Card } from '@nyanpasu/ui/card'
-import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import type { AppUpdateChangelog, AppUpdateSnapshot } from '@nyanpasu/rpc/types'
-import { AppUpdateChangelog as AppUpdateChangelogView } from '../src/pages/(main)/main/settings/_modules/app-update-changelog'
-import UpdateControls from '../src/pages/(main)/main/settings/about/updates/_modules/update-controls'
-
-function UpdateCard() {
-  return (
-    <TooltipProvider>
-      <Card>
-        <UpdateControls />
-      </Card>
-    </TooltipProvider>
-  )
-}
+import UpdateChangelogSection from '../src/pages/(main)/main/settings/about/updates/_modules/update-changelog-section'
+import UpdateStatusHero from '../src/pages/(main)/main/settings/about/updates/_modules/update-status-hero'
 
 const state = vi.hoisted(() => ({
   snapshot: {
@@ -83,7 +71,7 @@ test('check button stays visible with loading while backend checks for updates',
   const previous = state.snapshot
   state.snapshot = { ...state.snapshot, phase: 'idle', release: null }
   state.check.mockReset()
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => {
     await view.unmount()
     state.snapshot = previous
@@ -92,10 +80,11 @@ test('check button stays visible with loading while backend checks for updates',
   const idleButton = view.getByRole('button', {
     name: m.settings_about_update_idle(),
   })
+  await expect.element(idleButton).toBeEnabled()
   await idleButton.click()
   expect(state.check).toHaveBeenCalledOnce()
   state.snapshot = { ...state.snapshot, phase: 'checking' }
-  await view.rerender(<UpdateCard />)
+  await view.rerender(<UpdateStatusHero />)
 
   const checkingButton = view.getByRole('button', {
     name: m.settings_about_update_idle(),
@@ -105,33 +94,39 @@ test('check button stays visible with loading while backend checks for updates',
   expect(
     view.container.querySelector('[data-slot="button-loading"]'),
   ).toBeNull()
-  expect(
-    view.container.querySelector('[data-slot="circular-progress"]'),
-  ).not.toBeNull()
   const status = view.container.querySelector<HTMLElement>(
     '[data-slot="about-update-actions"] [data-slot="about-update-label"]',
   )
   const statusButton = status?.closest('button')
   expect(status?.classList.contains('whitespace-nowrap')).toBe(true)
   expect(
+    statusButton?.querySelector('[data-slot="circular-progress"]'),
+  ).not.toBeNull()
+  expect(
     statusButton?.querySelector('[data-slot="update-button-action"]'),
   ).toBeNull()
   await expect
     .element(view.getByRole('status'))
     .toHaveTextContent(m.settings_about_update_checking())
+  expect(
+    view.container
+      .querySelector('[data-slot="about-update-hero"]')
+      ?.getAttribute('data-phase'),
+  ).toBe('checking')
 })
 
-test('checking completion keeps the action label mounted', async ({
+test('checking completion keeps the action label mounted and shows the inline timestamp', async ({
   onTestFinished,
 }) => {
   const previous = state.snapshot
+  const lastCheckedAt = '2026-10-03T12:00:00Z'
   state.snapshot = {
     ...state.snapshot,
     phase: 'checking',
     release: null,
-    last_checked_at: '2026-10-03T12:00:00Z',
+    last_checked_at: lastCheckedAt,
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => {
     await view.unmount()
     state.snapshot = previous
@@ -143,7 +138,7 @@ test('checking completion keeps the action label mounted', async ({
   expect(status).not.toBeNull()
 
   state.snapshot = { ...state.snapshot, phase: 'up_to_date' }
-  await view.rerender(<UpdateCard />)
+  await view.rerender(<UpdateStatusHero />)
 
   expect(
     view.container.querySelector(
@@ -153,6 +148,19 @@ test('checking completion keeps the action label mounted', async ({
   await expect
     .element(view.getByRole('status'))
     .toHaveTextContent(m.settings_label_about_update_no_update())
+
+  const lastChecked = m.settings_about_update_last_checked({
+    date: new Date(lastCheckedAt).toLocaleString(),
+  })
+  await expect
+    .element(
+      view.container.querySelector<HTMLElement>(
+        '[data-slot="about-update-last-checked"]',
+      )!,
+    )
+    .toHaveTextContent(lastChecked)
+  await expect.element(view.getByRole('tooltip')).not.toBeInTheDocument()
+
   const check = view.getByRole('button', {
     name: m.settings_about_update_idle(),
   })
@@ -161,10 +169,50 @@ test('checking completion keeps the action label mounted', async ({
   expect(state.check).toHaveBeenCalledOnce()
 })
 
+test('available update hero shows phase, versions, and primary tone', async ({
+  onTestFinished,
+}) => {
+  const previous = state.snapshot
+  state.snapshot = {
+    ...state.snapshot,
+    phase: 'available',
+    release: { version: '2.1.0', date: '2026-11-02', body: null },
+  }
+  const view = await render(<UpdateStatusHero />)
+  onTestFinished(async () => {
+    await view.unmount()
+    state.snapshot = previous
+  })
+
+  const hero = view.container.querySelector<HTMLElement>(
+    '[data-slot="about-update-hero"]',
+  )
+  expect(hero?.getAttribute('data-phase')).toBe('available')
+  expect(hero?.className).toContain('bg-primary-container')
+  await expect
+    .element(view.getByRole('status'))
+    .toHaveTextContent(m.settings_label_about_update_has_new_version())
+
+  const versions = view.container.querySelector<HTMLElement>(
+    '[data-slot="about-update-versions"]',
+  )
+  expect(versions).not.toBeNull()
+  expect(versions?.textContent).toContain('v2.0.0')
+  expect(versions?.textContent).toContain(
+    m.settings_about_update_version({ version: '2.1.0' }),
+  )
+  expect(versions?.textContent).toContain('2026')
+  expect(
+    view.container.querySelector(
+      '[data-slot="about-update-status"] [data-slot="about-update-status-content"]',
+    ),
+  ).not.toBeNull()
+})
+
 test('rapid phase changes show only the current status and action text', async ({
   onTestFinished,
 }) => {
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
   const action = view.container.querySelector(
     '[data-slot="about-update-actions"] button',
@@ -193,7 +241,7 @@ test('rapid phase changes show only the current status and action text', async (
     ],
   ] as const) {
     state.snapshot = { ...state.snapshot, phase }
-    await view.rerender(<UpdateCard />)
+    await view.rerender(<UpdateStatusHero />)
     expect(
       view.container.querySelector('[data-slot="about-update-actions"] button'),
     ).toBe(action)
@@ -213,12 +261,13 @@ test('verifying never offers installation before signature verification finishes
     downloaded: 1024,
     total: null,
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
-  await expect
-    .element(view.getByRole('progressbar'))
-    .not.toHaveAttribute('aria-valuenow')
+  const progress = view.container.querySelector('[data-slot="linear-progress"]')
+  expect(progress).not.toBeNull()
+  expect(progress?.getAttribute('aria-valuenow')).toBeNull()
+  expect(progress?.getAttribute('data-variant')).toBe('wavy')
   await expect
     .element(
       view.getByRole('button', {
@@ -229,7 +278,7 @@ test('verifying never offers installation before signature verification finishes
   expect(state.install).not.toHaveBeenCalled()
 })
 
-test('unknown download size uses indeterminate progress and keeps cancellation available', async ({
+test('unknown download size uses indeterminate wavy progress and keeps cancellation available', async ({
   onTestFinished,
 }) => {
   state.snapshot = {
@@ -238,11 +287,20 @@ test('unknown download size uses indeterminate progress and keeps cancellation a
     downloaded: 1024,
     total: null,
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
-  const progress = view.getByRole('progressbar')
-  await expect.element(progress).not.toHaveAttribute('aria-valuenow')
+  const progress = view.container.querySelector(
+    '[data-slot="about-update-progress"] [role="progressbar"]',
+  )
+  expect(progress).not.toBeNull()
+  expect(progress?.getAttribute('aria-valuenow')).toBeNull()
+  expect(progress?.getAttribute('data-variant')).toBe('wavy')
+  expect(progress?.getAttribute('data-size')).toBe('md')
+  expect(
+    view.container.querySelector('[data-slot="about-update-progress"]')
+      ?.textContent,
+  ).toContain(m.settings_about_update_total_unknown())
   await expect
     .element(
       view.getByText(
@@ -260,6 +318,26 @@ test('unknown download size uses indeterminate progress and keeps cancellation a
   expect(state.cancelDownload).toHaveBeenCalledOnce()
 })
 
+test('known download size shows the transferred share on wavy progress', async ({
+  onTestFinished,
+}) => {
+  state.snapshot = {
+    ...state.snapshot,
+    phase: 'downloading',
+    downloaded: 1024,
+    total: 4096,
+  }
+  const view = await render(<UpdateStatusHero />)
+  onTestFinished(async () => view.unmount())
+
+  const progress = view.container.querySelector(
+    '[data-slot="about-update-progress"] [role="progressbar"]',
+  )
+  expect(progress).not.toBeNull()
+  expect(progress?.getAttribute('aria-valuenow')).toBe('25')
+  expect(progress?.getAttribute('data-variant')).toBe('wavy')
+})
+
 test('ready package offers installation only after an explicit click', async ({
   onTestFinished,
 }) => {
@@ -271,7 +349,7 @@ test('ready package offers installation only after an explicit click', async ({
     source: 'github',
   }
   state.install.mockReset()
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
   const install = view.getByRole('button', {
@@ -286,14 +364,14 @@ test('ready package offers installation only after an explicit click', async ({
 test('available updates have one primary action and keep rechecking in the menu', async ({
   onTestFinished,
 }) => {
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
   const actions = view.container.querySelector(
     '[data-slot="about-update-actions"]',
   )!
-  expect(actions.querySelectorAll('button')).toHaveLength(1)
+  expect(actions.querySelectorAll('button')).toHaveLength(2)
   await expect
     .element(
       view.getByRole('button', { name: m.settings_about_update_check_again() }),
@@ -320,7 +398,7 @@ test('ready packages can be discarded from the secondary menu', async ({
   onTestFinished,
 }) => {
   state.snapshot = { ...state.snapshot, phase: 'ready' }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
   await expect
@@ -342,7 +420,7 @@ test('pending operations disable both the primary action and the secondary menu'
   onTestFinished,
 }) => {
   state.pending = true
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
   await expect
@@ -370,7 +448,7 @@ test.each([
   async ({ desktop, supported }) => {
     state.isDesktop = desktop
     state.snapshot = { ...state.snapshot, supported }
-    const view = await render(<UpdateCard />)
+    const view = await render(<UpdateStatusHero />)
     onTestFinished(async () => view.unmount())
 
     await expect
@@ -381,6 +459,15 @@ test.each([
       )
       .toBeEnabled()
     expect(view.container.querySelectorAll('button')).toHaveLength(1)
+    await expect
+      .element(
+        view.getByText(
+          desktop
+            ? m.settings_about_update_unsupported()
+            : m.settings_about_update_desktop_only(),
+        ),
+      )
+      .toBeVisible()
     expect(state.check).not.toHaveBeenCalled()
     expect(state.download).not.toHaveBeenCalled()
   },
@@ -390,7 +477,7 @@ test.each(['cancelled', 'failed'] as const)(
   '%s downloads offer an explicit download action',
   async (phase) => {
     state.snapshot = { ...state.snapshot, phase }
-    const view = await render(<UpdateCard />)
+    const view = await render(<UpdateStatusHero />)
     onTestFinished(async () => view.unmount())
 
     const label =
@@ -412,12 +499,15 @@ test('failed checks without a release retry checking rather than downloading', a
     release: null,
     error: 'check failed',
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => view.unmount())
 
   await expect
     .element(view.getByRole('alert'))
     .toHaveTextContent('check failed')
+  expect(
+    view.container.querySelector('[data-slot="about-update-error"]'),
+  ).not.toBeNull()
   await view
     .getByRole('button', { name: m.settings_about_update_idle() })
     .click()
@@ -429,7 +519,7 @@ test.each(['cancelling', 'installing'] as const)(
   '%s cannot start another operation',
   async (phase) => {
     state.snapshot = { ...state.snapshot, phase }
-    const view = await render(<UpdateCard />)
+    const view = await render(<UpdateStatusHero />)
     onTestFinished(async () => view.unmount())
 
     const label =
@@ -446,10 +536,17 @@ test.each(['cancelling', 'installing'] as const)(
         }),
       )
       .not.toBeInTheDocument()
+    if (phase === 'installing') {
+      await expect
+        .element(
+          view.getByText(m.settings_about_update_installing_description()),
+        )
+        .toBeVisible()
+    }
   },
 )
 
-test('the changelog dialog can close while a background download continues', async ({
+test('the inline changelog stays readable while a background download continues', async ({
   onTestFinished,
 }) => {
   state.snapshot = {
@@ -458,15 +555,37 @@ test('the changelog dialog can close while a background download continues', asy
     downloaded: 1024,
     total: 4096,
   }
-  const view = await render(<UpdateCard />)
+  state.changelog = {
+    entries: [
+      {
+        version: '2.1.0',
+        date: '2026-11-02',
+        body: '- Stable change by @keiko233',
+        source: 'changelog',
+      },
+    ],
+    compare_url: null,
+  }
+  const view = await render(
+    <>
+      <UpdateStatusHero />
+      <UpdateChangelogSection />
+    </>,
+  )
   onTestFinished(async () => view.unmount())
 
-  await view
-    .getByRole('button', { name: m.settings_about_update_changelog() })
-    .click()
-  await expect.element(view.getByRole('dialog')).toBeVisible()
-  await view.getByRole('button', { name: m.common_close() }).click()
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+  const section = view.container.querySelector<HTMLElement>(
+    '[data-slot="about-update-changelog-section"]',
+  )
+  expect(section).not.toBeNull()
+  await expect
+    .element(
+      view.getByRole('heading', {
+        name: m.settings_about_update_changelog_title({ version: '2.1.0' }),
+      }),
+    )
+    .toBeVisible()
   await expect
     .element(
       view.getByRole('button', {
@@ -501,27 +620,28 @@ test('the changelog lists every version since the installed one', async ({
     compare_url:
       'https://github.com/libnyanpasu/clash-nyanpasu/compare/v2.0.0...v2.1.0',
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateChangelogSection />)
   onTestFinished(async () => view.unmount())
 
-  await view
-    .getByRole('button', { name: m.settings_about_update_changelog() })
-    .click()
   expect(state.changelogRange).toHaveBeenLastCalledWith('2.0.0', '2.1.0')
-  const dialog = view.getByRole('dialog')
   await expect
-    .element(dialog.getByRole('heading', { name: 'v2.1.0', exact: true }))
+    .element(
+      view.getByRole('heading', {
+        name: m.settings_about_update_changelog_title({ version: '2.1.0' }),
+      }),
+    )
     .toBeVisible()
   await expect
-    .element(dialog.getByRole('heading', { name: 'v2.1.0-rc.1' }))
+    .element(view.getByRole('heading', { name: 'v2.1.0', exact: true }))
     .toBeVisible()
   await expect
-    .element(dialog.getByText('Release notes'))
-    .not.toBeInTheDocument()
+    .element(view.getByRole('heading', { name: 'v2.1.0-rc.1' }))
+    .toBeVisible()
+  await expect.element(view.getByText('Release notes')).not.toBeInTheDocument()
 
-  await dialog.getByRole('link', { name: '@keiko233' }).click()
+  await view.getByRole('link', { name: '@keiko233' }).click()
   expect(state.openThat).toHaveBeenLastCalledWith('https://github.com/keiko233')
-  await dialog
+  await view
     .getByRole('button', { name: m.settings_about_update_changelog_compare() })
     .click()
   expect(state.openThat).toHaveBeenLastCalledWith(
@@ -529,25 +649,54 @@ test('the changelog lists every version since the installed one', async ({
   )
 })
 
+test('the changelog section is hidden without a release or when up to date', async ({
+  onTestFinished,
+}) => {
+  state.snapshot = { ...state.snapshot, release: null }
+  const view = await render(<UpdateChangelogSection />)
+  onTestFinished(async () => view.unmount())
+
+  expect(
+    view.container.querySelector(
+      '[data-slot="about-update-changelog-section"]',
+    ),
+  ).toBeNull()
+
+  state.snapshot = {
+    ...state.snapshot,
+    phase: 'up_to_date',
+    release: { version: '2.1.0', date: null, body: null },
+  }
+  await view.rerender(<UpdateChangelogSection />)
+  expect(
+    view.container.querySelector(
+      '[data-slot="about-update-changelog-section"]',
+    ),
+  ).toBeNull()
+})
+
 test('the release body stands in when no version notes resolve', async ({
   onTestFinished,
 }) => {
+  state.snapshot = {
+    ...state.snapshot,
+    release: { version: '2.1.0', date: null, body: 'Release notes' },
+  }
   state.changelog = { entries: [], compare_url: null }
-  const view = await render(
-    <AppUpdateChangelogView
-      from="2.0.0"
-      to="2.1.0"
-      fallbackBody="Release notes"
-    />,
-  )
+  const view = await render(<UpdateChangelogSection />)
   onTestFinished(async () => view.unmount())
 
+  await expect
+    .element(
+      view.getByRole('heading', {
+        name: m.settings_about_update_changelog_title({ version: '2.1.0' }),
+      }),
+    )
+    .toBeVisible()
   await expect.element(view.getByText('Release notes')).toBeVisible()
 })
 
-test('last checked timestamp is shown in a tooltip', async ({
-  onTestFinished,
-}) => {
+test('last checked timestamp is shown inline', async ({ onTestFinished }) => {
   const previous = state.snapshot
   const lastCheckedAt = '2026-10-03T12:00:00Z'
   state.snapshot = {
@@ -555,7 +704,7 @@ test('last checked timestamp is shown in a tooltip', async ({
     phase: 'idle',
     last_checked_at: lastCheckedAt,
   }
-  const view = await render(<UpdateCard />)
+  const view = await render(<UpdateStatusHero />)
   onTestFinished(async () => {
     await view.unmount()
     state.snapshot = previous
@@ -564,11 +713,14 @@ test('last checked timestamp is shown in a tooltip', async ({
   const lastChecked = m.settings_about_update_last_checked({
     date: new Date(lastCheckedAt).toLocaleString(),
   })
-  expect(view.container.textContent).not.toContain(lastChecked)
-  await view
-    .getByRole('button', { name: m.settings_about_update_idle() })
-    .hover()
-  await expect.element(view.getByRole('tooltip')).toHaveTextContent(lastChecked)
+  await expect
+    .element(
+      view.container.querySelector<HTMLElement>(
+        '[data-slot="about-update-last-checked"]',
+      )!,
+    )
+    .toHaveTextContent(lastChecked)
+  await expect.element(view.getByRole('tooltip')).not.toBeInTheDocument()
 })
 
 test('the desktop snapshot shows the detailed failure and its release notes fallback', async ({
@@ -593,7 +745,12 @@ test('the desktop snapshot shows the detailed failure and its release notes fall
     endpoints: [],
   }
   state.changelog = { entries: [], compare_url: null }
-  const view = await render(<UpdateCard />)
+  const view = await render(
+    <>
+      <UpdateStatusHero />
+      <UpdateChangelogSection />
+    </>,
+  )
   onTestFinished(async () => {
     await view.unmount()
     state.snapshot = previous
@@ -602,19 +759,20 @@ test('the desktop snapshot shows the detailed failure and its release notes fall
   await expect
     .element(view.getByRole('alert'))
     .toHaveTextContent('failed replacing /usr/local/bin/mihomo')
-  await view
-    .getByRole('button', { name: m.settings_about_update_changelog() })
-    .click()
+  expect(
+    view.container
+      .querySelector('[data-slot="about-update-hero"]')
+      ?.getAttribute('data-phase'),
+  ).toBe('failed')
+  expect(
+    view.container.querySelector('[data-slot="about-update-hero"]')?.className,
+  ).toContain('bg-error-container')
   await expect
     .element(
-      view.getByRole('dialog').getByText(
-        m.settings_about_update_changelog_title({
-          version: '2.1.0',
-        }),
+      view.getByText(
+        m.settings_about_update_changelog_title({ version: '2.1.0' }),
       ),
     )
     .toBeVisible()
-  await expect
-    .element(view.getByRole('dialog').getByText('Release notes'))
-    .toBeVisible()
+  await expect.element(view.getByText('Release notes')).toBeVisible()
 })

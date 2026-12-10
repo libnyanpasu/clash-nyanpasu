@@ -1,5 +1,6 @@
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { userEvent } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { RpcProvider } from '@nyanpasu/query'
@@ -11,7 +12,8 @@ import {
 import type { ConfigurationStatus, MutationOutcome } from '@nyanpasu/rpc/types'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ConfigurationStatusPage from '../src/pages/(main)/main/settings/about/developer-debug/_modules/configuration-status'
-import HotkeyManager from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/hotket-manager'
+import HotkeyManager from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/hotkey-manager'
+import { useHotkeySettings } from '../src/pages/(main)/main/settings/nyanpasu/shortcuts/_modules/use-hotkey-settings'
 import { ServiceOperationProvider } from '../src/pages/(main)/main/settings/system/service/_modules/service-operation-context'
 import SystemServiceSwitch from '../src/pages/(main)/main/settings/system/service/_modules/system-service-switch'
 import { AllPermissions } from './all-permissions'
@@ -81,9 +83,14 @@ async function setup(
   onTestFinished: TestContext['onTestFinished'],
   desktop: boolean,
   initialEnabled = false,
+  hotkeyOptions?: {
+    functions?: string[]
+    hotkeys?: string[]
+  },
 ) {
   platform.desktop = desktop
   let enabled = initialEnabled
+  let hotkeys = hotkeyOptions?.hotkeys ?? ['toggle_tun_mode,Control+Q']
   const invoke = vi.fn(
     async (method: string, params?: Record<string, unknown>) => {
       switch (method) {
@@ -121,9 +128,12 @@ async function setup(
             healthy: true,
           }
         case 'get_hotkey_functions':
-          return ['toggle_tun_mode']
+          return hotkeyOptions?.functions ?? ['toggle_tun_mode']
         case 'get_hotkeys':
-          return ['toggle_tun_mode,Control+Q']
+          return hotkeys
+        case 'set_hotkeys':
+          hotkeys = params?.hotkeys as string[]
+          return outcome
         case 'set_service_mode':
           enabled = params?.enabled as boolean
           return outcome
@@ -162,7 +172,7 @@ async function setup(
               <SystemServiceSwitch />
             </ServiceOperationProvider>
           </AllPermissions>
-          <HotkeyManager />
+          <HotkeySettingsHarness />
         </TooltipProvider>
       </QueryClientProvider>
     </RpcProvider>,
@@ -175,6 +185,14 @@ async function setup(
   })
   await expect.element(view.getByText('Q', { exact: true })).toBeVisible()
   return { view, invoke }
+}
+
+function HotkeySettingsHarness() {
+  const { functions, hotkeys, setHotkey } = useHotkeySettings()
+
+  return (
+    <HotkeyManager functions={functions} hotkeys={hotkeys} onSave={setHotkey} />
+  )
 }
 
 test('service switch calls set service mode', async ({ onTestFinished }) => {
@@ -202,13 +220,67 @@ test('browser cannot edit dedicated settings', async ({ onTestFinished }) => {
   const controls = editor.querySelectorAll<
     HTMLButtonElement | HTMLInputElement
   >('button, input')
-  expect(controls.length).toBe(3)
+  expect(controls.length).toBe(2)
   for (const control of controls) expect(control.disabled).toBe(true)
   expect(
     invoke.mock.calls.some(([method]) =>
       ['patch_app_config', 'set_service_mode', 'set_hotkeys'].includes(method),
     ),
   ).toBe(false)
+})
+
+test('recording a shortcut saves it through set_hotkeys', async ({
+  onTestFinished,
+}) => {
+  const { invoke } = await setup(onTestFinished, true)
+  const field = document.querySelector<HTMLElement>(
+    '[data-slot="hotkey-field"][data-function="toggle_tun_mode"]',
+  )!
+  const input = field.querySelector('input')!
+
+  await userEvent.click(input)
+  await userEvent.keyboard('{Control>}{Alt>}t{/Alt}{/Control}')
+
+  await expect
+    .poll(() => invoke.mock.calls.find(([method]) => method === 'set_hotkeys'))
+    .toEqual(['set_hotkeys', { hotkeys: ['toggle_tun_mode,CTRL+ALT+T'] }])
+})
+
+test('a conflicting shortcut stays invalid and is not saved', async ({
+  onTestFinished,
+}) => {
+  const { invoke } = await setup(onTestFinished, true, false, {
+    functions: ['toggle_tun_mode', 'toggle_system_proxy'],
+    hotkeys: ['toggle_tun_mode,Control+Q', 'toggle_system_proxy,Control+W'],
+  })
+  const field = document.querySelector<HTMLElement>(
+    '[data-slot="hotkey-field"][data-function="toggle_system_proxy"]',
+  )!
+  const input = field.querySelector('input')!
+
+  await userEvent.click(input)
+  await userEvent.keyboard('{Control>}q{/Control}')
+
+  await expect.poll(() => input.getAttribute('aria-invalid')).toBe('true')
+  expect(invoke.mock.calls.some(([method]) => method === 'set_hotkeys')).toBe(
+    false,
+  )
+})
+
+test('Escape cancels recording without saving', async ({ onTestFinished }) => {
+  const { view, invoke } = await setup(onTestFinished, true)
+  const field = document.querySelector<HTMLElement>(
+    '[data-slot="hotkey-field"][data-function="toggle_tun_mode"]',
+  )!
+  const input = field.querySelector('input')!
+
+  await userEvent.click(input)
+  await userEvent.keyboard('{Control>}{Escape}{/Control}')
+
+  await expect.element(view.getByText('Q', { exact: true })).toBeVisible()
+  expect(invoke.mock.calls.some(([method]) => method === 'set_hotkeys')).toBe(
+    false,
+  )
 })
 
 test('browser can retry saved hotkeys', async ({ onTestFinished }) => {

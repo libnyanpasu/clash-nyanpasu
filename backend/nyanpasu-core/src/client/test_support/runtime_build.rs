@@ -7,7 +7,9 @@ use nyanpasu_config::{
     application::ClashCore,
     profile::{Profiles, ScriptRuntime},
     runtime::{
-        executor::{PortError, ResolvedPortBindings, ScriptRunner, StepLogEntry},
+        executor::{
+            PortError, ResolvedPortBindings, ScriptExecutionContext, ScriptRunner, StepLogEntry,
+        },
         value::ConfigValue,
     },
 };
@@ -42,6 +44,7 @@ impl ScriptRunner for EchoScripts {
         _runtime: ScriptRuntime,
         _source: &str,
         config: &ConfigValue,
+        _context: &ScriptExecutionContext,
         _logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         Ok(config.clone())

@@ -322,6 +322,8 @@ mod tests {
         },
     };
 
+    use nyanpasu_config::runtime::executor::ScriptExecutionContext;
+
     /// 极小 fakes(executor 的 support.rs 是 crate 内部,tauri 不可 import)
     struct EmptyContent;
     impl ProfileContentSource for EmptyContent {
@@ -336,6 +338,7 @@ mod tests {
             _: ScriptRuntime,
             _: &str,
             config: &ConfigValue,
+            _: &ScriptExecutionContext,
             _: &mut Vec<StepLogEntry>,
         ) -> Result<ConfigValue, PortError> {
             Ok(config.clone())
@@ -640,6 +643,7 @@ mod tests {
                 runtime: ScriptRuntime,
                 _: &str,
                 _: &ConfigValue,
+                _: &ScriptExecutionContext,
                 _: &mut Vec<StepLogEntry>,
             ) -> Result<ConfigValue, PortError> {
                 Err(ScriptExecutionError::StartEngine {

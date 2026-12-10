@@ -561,8 +561,8 @@ async fn unsupported_engine_is_rejected_before_source_persistence() {
         profile::ScriptRuntime,
         runtime::{
             executor::{
-                PortError, ProfileContentSource, RuntimePipelineError, ScriptExecutionError,
-                ScriptOperation, ScriptRunner, StepLogEntry,
+                PortError, ProfileContentSource, RuntimePipelineError, ScriptExecutionContext,
+                ScriptExecutionError, ScriptOperation, ScriptRunner, StepLogEntry,
             },
             value::ConfigValue,
         },
@@ -583,6 +583,7 @@ async fn unsupported_engine_is_rejected_before_source_persistence() {
             runtime: ScriptRuntime,
             _: &str,
             config: &ConfigValue,
+            _: &ScriptExecutionContext,
             _: &mut Vec<StepLogEntry>,
         ) -> Result<ConfigValue, PortError> {
             if self.0.load(Ordering::SeqCst) {

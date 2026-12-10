@@ -7,7 +7,9 @@ use nyanpasu_config::{
     clash::config::ClashConfig,
     profile::{ManagedProfilePath, Profiles, ScriptRuntime},
     runtime::{
-        executor::{PortError, ProfileContentSource, ScriptRunner, StepLogEntry},
+        executor::{
+            PortError, ProfileContentSource, ScriptExecutionContext, ScriptRunner, StepLogEntry,
+        },
         value::ConfigValue,
     },
 };
@@ -35,6 +37,7 @@ impl ScriptRunner for EchoScripts {
         _runtime: ScriptRuntime,
         _source: &str,
         config: &ConfigValue,
+        _context: &ScriptExecutionContext,
         _logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         Ok(config.clone())

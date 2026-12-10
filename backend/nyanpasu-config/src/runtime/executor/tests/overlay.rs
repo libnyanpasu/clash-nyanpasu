@@ -10,8 +10,8 @@ use crate::{
     profile::ScriptRuntime,
     runtime::{
         executor::{
-            PortError, ScriptExecutionError, ScriptOperation, ScriptRunner, StepLogEntry,
-            StepLogLevel, apply_transform, overlay::apply_overlay,
+            PortError, ScriptExecutionContext, ScriptExecutionError, ScriptOperation, ScriptRunner,
+            StepLogEntry, StepLogLevel, apply_transform, overlay::apply_overlay,
         },
         value::ConfigValue,
     },
@@ -62,6 +62,7 @@ fn lua_filter_errors_are_transform_failures_even_with_warning_logs() {
         &content,
         &runner,
         &super::support::pid("overlay"),
+        None,
         &std::sync::Arc::new(value(json!({"proxies": [{"name": "a"}]}))),
     )
     .unwrap();
@@ -95,6 +96,7 @@ fn script_console_error_log_does_not_mean_execution_failed() {
         &content,
         &runner,
         &super::support::pid("script"),
+        None,
         &std::sync::Arc::new(value(json!({"mode": "rule"}))),
     )
     .unwrap();
@@ -409,6 +411,7 @@ impl ScriptRunner for UnavailableLua {
         _: ScriptRuntime,
         _: &str,
         _: &ConfigValue,
+        _: &ScriptExecutionContext,
         _: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         panic!("overlay must use the item operations");

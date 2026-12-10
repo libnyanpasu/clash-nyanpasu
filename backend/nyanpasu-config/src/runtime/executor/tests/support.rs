@@ -11,8 +11,8 @@ use crate::{
     },
     runtime::{
         executor::{
-            PortError, ProfileContentSource, ScriptExecutionError, ScriptOperation, ScriptRunner,
-            StepLogEntry,
+            PortError, ProfileContentSource, ScriptExecutionContext, ScriptExecutionError,
+            ScriptOperation, ScriptRunner, StepLogEntry,
         },
         value::ConfigValue,
     },
@@ -81,6 +81,7 @@ impl ScriptRunner for FakeScriptRunner {
         runtime: ScriptRuntime,
         source: &str,
         config: &ConfigValue,
+        _context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError> {
         match self.runs.get(source) {

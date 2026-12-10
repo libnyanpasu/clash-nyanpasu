@@ -5,6 +5,7 @@ pub mod application;
 pub mod clash;
 pub mod profile;
 pub mod runtime;
+pub mod script_storage;
 pub mod state;
 pub mod sync;
 

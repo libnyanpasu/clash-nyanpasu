@@ -3,6 +3,7 @@
 use crate::{
     profile::{ManagedProfilePath, ScriptRuntime},
     runtime::value::ConfigValue,
+    script_storage::ScriptExecutionContext,
 };
 
 use super::artifact::StepLogEntry;
@@ -35,6 +36,7 @@ pub trait ScriptRunner {
         runtime: ScriptRuntime,
         source: &str,
         config: &ConfigValue,
+        context: &ScriptExecutionContext,
         logs: &mut Vec<StepLogEntry>,
     ) -> Result<ConfigValue, PortError>;
 

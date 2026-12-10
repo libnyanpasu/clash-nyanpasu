@@ -108,7 +108,14 @@ pub(super) fn build_scoped_file(
 
     for (index, transform_id) in file.transforms.iter().enumerate() {
         let (next, kind, entries, failed) = or_halt!(
-            apply_transform(profiles, content, runner, transform_id, &value),
+            apply_transform(
+                profiles,
+                content,
+                runner,
+                transform_id,
+                Some(profile_id),
+                &value
+            ),
             builder,
             HaltedStep::Transform {
                 profile_id: transform_id.clone()

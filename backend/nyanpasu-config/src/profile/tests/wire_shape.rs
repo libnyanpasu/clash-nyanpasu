@@ -65,12 +65,31 @@ fn transform_definition_variants_match_the_flat_wire_contract() {
             },
         },
         runtime: ScriptRuntime::JavaScript,
+        options: std::collections::BTreeMap::new(),
     });
-    let value = serde_json::to_value(script).unwrap();
+    let value = serde_json::to_value(&script).unwrap();
     assert_eq!(value["type"], "script");
     assert_eq!(value["runtime"], "javascript");
     assert!(value.get("source").is_some());
     assert!(value.get("script").is_none());
+    assert!(
+        value.get("options").is_none(),
+        "empty script options must be omitted from serialized profiles"
+    );
+
+    // Legacy JSON/YAML without `options` decodes to an empty map; non-empty options round-trip.
+    let decoded_legacy: TransformDefinition = serde_json::from_value(value).unwrap();
+    let TransformDefinition::Script(decoded_script) = decoded_legacy else {
+        panic!("expected script transform");
+    };
+    assert!(decoded_script.options.is_empty());
+
+    let with_options = TransformDefinition::Script(ScriptTransform {
+        options: std::collections::BTreeMap::from([("port".into(), json!(7890))]),
+        ..decoded_script
+    });
+    let with_options_val = serde_json::to_value(&with_options).unwrap();
+    assert_eq!(with_options_val["options"], json!({"port": 7890}));
 }
 
 #[test]

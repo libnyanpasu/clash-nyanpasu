@@ -4,6 +4,7 @@ use crate::{
     profile::{ManagedProfilePath, ScriptRuntime},
     runtime::value::ConfigValue,
     script_storage::ScriptExecutionContext,
+    script_transform::ScriptManifest,
 };
 
 use super::artifact::StepLogEntry;
@@ -45,4 +46,16 @@ pub trait ScriptRunner {
 
     /// Overlay `filter__` `when + expr` replacement value.
     fn eval_item_expr(&self, expr: &str, item: &ConfigValue) -> Result<ConfigValue, PortError>;
+
+    /// Extracts a declarative `defineTransform` manifest without executing `transform()`
+    /// or granting host storage access. Legacy scripts and runtimes without manifest
+    /// support return `Ok(None)`.
+    fn extract_manifest(
+        &self,
+        runtime: ScriptRuntime,
+        source: &str,
+    ) -> Result<Option<ScriptManifest>, PortError> {
+        let _ = (runtime, source);
+        Ok(None)
+    }
 }

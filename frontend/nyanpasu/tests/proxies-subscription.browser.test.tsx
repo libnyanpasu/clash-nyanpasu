@@ -23,6 +23,9 @@ test('a provider without a subscription reports none instead of throwing', async
     progress: 0,
     total: 0,
     used: 0,
+    upload: 0,
+    download: 0,
+    expire: 0,
     hasSubscriptionInfo: false,
   })
 })
@@ -30,7 +33,7 @@ test('a provider without a subscription reports none instead of throwing', async
 test('usage sums upload and download against the total', async () => {
   const { result } = await renderHook(() =>
     useProxiesSubscription(
-      provider({ Upload: 10, Download: 30, Total: 200, Expire: 0 }),
+      provider({ Upload: 10, Download: 30, Total: 200, Expire: 1_800_000_000 }),
     ),
   )
 
@@ -38,6 +41,9 @@ test('usage sums upload and download against the total', async () => {
     progress: 20,
     total: 200,
     used: 40,
+    upload: 10,
+    download: 30,
+    expire: 1_800_000_000,
     hasSubscriptionInfo: true,
   })
 })
@@ -53,6 +59,9 @@ test('negative counters never produce negative usage', async () => {
     progress: 0,
     total: 0,
     used: 30,
+    upload: 0,
+    download: 30,
+    expire: 0,
     hasSubscriptionInfo: true,
   })
 })
@@ -68,6 +77,9 @@ test('a negative download never reduces the used amount', async () => {
     progress: 30,
     total: 100,
     used: 30,
+    upload: 30,
+    download: 0,
+    expire: 0,
     hasSubscriptionInfo: true,
   })
 })

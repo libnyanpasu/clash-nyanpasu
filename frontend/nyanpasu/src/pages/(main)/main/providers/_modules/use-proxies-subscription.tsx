@@ -11,6 +11,9 @@ export const useProxiesSubscription = (data: ClashProxiesProviderQueryItem) => {
     let progress = 0
     let total = 0
     let used = 0
+    let upload = 0
+    let download = 0
+    let expire = 0
 
     // A provider without a subscription header reports null usage.
     const subscriptionInfo = data.subscriptionInfo
@@ -19,9 +22,10 @@ export const useProxiesSubscription = (data: ClashProxiesProviderQueryItem) => {
     if (hasSubscriptionInfo) {
       total = nonNegative(subscriptionInfo.Total)
 
-      used =
-        nonNegative(subscriptionInfo.Download) +
-        nonNegative(subscriptionInfo.Upload)
+      upload = nonNegative(subscriptionInfo.Upload)
+      download = nonNegative(subscriptionInfo.Download)
+      used = upload + download
+      expire = subscriptionInfo.Expire
 
       if (total > 0) {
         progress = clampPercentage((used / total) * 100)
@@ -32,6 +36,9 @@ export const useProxiesSubscription = (data: ClashProxiesProviderQueryItem) => {
       progress,
       total,
       used,
+      upload,
+      download,
+      expire,
       hasSubscriptionInfo,
     }
   }, [data])

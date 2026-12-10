@@ -108,6 +108,7 @@ only when the application quits normally, for example from the tray menu.
 - Tests use pure values, injection, or boundary fakes and verify meaningful behavior.
 - Relevant checks pass, generated bindings are current, and remaining limitations are documented.
 - Language style follows the [Rust](rust.md) or [TypeScript and React](typescript.md) guide. Review React slots, shared constants, logical grouping, and project UI reuse as well as lint results.
+- User-facing changes were evaluated against [Documentation site synchronization](workflow.md#documentation-site-synchronization), and affected pages in `libnyanpasu.github.io` were updated in both `en` and `zh-cn` (or confirmed unaffected).
 - The commit is atomic and only related files are staged.
 
 ## RPC extraction test ownership

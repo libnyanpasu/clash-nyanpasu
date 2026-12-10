@@ -125,14 +125,15 @@ Read [Testing and review](docs/development/testing.md) for test design and the c
 
 ## 9. Code Style and Repository Conventions
 
-| Area                                                                      | Guide                                                                                              |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Rust formatting, lints, API design, errors, panics, and migration debt    | [Rust code guide](docs/development/rust.md)                                                        |
-| TS/TSX, React grouping, constants, composition, context, data slots, i18n | [TypeScript and React code style](docs/development/typescript.md)                                  |
-| Frontend package ownership and dependency direction                       | [Frontend packages](docs/development/frontend-packages.md)                                         |
-| Routed pages, page composition, and module scope                          | [Routed pages and modules](docs/development/typescript.md#organize-routed-pages-and-their-modules) |
-| Repository scripts and tasks                                              | [Repository scripts](docs/development/scripts.md)                                                  |
-| GitHub workflow display names                                             | [Development workflow](docs/development/workflow.md#github-workflows)                              |
+| Area                                                                      | Guide                                                                                                 |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Rust formatting, lints, API design, errors, panics, and migration debt    | [Rust code guide](docs/development/rust.md)                                                           |
+| TS/TSX, React grouping, constants, composition, context, data slots, i18n | [TypeScript and React code style](docs/development/typescript.md)                                     |
+| Frontend package ownership and dependency direction                       | [Frontend packages](docs/development/frontend-packages.md)                                            |
+| Routed pages, page composition, and module scope                          | [Routed pages and modules](docs/development/typescript.md#organize-routed-pages-and-their-modules)    |
+| Repository scripts and tasks                                              | [Repository scripts](docs/development/scripts.md)                                                     |
+| GitHub workflow display names                                             | [Development workflow](docs/development/workflow.md#github-workflows)                                 |
+| Syncing user-facing changes to `libnyanpasu.github.io`                    | [Documentation site synchronization](docs/development/workflow.md#documentation-site-synchronization) |
 
 Apply these guides when planning and when implementing, not only at review: a plan names the guide rules its tasks touch, and new code follows them. Existing violations are migration debt; do not copy them, and do not fix them outside the task (section 3). See [Scope and verification](docs/development/workflow.md#scope-and-verification).
 
@@ -157,7 +158,7 @@ Follow [Git commits](docs/development/workflow.md#git-commits).
 
 ## 12. Final Review
 
-Before finishing, walk through [Review before submitting](docs/development/testing.md#review-before-submitting). In particular: every changed line traces to the request, success criteria were verified, and no global service state or new Tauri dependency entered the client, actors, or pure services.
+Before finishing, walk through [Review before submitting](docs/development/testing.md#review-before-submitting). In particular: every changed line traces to the request, success criteria were verified, user-facing changes were checked against [Documentation site synchronization](docs/development/workflow.md#documentation-site-synchronization), and no global service state or new Tauri dependency entered the client, actors, or pure services.
 
 ---
 

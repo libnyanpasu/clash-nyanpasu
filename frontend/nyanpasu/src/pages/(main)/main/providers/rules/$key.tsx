@@ -80,11 +80,8 @@ function RuleProviderDetail({
             <PageToolbar
               title={provider}
               start={<BackButton />}
-              context={
-                <span className="text-on-surface-variant text-xs">
-                  {data.vehicleType}/{data.type}
-                </span>
-              }
+              subtitle={`${data.vehicleType}/${data.type}`}
+              className="shadow-none"
               actions={
                 <>
                   <ProviderRulesSearch fieldClassName="w-72 shrink-0 xl:w-96" />

@@ -698,6 +698,8 @@ export const DATA_SLOTS = [
   'page-toolbar',
   'page-toolbar-actions',
   'page-toolbar-context',
+  'page-toolbar-heading',
+  'page-toolbar-subtitle',
   'page-toolbar-title',
   'palette-studio-contrast-readout',
   'palette-studio-preview',

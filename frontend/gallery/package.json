@@ -17,7 +17,7 @@
     "@nyanpasu/ui": "workspace:^",
     "@nyanpasu/utils": "workspace:^",
     "class-variance-authority": "0.7.1",
-    "es-toolkit": "1.53.2",
+    "es-toolkit": "1.54.0",
     "motion": "15.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"

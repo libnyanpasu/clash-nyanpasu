@@ -467,6 +467,16 @@ fn load_config(path: &Path) -> Result<OpenWrtTransparentConfig, NetdError> {
     Ok(config)
 }
 
+/// Loads the config for `subcmd`. `cleanup` and `serve` exist to take the data plane down, so an
+/// unreadable or invalid config must not stop them: they fall back to the default rule table and
+/// priority (which is what a config that never set them would have used).
+fn load_config_for(subcmd: &str, path: &Path) -> Result<OpenWrtTransparentConfig, NetdError> {
+    match load_config(path) {
+        Err(_) if matches!(subcmd, "cleanup" | "serve") => Ok(OpenWrtTransparentConfig::default()),
+        result => result,
+    }
+}
+
 #[cfg(target_os = "linux")]
 struct StopSignalFd(libc::c_int);
 
@@ -531,7 +541,7 @@ pub fn run_main() -> std::process::ExitCode {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_WATCHED_SOCKET_PATH));
 
     let sys = LinuxNetdSystem::default();
-    let config = match load_config(&config_path) {
+    let config = match load_config_for(subcmd, &config_path) {
         Ok(c) => c,
         Err(err) => {
             println!("{}", json!({ "ok": false, "error": err.to_string() }));
@@ -609,6 +619,28 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+
+    #[test]
+    fn cleanup_and_serve_fall_back_to_defaults_for_an_unusable_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let corrupt = dir.path().join("tproxy.json");
+        std::fs::write(&corrupt, "{ not json").unwrap();
+        let missing = dir.path().join("absent.json");
+        for subcmd in ["cleanup", "serve"] {
+            for path in [&corrupt, &missing] {
+                assert_eq!(
+                    load_config_for(subcmd, path).unwrap(),
+                    OpenWrtTransparentConfig::default(),
+                    "{subcmd} {}",
+                    path.display()
+                );
+            }
+        }
+        // Commands that build the data plane keep rejecting a config they cannot trust.
+        for subcmd in ["apply", "reload", "status", "diagnostics"] {
+            assert!(load_config_for(subcmd, &corrupt).is_err(), "{subcmd}");
+        }
+    }
 
     struct FakeNetdSystem {
         tmp: tempfile::TempDir,

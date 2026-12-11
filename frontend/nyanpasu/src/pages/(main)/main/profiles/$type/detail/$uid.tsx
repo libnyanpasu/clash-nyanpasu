@@ -19,6 +19,7 @@ import {
 import { PROFILE_TYPE_NAMES, ProfileType } from '../../_modules/consts'
 import { ScriptStorageDetailSection } from '../../_modules/script-storage-dialog'
 import {
+  compositionOf,
   isChainProfile,
   isProxyProfile,
   isScriptTransformProfile,
@@ -32,6 +33,7 @@ import {
   type DetailPanelLayout,
 } from './_modules/detail-panel'
 import FileSection from './_modules/file-section'
+import MembersPanel from './_modules/members-panel'
 import PanelEntries from './_modules/panel-entries'
 import ProfileDetailSkeleton from './_modules/profile-detail-skeleton'
 import ProfileNameEditor from './_modules/profile-name-editor'
@@ -94,6 +96,10 @@ function RouteComponent() {
     (panel === 'transforms' &&
       currentProfile &&
       isProxyProfile(currentProfile)) ||
+    (panel === 'members' &&
+      currentProfile &&
+      isProxyProfile(currentProfile) &&
+      compositionOf(currentProfile)) ||
     (panel === 'sync' && currentProfile && isRemoteItem(currentProfile))
       ? panel
       : undefined
@@ -246,6 +252,15 @@ function RouteComponent() {
           <DetailPanelSlot key={opening.count} layout={layout}>
             {openPanel === 'transforms' && isProxyProfile(currentProfile) && (
               <TransformsPanel
+                key={currentProfile.uid}
+                profile={currentProfile}
+                layout={layout}
+                onClose={closePanel}
+              />
+            )}
+
+            {openPanel === 'members' && isProxyProfile(currentProfile) && (
+              <MembersPanel
                 key={currentProfile.uid}
                 profile={currentProfile}
                 layout={layout}

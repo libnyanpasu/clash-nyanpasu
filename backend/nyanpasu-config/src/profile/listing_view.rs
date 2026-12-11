@@ -12,9 +12,10 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    CompositionConfig, ConfigDefinition, ExternalMode, FileConfig, LocalBinding, ProfileDefinition,
-    ProfileFolder, ProfileId, ProfileItem, ProfileMetadata, ProfileSource, ProxyGroupLayout,
-    RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, SubscriptionInfo, TransformDefinition,
+    CompositionConfig, CompositionMember, ConfigDefinition, DuplicateNamePolicy, ExternalMode,
+    FileConfig, LocalBinding, ProfileDefinition, ProfileFolder, ProfileId, ProfileItem,
+    ProfileMetadata, ProfileSource, ProxyGroupLayout, RemoteProfileOptions, RemoteSyncInterval,
+    ScriptRuntime, SubscriptionInfo, TransformDefinition, definition::is_default,
 };
 
 /// The secret-free view of [`Profiles`].
@@ -66,7 +67,9 @@ pub enum ProfileListingConfig {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         base: Option<ProfileId>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        extend_proxies_from: Vec<ProfileId>,
+        extend_proxies_from: Vec<CompositionMember>,
+        #[serde(default, skip_serializing_if = "is_default")]
+        duplicate_names: DuplicateNamePolicy,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         transforms: Vec<ProfileId>,
     },
@@ -179,10 +182,12 @@ impl From<&ProfileDefinition> for ProfileListingDefinition {
                     ConfigDefinition::Composition(CompositionConfig {
                         base,
                         extend_proxies_from,
+                        duplicate_names,
                         transforms,
                     }) => ProfileListingConfig::Composition {
                         base: base.clone(),
                         extend_proxies_from: extend_proxies_from.clone(),
+                        duplicate_names: *duplicate_names,
                         transforms: transforms.clone(),
                     },
                 },

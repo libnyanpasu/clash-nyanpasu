@@ -48,7 +48,7 @@ impl ProfileDependencyIndex {
                     for contributor in &composition.extend_proxies_from {
                         index
                             .extend_proxies_dependents
-                            .entry(contributor.clone())
+                            .entry(contributor.profile.clone())
                             .or_default()
                             .insert(uid.clone());
                     }

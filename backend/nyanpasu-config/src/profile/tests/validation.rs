@@ -116,6 +116,7 @@ fn composition_member_must_be_direct_file_config() {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: Some(id("ov")),
                 extend_proxies_from: vec![],
+                duplicate_names: Default::default(),
                 transforms: vec![],
             }),
         },
@@ -141,6 +142,7 @@ fn empty_composition_is_rejected() {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: None,
                 extend_proxies_from: vec![],
+                duplicate_names: Default::default(),
                 transforms: vec![],
             }),
         },
@@ -218,7 +220,12 @@ fn composition(uid: &str, base: Option<&str>, contributors: &[&str]) -> ProfileI
         definition: ProfileDefinition::Config {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: base.map(id),
-                extend_proxies_from: contributors.iter().copied().map(id).collect(),
+                extend_proxies_from: contributors
+                    .iter()
+                    .copied()
+                    .map(|c| CompositionMember::new(id(c)))
+                    .collect(),
+                duplicate_names: Default::default(),
                 transforms: vec![],
             }),
         },
@@ -381,4 +388,49 @@ fn profiles_document_with_traversal_managed_path_fails_to_deserialize() {
 
     // 直接类型面同理(serde 字符串标量 → ManagedProfilePath)。
     assert!(yaml_serde::from_str::<ManagedProfilePath>("../escape.yaml").is_err());
+}
+
+fn composition_with_prefix(prefix: &str) -> Profiles {
+    let mut comp = composition("comp", None, &["a"]);
+    let ProfileDefinition::Config {
+        config: ConfigDefinition::Composition(config),
+    } = &mut comp.definition
+    else {
+        unreachable!("composition() builds a composition");
+    };
+    config.extend_proxies_from[0].prefix = Some(prefix.into());
+    profiles_with(vec![file_config("a", "a.yaml"), comp])
+}
+
+#[test]
+fn composition_prefix_with_a_control_character_is_rejected() {
+    for prefix in ["HK\n", "a\tb", "\u{7f}"] {
+        let errors = composition_with_prefix(prefix).validate().unwrap_err();
+        assert!(
+            has_error(&errors, |e| matches!(
+                e,
+                ProfileValidationError::CompositionPrefixControlCharacter { profile, .. }
+                    if *profile == id("a")
+            )),
+            "{prefix:?}"
+        );
+    }
+}
+
+#[test]
+fn composition_prefix_longer_than_32_characters_is_rejected() {
+    let errors = composition_with_prefix(&"节".repeat(33))
+        .validate()
+        .unwrap_err();
+    assert!(has_error(&errors, |e| matches!(
+        e,
+        ProfileValidationError::CompositionPrefixTooLong { max: 32, .. }
+    )));
+
+    composition_with_prefix(&"节".repeat(32))
+        .validate()
+        .expect("32 characters are allowed");
+    composition_with_prefix("")
+        .validate()
+        .expect("an empty prefix is the same as none");
 }

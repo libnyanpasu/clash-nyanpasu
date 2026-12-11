@@ -1154,6 +1154,8 @@ cases!(profile_validation_error_cases, ProfileValidationError, ProfileValidation
     CompositionMemberNotDirectFileConfig { composition: sample(json!("profile")), role: sample(json!("base")), profile: sample(json!("member")) },
     CompositionBaseAlsoContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
     CompositionDuplicateContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
+    CompositionPrefixControlCharacter { composition: sample(json!("profile")), profile: sample(json!("member")) },
+    CompositionPrefixTooLong { composition: sample(json!("profile")), profile: sample(json!("member")), max: 32 },
     DuplicateMaterializedFile { file: sample(json!("profile.yaml")), first: sample(json!("first")), second: sample(json!("second")) },
     UnsupportedRemoteUrlScheme { profile: sample(json!("profile")), scheme: "invalid".into() },
     FolderDuplicateId { id: sample(json!("folder")) },

@@ -12,6 +12,7 @@ import {
 } from '@nyanpasu/ui/hover-card'
 import { m } from '@/paraglide/messages'
 import {
+  compositionMembersOf,
   getProfileSource,
   getRemoteSource,
   isConfigItem,
@@ -84,7 +85,7 @@ export default function ProfileCardFeatures({
     isConfigItem(profile) && profile.config.type === 'composition'
       ? new Set([
           ...(profile.config.base ? [profile.config.base] : []),
-          ...(profile.config.extend_proxies_from ?? []),
+          ...compositionMembersOf(profile).map((member) => member.profile),
         ]).size
       : 0
 

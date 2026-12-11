@@ -114,7 +114,7 @@ tokio = { version = '1.54.1', features = ['full'] }
 # Configuration sync storage. Every default is off: `auto-register-services`
 # runs code before `main`, and the facade's own HTTP transport features install
 # a process-wide default. Only `nyanpasu-sync-opendal` may depend on these.
-opendal = { version = '0.59.5', default-features = false, features = [
+opendal = { version = '0.60.0', default-features = false, features = [
   'executors-tokio',
   'layers-retry',
   'layers-timeout',

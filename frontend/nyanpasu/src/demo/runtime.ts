@@ -17,6 +17,9 @@ export type SimulatedPlatform = (typeof SIMULATED_PLATFORMS)[number]
 
 export const SIMULATED_PLATFORM_PARAM = 'platform'
 
+/** `?embed=studio` marks a demo framed by the theme studio. */
+export const EMBED_PARAM = 'embed'
+
 const isSimulatedPlatform = (
   value: string | null,
 ): value is SimulatedPlatform =>

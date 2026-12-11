@@ -60,6 +60,14 @@ const router = createRouter({
   defaultPreload: 'intent',
 })
 
+if (import.meta.env.VITE_NYANPASU_BACKEND === 'mock') {
+  import('./demo/install')
+    .then(({ installDemo }) => installDemo((to) => router.history.push(to)))
+    .catch((error: unknown) =>
+      console.error('failed to install the demo', error),
+    )
+}
+
 // Register things for typesafety
 declare module '@tanstack/react-router' {
   interface Register {

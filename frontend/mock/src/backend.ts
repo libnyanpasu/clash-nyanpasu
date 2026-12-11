@@ -57,6 +57,10 @@ export interface MockBackend<W> {
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>
   /** Replaces one command; the result restores the previous handler. */
   override: (method: string, handler: MockOverride<W>) => () => void
+  /** Asks every subscriber to refetch, as after a reconnect. */
+  resync: () => void
+  /** Delivers an event by name, as the backend would. */
+  publish: (event: string, payload: unknown) => void
   /** Commands that were invoked but have no handler. */
   missing: () => string[]
   /** Replaces the world and asks every subscriber to refetch. */
@@ -149,6 +153,8 @@ export function createMockBackend<W>(
         else overrides.delete(name)
       }
     },
+    resync: bus.resync,
+    publish: (event, payload) => bus.publish(event, structuredClone(payload)),
     missing: () => [...missing].sort(),
     reset: (nextWorld, seed) => {
       if (nextWorld) createWorld = nextWorld

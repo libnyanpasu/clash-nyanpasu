@@ -11,7 +11,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./generators": "./src/generators/index.ts"
+    "./generators": "./src/generators/index.ts",
+    "./protocol": "./src/protocol.ts"
   },
   "dependencies": {
     "@nyanpasu/rpc": "workspace:^",

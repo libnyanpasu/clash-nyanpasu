@@ -80,6 +80,7 @@ command | get_http_server_status | system:read | system.status |  |  | desktop,h
 command | get_ip_lookup_providers | system:read | system.network |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_ipsb_asn | system:read | system.network |  |  | desktop | tauri/src/ipc.rs
 command | get_local_socket_status | remote:read | remote.settings |  |  | desktop,local | nyanpasu-rpc/src/commands/status.rs
+command | get_logo_easter_egg | system:read | system.logo |  |  | desktop | tauri/src/ipc/system/logo.rs
 command | get_meow_statistics | traffic:read | traffic.usage | sensitive |  | desktop | nyanpasu-rpc/src/commands/traffic/usage.rs
 command | get_network_automation_status | system:read | system.network | sensitive |  | desktop | nyanpasu-rpc/src/commands/runtime.rs
 command | get_postprocessing_output | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
@@ -203,6 +204,7 @@ command | select_proxy | proxy:write | proxy.groups |  |  | desktop,http,local |
 command | set_clash_ws_recording | traffic:write | traffic.connections |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
 command | set_global_transforms | profile:write | profile.store |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | set_hotkeys | system:write | system.hotkeys |  |  | desktop | nyanpasu-rpc/src/commands/storage.rs
+command | set_logo_easter_egg_preview | system:write | system.logo |  |  | desktop | tauri/src/ipc/system/logo.rs
 command | set_profile_file_opener | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | set_profile_layout | profile:write | profile.layout |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | set_profile_valid_fields | profile:write | profile.store |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs

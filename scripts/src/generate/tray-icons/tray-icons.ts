@@ -6,6 +6,9 @@ import { isNotFound } from '../../shared/errors.ts'
 /** The side of every generated tray icon, in pixels. */
 export const TRAY_ICON_SIZE = 192
 
+/** The side of every easter egg window icon, the app icon's, in pixels. */
+export const WINDOW_ICON_SIZE = 512
+
 /** The canvas every cat logo is drawn on. */
 const SOURCE_VIEW_BOX = '0 0 420 490'
 const SOURCE_WIDTH = 420
@@ -28,16 +31,51 @@ export const TRAY_ICON_ASSETS: readonly TrayIconAsset[] = [
   { source: 'logo-navy.svg', output: 'transparent-proxy.png' },
 ]
 
-/** Where the logos are read from and the tray icons are written to. */
+/**
+ * A holiday look of the cat: an accessory drawn over it. The app's logo shows
+ * the same look from the same art.
+ */
+export interface LogoEasterEggAsset {
+  /** The directory and file stem its icons are written as. */
+  name: string
+  /** The art under the logo's `easter-eggs` directory, drawn over the cat. */
+  accessory: string
+}
+
+export const LOGO_EASTER_EGG_ASSETS: readonly LogoEasterEggAsset[] = [
+  { name: 'baguette', accessory: 'baguette.svg' },
+  { name: 'christmas-hat', accessory: 'christmas-hat.svg' },
+  { name: 'kagami-mochi', accessory: 'kagami-mochi.svg' },
+  { name: 'leek', accessory: 'leek.svg' },
+  { name: 'party-hat', accessory: 'party-hat.svg' },
+  { name: 'pink-remote', accessory: 'pink-remote.svg' },
+  { name: 'pumpkin', accessory: 'pumpkin.svg' },
+  { name: 'witch-hat', accessory: 'witch-hat.svg' },
+]
+
+/**
+ * The square every easter egg is drawn in, in logo units: the canvas of the
+ * original Christmas icon (`logo-christmas.png`), whose cat has the app
+ * icon's size. Accessories stay inside it, so the cat never shrinks to make
+ * room for them.
+ */
+export const EASTER_EGG_CANVAS = { x: -94.9, y: -51.2, size: 607.2 } as const
+
+/** The logo each easter egg window icon dresses: the app icon's black cat. */
+const WINDOW_ICON_SOURCE = 'logo.svg'
+const WINDOW_ICON_OUTLINE = '#000000'
+
+/** Where the logos are read from and the icons are written to. */
 export interface TrayIconDirs {
   sourceDir: string
+  /** The bundled icon directory; rendered icons are named relative to it. */
   outputDir: string
 }
 
 export function trayIconDirs(workspaceRoot: string): TrayIconDirs {
   return {
     sourceDir: path.join(workspaceRoot, 'frontend/nyanpasu/src/assets/image'),
-    outputDir: path.join(workspaceRoot, 'backend/tauri/icons/tray/cat'),
+    outputDir: path.join(workspaceRoot, 'backend/tauri/icons'),
   }
 }
 
@@ -74,26 +112,72 @@ export function renderTrayIcon(svg: string): Buffer {
   return resvg.render().asPng()
 }
 
-/** Every tray icon, rendered from the logos in `sourceDir`. */
+/** The children of `svg`'s root element. */
+function svgContent(svg: string): string {
+  const content = /<svg\b[^>]*>([\s\S]*)<\/svg>/.exec(svg)?.[1]
+  if (content == null) throw new Error('not an svg document')
+
+  return content
+}
+
+/** `accessory` art, outlined in `outline`. */
+function accessoryLayer(accessory: string, outline: string): string {
+  return `<g color="${outline}">${svgContent(accessory)}</g>`
+}
+
+/** The window icon of the app icon's cat `logo` wearing `accessory`. */
+export function renderEasterEggWindowIcon(
+  logo: string,
+  accessory: string,
+): Buffer {
+  const content =
+    svgContent(logo) + accessoryLayer(accessory, WINDOW_ICON_OUTLINE)
+  const { x, y, size } = EASTER_EGG_CANVAS
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WINDOW_ICON_SIZE}" height="${WINDOW_ICON_SIZE}" viewBox="${x} ${y} ${size} ${size}">${content}</svg>`
+
+  return new Resvg(svg, {
+    fitTo: { mode: 'width', value: WINDOW_ICON_SIZE },
+    font: { loadSystemFonts: false },
+  })
+    .render()
+    .asPng()
+}
+
+/**
+ * Every icon, named by its path under the bundled icon directory: the tray
+ * cats and each easter egg's window icon.
+ */
 export async function renderTrayIcons(
-  sourceDir: string,
+  dirs: TrayIconDirs,
 ): Promise<Map<string, Buffer>> {
+  const readSource = (name: string) =>
+    readFile(path.join(dirs.sourceDir, name), 'utf8')
+
   const rendered = new Map<string, Buffer>()
   for (const { source, output } of TRAY_ICON_ASSETS) {
-    const svg = await readFile(path.join(sourceDir, source), 'utf8')
-    rendered.set(output, renderTrayIcon(svg))
+    rendered.set(`tray/cat/${output}`, renderTrayIcon(await readSource(source)))
+  }
+
+  const windowLogo = await readSource(WINDOW_ICON_SOURCE)
+  for (const egg of LOGO_EASTER_EGG_ASSETS) {
+    const accessory = await readSource(`easter-eggs/${egg.accessory}`)
+    rendered.set(
+      `easter-eggs/${egg.name}.png`,
+      renderEasterEggWindowIcon(windowLogo, accessory),
+    )
   }
 
   return rendered
 }
 
-/** Writes every tray icon into `outputDir`. */
+/** Writes every icon under `outputDir`. */
 export async function writeTrayIcons(dirs: TrayIconDirs): Promise<string[]> {
-  const rendered = await renderTrayIcons(dirs.sourceDir)
+  const rendered = await renderTrayIcons(dirs)
 
-  await mkdir(dirs.outputDir, { recursive: true })
   for (const [name, png] of rendered) {
-    await writeFile(path.join(dirs.outputDir, name), png)
+    const file = path.join(dirs.outputDir, name)
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, png)
   }
 
   return [...rendered.keys()]
@@ -104,7 +188,7 @@ export async function writeTrayIcons(dirs: TrayIconDirs): Promise<string[]> {
  * logos render to.
  */
 export async function staleTrayIcons(dirs: TrayIconDirs): Promise<string[]> {
-  const rendered = await renderTrayIcons(dirs.sourceDir)
+  const rendered = await renderTrayIcons(dirs)
 
   const stale: string[] = []
   for (const [name, png] of rendered) {

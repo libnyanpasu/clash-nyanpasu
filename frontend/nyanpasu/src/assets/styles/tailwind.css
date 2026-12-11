@@ -37,6 +37,15 @@
   .dark svg.logo-colorized #bg {
     fill: var(--color-on-surface);
   }
+
+  /* Easter egg accessories outline themselves in the logo's line color. */
+  svg.logo-accessory {
+    color: var(--color-primary);
+  }
+
+  .dark svg.logo-accessory {
+    color: var(--color-on-primary);
+  }
 }
 
 /*

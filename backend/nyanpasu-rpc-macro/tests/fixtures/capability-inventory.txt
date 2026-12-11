@@ -82,6 +82,7 @@ get_http_server_status | desktop,http,local | http_server | - | query | system:r
 get_ip_lookup_providers | desktop,http | - | - | query | system:read
 get_ipsb_asn | desktop | - | - | query | system:read
 get_local_socket_status | desktop,local | - | - | query | remote:read
+get_logo_easter_egg | desktop | - | - | query | system:read
 get_meow_statistics | desktop | - | - | query | traffic:read
 get_network_automation_status | desktop | - | - | query | system:read
 get_postprocessing_output | desktop,http | - | - | query | profile:read
@@ -205,6 +206,7 @@ select_proxy | desktop,http,local | - | presentation | mutation | proxy:write
 set_clash_ws_recording | desktop,http | - | - | mutation | traffic:write
 set_global_transforms | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write
 set_hotkeys | desktop | - | hotkey | mutation | system:write
+set_logo_easter_egg_preview | desktop | presentation | - | mutation | system:write
 set_profile_file_opener | desktop | opener | - | mutation | system:write
 set_profile_layout | desktop,http | - | presentation | mutation | profile:write
 set_profile_valid_fields | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write

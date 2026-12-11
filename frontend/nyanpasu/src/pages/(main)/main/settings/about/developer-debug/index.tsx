@@ -17,6 +17,7 @@ import ConfigurationStatus from './_modules/configuration-status'
 import CrashSimulation from './_modules/crash-simulation'
 import ErrorReportingDebug from './_modules/error-reporting-debug'
 import KVStorage from './_modules/kv-storage'
+import LogoEasterEggPreview from './_modules/logo-easter-egg-preview'
 import MockConnectionsSwitch from './_modules/mock-connections-switch'
 import MockTrafficSwitch from './_modules/mock-traffic-switch'
 import WindowDebug from './_modules/window-debug'
@@ -81,6 +82,10 @@ function RouteComponent() {
           </RequireCapability>
 
           <WindowDebug />
+
+          <RequireCapability command="set_logo_easter_egg_preview">
+            <LogoEasterEggPreview />
+          </RequireCapability>
 
           <ErrorReportingDebug />
 

@@ -1012,6 +1012,22 @@ impl ChangelogHttp for UnconfiguredChangelogHttp {
     }
 }
 
+struct UnconfiguredRuleProviderFiles;
+
+impl nyanpasu_contracts::rule_providers::RuleProviderFilePort for UnconfiguredRuleProviderFiles {
+    fn read_rule_provider_file(
+        &self,
+        _root: nyanpasu_contracts::rule_providers::RuleProviderStorageRoot,
+        _configured_path: &str,
+        _max_bytes: usize,
+    ) -> std::result::Result<
+        nyanpasu_contracts::rule_providers::RuleProviderFileBytes,
+        nyanpasu_contracts::rule_providers::RuleProviderFileError,
+    > {
+        Err(nyanpasu_contracts::rule_providers::RuleProviderFileError::NotFound)
+    }
+}
+
 pub fn test_adapters(
     profile_files: Arc<super::host_adapters::ProfileFileFactory>,
     runtime_build: Arc<dyn super::reconciler::ports::RuntimeBuildPort>,
@@ -1030,6 +1046,7 @@ pub fn test_adapters(
         local_networks: Arc::new(MockLocalNetworkSource::new()),
         runtime_build,
         profile_files,
+        rule_provider_files: Arc::new(UnconfiguredRuleProviderFiles),
     }
 }
 

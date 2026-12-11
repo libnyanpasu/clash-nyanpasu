@@ -490,6 +490,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                     },
                 ),
             ),
+            rule_provider_files: Arc::new(
+                nyanpasu_profile_io::rule_provider_fs::FsRuleProviderFileReader::new(paths.clone()),
+            ),
             profile_files: Arc::new({
                 let paths = paths.clone();
                 let device_info = nyanpasu_os::device_identity::get_device_info();

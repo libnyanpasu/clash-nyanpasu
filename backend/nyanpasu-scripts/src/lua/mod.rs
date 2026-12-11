@@ -33,13 +33,35 @@ fn run_script(
 ) -> anyhow::Result<Mapping> {
     let lua = create_lua_context(extensions)?;
     (extensions.console)(&lua, console)?;
-    storage::register(&lua, storage_port, exec_context)
+    let storage_tbl = storage::register(&lua, storage_port, exec_context)
         .context("Failed to register script storage")?;
     let config = ordered_map::to_lua(&lua, &Value::Mapping(mapping))
         .context("Failed to convert mapping to value")?;
     lua.globals()
-        .set("config", config)
+        .set("config", config.clone())
         .context("Failed to set config")?;
+
+    let mut options_mapping = Mapping::new();
+    for (k, v) in &exec_context.options {
+        options_mapping.insert(Value::String(k.clone()), storage::json_to_yaml(v));
+    }
+    let options_val = ordered_map::to_lua(&lua, &Value::Mapping(options_mapping))
+        .context("Failed to convert options to value")?;
+    let ctx_tbl = lua
+        .create_table()
+        .context("Failed to create Lua ctx table")?;
+    ctx_tbl
+        .set("config", config)
+        .context("Failed to set ctx.config")?;
+    ctx_tbl
+        .set("storage", storage_tbl)
+        .context("Failed to set ctx.storage")?;
+    ctx_tbl
+        .set("options", options_val)
+        .context("Failed to set ctx.options")?;
+    lua.globals()
+        .set("ctx", ctx_tbl)
+        .context("Failed to set ctx")?;
     // Without a name mlua labels the chunk with this Rust call site, so
     // errors and tracebacks would point at Rust source instead of the script.
     let output = lua.load(script).set_name("=script").eval::<mlua::Value>()?;

@@ -230,7 +230,7 @@ tauri-plugin-opener = '2.5'
 window-vibrancy = { version = '0.8.0' }
 
 # Strong typed api binding between typescript and rust
-specta-util = '0.0.15'
+specta-util = '0.0.16'
 specta-typescript = { version = '0.0.15', features = ['serde'] }
 tauri-specta = { version = '2.0.0-rc.29', features = ['derive', 'typescript'] }
 tauri-specta-query = '2.0.0-rc.29'

@@ -423,6 +423,18 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getProxyGroupIcons', ...args],
         queryFn: () => commands.getProxyGroupIcons(...args),
       }),
+    inspectProxyNode: (...args: Parameters<typeof commands.inspectProxyNode>) =>
+      queryOptions({
+        queryKey: ['inspectProxyNode', ...args],
+        queryFn: () => commands.inspectProxyNode(...args),
+      }),
+    getProxyNodeProbes: (
+      ...args: Parameters<typeof commands.getProxyNodeProbes>
+    ) =>
+      queryOptions({
+        queryKey: ['getProxyNodeProbes', ...args],
+        queryFn: () => commands.getProxyNodeProbes(...args),
+      }),
     isTrayIconSet: (...args: Parameters<typeof commands.isTrayIconSet>) =>
       queryOptions({
         queryKey: ['isTrayIconSet', ...args],
@@ -887,6 +899,12 @@ export function createQueryBindings(rpc: RpcClient) {
     getProxyGroupIcons: (
       ...args: Partial<Parameters<typeof commands.getProxyGroupIcons>>
     ) => ['getProxyGroupIcons', ...args],
+    inspectProxyNode: (
+      ...args: Partial<Parameters<typeof commands.inspectProxyNode>>
+    ) => ['inspectProxyNode', ...args],
+    getProxyNodeProbes: (
+      ...args: Partial<Parameters<typeof commands.getProxyNodeProbes>>
+    ) => ['getProxyNodeProbes', ...args],
     isTrayIconSet: (
       ...args: Partial<Parameters<typeof commands.isTrayIconSet>>
     ) => ['isTrayIconSet', ...args],
@@ -1378,6 +1396,13 @@ export function createQueryBindings(rpc: RpcClient) {
       mutationOptions({
         mutationKey: ['clashApiFlushDnsCache'],
         mutationFn: () => commands.clashApiFlushDnsCache(),
+      }),
+    runProxyNodeProbe: () =>
+      mutationOptions({
+        mutationKey: ['runProxyNodeProbe'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.runProxyNodeProbe>[0]
+        }) => commands.runProxyNodeProbe(input.request),
       }),
     clashApiUpdateProvidersRules: () =>
       mutationOptions({
@@ -1980,6 +2005,7 @@ export function createQueryBindings(rpc: RpcClient) {
     clashApiDeleteConnections: () => ['clashApiDeleteConnections'],
     clashApiFlushFakeIpCache: () => ['clashApiFlushFakeIpCache'],
     clashApiFlushDnsCache: () => ['clashApiFlushDnsCache'],
+    runProxyNodeProbe: () => ['runProxyNodeProbe'],
     clashApiUpdateProvidersRules: () => ['clashApiUpdateProvidersRules'],
     invokeUwpTool: () => ['invokeUwpTool'],
     updateCore: () => ['updateCore'],

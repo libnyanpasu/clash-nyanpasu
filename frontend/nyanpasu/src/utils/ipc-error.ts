@@ -962,6 +962,8 @@ function clashReadErrorMessage(error: ClashReadError): string {
       return m.error_clash_read_proxies_unavailable()
     case 'unknown_group':
       return m.error_clash_read_unknown_group()
+    case 'unknown_proxy':
+      return m.error_clash_read_unknown_proxy()
     case 'delay_test_failed':
       return m.error_clash_read_delay_test_failed()
     case 'version_unavailable':

@@ -18,6 +18,13 @@ export default defineConfig(({ command, mode }) => {
   const isDev = command === 'serve'
   // The web demo: static files that run on the in-page mock backend (`.env.demo`).
   const isDemo = mode === 'demo'
+  const htmlData = {
+    title: 'Clash Nyanpasu',
+    injectScript:
+      mode === 'development'
+        ? '<script src="https://unpkg.com/react-scan/dist/auto.global.js"></script>'
+        : '',
+  }
 
   const config = {
     // root: "/",
@@ -39,17 +46,21 @@ export default defineConfig(({ command, mode }) => {
           'core-js/modules/es.array.at.js',
         ],
       }),
-      createHtmlPlugin({
-        inject: {
-          data: {
-            title: 'Clash Nyanpasu',
-            injectScript:
-              mode === 'development'
-                ? '<script src="https://unpkg.com/react-scan/dist/auto.global.js"></script>'
-                : '',
-          },
-        },
-      }),
+      createHtmlPlugin(
+        // The demo also ships the theme studio, a second page that frames it.
+        isDemo
+          ? {
+              pages: [
+                {
+                  filename: 'index.html',
+                  template: 'index.html',
+                  injectOptions: { data: htmlData },
+                },
+                { filename: 'studio.html', template: 'studio.html' },
+              ],
+            }
+          : { inject: { data: htmlData } },
+      ),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,

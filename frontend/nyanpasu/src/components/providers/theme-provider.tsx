@@ -9,9 +9,9 @@ import {
   useState,
 } from 'react'
 import { insertStyle } from '@/utils/styled'
+import { toSettingsVariant, toThemeVariant } from '@/utils/theme-variant'
 import { createWindowAdapter } from '@nyanpasu/platform'
 import { useSetting, useSettings } from '@nyanpasu/query'
-import type { ApplicationSettings_Serialize } from '@nyanpasu/rpc/types'
 import {
   createTheme,
   DEFAULT_COLOR,
@@ -94,8 +94,6 @@ const applyRootThemeClass = (mode: ResolvedThemeMode) => {
   }
 }
 
-type SettingsThemeVariant = ApplicationSettings_Serialize['theme_variant']
-
 /** The saved values every color role is generated from. */
 export type ThemeOptions = {
   color: string
@@ -103,18 +101,6 @@ export type ThemeOptions = {
   contrastLevel: number
   specVersion: ThemeSpecVersion
 }
-
-// Settings spell the variants in snake_case, the theme package in camelCase.
-const toThemeVariant = (variant: SettingsThemeVariant): ThemeVariant =>
-  variant.replace(/_([a-z])/g, (_, letter: string) =>
-    letter.toUpperCase(),
-  ) as ThemeVariant
-
-const toSettingsVariant = (variant: ThemeVariant): SettingsThemeVariant =>
-  variant.replace(
-    /[A-Z]/g,
-    (letter) => `_${letter.toLowerCase()}`,
-  ) as SettingsThemeVariant
 
 const ThemeContext = createContext<{
   themePalette: Theme

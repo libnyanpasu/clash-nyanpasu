@@ -1,7 +1,5 @@
 //! Proxy providers: their proxies and health checks.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use indexmap::IndexMap;
 use nyanpasu_core::client::NyanpasuClient;
 

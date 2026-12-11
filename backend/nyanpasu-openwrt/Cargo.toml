@@ -27,6 +27,8 @@ nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false 
 nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-persistence = { path = '../nyanpasu-persistence', default-features = false }
 nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = false }
+nyanpasu-rpc-wire = { path = '../nyanpasu-rpc-wire', default-features = false }
+base64 = '0.22'
 getrandom = '0.4'
 hex = '0.4'
 ipnet = { version = '2.12', features = ['serde'] }

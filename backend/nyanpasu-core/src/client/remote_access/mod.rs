@@ -28,8 +28,8 @@ use nyanpasu_config::application::RemoteAccessConfig;
 use nyanpasu_contracts::auth::{
     AccessTokenSummary, AuthClock, AuthRevocation, AuthenticatedCaller, BrowserSessionSummary,
     CreateAccessTokenRequest, EntropySource, EstablishedBrowserSession, Grant, IssuedAccessToken,
-    IssuedLaunchCode, Principal, RemoteAuthPolicy, Role, SecretStore, SecretString, SessionId,
-    TlsCertificateGenerator, TlsCertificateSummary, TlsIdentity, TokenId,
+    IssuedLaunchCode, Principal, RemoteAuthPolicy, RemoteGrantPolicy, Role, SecretStore,
+    SecretString, SessionId, TlsCertificateGenerator, TlsCertificateSummary, TlsIdentity, TokenId,
 };
 use nyanpasu_runtime_values::runtime::MutationOutcome;
 use ractor::{Actor, ActorRef, rpc::CallResult};
@@ -202,6 +202,7 @@ impl RemoteAccessAuthPorts {
 pub struct RemoteAccessAuthClient {
     actor: ActorRef<AuthMessage>,
     revocations: broadcast::Sender<AuthRevocation>,
+    grant_policy: RemoteGrantPolicy,
 }
 
 impl RemoteAccessAuthClient {
@@ -220,6 +221,7 @@ impl RemoteAccessAuthClient {
                 reason: "policy bounds and lifetimes must be at least 1",
             });
         }
+        let grant_policy = ports.policy.grant_policy;
         let record = load_record(ports.store.as_ref(), ports.policy.max_tokens).await?;
         let (revocations, _) = broadcast::channel(REVOCATION_CHANNEL_CAPACITY);
         let args = AuthArgs {
@@ -236,7 +238,17 @@ impl RemoteAccessAuthClient {
             .await
             .map_err(|_| RemoteAuthError::OwnerStopped)?;
         nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, shutdown, actor.get_cell());
-        Ok(Self { actor, revocations })
+        Ok(Self {
+            actor,
+            revocations,
+            grant_policy,
+        })
+    }
+
+    /// Host grant restriction enforced on newly issued tokens and launch codes.
+    #[must_use]
+    pub const fn grant_policy(&self) -> RemoteGrantPolicy {
+        self.grant_policy
     }
 
     /// The listener's certificate, issued by the local root for the host's current addresses. The

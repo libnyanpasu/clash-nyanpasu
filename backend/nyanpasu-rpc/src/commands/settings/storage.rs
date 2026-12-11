@@ -13,7 +13,7 @@ nyanpasu_rpc::resource!(event "storage-resync-event", targets = [desktop, http])
 
 /// Debug: clears all frontend KV entries (keys with the `web:` prefix).
 /// Internal storage entries used by other subsystems are left intact.
-#[nyanpasu_rpc::rpc(expose = [http])]
+#[nyanpasu_rpc::rpc]
 #[specta::specta]
 pub fn clear_storage(storage: RpcState<'_, Storage>) -> Result {
     let web_keys: Vec<String> = storage
@@ -30,7 +30,7 @@ pub fn clear_storage(storage: RpcState<'_, Storage>) -> Result {
 
 /// Debug: returns all frontend KV entries (keys with the `web:` prefix).
 /// Internal storage entries used by other subsystems are excluded.
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub fn get_all_storage_items(storage: RpcState<'_, Storage>) -> Result<Vec<StorageEntry>> {
     let items = storage.get_all()?;

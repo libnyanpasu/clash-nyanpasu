@@ -33,6 +33,16 @@ export function createConnectionDetailsTransport<T>(
 
   return {
     listen({ onOpen, onMessage, onError }) {
+      // The stream's frames are too large to poll through ubus.
+      if (runtime.bridge === 'luci') {
+        onError(
+          new Error(
+            'Connection details stream is unavailable in LuCI embedded mode',
+          ),
+        )
+        return () => {}
+      }
+
       if (runtime.platform.surface === 'browser') {
         const source = new EventSource(
           withClientId('/bridge/connection-details'),

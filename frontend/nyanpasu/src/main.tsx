@@ -7,17 +7,29 @@ import { ResizeObserver } from '@juggle/resize-observer'
 import '@csstools/normalize.css/normalize.css'
 import '@csstools/normalize.css/opinionated.css'
 import '@fontsource-variable/inter'
-import { createRouter, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import '@nyanpasu/theme/styles/fonts.css'
 import '@nyanpasu/theme/styles/theme.css'
 import './assets/styles/index.css'
 import './assets/styles/tailwind.css'
-import { detectRuntime } from '@nyanpasu/platform'
+import {
+  detectRuntime,
+  isStandaloneLuciDirectOpen,
+  LUCI_OVERVIEW_PATH,
+} from '@nyanpasu/platform'
 import { routeTree } from './route-tree.gen'
 // installs error reporting before the app runs
 import { reactRootErrorOptions } from './services/error-reporting'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
+import {
+  registerInAppNavigator,
+  routerNavigator,
+} from '@/utils/in-app-navigation'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
 
 if (!window.ResizeObserver) {
@@ -44,12 +56,20 @@ document.documentElement.classList.toggle(
 // apply the cached font preference before the first paint to avoid a font swap
 applyDocumentFont(getCachedSystemFont())
 
-// Set up a Router instance
+const runtime = detectRuntime()
+
+// Set up a Router instance. The LuCI dialog keeps its route in memory: its
+// document URL is one fixed endpoint, so the address bar cannot hold a route.
 const router = createRouter({
   routeTree,
-  context: { runtime: detectRuntime() },
+  context: { runtime },
   defaultPreload: 'intent',
+  ...(runtime.bridge === 'luci' && {
+    history: createMemoryHistory({ initialEntries: ['/main/dashboard'] }),
+  }),
 })
+
+registerInAppNavigator(routerNavigator(router))
 
 // Register things for typesafety
 declare module '@tanstack/react-router' {
@@ -60,8 +80,14 @@ declare module '@tanstack/react-router' {
 
 const container = document.getElementById('root')!
 
-createRoot(container, reactRootErrorOptions).render(
-  <React.StrictMode>
-    <RouterProvider router={router} />
-  </React.StrictMode>,
-)
+if (isStandaloneLuciDirectOpen()) {
+  // No LuCI host frames this document, so nothing can answer its session
+  // handshake: go to the page that opens the app.
+  window.location.replace(LUCI_OVERVIEW_PATH)
+} else {
+  createRoot(container, reactRootErrorOptions).render(
+    <React.StrictMode>
+      <RouterProvider router={router} />
+    </React.StrictMode>,
+  )
+}

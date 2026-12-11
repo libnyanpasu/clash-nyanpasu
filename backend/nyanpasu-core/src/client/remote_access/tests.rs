@@ -185,6 +185,19 @@ async fn fixture(with_listener: bool) -> Fixture {
 }
 
 async fn fixture_with_adapters(with_http: bool, with_local_socket: bool) -> Fixture {
+    fixture_with_policy(
+        with_http,
+        with_local_socket,
+        nyanpasu_contracts::auth::RemoteAccessConfigPolicy::default(),
+    )
+    .await
+}
+
+async fn fixture_with_policy(
+    with_http: bool,
+    with_local_socket: bool,
+    config_policy: nyanpasu_contracts::auth::RemoteAccessConfigPolicy,
+) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let shutdown = CancellationToken::new();
     let tasks = TaskTracker::new();
@@ -208,6 +221,7 @@ async fn fixture_with_adapters(with_http: bool, with_local_socket: bool) -> Fixt
             local_socket: with_local_socket
                 .then(|| local_socket.clone() as Arc<dyn LocalSocketControl>),
             remote_auth: None,
+            config_policy,
             shutdown: shutdown.child_token(),
         },
         &tasks,
@@ -408,6 +422,7 @@ async fn the_first_start_persists_the_port_and_later_starts_reuse_it() {
             http: Some(listener.clone() as Arc<dyn HttpServerControl>),
             local_socket: None,
             remote_auth: None,
+            config_policy: nyanpasu_contracts::auth::RemoteAccessConfigPolicy::default(),
             shutdown: shutdown.child_token(),
         },
         &tasks,
@@ -459,6 +474,7 @@ async fn invalid_persisted_settings_never_reach_the_listener() {
             http: Some(listener.clone() as Arc<dyn HttpServerControl>),
             local_socket: None,
             remote_auth: None,
+            config_policy: nyanpasu_contracts::auth::RemoteAccessConfigPolicy::default(),
             shutdown: shutdown.child_token(),
         },
         &tasks,
@@ -576,4 +592,62 @@ async fn shutdown_stops_both_http_and_local_socket_listeners() {
 
     assert_eq!(*fixture.local_socket.shutdowns.lock(), 1);
     assert!(fixture.client.config().local_socket.enabled);
+}
+
+#[tokio::test]
+async fn openwrt_config_policy_rejects_disallowed_remote_access_changes() {
+    use nyanpasu_config::application::{HttpAuthentication, HttpListen, HttpTls};
+    use nyanpasu_contracts::auth::RemoteAccessConfigPolicy;
+
+    let fixture = fixture_with_policy(true, true, RemoteAccessConfigPolicy::openwrt()).await;
+    let valid = RemoteAccessConfig {
+        http: HttpAccessConfig {
+            enabled: true,
+            listen: HttpListen::Lan,
+            tls: HttpTls::SelfSigned,
+            auth: HttpAuthentication::Required,
+            lan_allow: vec!["192.168.1.0/24".parse().unwrap()],
+            port: Some(7899),
+            ..Default::default()
+        },
+        local_socket: LocalSocketAccessConfig { enabled: true },
+    };
+    fixture.client.set(valid.clone()).await.unwrap();
+
+    for mut bad in [
+        {
+            let mut c = valid.clone();
+            c.http.listen = HttpListen::Any;
+            c
+        },
+        {
+            let mut c = valid.clone();
+            c.http.listen = HttpListen::Local;
+            c.http.tls = HttpTls::Http;
+            c
+        },
+        {
+            let mut c = valid.clone();
+            c.http.listen = HttpListen::Local;
+            c.http.auth = HttpAuthentication::Optional;
+            c
+        },
+        {
+            let mut c = valid.clone();
+            c.local_socket.enabled = false;
+            c
+        },
+    ] {
+        let err = fixture.client.set(bad.clone()).await.unwrap_err();
+        assert!(
+            matches!(err, SetRemoteAccessError::PolicyDenied { .. }),
+            "expected PolicyDenied for {bad:?}, got {err:?}"
+        );
+        // Even with http.enabled = false, policy invariants still hold.
+        bad.http.enabled = false;
+        let err = fixture.client.set(bad).await.unwrap_err();
+        assert!(matches!(err, SetRemoteAccessError::PolicyDenied { .. }));
+    }
+    assert_eq!(fixture.client.config(), valid);
+    fixture.finish().await;
 }

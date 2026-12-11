@@ -30,7 +30,13 @@ const eventCategories = [
   'logbook',
 ]
 
-export default function MeowLogbook({ core }: { core: MeowCore }) {
+export default function MeowLogbook({
+  core,
+  showFiles,
+}: {
+  core: MeowCore
+  showFiles: boolean
+}) {
   const [kind, setKind] = useState('all')
   const [history, setHistory] = useState<number[]>([])
   const before = history.at(-1) ?? null
@@ -53,6 +59,7 @@ export default function MeowLogbook({ core }: { core: MeowCore }) {
     <LogsLayout
       source="logbook"
       showLogbook
+      showFiles={showFiles}
       search={
         <Select
           variant="chip"

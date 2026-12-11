@@ -456,7 +456,12 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             nyanpasu_os::remote_auth::RcgenCertificateGenerator,
         )
     };
-    remote_auth.policy.min_tls_clock_unix_ms = min_tls_clock_unix_ms;
+    if host_profile == HostProfile::OpenWrt {
+        remote_auth.policy =
+            nyanpasu_openwrt::runtime_policy::openwrt_remote_auth_policy(min_tls_clock_unix_ms);
+    } else {
+        remote_auth.policy.min_tls_clock_unix_ms = min_tls_clock_unix_ms;
+    }
     let client = NyanpasuClient::try_new(ClientSetupArgs {
         bundle_metadata,
         host_adapters,

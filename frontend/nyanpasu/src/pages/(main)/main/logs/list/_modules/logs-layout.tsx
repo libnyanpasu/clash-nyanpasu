@@ -16,21 +16,23 @@ import {
 } from '../../../_modules/data-page'
 import { Route as LogsRoute } from '../../route'
 
-const standardSources = ['core', 'app', 'service'] as const
-
 // The page re-renders for every incoming log; the tabs only change with the
 // source.
 const LogsSourceTabs = memo(function LogsSourceTabs({
   source,
   showLogbook,
+  showFiles,
 }: {
   source: LogsSource
   showLogbook: boolean
+  showFiles: boolean
 }) {
   const navigate = LogsRoute.useNavigate()
-  const sources = showLogbook
-    ? (['core', 'logbook', 'app', 'service'] as const)
-    : standardSources
+  const sources: readonly LogsSource[] = [
+    'core',
+    ...(showLogbook ? (['logbook'] as const) : []),
+    ...(showFiles ? (['app', 'service'] as const) : []),
+  ]
   return (
     <SegmentedButton
       variant="glass"
@@ -68,12 +70,15 @@ export function LogsPageTitle() {
 export function LogsLayout({
   source,
   showLogbook = false,
+  showFiles = true,
   search,
   actions,
   children,
 }: {
   source: LogsSource
   showLogbook?: boolean
+  /** Whether the app and service log files can be opened on this host. */
+  showFiles?: boolean
   search: ReactNode
   actions: ReactNode
   children: ReactNode
@@ -111,7 +116,11 @@ export function LogsLayout({
             className="max-w-full overflow-x-auto"
             data-slot="data-page-controls"
           >
-            <LogsSourceTabs source={source} showLogbook={showLogbook} />
+            <LogsSourceTabs
+              source={source}
+              showLogbook={showLogbook}
+              showFiles={showFiles}
+            />
           </GlassControlGroup>
           {!isCompact && (
             <GlassControlGroup

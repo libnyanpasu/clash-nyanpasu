@@ -58,7 +58,7 @@ pub async fn query_logs(
 }
 
 /// Public app and service log page summary without message text, raw lines, target strings, or text filters.
-#[nyanpasu_rpc::rpc(result, owner, access = read, expose = [http])]
+#[nyanpasu_rpc::rpc(result, owner, access = read)]
 #[specta::specta]
 pub async fn query_logs_summary(
     window: RpcCaller,

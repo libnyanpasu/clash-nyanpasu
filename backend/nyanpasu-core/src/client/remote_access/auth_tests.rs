@@ -797,6 +797,61 @@ async fn a_read_token_cannot_fill_the_session_table_and_lock_out_login() {
     );
 }
 
+#[tokio::test]
+async fn openwrt_grant_policy_restricts_tokens_and_launch_codes_to_viewer_and_operator() {
+    let harness = Harness::start_with(RemoteAuthPolicy::openwrt(None), Arc::default()).await;
+
+    for allowed_role in [Role::Viewer, Role::Operator] {
+        let issued = harness
+            .client
+            .create_access_token(CreateAccessTokenRequest {
+                name: TokenName::parse(format!("tok-{allowed_role}")).unwrap(),
+                grant: Grant::Role(allowed_role),
+                expires_at_ms: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(issued.summary.grant, Grant::Role(allowed_role));
+        harness
+            .client
+            .issue_launch_code_with_grant(Grant::Role(allowed_role))
+            .await
+            .unwrap();
+    }
+
+    let custom = Grant::Custom(Permissions::NONE.with(Resource::Proxy, Access::Read));
+    for forbidden in [Grant::Role(Role::Admin), Grant::Role(Role::Owner), custom] {
+        let token_err = harness
+            .client
+            .create_access_token(CreateAccessTokenRequest {
+                name: TokenName::parse("forbidden").unwrap(),
+                grant: forbidden,
+                expires_at_ms: None,
+            })
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(token_err, RemoteAuthError::InvalidInput { .. }),
+            "expected InvalidInput for {forbidden:?}, got {token_err:?}"
+        );
+        let code_err = harness
+            .client
+            .issue_launch_code_with_grant(forbidden)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(code_err, RemoteAuthError::InvalidInput { .. }),
+            "expected InvalidInput for {forbidden:?}, got {code_err:?}"
+        );
+    }
+
+    // Default `issue_launch_code()` requests Role::Admin and must be rejected on OpenWrt.
+    assert!(matches!(
+        harness.client.issue_launch_code().await,
+        Err(RemoteAuthError::InvalidInput { .. })
+    ));
+}
+
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const DAY_MS: i64 = 86_400_000;
 

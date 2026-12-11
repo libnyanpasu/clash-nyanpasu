@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",
-    "@nyanpasu/platform": "workspace:^"
+    "@nyanpasu/platform": "workspace:^",
+    "@nyanpasu/utils": "workspace:^"
   }
 }

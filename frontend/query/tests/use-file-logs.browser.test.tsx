@@ -172,3 +172,36 @@ test.for(['cursor_reset', 'session_expired'])(
     expect(close).toHaveBeenCalledWith({ source: 'app', session: 'session' })
   },
 )
+
+test('a transport-level unsupported failure stops polling and ignores refocus', async ({
+  onTestFinished,
+}) => {
+  const open = vi.fn(async () => {
+    throw new RpcFailure('open_log_session', {
+      kind: 'unsupported',
+      message: 'open_log_session is not offered by this host',
+    })
+  })
+  const { hook, testRpc } = await mountLogsHook(
+    {
+      list_log_files: async () => [
+        { id: 'app.log', name: 'app.log', bytes: '100' },
+      ],
+      open_log_session: open,
+      close_log_session: async () => null,
+      query_logs: async () => page([], 0),
+    },
+    onTestFinished,
+  )
+
+  await expect.poll(() => hook.result.current.error).toBe('unsupported')
+  expect(hook.result.current.loading).toBe(false)
+  const calls = testRpc.invoke.mock.calls.length
+
+  window.dispatchEvent(new Event('focus'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await new Promise((resolve) => setTimeout(resolve, 1_500))
+
+  expect(open).toHaveBeenCalledOnce()
+  expect(testRpc.invoke.mock.calls).toHaveLength(calls)
+})

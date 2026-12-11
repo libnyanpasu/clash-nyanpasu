@@ -687,7 +687,7 @@ async fn local_dispatch_records_one_info_audit_event() {
         }
         peer.request(SECRET, json!({"value": SECRET})).await;
         assert!(matches!(peer.read().await, Frame::Response { .. }));
-        peer.request("get_all_storage_items", Value::Null).await;
+        peer.request("get_hotkeys", Value::Null).await;
         assert!(matches!(peer.read().await, Frame::Response { reply: Reply::Error(error), .. } if error["kind"] == "unsupported"));
         peer.request("audit_echo", json!({"value": SECRET})).await;
         assert!(matches!(peer.read().await, Frame::Response { reply: Reply::Error(error), .. } if error["kind"] == "invalid_params"));
@@ -1412,7 +1412,7 @@ async fn local_server_assigns_socket_user_principal_and_allows_the_reviewed_comm
                 .any(|meta| meta.name == command.name)
         })
         .collect();
-    assert_eq!(production_local.len(), 56);
+    assert_eq!(production_local.len(), 124);
     assert!(production_local.iter().all(|command| command.allowed));
 
     {

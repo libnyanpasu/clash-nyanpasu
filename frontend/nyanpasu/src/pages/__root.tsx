@@ -31,6 +31,7 @@ import {
 import { message } from '@/utils/notification'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
 import {
+  createEmbedHostAdapter,
   createWindowAdapter,
   detectRuntime,
   type RuntimeInfo,
@@ -318,6 +319,7 @@ function BootstrapErrorFallback({
 
 function AuthenticatedApp() {
   const [appWindow] = useState(createWindowAdapter)
+  const [embedHost] = useState(createEmbedHostAdapter)
   const { hasPermission } = useCapabilities()
   const canReadSettings = hasPermission('settings:read')
   const canReadProfiles = hasPermission('profile:read')
@@ -327,6 +329,9 @@ function AuthenticatedApp() {
     (items: AnyDegradation[]) => degradationHandler.current?.(items),
     [],
   )
+
+  // The LuCI host stops waiting for its escape button once the app rendered.
+  useEffect(() => embedHost?.notifyMounted(), [embedHost])
 
   const appTree = (
     <TooltipProvider>

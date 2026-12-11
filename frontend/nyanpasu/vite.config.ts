@@ -54,7 +54,11 @@ function precompressGzipPlugin(mode: string | undefined): Plugin | null {
             const source = await fs.readFile(fullPath)
             const compressed = zlib.gzipSync(source, { level: 9 })
             await fs.writeFile(`${fullPath}.gz`, compressed)
-            if (deleteOriginal) {
+            // The LuCI document endpoint rewrites the uncompressed document,
+            // and OpenWrt's ucode has no zlib to unpack the `.gz` copy.
+            const isEntryDocument =
+              fullPath === path.join(resolvedOutDir, 'index.html')
+            if (deleteOriginal && !isEntryDocument) {
               await fs.unlink(fullPath)
             }
           }),
@@ -71,6 +75,17 @@ export default defineConfig(({ command, mode }) => {
 
   const config = {
     // root: "/",
+    base: '/',
+    // HTML entry links stay root-absolute (`/assets/...`) so Tauri `/editor`,
+    // `/tray-menu`, and standalone deep-route refreshes work without `<base>`,
+    // avoiding WebKit SVG `url(#id)` resolution issues. JS/CSS sub-resources
+    // stay relative so the LuCI document endpoint only rewrites `index.html` to
+    // `/cgi-bin/nyanpasu-ui/assets/...` and chunks/workers follow automatically.
+    experimental: {
+      renderBuiltUrl(filename, { hostType }) {
+        return hostType === 'html' ? `/${filename}` : { relative: true }
+      },
+    },
     clearScreen: false,
     server: {
       port: 3000,

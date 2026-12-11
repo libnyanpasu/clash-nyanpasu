@@ -31,6 +31,9 @@ pub enum SetRemoteAccessError {
     /// The certificate could not be replaced. The old one is still in use.
     #[snafu(context(false), display("the TLS certificate was not replaced"))]
     Tls { source: RemoteAuthError },
+    /// The host's remote-access security policy refused the requested configuration.
+    #[snafu(display("remote access configuration rejected by host policy: {reason}"))]
+    PolicyDenied { reason: &'static str },
     /// The owner stopped, or the shutdown began, before it accepted the change.
     #[snafu(display("the remote access owner is stopped"))]
     OwnerStopped,

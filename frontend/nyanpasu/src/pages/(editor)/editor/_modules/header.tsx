@@ -60,9 +60,12 @@ export default function Header({
   title,
   dirty,
   beforeClose,
+  onClose,
   ...props
 }: ComponentProps<'div'> & {
   beforeClose?: ComponentProps<typeof WindowControl>['beforeClose']
+  /** Leaves the editor when the window control closes it. */
+  onClose?: ComponentProps<typeof WindowControl>['onClose']
   /** The name of the document being edited. */
   title?: string
   dirty?: boolean
@@ -73,6 +76,7 @@ export default function Header({
         <DefaultHeader
           className={className}
           beforeClose={beforeClose}
+          onClose={onClose}
           {...props}
         >
           <Title title={title} dirty={dirty} />

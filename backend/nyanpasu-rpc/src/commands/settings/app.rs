@@ -10,7 +10,7 @@ use crate::{error::Result, registry::RpcState};
 
 nyanpasu_rpc::resource!(event "state-changed-event", targets = [desktop, http]);
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub async fn get_app_config(client: RpcState<'_, NyanpasuClient>) -> Result<NyanpasuAppConfig> {
     Ok(client.get_app_config().await?)

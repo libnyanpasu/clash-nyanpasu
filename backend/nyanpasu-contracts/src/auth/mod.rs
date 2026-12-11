@@ -25,8 +25,9 @@ pub use types::{
     AccessTokenStatus, AccessTokenSummary, AuthRevocation, AuthValidationError,
     AuthenticatedCaller, BrowserSessionSummary, CreateAccessTokenRequest,
     EstablishedBrowserSession, IssuedAccessToken, IssuedLaunchCode, MAX_AUTH_ID_LEN,
-    MAX_TOKEN_NAME_LEN, ParsedAccessToken, RemoteAuthPolicy, SECRET_HEX_LEN, SessionId, TokenId,
-    TokenName, is_valid_launch_code_syntax, parse_access_token, parse_session_cookie,
+    MAX_TOKEN_NAME_LEN, ParsedAccessToken, RemoteAccessConfigPolicy, RemoteAuthPolicy,
+    RemoteGrantPolicy, SECRET_HEX_LEN, SessionId, TokenId, TokenName, is_valid_launch_code_syntax,
+    parse_access_token, parse_session_cookie,
 };
 
 /// Public identity of the resolved caller attached at transport admission.

@@ -25,6 +25,9 @@ export default function WindowDebug() {
     await rpc.createDebugTrayMenuWindow()
   })
 
+  // These controls drive native Tauri windows; no other runtime has them.
+  if (!currentWindow) return null
+
   return (
     <ItemSection data-slot="window-debug-section">
       <ItemSectionHeader>
@@ -37,9 +40,7 @@ export default function WindowDebug() {
             <ItemTitle>Current Window Label</ItemTitle>
           </ItemContent>
 
-          <ItemValue className="font-mono">
-            {currentWindow?.label() ?? 'browser'}
-          </ItemValue>
+          <ItemValue className="font-mono">{currentWindow.label()}</ItemValue>
         </Item>
 
         <ItemAction

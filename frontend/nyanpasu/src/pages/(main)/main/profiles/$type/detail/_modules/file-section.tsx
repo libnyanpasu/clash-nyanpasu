@@ -1,7 +1,6 @@
 import EditDocumentOutlineRounded from '~icons/material-symbols/edit-document-outline-rounded'
 import FolderOpenOutlineRounded from '~icons/material-symbols/folder-open-outline-rounded'
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
-import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -20,7 +19,6 @@ export default function FileSection({
 }: {
   profile: ProfileItem_Serialize
 }) {
-  const { canCall } = useCapabilities()
   const editContent = useLockFn(async () => {
     await openEditorWindow('profile', profile.uid)
   })
@@ -56,7 +54,7 @@ export default function FileSection({
         onClick={editContent}
       />
 
-      {isDesktop && canCall('open_profile') && (
+      {isDesktop && (
         <DetailRow
           label={m.profile_detail_open_file()}
           trailing={
@@ -69,7 +67,7 @@ export default function FileSection({
         />
       )}
 
-      {isDesktop && canCall('view_profile') && (
+      {isDesktop && (
         <DetailRow
           label={m.profile_detail_show_in_file_manager()}
           trailing={

@@ -18,7 +18,7 @@ import {
  * one editor serves both.
  */
 export interface IconSetStore {
-  useIcon: (mode: TrayIcon, version?: number) => string
+  useIcon: (mode: TrayIcon, version?: number) => string | undefined
   Image: ComponentType<
     Omit<LazyImageProps, 'src'> & { mode: TrayIcon; version?: number }
   >

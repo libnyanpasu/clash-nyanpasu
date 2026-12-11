@@ -36,18 +36,13 @@ test('image errors end loading and source changes reset loading', async ({
       onLoad={onLoad}
     />,
   )
-  await expect
-    .poll(() =>
-      document
-        .querySelector('[data-slot="lazy-image-placeholder"]')
-        ?.getAttribute('data-error'),
-    )
-    .toBeNull()
-  expect(
-    document
-      .querySelector('[data-slot="lazy-image-placeholder"]')
-      ?.classList.contains('animate-pulse'),
-  ).toBe(true)
+  // No source: no image is requested and the placeholder neither pulses nor errors.
+  const placeholder = () =>
+    document.querySelector('[data-slot="lazy-image-placeholder"]')
+  await expect.poll(() => placeholder()?.hasAttribute('data-empty')).toBe(true)
+  expect(placeholder()?.hasAttribute('data-error')).toBe(false)
+  expect(placeholder()?.classList.contains('animate-pulse')).toBe(false)
+  expect(document.querySelector('img')).toBeNull()
   await view.rerender(
     <LazyImage
       src={`data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')}`}

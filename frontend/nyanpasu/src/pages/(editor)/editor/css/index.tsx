@@ -136,6 +136,7 @@ function RouteComponent() {
         title={item && `${item.name}.less`}
         dirty={isDirty}
         beforeClose={handleBeforeClose}
+        onClose={() => closeEditorWindow(currentWindow)}
       />
 
       <div

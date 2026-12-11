@@ -34,7 +34,7 @@ pub async fn get_traffic_summary(
     Ok(client.traffic_summary().await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn query_traffic_report(
     client: RpcState<'_, NyanpasuClient>,
@@ -43,7 +43,7 @@ pub async fn query_traffic_report(
     Ok(client.query_traffic_report(request).await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn query_traffic_usage(
     client: RpcState<'_, NyanpasuClient>,
@@ -58,7 +58,7 @@ pub async fn query_traffic_usage(
         .await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn query_traffic_usage_by_keys(
     client: RpcState<'_, NyanpasuClient>,

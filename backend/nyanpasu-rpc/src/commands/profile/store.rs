@@ -46,7 +46,7 @@ pub async fn delete_profile(
 
 /// Rebuild-only command: there is no prior state commit, so a failure is a
 /// plain error — the committed/degraded model (spec §6.2) does not apply.
-#[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation))]
 #[specta::specta]
 pub async fn enhance_profiles(client: RpcState<'_, NyanpasuClient>) -> Result {
     client.reconcile_core().await?;
@@ -93,7 +93,7 @@ pub async fn import_profile(
         .into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
 #[specta::specta]
 pub async fn patch_profile_metadata(
     client: RpcState<'_, NyanpasuClient>,
@@ -103,7 +103,10 @@ pub async fn patch_profile_metadata(
     Ok(client.patch_profile_metadata(uid, patch).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn patch_remote_profile_options(
     client: RpcState<'_, NyanpasuClient>,
@@ -116,7 +119,7 @@ pub async fn patch_remote_profile_options(
         .into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
 #[specta::specta]
 pub async fn reorder_profile(
     client: RpcState<'_, NyanpasuClient>,
@@ -126,7 +129,7 @@ pub async fn reorder_profile(
     Ok(client.reorder_profile(active_id, over_id).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
 #[specta::specta]
 pub async fn reorder_profiles_by_list(
     client: RpcState<'_, NyanpasuClient>,
@@ -135,7 +138,10 @@ pub async fn reorder_profiles_by_list(
     Ok(client.reorder_profiles_by_list(list).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn replace_profile_definition(
     client: RpcState<'_, NyanpasuClient>,
@@ -148,7 +154,10 @@ pub async fn replace_profile_definition(
         .into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn set_global_transforms(
     client: RpcState<'_, NyanpasuClient>,
@@ -157,7 +166,10 @@ pub async fn set_global_transforms(
     Ok(client.set_global_transforms(ids).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [http])]
+#[nyanpasu_rpc::rpc(
+    privacy,
+    optional_capabilities(elevation, os_integration, presentation)
+)]
 #[specta::specta]
 pub async fn set_profile_valid_fields(
     client: RpcState<'_, NyanpasuClient>,

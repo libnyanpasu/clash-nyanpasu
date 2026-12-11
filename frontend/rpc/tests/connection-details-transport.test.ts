@@ -49,3 +49,24 @@ it('opens the browser stream with the tab client id and probes a closed stream',
   expect(onError).toHaveBeenCalledTimes(2)
   stop()
 })
+
+it('reports the stream unavailable once in a LuCI dialog and opens nothing', () => {
+  vi.stubGlobal('EventSource', FakeEventSource)
+  const onError = vi.fn()
+  const luci = {
+    bridge: 'luci',
+    platform: { surface: 'browser' },
+  } as unknown as RuntimeInfo
+
+  const stop = createConnectionDetailsTransport(luci, rpc).listen({
+    onOpen: vi.fn(),
+    onMessage: vi.fn(),
+    onError,
+  })
+  stop()
+
+  expect(onError).toHaveBeenCalledOnce()
+  expect(onError.mock.calls[0][0].message).toContain('LuCI embedded mode')
+  expect(FakeEventSource.instances).toHaveLength(0)
+  expect(rpc.subscribe).not.toHaveBeenCalled()
+})

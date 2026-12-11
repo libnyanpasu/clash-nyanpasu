@@ -1130,12 +1130,15 @@ async fn two_open_conflicts(vault: &MemoryRemoteStore) -> (Device, Device) {
     use nyanpasu_config::application::{I18nLanguage, ThemeMode};
     let first = Device::new(vault, "first");
     let second = Device::new(vault, "second");
+    // Pin the baseline language so host locale defaults cannot match either side.
+    first.set_language(I18nLanguage::English);
+    second.set_language(I18nLanguage::English);
     first.sync(vault).await;
     second.sync(vault).await;
     first.set_theme(ThemeMode::Dark);
     first.set_language(I18nLanguage::Japanese);
     second.set_theme(ThemeMode::Light);
-    second.set_language(I18nLanguage::English);
+    second.set_language(I18nLanguage::Korean);
     first.sync(vault).await;
     let report = second.sync(vault).await;
     assert_eq!(report.conflicts.len(), 2, "{:?}", report.conflicts);

@@ -1,64 +1,57 @@
-import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import { ItemGroup } from '@nyanpasu/ui/item-group'
+import { type ReactNode } from 'react'
+import { Card, CardContent, CardHeader } from '@nyanpasu/ui/card'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
-import { useLockFn } from '@nyanpasu/hooks'
-import { ClashRulesProviderQueryItem } from '@nyanpasu/query'
-import { InfoItem } from '../../_modules/info-item'
-import { useRulesProviderUpdate } from '../../_modules/use-rules-provider-update'
+import { type ClashRulesProviderQueryItem } from '@nyanpasu/query'
+
+function FactRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
+      <dt className="text-on-surface-variant shrink-0 text-xs">{label}</dt>
+      <dd className="text-on-surface min-w-0 truncate text-right text-sm font-medium">
+        {children}
+      </dd>
+    </div>
+  )
+}
 
 export const InfoCard = ({ data }: { data: ClashRulesProviderQueryItem }) => {
-  const blockTask = useRulesProviderUpdate(data)
-
-  const handleRefreshClick = useLockFn(async () => {
-    await blockTask.execute()
-  })
-
   return (
-    <Card variant="raised" data-slot="providers-info-card">
-      <CardHeader>{m.providers_info_title()}</CardHeader>
+    <Card variant="basic" data-slot="providers-info-card">
+      <CardHeader className="text-on-surface-variant text-sm font-semibold">
+        {m.providers_info_title()}
+      </CardHeader>
 
-      <CardContent>
-        <div className="text-4xl font-bold tracking-tight">
+      <CardContent className="gap-3 pt-2">
+        <div className="text-3xl font-bold tracking-tight tabular-nums">
           {m.providers_rules_rule_count_label({
             count: data.ruleCount ?? 0,
           })}
         </div>
 
-        <ItemGroup>
-          <InfoItem label={m.providers_info_type_label()}>
+        <dl className="divide-outline-variant/20 divide-y">
+          <FactRow label={m.providers_info_type_label()}>
             {data.vehicleType}/{data.type}
-          </InfoItem>
+          </FactRow>
 
           {data.behavior && (
-            <InfoItem label={m.providers_info_behavior_label()}>
+            <FactRow label={m.providers_info_behavior_label()}>
               {data.behavior}
-            </InfoItem>
+            </FactRow>
           )}
 
           {data.format && (
-            <InfoItem label={m.providers_info_format_label()}>
+            <FactRow label={m.providers_info_format_label()}>
               {data.format}
-            </InfoItem>
+            </FactRow>
           )}
 
-          <InfoItem label={m.providers_info_updated_label()}>
+          <FactRow label={m.providers_info_updated_label()}>
             {formatRelativeTime(data.updatedAt, Date.now(), getLocale())}
-          </InfoItem>
-        </ItemGroup>
+          </FactRow>
+        </dl>
       </CardContent>
-
-      <CardFooter>
-        <Button
-          variant="flat"
-          onClick={handleRefreshClick}
-          loading={blockTask.isPending}
-        >
-          {m.providers_update_provider()}
-        </Button>
-      </CardFooter>
     </Card>
   )
 }

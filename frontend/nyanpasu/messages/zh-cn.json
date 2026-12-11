@@ -1710,6 +1710,7 @@
   "providers_rules_contents_unavailable": "暂时无法读取规则集内容",
   "providers_rules_contents_truncated": "已截断",
   "providers_rules_contents_loading_more": "正在加载更多规则…",
+  "providers_rules_contents_copied": "已复制",
   "dashboard_context_menu_edit_widgets": "编辑小组件",
   "dashboard_context_menu_add_widgets": "添加小组件",
   "dashboard_widget_traffic_download": "下载流量",

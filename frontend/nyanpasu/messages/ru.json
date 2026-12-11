@@ -1823,6 +1823,7 @@
   "providers_rules_contents_unavailable": "Содержимое набора правил сейчас недоступно",
   "providers_rules_contents_truncated": "Обрезано",
   "providers_rules_contents_loading_more": "Загрузка следующих правил…",
+  "providers_rules_contents_copied": "Скопировано",
   "dashboard_context_menu_edit_widgets": "Редактировать компоненты",
   "dashboard_context_menu_add_widgets": "Добавить компоненты",
   "dashboard_widget_traffic_download": "Загрузка трафика",

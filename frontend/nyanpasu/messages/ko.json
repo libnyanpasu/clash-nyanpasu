@@ -1710,6 +1710,7 @@
   "providers_rules_contents_unavailable": "지금은 규칙 세트 내용을 불러올 수 없습니다",
   "providers_rules_contents_truncated": "잘림",
   "providers_rules_contents_loading_more": "규칙을 더 불러오는 중…",
+  "providers_rules_contents_copied": "복사됨",
   "dashboard_context_menu_edit_widgets": "위젯 편집",
   "dashboard_context_menu_add_widgets": "위젯 추가",
   "dashboard_widget_traffic_upload": "업로드",

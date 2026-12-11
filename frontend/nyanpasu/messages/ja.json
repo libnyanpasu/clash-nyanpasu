@@ -1710,6 +1710,7 @@
   "providers_rules_contents_unavailable": "ルールセットの内容を現在読み込めません",
   "providers_rules_contents_truncated": "省略あり",
   "providers_rules_contents_loading_more": "ルールをさらに読み込み中…",
+  "providers_rules_contents_copied": "コピーしました",
   "dashboard_context_menu_edit_widgets": "ウィジェットを編集",
   "dashboard_context_menu_add_widgets": "ウィジェットを追加",
   "dashboard_widget_traffic_upload": "アップロード",

@@ -1827,6 +1827,7 @@
   "providers_rules_contents_unavailable": "Rule set contents are unavailable right now",
   "providers_rules_contents_truncated": "Truncated",
   "providers_rules_contents_loading_more": "Loading more rules...",
+  "providers_rules_contents_copied": "Copied",
   "dashboard_context_menu_edit_widgets": "Edit Widgets",
   "dashboard_context_menu_add_widgets": "Add Widgets",
   "dashboard_widget_traffic_upload": "Upload",

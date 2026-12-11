@@ -3,6 +3,7 @@ import '@nyanpasu/theme/styles/theme.css'
 import '@/assets/styles/tailwind.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { ProviderNodes } from '@/pages/(main)/main/providers/proxies/_modules/provider-nodes'
@@ -324,11 +325,22 @@ test('a rule provider no rule reads has no references', async ({
   ).toBeNull()
 })
 
-test('a classical rule provider lists payloads, rule types, modifiers, and filters by search', async ({
+test('a classical rule provider lists payloads, rule types, modifiers, copies rules, and filters by search', async ({
   onTestFinished,
 }) => {
+  const copied: string[] = []
   const { screen, cleanup } = await open(
-    <ProviderRulesSection provider="classical-set" />,
+    <div className="flex h-[480px] flex-col">
+      <ProviderRulesSection provider="classical-set" />
+    </div>,
+    (method, params) => {
+      if (
+        method === 'write_clipboard_text' &&
+        typeof params.text === 'string'
+      ) {
+        copied.push(params.text)
+      }
+    },
   )
   onTestFinished(cleanup)
 
@@ -338,6 +350,13 @@ test('a classical rule provider lists payloads, rule types, modifiers, and filte
   await expect.element(screen.getByText('198.51.100.0/24')).toBeInTheDocument()
   await expect.element(screen.getByText('IP-CIDR')).toBeInTheDocument()
   await expect.element(screen.getByText('no-resolve')).toBeInTheDocument()
+
+  await screen
+    .getByRole('button', {
+      name: `${m.common_copy()} IP-CIDR,198.51.100.0/24,no-resolve`,
+    })
+    .click()
+  expect(copied).toEqual(['IP-CIDR,198.51.100.0/24,no-resolve'])
 
   const searchInput = screen.getByPlaceholder(
     m.providers_rules_contents_search_placeholder(),
@@ -353,14 +372,22 @@ test('a classical rule provider lists payloads, rule types, modifiers, and filte
   await expect
     .element(screen.getByText(m.providers_rules_contents_search_empty()))
     .toBeInTheDocument()
+
+  await screen
+    .getByRole('status')
+    .getByRole('button', { name: m.common_clear() })
+    .click()
+  await expect.element(screen.getByText('ads.example.com')).toBeInTheDocument()
 })
 
-test('a large rule provider virtualizes rows and loads subsequent pages on scroll', async ({
+test('a large rule provider virtualizes rows and loads subsequent pages on scroll in pane layout', async ({
   onTestFinished,
 }) => {
   const requestedOffsets: number[] = []
   const { screen, cleanup } = await open(
-    <ProviderRulesSection provider="paged-mrs" pageSize={30} />,
+    <div className="flex h-[480px] flex-col">
+      <ProviderRulesSection provider="paged-mrs" pageSize={30} layout="pane" />
+    </div>,
     (method, params) => {
       if (method === 'clash_api_get_rule_provider_content') {
         const query = params.query as RuleProviderContentQuery
@@ -397,6 +424,62 @@ test('a large rule provider virtualizes rows and loads subsequent pages on scrol
   ).toBeLessThan(25)
 })
 
+test('inline layout shares the outer scroll surface without nested scroll areas', async ({
+  onTestFinished,
+}) => {
+  const requestedOffsets: number[] = []
+  const { screen, cleanup } = await open(
+    <ScrollArea
+      data-slot="test-outer-scroll-area"
+      className="h-[480px]"
+      type="hover"
+    >
+      <div className="h-40">Header cards</div>
+
+      <ProviderRulesSection
+        provider="paged-mrs"
+        pageSize={30}
+        layout="inline"
+      />
+    </ScrollArea>,
+    (method, params) => {
+      if (method === 'clash_api_get_rule_provider_content') {
+        const query = params.query as RuleProviderContentQuery
+        requestedOffsets.push(query.offset ?? 0)
+      }
+    },
+  )
+  onTestFinished(cleanup)
+
+  await expect
+    .element(screen.getByText('+.rule-001.example.net'))
+    .toBeInTheDocument()
+  expect(
+    screen.container.querySelector('[data-slot="providers-rules-scroll-area"]'),
+  ).toBeNull()
+  expect(
+    screen.container.querySelectorAll('[data-slot="providers-rule-entry"]')
+      .length,
+  ).toBeLessThan(25)
+
+  const outerViewport = screen.container.querySelector(
+    '[data-slot="test-outer-scroll-area"] [data-radix-scroll-area-viewport]',
+  ) as HTMLElement | null
+  expect(outerViewport).not.toBeNull()
+
+  outerViewport!.scrollTop = outerViewport!.scrollHeight
+  outerViewport!.dispatchEvent(new Event('scroll'))
+
+  await vi.waitFor(() => {
+    expect(requestedOffsets).toContain(30)
+  })
+
+  expect(
+    screen.container.querySelectorAll('[data-slot="providers-rule-entry"]')
+      .length,
+  ).toBeLessThan(25)
+})
+
 test('a rule provider surfaces explicit states for unsupported format, missing file, empty set, and restricted viewer', async ({
   onTestFinished,
 }) => {
@@ -414,8 +497,12 @@ test('a rule provider surfaces explicit states for unsupported format, missing f
     .toBeInTheDocument()
   await unsupported.cleanup()
 
+  const onUpdate = vi.fn()
   const missing = await open(
-    <ProviderRulesSection provider="unfetched-provider" />,
+    <ProviderRulesSection
+      provider="unfetched-provider"
+      onUpdateProvider={onUpdate}
+    />,
   )
   onTestFinished(missing.cleanup)
 
@@ -424,6 +511,10 @@ test('a rule provider surfaces explicit states for unsupported format, missing f
       missing.screen.getByText(m.providers_rules_contents_missing_file()),
     )
     .toBeInTheDocument()
+  await missing.screen
+    .getByRole('button', { name: m.providers_update_provider() })
+    .click()
+  expect(onUpdate).toHaveBeenCalledTimes(1)
   await missing.cleanup()
 
   const empty = await open(<ProviderRulesSection provider="empty-inline" />)

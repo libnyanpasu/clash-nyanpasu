@@ -8,6 +8,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
 } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
 import { invokeMutation, invokeQuery } from './query-options'
@@ -53,6 +54,16 @@ export const useClashRuleProviderContent = (
     ],
     initialPageParam: 0,
     enabled: Boolean(name) && (options.enabled ?? true),
+    // Keep the previous page on screen while filtering the same provider so
+    // search updates never collapse the virtualized list into a spinner.
+    placeholderData: (
+      previousData: InfiniteData<RuleProviderContentPage, number> | undefined,
+      previousQuery,
+    ) => {
+      const prevParams = previousQuery?.queryKey.at(-1) as
+        { name?: string } | undefined
+      return prevParams?.name === name ? previousData : undefined
+    },
     queryFn: async ({ pageParam }): Promise<RuleProviderContentPage> => {
       const query: RuleProviderContentQuery = {
         name,

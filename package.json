@@ -111,6 +111,7 @@
     "lint:ts:scripts": "tsc --noEmit --project ./scripts/tsconfig.json",
     "openwrt:build:binaries": "node scripts/src/openwrt/build-binaries.ts",
     "openwrt:package:sdk": "node scripts/src/openwrt/package-sdk.ts",
+    "openwrt:e2e:podman": "node scripts/src/openwrt/e2e-podman.ts",
     "prepare:worktree": "node scripts/src/worktree/main.ts"
   },
   "dependencies": {

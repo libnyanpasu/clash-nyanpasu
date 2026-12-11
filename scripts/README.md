@@ -35,6 +35,7 @@ pnpm run test:scripts
 | `lint:architecture-ledger`         | Check the architecture migration gate against its snapshot                                                            |
 | `lint:backend-boundaries`          | Reject GUI, Tauri and reverse platform dependencies in neutral backend crates                                         |
 | `test:backend-musl`                | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
+| `openwrt:e2e:podman`               | Install built OpenWrt packages into podman OpenWrt containers and run the end-to-end checks (`--help` for options)    |
 | `bench:ab`                         | Run a frontend page benchmark alternately without and with the working tree's frontend changes and compare the rounds |
 | `bench:profile`                    | Summarize a frontend page benchmark's CPU profile by category, source and function, or one function's callers         |
 | `bench:trace`                      | Break the longest main-thread tasks of frontend page benchmark traces into their steps                                |

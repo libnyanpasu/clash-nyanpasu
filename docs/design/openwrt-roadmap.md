@@ -145,6 +145,29 @@ M5 预编译二进制 + 多子架构 OpenWrt SDK 打包与 CI（24.10 opkg & 25.
 
 ---
 
+### M7：主线合入、Nightly 构件与功能补齐（2026-12-11）
+
+**目标**：把 M1–M6 的提交 rebase 到 `main` 并拆成堆叠 PR，nightly 只产出 OpenWrt 构件（不发布），对标 OpenClash / nikki 补齐常用路由器功能，并用 podman 容器做端到端实测。开发者获取、构建与测试方法见 [OpenWrt 软件包](../testing/openwrt-packages.md)。
+
+| 单元                | 内容                                                                                                                                                                                                                                                            | 实测证据                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **主线合入**        | 子模块提交分别提交上游（`nyanpasu-utils` `BoundSpawner`、`nyanpasu-runtime` foldhash / 独立 geodata 目录 / `CoreLifetime::BoundToHost`）；主仓提交 rebase 到 `main` 并按段拆为堆叠 PR                                                                           | 每个提交单独 `cargo check --workspace --all-targets --all-features` 通过；各段顶端 `lint:clippy`、`lint:architecture-ledger`、`lint:backend-boundaries`、`lint:ts`、`test:scripts` 通过 |
+| **Nightly 构件**    | `[Release] Build and Publish Nightly` 调用 `[Reusable] Build OpenWrt Packages`，产物只作为 14 天 run artifact，不阻塞桌面 nightly 发布；版本取 `package.json`，release 号取 run number；链接 aws-lc 的二进制跳过 AES 指令扫描（aws-lc 运行时按 CPUID 选择实现） | `actions.lock` 校验通过；`test:scripts` 通过                                                                                                                                            |
+| **SDK 打包修复**    | 各包以 `NO_DEPS=1` 编译（只重新打包预编译产物，避免拉起 `lucihttp` → `lua.h` 依赖链），先单独构建 `luci-base/host` 取得 `po2lmo`；snapshot SDK 关闭逐包签名                                                                                                     | Ubuntu 24.04 容器内 24.10（`.ipk`）、25.12 与 26（`.apk`）x86_64 全部构建成功并可安装                                                                                                   |
+| **访问控制与 QUIC** | `allow_ipv4`/`allow_ipv6`/`allow_macs` 允许名单、`proxy_dst_ports` 端口/范围、`block_quic`；修正此前真实 `nft` 拒绝加载的规则（`~mask` 与 `255.255.255.255/32`）                                                                                                | 黄金文件；`nft -c` 在 24.10（nft 1.1.1）、25.12（1.1.6）、snapshot（1.0.7）13/13 通过                                                                                                   |
+| **启动与运维**      | `start_delay`、`wait_for_wan`（附 `wait_for_wan_timeout`）、`restart_cron` 定时重启；LuCI 一键下载脱敏诊断包（`diagnostics_bundle`，256 KiB 上限）                                                                                                              | 三个镜像各 124 项容器测试通过；脱敏单测                                                                                                                                                 |
+| **podman E2E**      | `pnpm run openwrt:e2e:podman` 覆盖安装、procd、ubus/ACL、核心生命周期与代理请求、`BoundToHost`、LuCI 与 WebUI CGI、各模式 nft 与策略路由、fw4/hotplug、启动选项、诊断脱敏、升级与卸载、内存与闪存写入                                                           | 三个版本结果一致。修复前 114 通过 / 12 失败（4 个缺陷 × 3）/ 3 跳过；以栈顶重建软件包后 123 通过 / 3 失败（透明代理控制面缺口 × 3）/ 3 跳过（容器无 `/dev/net/tun`）                    |
+
+**E2E 发现并已修复**：LuCI 提交的 `tproxy` 模式被 `netd` 拒收（serde 拼成 `t_proxy`）；`tproxy.json` 损坏时 `netd cleanup`/`serve` 无法拆除规则；默认关闭脚本时冷启动仍开启内置增强脚本，导致任何 Profile 都无法激活；核心停止时每秒一条 WARN（tmpfs 中约 16 MB/天）。
+
+**已知缺口（待设计决策）**：
+
+- **透明代理控制面未贯通**：`net_reconcile` 以 `payload` 调用 `patch_clash_system_config`（该命令要求 `patch`，且 `ClashSystemPatch` 没有 OpenWrt 的 ACL、`block_quic` 等字段）；后端没有任何代码写 `/tmp/nyanpasu/run/tproxy.json`；`nyanpasu-server` 未给 Mihomo 注入 TProxy/Redirect 监听、`dns.listen` 与 routing-mark；LuCI Network 页也不回显已保存的设置。`netd` 只有在该文件存在且 `enabled: true` 时才下发规则，因此当前状态是惰性的，不会误断 LAN。需要决定设置的持久化归属（`nyanpasu-core` 的 `ClashConfig` 扩展，或 OpenWrt 宿主专属存储）后再实现。
+- 只有 `x86_64` 软件包做过安装与运行实测；`aarch64` 只构建未运行。TUN 模式、真实 WAN/DHCP、dnsmasq 与硬件 offload 需在实机或 VM 上验证。
+- 尚未实现、按优先级排列：中国大陆 IP 绕过（nft set）、订阅与 geodata 定时更新、配置备份与恢复、DNS 编辑器、核心在线更新。
+
+---
+
 ## 4. 核心风险台账（全部在设计期闭环）
 
 | 风险                                                                                                   | 严重度 | 设计期拦截措施                                                                                                                                                                                  |

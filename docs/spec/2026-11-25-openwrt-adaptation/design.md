@@ -266,6 +266,12 @@ OpenWrt 打包与 LuCI（仓库根 openwrt/，独立于 Cargo workspace）
 4. **fwmark 冲突、同类插件互斥与管理口豁免**：
    - 激活前探测 `ip rule` 优先级/路由表冲突、`fwmark` 位段冲突（显式检测 `pbr` `0x00ff0000`、`mwan3` `0x3F00`、`qosify`/SQM，支持配置自定义 mark/mask/table），以及本机是否运行 `OpenClash` / `OpenWrt-nikki`（检测到活跃实例即拒绝启动）。
    - **控制面管理口豁免**：路由器自身 LuCI 端口、SSH 端口与 `nyanpasu-server` WebUI 端口的 LAN 入站访问硬编码豁免于透明劫持规则；保留地址绕过集合严格置于 Fake-IP 池拦截规则之后。
+5. **LAN 访问控制与过滤开关**（仅 `nyanpasu-netd` 渲染；`nyanpasu-server`/`rpcd` 只校验与存储，配置字段位于 `acl`/顶层，随 `net_reconcile` 提交，无 UCI 双写）：
+   - **规则顺序（`prerouting`，自上而下先命中先生效）**：入接口 → 管理端口豁免 → 核心 `routing-mark` → DNS 53 → `bypass_macs`/`bypass_ipv4`/`bypass_ipv6` → **允许名单** → `bypass_dst_ports` → [QUIC 拒绝：Fake-IP 目的] → Fake-IP 拦截 → **`proxy_dst_ports`** → 本地/保留地址 → [QUIC 拒绝] → 兜底 TProxy/Redirect。DNS 劫持链同样应用允许名单。
+   - **允许名单**（`allow_ipv4`、`allow_ipv6`、`allow_macs`）：任一非空即启用，仅命中任一名单（同族 CIDR 集合 **或** MAC 集合）的源被代理；某一族未配置条目时，该族源仅能靠 MAC 命中，故 fail-closed。绕过名单始终优先。`allow_macs` 含非法条目时 `netd` 拒绝加载配置（不静默丢弃，避免名单变宽）。IPv6 关闭时不渲染 IPv6 名单。
+   - **`proxy_dst_ports`**（端口或 `a-b` 范围，如 `80 443 8080 1000-2000`，渲染为 interval 集合并合并重叠项）：非空时，目的端口不在集合内的 TCP/UDP 在 TProxy/Redirect 之前 `return`。优先级：管理端口豁免 > `bypass_dst_ports` > `proxy_dst_ports`。**Fake-IP 目的不受此过滤**（其在核心之外无意义，放行只会导致连接失败）。
+   - **`block_quic`**（默认关闭）：对本会被代理的源/目的的 UDP/443 使用 `reject`（ICMP/ICMPv6 port-unreachable），浏览器收到后立即回落 TCP；`drop` 需等握手超时（数秒）。IPv6 仅在启用 IPv6 捕获时覆盖。位于绕过/允许名单/端口过滤/保留地址之后，故不影响被豁免流量；TUN 模式不渲染该规则。
+   - 全部选项缺省时渲染结果与未引入这些选项时逐字节一致（黄金文件 `backend/nyanpasu-openwrt/tests/fixtures/nft/`，并以真实 `nft -c` 在 ImmortalWrt 24.10 / OpenWrt 25.12 / snapshot 校验）。
 
 ### 6.2 Mode B（M4a 默认）与 Mode A（M4b 可选）DNS 精确机制
 

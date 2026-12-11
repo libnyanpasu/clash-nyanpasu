@@ -89,6 +89,7 @@ return view.extend({
     ])
     const ipv6Input = E('input', { type: 'checkbox' })
     const dotInput = E('input', { type: 'checkbox' })
+    const quicInput = E('input', { type: 'checkbox' })
     const lanIfInput = E('input', {
       type: 'text',
       class: 'cbi-input-text',
@@ -108,6 +109,26 @@ return view.extend({
       type: 'text',
       class: 'cbi-input-text',
       placeholder: '22, 443, 51820',
+    })
+    const allowMacInput = E('textarea', {
+      rows: '3',
+      class: 'cbi-input-textarea',
+      placeholder: 'aa:bb:cc:dd:ee:ff',
+    })
+    const allowIpv4Input = E('textarea', {
+      rows: '3',
+      class: 'cbi-input-textarea',
+      placeholder: '192.168.1.0/24',
+    })
+    const allowIpv6Input = E('textarea', {
+      rows: '3',
+      class: 'cbi-input-textarea',
+      placeholder: 'fd00:1::/64',
+    })
+    const proxyPortInput = E('input', {
+      type: 'text',
+      class: 'cbi-input-text',
+      placeholder: '80, 443, 8080, 1000-2000',
     })
 
     const detectedIfs = networks
@@ -155,6 +176,14 @@ return view.extend({
           E(
             'label',
             { class: 'cbi-value-title' },
+            _('Block QUIC (UDP 443) so browsers fall back to TCP'),
+          ),
+          E('div', { class: 'cbi-value-field' }, [quicInput]),
+        ]),
+        E('div', { class: 'cbi-value' }, [
+          E(
+            'label',
+            { class: 'cbi-value-title' },
             _('LAN Interfaces (comma-separated)'),
           ),
           E('div', { class: 'cbi-value-field' }, [
@@ -191,6 +220,56 @@ return view.extend({
           E('div', { class: 'cbi-value-field' }, [bypassPortInput]),
         ]),
         E('div', { class: 'cbi-value' }, [
+          E(
+            'label',
+            { class: 'cbi-value-title' },
+            _('Allow-only Client MACs (one per line)'),
+          ),
+          E('div', { class: 'cbi-value-field' }, [
+            allowMacInput,
+            E(
+              'div',
+              { class: 'cbi-value-description' },
+              _(
+                'When any Allow-only list is set, only matching clients are proxied. Bypass lists still win.',
+              ),
+            ),
+          ]),
+        ]),
+        E('div', { class: 'cbi-value' }, [
+          E(
+            'label',
+            { class: 'cbi-value-title' },
+            _('Allow-only Client IPv4 CIDRs (one per line)'),
+          ),
+          E('div', { class: 'cbi-value-field' }, [allowIpv4Input]),
+        ]),
+        E('div', { class: 'cbi-value' }, [
+          E(
+            'label',
+            { class: 'cbi-value-title' },
+            _('Allow-only Client IPv6 CIDRs (one per line)'),
+          ),
+          E('div', { class: 'cbi-value-field' }, [allowIpv6Input]),
+        ]),
+        E('div', { class: 'cbi-value' }, [
+          E(
+            'label',
+            { class: 'cbi-value-title' },
+            _('Proxy Only Destination Ports (comma-separated)'),
+          ),
+          E('div', { class: 'cbi-value-field' }, [
+            proxyPortInput,
+            E(
+              'div',
+              { class: 'cbi-value-description' },
+              _(
+                'Ports or ranges such as 1000-2000. Empty proxies every port. Bypass Destination Ports win; management ports are never intercepted.',
+              ),
+            ),
+          ]),
+        ]),
+        E('div', { class: 'cbi-value' }, [
           E('label', { class: 'cbi-value-title' }, ''),
           E(
             'div',
@@ -219,17 +298,63 @@ return view.extend({
                       .filter(function (n) {
                         return n > 0 && n <= 65535
                       })
+                    const macRe = /^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$/
+                    const v4Re = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/
+                    const v6Re = /^[0-9a-fA-F]*:[0-9a-fA-F:.]*(\/\d{1,3})?$/
+                    const portRe = /^\d{1,5}(-\d{1,5})?$/
+                    const validPortSpec = function (p) {
+                      if (!portRe.test(p)) return false
+                      const bounds = p.split('-').map(function (n) {
+                        return parseInt(n, 10)
+                      })
+                      return (
+                        bounds[0] >= 1 &&
+                        bounds[bounds.length - 1] <= 65535 &&
+                        bounds[0] <= bounds[bounds.length - 1]
+                      )
+                    }
+                    const allowMacs = splitLines(allowMacInput.value)
+                    const allowIpv4 = splitLines(allowIpv4Input.value)
+                    const allowIpv6 = splitLines(allowIpv6Input.value)
+                    const proxyPorts = splitLines(proxyPortInput.value)
+                    const problems = [].concat(
+                      allowMacs.filter(function (m) {
+                        return !macRe.test(m)
+                      }),
+                      allowIpv4.filter(function (c) {
+                        return !v4Re.test(c)
+                      }),
+                      allowIpv6.filter(function (c) {
+                        return !v6Re.test(c)
+                      }),
+                      proxyPorts.filter(function (p) {
+                        return !validPortSpec(p)
+                      }),
+                    )
+                    if (problems.length > 0) {
+                      ui.addNotification(
+                        null,
+                        E('p', _('Invalid entries: ') + problems.join(', ')),
+                        'error',
+                      )
+                      return
+                    }
                     const payload = {
                       enabled: Boolean(enabledInput.checked),
                       mode: modeSelect.value,
                       dns_mode: dnsModeSelect.value,
                       ipv6_enabled: Boolean(ipv6Input.checked),
                       block_dot_853: Boolean(dotInput.checked),
+                      block_quic: Boolean(quicInput.checked),
                       lan_interfaces: splitLines(lanIfInput.value),
                       acl: {
                         bypass_macs: splitLines(bypassMacInput.value),
                         bypass_ipv4: splitLines(bypassIpInput.value),
                         bypass_dst_ports: ports,
+                        allow_macs: allowMacs,
+                        allow_ipv4: allowIpv4,
+                        allow_ipv6: allowIpv6,
+                        proxy_dst_ports: proxyPorts,
                       },
                     }
                     return nrpc

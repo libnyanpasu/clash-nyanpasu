@@ -2601,5 +2601,16 @@
   "settings_sync_snapshots_title": "스냅샷",
   "settings_sync_no_snapshots": "아직 스냅샷이 없습니다.",
   "settings_sync_restore": "복원",
-  "settings_sync_restored": "스냅샷을 복원했습니다. 다음 동기화에서 반영됩니다."
+  "settings_sync_restored": "스냅샷을 복원했습니다. 다음 동기화에서 반영됩니다.",
+  "editor_lua_global_ctx": "JavaScript `defineTransform`과 정렬된 통합 실행 컨텍스트(`config / storage / options`). `ctx.config`는 전역 `config`, `ctx.storage`는 전역 `storage`와 동일한 참조입니다.",
+  "editor_lua_global_storage": "현재 스크립트(기본 `\"script\"` 범위) 또는 대상 프로필(`scope = \"profile\"`)에 바인딩된 JSON 키-값 스토리지입니다. 런타임 파이프라인 빌드 중에는 읽기 전용입니다.",
+  "editor_lua_ctx_config": "현재 파이프라인 단계의 Clash 설정 OrderedMap(전역 `config`와 동일 참조). 스크립트 끝에서 `ctx.config`를 반환하세요.",
+  "editor_lua_ctx_storage": "범위 지정 JSON 키-값 스토리지 핸들(전역 `storage`와 동일 참조).",
+  "editor_lua_ctx_options": "변환 실행 컨텍스트에 전달된 확인된 옵션 OrderedMap입니다.",
+  "editor_lua_storage_get": "스토리지에서 JSON 값을 읽어 반환하며 없으면 `nil`을 반환합니다. 구독별 값은 `scope = \"profile\"`을 전달하세요.",
+  "editor_lua_storage_has": "선택한 범위에 `key`가 존재하면 `true`를 반환합니다.",
+  "editor_lua_storage_keys": "선택한 범위의 정렬된 키 배열을 반환합니다(`prefix = \"...\"` 필터 지원).",
+  "editor_lua_storage_set": "JSON 직렬화 가능한 값을 저장합니다(읽기 전용 런타임 변환 모드에서는 오류 발생).",
+  "editor_lua_storage_delete": "선택한 범위에서 `key`를 삭제하고 존재했으면 `true`를 반환합니다(읽기 전용 모드에서는 오류 발생).",
+  "editor_lua_storage_clear": "선택한 범위의 모든 키를 지우고 삭제된 개수를 반환합니다(읽기 전용 모드에서는 오류 발생)."
 }

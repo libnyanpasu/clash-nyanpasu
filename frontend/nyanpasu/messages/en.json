@@ -2772,5 +2772,16 @@
   "settings_sync_snapshots_title": "Snapshots",
   "settings_sync_no_snapshots": "No snapshots yet.",
   "settings_sync_restore": "Restore",
-  "settings_sync_restored": "Snapshot restored; the next sync pushes it."
+  "settings_sync_restored": "Snapshot restored; the next sync pushes it.",
+  "editor_lua_global_ctx": "Unified transform execution context (`config / storage / options`), aligned with JavaScript `defineTransform`. `ctx.config` aliases global `config` and `ctx.storage` aliases global `storage`.",
+  "editor_lua_global_storage": "Scoped JSON key-value storage bound to this script (`\"script\"` scope, default) or target subscription (`scope = \"profile\"`). Read-only during runtime pipeline builds.",
+  "editor_lua_ctx_config": "The Clash config OrderedMap for this pipeline step (same table reference as global `config`). Return `ctx.config` at the end of the script.",
+  "editor_lua_ctx_storage": "Scoped JSON key-value storage handle (same table reference as global `storage`).",
+  "editor_lua_ctx_options": "Resolved option values passed to this transform execution context as an OrderedMap.",
+  "editor_lua_storage_get": "Reads a JSON value from scoped script storage, returning an OrderedMap/array/primitive or `nil` when absent. Pass `scope = \"profile\"` for per-subscription keys.",
+  "editor_lua_storage_has": "Returns `true` when `key` exists in the selected storage scope (`\"script\"` by default, or `scope = \"profile\"`).",
+  "editor_lua_storage_keys": "Returns a sorted array of keys in the selected storage scope, optionally filtered by `scope = \"profile\", prefix = \"...\"`.",
+  "editor_lua_storage_set": "Persists a JSON-serializable value into scoped storage (errors in read-only runtime transform mode).",
+  "editor_lua_storage_delete": "Deletes `key` from the selected storage scope and returns `true` when it existed (errors in read-only runtime transform mode).",
+  "editor_lua_storage_clear": "Clears all keys in the selected storage scope and returns the removed entry count (errors in read-only runtime transform mode)."
 }

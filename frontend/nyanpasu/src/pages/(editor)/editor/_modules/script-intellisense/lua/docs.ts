@@ -22,12 +22,26 @@ export interface LuaMemberDoc {
 /** A documented symbol before its prose is looked up. */
 type LuaMemberSpec = Omit<LuaMemberDoc, 'description'>
 
-/** The `config` global and the other built-in globals. */
+/** The `ctx`, `config`, `storage`, `OrderedMap`, `console`, and `print` globals. */
 const GLOBALS: readonly LuaMemberSpec[] = [
+  {
+    name: 'ctx',
+    signature: 'ctx: { config, storage, options }',
+    insertText: 'ctx',
+    kind: 'variable',
+    isSnippet: false,
+  },
   {
     name: 'config',
     signature: 'config',
     insertText: 'config',
+    kind: 'variable',
+    isSnippet: false,
+  },
+  {
+    name: 'storage',
+    signature: 'storage',
+    insertText: 'storage',
     kind: 'variable',
     isSnippet: false,
   },
@@ -51,6 +65,77 @@ const GLOBALS: readonly LuaMemberSpec[] = [
     insertText: `print(\${1})`,
     kind: 'function',
     isSnippet: true,
+  },
+]
+
+/** Members of the unified `ctx` table. */
+const CTX_PROPERTIES: readonly LuaMemberSpec[] = [
+  {
+    name: 'config',
+    signature: 'ctx.config',
+    insertText: 'config',
+    kind: 'property',
+    isSnippet: false,
+  },
+  {
+    name: 'storage',
+    signature: 'ctx.storage',
+    insertText: 'storage',
+    kind: 'property',
+    isSnippet: false,
+  },
+  {
+    name: 'options',
+    signature: 'ctx.options',
+    insertText: 'options',
+    kind: 'property',
+    isSnippet: false,
+  },
+]
+
+/** Scoped `storage` / `ctx.storage` methods, inserted with tab-stops. */
+const STORAGE_METHODS: readonly LuaMemberSpec[] = [
+  {
+    name: 'get',
+    signature: 'storage.get(key, options?)',
+    insertText: `get(\${1:"key"})`,
+    kind: 'function',
+    isSnippet: true,
+  },
+  {
+    name: 'has',
+    signature: 'storage.has(key, options?)',
+    insertText: `has(\${1:"key"})`,
+    kind: 'function',
+    isSnippet: true,
+  },
+  {
+    name: 'keys',
+    signature: 'storage.keys(options?)',
+    insertText: 'keys()',
+    kind: 'function',
+    isSnippet: false,
+  },
+  {
+    name: 'set',
+    signature: 'storage.set(key, value, options?)',
+    insertText: `set(\${1:"key"}, \${2:value})`,
+    kind: 'function',
+    isSnippet: true,
+  },
+  {
+    name: 'delete',
+    signature: 'storage.delete(key, options?)',
+    insertText: `delete(\${1:"key"})`,
+    kind: 'function',
+    isSnippet: true,
+  },
+  {
+    name: 'clear',
+    signature: 'storage.clear(options?)',
+    insertText: 'clear()',
+    kind: 'function',
+    isSnippet: false,
   },
 ]
 
@@ -230,7 +315,7 @@ const SNIPPETS: readonly LuaMemberSpec[] = [
     signature: '-- Clash Nyanpasu config script',
     insertText:
       '-- Clash Nyanpasu config script\n' +
-      '-- config is the Clash config; return the modified config\n' +
+      '-- config (or ctx.config) is the Clash config; return the modified config\n' +
       '$0\n' +
       'return config',
     kind: 'snippet',
@@ -240,7 +325,9 @@ const SNIPPETS: readonly LuaMemberSpec[] = [
     name: 'for-proxies',
     signature: 'for-proxies',
     insertText:
-      'for _, proxy in ipairs(config.proxies or {}) do\n' + '\t$0\n' + 'end',
+      'for _, proxy in ipairs(ctx.config.proxies or {}) do\n' +
+      '\t$0\n' +
+      'end',
     kind: 'snippet',
     isSnippet: true,
   },
@@ -249,12 +336,12 @@ const SNIPPETS: readonly LuaMemberSpec[] = [
     signature: 'filter-proxies',
     insertText:
       'local filtered = {}\n' +
-      'for _, proxy in ipairs(config.proxies or {}) do\n' +
+      'for _, proxy in ipairs(ctx.config.proxies or {}) do\n' +
       `\tif \${1:condition} then\n` +
       '\t\ttable.insert(filtered, proxy)\n' +
       '\tend\n' +
       'end\n' +
-      'config.proxies = filtered',
+      'ctx.config.proxies = filtered',
     kind: 'snippet',
     isSnippet: true,
   },
@@ -262,10 +349,10 @@ const SNIPPETS: readonly LuaMemberSpec[] = [
     name: 'add-rule',
     signature: 'add-rule',
     insertText:
-      'if not config.rules then\n' +
-      '\tconfig.rules = {}\n' +
+      'if not ctx.config.rules then\n' +
+      '\tctx.config.rules = {}\n' +
       'end\n' +
-      'table.insert(config.rules, 1, "DOMAIN-SUFFIX,example.com,DIRECT")',
+      'table.insert(ctx.config.rules, 1, "DOMAIN-SUFFIX,example.com,DIRECT")',
     kind: 'snippet',
     isSnippet: true,
   },
@@ -286,10 +373,27 @@ const SNIPPETS: readonly LuaMemberSpec[] = [
 ]
 
 const DESCRIPTIONS: Record<string, () => string> = {
+  ctx: m.editor_lua_global_ctx,
   config: m.editor_lua_global_config,
+  storage: m.editor_lua_global_storage,
   OrderedMap: m.editor_lua_global_ordered_map,
   console: m.editor_lua_global_console,
   print: m.editor_lua_global_print,
+}
+
+const CTX_DESCRIPTIONS: Record<string, () => string> = {
+  config: m.editor_lua_ctx_config,
+  storage: m.editor_lua_ctx_storage,
+  options: m.editor_lua_ctx_options,
+}
+
+const STORAGE_DESCRIPTIONS: Record<string, () => string> = {
+  get: m.editor_lua_storage_get,
+  has: m.editor_lua_storage_has,
+  keys: m.editor_lua_storage_keys,
+  set: m.editor_lua_storage_set,
+  delete: m.editor_lua_storage_delete,
+  clear: m.editor_lua_storage_clear,
 }
 
 const ORDERED_MAP_DESCRIPTIONS: Record<string, () => string> = {
@@ -336,8 +440,15 @@ const describe = (
 ): LuaMemberDoc[] =>
   specs.map((spec) => ({ ...spec, description: descriptions[spec.name]() }))
 
-/** The `config` global, `OrderedMap`, `console` and `print`. */
+/** The `ctx`, `config`, `storage`, `OrderedMap`, `console`, and `print` globals. */
 export const getLuaGlobals = () => describe(GLOBALS, DESCRIPTIONS)
+
+/** Properties on the unified `ctx` table (`config`, `storage`, `options`). */
+export const getCtxProperties = () => describe(CTX_PROPERTIES, CTX_DESCRIPTIONS)
+
+/** Scoped `storage` / `ctx.storage` methods, inserted with tab-stops. */
+export const getStorageMethods = () =>
+  describe(STORAGE_METHODS, STORAGE_DESCRIPTIONS)
 
 /** The `OrderedMap` library functions, inserted with tab-stops. */
 export const getOrderedMapFunctions = () =>

@@ -2601,5 +2601,16 @@
   "settings_sync_snapshots_title": "スナップショット",
   "settings_sync_no_snapshots": "スナップショットはまだありません。",
   "settings_sync_restore": "復元",
-  "settings_sync_restored": "スナップショットを復元しました。次回の同期で反映されます。"
+  "settings_sync_restored": "スナップショットを復元しました。次回の同期で反映されます。",
+  "editor_lua_global_ctx": "JavaScript の `defineTransform` と統一された変換実行コンテキスト（`config / storage / options`）。`ctx.config` はグローバル `config`、`ctx.storage` はグローバル `storage` と同じ参照です。",
+  "editor_lua_global_storage": "このスクリプト（既定の `\"script\"` スコープ）または対象プロファイル（`scope = \"profile\"`）に紐づく JSON キーバリューストレージ。パイプライン構築中は読み取り専用です。",
+  "editor_lua_ctx_config": "このパイプラインステップの Clash 設定 OrderedMap（グローバル `config` と同一参照）。末尾で `ctx.config` を返します。",
+  "editor_lua_ctx_storage": "スコープ付き JSON キーバリューストレージハンドル（グローバル `storage` と同一参照）。",
+  "editor_lua_ctx_options": "この変換実行コンテキストに渡された解決済みオプションの OrderedMap。",
+  "editor_lua_storage_get": "スコープ付きストレージから JSON 値を読み取り、存在しない場合は `nil` を返します。プロファイル単位の値は `scope = \"profile\"` を指定します。",
+  "editor_lua_storage_has": "選択したスコープに `key` が存在する場合 `true` を返します。",
+  "editor_lua_storage_keys": "選択したスコープのソート済みキー配列を返します（`prefix = \"...\"` で絞り込み可能）。",
+  "editor_lua_storage_set": "JSON シリアライズ可能な値を保存します（読み取り専用の変換実行中はエラーになります）。",
+  "editor_lua_storage_delete": "選択したスコープから `key` を削除し、存在した場合は `true` を返します（読み取り専用の変換実行中はエラーになります）。",
+  "editor_lua_storage_clear": "選択したスコープの全キーを削除し、削除件数を返します（読み取り専用の変換実行中はエラーになります）。"
 }

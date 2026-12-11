@@ -37,6 +37,7 @@
           "clear_core_logs",
           "net_reconcile",
           "net_cleanup",
+          "diagnostics_bundle",
           "rpc_call",
           "rpc_chunk_begin",
           "rpc_chunk_append",

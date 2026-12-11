@@ -101,6 +101,35 @@ return view.extend({
     ])
   },
 
+  handleDownloadDiagnostics: function () {
+    return nrpc
+      .diagnosticsBundle()
+      .then(function (res) {
+        const bundle = nrpc.unwrap(res)
+        if (!bundle || typeof bundle.text !== 'string') {
+          throw new Error(_('The router returned an empty diagnostics bundle.'))
+        }
+        nrpc.downloadTextFile(
+          bundle.filename || 'nyanpasu-diagnostics.txt',
+          bundle.text,
+          'text/plain',
+        )
+        ui.addNotification(
+          null,
+          E(
+            'p',
+            _(
+              'Downloaded %s. URLs, secrets, tokens and passwords are redacted; core logs may still contain domain names, so review the file before sharing it.',
+            ).format(bundle.filename || 'nyanpasu-diagnostics.txt'),
+          ),
+          'info',
+        )
+      })
+      .catch(function (err) {
+        ui.addNotification(null, E('p', String(err.message || err)), 'error')
+      })
+  },
+
   // Re-reads the status and swaps the rendered page in place.
   refresh: function () {
     const self = this
@@ -499,6 +528,27 @@ return view.extend({
             click: ui.createHandlerFn(this, 'handleNetCleanup'),
           },
           _('Remove Transparent Proxy Rules'),
+        ),
+      ]),
+    )
+
+    sections.push(
+      E('div', { class: 'cbi-section' }, [
+        E('h3', {}, _('Diagnostics')),
+        E(
+          'p',
+          { class: 'cbi-section-descr' },
+          _(
+            'Download a redacted text report with versions, service and core state, transparent proxy rules, routing and recent logs for bug reports.',
+          ),
+        ),
+        E(
+          'button',
+          {
+            class: 'btn cbi-button-action',
+            click: ui.createHandlerFn(this, 'handleDownloadDiagnostics'),
+          },
+          _('Download Diagnostics'),
         ),
       ]),
     )

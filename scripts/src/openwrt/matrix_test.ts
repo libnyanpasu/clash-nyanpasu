@@ -8,6 +8,7 @@ import { AES_INSN_PATTERN, resolveObjdumpCommand } from './build-binaries.ts'
 import {
   MUSL_BINARY_TARGETS,
   normalizeOpenWrtVersion,
+  OPENWRT_BINARIES,
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
   resolveOpenWrtSdk,
@@ -293,4 +294,11 @@ test('package-sdk CLI accepts pnpm-forwarded leading "--" in --resolve-sdk mode'
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /^url=https:\/\/downloads\.openwrt\.org\//m)
   assert.match(result.stdout, /^sha256=[0-9a-f]{64}$/m)
+})
+
+test('only binaries without aws-lc are held to the zero-AES instruction scan', () => {
+  const scanned = OPENWRT_BINARIES.filter(
+    (bin) => !bin.linksRuntimeDispatchedAes,
+  ).map((bin) => bin.binName)
+  assert.deepEqual(scanned, ['nyanpasu-rpcd', 'nyanpasu-netd'])
 })

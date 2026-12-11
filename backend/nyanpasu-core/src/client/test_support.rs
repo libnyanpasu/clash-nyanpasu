@@ -883,6 +883,7 @@ pub async fn test_client_args_with_endpoint(
         service,
         system_dns: Arc::new(NoopSystemDnsCache),
         direct_egress: Arc::new(MockDirectEgressProbe::new()),
+        node_entry_resolver: Arc::new(nyanpasu_contracts::node_probe::MockNodeEntryResolver::new()),
         geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
         os_proxy: Arc::new(idle_os_proxy()),
         binary_installer: Arc::new(Installer::succeeding()),

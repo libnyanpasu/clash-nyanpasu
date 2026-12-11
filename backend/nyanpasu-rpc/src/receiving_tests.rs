@@ -1055,6 +1055,7 @@ cases!(
     SettingsUnavailable,
     ProxiesUnavailable,
     UnknownGroup,
+    UnknownProxy,
     DelayTestFailed,
     VersionUnavailable,
     RulesUnavailable,

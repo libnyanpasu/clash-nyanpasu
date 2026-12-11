@@ -2,6 +2,7 @@ import { PageTitle } from '@/components/page-title'
 import { useClashRulesProvider } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { InfoCard } from './_modules/info-card'
+import { ProviderRulesSection } from './_modules/provider-rules-section'
 import { ReferencesCard } from './_modules/references-card'
 
 export const Route = createFileRoute('/(main)/main/providers/rules/$key')({
@@ -24,10 +25,14 @@ function RouteComponent() {
     <>
       <PageTitle title={key} />
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-4 p-4 pt-0">
-        <InfoCard data={currentRule} />
+      <div className="flex flex-col gap-6 p-4 pt-0">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] items-start gap-4">
+          <InfoCard data={currentRule} />
 
-        <ReferencesCard provider={key} />
+          <ReferencesCard provider={key} />
+        </div>
+
+        <ProviderRulesSection provider={key} />
       </div>
     </>
   )

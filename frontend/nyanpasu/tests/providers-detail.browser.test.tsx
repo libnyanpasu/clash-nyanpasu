@@ -6,8 +6,15 @@ import { render } from 'vitest-browser-react'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { ProviderNodes } from '@/pages/(main)/main/providers/proxies/_modules/provider-nodes'
+import { ProviderRulesSection } from '@/pages/(main)/main/providers/rules/_modules/provider-rules-section'
 import { ReferencesCard } from '@/pages/(main)/main/providers/rules/_modules/references-card'
 import { m } from '@/paraglide/messages'
+import {
+  type RpcDescribeResponse,
+  type RuleProviderContentPage,
+  type RuleProviderContentQuery,
+  type RuleProviderRuleEntry,
+} from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
 import {
   createMemoryHistory,
@@ -16,7 +23,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
-import { TestQueryProvider } from './query-provider'
+import { DEFAULT_TEST_CAPABILITIES, TestQueryProvider } from './query-provider'
 
 // Client construction selects the desktop adapter for this test.
 vi.hoisted(() => {
@@ -61,12 +68,169 @@ const rules = {
   ],
 }
 
-async function open(content: React.ReactNode) {
+const classicalEntries: RuleProviderRuleEntry[] = [
+  {
+    index: 1,
+    ruleType: 'DOMAIN-SUFFIX',
+    payload: 'ads.example.com',
+    params: [],
+    truncated: false,
+  },
+  {
+    index: 2,
+    ruleType: 'IP-CIDR',
+    payload: '198.51.100.0/24',
+    params: ['no-resolve'],
+    truncated: false,
+  },
+]
+
+const manyDomainEntries: RuleProviderRuleEntry[] = Array.from(
+  { length: 90 },
+  (_, index) => ({
+    index: index + 1,
+    payload: `+.rule-${String(index + 1).padStart(3, '0')}.example.net`,
+    truncated: false,
+  }),
+)
+
+const ruleProviderContentCommand: RpcDescribeResponse['commands'][number] = {
+  name: 'clash_api_get_rule_provider_content',
+  permission: { resource: 'proxy', access: 'read' },
+  effect: 'query',
+  sensitive: true,
+  allowed: true,
+}
+
+const ownerSnapshot: RpcDescribeResponse = {
+  ...DEFAULT_TEST_CAPABILITIES,
+  commands: [ruleProviderContentCommand],
+}
+
+function serveRuleProviderPage(
+  query: RuleProviderContentQuery,
+): RuleProviderContentPage {
+  const offset = query.offset ?? 0
+  const limit = query.limit ?? 200
+  const needle = query.search?.trim().toLowerCase() ?? ''
+
+  if (query.name === 'classical-set') {
+    const filtered = needle
+      ? classicalEntries.filter(
+          (item) =>
+            item.payload.toLowerCase().includes(needle) ||
+            (item.ruleType?.toLowerCase().includes(needle) ?? false) ||
+            (item.params?.some((p) => p.toLowerCase().includes(needle)) ??
+              false),
+        )
+      : classicalEntries
+
+    return {
+      status: 'ready',
+      source: 'file',
+      behavior: 'Classical',
+      format: 'YamlRule',
+      totalRules: classicalEntries.length,
+      matchedRules: filtered.length,
+      offset,
+      limit,
+      entries: filtered.slice(offset, offset + limit),
+    }
+  }
+
+  if (query.name === 'paged-mrs') {
+    const filtered = needle
+      ? manyDomainEntries.filter((item) =>
+          item.payload.toLowerCase().includes(needle),
+        )
+      : manyDomainEntries
+
+    return {
+      status: 'ready',
+      source: 'file',
+      behavior: 'Domain',
+      format: 'MrsRule',
+      totalRules: filtered === manyDomainEntries ? 90 : filtered.length,
+      matchedRules: filtered.length,
+      offset,
+      limit,
+      entries: filtered.slice(offset, offset + limit),
+    }
+  }
+
+  if (query.name === 'unsupported-mrs-v2') {
+    return {
+      status: 'unsupported_format',
+      source: 'file',
+      behavior: 'Domain',
+      format: 'MrsRule',
+      totalRules: 0,
+      matchedRules: 0,
+      offset: 0,
+      limit,
+      entries: [],
+    }
+  }
+
+  if (query.name === 'unfetched-provider') {
+    return {
+      status: 'missing_file',
+      source: 'file',
+      behavior: 'Domain',
+      format: 'YamlRule',
+      totalRules: 0,
+      matchedRules: 0,
+      offset: 0,
+      limit,
+      entries: [],
+    }
+  }
+
+  if (query.name === 'empty-inline') {
+    return {
+      status: 'ready',
+      source: 'inline',
+      behavior: 'Domain',
+      format: 'YamlRule',
+      totalRules: 0,
+      matchedRules: 0,
+      offset: 0,
+      limit,
+      entries: [],
+    }
+  }
+
+  return {
+    status: 'not_found',
+    source: 'file',
+    behavior: '',
+    format: '',
+    totalRules: 0,
+    matchedRules: 0,
+    offset: 0,
+    limit,
+    entries: [],
+  }
+}
+
+async function open(
+  content: React.ReactNode,
+  onRpcCall?: (method: string, params: Record<string, unknown>) => void,
+  capabilities: RpcDescribeResponse = ownerSnapshot,
+) {
   mockIPC((_, args) => {
-    const { method } = args as { method: string }
+    const { method, params = {} } = args as {
+      method: string
+      params?: Record<string, unknown>
+    }
+    onRpcCall?.(method, params)
 
     if (method === 'get_proxies') return proxies
     if (method === 'clash_api_get_rules') return rules
+    if (method === 'clash_api_get_rule_provider_content') {
+      const query = params.query as RuleProviderContentQuery
+      return serveRuleProviderPage(query)
+    }
 
     return null
   })
@@ -82,7 +246,7 @@ async function open(content: React.ReactNode) {
   })
 
   const screen = await render(
-    <TestQueryProvider client={queries}>
+    <TestQueryProvider client={queries} capabilities={capabilities}>
       <BlockTaskProvider>
         <TooltipProvider>
           <RouterProvider router={router} />
@@ -158,4 +322,140 @@ test('a rule provider no rule reads has no references', async ({
   expect(
     screen.container.querySelector('[data-slot="providers-rule-reference"]'),
   ).toBeNull()
+})
+
+test('a classical rule provider lists payloads, rule types, modifiers, and filters by search', async ({
+  onTestFinished,
+}) => {
+  const { screen, cleanup } = await open(
+    <ProviderRulesSection provider="classical-set" />,
+  )
+  onTestFinished(cleanup)
+
+  await expect.element(screen.getByText('ads.example.com')).toBeInTheDocument()
+  await expect.element(screen.getByText('#1')).toBeInTheDocument()
+  await expect.element(screen.getByText('DOMAIN-SUFFIX')).toBeInTheDocument()
+  await expect.element(screen.getByText('198.51.100.0/24')).toBeInTheDocument()
+  await expect.element(screen.getByText('IP-CIDR')).toBeInTheDocument()
+  await expect.element(screen.getByText('no-resolve')).toBeInTheDocument()
+
+  const searchInput = screen.getByPlaceholder(
+    m.providers_rules_contents_search_placeholder(),
+  )
+  await searchInput.fill('198.51.100')
+
+  await expect.element(screen.getByText('198.51.100.0/24')).toBeInTheDocument()
+  await vi.waitFor(() => {
+    expect(screen.container.textContent).not.toContain('ads.example.com')
+  })
+
+  await searchInput.fill('nothing-matches-this-query')
+  await expect
+    .element(screen.getByText(m.providers_rules_contents_search_empty()))
+    .toBeInTheDocument()
+})
+
+test('a large rule provider virtualizes rows and loads subsequent pages on scroll', async ({
+  onTestFinished,
+}) => {
+  const requestedOffsets: number[] = []
+  const { screen, cleanup } = await open(
+    <ProviderRulesSection provider="paged-mrs" pageSize={30} />,
+    (method, params) => {
+      if (method === 'clash_api_get_rule_provider_content') {
+        const query = params.query as RuleProviderContentQuery
+        requestedOffsets.push(query.offset ?? 0)
+      }
+    },
+  )
+  onTestFinished(cleanup)
+
+  await expect
+    .element(screen.getByText('+.rule-001.example.net'))
+    .toBeInTheDocument()
+  expect(requestedOffsets).toEqual([0])
+  expect(
+    screen.container.querySelectorAll('[data-slot="providers-rule-entry"]')
+      .length,
+  ).toBeLessThan(25)
+
+  const viewport = screen.container.querySelector(
+    '[data-slot="providers-rules-scroll-area"] [data-radix-scroll-area-viewport]',
+  ) as HTMLElement | null
+  expect(viewport).not.toBeNull()
+
+  viewport!.scrollTop = viewport!.scrollHeight
+  viewport!.dispatchEvent(new Event('scroll'))
+
+  await vi.waitFor(() => {
+    expect(requestedOffsets).toContain(30)
+  })
+
+  expect(
+    screen.container.querySelectorAll('[data-slot="providers-rule-entry"]')
+      .length,
+  ).toBeLessThan(25)
+})
+
+test('a rule provider surfaces explicit states for unsupported format, missing file, empty set, and restricted viewer', async ({
+  onTestFinished,
+}) => {
+  const unsupported = await open(
+    <ProviderRulesSection provider="unsupported-mrs-v2" />,
+  )
+  onTestFinished(unsupported.cleanup)
+
+  await expect
+    .element(
+      unsupported.screen.getByText(
+        m.providers_rules_contents_unsupported_format({ format: 'MrsRule' }),
+      ),
+    )
+    .toBeInTheDocument()
+  await unsupported.cleanup()
+
+  const missing = await open(
+    <ProviderRulesSection provider="unfetched-provider" />,
+  )
+  onTestFinished(missing.cleanup)
+
+  await expect
+    .element(
+      missing.screen.getByText(m.providers_rules_contents_missing_file()),
+    )
+    .toBeInTheDocument()
+  await missing.cleanup()
+
+  const empty = await open(<ProviderRulesSection provider="empty-inline" />)
+  onTestFinished(empty.cleanup)
+
+  await expect
+    .element(empty.screen.getByText(m.providers_rules_contents_empty()))
+    .toBeInTheDocument()
+  await empty.cleanup()
+
+  let calledWhenRestricted = false
+  const restrictedSnapshot: RpcDescribeResponse = {
+    ...DEFAULT_TEST_CAPABILITIES,
+    principal: { kind: 'session', id: 'viewer-1' },
+    role: 'viewer',
+    permissions: { proxy: 'read' },
+    transport: 'http',
+    commands: [{ ...ruleProviderContentCommand, allowed: false }],
+  }
+  const restricted = await open(
+    <ProviderRulesSection provider="classical-set" />,
+    (method) => {
+      if (method === 'clash_api_get_rule_provider_content') {
+        calledWhenRestricted = true
+      }
+    },
+    restrictedSnapshot,
+  )
+  onTestFinished(restricted.cleanup)
+
+  await expect
+    .element(restricted.screen.getByText(m.auth_restricted_title()))
+    .toBeInTheDocument()
+  expect(calledWhenRestricted).toBe(false)
 })

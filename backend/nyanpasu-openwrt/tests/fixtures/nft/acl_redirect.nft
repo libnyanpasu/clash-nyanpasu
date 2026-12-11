@@ -1,0 +1,54 @@
+table inet nyanpasu
+delete table inet nyanpasu
+
+table inet nyanpasu {
+  set lan_ifs {
+    type ifname
+    elements = { "br-lan" }
+  }
+  set mgmt_ports {
+    type inet_service
+    elements = { 22, 80, 443, 7899 }
+  }
+  set reserved_v4 {
+    type ipv4_addr
+    flags interval
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 }
+  }
+  set bypass_ipv4 {
+    type ipv4_addr
+    flags interval
+    elements = { 192.168.1.50/32 }
+  }
+  set allow_ipv4 {
+    type ipv4_addr
+    flags interval
+    elements = { 192.168.1.0/24 }
+  }
+  set bypass_dst_ports {
+    type inet_service
+    elements = { 51820 }
+  }
+
+  chain dns_prerouting {
+    type nat hook prerouting priority dstnat - 10; policy accept;
+    iifname != @lan_ifs return
+    ip saddr @bypass_ipv4 return
+    meta nfproto ipv4 ip saddr != @allow_ipv4 return
+    meta nfproto ipv4 meta l4proto { udp, tcp } th dport 53 redirect to :1053
+  }
+
+  chain prerouting_redirect {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname != @lan_ifs return
+    fib daddr type local tcp dport @mgmt_ports return
+    meta l4proto { udp, tcp } th dport 53 return
+    ip saddr @bypass_ipv4 return
+    meta nfproto ipv4 ip saddr != @allow_ipv4 return
+    th dport @bypass_dst_ports return
+    ip daddr 198.18.0.0/15 meta l4proto tcp redirect to :7892
+    fib daddr type { local, broadcast, multicast, anycast } return
+    ip daddr @reserved_v4 return
+    meta nfproto ipv4 meta l4proto tcp redirect to :7892
+  }
+}

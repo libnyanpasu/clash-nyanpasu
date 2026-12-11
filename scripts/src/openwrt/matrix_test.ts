@@ -8,8 +8,11 @@ import { AES_INSN_PATTERN, resolveObjdumpCommand } from './build-binaries.ts'
 import {
   MUSL_BINARY_TARGETS,
   normalizeOpenWrtVersion,
+  OPENWRT_BINARIES,
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
+  openWrtCompileMakeArgs,
+  openWrtSdkConfigOverrides,
   resolveOpenWrtSdk,
   resolveSnapshotSdkFromSha256Sums,
 } from './matrix.ts'
@@ -293,4 +296,39 @@ test('package-sdk CLI accepts pnpm-forwarded leading "--" in --resolve-sdk mode'
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /^url=https:\/\/downloads\.openwrt\.org\//m)
   assert.match(result.stdout, /^sha256=[0-9a-f]{64}$/m)
+})
+
+test('only binaries without aws-lc are held to the zero-AES instruction scan', () => {
+  const scanned = OPENWRT_BINARIES.filter(
+    (bin) => !bin.linksRuntimeDispatchedAes,
+  ).map((bin) => bin.binName)
+  assert.deepEqual(scanned, ['nyanpasu-rpcd', 'nyanpasu-netd'])
+})
+
+test('every package compiles without dependencies and LuCI builds its host translation tool first', () => {
+  for (const pkg of OPENWRT_PACKAGES) {
+    const steps = openWrtCompileMakeArgs(pkg)
+    const last = steps.at(-1)
+    assert.deepEqual(last, [
+      `package/nyanpasu-feed/${pkg}/compile`,
+      'NO_DEPS=1',
+      'V=s',
+    ])
+    assert.equal(
+      steps.length,
+      pkg === 'luci-app-nyanpasu' ? 2 : 1,
+      `${pkg} build steps`,
+    )
+  }
+  assert.deepEqual(openWrtCompileMakeArgs('luci-app-nyanpasu')[0], [
+    'package/feeds/luci/luci-base/host/compile',
+    'V=s',
+  ])
+})
+
+test('apk SDKs drop per-package signing, which NO_DEPS builds cannot provide a key for', () => {
+  assert.deepEqual(openWrtSdkConfigOverrides('apk'), [
+    '# CONFIG_SIGN_EACH_PACKAGE is not set',
+  ])
+  assert.deepEqual(openWrtSdkConfigOverrides('ipk'), [])
 })

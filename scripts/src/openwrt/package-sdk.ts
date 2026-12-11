@@ -3,7 +3,14 @@
  * OpenWrt 24.10 (`opkg`) or 25.12 (`apk`) SDK checkout and builds all 4 packages for a subarch.
  */
 
-import { cp, mkdir, readdir, stat } from 'node:fs/promises'
+import {
+  appendFile,
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+} from 'node:fs/promises'
 import path from 'node:path'
 import { runCommand } from '../shared/command.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
@@ -11,6 +18,8 @@ import {
   normalizeOpenWrtVersion,
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
+  openWrtCompileMakeArgs,
+  openWrtSdkConfigOverrides,
   resolveOpenWrtSdk,
   type OpenWrtReleaseLine,
   type OpenWrtSdkTarget,
@@ -23,7 +32,7 @@ interface PackageSdkArgs {
   outDir: string
   release: OpenWrtReleaseLine
   subarch: OpenWrtSdkTarget['subarch']
-  version: string
+  version: string | undefined
   releaseNum: string
 }
 
@@ -109,7 +118,6 @@ function parseArgs(argv: string[]): PackageSdkArgs {
   const prebuiltDir = map.get('prebuilt-dir')
   const webuiDistDir = map.get('webui-dist')
   const outDir = map.get('out-dir')
-  const rawVersion = map.get('version') ?? '2.0.0'
   if (!sdkDir || !prebuiltDir || !webuiDistDir || !outDir) {
     throw new Error(
       'Required flags: --sdk-dir --prebuilt-dir --webui-dist --out-dir --release --subarch',
@@ -122,7 +130,7 @@ function parseArgs(argv: string[]): PackageSdkArgs {
     outDir: path.resolve(outDir),
     release: target.release,
     subarch: target.subarch,
-    version: normalizeOpenWrtVersion(rawVersion),
+    version: map.get('version'),
     releaseNum: map.get('pkg-release') ?? '1',
   }
 }
@@ -149,6 +157,12 @@ async function collectPackages(
   return found
 }
 
+/** The app version in the root `package.json`, used when `--version` is omitted. */
+async function readWorkspaceVersion(): Promise<string> {
+  const raw = await readFile(path.join(WORKSPACE_ROOT, 'package.json'), 'utf8')
+  return (JSON.parse(raw) as { version: string }).version
+}
+
 async function main() {
   if (process.argv.includes('--resolve-sdk')) {
     await resolveSdk(parseResolveSdkArgs(process.argv.slice(2)))
@@ -169,11 +183,22 @@ async function main() {
     )
   }
 
+  const version = normalizeOpenWrtVersion(
+    args.version ?? (await readWorkspaceVersion()),
+  )
   const makeEnv: Record<string, string> = {
-    NYANPASU_PKG_VERSION: args.version,
+    NYANPASU_PKG_VERSION: version,
     NYANPASU_PKG_RELEASE: args.releaseNum,
     NYANPASU_PREBUILT_DIR: path.join(args.prebuiltDir, target.muslArch),
     NYANPASU_WEBUI_DIST: args.webuiDistDir,
+  }
+
+  const configOverrides = openWrtSdkConfigOverrides(target.packageFormat)
+  if (configOverrides.length > 0) {
+    await appendFile(
+      path.join(args.sdkDir, '.config'),
+      `${configOverrides.join('\n')}\n`,
+    )
   }
 
   const defconfig = await runCommand('make', {
@@ -188,15 +213,19 @@ async function main() {
   }
 
   for (const pkg of OPENWRT_PACKAGES) {
-    const compile = await runCommand('make', {
-      cwd: args.sdkDir,
-      args: [`package/nyanpasu-feed/${pkg}/compile`, 'V=s'],
-      env: makeEnv,
-      stdout: 'inherit',
-      stderr: 'inherit',
-    })
-    if (compile.code !== 0) {
-      throw new Error(`OpenWrt SDK failed compiling package ${pkg}`)
+    for (const makeArgs of openWrtCompileMakeArgs(pkg)) {
+      const compile = await runCommand('make', {
+        cwd: args.sdkDir,
+        args: [...makeArgs],
+        env: makeEnv,
+        stdout: 'inherit',
+        stderr: 'inherit',
+      })
+      if (compile.code !== 0) {
+        throw new Error(
+          `OpenWrt SDK failed compiling package ${pkg} (make ${makeArgs.join(' ')})`,
+        )
+      }
     }
   }
 

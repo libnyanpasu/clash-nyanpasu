@@ -17,6 +17,7 @@ clash_api_get_group_delay | desktop,http,local | - | presentation | query | prox
 clash_api_get_providers_proxies | desktop,http | - | presentation | query | proxy:read
 clash_api_get_providers_rules | desktop,http | - | - | query | proxy:read
 clash_api_get_proxy_delay | desktop,http,local | - | presentation | query | proxy:write
+clash_api_get_rule_provider_content | desktop,http | - | - | query | proxy:read
 clash_api_get_rules | desktop,http | - | - | query | proxy:read
 clash_api_get_settings | desktop,http | - | - | query | settings:read
 clash_api_get_version | desktop,http,local | - | - | query | system:read

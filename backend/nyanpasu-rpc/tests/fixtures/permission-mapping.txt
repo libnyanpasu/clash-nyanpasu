@@ -15,6 +15,7 @@ command | clash_api_get_group_delay | proxy:write | proxy.delay |  | write | des
 command | clash_api_get_providers_proxies | proxy:read | proxy.providers |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clash_api_get_providers_rules | proxy:read | proxy.rules |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clash_api_get_proxy_delay | proxy:write | proxy.delay |  | write | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
+command | clash_api_get_rule_provider_content | proxy:read | proxy.rules | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/proxy/rules.rs
 command | clash_api_get_rules | proxy:read | proxy.rules |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clash_api_get_settings | settings:read | settings.clash |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clash_api_get_version | system:read | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs

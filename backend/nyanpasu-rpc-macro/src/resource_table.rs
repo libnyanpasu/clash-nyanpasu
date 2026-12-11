@@ -1333,6 +1333,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "clash_api_get_providers_proxies",
         "clash_api_get_providers_rules",
         "clash_api_get_proxy_delay",
+        "clash_api_get_rule_provider_content",
         "clash_api_get_rules",
         "clash_api_get_settings",
         "clash_api_get_version",

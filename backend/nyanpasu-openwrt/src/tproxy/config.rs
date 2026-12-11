@@ -23,7 +23,11 @@ pub const DEFAULT_RULE_PRIORITY: u32 = 100;
 #[serde(rename_all = "snake_case")]
 pub enum TransparentMode {
     /// M4a default: Linux TProxy (IPv4 TCP+UDP, optional IPv6 in M4b).
+    ///
+    /// Spelled `tproxy` on the wire (what LuCI posts); `snake_case` alone would give `t_proxy`,
+    /// which stays accepted as an alias.
     #[default]
+    #[serde(rename = "tproxy", alias = "t_proxy")]
     TProxy,
     /// M4b: TCP Redirect (+ optional UDP TProxy).
     Redirect,
@@ -327,6 +331,25 @@ mod tests {
         let empty: TransparentAcl = serde_json::from_str("{}").unwrap();
         assert!(empty.allow_macs.is_empty() && empty.proxy_dst_ports.is_empty());
         assert!(serde_json::from_str::<TransparentAcl>(r#"{"proxy_dst_ports":["x"]}"#).is_err());
+    }
+
+    #[test]
+    fn transparent_mode_uses_the_spelling_luci_posts() {
+        for (text, mode) in [
+            ("tproxy", TransparentMode::TProxy),
+            ("t_proxy", TransparentMode::TProxy),
+            ("redirect", TransparentMode::Redirect),
+            ("tun", TransparentMode::Tun),
+        ] {
+            let parsed: OpenWrtTransparentConfig =
+                serde_json::from_value(serde_json::json!({ "enabled": true, "mode": text }))
+                    .unwrap_or_else(|error| panic!("mode `{text}`: {error}"));
+            assert_eq!(parsed.mode, mode);
+        }
+        assert_eq!(
+            serde_json::to_value(TransparentMode::TProxy).unwrap(),
+            serde_json::json!("tproxy")
+        );
     }
 
     #[test]

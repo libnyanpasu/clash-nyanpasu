@@ -62,10 +62,7 @@ pub(crate) enum Error {
 pub fn run_pending_migrations(paths: &PathResolver) -> std::result::Result<(), Error> {
     let current_exe = current_exe().context(LocateExecutableSnafu)?;
     let current_exe = dunce::canonicalize(current_exe).context(CanonicalizeExecutableSnafu)?;
-    let log_path = paths
-        .app_data_dir()
-        .join("migration.log")
-        .into_std_path_buf();
+    let log_path = paths.migration_log_path().into_std_path_buf();
     let file = std::fs::OpenOptions::new()
         .write(true)
         .create(true)

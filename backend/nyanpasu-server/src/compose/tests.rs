@@ -221,7 +221,7 @@ async fn fixture(running: bool) -> Fixture {
     let mut logger = MockLoggerRefresher::new();
     logger.expect_refresh().times(1..).returning(|_, _| Ok(()));
     args.effects = Arc::new(ApplicationEffectExecutor::new(
-        proxy,
+        Some(proxy),
         Arc::new(logger),
         None,
     ));

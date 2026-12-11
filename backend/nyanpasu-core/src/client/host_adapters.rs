@@ -63,4 +63,6 @@ pub struct ClientHostAdapters {
     pub network_environment: Option<Arc<dyn NetworkEnvironmentPort>>,
     /// Lists the host's networks that remote access may allow.
     pub local_networks: Arc<dyn LocalNetworkSource>,
+    /// Host outbound URL/IP restriction applied to Mihomo delay tests and user-supplied targets.
+    pub outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
 }

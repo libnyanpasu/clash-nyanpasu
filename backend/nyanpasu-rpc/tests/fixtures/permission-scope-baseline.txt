@@ -22,7 +22,7 @@ command | clash_api_healthcheck_proxy_provider | proxy | mutation | desktop,http
 command | clash_api_query_dns | read | query | desktop,http |  |
 command | clash_api_update_providers_rules | profile | mutation | desktop,http |  |
 command | clear_clash_ws_history | settings | mutation | desktop,http |  |
-command | clear_core_logs | settings | mutation | desktop,http |  |
+command | clear_core_logs | settings | mutation | desktop,http,local |  |
 command | clear_proxy_fixed | proxy | mutation | desktop,http |  | presentation
 command | clear_script_storage | profile | mutation | desktop,http |  |
 command | clear_storage | settings | mutation | desktop,http |  |
@@ -93,7 +93,8 @@ command | get_profiles_listing | read | query | desktop,http,local |  |
 command | get_proxies | read | query | desktop,http,local |  | presentation
 command | get_proxy_group_icons | sensitive_read | query | desktop,http |  | presentation
 command | get_release_channel | read | query | desktop |  |
-command | get_remote_access_certificate | remote_admin | query | desktop |  |
+command | get_remote_access_authority_pem | remote_admin | query | desktop,local |  |
+command | get_remote_access_certificate | remote_admin | query | desktop,local |  |
 command | get_runtime_config | sensitive_read | query | desktop,http |  |
 command | get_runtime_exists | read | query | desktop,http |  |
 command | get_runtime_yaml | sensitive_read | query | desktop,http |  |
@@ -108,9 +109,9 @@ command | get_sync_status | read | query | desktop |  |
 command | get_sys_proxy | read | query | desktop,http,local | os_integration |
 command | get_system_accent_color | read | query | desktop,http | accent_color |
 command | get_traffic_summary | read | query | desktop,http,local |  |
-command | get_transparent_proxy_diagnostics | sensitive_read | query | desktop |  |
-command | get_transparent_proxy_status | sensitive_read | query | desktop |  |
-command | get_transparent_proxy_status_summary | read | query | desktop |  |
+command | get_transparent_proxy_diagnostics | sensitive_read | query | desktop,local |  |
+command | get_transparent_proxy_status | sensitive_read | query | desktop,local |  |
+command | get_transparent_proxy_status_summary | read | query | desktop,http,local |  |
 command | import_profile | profile | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | inspect_applied_runtime | sensitive_read | query | desktop,http |  |
 command | inspect_candidate_node | sensitive_read | query | desktop |  |
@@ -129,7 +130,7 @@ command | is_portable | read | query | desktop,http |  |
 command | is_tray_icon_set | read | query | desktop,http |  |
 command | is_widget_icon_set | read | query | desktop,http |  |
 command | list_config_backups | sensitive_read | query | desktop |  |
-command | list_local_networks | remote_admin | query | desktop |  |
+command | list_local_networks | remote_admin | query | desktop,local |  |
 command | list_log_files | read | query | desktop,http,local |  |
 command | list_remote_access_tokens | remote_admin | query | desktop,local |  |
 command | list_remote_browser_sessions | remote_admin | query | desktop,local |  |
@@ -223,6 +224,7 @@ command | show_native_notification | system | mutation | desktop | notification 
 command | simulate_crash | system | mutation | desktop | lifecycle |
 command | start_service | system | mutation | desktop | elevation | presentation
 command | status_service | sensitive_read | query | desktop,http |  |
+command | stop_core | system | mutation | desktop,local |  |
 command | stop_service | system | mutation | desktop | elevation | presentation
 command | subscribe_clash_connection_details | read | mutation | desktop | caller_webview |
 command | sync_now | settings | mutation | desktop |  |

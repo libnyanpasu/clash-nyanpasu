@@ -350,6 +350,7 @@ async fn workflow_graph_with_clients(
             revisions: crate::client::runtime::RuntimeRevisionAllocator::new(),
             notifications: Arc::new(crate::client::effects::ports::NoopCommitNotifications),
             application: application.snapshot_handle(),
+            intent_store: Arc::new(super::ports::NoopCoreRunIntentStore),
             clash: clash.snapshot_handle(),
             profile_content: profiles.content_reader(),
             script_storage_revision: Default::default(),

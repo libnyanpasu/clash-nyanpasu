@@ -729,6 +729,7 @@ fn project_runtime_build_error(error: &RuntimeBuildError) -> PublicRuntimeBuildK
         RuntimeBuildError::UnsupportedConfigValues { .. } => {
             PublicRuntimeBuildKind::UnsupportedConfigValues
         }
+        RuntimeBuildError::PolicyViolation { .. } => PublicRuntimeBuildKind::PolicyViolation,
     }
 }
 
@@ -991,6 +992,7 @@ fn project_os_proxy_error(error: &OsProxyError) -> PublicOsProxyError {
             enable: *enable,
             port: *port,
         },
+        OsProxyError::Unsupported => PublicOsProxyError::Unsupported,
     }
 }
 

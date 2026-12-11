@@ -14,6 +14,11 @@ use serde::Serialize;
 use serde_json::Value;
 use url::Url;
 
+pub use nyanpasu_config::runtime::outbound::{
+    OutboundPolicy, OutboundUrlError, is_forbidden_public_hostname, is_forbidden_public_ip,
+    validate_outbound_url,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DirectEgress {

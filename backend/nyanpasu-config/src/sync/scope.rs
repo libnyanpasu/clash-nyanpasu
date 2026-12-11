@@ -53,6 +53,7 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("theme_contrast_level", Portable),
     ("theme_spec_version", Portable),
     ("core", Device),
+    ("core_run_intent", Device),
     ("hotkeys", Device),
     ("default_latency_test", Portable),
     ("default_latency_timeout_ms", Portable),

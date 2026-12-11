@@ -1393,6 +1393,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_sys_proxy",
         "get_system_accent_color",
         "get_traffic_summary",
+        "get_transparent_proxy_status_summary",
         "import_profile",
         "inspect_applied_runtime",
         "inspect_runtime",

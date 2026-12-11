@@ -32,8 +32,8 @@ pub async fn reset_remote_access_tls(
 
 /// The fields of the local root clients trust and of the certificate it issued to the listener,
 /// or `None` before HTTPS was first turned on. They are read without making either, so the
-/// settings page shows them while nothing listens. Only the desktop settings page asks for them.
-#[nyanpasu_rpc::rpc(query, expose = [])]
+/// settings page and local administration tools show them while nothing listens.
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn get_remote_access_certificate(
     client: RpcState<'_, NyanpasuClient>,
@@ -41,9 +41,19 @@ pub async fn get_remote_access_certificate(
     Ok(client.remote_access_certificates().await?)
 }
 
-/// The host's IPv4 networks the LAN listen scope may allow, for the settings page. Only the
-/// desktop offers it: the local socket allowlist is reviewed separately.
-#[nyanpasu_rpc::rpc(query, expose = [])]
+/// The public root CA certificate in PEM format (never any private key), or `None` before HTTPS
+/// was first turned on. Exposed on the desktop and local socket only for client trust import.
+#[nyanpasu_rpc::rpc(query)]
+#[specta::specta]
+pub async fn get_remote_access_authority_pem(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Option<String>> {
+    Ok(client.remote_access_authority_pem().await?)
+}
+
+/// The host's local networks the LAN listen scope may allow, for the settings page and local
+/// administration tools. Never exposed over HTTP.
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn list_local_networks(
     client: RpcState<'_, NyanpasuClient>,

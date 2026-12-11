@@ -39,6 +39,11 @@ pub enum OsProxyError {
         #[serde(skip)]
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    #[snafu(
+        display("system proxy is not supported on this host"),
+        context(name(OsProxyUnsupportedSnafu))
+    )]
+    Unsupported,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -98,6 +103,11 @@ pub enum AutoLaunchError {
     Register {
         source: Box<dyn std::error::Error + Send + Sync>,
     },
+    #[snafu(
+        display("auto-launch is not supported on this host"),
+        context(name(AutoLaunchUnsupportedSnafu))
+    )]
+    Unsupported,
 }
 
 #[cfg(any(test, feature = "test-support"))]

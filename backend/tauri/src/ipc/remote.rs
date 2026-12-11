@@ -35,8 +35,8 @@ pub async fn export_remote_access_authority(
     app_handle: AppHandle,
     client: State<'_, NyanpasuClient>,
 ) -> Result<bool> {
-    let certificate = client
-        .remote_access_authority_der()
+    let certificate_pem = client
+        .remote_access_authority_pem()
         .await?
         .ok_or_else(|| "no certificate authority has been made yet".to_owned())?;
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -52,34 +52,6 @@ pub async fn export_remote_access_authority(
         return Ok(false);
     };
     let path = path.into_path().map_err(|error| error.to_string())?;
-    std::fs::write(path, pem(&certificate))?;
+    std::fs::write(path, certificate_pem)?;
     Ok(true)
-}
-
-/// The PEM form of a DER certificate, which every trust store imports.
-fn pem(certificate_der: &[u8]) -> String {
-    use base64::Engine as _;
-
-    let encoded = base64::engine::general_purpose::STANDARD.encode(certificate_der);
-    let mut text = String::from("-----BEGIN CERTIFICATE-----\n");
-    for line in encoded.as_bytes().chunks(64) {
-        text.push_str(std::str::from_utf8(line).expect("base64 is ASCII"));
-        text.push('\n');
-    }
-    text.push_str("-----END CERTIFICATE-----\n");
-    text
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_certificate_is_written_as_pem_lines_of_64_characters() {
-        let text = super::pem(&[0u8; 100]);
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.first(), Some(&"-----BEGIN CERTIFICATE-----"));
-        assert_eq!(lines.last(), Some(&"-----END CERTIFICATE-----"));
-        assert_eq!(lines[1].len(), 64);
-        assert!(lines[2].len() <= 64);
-        assert!(text.ends_with('\n'));
-    }
 }

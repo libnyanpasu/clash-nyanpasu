@@ -83,6 +83,7 @@ impl RuntimeBuildPort for TestRuntimeBuildPort {
                 resolved_ports,
                 strict_transforms,
                 &EchoScripts,
+                &nyanpasu_config::runtime::policy::FinalArtifactPolicy::default(),
             )
         })
         .await;

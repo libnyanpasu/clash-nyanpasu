@@ -58,7 +58,7 @@ async fn headless_args(dir: &TempDir) -> ClientSetupArgs {
     let mut logger = MockLoggerRefresher::new();
     logger.expect_refresh().returning(|_, _| Ok(()));
     args.effects = Arc::new(ApplicationEffectExecutor::new(
-        system_proxy,
+        Some(system_proxy),
         Arc::new(logger),
         None,
     ));

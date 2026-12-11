@@ -884,7 +884,7 @@ pub async fn test_client_args_with_endpoint(
         system_dns: Arc::new(NoopSystemDnsCache),
         direct_egress: Arc::new(MockDirectEgressProbe::new()),
         geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
-        os_proxy: Arc::new(idle_os_proxy()),
+        os_proxy: Some(Arc::new(idle_os_proxy())),
         binary_installer: Arc::new(Installer::succeeding()),
         core_versions: Arc::new(core_version::MockCoreVersionReader::new()),
         effects: Arc::new(effects::ports::NoopApplicationEffects),
@@ -1027,7 +1027,12 @@ pub fn test_adapters(
         local_socket: None,
         changelog_http: Arc::new(|_| Arc::new(UnconfiguredChangelogHttp)),
         network_environment: None,
-        local_networks: Arc::new(MockLocalNetworkSource::new()),
+        local_networks: Arc::new({
+            let mut source = MockLocalNetworkSource::new();
+            source.expect_networks().returning(Vec::new);
+            source
+        }),
+        outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
         runtime_build,
         profile_files,
     }

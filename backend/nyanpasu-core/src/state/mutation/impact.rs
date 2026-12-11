@@ -666,6 +666,14 @@ mod tests {
             impact: false,
             owners: &[],
         });
+        cases.push(AppCase {
+            field: "core_run_intent",
+            mutate: |app| {
+                app.core_run_intent = nyanpasu_config::application::CoreRunIntent::Stopped
+            },
+            impact: false,
+            owners: &[],
+        });
         cases
     }
 

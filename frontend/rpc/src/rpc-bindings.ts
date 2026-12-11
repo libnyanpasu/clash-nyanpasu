@@ -44,19 +44,29 @@ export function createRpcClient(
         options,
       ),
     /**
-     *  The host's IPv4 networks the LAN listen scope may allow, for the settings page. Only the
-     *  desktop offers it: the local socket allowlist is reviewed separately.
+     *  The host's local networks the LAN listen scope may allow, for the settings page and local
+     *  administration tools. Never exposed over HTTP.
      */
     listLocalNetworks: (options?: InvokeOptions) =>
       __RPC_INVOKE<LocalNetwork[]>('list_local_networks', undefined, options),
     /**
      *  The fields of the local root clients trust and of the certificate it issued to the listener,
      *  or `None` before HTTPS was first turned on. They are read without making either, so the
-     *  settings page shows them while nothing listens. Only the desktop settings page asks for them.
+     *  settings page and local administration tools show them while nothing listens.
      */
     getRemoteAccessCertificate: (options?: InvokeOptions) =>
       __RPC_INVOKE<RemoteAccessCertificates_Serialize | null>(
         'get_remote_access_certificate',
+        undefined,
+        options,
+      ),
+    /**
+     *  The public root CA certificate in PEM format (never any private key), or `None` before HTTPS
+     *  was first turned on. Exposed on the desktop and local socket only for client trust import.
+     */
+    getRemoteAccessAuthorityPem: (options?: InvokeOptions) =>
+      __RPC_INVOKE<string | null>(
+        'get_remote_access_authority_pem',
         undefined,
         options,
       ),
@@ -701,6 +711,10 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**
+     *  Full transparent proxy capture status including raw host diagnostics.
+     *  Exposed on the desktop and local socket only.
+     */
     getTransparentProxyStatus: (options?: InvokeOptions) =>
       __RPC_INVOKE<NetworkTransparentProxyStatus_Serialize>(
         'get_transparent_proxy_status',
@@ -718,8 +732,8 @@ export function createRpcClient(
         options,
       ),
     /**
-     *  Read-only Linux transparent proxy diagnostics. The value contains observed
-     *  host kernel objects, so it stays on the desktop and is marked sensitive.
+     *  Read-only Linux transparent proxy diagnostics. Contains observed host kernel objects, so it
+     *  stays off HTTP and is marked sensitive.
      */
     getTransparentProxyDiagnostics: (options?: InvokeOptions) =>
       __RPC_INVOKE<TransparentProxyDiagnostics_Serialize>(
@@ -1002,6 +1016,12 @@ export function createRpcClient(
     /**  restart the sidecar */
     restartSidecar: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('restart_sidecar', undefined, options),
+    /**
+     *  Explicitly stops the proxy core and persists the stopped intent across restarts.
+     *  Local administration only; never exposed over HTTP.
+     */
+    stopCore: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('stop_core', undefined, options),
     /**  Patch the ordinary application preferences. */
     patchAppConfig: (
       patch: ApplicationPreferencesPatch_Deserialize,
@@ -2445,6 +2465,13 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
+    name: 'get_transparent_proxy_status_summary',
+    namespace: 'system.proxy',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
     name: 'get_service_install_prompt',
     namespace: 'system.service',
     permission: { resource: 'system', access: 'read' },
@@ -3034,6 +3061,7 @@ export type ApplicationSettings_Deserialize = {
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
   core: ClashCore_Deserialize
+  core_run_intent: CoreRunIntent
   hotkeys: string[]
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
@@ -3102,6 +3130,7 @@ export type ApplicationSettings_Serialize = {
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
   core: ClashCore_Serialize
+  core_run_intent: CoreRunIntent
   hotkeys: string[]
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
@@ -5267,6 +5296,8 @@ export type CoreLogsSummaryChanged_Serialize = {
   status: CoreLogStatusSummary_Serialize
 }
 
+export type CoreRunIntent = 'running' | 'stopped'
+
 /**  A failure of locating the binary a core is started from. */
 export type CoreSpecError = { kind: 'find_core_binary'; core: string }
 
@@ -6331,10 +6362,12 @@ export type EffectFailureCode =
   | 'effect_owner_silent'
   | 'proxy_guard_waiting_dependency'
   | 'auto_launch_failed'
+  | 'auto_launch_unsupported'
   | 'pac_disable_failed'
   | 'pac_apply_failed'
   | 'pac_unsupported'
   | 'system_proxy_apply_failed'
+  | 'system_proxy_unsupported'
   | 'system_proxy_port_unresolved'
   | 'system_proxy_restore_failed'
   | 'system_proxy_shut_down'
@@ -6555,6 +6588,14 @@ export type Filter_Serialize = {
   to_ms: number | null
   text: string | null
 }
+
+/**  One policy violation found in the final rendered runtime document. */
+export type FinalArtifactViolation =
+  | { kind: 'root_not_mapping' }
+  | { kind: 'forbidden_top_level_key'; key: string }
+  | { kind: 'forbidden_nested_field'; path: string; reason: string }
+  | { kind: 'non_loopback_bind'; path: string; value: string }
+  | { kind: 'invalid_provider'; section: string; name: string; reason: string }
 
 /**
  *  Stable identifier of a profile folder. It is minted by the profiles actor and
@@ -8307,6 +8348,12 @@ export type NyanpasuAppConfig_Deserialize = {
   /**  clash core path */
   core: ClashCore_Deserialize
   /**
+   *  Durable desired lifecycle state of the proxy core (`running` or `stopped`).
+   *  Written only by dedicated core lifecycle operations, never by preference or
+   *  system-settings patches.
+   */
+  core_run_intent?: CoreRunIntent
+  /**
    *  Global shortcut bindings, stored in the application domain.
    *  RPC writes use only `set_hotkeys`: these host-bound bindings must never be
    *  writable over HTTP. Core domain patches remain supported.
@@ -8459,6 +8506,12 @@ export type NyanpasuAppConfig_Serialize = {
   theme_spec_version: ThemeSpecVersion
   /**  clash core path */
   core: ClashCore_Serialize
+  /**
+   *  Durable desired lifecycle state of the proxy core (`running` or `stopped`).
+   *  Written only by dedicated core lifecycle operations, never by preference or
+   *  system-settings patches.
+   */
+  core_run_intent: CoreRunIntent
   /**
    *  Global shortcut bindings, stored in the application domain.
    *  RPC writes use only `set_hotkeys`: these host-bound bindings must never be
@@ -8740,6 +8793,7 @@ export type OperatorTag_Serialize =
 export type OsProxyError =
   | { kind: 'read_os_proxy' }
   | { kind: 'write_os_proxy'; enable: boolean; host: string; port: number }
+  | { kind: 'unsupported' }
 
 export type OutcomeDto =
   | { kind: 'succeeded' }
@@ -11001,6 +11055,7 @@ export type PublicMutationOutcome_Serialize<T> =
 export type PublicOsProxyError =
   | { kind: 'read_os_proxy' }
   | { kind: 'write_os_proxy'; enable: boolean; port: number }
+  | { kind: 'unsupported' }
 
 /**  Safe public port resolution discriminant. */
 export type PublicPortResolveKind =
@@ -11108,6 +11163,7 @@ export type PublicRuntimeBuildKind =
   | { kind: 'serialize_final_config' }
   | { kind: 'config_not_mapping' }
   | { kind: 'unsupported_config_values' }
+  | { kind: 'policy_violation' }
 
 /**  Safe public runtime check unavailability discriminant without raw messages. */
 export type PublicRuntimeCheckUnavailableKind =
@@ -12008,6 +12064,8 @@ export type RuntimeBuildError_Deserialize =
   | { kind: 'config_not_mapping' }
   /**  The profiles or transforms wrote values the selected core rejects. */
   | { kind: 'unsupported_config_values'; values: UnsupportedConfigValue[] }
+  /**  The final rendered config violated host security or storage policy. */
+  | { kind: 'policy_violation'; violations: FinalArtifactViolation[] }
 
 /**  A failure of building a runtime candidate from source config. */
 export type RuntimeBuildError_Serialize =
@@ -12028,6 +12086,8 @@ export type RuntimeBuildError_Serialize =
   | { kind: 'config_not_mapping' }
   /**  The profiles or transforms wrote values the selected core rejects. */
   | { kind: 'unsupported_config_values'; values: UnsupportedConfigValue[] }
+  /**  The final rendered config violated host security or storage policy. */
+  | { kind: 'policy_violation'; violations: FinalArtifactViolation[] }
 
 export type RuntimeBuildLog =
   RuntimeBuildLog_Serialize | RuntimeBuildLog_Deserialize
@@ -12581,6 +12641,8 @@ export type ServiceCommandError_Deserialize =
   | { kind: 'timed_out'; limit_ms: number }
   | { kind: 'still_running'; limit_ms: number }
   | { kind: 'task_cancelled' }
+  | { kind: 'host_absent'; command: ServiceCommand }
+  | { kind: 'externally_managed'; command: ServiceCommand }
 
 /**
  *  A failure of running or querying the system service, including the bounds
@@ -12613,6 +12675,8 @@ export type ServiceCommandError_Serialize =
   | { kind: 'timed_out'; limit_ms: number }
   | { kind: 'still_running'; limit_ms: number }
   | { kind: 'task_cancelled' }
+  | { kind: 'host_absent'; command: ServiceCommand }
+  | { kind: 'externally_managed'; command: ServiceCommand }
 
 export type ServiceCompat =
   /**  daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。 */

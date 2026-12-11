@@ -12,7 +12,7 @@ import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
 import { createBrowserAdapter } from '@nyanpasu/platform'
-import { useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useRuntime } from '@nyanpasu/platform/react'
 import { Link } from '@tanstack/react-router'
 import { useHeaderMenuPrimitives } from './header-menu-primitives'
 import { openIssueReport, openWiki } from './help-links'
@@ -47,9 +47,9 @@ const IssuesItem = () => {
 
 const CollectLogItem = () => {
   const { mode, Item } = useHeaderMenuPrimitives()
-  const isDesktop = useMatchesPlatform('desktop')
+  const { bridge } = useRuntime()
   const handleClick = useLockFn(async () => {
-    if (!isDesktop) {
+    if (bridge !== 'tauri') {
       createBrowserAdapter()?.download('/bridge/logs/archive')
       return
     }

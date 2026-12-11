@@ -11,9 +11,12 @@ const native = vi.hoisted(() => ({
   close: vi.fn(),
   setAlwaysOnTop: vi.fn(),
   upsert: vi.fn(),
+  available: true,
 }))
 
-vi.mock('@nyanpasu/platform', () => ({ createWindowAdapter: () => native }))
+vi.mock('@nyanpasu/platform', () => ({
+  createWindowAdapter: () => (native.available ? native : null),
+}))
 vi.mock('@nyanpasu/platform/react', () => ({
   useMatchesPlatform: (condition: unknown) => condition !== 'browser',
   PlatformDesktop: ({ children }: { children: React.ReactNode }) => children,
@@ -80,4 +83,27 @@ test('window controls stay clickable above a modal without dismissing it or stea
   expect(native.close).toHaveBeenCalledOnce()
   expect(onOpenChange).not.toHaveBeenCalled()
   await expect.element(page.getByRole('dialog')).toBeVisible()
+})
+
+test('window controls are safe to click on a desktop surface without a native bridge', async ({
+  onTestFinished,
+}) => {
+  native.available = false
+  const view = await render(<WindowControl />)
+  onTestFinished(async () => {
+    native.available = true
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  for (const action of ['always-on-top', 'minimize', 'maximize', 'close']) {
+    const button = document.querySelector<HTMLButtonElement>(
+      `[data-slot="window-control-${action}-button"]`,
+    )!
+    await page.elementLocator(button).click()
+  }
+
+  expect(native.upsert).toHaveBeenCalledWith(true)
+  expect(native.minimize).not.toHaveBeenCalled()
+  expect(native.close).not.toHaveBeenCalled()
 })

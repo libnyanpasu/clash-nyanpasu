@@ -146,7 +146,7 @@ const TanStackRouterDevtools = import.meta.env.PROD
 export const Route = createRootRouteWithContext<RootContext>()({
   beforeLoad: ({ context, location }) => {
     if (
-      (context.runtime ?? getRuntime()).platform.surface === 'browser' &&
+      (context.runtime ?? getRuntime()).bridge !== 'tauri' &&
       location.pathname === '/'
     ) {
       throw redirect({ to: '/main/dashboard' })

@@ -2,6 +2,10 @@ use super::runner::{ConsoleSink, Runner};
 use crate::{
     ScriptDirs,
     extensions::{JavaScriptExtensions, ScriptExtensionFactory},
+    js_manifest::{
+        DefaultExportKind, build_empty_frozen_object, build_frozen_meta_object,
+        build_frozen_options_object, classify_default_export,
+    },
 };
 use anyhow::Context as _;
 use async_trait::async_trait;
@@ -21,6 +25,7 @@ use nyanpasu_config::{
         ScriptExecutionContext, ScriptExecutionError, ScriptOperation, StepLogEntry, StepLogLevel,
     },
     script_storage::ScriptStoragePort,
+    script_transform::resolve_script_options,
 };
 use std::{
     cell::RefCell,
@@ -29,7 +34,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use utils::wrap_script_if_not_esm;
+pub(crate) use utils::wrap_script_if_not_esm;
 use yaml_serde::Mapping;
 
 use std::result::Result as StdResult;
@@ -113,7 +118,7 @@ impl JSRunner {
 /// Registers the Web APIs scripts may use. Only pure ones: timers, fetch and
 /// other time- or IO-bound APIs would make a transform's output depend on
 /// more than its input.
-fn register_web_apis(context: &mut Context) -> JsResult<()> {
+pub(crate) fn register_web_apis(context: &mut Context) -> JsResult<()> {
     boa_runtime::base64::register(None, context)?;
     boa_runtime::clone::register(None, context)?;
     boa_runtime::text::register(None, context)?;
@@ -191,9 +196,9 @@ fn settle(promise: &JsPromise, ctx: &mut Context) -> Result<JsValue> {
     Err(JsRunnerError::Other("the script didn't finish".to_string()))
 }
 
-/// Evaluates `script` as a module from memory, then calls its default export
-/// with `mapping` and awaits the result. Everything the script logs goes to
-/// `console`.
+/// Evaluates `script` as a module from memory, then invokes either its legacy
+/// `main(config, ctx)` function or its `defineTransform(...)` `transform(ctx)`
+/// entrypoint and awaits the result. Everything the script logs goes to `console`.
 fn run_module(
     scripts_dir: PathBuf,
     extensions: JavaScriptExtensions,
@@ -204,23 +209,89 @@ fn run_module(
     console: ConsoleSink,
 ) -> Result<Mapping> {
     let boa_runner = BoaRunner::try_new(scripts_dir, extensions)?;
-    (boa_runner.console)(console, &mut boa_runner.ctx.borrow_mut())?;
+    let config_json = serde_json::to_value(&mapping)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let (config, initial_ctx) = {
+        let mut ctx = boa_runner.ctx.borrow_mut();
+        (boa_runner.console)(console, &mut ctx)?;
+        let config_val = JsValue::from_json(&config_json, &mut ctx)?;
+        let empty_opts = build_empty_frozen_object(&mut ctx)?;
+        let base_ctx = crate::js_storage::build_js_execution_context(
+            storage_port.clone(),
+            exec_context,
+            config_val.clone(),
+            empty_opts,
+            None,
+            &mut ctx,
+        )?;
+        ctx.global_object().define_property_or_throw(
+            js_string!("ctx"),
+            boa_engine::property::PropertyDescriptor::builder()
+                .value(base_ctx.clone())
+                .writable(false)
+                .enumerable(true)
+                .configurable(true),
+            &mut ctx,
+        )?;
+        (config_val, base_ctx)
+    };
     let module = boa_runner.parse_module(script, "main")?;
     boa_runner.execute_module(&module)?;
 
     let ctx = boa_runner.get_ctx();
     let ctx = &mut ctx.borrow_mut();
-    let main = module.namespace(ctx).get(js_string!("default"), ctx)?;
-    let main = main
-        .as_callable()
-        .ok_or_else(|| JsNativeError::typ().with_message("the default export is not a function"))?;
-    let config = serde_json::to_value(&mapping)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    let config = JsValue::from_json(&config, ctx)?;
-    let script_ctx =
-        crate::js_storage::build_js_execution_context(storage_port, exec_context, ctx)?;
-    let returned = main.call(&JsValue::undefined(), &[config, script_ctx], ctx)?;
+    let default_export = module.namespace(ctx).get(js_string!("default"), ctx)?;
+
+    let returned = match classify_default_export(&default_export, ctx)
+        .map_err(|msg| JsNativeError::typ().with_message(msg))?
+    {
+        DefaultExportKind::LegacyFunction(main) => {
+            let res = main.call(&JsValue::undefined(), &[config, initial_ctx], ctx)?;
+            return finish_js_result(res, false, ctx);
+        }
+        DefaultExportKind::DeclarativeTransform {
+            manifest,
+            transform_fn,
+        } => {
+            let resolved = resolve_script_options(&manifest, &exec_context.options);
+            let options_obj = build_frozen_options_object(&manifest, &resolved, ctx)?;
+            let meta_obj = manifest
+                .meta
+                .as_ref()
+                .map(|meta| build_frozen_meta_object(meta, ctx))
+                .transpose()?;
+            let script_ctx = crate::js_storage::build_js_execution_context(
+                storage_port,
+                exec_context,
+                config,
+                options_obj,
+                meta_obj,
+                ctx,
+            )?;
+            ctx.global_object().define_property_or_throw(
+                js_string!("ctx"),
+                boa_engine::property::PropertyDescriptor::builder()
+                    .value(script_ctx.clone())
+                    .writable(false)
+                    .enumerable(true)
+                    .configurable(true),
+                ctx,
+            )?;
+            transform_fn.call(&JsValue::undefined(), &[script_ctx], ctx)?
+        }
+    };
+    finish_js_result(returned, true, ctx)
+}
+
+fn finish_js_result(returned: JsValue, is_declarative: bool, ctx: &mut Context) -> Result<Mapping> {
     let result = settle(&JsPromise::resolve(returned, ctx)?, ctx)?;
+    if is_declarative && result.is_null_or_undefined() {
+        return Err(JsNativeError::typ()
+            .with_message(
+                "defineTransform transform(ctx) must explicitly return the modified config object (for example: return ctx.config)",
+            )
+            .into());
+    }
 
     // JSON.stringify rather than `JsValue::to_json`: it honours `toJSON` and
     // drops functions and undefined members, which scripts rely on.

@@ -72,6 +72,42 @@ export const OPENWRT_PACKAGES = [
 
 export type OpenWrtPackageName = (typeof OPENWRT_PACKAGES)[number]
 
+/**
+ * `.config` lines appended before `make defconfig`.
+ *
+ * Snapshot SDKs sign every `.apk` with a key that only the full `package//compile` step
+ * generates, which `NO_DEPS=1` skips, so building a package fails on the missing
+ * `private-key.pem`. The packages are installed with `--allow-untrusted` either way, so an
+ * ephemeral per-build signature adds nothing and signing is turned off for `apk` SDKs.
+ */
+export function openWrtSdkConfigOverrides(
+  format: OpenWrtPackageFormat,
+): readonly string[] {
+  return format === 'apk' ? ['# CONFIG_SIGN_EACH_PACKAGE is not set'] : []
+}
+
+/**
+ * `make` argument lists that build one staged package in the SDK, in order.
+ *
+ * Every package only repackages prebuilt binaries, WebUI assets or architecture-independent
+ * LuCI sources, so `NO_DEPS=1` skips compiling its runtime dependencies from source. Those
+ * dependencies stay in the package metadata. Without it the SDK builds `luci-base`'s
+ * dependency chain, which fails in `lucihttp` because the `lua` headers come from the
+ * `packages` feed that the SDK setup does not update.
+ *
+ * `luci.mk` still needs the host `po2lmo` tool from `luci-base` to compile translations;
+ * `NO_DEPS=1` also drops that build dependency, so it is built explicitly beforehand.
+ */
+export function openWrtCompileMakeArgs(
+  pkg: OpenWrtPackageName,
+): readonly (readonly string[])[] {
+  const compile = [`package/nyanpasu-feed/${pkg}/compile`, 'NO_DEPS=1', 'V=s']
+  if (pkg === 'luci-app-nyanpasu') {
+    return [['package/feeds/luci/luci-base/host/compile', 'V=s'], compile]
+  }
+  return [compile]
+}
+
 export const OPENWRT_BINARIES: MuslBinaryTarget['binaries'] = [
   {
     packageName: 'nyanpasu-server',

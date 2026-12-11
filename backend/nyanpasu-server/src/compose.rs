@@ -305,6 +305,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                     http_port: http_port
                         .unwrap_or(nyanpasu_openwrt::bootstrap::DEFAULT_OPENWRT_HTTP_PORT),
                     lan_networks,
+                    scripts_enabled,
                 },
             )
             .context("seed OpenWrt application config")?;

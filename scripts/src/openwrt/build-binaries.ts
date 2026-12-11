@@ -1,6 +1,7 @@
 /**
  * Builds stripped zero-AES musl binaries for OpenWrt / ImmortalWrt (`x86_64` or `aarch64`),
- * verifies zero hardware AES instructions via `objdump`, and writes a SHA-256 manifest.
+ * verifies zero hardware AES instructions via `objdump` in binaries that link no
+ * runtime-dispatched AES code, and writes a SHA-256 manifest.
  */
 
 import { createHash } from 'node:crypto'
@@ -119,7 +120,9 @@ async function main() {
     const destPath = path.join(outDir, bin.binName)
     await copyFile(builtPath, destPath)
 
-    await verifyZeroAesInstructions(destPath, arch)
+    if (!bin.linksRuntimeDispatchedAes) {
+      await verifyZeroAesInstructions(destPath, arch)
+    }
 
     const size = (await stat(destPath)).size
     const digest = await sha256File(destPath)

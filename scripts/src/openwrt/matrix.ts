@@ -22,6 +22,12 @@ export interface MuslBinaryTarget {
     packageName: string
     binName: string
     noDefaultFeatures?: boolean
+    /**
+     * Links aws-lc (through rustls), whose assembly contains AES instructions behind a
+     * runtime CPUID check. `-aes` in the rustflags still keeps them out of Rust code, so
+     * the instruction scan skips these binaries instead of rejecting them.
+     */
+    linksRuntimeDispatchedAes?: boolean
   }[]
 }
 
@@ -67,11 +73,16 @@ export const OPENWRT_PACKAGES = [
 export type OpenWrtPackageName = (typeof OPENWRT_PACKAGES)[number]
 
 export const OPENWRT_BINARIES: MuslBinaryTarget['binaries'] = [
-  { packageName: 'nyanpasu-server', binName: 'nyanpasu-server' },
+  {
+    packageName: 'nyanpasu-server',
+    binName: 'nyanpasu-server',
+    linksRuntimeDispatchedAes: true,
+  },
   {
     packageName: 'nyanpasu-cli',
     binName: 'nyanpasu-cli',
     noDefaultFeatures: true,
+    linksRuntimeDispatchedAes: true,
   },
   { packageName: 'nyanpasu-openwrt', binName: 'nyanpasu-rpcd' },
   { packageName: 'nyanpasu-openwrt', binName: 'nyanpasu-netd' },

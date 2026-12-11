@@ -193,6 +193,7 @@ pub fn script_item(uid: &str, file: &str, runtime: ScriptRuntime) -> ProfileItem
             transform: TransformDefinition::Script(ScriptTransform {
                 source: managed_file_source(file),
                 runtime,
+                options: std::collections::BTreeMap::new(),
             }),
         },
     }

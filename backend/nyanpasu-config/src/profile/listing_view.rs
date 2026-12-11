@@ -14,7 +14,8 @@ use specta::Type;
 use super::{
     CompositionConfig, ConfigDefinition, ExternalMode, FileConfig, LocalBinding, ProfileDefinition,
     ProfileFolder, ProfileId, ProfileItem, ProfileMetadata, ProfileSource, ProxyGroupLayout,
-    RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, SubscriptionInfo, TransformDefinition,
+    RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, ScriptTransform, SubscriptionInfo,
+    TransformDefinition,
 };
 
 /// The secret-free view of [`Profiles`].
@@ -192,9 +193,14 @@ impl From<&ProfileDefinition> for ProfileListingDefinition {
                     TransformDefinition::Overlay(overlay) => ProfileListingTransform::Overlay {
                         source: (&overlay.source).into(),
                     },
-                    TransformDefinition::Script(script) => ProfileListingTransform::Script {
-                        source: (&script.source).into(),
-                        runtime: script.runtime,
+                    TransformDefinition::Script(ScriptTransform {
+                        source,
+                        runtime,
+                        // Saved script options may carry secret values; omit from public listings.
+                        options: _,
+                    }) => ProfileListingTransform::Script {
+                        source: source.into(),
+                        runtime: *runtime,
                     },
                 },
             },
@@ -275,6 +281,7 @@ mod tests {
     const USER_AGENT: &str = "Bearer ua-bearer-secret-5150";
     const DESC: &str = "from https://notes.invalid/?key=desc-secret-8675309";
     const EXTERNAL_PATH: &str = "/home/alice/private-sentinel/config.yaml";
+    const SCRIPT_OPTION_SECRET: &str = "script-option-secret-9942";
 
     fn fixture() -> Profiles {
         yaml_serde::from_str(&format!(
@@ -338,6 +345,8 @@ items:
         binding:
           type: managed
           file: shared.lua
+      options:
+        api_token: "{SCRIPT_OPTION_SECRET}"
 "#
         ))
         .expect("fixture parses")
@@ -357,6 +366,7 @@ items:
             "notes.invalid",
             "private-sentinel",
             EXTERNAL_PATH,
+            SCRIPT_OPTION_SECRET,
             "remote.yaml",
             "secret-field-name",
         ] {
@@ -449,6 +459,7 @@ items:
             URL_QUERY_TOKEN,
             "ua-bearer-secret",
             EXTERNAL_PATH,
+            SCRIPT_OPTION_SECRET,
         ] {
             assert!(
                 wire.contains(original),

@@ -28,6 +28,11 @@ pub struct ColdBootSeedOptions {
     /// Usable non-link-local LAN subnets discovered at startup (IPv4 and/or IPv6).
     /// When empty, HTTP stays disabled (fail-closed) while LocalSocket stays enabled.
     pub lan_networks: Vec<IpNet>,
+    /// Whether the daemon starts with profile scripts enabled (`--scripts-enabled`). The builtin
+    /// enhance transforms are scripts too, so they are only enabled together with it: with the
+    /// script engine unavailable, a build that includes them is refused and no profile can be
+    /// activated.
+    pub scripts_enabled: bool,
 }
 
 impl Default for ColdBootSeedOptions {
@@ -35,6 +40,7 @@ impl Default for ColdBootSeedOptions {
         Self {
             http_port: DEFAULT_OPENWRT_HTTP_PORT,
             lan_networks: Vec::new(),
+            scripts_enabled: false,
         }
     }
 }
@@ -138,6 +144,7 @@ pub fn build_cold_boot_config(options: &ColdBootSeedOptions) -> (NyanpasuAppConf
     };
 
     let config = NyanpasuAppConfig {
+        enable_builtin_enhanced: options.scripts_enabled,
         remote_access: RemoteAccessConfig {
             http,
             local_socket: LocalSocketAccessConfig { enabled: true },
@@ -233,6 +240,7 @@ mod tests {
                     "fe80::1/64".parse().unwrap(),
                     "169.254.1.1/16".parse().unwrap(),
                 ],
+                scripts_enabled: false,
             },
         )
         .unwrap();
@@ -282,6 +290,17 @@ mod tests {
     }
 
     #[test]
+    fn builtin_enhance_scripts_follow_the_script_engine_policy() {
+        for scripts_enabled in [false, true] {
+            let (config, _) = build_cold_boot_config(&ColdBootSeedOptions {
+                scripts_enabled,
+                ..ColdBootSeedOptions::default()
+            });
+            assert_eq!(config.enable_builtin_enhanced, scripts_enabled);
+        }
+    }
+
+    #[test]
     fn cold_boot_without_lan_fails_closed_while_keeping_local_socket_enabled() {
         let dir = tempfile::tempdir().unwrap();
         let paths = PathResolver::with_base_dirs(
@@ -293,6 +312,7 @@ mod tests {
             &ColdBootSeedOptions {
                 http_port: 7899,
                 lan_networks: vec!["fe80::1/64".parse().unwrap()],
+                scripts_enabled: false,
             },
         )
         .unwrap();

@@ -1,6 +1,7 @@
 import FlashOnRounded from '~icons/material-symbols/flash-on-rounded'
+import InfoOutlineRounded from '~icons/material-symbols/info-outline-rounded'
 import KeepRounded from '~icons/material-symbols/keep-rounded'
-import { ComponentProps, memo, MouseEvent } from 'react'
+import { ComponentProps, KeyboardEvent, memo, MouseEvent } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import HighlightText from '@nyanpasu/ui/highlight-text'
 import { useCapabilities } from '@/components/auth/capabilities'
@@ -41,6 +42,7 @@ export default memo(function ProxyNodeButton({
   fixed,
   onSelect,
   onDelayTest,
+  onInspect,
   history,
   delay,
   leaf,
@@ -52,6 +54,7 @@ export default memo(function ProxyNodeButton({
   fixed: boolean
   onSelect: (proxy: ClashProxiesQueryProxyItem) => Promise<void>
   onDelayTest: (proxy: ClashProxiesQueryProxyItem) => Promise<void>
+  onInspect?: (proxy: ClashProxiesQueryProxyItem) => void
   /** The samples the delay is the latest of; keep its identity while they hold. */
   history: MemberState['history']
   /** The delay the group sees; a nested group reports its leaf's. */
@@ -94,12 +97,35 @@ export default memo(function ProxyNodeButton({
     },
   )
 
+  const handleInspectClick = (e: MouseEvent<HTMLSpanElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onInspect?.(proxy)
+  }
+
+  const handleInspectKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      e.stopPropagation()
+      onInspect?.(proxy)
+    }
+  }
+
   return (
-    <DelayHistory history={history}>
+    <DelayHistory
+      history={history}
+      meta={{
+        type: proxy.type,
+        provider: proxy.provider,
+        dialerProxy: proxy['dialer-proxy'],
+        leaf,
+      }}
+      showInspectHint={Boolean(onInspect)}
+    >
       <Button
         variant="fab"
         className={cn(
-          'flex w-full flex-col justify-center gap-1 px-2 text-left',
+          'group/node flex w-full flex-col justify-center gap-1 px-2 text-left',
           // The fab hover brightness filter would dim the nested chips and
           // delay button too, so a state layer below the content tints only
           // the card itself. It fades its color rather than its opacity:
@@ -126,19 +152,42 @@ export default memo(function ProxyNodeButton({
         {...props}
       >
         <div className="flex w-full items-center justify-between gap-2 px-2">
-          <div className="truncate text-sm font-medium">
+          <div className="min-w-0 flex-1 truncate text-sm font-medium">
             <HighlightText searchText={searchText}>{proxy.name}</HighlightText>
           </div>
 
-          {fixed && (
-            <span
-              className="text-primary shrink-0"
-              title={m.proxies_group_fixed_label()}
-              data-slot="proxy-node-fixed-icon"
-            >
-              <KeepRounded className="size-4" />
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-1">
+            {fixed && (
+              <span
+                className="text-primary shrink-0"
+                title={m.proxies_group_fixed_label()}
+                data-slot="proxy-node-fixed-icon"
+              >
+                <KeepRounded className="size-4" />
+              </span>
+            )}
+
+            {onInspect && (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={m.proxies_node_action_inspect()}
+                title={m.proxies_node_action_inspect()}
+                data-slot="proxy-node-inspect-button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleInspectClick}
+                onKeyDown={handleInspectKeyDown}
+                className={cn(
+                  'inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full',
+                  'text-on-surface-variant opacity-60 transition-[opacity,background-color,color] duration-150 motion-reduce:transition-none',
+                  'hover:bg-on-surface/10 hover:text-on-surface group-hover/node:opacity-100 hover:opacity-100',
+                  'focus-visible:outline-primary focus-visible:opacity-100 focus-visible:outline-2',
+                )}
+              >
+                <InfoOutlineRounded className="size-3.5" aria-hidden="true" />
+              </span>
+            )}
+          </div>
           {/* TODO: takes up too much space and needs to be redesigned */}
           {/* <DelayHistoryBar history={proxy.history ?? []} /> */}
         </div>

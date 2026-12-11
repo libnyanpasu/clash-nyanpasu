@@ -17,8 +17,8 @@ use nyanpasu_config::sync::{
 use nyanpasu_contracts::sync::{PutCondition, RemoteError, RemoteStore, RemoteStoreFactory};
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
 use nyanpasu_runtime_values::sync::{
-    BlockedItem, SyncBlockedReason, SyncConflict, SyncConflictKind, SyncOutcome, SyncPhase,
-    SyncProgress, SyncStatus,
+    BlockedItem, SyncBlockedReason, SyncChanges, SyncConflict, SyncConflictKind, SyncOutcome,
+    SyncPhase, SyncProgress, SyncStatus,
 };
 use snafu::{ResultExt as _, Snafu};
 
@@ -89,7 +89,6 @@ pub struct CycleReport {
 pub struct CycleInput<'a> {
     pub ports: &'a SyncPorts,
     pub store: Arc<dyn RemoteStore>,
-    pub meta: &'a SyncMeta,
     pub settings: &'a nyanpasu_contracts::sync::SyncSettings,
     pub status: &'a mut SyncStatus,
     /// A manual trigger retries candidates the core refused.
@@ -106,7 +105,6 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let CycleInput {
         ports,
         store,
-        meta,
         settings,
         status,
         retry_blocked,
@@ -117,7 +115,13 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let policy = settings.conflict_policy;
     status.phase = SyncPhase::Scanning;
     let mut report = CycleReport::default();
-    let loaded = ports.state.load().context(StateSnafu)?;
+    let mut loaded = ports.state.load().context(StateSnafu)?;
+    // A device names itself on its first cycle; the id is saved with the
+    // baseline, so every later commit carries the same one.
+    loaded
+        .meta
+        .device_id
+        .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
     let resolutions = resolution_map(&loaded.conflicts);
     let scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
@@ -176,6 +180,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         report.outcome = Some(SyncOutcome::UpToDate);
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
+        status.last_changes = Some(SyncChanges::default());
         return Ok(report);
     }
     status.progress = Some(SyncProgress {
@@ -227,7 +232,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Committing;
     let committed = commit(
         store.as_ref(),
-        meta,
+        &loaded.meta,
         settings,
         CommitInput {
             plan: &plan,
@@ -279,6 +284,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Idle;
     status.progress = None;
     status.last_result = report.outcome;
+    status.last_changes = Some(SyncChanges {
+        pushed: report.pushed,
+        pulled: report.pulled,
+        merged: report.merged,
+    });
     Ok(report)
 }
 
@@ -421,7 +431,7 @@ fn read_item(ports: &SyncPorts, item: &SyncItem) -> Result<Option<Vec<u8>>, Sync
     }
 }
 
-async fn fetch_head(
+pub(super) async fn fetch_head(
     store: &dyn RemoteStore,
     meta: &SyncMeta,
 ) -> Result<Option<CommitManifest>, CycleError> {
@@ -547,7 +557,9 @@ async fn fetch_remote_documents(
     Ok(documents)
 }
 
-async fn list_commits(store: &dyn RemoteStore) -> Result<Vec<CommitManifest>, CycleError> {
+pub(super) async fn list_commits(
+    store: &dyn RemoteStore,
+) -> Result<Vec<CommitManifest>, CycleError> {
     let entries = store
         .list(COMMITS_PREFIX)
         .await

@@ -137,6 +137,7 @@ list_remote_access_tokens | desktop,local | - | - | query | remote:read
 list_remote_browser_sessions | desktop,local | - | - | query | remote:read
 list_script_storage_items | desktop,http | - | - | query | profile:read
 list_sync_conflicts | desktop | - | - | query | settings:read
+list_sync_devices | desktop | - | - | query | settings:read
 list_sync_snapshots | desktop | - | - | query | settings:read
 measure_storage_usage | desktop | caller_webview | - | query | system:read
 mutate_proxies | desktop,http | - | presentation | mutation | proxy:write
@@ -187,7 +188,7 @@ report_issue | desktop | opener | - | mutation | system:write
 report_window_ready | desktop | caller_webview | - | mutation | system:write
 request_wifi_name_access | desktop | - | - | mutation | system:write
 reset_remote_access_tls | desktop,local | http_server | - | mutation | remote:write
-resolve_sync_conflict | desktop | - | - | mutation | settings:write
+resolve_sync_conflicts | desktop | - | - | mutation | settings:write
 restart_application | desktop | lifecycle | - | mutation | system:write
 restart_service | desktop | elevation | presentation | mutation | system:write
 restart_sidecar | desktop,http,local | - | elevation,os_integration,presentation | mutation | system:write

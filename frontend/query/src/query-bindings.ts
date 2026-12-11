@@ -674,6 +674,11 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['listSyncSnapshots', ...args],
         queryFn: () => commands.listSyncSnapshots(...args),
       }),
+    listSyncDevices: (...args: Parameters<typeof commands.listSyncDevices>) =>
+      queryOptions({
+        queryKey: ['listSyncDevices', ...args],
+        queryFn: () => commands.listSyncDevices(...args),
+      }),
   }
   const queryKeys = {
     rpcDescribe: (
@@ -1011,6 +1016,9 @@ export function createQueryBindings(rpc: RpcClient) {
     listSyncSnapshots: (
       ...args: Partial<Parameters<typeof commands.listSyncSnapshots>>
     ) => ['listSyncSnapshots', ...args],
+    listSyncDevices: (
+      ...args: Partial<Parameters<typeof commands.listSyncDevices>>
+    ) => ['listSyncDevices', ...args],
   }
   const mutations = {
     writeClipboardText: () =>
@@ -1899,13 +1907,12 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['syncNow'],
         mutationFn: () => commands.syncNow(),
       }),
-    resolveSyncConflict: () =>
+    resolveSyncConflicts: () =>
       mutationOptions({
-        mutationKey: ['resolveSyncConflict'],
+        mutationKey: ['resolveSyncConflicts'],
         mutationFn: (input: {
-          conflictId: Parameters<typeof commands.resolveSyncConflict>[0]
-          choice: Parameters<typeof commands.resolveSyncConflict>[1]
-        }) => commands.resolveSyncConflict(input.conflictId, input.choice),
+          resolutions: Parameters<typeof commands.resolveSyncConflicts>[0]
+        }) => commands.resolveSyncConflicts(input.resolutions),
       }),
     restoreSyncSnapshot: () =>
       mutationOptions({
@@ -2049,7 +2056,7 @@ export function createQueryBindings(rpc: RpcClient) {
     enableSync: () => ['enableSync'],
     disableSync: () => ['disableSync'],
     syncNow: () => ['syncNow'],
-    resolveSyncConflict: () => ['resolveSyncConflict'],
+    resolveSyncConflicts: () => ['resolveSyncConflicts'],
     restoreSyncSnapshot: () => ['restoreSyncSnapshot'],
   }
   return { queries, mutations, queryKeys, mutationKeys }

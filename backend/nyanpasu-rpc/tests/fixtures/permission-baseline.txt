@@ -135,6 +135,7 @@ command | list_remote_access_tokens | remote:read |  | query | desktop,local |  
 command | list_remote_browser_sessions | remote:read |  | query | desktop,local |  |
 command | list_script_storage_items | profile:read | sensitive | query | desktop,http |  |
 command | list_sync_conflicts | settings:read | sensitive | query | desktop |  |
+command | list_sync_devices | settings:read | sensitive | query | desktop |  |
 command | list_sync_snapshots | settings:read |  | query | desktop |  |
 command | measure_storage_usage | system:read | sensitive | query | desktop | caller_webview |
 command | mutate_proxies | proxy:write |  | mutation | desktop,http |  | presentation
@@ -185,7 +186,7 @@ command | report_issue | system:write |  | mutation | desktop | opener |
 command | report_window_ready | system:write |  | mutation | desktop | caller_webview |
 command | request_wifi_name_access | system:write |  | mutation | desktop |  |
 command | reset_remote_access_tls | remote:write |  | mutation | desktop,local | http_server |
-command | resolve_sync_conflict | settings:write |  | mutation | desktop |  |
+command | resolve_sync_conflicts | settings:write |  | mutation | desktop |  |
 command | restart_application | system:write |  | mutation | desktop | lifecycle |
 command | restart_service | system:write |  | mutation | desktop | elevation | presentation
 command | restart_sidecar | system:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation

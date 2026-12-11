@@ -135,6 +135,7 @@ command | list_remote_access_tokens | remote_admin | query | desktop,local |  |
 command | list_remote_browser_sessions | remote_admin | query | desktop,local |  |
 command | list_script_storage_items | sensitive_read | query | desktop,http |  |
 command | list_sync_conflicts | sensitive_read | query | desktop |  |
+command | list_sync_devices | sensitive_read | query | desktop |  |
 command | list_sync_snapshots | read | query | desktop |  |
 command | measure_storage_usage | sensitive_read | query | desktop |  |
 command | mutate_proxies | proxy | mutation | desktop,http |  | presentation
@@ -185,7 +186,7 @@ command | report_issue | system | mutation | desktop | opener |
 command | report_window_ready | system | mutation | desktop | caller_webview |
 command | request_wifi_name_access | system | mutation | desktop |  |
 command | reset_remote_access_tls | remote_admin | mutation | desktop,local | http_server |
-command | resolve_sync_conflict | settings | mutation | desktop |  |
+command | resolve_sync_conflicts | settings | mutation | desktop |  |
 command | restart_application | system | mutation | desktop | lifecycle |
 command | restart_service | system | mutation | desktop | elevation | presentation
 command | restart_sidecar | system | mutation | desktop,http,local |  | elevation,os_integration,presentation

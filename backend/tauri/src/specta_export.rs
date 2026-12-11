@@ -159,6 +159,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::settings::sync::get_sync_provider_kinds,
             commands::settings::sync::list_sync_conflicts,
             commands::settings::sync::list_sync_snapshots,
+            commands::settings::sync::list_sync_devices,
         ],
         schema_commands![
             ipc::system::os::write_clipboard_text,
@@ -292,7 +293,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::settings::sync::enable_sync,
             commands::settings::sync::disable_sync,
             commands::settings::sync::sync_now,
-            commands::settings::sync::resolve_sync_conflict,
+            commands::settings::sync::resolve_sync_conflicts,
             commands::settings::sync::restore_sync_snapshot,
         ],
     )

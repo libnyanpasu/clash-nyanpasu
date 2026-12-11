@@ -1793,6 +1793,7 @@
   "providers_proxies_proxy_count_label": "{count} прокси",
   "providers_rules_rule_count_label": "{count} правил",
   "providers_info_title": "Информация о ресурсах",
+  "providers_info_rule_count_label": "Правил в этом ресурсе",
   "providers_subscription_title": "Информация о подписке",
   "providers_update_provider": "Обновить ресурсы",
   "providers_healthcheck_provider": "Проверка состояния",

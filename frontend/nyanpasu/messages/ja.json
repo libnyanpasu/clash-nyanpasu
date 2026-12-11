@@ -1680,6 +1680,7 @@
   "providers_proxies_proxy_count_label": "{count} 件のプロキシ",
   "providers_rules_rule_count_label": "{count} 件のルール",
   "providers_info_title": "リソースの情報",
+  "providers_info_rule_count_label": "このプロバイダーのルール数",
   "providers_subscription_title": "状態と残量",
   "providers_update_provider": "更新",
   "providers_healthcheck_provider": "ヘルスチェック",

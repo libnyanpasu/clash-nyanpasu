@@ -1,6 +1,5 @@
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import { useRef } from 'react'
-import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { BackButton, PageTitle } from '@/components/page-title'
@@ -11,10 +10,15 @@ import {
   useClashRulesProvider,
   type ClashRulesProviderQueryItem,
 } from '@nyanpasu/query'
+import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { useRulesProviderUpdate } from '../_modules/use-rules-provider-update'
 import { InfoCard } from './_modules/info-card'
-import { ProviderRulesSection } from './_modules/provider-rules-section'
+import {
+  ProviderRules,
+  ProviderRulesList,
+  ProviderRulesSearch,
+} from './_modules/provider-rules-section'
 import { ReferencesCard } from './_modules/references-card'
 
 export const Route = createFileRoute('/(main)/main/providers/rules/$key')({
@@ -66,90 +70,85 @@ function RuleProviderDetail({
       data-slot="providers-rules-detail"
       className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      {isTwoPane ? (
-        <>
-          <PageToolbar
-            title={provider}
-            start={<BackButton />}
-            context={
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="neutral" size="sm">
+      <ProviderRules
+        provider={provider}
+        onUpdateProvider={handleRefresh}
+        isUpdatingProvider={blockTask.isPending}
+      >
+        {isTwoPane ? (
+          <>
+            <PageToolbar
+              title={provider}
+              start={<BackButton />}
+              context={
+                <span className="text-on-surface-variant text-xs">
                   {data.vehicleType}/{data.type}
-                </Badge>
+                </span>
+              }
+              actions={
+                <>
+                  <ProviderRulesSearch className="w-72 xl:w-96" />
 
-                {data.behavior && (
-                  <Badge variant="neutral" size="sm">
-                    {data.behavior}
-                  </Badge>
-                )}
-
-                {data.format && (
-                  <Badge variant="neutral" size="sm">
-                    {data.format}
-                  </Badge>
-                )}
-              </div>
-            }
-            actions={updateAction}
-          />
-
-          <div
-            data-slot="providers-rules-detail-body"
-            className="flex min-h-0 flex-1 overflow-hidden"
-          >
-            <aside
-              aria-label={m.providers_info_title()}
-              data-slot="providers-rules-supporting-pane"
-              className="border-outline-variant/40 bg-surface-container-low dark:bg-surface flex min-h-0 w-80 shrink-0 flex-col border-r xl:w-96"
-            >
-              <ScrollArea
-                data-slot="providers-rules-supporting-scroll-area"
-                className="min-h-0 flex-1"
-                type="hover"
-              >
-                <div className="flex flex-col gap-4 p-4">
-                  <InfoCard data={data} />
-
-                  <ReferencesCard provider={provider} />
-                </div>
-              </ScrollArea>
-            </aside>
+                  {updateAction}
+                </>
+              }
+            />
 
             <div
-              data-slot="providers-rules-main-pane"
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              data-slot="providers-rules-detail-body"
+              className="flex min-h-0 flex-1 gap-4 overflow-hidden p-4 pt-3"
             >
-              <ProviderRulesSection
-                provider={provider}
-                layout="pane"
-                onUpdateProvider={handleRefresh}
-                isUpdatingProvider={blockTask.isPending}
-              />
+              <aside
+                aria-label={m.providers_info_title()}
+                data-slot="providers-rules-supporting-pane"
+                className="flex min-h-0 w-80 shrink-0 flex-col xl:w-96"
+              >
+                <ScrollArea
+                  data-slot="providers-rules-supporting-scroll-area"
+                  className="min-h-0 flex-1"
+                  type="hover"
+                >
+                  <div className="flex flex-col gap-4">
+                    <InfoCard data={data} />
+
+                    <ReferencesCard provider={provider} />
+                  </div>
+                </ScrollArea>
+              </aside>
+
+              <div
+                data-slot="providers-rules-main-pane"
+                className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+              >
+                <ProviderRulesList layout="pane" />
+              </div>
             </div>
-          </div>
-        </>
-      ) : (
-        <ScrollArea
-          data-slot="providers-rules-detail-scroll-area"
-          className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:scroll-pt-32"
-          type="hover"
-        >
-          <PageTitle title={provider} actions={updateAction} />
+          </>
+        ) : (
+          <ScrollArea
+            data-slot="providers-rules-detail-scroll-area"
+            className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]]:scroll-pt-32"
+            type="hover"
+          >
+            <PageTitle title={provider} actions={updateAction} />
 
-          <div className="grid grid-cols-1 gap-4 px-4 pb-4 sm:grid-cols-2">
-            <InfoCard data={data} />
+            <div className="grid grid-cols-1 gap-4 px-4 pb-4 sm:grid-cols-2">
+              <InfoCard data={data} />
 
-            <ReferencesCard provider={provider} />
-          </div>
+              <ReferencesCard provider={provider} />
+            </div>
 
-          <ProviderRulesSection
-            provider={provider}
-            layout="inline"
-            onUpdateProvider={handleRefresh}
-            isUpdatingProvider={blockTask.isPending}
-          />
-        </ScrollArea>
-      )}
+            <ProviderRulesSearch
+              className={cn(
+                'sticky top-16 z-20 px-4 py-2',
+                'bg-surface-container-low dark:bg-surface',
+              )}
+            />
+
+            <ProviderRulesList layout="inline" />
+          </ScrollArea>
+        )}
+      </ProviderRules>
     </section>
   )
 }

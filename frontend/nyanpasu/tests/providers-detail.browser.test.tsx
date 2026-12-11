@@ -7,7 +7,12 @@ import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { ProviderNodes } from '@/pages/(main)/main/providers/proxies/_modules/provider-nodes'
-import { ProviderRulesSection } from '@/pages/(main)/main/providers/rules/_modules/provider-rules-section'
+import {
+  ProviderRules,
+  ProviderRulesList,
+  ProviderRulesSearch,
+  type ProviderRulesProps,
+} from '@/pages/(main)/main/providers/rules/_modules/provider-rules-section'
 import { ReferencesCard } from '@/pages/(main)/main/providers/rules/_modules/references-card'
 import { m } from '@/paraglide/messages'
 import {
@@ -30,6 +35,21 @@ import { DEFAULT_TEST_CAPABILITIES, TestQueryProvider } from './query-provider'
 vi.hoisted(() => {
   Object.assign(window, { __TAURI_INTERNALS__: {}, isTauri: true })
 })
+
+function RuleSet({
+  layout,
+  ...props
+}: Omit<ProviderRulesProps, 'children'> & {
+  layout?: 'pane' | 'inline'
+}) {
+  return (
+    <ProviderRules {...props}>
+      <ProviderRulesSearch className="p-2" />
+
+      <ProviderRulesList layout={layout} />
+    </ProviderRules>
+  )
+}
 
 const node = (name: string, provider: string | null, all: string[] | null) => ({
   name,
@@ -331,7 +351,7 @@ test('a classical rule provider lists payloads, rule types, modifiers, copies ru
   const copied: string[] = []
   const { screen, cleanup } = await open(
     <div className="flex h-[480px] flex-col">
-      <ProviderRulesSection provider="classical-set" />
+      <RuleSet provider="classical-set" />
     </div>,
     (method, params) => {
       if (
@@ -364,6 +384,13 @@ test('a classical rule provider lists payloads, rule types, modifiers, copies ru
   await searchInput.fill('198.51.100')
 
   await expect.element(screen.getByText('198.51.100.0/24')).toBeInTheDocument()
+  await expect
+    .element(
+      screen.getByText(
+        m.providers_rules_contents_filtered_count({ matched: 1, total: 2 }),
+      ),
+    )
+    .toBeInTheDocument()
   await vi.waitFor(() => {
     expect(screen.container.textContent).not.toContain('ads.example.com')
   })
@@ -386,7 +413,7 @@ test('a large rule provider virtualizes rows and loads subsequent pages on scrol
   const requestedOffsets: number[] = []
   const { screen, cleanup } = await open(
     <div className="flex h-[480px] flex-col">
-      <ProviderRulesSection provider="paged-mrs" pageSize={30} layout="pane" />
+      <RuleSet provider="paged-mrs" pageSize={30} layout="pane" />
     </div>,
     (method, params) => {
       if (method === 'clash_api_get_rule_provider_content') {
@@ -436,11 +463,7 @@ test('inline layout shares the outer scroll surface without nested scroll areas'
     >
       <div className="h-40">Header cards</div>
 
-      <ProviderRulesSection
-        provider="paged-mrs"
-        pageSize={30}
-        layout="inline"
-      />
+      <RuleSet provider="paged-mrs" pageSize={30} layout="inline" />
     </ScrollArea>,
     (method, params) => {
       if (method === 'clash_api_get_rule_provider_content') {
@@ -483,9 +506,7 @@ test('inline layout shares the outer scroll surface without nested scroll areas'
 test('a rule provider surfaces explicit states for unsupported format, missing file, empty set, and restricted viewer', async ({
   onTestFinished,
 }) => {
-  const unsupported = await open(
-    <ProviderRulesSection provider="unsupported-mrs-v2" />,
-  )
+  const unsupported = await open(<RuleSet provider="unsupported-mrs-v2" />)
   onTestFinished(unsupported.cleanup)
 
   await expect
@@ -499,10 +520,7 @@ test('a rule provider surfaces explicit states for unsupported format, missing f
 
   const onUpdate = vi.fn()
   const missing = await open(
-    <ProviderRulesSection
-      provider="unfetched-provider"
-      onUpdateProvider={onUpdate}
-    />,
+    <RuleSet provider="unfetched-provider" onUpdateProvider={onUpdate} />,
   )
   onTestFinished(missing.cleanup)
 
@@ -517,7 +535,7 @@ test('a rule provider surfaces explicit states for unsupported format, missing f
   expect(onUpdate).toHaveBeenCalledTimes(1)
   await missing.cleanup()
 
-  const empty = await open(<ProviderRulesSection provider="empty-inline" />)
+  const empty = await open(<RuleSet provider="empty-inline" />)
   onTestFinished(empty.cleanup)
 
   await expect
@@ -535,7 +553,7 @@ test('a rule provider surfaces explicit states for unsupported format, missing f
     commands: [{ ...ruleProviderContentCommand, allowed: false }],
   }
   const restricted = await open(
-    <ProviderRulesSection provider="classical-set" />,
+    <RuleSet provider="classical-set" />,
     (method) => {
       if (method === 'clash_api_get_rule_provider_content') {
         calledWhenRestricted = true

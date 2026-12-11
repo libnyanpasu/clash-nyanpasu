@@ -1797,6 +1797,7 @@
   "providers_proxies_proxy_count_label": "{count} Proxies",
   "providers_rules_rule_count_label": "{count} Rules",
   "providers_info_title": "Provider information",
+  "providers_info_rule_count_label": "Rules in this provider",
   "providers_subscription_title": "Service status & quota",
   "providers_update_provider": "Update",
   "providers_healthcheck_provider": "Health Check",

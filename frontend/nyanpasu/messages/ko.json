@@ -1680,6 +1680,7 @@
   "providers_proxies_proxy_count_label": "프록시 {count}개",
   "providers_rules_rule_count_label": "규칙 {count}개",
   "providers_info_title": "프로바이더 정보",
+  "providers_info_rule_count_label": "이 프로바이더의 규칙 수",
   "providers_subscription_title": "서비스 상태 및 할당량",
   "providers_update_provider": "업데이트",
   "providers_healthcheck_provider": "상태 확인",

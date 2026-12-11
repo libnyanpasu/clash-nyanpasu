@@ -1680,6 +1680,7 @@
   "providers_proxies_proxy_count_label": "{count} 个代理",
   "providers_rules_rule_count_label": "{count} 个规则",
   "providers_info_title": "提供者信息",
+  "providers_info_rule_count_label": "此提供者的规则数",
   "providers_subscription_title": "服务状态与额度信息",
   "providers_update_provider": "更新",
   "providers_healthcheck_provider": "健康检查",

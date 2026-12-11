@@ -25,8 +25,8 @@ const RESERVED_V4: &[&str] = &[
     "172.16.0.0/12",
     "192.168.0.0/16",
     "224.0.0.0/4",
+    // Also covers 255.255.255.255; overlapping interval elements are rejected by `nft`.
     "240.0.0.0/4",
-    "255.255.255.255/32",
 ];
 
 /// Reserved / non-routable IPv6 CIDRs bypassed AFTER Fake-IP pool interception.
@@ -303,19 +303,19 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
             // 5. Fake-IP interception MUST precede reserved-address bypass
             let _ = writeln!(
                 out,
-                "    ip daddr {} meta l4proto {{ tcp, udp }} tproxy ip to :{} meta mark set (meta mark & ~0x{:x}) | 0x{:x} accept",
+                "    ip daddr {} meta l4proto {{ tcp, udp }} tproxy ip to :{} meta mark set (meta mark & 0x{:x}) | 0x{:x} accept",
                 config.fake_ip_v4.trunc(),
                 config.tproxy_port,
-                config.fwmask,
+                !config.fwmask,
                 config.fwmark
             );
             if config.ipv6_enabled {
                 let _ = writeln!(
                     out,
-                    "    ip6 daddr {} meta l4proto {{ tcp, udp }} tproxy ip6 to :{} meta mark set (meta mark & ~0x{:x}) | 0x{:x} accept",
+                    "    ip6 daddr {} meta l4proto {{ tcp, udp }} tproxy ip6 to :{} meta mark set (meta mark & 0x{:x}) | 0x{:x} accept",
                     config.fake_ip_v6.trunc(),
                     config.tproxy_port,
-                    config.fwmask,
+                    !config.fwmask,
                     config.fwmark
                 );
             }
@@ -331,14 +331,14 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
             // 7. Capture remaining LAN TCP/UDP via TProxy
             let _ = writeln!(
                 out,
-                "    meta nfproto ipv4 meta l4proto {{ tcp, udp }} tproxy ip to :{} meta mark set (meta mark & ~0x{:x}) | 0x{:x} accept",
-                config.tproxy_port, config.fwmask, config.fwmark
+                "    meta nfproto ipv4 meta l4proto {{ tcp, udp }} tproxy ip to :{} meta mark set (meta mark & 0x{:x}) | 0x{:x} accept",
+                config.tproxy_port, !config.fwmask, config.fwmark
             );
             if config.ipv6_enabled {
                 let _ = writeln!(
                     out,
-                    "    meta nfproto ipv6 meta l4proto {{ tcp, udp }} tproxy ip6 to :{} meta mark set (meta mark & ~0x{:x}) | 0x{:x} accept",
-                    config.tproxy_port, config.fwmask, config.fwmark
+                    "    meta nfproto ipv6 meta l4proto {{ tcp, udp }} tproxy ip6 to :{} meta mark set (meta mark & 0x{:x}) | 0x{:x} accept",
+                    config.tproxy_port, !config.fwmask, config.fwmark
                 );
             }
             let _ = writeln!(out, "  }}");

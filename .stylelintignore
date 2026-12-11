@@ -1,3 +1,4 @@
 dist/
+dist-demo/
 backend/**/target
 backend/tauri/tmp/

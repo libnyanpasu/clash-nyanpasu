@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'OpenWrt SemVer package version (for example 2.0.1)'
-        required: true
+        description: 'OpenWrt SemVer package version; empty uses the version in package.json'
+        required: false
         type: string
-        default: '2.0.1'
+        default: ''
       pkg_release:
         description: 'OpenWrt package release number'
         required: true
@@ -17,9 +17,10 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 'OpenWrt SemVer package version'
-        required: true
+        description: 'OpenWrt SemVer package version; empty uses the version in package.json'
+        required: false
         type: string
+        default: ''
       pkg_release:
         description: 'OpenWrt package release number'
         required: false
@@ -220,6 +221,9 @@ jobs:
           /tmp/openwrt-sdk/scripts/feeds install luci-base
 
       - name: Package OpenWrt artifacts
+        env:
+          PKG_VERSION: ${{ inputs.version }}
+          PKG_RELEASE: ${{ inputs.pkg_release }}
         run: >-
           pnpm run openwrt:package:sdk --
           --sdk-dir /tmp/openwrt-sdk
@@ -228,8 +232,8 @@ jobs:
           --out-dir dist/openwrt-packages
           --release ${{ matrix.release }}
           --subarch ${{ matrix.subarch }}
-          --version ${{ inputs.version }}
-          --pkg-release ${{ inputs.pkg_release }}
+          ${PKG_VERSION:+--version "$PKG_VERSION"}
+          --pkg-release "$PKG_RELEASE"
 
       - name: Upload OpenWrt packages
         uses: actions/upload-artifact@v7.0.2

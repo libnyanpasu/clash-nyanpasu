@@ -2,7 +2,7 @@ use std::{cell::RefCell, io::Read, rc::Rc};
 
 use anyhow::Context as _;
 use boa_engine::{
-    Context, JsNativeError, JsResult, Module,
+    Context, JsNativeError, JsResult, JsSymbol, JsValue, Module, js_string,
     module::{ModuleLoader, ModuleRequest},
 };
 use boa_parser::Source;
@@ -10,6 +10,33 @@ use include_url_macro::include_url_bytes_with_brotli;
 use phf::phf_map;
 
 pub(crate) const BUILTIN_MODULE_PREFIX: &str = "nyan:";
+
+/// Global symbol registry key (`Symbol.for(...)`) attached to objects returned
+/// by `defineTransform(...)` from `nyan:sdk`.
+pub const DEFINE_TRANSFORM_BRAND_SYMBOL: &str = "nyanpasu.defineTransform.v1";
+
+/// Resolves the global `Symbol.for('nyanpasu.defineTransform.v1')` brand marker
+/// from Boa's intrinsic `Symbol` constructor.
+///
+/// Resolve this on a fresh [`Context`] before evaluating untrusted user modules
+/// so user code mutating `globalThis.Symbol` cannot spoof or break detection.
+pub fn define_transform_brand_symbol(context: &mut Context) -> JsResult<JsSymbol> {
+    let symbol_ctor = context.intrinsics().constructors().symbol().constructor();
+    let for_fn = symbol_ctor
+        .get(js_string!("for"), context)?
+        .as_callable()
+        .ok_or_else(|| JsNativeError::typ().with_message("Symbol.for is not callable"))?;
+    let sym_val = for_fn.call(
+        &JsValue::from(symbol_ctor),
+        &[JsValue::from(js_string!(DEFINE_TRANSFORM_BRAND_SYMBOL))],
+        context,
+    )?;
+    sym_val.as_symbol().ok_or_else(|| {
+        JsNativeError::typ()
+            .with_message("Symbol.for did not return a symbol")
+            .into()
+    })
+}
 
 static BUILTIN_MODULES: phf::Map<&str, &[u8]> = phf_map! {
     // Remote resources
@@ -34,9 +61,12 @@ impl ModuleLoader for BuiltinModuleLoader {
             let module_name = specifier_str
                 .strip_prefix(BUILTIN_MODULE_PREFIX)
                 .context("Not builtin module prefix")?;
-            // Embed the local helper directly so Cargo tracks source changes.
+            // Embed local helpers directly so Cargo tracks source changes.
             if module_name == "utils" {
                 return Ok(include_bytes!("builtin/utils.js").to_vec());
+            }
+            if module_name == "sdk" {
+                return Ok(include_bytes!("builtin/sdk.js").to_vec());
             }
             log::trace!("Trying to reading builtin module: {}", module_name);
             let module_data = BUILTIN_MODULES
@@ -73,12 +103,12 @@ impl ModuleLoader for BuiltinModuleLoader {
 
 #[cfg(test)]
 mod tests {
-    use boa_engine::{JsValue, job::SimpleJobExecutor};
+    use boa_engine::job::SimpleJobExecutor;
 
     use super::*;
 
     fn evaluate_builtin_json(source: &str) -> JsResult<serde_json::Value> {
-        use boa_engine::{builtins::promise::PromiseState, js_string};
+        use boa_engine::builtins::promise::PromiseState;
 
         let mut context = Context::builder()
             .job_executor(Rc::new(SimpleJobExecutor::new()))
@@ -204,7 +234,7 @@ sibling: null
 
     #[test_log::test]
     fn test_builtin_module_loader() -> JsResult<()> {
-        use boa_engine::{builtins::promise::PromiseState, js_string};
+        use boa_engine::builtins::promise::PromiseState;
         use std::rc::Rc;
 
         // A simple snippet that imports modules from the web instead of the file system.
@@ -294,7 +324,7 @@ sibling: null
 
     #[test_log::test]
     fn test_builtin_utils() -> JsResult<()> {
-        use boa_engine::{builtins::promise::PromiseState, js_string};
+        use boa_engine::builtins::promise::PromiseState;
         use std::rc::Rc;
 
         // A simple snippet that imports modules from the web instead of the file system.
@@ -373,6 +403,176 @@ sibling: null
             js_string!("d29ybGQ=")
         );
 
+        Ok(())
+    }
+
+    #[test_log::test]
+    fn define_transform_attaches_non_enumerable_brand_and_preserves_fields() -> JsResult<()> {
+        use boa_engine::builtins::promise::PromiseState;
+
+        const SRC: &str = r#"
+            import { defineTransform } from 'nyan:sdk';
+
+            const descriptor = defineTransform({
+                meta: { name: 'Demo', version: '1.0.0' },
+                schema: {
+                    type: 'object',
+                    properties: {
+                        enableDns: { type: 'boolean', title: 'Enable DNS', default: true },
+                        mode: { type: 'string', title: 'Mode' },
+                    },
+                },
+                uischema: {
+                    type: 'VerticalLayout',
+                    elements: [
+                        { type: 'Control', scope: '#/properties/enableDns' },
+                        { type: 'Control', scope: '#/properties/mode' },
+                    ],
+                },
+                transform(ctx) {
+                    return { ...ctx.config, enableDns: ctx.options.enableDns };
+                },
+            });
+
+            if (Object.keys(descriptor).join(',') !== 'meta,schema,uiSchema,transform') {
+                throw new Error(`unexpected enumerable keys: ${Object.keys(descriptor).join(',')}`);
+            }
+            if (!Object.isFrozen(descriptor)) {
+                throw new Error('descriptor should be frozen');
+            }
+
+            export default descriptor;
+        "#;
+
+        let mut context = Context::builder()
+            .job_executor(Rc::new(SimpleJobExecutor::new()))
+            .module_loader(Rc::new(BuiltinModuleLoader))
+            .build()?;
+        let brand_symbol = define_transform_brand_symbol(&mut context)?;
+
+        let module = Module::parse(Source::from_bytes(SRC.as_bytes()), None, &mut context)?;
+        let promise = module.load_link_evaluate(&mut context);
+        context.run_jobs()?;
+        assert!(
+            matches!(promise.state(), PromiseState::Fulfilled(_)),
+            "module failed: {:?}",
+            promise.state()
+        );
+
+        let default = module
+            .namespace(&mut context)
+            .get(js_string!("default"), &mut context)?;
+        let descriptor = default
+            .as_object()
+            .ok_or_else(|| JsNativeError::typ().with_message("default export was not an object"))?;
+
+        assert_eq!(
+            descriptor.get(brand_symbol, &mut context)?,
+            JsValue::new(true)
+        );
+        assert!(
+            descriptor
+                .get(js_string!("transform"), &mut context)?
+                .is_callable()
+        );
+
+        Ok(())
+    }
+
+    #[test_log::test]
+    fn define_transform_rejects_invalid_definitions_and_multi_arg_transforms() -> JsResult<()> {
+        const SRC: &str = r#"
+            import { defineTransform } from 'nyan:sdk';
+
+            const invalidInputs = [
+                undefined,
+                null,
+                42,
+                'not-an-object',
+                [],
+                new Date(),
+                {},
+                { meta: { name: 'Missing transform' } },
+                { transform: 'not-a-function' },
+                { transform: null },
+                { options: {}, transform(ctx) { return ctx.config; } },
+                { uiSchema: {}, uischema: {}, transform(ctx) { return ctx.config; } },
+                { transform(config, ctx) { return config; } },
+                (config, ctx) => config,
+            ];
+
+            const results = invalidInputs.map((input) => {
+                try {
+                    defineTransform(input);
+                    return 'accepted';
+                } catch (err) {
+                    return err instanceof TypeError ? 'TypeError' : String(err);
+                }
+            });
+
+            export default results;
+        "#;
+
+        assert_eq!(
+            evaluate_builtin_json(SRC)?,
+            serde_json::json!([
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+                "TypeError",
+            ])
+        );
+        Ok(())
+    }
+
+    #[test_log::test]
+    fn define_transform_accepts_single_arg_function_shorthand() -> JsResult<()> {
+        use boa_engine::builtins::promise::PromiseState;
+
+        const SRC: &str = r#"
+            import { defineTransform } from 'nyan:sdk';
+            export default defineTransform((ctx) => ctx.config);
+        "#;
+
+        let mut context = Context::builder()
+            .job_executor(Rc::new(SimpleJobExecutor::new()))
+            .module_loader(Rc::new(BuiltinModuleLoader))
+            .build()?;
+        let brand_symbol = define_transform_brand_symbol(&mut context)?;
+
+        let module = Module::parse(Source::from_bytes(SRC.as_bytes()), None, &mut context)?;
+        let promise = module.load_link_evaluate(&mut context);
+        context.run_jobs()?;
+        assert!(matches!(promise.state(), PromiseState::Fulfilled(_)));
+
+        let default = module
+            .namespace(&mut context)
+            .get(js_string!("default"), &mut context)?;
+        let descriptor = default.as_object().expect("descriptor object");
+        assert_eq!(
+            descriptor.get(brand_symbol, &mut context)?,
+            JsValue::new(true)
+        );
+        assert!(
+            descriptor
+                .get(js_string!("transform"), &mut context)?
+                .is_callable()
+        );
+        assert!(
+            descriptor
+                .get(js_string!("schema"), &mut context)?
+                .is_undefined()
+        );
         Ok(())
     }
 }

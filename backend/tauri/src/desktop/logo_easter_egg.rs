@@ -15,6 +15,8 @@ use tauri::{AppHandle, Manager, Runtime, image::Image};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum LogoEasterEgg {
+    /// Kasane Teto's birthday (April 1) and day (October 10).
+    Baguette,
     /// Christmas Eve.
     ChristmasHat,
     /// New Year's Day.
@@ -27,8 +29,6 @@ pub enum LogoEasterEgg {
     PinkRemote,
     /// Halloween.
     Pumpkin,
-    /// April Fools' Day.
-    UpsideDown,
     /// October 17.
     WitchHat,
 }
@@ -50,7 +50,7 @@ impl LogoEasterEgg {
         match (date.month(), date.day()) {
             (1, 1) => Some(Self::KagamiMochi),
             (3, 9) | (8, 31) => Some(Self::Leek),
-            (4, 1) => Some(Self::UpsideDown),
+            (4, 1) | (10, 10) => Some(Self::Baguette),
             (7, 21) => Some(Self::PinkRemote),
             (10, 17) => Some(Self::WitchHat),
             (10, 31) => Some(Self::Pumpkin),
@@ -65,13 +65,13 @@ impl LogoEasterEgg {
         window_icons!(
             self,
             [
+                (Baguette, "baguette"),
                 (ChristmasHat, "christmas-hat"),
                 (KagamiMochi, "kagami-mochi"),
                 (Leek, "leek"),
                 (PartyHat, "party-hat"),
                 (PinkRemote, "pink-remote"),
                 (Pumpkin, "pumpkin"),
-                (UpsideDown, "upside-down"),
                 (WitchHat, "witch-hat"),
             ]
         )
@@ -162,7 +162,8 @@ mod tests {
             (date(2027, 1, 1), Some(LogoEasterEgg::KagamiMochi)),
             (date(2027, 3, 9), Some(LogoEasterEgg::Leek)),
             (date(2027, 8, 31), Some(LogoEasterEgg::Leek)),
-            (date(2027, 4, 1), Some(LogoEasterEgg::UpsideDown)),
+            (date(2027, 4, 1), Some(LogoEasterEgg::Baguette)),
+            (date(2027, 10, 10), Some(LogoEasterEgg::Baguette)),
             (date(2027, 7, 21), Some(LogoEasterEgg::PinkRemote)),
             (date(2027, 10, 17), Some(LogoEasterEgg::WitchHat)),
             (date(2027, 10, 31), Some(LogoEasterEgg::Pumpkin)),
@@ -198,13 +199,13 @@ mod tests {
     #[test]
     fn every_bundled_easter_egg_icon_decodes() {
         let looks = [
+            LogoEasterEgg::Baguette,
             LogoEasterEgg::ChristmasHat,
             LogoEasterEgg::KagamiMochi,
             LogoEasterEgg::Leek,
             LogoEasterEgg::PartyHat,
             LogoEasterEgg::PinkRemote,
             LogoEasterEgg::Pumpkin,
-            LogoEasterEgg::UpsideDown,
             LogoEasterEgg::WitchHat,
         ];
         for egg in looks {

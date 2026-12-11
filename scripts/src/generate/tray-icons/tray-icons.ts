@@ -32,25 +32,24 @@ export const TRAY_ICON_ASSETS: readonly TrayIconAsset[] = [
 ]
 
 /**
- * A holiday look of the cat: an accessory drawn over it, or the whole cat
- * turned upside down. The app's logo shows the same look from the same art.
+ * A holiday look of the cat: an accessory drawn over it. The app's logo shows
+ * the same look from the same art.
  */
 export interface LogoEasterEggAsset {
   /** The directory and file stem its icons are written as. */
   name: string
   /** The art under the logo's `easter-eggs` directory, drawn over the cat. */
-  accessory?: string
-  upsideDown?: boolean
+  accessory: string
 }
 
 export const LOGO_EASTER_EGG_ASSETS: readonly LogoEasterEggAsset[] = [
+  { name: 'baguette', accessory: 'baguette.svg' },
   { name: 'christmas-hat', accessory: 'christmas-hat.svg' },
   { name: 'kagami-mochi', accessory: 'kagami-mochi.svg' },
   { name: 'leek', accessory: 'leek.svg' },
   { name: 'party-hat', accessory: 'party-hat.svg' },
   { name: 'pink-remote', accessory: 'pink-remote.svg' },
   { name: 'pumpkin', accessory: 'pumpkin.svg' },
-  { name: 'upside-down', upsideDown: true },
   { name: 'witch-hat', accessory: 'witch-hat.svg' },
 ]
 
@@ -121,28 +120,18 @@ function svgContent(svg: string): string {
   return content
 }
 
-/** The rotation that turns the cat upside down where it stands. */
-const UPSIDE_DOWN = `rotate(180 ${SOURCE_WIDTH / 2} ${SOURCE_HEIGHT / 2})`
-
 /** `accessory` art, outlined in `outline`. */
-function accessoryLayer(
-  accessory: string | undefined,
-  outline: string,
-): string {
-  return accessory == null
-    ? ''
-    : `<g color="${outline}">${svgContent(accessory)}</g>`
+function accessoryLayer(accessory: string, outline: string): string {
+  return `<g color="${outline}">${svgContent(accessory)}</g>`
 }
 
-/** The window icon of the app icon's cat `logo` wearing `egg`'s look. */
+/** The window icon of the app icon's cat `logo` wearing `accessory`. */
 export function renderEasterEggWindowIcon(
   logo: string,
-  egg: LogoEasterEggAsset,
-  accessory: string | undefined,
+  accessory: string,
 ): Buffer {
-  let content =
+  const content =
     svgContent(logo) + accessoryLayer(accessory, WINDOW_ICON_OUTLINE)
-  if (egg.upsideDown) content = `<g transform="${UPSIDE_DOWN}">${content}</g>`
   const { x, y, size } = EASTER_EGG_CANVAS
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WINDOW_ICON_SIZE}" height="${WINDOW_ICON_SIZE}" viewBox="${x} ${y} ${size} ${size}">${content}</svg>`
 
@@ -171,13 +160,10 @@ export async function renderTrayIcons(
 
   const windowLogo = await readSource(WINDOW_ICON_SOURCE)
   for (const egg of LOGO_EASTER_EGG_ASSETS) {
-    const accessory =
-      egg.accessory == null
-        ? undefined
-        : await readSource(`easter-eggs/${egg.accessory}`)
+    const accessory = await readSource(`easter-eggs/${egg.accessory}`)
     rendered.set(
       `easter-eggs/${egg.name}.png`,
-      renderEasterEggWindowIcon(windowLogo, egg, accessory),
+      renderEasterEggWindowIcon(windowLogo, accessory),
     )
   }
 

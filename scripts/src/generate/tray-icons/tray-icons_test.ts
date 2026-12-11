@@ -113,7 +113,6 @@ test('every accessory stays inside the easter egg canvas', async () => {
   // empty: anything there would be cut off where the logo is shown.
   const { x, y, size } = EASTER_EGG_CANVAS
   for (const { name, accessory } of LOGO_EASTER_EGG_ASSETS) {
-    if (accessory == null) continue
     const art = await readLogo(`easter-eggs/${accessory}`)
     const content = /<svg\b[^>]*>([\s\S]*)<\/svg>/.exec(art)?.[1] ?? ''
     const image = new Resvg(
@@ -148,7 +147,6 @@ test('the Christmas window icon is the original Christmas icon', async () => {
   const generated = pixelsOf(
     renderEasterEggWindowIcon(
       await readLogo('logo.svg'),
-      { name: 'christmas-hat' },
       await readLogo('easter-eggs/christmas-hat.svg'),
     ),
   )

@@ -26,13 +26,13 @@ import { type LogoEasterEgg } from '@nyanpasu/rpc/types'
 const FOLLOW_DATE = 'follow_date'
 
 const LABELS: Record<LogoEasterEgg, string> = {
+  baguette: 'Baguette (4/1, 10/10)',
   christmas_hat: 'Christmas hat (12/24)',
   kagami_mochi: 'Kagami mochi (1/1)',
   leek: 'Leek (3/9, 8/31)',
   party_hat: 'Party hat (12/3)',
   pink_remote: 'Pink remote (7/21)',
   pumpkin: 'Pumpkin (10/31)',
-  upside_down: 'Upside down (4/1)',
   witch_hat: 'Witch hat (10/17)',
 }
 

@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from 'react'
+import BaguetteSvg from '@/assets/image/easter-eggs/baguette.svg?react'
 import ChristmasHatSvg from '@/assets/image/easter-eggs/christmas-hat.svg?react'
 import KagamiMochiSvg from '@/assets/image/easter-eggs/kagami-mochi.svg?react'
 import LeekSvg from '@/assets/image/easter-eggs/leek.svg?react'
@@ -9,13 +10,13 @@ import WitchHatSvg from '@/assets/image/easter-eggs/witch-hat.svg?react'
 import type { LogoEasterEgg } from '@nyanpasu/rpc/types'
 
 /**
- * The art each look draws over the cat, on the logo's own canvas. The upside
- * down look turns the cat instead.
+ * The art each look draws over the cat, on the logo's own canvas.
  */
 const ACCESSORIES: Record<
-  Exclude<LogoEasterEgg, 'upside_down'>,
+  LogoEasterEgg,
   ComponentType<SVGProps<SVGSVGElement>>
 > = {
+  baguette: BaguetteSvg,
   christmas_hat: ChristmasHatSvg,
   kagami_mochi: KagamiMochiSvg,
   leek: LeekSvg,
@@ -30,10 +31,6 @@ const ACCESSORIES: Record<
  * box, as far as the window icons' canvas, and lets clicks through.
  */
 export function LogoEasterEggAccessory({ egg }: { egg: LogoEasterEgg }) {
-  if (egg === 'upside_down') {
-    return null
-  }
-
   const Accessory = ACCESSORIES[egg]
 
   return (

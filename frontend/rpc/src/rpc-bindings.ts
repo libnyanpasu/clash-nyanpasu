@@ -7512,6 +7512,8 @@ export type LogicalPath = string
 
 /**  A look of the cat logo for one day of the year. */
 export type LogoEasterEgg =
+  /**  Kasane Teto's birthday (April 1) and day (October 10). */
+  | 'baguette'
   /**  Christmas Eve. */
   | 'christmas_hat'
   /**  New Year's Day. */
@@ -7524,8 +7526,6 @@ export type LogoEasterEgg =
   | 'pink_remote'
   /**  Halloween. */
   | 'pumpkin'
-  /**  April Fools' Day. */
-  | 'upside_down'
   /**  October 17. */
   | 'witch_hat'
 

@@ -10,7 +10,6 @@ import {
 import LogoSvg from '@/assets/image/logo.svg?react'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useLogoEasterEgg } from '@nyanpasu/query'
-import { cn } from '@nyanpasu/utils'
 import { LogoEasterEggAccessory } from './logo-easter-egg'
 
 const FAST_SPRING = [0.22, 1, 0.36, 1] as const // fast attack, soft landing
@@ -245,10 +244,7 @@ export default function AnimatedLogo({
         data-tauri-drag-region
       >
         <LogoSvg
-          className={cn(
-            'logo-colorized h-full w-full',
-            easterEgg === 'upside_down' && 'rotate-180',
-          )}
+          className="logo-colorized h-full w-full"
           data-tauri-drag-region
         />
 

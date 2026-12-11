@@ -608,6 +608,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     }
     // Before any window opens, so each one opens in the day's logo look.
     app.manage(crate::desktop::logo_easter_egg::LogoEasterEggs::default());
+    // Windows take their icon when they open; the Dock icon belongs to the app.
+    #[cfg(target_os = "macos")]
+    crate::desktop::logo_easter_egg::apply_dock_icon(&app_handle);
     tauri::async_runtime::spawn(track_until_shutdown(
         &tasks,
         &shutdown,

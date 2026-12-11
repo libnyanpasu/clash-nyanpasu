@@ -87,7 +87,7 @@ function RuleProviderDetail({
               }
               actions={
                 <>
-                  <ProviderRulesSearch className="w-72 xl:w-96" />
+                  <ProviderRulesSearch fieldClassName="w-72 shrink-0 xl:w-96" />
 
                   {updateAction}
                 </>

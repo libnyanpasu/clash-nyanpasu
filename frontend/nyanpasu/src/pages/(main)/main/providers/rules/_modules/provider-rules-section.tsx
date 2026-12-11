@@ -239,7 +239,14 @@ export const ProviderRules = ({ children, ...props }: ProviderRulesProps) => (
   </RequireCapability>
 )
 
-export const ProviderRulesSearch = ({ className }: { className?: string }) => {
+export const ProviderRulesSearch = ({
+  className,
+  fieldClassName = 'flex-1',
+}: {
+  className?: string
+  /** Sizes the field itself, so the count beside it never takes its width. */
+  fieldClassName?: string
+}) => {
   const {
     restricted,
     search,
@@ -270,7 +277,7 @@ export const ProviderRulesSearch = ({ className }: { className?: string }) => {
         <span
           data-slot="providers-rules-count"
           aria-live="polite"
-          className="text-on-surface-variant flex shrink-0 items-center gap-1.5 text-xs tabular-nums"
+          className="text-on-surface-variant flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap tabular-nums"
         >
           {m.providers_rules_contents_filtered_count({
             matched: firstPage.matchedRules,
@@ -284,7 +291,7 @@ export const ProviderRulesSearch = ({ className }: { className?: string }) => {
       )}
 
       <SearchField
-        className="min-w-0 flex-1"
+        className={cn('min-w-0', fieldClassName)}
         placeholder={m.providers_rules_contents_search_placeholder()}
         clearLabel={m.common_clear()}
         value={search}

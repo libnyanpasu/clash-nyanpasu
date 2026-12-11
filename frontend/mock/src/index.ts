@@ -13,6 +13,9 @@ export type { DemandStream } from './events'
 export type { MockRandom } from './random'
 export {
   createDemoBackend,
+  DEMO_SCENARIOS,
+  type DemoBackend,
   type DemoBackendOptions,
+  type DemoScenario,
   type DemoWorld,
 } from './demo'

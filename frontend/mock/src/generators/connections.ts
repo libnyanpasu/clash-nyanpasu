@@ -14,22 +14,20 @@ const SLOT_COUNT = 48
 const CLOSED_WINDOW = 30 * 60 * 1000
 
 const HOSTS = [
-  'www.google.com',
-  'github.com',
-  'api.github.com',
-  'raw.githubusercontent.com',
-  'www.youtube.com',
-  'i.ytimg.com',
-  'registry.npmjs.org',
-  'cdn.jsdelivr.net',
-  'discord.com',
-  'gateway.discord.gg',
-  'api.telegram.org',
-  'www.bilibili.com',
-  'update.microsoft.com',
-  'time.apple.com',
-  'crates.io',
-  'static.rust-lang.org',
+  'www.example.com',
+  'api.example.com',
+  'static.example.com',
+  'cdn.example.net',
+  'img.example.net',
+  'video.example.org',
+  'chat.example.org',
+  'gateway.example.org',
+  'mail.example.com',
+  'update.example.net',
+  'time.example.net',
+  'registry.example.dev',
+  'packages.example.dev',
+  'docs.example.dev',
 ]
 
 const PROCESSES: ReadonlyArray<readonly [string, string]> = [
@@ -42,22 +40,22 @@ const PROCESSES: ReadonlyArray<readonly [string, string]> = [
   ['curl', '/usr/bin/curl'],
   ['git', '/usr/bin/git'],
   ['Telegram', '/Applications/Telegram.app/Contents/MacOS/Telegram'],
-  ['Discord', '/Applications/Discord.app/Contents/MacOS/Discord'],
+  ['Slack', '/Applications/Slack.app/Contents/MacOS/Slack'],
   ['cargo', '/Users/user/.cargo/bin/cargo'],
 ]
 
 // Outermost group first; the wire order is the reverse.
 const CHAINS: ReadonlyArray<readonly string[]> = [
-  ['Proxy', 'Auto', 'HK 01'],
-  ['Proxy', 'Auto', 'JP 02'],
-  ['Proxy', 'US 03'],
-  ['Streaming', 'SG 01'],
+  ['Proxy', 'Auto', 'Hong Kong 01'],
+  ['Proxy', 'Auto', 'Tokyo 02'],
+  ['Proxy', 'Los Angeles 01'],
+  ['Streaming', 'Singapore 01'],
   ['DIRECT'],
 ]
 
 const RULES: ReadonlyArray<readonly [string, string]> = [
-  ['DomainSuffix', 'google.com'],
-  ['DomainKeyword', 'github'],
+  ['DomainSuffix', 'example.com'],
+  ['DomainKeyword', 'example'],
   ['RuleSet', 'streaming'],
   ['GeoIP', 'CN'],
   ['Match', ''],

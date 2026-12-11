@@ -6,6 +6,7 @@ import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import { m } from '@/paraglide/messages'
+import { mockActiveConnections } from '@nyanpasu/mock/generators'
 import type {
   ClashConnection_Serialize,
   ClosedConnection,
@@ -16,7 +17,6 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 import ActiveViewer from '../src/pages/(main)/main/connections/list/_modules/active-viewer'
 import ClosedViewer from '../src/pages/(main)/main/connections/list/_modules/closed-viewer'
 import ConnectionsFilters from '../src/pages/(main)/main/connections/list/_modules/connections-filters'
-import { mockActiveConnections } from '../src/pages/(main)/main/connections/list/_modules/mock-connections'
 import { TestQueryProvider as QueryClientProvider } from './query-provider'
 
 // Generated commands take the desktop IPC path that `mockIPC` serves.

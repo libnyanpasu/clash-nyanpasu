@@ -3,7 +3,14 @@
  * OpenWrt 24.10 (`opkg`) or 25.12 (`apk`) SDK checkout and builds all 4 packages for a subarch.
  */
 
-import { cp, mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import {
+  appendFile,
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+} from 'node:fs/promises'
 import path from 'node:path'
 import { runCommand } from '../shared/command.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
@@ -11,6 +18,8 @@ import {
   normalizeOpenWrtVersion,
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
+  openWrtCompileMakeArgs,
+  openWrtSdkConfigOverrides,
   resolveOpenWrtSdk,
   type OpenWrtReleaseLine,
   type OpenWrtSdkTarget,
@@ -184,6 +193,14 @@ async function main() {
     NYANPASU_WEBUI_DIST: args.webuiDistDir,
   }
 
+  const configOverrides = openWrtSdkConfigOverrides(target.packageFormat)
+  if (configOverrides.length > 0) {
+    await appendFile(
+      path.join(args.sdkDir, '.config'),
+      `${configOverrides.join('\n')}\n`,
+    )
+  }
+
   const defconfig = await runCommand('make', {
     cwd: args.sdkDir,
     args: ['defconfig'],
@@ -196,15 +213,19 @@ async function main() {
   }
 
   for (const pkg of OPENWRT_PACKAGES) {
-    const compile = await runCommand('make', {
-      cwd: args.sdkDir,
-      args: [`package/nyanpasu-feed/${pkg}/compile`, 'V=s'],
-      env: makeEnv,
-      stdout: 'inherit',
-      stderr: 'inherit',
-    })
-    if (compile.code !== 0) {
-      throw new Error(`OpenWrt SDK failed compiling package ${pkg}`)
+    for (const makeArgs of openWrtCompileMakeArgs(pkg)) {
+      const compile = await runCommand('make', {
+        cwd: args.sdkDir,
+        args: [...makeArgs],
+        env: makeEnv,
+        stdout: 'inherit',
+        stderr: 'inherit',
+      })
+      if (compile.code !== 0) {
+        throw new Error(
+          `OpenWrt SDK failed compiling package ${pkg} (make ${makeArgs.join(' ')})`,
+        )
+      }
     }
   }
 

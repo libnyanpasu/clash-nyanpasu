@@ -517,14 +517,21 @@ async fn deliver(actor: &ActorRef<Message>, delivery: Delivery) -> bool {
 }
 
 async fn run(actor: ActorRef<Message>, core: CoreClient) {
+    // A stopped core fails every retry; warn once per outage instead of once per second.
+    let mut outage_reported = false;
     loop {
         let api = match core.api_client().await {
-            Ok(api) => api,
+            Ok(api) => {
+                outage_reported = false;
+                api
+            }
             Err(error) => {
-                tracing::warn!(
-                    "failed to acquire the Clash stream API client: {:#}",
-                    anyhow::Error::new(error)
-                );
+                let error = anyhow::Error::new(error);
+                if std::mem::replace(&mut outage_reported, true) {
+                    tracing::debug!("failed to acquire the Clash stream API client: {error:#}");
+                } else {
+                    tracing::warn!("failed to acquire the Clash stream API client: {error:#}");
+                }
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 continue;
             }

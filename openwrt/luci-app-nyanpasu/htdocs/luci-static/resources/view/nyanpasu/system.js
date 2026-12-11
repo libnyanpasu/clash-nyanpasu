@@ -84,6 +84,49 @@ return view.extend({
     o.default = 'off'
 
     o = s.option(
+      form.Value,
+      'start_delay',
+      _('Start Delay at Boot (seconds)'),
+      _(
+        'Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately.',
+      ),
+    )
+    o.datatype = 'range(0,600)'
+    o.placeholder = '0'
+    o.optional = true
+
+    o = s.option(
+      form.Flag,
+      'wait_for_wan',
+      _('Wait for WAN at Boot'),
+      _(
+        'At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away.',
+      ),
+    )
+    o.default = '0'
+    o.rmempty = false
+
+    o = s.option(
+      form.Value,
+      'restart_cron',
+      _('Scheduled Restart (cron)'),
+      _(
+        "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped.",
+      ),
+    )
+    o.placeholder = '0 4 * * *'
+    o.optional = true
+    o.validate = function (section_id, value) {
+      if (value == null || value === '') return true
+      if (!/^[0-9*/,-]+( +[0-9*/,-]+){4}$/.test(value.trim())) {
+        return _(
+          'Expected five fields of digits, *, /, , and - separated by spaces.',
+        )
+      }
+      return true
+    }
+
+    o = s.option(
       form.Flag,
       'scripts_enabled',
       _('Enable Profile Transform Scripts (JS/Lua)'),

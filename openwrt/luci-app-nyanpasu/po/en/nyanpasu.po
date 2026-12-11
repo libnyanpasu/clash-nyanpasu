@@ -110,3 +110,24 @@ msgstr "Allow Embedded App over Plain HTTP"
 
 msgid "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
 msgstr "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
+
+msgid "Start Delay at Boot (seconds)"
+msgstr "Start Delay at Boot (seconds)"
+
+msgid "Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately."
+msgstr "Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately."
+
+msgid "Wait for WAN at Boot"
+msgstr "Wait for WAN at Boot"
+
+msgid "At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away."
+msgstr "At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away."
+
+msgid "Scheduled Restart (cron)"
+msgstr "Scheduled Restart (cron)"
+
+msgid "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped."
+msgstr "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped."
+
+msgid "Expected five fields of digits, *, /, , and - separated by spaces."
+msgstr "Expected five fields of digits, *, /, , and - separated by spaces."

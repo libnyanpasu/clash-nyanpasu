@@ -167,3 +167,24 @@ msgstr "允许通过明文 HTTP 打开内嵌应用"
 
 msgid "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
 msgstr "警告：仅在本地开发或无 TLS 的测试环境中启用。明文 HTTP 下内嵌应用会以未加密方式传输 LuCI 会话、订阅链接与配置，且需要安全上下文的浏览器功能受限。请保持关闭，并通过 HTTPS 访问 LuCI。"
+
+msgid "Start Delay at Boot (seconds)"
+msgstr "开机启动延迟（秒）"
+
+msgid "Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately."
+msgstr "开机后等待指定秒数再启动服务。等待在后台进行，不会拖慢其他服务；手动启动不受影响。0 表示立即启动。"
+
+msgid "Wait for WAN at Boot"
+msgstr "开机等待 WAN 就绪"
+
+msgid "At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away."
+msgstr "开机时等到路由器出现默认路由后再启动，最长等待 60 秒（超时后仍会启动）。适用于需要立即拉取订阅的场景。"
+
+msgid "Scheduled Restart (cron)"
+msgstr "定时重启（cron）"
+
+msgid "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped."
+msgstr "可选的五段 cron 表达式（分 时 日 月 周），例如 0 4 * * *。服务将通过 root crontab 中的一条记录按计划重启；留空、禁用或停止服务时该记录会被移除。"
+
+msgid "Expected five fields of digits, *, /, , and - separated by spaces."
+msgstr "需要以空格分隔的五个字段，仅允许数字、*、/、, 与 -。"

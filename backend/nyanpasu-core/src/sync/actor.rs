@@ -11,13 +11,14 @@ use nyanpasu_contracts::sync::{
     ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
 };
 use nyanpasu_runtime_values::sync::{
-    ConflictChoice, SyncAvailability, SyncConflict, SyncError, SyncOutcome, SyncPhase, SyncStatus,
+    SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice, SyncError, SyncOutcome,
+    SyncPhase, SyncResolution, SyncStatus,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    engine::{CycleError, CycleReport, open_store, run_cycle},
+    engine::{CycleError, CycleReport, fetch_head, list_commits, open_store, run_cycle},
     ports::SyncPorts,
     state::SyncMeta,
 };
@@ -40,14 +41,16 @@ pub(super) enum Message {
     TestConnection {
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
-        reply: RpcReplyPort<Result<(), SyncFailure>>,
+        reply: RpcReplyPort<Result<SyncConnectionReport, SyncFailure>>,
     },
-    ResolveConflict {
-        conflict_id: String,
-        choice: ConflictChoice,
+    /// Records every choice, then runs one cycle that consumes them all.
+    ResolveConflicts {
+        resolutions: Vec<SyncResolution>,
         reply: RpcReplyPort<Result<CycleReport, SyncFailure>>,
     },
     Conflicts(RpcReplyPort<Vec<SyncConflict>>),
+    /// The devices that committed to the configured vault, newest first.
+    Devices(RpcReplyPort<Result<Vec<SyncDevice>, SyncFailure>>),
     RestoreSnapshot {
         snapshot_id: String,
         reply: RpcReplyPort<Result<(), SyncFailure>>,
@@ -98,7 +101,6 @@ pub(super) struct State {
     adapters: Option<Arc<dyn RemoteStoreFactory>>,
     shutdown: CancellationToken,
     status: SyncStatus,
-    meta: SyncMeta,
     conflicts: Vec<SyncConflict>,
     /// Set for one cycle after an explicit sync-now, so a refused candidate is
     /// retried even though its content did not change.
@@ -174,7 +176,6 @@ impl SyncActor {
         let report = run_cycle(super::engine::CycleInput {
             ports: &state.ports,
             store,
-            meta: &state.meta,
             settings: &state.settings,
             status: &mut status,
             retry_blocked: state.retry_blocked,
@@ -194,6 +195,61 @@ impl SyncActor {
         }
         state.publish();
         Ok(report)
+    }
+
+    /// Checks the endpoint, then reads the head of the vault it holds. The
+    /// endpoint may hold a vault this device never joined, so the head is read
+    /// without this device's vault identity.
+    async fn describe_endpoint(
+        store: &dyn nyanpasu_contracts::sync::RemoteStore,
+    ) -> Result<SyncConnectionReport, SyncFailure> {
+        store
+            .check()
+            .await
+            .map_err(|source| to_failure(&CycleError::Remote { source }))?;
+        let head = fetch_head(store, &SyncMeta::default())
+            .await
+            .map_err(|error| to_failure(&error))?;
+        Ok(SyncConnectionReport {
+            head: head.as_ref().map(super::status::head_of),
+        })
+    }
+
+    /// Reads every commit of the vault and keeps each device's newest one.
+    async fn list_devices(state: &State) -> Result<Vec<SyncDevice>, SyncFailure> {
+        let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
+        if !state.settings.enabled {
+            return Err(SyncFailure::NotConfigured);
+        }
+        let store = open_store(adapters, &state.settings, &Self::secrets(state))
+            .map_err(|error| to_failure(&error))?;
+        let commits = list_commits(store.as_ref())
+            .await
+            .map_err(|error| to_failure(&error))?;
+        let this_device = state
+            .ports
+            .state
+            .load()
+            .ok()
+            .and_then(|loaded| loaded.meta.device_id);
+        let mut devices: Vec<SyncDevice> = Vec::new();
+        // Commits come newest first, so the first one seen per device wins.
+        for commit in commits {
+            if devices
+                .iter()
+                .any(|device| device.id == commit.device.id.as_str())
+            {
+                continue;
+            }
+            devices.push(SyncDevice {
+                id: commit.device.id.as_str().to_owned(),
+                name: commit.device.name,
+                last_commit_at: commit.created_at,
+                generation: commit.generation,
+                this_device: this_device.as_ref() == Some(&commit.device.id),
+            });
+        }
+        Ok(devices)
     }
 
     /// Tells the facade the committed settings, so it can re-register the job.
@@ -270,10 +326,6 @@ impl Actor for SyncActor {
                 .count() as u32;
             status.last_success_at = loaded.meta.last_success_at;
         }
-        let meta = loaded
-            .as_ref()
-            .map(|loaded| loaded.meta.clone())
-            .unwrap_or_default();
         let conflicts = loaded.map(|loaded| loaded.conflicts).unwrap_or_default();
         Ok(State {
             ports: args.ports,
@@ -282,7 +334,6 @@ impl Actor for SyncActor {
             adapters: args.adapters,
             shutdown: args.shutdown,
             status,
-            meta,
             conflicts,
             retry_blocked: true,
         })
@@ -389,32 +440,32 @@ impl Actor for SyncActor {
                     Ok(store)
                 })();
                 let result = match result {
-                    Ok(store) => {
-                        let check = store.check().await;
-                        check.map_err(|source| to_failure(&CycleError::Remote { source }))
-                    }
+                    Ok(store) => Self::describe_endpoint(store.as_ref()).await,
                     Err(failure) => Err(failure),
                 };
                 let _ = reply.send(result);
             }
-            Message::ResolveConflict {
-                conflict_id,
-                choice,
-                reply,
-            } => {
-                let mut found = false;
-                for conflict in &mut state.conflicts {
-                    if conflict.id == conflict_id {
-                        conflict.resolution = Some(choice);
-                        found = true;
-                    }
-                }
-                if !found {
+            Message::ResolveConflicts { resolutions, reply } => {
+                // Every id must name an open conflict before any choice is
+                // recorded, so a stale batch changes nothing.
+                if let Some(unknown) = resolutions.iter().find(|resolution| {
+                    !state
+                        .conflicts
+                        .iter()
+                        .any(|conflict| conflict.id == resolution.conflict_id)
+                }) {
                     let failure = SyncFailure::Failed {
-                        reason: format!("no open conflict {conflict_id:?}"),
+                        reason: format!("no open conflict {:?}", unknown.conflict_id),
                     };
                     let _ = reply.send(Err(failure));
                     return Ok(());
+                }
+                for resolution in &resolutions {
+                    for conflict in &mut state.conflicts {
+                        if conflict.id == resolution.conflict_id {
+                            conflict.resolution = Some(resolution.choice);
+                        }
+                    }
                 }
                 state.status.open_conflicts = state
                     .conflicts
@@ -438,6 +489,9 @@ impl Actor for SyncActor {
             }
             Message::Conflicts(reply) => {
                 let _ = reply.send(state.conflicts.clone());
+            }
+            Message::Devices(reply) => {
+                let _ = reply.send(Self::list_devices(state).await);
             }
             Message::RestoreSnapshot { snapshot_id, reply } => {
                 let result = state

@@ -12,7 +12,9 @@ use nyanpasu_core::{
     client::NyanpasuClient,
     sync::{SettingsReply, SnapshotSummary},
 };
-use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflict, SyncStatus};
+use nyanpasu_runtime_values::sync::{
+    SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
+};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -62,6 +64,13 @@ pub fn list_sync_snapshots(client: RpcState<'_, NyanpasuClient>) -> Vec<Snapshot
     client.list_sync_snapshots()
 }
 
+/// Devices that committed to the vault, newest first; names are user-chosen.
+#[nyanpasu_rpc::rpc(query, sensitive)]
+#[specta::specta]
+pub async fn list_sync_devices(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<SyncDevice>> {
+    Ok(client.list_sync_devices().await?)
+}
+
 /// Saves the provider, its secrets and the sync options.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
@@ -75,14 +84,15 @@ pub async fn configure_sync(
         .await?)
 }
 
-/// Checks reachability and credentials without saving anything.
+/// Checks reachability and credentials without saving anything, and reports
+/// the vault the endpoint already holds.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
 pub async fn test_sync_connection(
     client: RpcState<'_, NyanpasuClient>,
     settings: SyncSettings,
     secrets: Option<SyncSecrets>,
-) -> Result<()> {
+) -> Result<SyncConnectionReport> {
     Ok(client
         .test_sync_connection(settings, secrets.map(Into::into))
         .await?)
@@ -109,18 +119,15 @@ pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunVie
     Ok(client.sync_now().await?.into())
 }
 
-/// Records a conflict resolution and runs a cycle.
+/// Records several conflict resolutions and runs one cycle; an unknown
+/// conflict id records none of them.
 #[nyanpasu_rpc::rpc]
 #[specta::specta]
-pub async fn resolve_sync_conflict(
+pub async fn resolve_sync_conflicts(
     client: RpcState<'_, NyanpasuClient>,
-    conflict_id: String,
-    choice: ConflictChoice,
+    resolutions: Vec<SyncResolution>,
 ) -> Result<SyncRunView> {
-    Ok(client
-        .resolve_sync_conflict(conflict_id, choice)
-        .await?
-        .into())
+    Ok(client.resolve_sync_conflicts(resolutions).await?.into())
 }
 
 /// Re-applies a snapshot's pre-images; the next cycle pushes them.

@@ -142,6 +142,32 @@ pub struct SyncResolution {
     pub choice: ConflictChoice,
 }
 
+/// What a connection test found at the endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncConnectionReport {
+    /// The newest commit of the vault there, or `None` for an empty endpoint.
+    pub head: Option<SyncHead>,
+}
+
+/// A device that has committed to the vault, from its newest commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncDevice {
+    pub id: String,
+    pub name: String,
+    pub last_commit_at: String,
+    pub generation: u64,
+    /// Whether this is the device answering.
+    pub this_device: bool,
+}
+
+/// What the last completed cycle moved, by item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncChanges {
+    pub pushed: u32,
+    pub pulled: u32,
+    pub merged: u32,
+}
+
 /// The full sync status, published as `SyncStatusChanged`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncStatus {
@@ -159,6 +185,10 @@ pub struct SyncStatus {
     /// The last cycle merged a diverged remote branch.
     #[serde(default)]
     pub diverged: bool,
+    /// What the last completed cycle moved. Kept in memory only, so it is
+    /// absent until a cycle completes after the application starts.
+    #[serde(default)]
+    pub last_changes: Option<SyncChanges>,
 }
 
 impl Default for SyncStatus {
@@ -175,6 +205,7 @@ impl Default for SyncStatus {
             blocked_items: Vec::new(),
             head: None,
             diverged: false,
+            last_changes: None,
         }
     }
 }

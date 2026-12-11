@@ -6,8 +6,13 @@ import { test } from 'node:test'
 import { Resvg } from '@resvg/resvg-js'
 import { WORKSPACE_ROOT } from '../../shared/repo-paths.ts'
 import {
+  DOCK_ICON_CENTER,
+  DOCK_ICON_SIZE,
+  DOCK_ICON_TILE_INSET,
+  dockOpticalCenter,
   EASTER_EGG_CANVAS,
   LOGO_EASTER_EGG_ASSETS,
+  renderEasterEggDockIcon,
   renderEasterEggWindowIcon,
   renderTrayIcon,
   renderTrayIcons,
@@ -106,6 +111,86 @@ test('every easter egg has a window icon the size of the app icon', async () => 
     assert.equal(pngHeader(window).width, WINDOW_ICON_SIZE)
     assert.equal(pngHeader(window).height, WINDOW_ICON_SIZE)
   }
+})
+
+test('every easter egg has a Dock icon on a rounded tile', async () => {
+  const rendered = await renderTrayIcons(dirs)
+  const inset = DOCK_ICON_TILE_INSET
+
+  for (const { name } of LOGO_EASTER_EGG_ASSETS) {
+    const dock = rendered.get(`easter-eggs/macos/${name}.png`)
+    assert.ok(dock != null, name)
+    assert.equal(pngHeader(dock).width, DOCK_ICON_SIZE)
+    assert.equal(pngHeader(dock).height, DOCK_ICON_SIZE)
+
+    const image = new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${DOCK_ICON_SIZE}" height="${DOCK_ICON_SIZE}"><image href="data:image/png;base64,${dock.toString('base64')}" width="${DOCK_ICON_SIZE}" height="${DOCK_ICON_SIZE}"/></svg>`,
+    ).render()
+    const alpha = (x: number, y: number) =>
+      image.pixels[(y * image.width + x) * 4 + 3]
+
+    // The tile's corners are rounded off, and the margin around it is empty.
+    assert.equal(alpha(inset + 2, inset + 2), 0, `${name} corner`)
+    assert.equal(alpha(inset - 6, DOCK_ICON_SIZE / 2), 0, `${name} margin`)
+    assert.equal(alpha(inset + 4, DOCK_ICON_SIZE / 2), 255, `${name} tile`)
+  }
+})
+
+test('every Dock icon is centered down and stays on its tile', async () => {
+  const rendered = await renderTrayIcons(dirs)
+  const inset = DOCK_ICON_TILE_INSET
+  const end = DOCK_ICON_SIZE - inset
+
+  for (const { name } of LOGO_EASTER_EGG_ASSETS) {
+    const dock = rendered.get(`easter-eggs/macos/${name}.png`)
+    assert.ok(dock != null, name)
+    const image = new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${DOCK_ICON_SIZE}" height="${DOCK_ICON_SIZE}"><image href="data:image/png;base64,${dock.toString('base64')}" width="${DOCK_ICON_SIZE}" height="${DOCK_ICON_SIZE}"/></svg>`,
+    ).render()
+
+    // The art is whatever is not the white of the tile. `pixels` copies the
+    // image on every read.
+    const { pixels } = image
+    let left = DOCK_ICON_SIZE
+    let right = -1
+    let top = DOCK_ICON_SIZE
+    let bottom = -1
+    for (let row = 0; row < image.height; row++) {
+      for (let column = 0; column < image.width; column++) {
+        const pixel = (row * image.width + column) * 4
+        const ink =
+          pixels[pixel + 3] === 255 &&
+          (pixels[pixel] < 200 ||
+            pixels[pixel + 1] < 200 ||
+            pixels[pixel + 2] < 200)
+        if (!ink) continue
+        left = Math.min(left, column)
+        right = Math.max(right, column)
+        top = Math.min(top, row)
+        bottom = Math.max(bottom, row)
+      }
+    }
+
+    assert.ok(
+      Math.abs((top + bottom) / 2 - DOCK_ICON_CENTER.y) <= 1,
+      `${name} is centered down at ${(top + bottom) / 2}`,
+    )
+    assert.ok(
+      left >= inset && right < end && top >= inset && bottom < end,
+      `${name} stays on the tile`,
+    )
+  }
+})
+
+test('an accessory pulls the optical center part of the way', () => {
+  const body = dockOpticalCenter({ left: 400, right: 600 })
+  assert.equal(body, 507, 'an accessory on the body leaves its center')
+
+  // The span of body and accessory is 303 to 875, centered at 589.
+  assert.equal(dockOpticalCenter({ left: 500, right: 875 }), 548)
+  assert.equal(dockOpticalCenter({ left: 303, right: 875 }), 548)
+  // An accessory to the left pulls it left.
+  assert.ok(dockOpticalCenter({ left: 200, right: 500 }) < 507)
 })
 
 test('every accessory stays inside the easter egg canvas', async () => {

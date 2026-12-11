@@ -21,7 +21,7 @@ import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { m } from '@/paraglide/messages'
-import { queryClient, rpc } from '@/services/rpc'
+import { demoBackend, queryClient, rpc } from '@/services/rpc'
 import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
 import {
@@ -38,7 +38,11 @@ import {
   useSettings,
   type AnyDegradation,
 } from '@nyanpasu/query'
-import { type DegradationPhase } from '@nyanpasu/rpc/types'
+import type { ConnectionDetailsTransport } from '@nyanpasu/rpc'
+import type {
+  ClashConnectionDetails_Serialize,
+  DegradationPhase,
+} from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import {
   createRootRouteWithContext,
@@ -351,6 +355,11 @@ function AuthenticatedApp() {
       onDegraded={onDegraded}
       kvPersistence={canReadSettings ? 'backend' : 'local'}
       clashWsEnabled={canReadTraffic}
+      connectionDetailsTransport={
+        demoBackend?.transport.connectionDetails as
+          | ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
+          | undefined
+      }
     >
       <BlockTaskProvider>
         <LanguageProvider enabled={canReadSettings}>

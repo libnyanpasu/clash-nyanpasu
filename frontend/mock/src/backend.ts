@@ -1,6 +1,7 @@
 import {
   createRpcClient,
   RpcFailure,
+  type ConnectionDetailsTransport,
   type RpcClient,
   type RpcTransport,
 } from '@nyanpasu/rpc'
@@ -46,6 +47,10 @@ export interface MockBackendOptions<W> {
     context: MockContext<W>,
     onDemand: (event: string, stream: DemandStream) => void,
   ) => void
+  /** Optional connection-details stream for pages that subscribe to live rows. */
+  connectionDetails?: (
+    context: MockContext<W>,
+  ) => ConnectionDetailsTransport<unknown>
   seed?: number
   now?: () => number
 }
@@ -139,6 +144,9 @@ export function createMockBackend<W>(
   }
 
   options.streams?.(context, bus.onDemand)
+  if (options.connectionDetails) {
+    transport.connectionDetails = options.connectionDetails(context)
+  }
 
   return {
     transport,

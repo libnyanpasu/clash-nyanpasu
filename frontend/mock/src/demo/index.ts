@@ -1,7 +1,10 @@
 import { createMockBackend, type MockBackend } from '../backend'
 import { appHandlers } from './app/handlers'
 import { clashHandlers } from './clash/handlers'
-import { clashStreams } from './clash/streams'
+import {
+  clashStreams,
+  createDemoConnectionDetailsTransport,
+} from './clash/streams'
 import type { DemoScenario } from './scenario'
 import { createWorld, type DemoWorld } from './world'
 
@@ -26,6 +29,7 @@ export function createDemoBackend(
     createWorld: createWorld(options.scenario ?? 'default'),
     handlers: { ...appHandlers, ...clashHandlers },
     streams: clashStreams,
+    connectionDetails: createDemoConnectionDetailsTransport,
     seed: options.seed,
   })
   return {

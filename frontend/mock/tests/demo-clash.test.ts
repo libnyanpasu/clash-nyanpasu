@@ -99,3 +99,32 @@ test('the error scenario reports a core that failed to start', async () => {
   expect((await rpc.getProxies()).groups).toEqual([])
   backend.dispose()
 })
+
+test('connection details stream ticks on demand and stops on unsubscribe', () => {
+  vi.useFakeTimers()
+  const { backend } = setup()
+  const details = backend.transport.connectionDetails
+  expect(details).toBeDefined()
+
+  const frames: unknown[] = []
+  const onOpen = vi.fn()
+  const stop = details!.listen({
+    onOpen,
+    onMessage: (frame) => frames.push(frame),
+    onError: () => {},
+  })
+
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(frames).toHaveLength(1)
+  expect(
+    (frames[0] as { connections: unknown[] }).connections.length,
+  ).toBeGreaterThan(0)
+
+  vi.advanceTimersByTime(2000)
+  expect(frames).toHaveLength(3)
+
+  stop()
+  vi.advanceTimersByTime(5000)
+  expect(frames).toHaveLength(3)
+  backend.dispose()
+})

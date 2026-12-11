@@ -3,6 +3,7 @@ import {
   createCommandTransport,
   type RpcCommandTransport,
 } from './command-transport'
+import type { ConnectionDetailsTransport } from './connection-details-transport'
 import {
   createHttpEventTransport,
   type RpcEventTransport,
@@ -17,6 +18,7 @@ export type RpcTransport = {
   commands: RpcCommandTransport
   events: RpcEventTransport
   icons: RpcIconTransport
+  connectionDetails?: ConnectionDetailsTransport<unknown>
 }
 
 export interface DefaultRpcTransportOptions {

@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use super::config::{DnsHijackMode, OpenWrtTransparentConfig, TransparentMode};
+use super::config::{DnsHijackMode, OpenWrtTransparentConfig, PortSpec, TransparentMode};
 
 /// Name of the dedicated OpenWrt nftables table owned exclusively by `nyanpasu-netd`.
 pub const NFT_TABLE_NAME: &str = "nyanpasu";
@@ -52,7 +52,7 @@ fn sanitize_ifname(raw: &str) -> Option<&str> {
     }
 }
 
-fn sanitize_mac(raw: &str) -> Option<String> {
+pub(super) fn sanitize_mac(raw: &str) -> Option<String> {
     let s = raw.trim().to_ascii_lowercase();
     let parts: Vec<&str> = s.split(':').collect();
     if parts.len() == 6
@@ -63,6 +63,68 @@ fn sanitize_mac(raw: &str) -> Option<String> {
         Some(s)
     } else {
         None
+    }
+}
+
+/// Sorts and merges overlapping or adjacent ranges; `nft` rejects overlapping interval elements.
+fn merge_port_ranges(specs: &[PortSpec]) -> Vec<String> {
+    let mut ranges: Vec<(u16, u16)> = specs.iter().map(|s| (s.start(), s.end())).collect();
+    ranges.sort_unstable();
+    let mut merged: Vec<(u16, u16)> = Vec::new();
+    for (start, end) in ranges {
+        match merged.last_mut() {
+            Some(last) if u32::from(start) <= u32::from(last.1) + 1 => last.1 = last.1.max(end),
+            _ => merged.push((start, end)),
+        }
+    }
+    merged
+        .into_iter()
+        .map(|(a, b)| {
+            if a == b {
+                a.to_string()
+            } else {
+                format!("{a}-{b}")
+            }
+        })
+        .collect()
+}
+
+/// Allow-list returns: when any allow list is configured, a source in none of them is returned
+/// (not intercepted). One rule per intercepted family; within a rule the `!=` conditions AND
+/// together, so a source is kept when it matches the family's CIDR set OR the MAC set.
+fn allow_list_rules(config: &OpenWrtTransparentConfig, allow_macs: &[String]) -> Vec<String> {
+    let acl = &config.acl;
+    if acl.allow_ipv4.is_empty() && acl.allow_ipv6.is_empty() && acl.allow_macs.is_empty() {
+        return Vec::new();
+    }
+    let mac_cond = (!allow_macs.is_empty()).then_some("ether saddr != @allow_macs");
+    let family_rule = |nfproto: &str, cidr_cond: Option<&str>| {
+        let conds: Vec<&str> = cidr_cond.into_iter().chain(mac_cond).collect();
+        if conds.is_empty() {
+            format!("meta nfproto {nfproto} return")
+        } else {
+            format!("meta nfproto {nfproto} {} return", conds.join(" "))
+        }
+    };
+    let mut rules = vec![family_rule(
+        "ipv4",
+        (!acl.allow_ipv4.is_empty()).then_some("ip saddr != @allow_ipv4"),
+    )];
+    if config.ipv6_enabled {
+        rules.push(family_rule(
+            "ipv6",
+            (!acl.allow_ipv6.is_empty()).then_some("ip6 saddr != @allow_ipv6"),
+        ));
+    }
+    rules
+}
+
+/// Reject UDP/443 so QUIC clients fall back to TCP; IPv6 only when it is intercepted.
+fn quic_reject_rule(config: &OpenWrtTransparentConfig) -> &'static str {
+    if config.ipv6_enabled {
+        "udp dport 443 reject"
+    } else {
+        "meta nfproto ipv4 udp dport 443 reject"
     }
 }
 
@@ -203,6 +265,38 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
         let _ = writeln!(out, "  }}");
     }
 
+    if config.ipv6_enabled && !config.acl.allow_ipv6.is_empty() {
+        let _ = writeln!(out, "  set allow_ipv6 {{");
+        let _ = writeln!(out, "    type ipv6_addr");
+        let _ = writeln!(out, "    flags interval");
+        let _ = writeln!(
+            out,
+            "    elements = {{ {} }}",
+            config
+                .acl
+                .allow_ipv6
+                .iter()
+                .map(|n| n.trunc().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let _ = writeln!(out, "  }}");
+    }
+
+    let allow_macs: Vec<String> = config
+        .acl
+        .allow_macs
+        .iter()
+        .filter_map(|m| sanitize_mac(m))
+        .collect();
+    if !allow_macs.is_empty() {
+        let _ = writeln!(out, "  set allow_macs {{");
+        let _ = writeln!(out, "    type ether_addr");
+        let _ = writeln!(out, "    elements = {{ {} }}", allow_macs.join(", "));
+        let _ = writeln!(out, "  }}");
+    }
+    let allow_rules = allow_list_rules(config, &allow_macs);
+
     if !config.acl.bypass_dst_ports.is_empty() {
         let _ = writeln!(out, "  set bypass_dst_ports {{");
         let _ = writeln!(out, "    type inet_service");
@@ -216,6 +310,18 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join(", ")
+        );
+        let _ = writeln!(out, "  }}");
+    }
+
+    if !config.acl.proxy_dst_ports.is_empty() {
+        let _ = writeln!(out, "  set proxy_dst_ports {{");
+        let _ = writeln!(out, "    type inet_service");
+        let _ = writeln!(out, "    flags interval");
+        let _ = writeln!(
+            out,
+            "    elements = {{ {} }}",
+            merge_port_ranges(&config.acl.proxy_dst_ports).join(", ")
         );
         let _ = writeln!(out, "  }}");
     }
@@ -235,8 +341,8 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
         if !config.acl.bypass_ipv4.is_empty() {
             let _ = writeln!(out, "    ip saddr @bypass_ipv4 return");
         }
-        if !config.acl.allow_ipv4.is_empty() {
-            let _ = writeln!(out, "    meta nfproto ipv4 ip saddr != @allow_ipv4 return");
+        for rule in &allow_rules {
+            let _ = writeln!(out, "    {rule}");
         }
         let _ = writeln!(
             out,
@@ -294,13 +400,28 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
             if config.ipv6_enabled && !config.acl.bypass_ipv6.is_empty() {
                 let _ = writeln!(out, "    ip6 saddr @bypass_ipv6 return");
             }
-            if !config.acl.allow_ipv4.is_empty() {
-                let _ = writeln!(out, "    meta nfproto ipv4 ip saddr != @allow_ipv4 return");
+            for rule in &allow_rules {
+                let _ = writeln!(out, "    {rule}");
             }
             if !config.acl.bypass_dst_ports.is_empty() {
                 let _ = writeln!(out, "    th dport @bypass_dst_ports return");
             }
-            // 5. Fake-IP interception MUST precede reserved-address bypass
+            // 5. Fake-IP interception MUST precede reserved-address bypass; QUIC to a Fake-IP is
+            // rejected first so the client falls back to TCP.
+            if config.block_quic {
+                let _ = writeln!(
+                    out,
+                    "    ip daddr {} udp dport 443 reject",
+                    config.fake_ip_v4.trunc()
+                );
+                if config.ipv6_enabled {
+                    let _ = writeln!(
+                        out,
+                        "    ip6 daddr {} udp dport 443 reject",
+                        config.fake_ip_v6.trunc()
+                    );
+                }
+            }
             let _ = writeln!(
                 out,
                 "    ip daddr {} meta l4proto {{ tcp, udp }} tproxy ip to :{} meta mark set (meta mark & 0x{:x}) | 0x{:x} accept",
@@ -319,6 +440,14 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
                     config.fwmark
                 );
             }
+            // 5b. Proxy-only destination ports. After Fake-IP interception: a Fake-IP has no
+            // meaning outside the core, so returning one would only break the connection.
+            if !config.acl.proxy_dst_ports.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "    meta l4proto {{ tcp, udp }} th dport != @proxy_dst_ports return"
+                );
+            }
             // 6. Local & reserved address bypass (placed AFTER Fake-IP interception)
             let _ = writeln!(
                 out,
@@ -327,6 +456,10 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
             let _ = writeln!(out, "    ip daddr @reserved_v4 return");
             if config.ipv6_enabled {
                 let _ = writeln!(out, "    ip6 daddr @reserved_v6 return");
+            }
+            // 6b. Block QUIC for everything that would otherwise be proxied
+            if config.block_quic {
+                let _ = writeln!(out, "    {}", quic_reject_rule(config));
             }
             // 7. Capture remaining LAN TCP/UDP via TProxy
             let _ = writeln!(
@@ -359,24 +492,40 @@ pub fn render_apply_nft(config: &OpenWrtTransparentConfig) -> String {
             if !config.acl.bypass_ipv4.is_empty() {
                 let _ = writeln!(out, "    ip saddr @bypass_ipv4 return");
             }
-            if !config.acl.allow_ipv4.is_empty() {
-                let _ = writeln!(out, "    meta nfproto ipv4 ip saddr != @allow_ipv4 return");
+            for rule in &allow_rules {
+                let _ = writeln!(out, "    {rule}");
             }
             if !config.acl.bypass_dst_ports.is_empty() {
                 let _ = writeln!(out, "    th dport @bypass_dst_ports return");
             }
-            // Fake-IP BEFORE reserved bypass
+            // Fake-IP BEFORE reserved bypass; QUIC to a Fake-IP is rejected first.
+            if config.block_quic {
+                let _ = writeln!(
+                    out,
+                    "    ip daddr {} udp dport 443 reject",
+                    config.fake_ip_v4.trunc()
+                );
+            }
             let _ = writeln!(
                 out,
                 "    ip daddr {} meta l4proto tcp redirect to :{}",
                 config.fake_ip_v4.trunc(),
                 config.redir_port
             );
+            if !config.acl.proxy_dst_ports.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "    meta l4proto {{ tcp, udp }} th dport != @proxy_dst_ports return"
+                );
+            }
             let _ = writeln!(
                 out,
                 "    fib daddr type {{ local, broadcast, multicast, anycast }} return"
             );
             let _ = writeln!(out, "    ip daddr @reserved_v4 return");
+            if config.block_quic {
+                let _ = writeln!(out, "    meta nfproto ipv4 udp dport 443 reject");
+            }
             let _ = writeln!(
                 out,
                 "    meta nfproto ipv4 meta l4proto tcp redirect to :{}",
@@ -568,5 +717,171 @@ mod tests {
         assert_eq!(ct.len(), 2);
         assert_eq!(ct[0], vec!["-D", "-f", "ipv4", "--src", "192.168.1.0/24"]);
         assert_eq!(ct[1], vec!["-D", "-f", "ipv6", "--src", "fd00:1::/64"]);
+    }
+
+    fn enabled() -> OpenWrtTransparentConfig {
+        OpenWrtTransparentConfig {
+            enabled: true,
+            ..Default::default()
+        }
+    }
+
+    fn pos(script: &str, needle: &str) -> usize {
+        script
+            .find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}` in:\n{script}"))
+    }
+
+    #[test]
+    fn unset_new_options_render_no_new_state() {
+        let script = render_apply_nft(&enabled());
+        for needle in ["allow_", "proxy_dst_ports", "443 reject", "saddr !="] {
+            assert!(!script.contains(needle), "unexpected `{needle}`");
+        }
+    }
+
+    #[test]
+    fn allow_list_matches_any_family_set_or_mac_and_bypass_comes_first() {
+        let mut cfg = enabled();
+        cfg.ipv6_enabled = true;
+        cfg.acl.allow_ipv4 = vec!["192.168.1.0/24".parse().unwrap()];
+        cfg.acl.allow_ipv6 = vec!["fd00:1::/64".parse().unwrap()];
+        cfg.acl.allow_macs = vec!["AA:BB:CC:DD:EE:01".into()];
+        cfg.acl.bypass_ipv4 = vec!["192.168.1.50/32".parse().unwrap()];
+        let script = render_apply_nft(&cfg);
+
+        assert!(script.contains("set allow_ipv6 {"));
+        assert!(script.contains("elements = { aa:bb:cc:dd:ee:01 }"));
+        let v4 = "meta nfproto ipv4 ip saddr != @allow_ipv4 ether saddr != @allow_macs return";
+        let v6 = "meta nfproto ipv6 ip6 saddr != @allow_ipv6 ether saddr != @allow_macs return";
+        let prerouting = &script[pos(&script, "chain prerouting {")..];
+        assert!(prerouting.contains(v4) && prerouting.contains(v6));
+        assert!(pos(prerouting, "ip saddr @bypass_ipv4 return") < pos(prerouting, v4));
+        assert!(pos(prerouting, v4) < pos(prerouting, "ip daddr 198.18.0.0/15"));
+        // The DNS hijack honors the same allow list.
+        let dns = &script[pos(&script, "chain dns_prerouting")..pos(&script, "chain prerouting {")];
+        assert!(dns.contains(v4) && dns.contains(v6));
+    }
+
+    #[test]
+    fn allow_list_is_fail_closed_for_families_without_entries() {
+        let mut cfg = enabled();
+        cfg.ipv6_enabled = true;
+        cfg.acl.allow_ipv4 = vec!["192.168.1.0/24".parse().unwrap()];
+        let script = render_apply_nft(&cfg);
+        assert!(script.contains("    meta nfproto ipv6 return\n"));
+        assert!(!script.contains("set allow_ipv6"));
+
+        // MAC-only list: both families match on the MAC alone.
+        let mut cfg = enabled();
+        cfg.acl.allow_macs = vec!["aa:bb:cc:dd:ee:01".into()];
+        let script = render_apply_nft(&cfg);
+        assert!(script.contains("meta nfproto ipv4 ether saddr != @allow_macs return"));
+        assert!(!script.contains("nfproto ipv6"));
+
+        // Only unusable MACs: nothing matches, so nothing is intercepted.
+        let mut cfg = enabled();
+        cfg.acl.allow_macs = vec!["not-a-mac".into()];
+        let script = render_apply_nft(&cfg);
+        assert!(script.contains("    meta nfproto ipv4 return\n"));
+        assert!(!script.contains("set allow_macs"));
+    }
+
+    #[test]
+    fn proxy_ports_merge_ranges_and_sit_after_mgmt_bypass_and_fake_ip() {
+        let mut cfg = enabled();
+        cfg.acl.proxy_dst_ports = ["80", "443", "8080", "1000-2000", "1500-2500", "2501"]
+            .iter()
+            .map(|p| p.parse().unwrap())
+            .collect();
+        cfg.acl.bypass_dst_ports = vec![8080];
+        let script = render_apply_nft(&cfg);
+
+        assert!(script.contains("elements = { 80, 443, 1000-2501, 8080 }"));
+        let prerouting = &script[pos(&script, "chain prerouting {")..];
+        let mgmt = pos(prerouting, "tcp dport @mgmt_ports return");
+        let bypass = pos(prerouting, "th dport @bypass_dst_ports return");
+        let fake = pos(prerouting, "ip daddr 198.18.0.0/15");
+        let filter = pos(prerouting, "th dport != @proxy_dst_ports return");
+        let catch_all = pos(
+            prerouting,
+            "meta nfproto ipv4 meta l4proto { tcp, udp } tproxy",
+        );
+        assert!(mgmt < bypass && bypass < fake && fake < filter && filter < catch_all);
+    }
+
+    #[test]
+    fn proxy_ports_never_expose_management_ports() {
+        let mut cfg = enabled();
+        cfg.acl.proxy_dst_ports = vec!["22".parse().unwrap(), "1-65535".parse().unwrap()];
+        cfg.management_ports = vec![8443];
+        let script = render_apply_nft(&cfg);
+        assert!(script.contains("elements = { 22, 80, 443, 7899, 8443 }"));
+        let prerouting = &script[pos(&script, "chain prerouting {")..];
+        assert!(
+            pos(
+                prerouting,
+                "fib daddr type local tcp dport @mgmt_ports return"
+            ) < pos(prerouting, "@proxy_dst_ports")
+        );
+    }
+
+    #[test]
+    fn quic_block_covers_both_families_only_when_ipv6_is_intercepted() {
+        let mut cfg = enabled();
+        cfg.block_quic = true;
+        let v4 = render_apply_nft(&cfg);
+        assert!(v4.contains("meta nfproto ipv4 udp dport 443 reject"));
+        assert!(!v4.contains("ip6 daddr fc00::/18 udp dport 443 reject"));
+
+        cfg.ipv6_enabled = true;
+        let v6 = render_apply_nft(&cfg);
+        assert!(v6.contains("    udp dport 443 reject\n"));
+        assert!(v6.contains("ip6 daddr fc00::/18 udp dport 443 reject"));
+    }
+
+    #[test]
+    fn quic_block_only_hits_sources_and_destinations_that_would_be_proxied() {
+        let mut cfg = enabled();
+        cfg.block_quic = true;
+        cfg.acl.bypass_macs = vec!["aa:bb:cc:dd:ee:ff".into()];
+        cfg.acl.allow_ipv4 = vec!["192.168.1.0/24".parse().unwrap()];
+        cfg.acl.proxy_dst_ports = vec!["443".parse().unwrap()];
+        let script = render_apply_nft(&cfg);
+        let prerouting = &script[pos(&script, "chain prerouting {")..];
+        let quic = pos(prerouting, "meta nfproto ipv4 udp dport 443 reject");
+        for earlier in [
+            "iifname != @lan_ifs return",
+            "tcp dport @mgmt_ports return",
+            "ether saddr @bypass_macs return",
+            "ip saddr != @allow_ipv4 return",
+            "th dport != @proxy_dst_ports return",
+            "ip daddr @reserved_v4 return",
+        ] {
+            assert!(
+                pos(prerouting, earlier) < quic,
+                "`{earlier}` must precede QUIC reject"
+            );
+        }
+        assert!(
+            quic < pos(
+                prerouting,
+                "meta nfproto ipv4 meta l4proto { tcp, udp } tproxy"
+            )
+        );
+    }
+
+    #[test]
+    fn redirect_mode_honors_allow_ports_and_quic() {
+        let mut cfg = enabled();
+        cfg.mode = TransparentMode::Redirect;
+        cfg.block_quic = true;
+        cfg.acl.allow_macs = vec!["aa:bb:cc:dd:ee:01".into()];
+        cfg.acl.proxy_dst_ports = vec!["443".parse().unwrap()];
+        let script = render_apply_nft(&cfg);
+        let chain = &script[pos(&script, "chain prerouting_redirect")..];
+        assert!(chain.contains("ether saddr != @allow_macs return"));
+        assert!(chain.contains("th dport != @proxy_dst_ports return"));
+        assert!(chain.contains("meta nfproto ipv4 udp dport 443 reject"));
     }
 }

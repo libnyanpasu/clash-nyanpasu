@@ -50,6 +50,7 @@ table inet nyanpasu {
     ether saddr @bypass_macs return
     ip saddr @bypass_ipv4 return
     meta nfproto ipv4 ip saddr != @allow_ipv4 return
+    meta nfproto ipv6 return
     meta nfproto ipv4 meta l4proto { udp, tcp } th dport 53 redirect to :1053
     ip6 saddr @bypass_ipv6 return
     meta nfproto ipv6 meta l4proto { udp, tcp } th dport 53 redirect to :1053
@@ -70,6 +71,7 @@ table inet nyanpasu {
     ip saddr @bypass_ipv4 return
     ip6 saddr @bypass_ipv6 return
     meta nfproto ipv4 ip saddr != @allow_ipv4 return
+    meta nfproto ipv6 return
     th dport @bypass_dst_ports return
     ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
     ip6 daddr fc00::/18 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept

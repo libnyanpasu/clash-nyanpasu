@@ -8,7 +8,7 @@ import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 
 /** The panels a profile's detail page opens beside its rows. */
-export const DETAIL_PANELS = ['transforms', 'sync'] as const
+export const DETAIL_PANELS = ['transforms', 'members', 'sync'] as const
 
 export type DetailPanelKind = (typeof DETAIL_PANELS)[number]
 

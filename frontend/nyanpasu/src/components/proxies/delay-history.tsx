@@ -12,6 +12,13 @@ import DelayChip from './delay-chip'
 
 const HISTORY_LIMIT = 10
 
+export type DelayHistoryMeta = {
+  type: string
+  provider?: string | null
+  dialerProxy?: string | null
+  leaf?: string
+}
+
 export function DelayHistoryBar({
   history,
 }: {
@@ -39,7 +46,15 @@ export function DelayHistoryBar({
 
 // Rendered only while the tooltip is open, so the nodes of a grid do no
 // history formatting when they re-render.
-function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
+function DelayHistoryContent({
+  history,
+  meta,
+  showInspectHint = false,
+}: {
+  history: DelayHistorySample[]
+  meta?: DelayHistoryMeta
+  showInspectHint?: boolean
+}) {
   const recent = history.slice(-HISTORY_LIMIT).reverse()
   const formatTime = (time: string) => {
     const date = new Date(time)
@@ -49,7 +64,36 @@ function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
   }
 
   return (
-    <div className="space-y-2 py-1" data-slot="proxy-delay-history">
+    <div className="max-w-72 space-y-2 py-1" data-slot="proxy-delay-history">
+      {meta && (
+        <div
+          className="border-outline-variant/50 flex flex-wrap items-center gap-1.5 border-b pb-2"
+          data-slot="proxy-delay-history-meta"
+        >
+          <span className="bg-primary/10 text-primary shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-medium uppercase">
+            {meta.type}
+          </span>
+
+          {meta.provider && (
+            <span className="text-on-surface-variant truncate text-[11px]">
+              {m.proxies_node_tooltip_provider({ provider: meta.provider })}
+            </span>
+          )}
+
+          {meta.dialerProxy && (
+            <span className="text-on-surface-variant truncate text-[11px]">
+              {m.proxies_node_tooltip_dialer({ dialer: meta.dialerProxy })}
+            </span>
+          )}
+
+          {meta.leaf && (
+            <span className="text-on-surface-variant truncate text-[11px]">
+              → {meta.leaf}
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="font-medium">{m.proxies_delay_history_title()}</div>
       {recent.length === 0 ? (
         <EmptyState
@@ -72,7 +116,7 @@ function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
                 {delay > 0 ? (
                   <DelayChip delay={delay} />
                 ) : (
-                  <span className="text-red-500">
+                  <span className="text-error">
                     {m.proxies_delay_history_failed()}
                   </span>
                 )}
@@ -80,6 +124,15 @@ function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
             ))}
           </ol>
         </>
+      )}
+
+      {showInspectHint && (
+        <div
+          className="text-on-surface-variant/80 border-outline-variant/50 border-t pt-1.5 text-[11px]"
+          data-slot="proxy-delay-history-hint"
+        >
+          {m.proxies_node_tooltip_hint()}
+        </div>
       )}
     </div>
   )
@@ -103,13 +156,25 @@ export function DelayHistoryTooltip({ children }: { children: ReactNode }) {
 
 export default function DelayHistory({
   history = [],
+  meta,
+  showInspectHint = false,
   children,
 }: {
   history?: DelayHistorySample[]
+  meta?: DelayHistoryMeta
+  showInspectHint?: boolean
   children: ReactElement
 }) {
   return (
-    <SharedTooltipTrigger content={<DelayHistoryContent history={history} />}>
+    <SharedTooltipTrigger
+      content={
+        <DelayHistoryContent
+          history={history}
+          meta={meta}
+          showInspectHint={showInspectHint}
+        />
+      }
+    >
       {children}
     </SharedTooltipTrigger>
   )

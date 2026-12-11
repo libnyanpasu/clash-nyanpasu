@@ -236,3 +236,96 @@ test('hovering a node shows its delay history', async () => {
     )
     .toContain('123 ms')
 })
+
+test('hovering a node with metadata and inspect handler shows meta strip and hint', async () => {
+  const onInspect = vi.fn()
+  const screen = await render(
+    <BlockTaskProvider>
+      <TooltipProvider>
+        <DelayHistoryTooltip>
+          <ProxyNodeButton
+            proxy={{
+              ...proxy,
+              provider: 'sub-a',
+              'dialer-proxy': 'relay-1',
+            }}
+            selectable
+            fixed={false}
+            onSelect={async () => {}}
+            onDelayTest={async () => {}}
+            onInspect={onInspect}
+            history={[]}
+            delay={undefined}
+            leaf="HK-01"
+          />
+        </DelayHistoryTooltip>
+      </TooltipProvider>
+    </BlockTaskProvider>,
+    { wrapper: AllPermissions },
+  )
+
+  await screen.getByRole('button', { name: /node-a/ }).hover()
+
+  await expect
+    .poll(
+      () =>
+        document.querySelector('[data-slot="proxy-delay-history-meta"]')
+          ?.textContent,
+    )
+    .toContain('sub-a')
+  expect(
+    document.querySelector('[data-slot="proxy-delay-history-meta"]')
+      ?.textContent,
+  ).toContain('relay-1')
+  expect(
+    document.querySelector('[data-slot="proxy-delay-history-meta"]')
+      ?.textContent,
+  ).toContain('→ HK-01')
+  expect(
+    document.querySelector('[data-slot="proxy-delay-history-hint"]'),
+  ).not.toBeNull()
+})
+
+test('clicking or pressing Enter/Space on the inspect control inspects without selecting', async () => {
+  const onSelect = vi.fn(async () => {})
+  const onInspect = vi.fn()
+  const screen = await render(
+    <BlockTaskProvider>
+      <TooltipProvider>
+        <DelayHistoryTooltip>
+          <ProxyNodeButton
+            proxy={proxy}
+            selectable
+            fixed={false}
+            onSelect={onSelect}
+            onDelayTest={async () => {}}
+            onInspect={onInspect}
+            history={[]}
+            delay={undefined}
+          />
+        </DelayHistoryTooltip>
+      </TooltipProvider>
+    </BlockTaskProvider>,
+    { wrapper: AllPermissions },
+  )
+
+  const inspectButton = screen.container.querySelector<HTMLElement>(
+    '[data-slot="proxy-node-inspect-button"]',
+  )!
+  expect(inspectButton).not.toBeNull()
+  expect(inspectButton.hasAttribute('data-loading')).toBe(false)
+
+  inspectButton.click()
+  expect(onInspect).toHaveBeenCalledTimes(1)
+  expect(onInspect).toHaveBeenCalledWith(proxy)
+  expect(onSelect).not.toHaveBeenCalled()
+
+  inspectButton.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+  )
+  inspectButton.dispatchEvent(
+    new KeyboardEvent('keydown', { key: ' ', bubbles: true }),
+  )
+  expect(onInspect).toHaveBeenCalledTimes(3)
+  expect(onSelect).not.toHaveBeenCalled()
+})

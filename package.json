@@ -119,7 +119,7 @@
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "@inlang/paraglide-js": "3.5.0",
     "@tauri-apps/cli": "2.13.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/browser-playwright": "5.1.2",
     "knip": "6.55.0",

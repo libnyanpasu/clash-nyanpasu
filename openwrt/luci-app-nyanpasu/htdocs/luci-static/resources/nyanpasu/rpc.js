@@ -139,6 +139,11 @@ const callNetCleanup = rpc.declare({
   method: 'net_cleanup',
 })
 
+const callDiagnosticsBundle = rpc.declare({
+  object: 'nyanpasu',
+  method: 'diagnostics_bundle',
+})
+
 /**
  * Sensitive commands reachable under the OpenWrt HTTP transport allowlist for each
  * grantable role (disclosed before minting tokens per Q5 / security policy).
@@ -224,6 +229,7 @@ return baseclass.extend({
   netDiagnostics: callNetDiagnostics,
   netReconcile: callNetReconcile,
   netCleanup: callNetCleanup,
+  diagnosticsBundle: callDiagnosticsBundle,
   roleSensitiveCommands: ROLE_SENSITIVE_COMMANDS,
   unwrap: unwrap,
   resolveWebuiOrigin: resolveWebuiOrigin,

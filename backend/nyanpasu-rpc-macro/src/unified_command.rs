@@ -1521,7 +1521,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 242, "{platform} command inventory");
+            assert_eq!(rows.len(), 245, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)

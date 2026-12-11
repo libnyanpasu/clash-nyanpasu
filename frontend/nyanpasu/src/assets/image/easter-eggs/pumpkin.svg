@@ -3,7 +3,6 @@
     <path fill="#4caf50" d="M172 -2 C170 -20 176 -32 190 -38 L200 -28 C190 -22 188 -14 190 0 Z"/>
     <ellipse fill="#ff8a1f" cx="182" cy="56" rx="108" ry="64"/>
   </g>
-  <path fill="none" stroke="#c75b00" stroke-width="8" stroke-linecap="round" d="M148 0 C128 16 122 30 122 40 M216 0 C236 16 242 30 242 40"/>
   <g fill="#2a1608" stroke="#2a1608" stroke-width="4" stroke-linejoin="round">
     <path d="M112 54 L142 20 L156 58 Z"/>
     <path d="M252 54 L222 20 L208 58 Z"/>

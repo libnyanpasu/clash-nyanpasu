@@ -1,9 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 490">
-  <g transform="translate(372 478) rotate(6)" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke="currentColor">
-      <path stroke-width="18" d="M-12 0 q-4 12 -10 16 M0 2 v18 M12 0 q4 12 10 16"/>
-      <path stroke-width="64" d="M0 -16 V-260 M0 -260 Q-6 -360 -44 -430 M0 -260 Q16 -380 56 -470"/>
-    </g>
+  <g transform="translate(372 474) rotate(6)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="currentColor" stroke-width="64" d="M0 -16 V-260 M0 -260 Q-6 -360 -44 -430 M0 -260 Q16 -380 56 -470"/>
     <path stroke="#ffffff" stroke-width="40" d="M0 -16 V-206"/>
     <path stroke="#c5e1a5" stroke-width="40" d="M0 -206 V-260"/>
     <path stroke="#7cb342" stroke-width="36" d="M0 -260 Q-6 -360 -44 -430 M0 -260 Q16 -380 56 -470"/>

@@ -3,17 +3,21 @@
 use std::{path::PathBuf, sync::Arc};
 
 use anyhow::Context as _;
-use nyanpasu_contracts::{bundle_metadata::BundleMetadata, elevation::ElevationConsent};
+use nyanpasu_contracts::{
+    bundle_metadata::BundleMetadata, elevation::ElevationConsent, net::OutboundPolicy,
+    service::ServiceHostManagement,
+};
 use nyanpasu_core::{
     actor_v2::{CoreClient, endpoint::LocalEndpoint, service_actor::ServiceClient},
     client::{
         ClientSetupArgs, NyanpasuClient, RuntimePaths,
         effects::{executor::ApplicationEffectExecutor, ports::LoggerRefresher},
         host_adapters::{ClientHostAdapters, ProfileFilePorts},
+        http_server::HttpServerControl,
         system_proxy::{SystemProxyArgs, SystemProxyClient},
     },
     storage::{RedbHotkeyStoreOpener, Storage},
-    traffic::TrafficFileStorage,
+    traffic::{TrafficFileStorage, TrafficMemoryStorage},
 };
 use nyanpasu_net::{
     device_headers::{self, DeviceHeaders},
@@ -80,6 +84,31 @@ fn elevation_adapters(
     }
 }
 
+/// Traffic TSDB storage policy selected by the host shell.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum TrafficDbMode {
+    /// Disable traffic persistence and recording.
+    Off,
+    /// Keep traffic series in volatile memory only (no flash writes).
+    Memory,
+    /// Store traffic history under the resolved `paths.traffic_dir()`.
+    #[default]
+    File,
+    /// Store traffic history under an explicit directory.
+    Path(PathBuf),
+}
+
+impl TrafficDbMode {
+    /// Parses `--traffic-db <off|memory|PATH>`.
+    pub fn parse_cli(value: &str) -> Self {
+        match value {
+            "off" => Self::Off,
+            "memory" => Self::Memory,
+            path => Self::Path(PathBuf::from(path)),
+        }
+    }
+}
+
 /// Host facts supplied by the executable; metadata and executable paths are not guessed.
 pub struct ServerSetupArgs {
     /// Explicit application roots and the host's install-directory resolution.
@@ -92,6 +121,22 @@ pub struct ServerSetupArgs {
     pub logger: Arc<dyn LoggerRefresher>,
     /// Capture supplied by the shell's logging setup.
     pub jobs_capture: nyanpasu_jobs::LogCapture,
+    /// Optional frontend assets served by the managed HTTP server actor.
+    pub frontend: Option<nyanpasu_rpc::http::Frontend>,
+    /// Traffic TSDB persistence mode.
+    pub traffic_db: TrafficDbMode,
+    /// Optional minimum wall-clock timestamp before self-signed TLS issuance is allowed.
+    pub min_tls_clock_unix_ms: Option<i64>,
+    /// Static host-level HTTP transport policy enforced across all HTTP credentials.
+    pub transport_policy: nyanpasu_rpc_protocol::permission::HostTransportPolicy,
+    /// Whether `External` (local file path) profiles are permitted on this host.
+    pub allow_external_profiles: bool,
+    /// Outbound HTTP/SSRF destination policy for host-initiated fetches and delay probes.
+    pub outbound_policy: OutboundPolicy,
+    /// How the host manages the optional companion service binary.
+    pub service_management: ServiceHostManagement,
+    /// Whether desktop OS proxy / autostart / PAC integration is active on this host.
+    pub enable_os_proxy: bool,
 }
 
 /// A composed application; listener activation belongs to the executable.
@@ -201,6 +246,14 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         executable,
         logger,
         jobs_capture,
+        frontend,
+        traffic_db,
+        min_tls_clock_unix_ms,
+        transport_policy,
+        allow_external_profiles,
+        outbound_policy,
+        service_management,
+        enable_os_proxy,
     } = args;
     let migration_paths = paths.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
@@ -245,7 +298,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         .await
         .context("spawn core actor")?;
     owners.core = Some(core.clone());
-    let service = ServiceClient::spawn(
+    let service = ServiceClient::spawn_with_management(
         adapters.service,
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
@@ -253,6 +306,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             ),
         ),
         3,
+        service_management,
     )
     .await
     .context("spawn service actor")?;
@@ -265,31 +319,42 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("start jobs")?;
-    let os_proxy = Arc::new(SysproxyOsProxy);
-    let auto_launch = AutoLaunchBackend::new(AutoLaunchConfig::resolve(&executable, None)?)?;
-    let pac = HttpPacBackend::new(paths.cache_dir().join("pac.js"))?;
-    let system_proxy = SystemProxyClient::spawn(
-        SystemProxyArgs {
-            os: os_proxy.clone(),
-            auto_launch: Arc::new(auto_launch),
-            pac: Arc::new(pac),
-            schedule_guard_ticks: true,
-            shutdown: owners.shutdown.child_token(),
-        },
-        &owners.tasks,
-    )
-    .await
-    .context("spawn system proxy owner")?;
-    let effects = Arc::new(ApplicationEffectExecutor::new(
-        Some(system_proxy),
-        logger,
-        None,
-    ));
+    let (os_proxy, system_proxy): (
+        Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
+        Option<SystemProxyClient>,
+    ) = if enable_os_proxy {
+        let os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort> =
+            Arc::new(SysproxyOsProxy);
+        let auto_launch = AutoLaunchBackend::new(AutoLaunchConfig::resolve(&executable, None)?)?;
+        let pac = HttpPacBackend::new(paths.cache_dir().join("pac.js"))?;
+        let system_proxy = SystemProxyClient::spawn(
+            SystemProxyArgs {
+                os: os_proxy.clone(),
+                auto_launch: Arc::new(auto_launch),
+                pac: Arc::new(pac),
+                schedule_guard_ticks: true,
+                shutdown: owners.shutdown.child_token(),
+            },
+            &owners.tasks,
+        )
+        .await
+        .context("spawn system proxy owner")?;
+        (Some(os_proxy), Some(system_proxy))
+    } else {
+        (None, None)
+    };
+    let effects = Arc::new(ApplicationEffectExecutor::new(system_proxy, logger, None));
     let events = EventBus::new();
+    let http_routes = Arc::new(nyanpasu_rpc::http::routes::RpcHttpRoutes::default());
+    let http_authenticator = Arc::new(nyanpasu_rpc::http::auth::RpcHttpAuthenticator::default());
+    let http_tls = Arc::new(nyanpasu_rpc::http::tls::RpcHttpTls::default());
     let runtime_paths = RuntimePaths::from_resolver(&paths);
     let storage_paths = paths.clone();
     let host_runtime_paths = runtime_paths.clone();
     let executable_for_scripts = executable.clone();
+    let host_http_routes = http_routes.clone();
+    let host_http_authenticator = http_authenticator.clone();
+    let host_http_tls = http_tls.clone();
     let (storage, script_storage, host_adapters, logging, traffic_store) =
         tokio::task::spawn_blocking(move || {
             let storage = Storage::try_new(storage_paths.storage_path().as_std_path())
@@ -306,9 +371,15 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 bundle_metadata,
                 Some(script_storage.clone()),
                 executable_for_scripts,
+                frontend,
+                host_http_routes,
+                host_http_authenticator,
+                host_http_tls,
+                allow_external_profiles,
+                outbound_policy,
             );
             let logging = logging(&storage_paths, service_ipc);
-            let traffic = open_traffic_store(&storage_paths);
+            let traffic = open_traffic_store(&storage_paths, &traffic_db);
             Ok::<_, anyhow::Error>((storage, script_storage, host, logging, traffic))
         })
         .await
@@ -318,6 +389,16 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         })??;
     let destination = install_dir.to_owned();
     let updater_paths = paths.clone();
+    let mut remote_auth = nyanpasu_core::client::RemoteAccessAuthPorts::new(
+        nyanpasu_os::remote_auth::OsAuthClock::new(),
+        nyanpasu_os::remote_auth::OsEntropySource,
+        nyanpasu_os::remote_auth::FsSecretStore::new(
+            paths.remote_access_secrets_path().into_std_path_buf(),
+            nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
+        ),
+        nyanpasu_os::remote_auth::RcgenCertificateGenerator,
+    );
+    remote_auth.policy.min_tls_clock_unix_ms = min_tls_clock_unix_ms;
     let client = NyanpasuClient::try_new(ClientSetupArgs {
         bundle_metadata,
         host_adapters,
@@ -335,15 +416,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         storage: Arc::new(storage.clone()),
         script_storage: Some(script_storage),
         runtime_paths,
-        remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
-            nyanpasu_os::remote_auth::OsAuthClock::new(),
-            nyanpasu_os::remote_auth::OsEntropySource,
-            nyanpasu_os::remote_auth::FsSecretStore::new(
-                paths.remote_access_secrets_path().into_std_path_buf(),
-                nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
-            ),
-            nyanpasu_os::remote_auth::RcgenCertificateGenerator,
-        ),
+        remote_auth,
         ui_sink: Arc::new(nyanpasu_rpc::events::BusUiEventSink::new(events.clone())),
         app_update_backend_factory: None,
         app_update_event_sink: None,
@@ -355,7 +428,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             paths.geodata_dir().into_std_path_buf(),
             paths.cache_dir().join("geodata").into_std_path_buf(),
         )),
-        os_proxy: Some(os_proxy),
+        os_proxy,
         binary_installer: adapters.installer,
         core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
             Arc::new(ExecutableSource(executable)),
@@ -370,6 +443,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     })
     .await
     .context("build application client")?;
+    let mut capabilities = vec![nyanpasu_rpc_protocol::ShellCapability::HttpServer];
+    if enable_os_proxy {
+        capabilities.push(nyanpasu_rpc_protocol::ShellCapability::OsIntegration);
+    }
     let rpc = UnifiedRpc::new(
         RpcDependencies {
             icon_files: None,
@@ -386,9 +463,23 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             audit: RpcAudit::new(Arc::new(nyanpasu_rpc::audit::TracingRpcAuditSink)),
         },
         nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION")),
-        &[nyanpasu_rpc_protocol::ShellCapability::OsIntegration],
+        &capabilities,
     )
-    .context("build RPC registry")?;
+    .context("build RPC registry")?
+    .with_transport_policy(transport_policy);
+    http_authenticator
+        .install(Arc::new(
+            nyanpasu_rpc::http::auth::NyanpasuClientHttpAuthenticator::new(&client),
+        ))
+        .context("install HTTP authenticator")?;
+    http_tls
+        .install(Arc::new(
+            nyanpasu_rpc::http::tls::NyanpasuClientHttpTls::new(&client),
+        ))
+        .context("install HTTP TLS identity source")?;
+    http_routes
+        .install(&rpc)
+        .context("install HTTP RPC routes")?;
     Ok(Server {
         client,
         rpc,
@@ -408,12 +499,19 @@ impl nyanpasu_contracts::core_version::CoreVersionExecutableSource for Executabl
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn host_adapters(
     paths: &PathResolver,
     runtime_paths: &RuntimePaths,
     metadata: BundleMetadata,
     script_storage: Option<Arc<dyn nyanpasu_config::script_storage::ScriptStoragePort>>,
     executable: PathBuf,
+    frontend: Option<nyanpasu_rpc::http::Frontend>,
+    http_routes: Arc<nyanpasu_rpc::http::routes::RpcHttpRoutes>,
+    http_authenticator: Arc<nyanpasu_rpc::http::auth::RpcHttpAuthenticator>,
+    http_tls: Arc<nyanpasu_rpc::http::tls::RpcHttpTls>,
+    allow_external_profiles: bool,
+    outbound_policy: OutboundPolicy,
 ) -> ClientHostAdapters {
     let network = Arc::new(ReqwestNetworkAdapter::new(
         metadata,
@@ -436,11 +534,29 @@ fn host_adapters(
     ClientHostAdapters {
         icon_fetcher: network.clone(),
         network_diagnostics: network,
-        http_server: None,
+        http_server: Some(Arc::new(move || {
+            let (frontend, routes, authenticator, tls) = (
+                frontend.clone(),
+                http_routes.clone(),
+                http_authenticator.clone(),
+                http_tls.clone(),
+            );
+            Box::pin(async move {
+                let server = nyanpasu_rpc::http::HttpServerClient::spawn_with_tls(
+                    frontend,
+                    routes,
+                    authenticator,
+                    Some(tls),
+                )
+                .await?;
+                Ok(Arc::new(server) as Arc<dyn HttpServerControl>)
+            })
+        })),
         local_socket: None,
         network_environment: None,
         local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
-        outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
+        outbound_policy,
+        allow_external_profiles,
         changelog_http: Arc::new(move |ports| {
             Arc::new(nyanpasu_net::changelog_http::ReqwestChangelogHttp::new(
                 ports,
@@ -525,8 +641,16 @@ fn logging(
 
 fn open_traffic_store(
     paths: &PathResolver,
+    mode: &TrafficDbMode,
 ) -> Option<Arc<dyn nyanpasu_observers::traffic::TrafficOwnerFactory>> {
-    let dir = paths.traffic_dir().into_std_path_buf();
+    let dir = match mode {
+        TrafficDbMode::Off => return None,
+        TrafficDbMode::Memory => {
+            return Some(Arc::new(TrafficMemoryStorage::new()));
+        }
+        TrafficDbMode::File => paths.traffic_dir().into_std_path_buf(),
+        TrafficDbMode::Path(dir) => dir.clone(),
+    };
     let open = || -> anyhow::Result<TrafficFileStorage> {
         std::fs::create_dir_all(&dir)?;
         #[cfg(unix)]

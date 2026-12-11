@@ -146,3 +146,72 @@ fn the_sensitive_marking_takes_no_part_in_admission() {
         }
     }
 }
+
+#[test]
+fn host_transport_policy_denies_unlisted_http_resources_by_default() {
+    use nyanpasu_contracts::auth::Role;
+    use nyanpasu_rpc_protocol::permission::{HostTransportPolicy, HttpResourceAllowlist};
+
+    let policy = HostTransportPolicy::HttpAllowlist(HttpResourceAllowlist {
+        commands: &["select_proxy"],
+        events: &["core-status-changed-event"],
+        routes: &["icon_fetch"],
+        streams: &[],
+    });
+    let authority = Authority::with_policy(&[ShellCapability::Window], policy);
+    let owner = Role::Owner.permissions();
+
+    // Listed HTTP command is admitted, unlisted HTTP command (even rpc_describe!) is unsupported.
+    assert_eq!(
+        kind(authority.admit(&PROXY_COMMAND, RpcTarget::Http, Some(&owner))),
+        "ok"
+    );
+    let describe = RESOURCES
+        .iter()
+        .find(|resource| resource.name == "rpc_describe")
+        .unwrap();
+    assert_eq!(
+        kind(authority.admit(describe, RpcTarget::Http, Some(&owner))),
+        "unsupported"
+    );
+    assert!(!authority.visible(describe, RpcTarget::Http, &owner));
+    // Local socket and desktop remain governed by their declared targets, not the HTTP allowlist.
+    assert_eq!(
+        kind(authority.admit(describe, RpcTarget::Local, Some(&owner))),
+        "ok"
+    );
+    assert_eq!(
+        kind(authority.admit(describe, RpcTarget::Desktop, Some(&owner))),
+        "ok"
+    );
+
+    // Events: listed allowed, unlisted denied on HTTP.
+    assert!(authority.visible(
+        EventName::CoreStatusChanged.resource(),
+        RpcTarget::Http,
+        &owner,
+    ));
+    assert!(!authority.visible(
+        EventName::CoreLogsChanged.resource(),
+        RpcTarget::Http,
+        &owner,
+    ));
+
+    // Routes & streams: listed allowed, unlisted denied on HTTP.
+    assert_eq!(
+        kind(authority.admit(declared(ICON_FETCH), RpcTarget::Http, Some(&owner))),
+        "ok"
+    );
+    assert_eq!(
+        kind(authority.admit(declared(LOGS_ARCHIVE), RpcTarget::Http, Some(&owner))),
+        "unsupported"
+    );
+    assert_eq!(
+        kind(authority.admit(declared(CONNECTION_DETAILS), RpcTarget::Http, Some(&owner))),
+        "unsupported"
+    );
+    assert_eq!(
+        kind(authority.admit(declared(CONNECTION_DETAILS), RpcTarget::Local, Some(&owner))),
+        "ok"
+    );
+}

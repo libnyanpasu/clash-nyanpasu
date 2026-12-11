@@ -99,10 +99,13 @@ function RouteComponent() {
       <PageTitle />
 
       <RequireCapability
-        permission="settings:read"
+        command="get_clash_config"
         fallback={<RestrictedContent />}
       >
-        <ReadOnlyScope permissions={['settings:write', 'system:write']}>
+        <ReadOnlyScope
+          permissions={['settings:write', 'system:write']}
+          commands={['patch_clash_system_config']}
+        >
           <div className="space-y-4 px-4 pb-4">
             <PortSettings />
 

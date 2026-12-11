@@ -35,6 +35,12 @@ use crate::registry::SetupError;
 /// cannot hold the listener's connection slots.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Maximum concurrent in-flight TLS handshakes so slow/flooding clients cannot exhaust router RAM.
+const MAX_CONCURRENT_TLS_HANDSHAKES: usize = 32;
+
+/// Maximum concurrent active HTTPS connections accepted by one listener.
+const MAX_CONCURRENT_TLS_CONNECTIONS: usize = 128;
+
 /// The certificate is not available. The cause is logged where it happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Snafu)]
 #[snafu(display("the TLS certificate is unavailable"))]
@@ -104,13 +110,17 @@ impl HttpTlsIdentitySource for RpcHttpTls {
 /// The certificate the listener presents, which a renewal replaces while it serves.
 #[derive(Debug)]
 pub(super) struct CertificateSlot {
-    current: parking_lot::RwLock<(TlsFingerprint, Arc<CertifiedKey>)>,
+    current: parking_lot::RwLock<(TlsFingerprint, Arc<CertifiedKey>, Arc<[String]>)>,
 }
 
 impl CertificateSlot {
     fn new(identity: &TlsIdentity) -> Result<Self, rustls::Error> {
         Ok(Self {
-            current: parking_lot::RwLock::new((identity.fingerprint(), certified_key(identity)?)),
+            current: parking_lot::RwLock::new((
+                identity.fingerprint(),
+                certified_key(identity)?,
+                Arc::from(identity.dns_names().to_vec()),
+            )),
         })
     }
 
@@ -123,8 +133,18 @@ impl CertificateSlot {
             return Ok(());
         }
         let key = certified_key(identity)?;
-        *self.current.write() = (identity.fingerprint(), key);
+        *self.current.write() = (
+            identity.fingerprint(),
+            key,
+            Arc::from(identity.dns_names().to_vec()),
+        );
         Ok(())
+    }
+
+    /// DNS SANs covered by the currently presented leaf certificate, read dynamically by the Host
+    /// header guard so renewed hostnames work without restarting the listener.
+    pub(super) fn dns_names(&self) -> Arc<[String]> {
+        self.current.read().2.clone()
     }
 }
 
@@ -178,6 +198,8 @@ pub(super) async fn serve(
     stop: CancellationToken,
 ) {
     let mut connections = JoinSet::new();
+    let handshake_slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TLS_HANDSHAKES));
+    let connection_slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TLS_CONNECTIONS));
     loop {
         tokio::select! {
             biased;
@@ -194,8 +216,26 @@ pub(super) async fn serve(
                     );
                 }
                 Ok((stream, peer)) => {
+                    let Ok(connection_permit) = connection_slots.clone().try_acquire_owned() else {
+                        tracing::warn!(
+                            target: "nyanpasu::remote_access",
+                            %peer,
+                            "HTTPS connection limit reached; dropping peer"
+                        );
+                        continue;
+                    };
+                    let Ok(handshake_permit) = handshake_slots.clone().try_acquire_owned() else {
+                        tracing::warn!(
+                            target: "nyanpasu::remote_access",
+                            %peer,
+                            "HTTPS handshake concurrency limit reached; dropping peer"
+                        );
+                        drop(connection_permit);
+                        continue;
+                    };
                     let (acceptor, app, stop) = (acceptor.clone(), app.clone(), stop.child_token());
                     connections.spawn(async move {
+                        let _connection_permit = connection_permit;
                         // A handshake in progress does not hold up shutdown.
                         let handshake = tokio::select! {
                             () = stop.cancelled() => return,
@@ -204,6 +244,7 @@ pub(super) async fn serve(
                                 acceptor.accept(stream),
                             ) => handshake,
                         };
+                        drop(handshake_permit);
                         let Ok(Ok(stream)) = handshake else {
                             return;
                         };

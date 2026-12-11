@@ -83,7 +83,7 @@ function RouteComponent() {
         <div className="space-y-4 px-4 pb-4">
           <CoreBehaviorSettings />
 
-          <RequireCapability permission="settings:read">
+          <RequireCapability command="get_app_config">
             <LatencyTestSettings />
           </RequireCapability>
 

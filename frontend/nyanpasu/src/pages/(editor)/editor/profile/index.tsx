@@ -9,9 +9,10 @@ import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
 import { ask, message } from '@/utils/notification'
+import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
+import { createBrowserAdapter, createWindowAdapter } from '@nyanpasu/platform'
 import { usePlatform } from '@nyanpasu/platform/react'
 import { useProfileContent } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
@@ -105,7 +106,7 @@ function RouteComponent() {
       }
 
       if (close) {
-        await currentWindow?.close()
+        await closeEditorWindow(currentWindow)
       }
     },
   )
@@ -133,7 +134,7 @@ function RouteComponent() {
       return
     }
 
-    await currentWindow?.close()
+    await closeEditorWindow(currentWindow)
   })
 
   const handleReset = useLockFn(async () => {
@@ -183,7 +184,12 @@ function RouteComponent() {
               const url = match[0].startsWith('http')
                 ? match[0]
                 : `https://${match[0]}`
-              rpc.openThat(url)
+              const browser = createBrowserAdapter()
+              if (browser) {
+                browser.openExternal(url)
+              } else {
+                rpc.openThat(url)
+              }
               e.event.preventDefault()
               break
             }

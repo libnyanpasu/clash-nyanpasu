@@ -8,7 +8,6 @@
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
-use nyanpasu_config::application::Role;
 use nyanpasu_contracts::auth::{
     AccessTokenStatus, AccessTokenSummary, AuthClock, AuthContext, AuthRevocation,
     AuthenticatedCaller, BrowserSessionSummary, CreateAccessTokenRequest, EntropySource,
@@ -62,7 +61,14 @@ pub(super) enum Message {
         reply: Reply<AuthenticatedCaller>,
     },
     IssueLaunchCode {
+        grant: Grant,
         reply: Reply<IssuedLaunchCode>,
+    },
+    /// Advances the listener generation and invalidates pending launch codes; optionally revokes
+    /// all active browser sessions so open SSE/WS streams close immediately.
+    AdvanceListenerGeneration {
+        invalidate_sessions: bool,
+        reply: Reply<()>,
     },
     ExchangeLaunchCode {
         code: SecretString,
@@ -163,8 +169,10 @@ impl LiveToken {
     }
 }
 
-struct LaunchCode {
+struct LaunchCodeRecord {
     hash: SecretHash,
+    grant: Grant,
+    listener_generation: u64,
     expires_at_mono_ms: u64,
 }
 
@@ -215,7 +223,8 @@ pub(super) struct State {
     authority: Option<TlsAuthority>,
     /// The listener's current certificate; memory only, issued again after a restart.
     leaf: Option<TlsIdentity>,
-    launch_codes: Vec<LaunchCode>,
+    listener_generation: u64,
+    launch_codes: Vec<LaunchCodeRecord>,
     sessions: BTreeMap<SessionId, Session>,
     wake: Option<JoinHandle<Result<(), MessagingErr<Message>>>>,
 }
@@ -256,6 +265,7 @@ impl Actor for RemoteAccessAuthActor {
             tokens,
             authority: args.authority,
             leaf: None,
+            listener_generation: 0,
             launch_codes: Vec::new(),
             sessions: BTreeMap::new(),
             wake: None,
@@ -321,8 +331,15 @@ impl Actor for RemoteAccessAuthActor {
             Message::AuthenticateToken { token, reply } => {
                 let _ = reply.send(state.authenticate_token(&token));
             }
-            Message::IssueLaunchCode { reply } => {
-                let _ = reply.send(state.issue_launch_code());
+            Message::IssueLaunchCode { grant, reply } => {
+                let _ = reply.send(state.issue_launch_code(grant));
+            }
+            Message::AdvanceListenerGeneration {
+                invalidate_sessions,
+                reply,
+            } => {
+                state.advance_listener_generation(invalidate_sessions);
+                let _ = reply.send(Ok(()));
             }
             Message::ExchangeLaunchCode { code, reply } => {
                 let _ = reply.send(state.exchange_launch_code(&code));
@@ -517,10 +534,23 @@ impl State {
         .await
     }
 
+    fn ensure_tls_clock_synced(&self, now_unix_ms: i64) -> Result<(), RemoteAuthError> {
+        if let Some(min_ms) = self.policy.min_tls_clock_unix_ms
+            && now_unix_ms < min_ms
+        {
+            return Err(RemoteAuthError::PersistenceFailed {
+                reason: "system clock is not synchronized yet; deferring TLS certificate issuance"
+                    .to_owned(),
+            });
+        }
+        Ok(())
+    }
+
     /// The root, made and made durable first when none exists or it nears its end. Replacing it
     /// changes what clients trust, so a valid one is kept for its whole life.
     async fn ensure_authority(&mut self) -> Result<TlsAuthority, RemoteAuthError> {
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
         if let Some(authority) = self
             .authority
             .as_ref()
@@ -535,8 +565,9 @@ impl State {
     /// host's addresses changed, or it has less than [`LEAF_RENEW_BEFORE_MS`] left; renewing never
     /// changes the root clients trust.
     async fn tls_identity(&mut self) -> Result<TlsIdentity, RemoteAuthError> {
-        let authority = self.ensure_authority().await?;
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
+        let authority = self.ensure_authority().await?;
         let generator = self.tls_generator.clone();
         let mut addresses = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || generator.addresses()).await,
@@ -573,13 +604,27 @@ impl State {
 
     async fn reset_tls(&mut self) -> Result<TlsCertificateSummary, RemoteAuthError> {
         self.replace_authority().await?;
+        self.advance_listener_generation(true);
         self.tls_identity().await.map(|identity| identity.summary())
+    }
+
+    fn advance_listener_generation(&mut self, invalidate_sessions: bool) {
+        self.listener_generation = self.listener_generation.saturating_add(1);
+        self.launch_codes.clear();
+        if invalidate_sessions {
+            let session_ids: Vec<SessionId> = self.sessions.keys().cloned().collect();
+            self.sessions.clear();
+            for session_id in session_ids {
+                self.announce(AuthRevocation::Session { session_id });
+            }
+        }
     }
 
     /// Makes a root and keeps it only once it is durable, so a restart never serves certificates
     /// from a root that was not saved. The certificate of the previous root goes with it.
     async fn replace_authority(&mut self) -> Result<TlsAuthority, RemoteAuthError> {
         let now = self.clock.now_unix_ms();
+        self.ensure_tls_clock_synced(now)?;
         let authority = self
             .tls_generator
             .generate_authority(TlsCertificateRequest {
@@ -638,7 +683,19 @@ impl State {
         })
     }
 
-    fn issue_launch_code(&mut self) -> Result<IssuedLaunchCode, RemoteAuthError> {
+    fn issue_launch_code(&mut self, grant: Grant) -> Result<IssuedLaunchCode, RemoteAuthError> {
+        grant
+            .validate()
+            .map_err(|error| RemoteAuthError::InvalidInput {
+                reason: match error {
+                    GrantError::UnassignableRole { .. } => {
+                        "a launch code can only hold the viewer, operator or admin role"
+                    }
+                    GrantError::UngrantableResource { .. } => {
+                        "a launch code cannot hold meta or remote permissions"
+                    }
+                },
+            })?;
         if self.launch_codes.len() >= MAX_LAUNCH_CODES {
             return Err(RemoteAuthError::CapacityExceeded {
                 resource: "launch_codes",
@@ -647,8 +704,10 @@ impl State {
         let now_unix = self.clock.now_unix_ms();
         let ttl_ms = self.policy.launch_code_ttl_ms;
         let (code, hash) = mint_launch_code(self.entropy.as_ref())?;
-        self.launch_codes.push(LaunchCode {
+        self.launch_codes.push(LaunchCodeRecord {
             hash,
+            grant,
+            listener_generation: self.listener_generation,
             expires_at_mono_ms: self.clock.monotonic_ms().saturating_add(ttl_ms),
         });
         Ok(IssuedLaunchCode {
@@ -664,17 +723,20 @@ impl State {
     ) -> Result<EstablishedBrowserSession, RemoteAuthError> {
         let candidate = sha256_secret(raw.expose_secret().as_bytes());
         let syntax_ok = is_valid_launch_code_syntax(raw.expose_secret());
+        let expected_generation = self.listener_generation;
         // Compare against every pending code so the work does not depend on which one matches.
         let mut matched = None;
         for (index, code) in self.launch_codes.iter().enumerate() {
-            if constant_time_hash_eq(&code.hash, &candidate) && syntax_ok {
+            if constant_time_hash_eq(&code.hash, &candidate)
+                && syntax_ok
+                && code.listener_generation == expected_generation
+            {
                 matched = Some(index);
             }
         }
         let index = matched.ok_or(RemoteAuthError::Unauthorized)?;
-        self.launch_codes.swap_remove(index);
-        // A launch code comes from the owner's desktop: everything but remote administration.
-        self.open_session(Grant::Role(Role::Admin), None, None)
+        let record = self.launch_codes.swap_remove(index);
+        self.open_session(record.grant, None, None)
     }
 
     fn login_with_token(

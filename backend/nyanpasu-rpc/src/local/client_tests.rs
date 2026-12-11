@@ -222,6 +222,7 @@ async fn local_allowlist_matches_the_reviewed_existing_commands() {
         "activate_profile",
         "update_profile",
         "import_profile",
+        "issue_http_launch_code",
         "read_profile_file",
         "get_configuration_status",
         "get_configuration_status_summary",

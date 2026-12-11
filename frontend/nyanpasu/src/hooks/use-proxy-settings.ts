@@ -16,23 +16,32 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 export const useSystemProxy = () => {
-  const systemProxy = useSystemSetting('enable_system_proxy')
+  const { canCall } = useCapabilities()
+  const canControl = canCall('patch_system_settings')
+  const systemProxy = useSystemSetting('enable_system_proxy', {
+    enabled: canCall('get_app_settings'),
+  })
 
   const blockTask = useBlockTask('system-proxy', async () => {
+    if (!canControl) return
     await systemProxy.upsert(!systemProxy.value)
   })
 
   return {
     ...blockTask,
     isActive: Boolean(systemProxy.value),
+    disabled: !canControl,
   }
 }
 
 export const useTunMode = () => {
-  const { hasPermissions } = useCapabilities()
+  const { hasPermissions, canCall } = useCapabilities()
   // The full config is where TUN is written, and it is sensitive: a caller
   // that may not both write the system and read it uses the safe view.
-  const canControl = hasPermissions(['system:write', 'settings:read'])
+  const canControl =
+    hasPermissions(['system:write', 'settings:read']) &&
+    canCall('get_clash_config') &&
+    canCall('patch_clash_system_config')
   const tunSafe = useClashSetting('enable_tun_mode', { enabled: !canControl })
   const tunMode = useClashSystemSetting('enable_tun_mode', {
     enabled: canControl,
@@ -63,8 +72,11 @@ export const useTransparentProxy = () => {
   })
   const core = useSetting('core')
   const serviceMode = useSetting('enable_service_mode')
-  const { hasPermissions } = useCapabilities()
-  const canControl = hasPermissions(['system:write', 'settings:read'])
+  const { hasPermissions, canCall } = useCapabilities()
+  const canControl =
+    hasPermissions(['system:write', 'settings:read']) &&
+    canCall('get_clash_config') &&
+    canCall('patch_clash_system_config')
   const clash = useClashSystemSettings({ enabled: canControl })
   const clashSafe = useClashSettings({ enabled: !canControl })
   const api = useQueryApi()

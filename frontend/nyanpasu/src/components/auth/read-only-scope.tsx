@@ -13,16 +13,23 @@ import { useCapabilities, type PermissionName } from './capabilities'
  */
 export function ReadOnlyScope({
   permissions,
+  commands,
   banner = true,
   children,
 }: PropsWithChildren<{
-  permissions: readonly PermissionName[]
+  permissions?: readonly PermissionName[]
+  /** Commands whose availability is also required to edit controls in this scope. */
+  commands?: readonly string[]
   /** Leave the explanation to the one sibling scope that shows it. */
   banner?: boolean
 }>) {
-  const { hasPermissions } = useCapabilities()
+  const { hasPermissions, canCall, isHeadless } = useCapabilities()
 
-  if (hasPermissions(permissions)) {
+  const allowed =
+    (permissions === undefined || hasPermissions(permissions)) &&
+    (commands === undefined || commands.every(canCall))
+
+  if (allowed) {
     return <>{children}</>
   }
 
@@ -35,7 +42,9 @@ export function ReadOnlyScope({
           data-slot="read-only-banner"
           className="mx-4 mb-4"
         >
-          {m.auth_read_only_banner()}
+          {isHeadless
+            ? m.auth_read_only_banner_remote()
+            : m.auth_read_only_banner()}
         </Alert>
       )}
 

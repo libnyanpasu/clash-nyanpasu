@@ -1171,6 +1171,7 @@ cases!(profile_validation_error_cases, ProfileValidationError, ProfileValidation
     CompositionBaseAlsoContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
     CompositionDuplicateContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
     DuplicateMaterializedFile { file: sample(json!("profile.yaml")), first: sample(json!("first")), second: sample(json!("second")) },
+    ExternalProfileDisabled { profile: sample(json!("profile")) },
     UnsupportedRemoteUrlScheme { profile: sample(json!("profile")), scheme: "invalid".into() },
     FolderDuplicateId { id: sample(json!("folder")) },
     FolderNameEmpty { id: sample(json!("folder")) },

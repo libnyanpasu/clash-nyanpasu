@@ -263,6 +263,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::remote::settings::set_remote_access,
             commands::remote::settings::reset_remote_access_tls,
             commands::remote::sessions::create_http_launch_url,
+            commands::remote::sessions::issue_http_launch_code,
             commands::remote::tokens::create_remote_access_token,
             commands::remote::tokens::revoke_remote_access_token,
             commands::remote::sessions::revoke_remote_browser_session,

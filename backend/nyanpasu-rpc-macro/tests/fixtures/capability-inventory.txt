@@ -131,6 +131,7 @@ is_appimage | desktop,http | - | - | query | system:read
 is_portable | desktop,http | - | - | query | system:read
 is_tray_icon_set | desktop,http | - | - | query | system:read
 is_widget_icon_set | desktop,http | - | - | query | system:read
+issue_http_launch_code | desktop,local | http_server | - | mutation | remote:write
 list_config_backups | desktop | - | - | query | settings:read
 list_local_networks | desktop,local | - | - | query | remote:read
 list_log_files | desktop,http,local | - | - | query | logs:read

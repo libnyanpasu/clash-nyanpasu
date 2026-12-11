@@ -197,8 +197,69 @@ impl Profiles {
         }
     }
 
+    /// Whether a single profile item reads from an external host filesystem path.
+    #[must_use]
+    pub fn is_external_item(item: &ProfileItem) -> bool {
+        matches!(
+            item.definition.source(),
+            Some(ProfileSource::Local {
+                binding: LocalBinding::External { .. }
+            })
+        )
+    }
+
+    /// Recursively walks the dependency graph rooted at `root` (or `self.current` when `None`)
+    /// plus `self.global_transforms` inside this snapshot, returning every reachable external
+    /// profile id in deterministic order.
+    #[must_use]
+    pub fn external_profiles_in_graph(&self, root: Option<&ProfileId>) -> Vec<ProfileId> {
+        let mut stack: Vec<ProfileId> = self.global_transforms.clone();
+        if let Some(target) = root.or(self.current.as_ref()) {
+            stack.push(target.clone());
+        }
+        let mut visited = std::collections::HashSet::new();
+        let mut external = Vec::new();
+        while let Some(uid) = stack.pop() {
+            if !visited.insert(uid.clone()) {
+                continue;
+            }
+            let Some(item) = self.items.get(&uid) else {
+                continue;
+            };
+            if Self::is_external_item(item) {
+                external.push(uid);
+            }
+            match &item.definition {
+                ProfileDefinition::Config { config } => match config {
+                    ConfigDefinition::File(file) => {
+                        stack.extend(file.transforms.iter().cloned());
+                    }
+                    ConfigDefinition::Composition(composition) => {
+                        if let Some(base) = &composition.base {
+                            stack.push(base.clone());
+                        }
+                        stack.extend(composition.extend_proxies_from.iter().cloned());
+                        stack.extend(composition.transforms.iter().cloned());
+                    }
+                },
+                ProfileDefinition::Transform { .. } => {}
+            }
+        }
+        external.sort_by(|a, b| a.0.cmp(&b.0));
+        external.dedup();
+        external
+    }
+
     /// Referential and semantic validation for an already deserialized document.
     pub fn validate(&self) -> Result<(), Vec<ProfileValidationError>> {
+        self.validate_with_external_policy(true)
+    }
+
+    /// Referential and semantic validation with an explicit policy for `External` local paths.
+    pub fn validate_with_external_policy(
+        &self,
+        allow_external: bool,
+    ) -> Result<(), Vec<ProfileValidationError>> {
         let mut errors = Vec::new();
         let mut materialized_owners: HashMap<ManagedProfilePath, ProfileId> = HashMap::new();
 
@@ -224,6 +285,12 @@ impl Profiles {
                 errors.push(ProfileValidationError::ItemKeyMismatch {
                     key: uid.clone(),
                     item_uid: item.uid.clone(),
+                });
+            }
+
+            if !allow_external && Self::is_external_item(item) {
+                errors.push(ProfileValidationError::ExternalProfileDisabled {
+                    profile: uid.clone(),
                 });
             }
 
@@ -360,6 +427,9 @@ pub enum ProfileValidationError {
         first: ProfileId,
         second: ProfileId,
     },
+
+    #[error("external local profile is disabled by host policy: {profile}")]
+    ExternalProfileDisabled { profile: ProfileId },
 
     #[error("remote URL scheme is not supported for {profile}: {scheme}")]
     UnsupportedRemoteUrlScheme { profile: ProfileId, scheme: String },

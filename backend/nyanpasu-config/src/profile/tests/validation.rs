@@ -382,3 +382,100 @@ fn profiles_document_with_traversal_managed_path_fails_to_deserialize() {
     // 直接类型面同理(serde 字符串标量 → ManagedProfilePath)。
     assert!(yaml_serde::from_str::<ManagedProfilePath>("../escape.yaml").is_err());
 }
+
+#[test]
+fn external_profiles_in_graph_finds_composition_and_transform_dependencies() {
+    use crate::profile::{
+        CompositionConfig, ConfigDefinition, ExternalMode, ExternalProfilePath, FileConfig,
+        LocalBinding, MaterializedFile, OverlayTransform, ProfileDefinition, ProfileItem,
+        ProfileMetadata, ProfileSource, TransformDefinition,
+    };
+
+    let ext_config = ProfileItem {
+        uid: id("ext-base"),
+        metadata: ProfileMetadata {
+            name: "ext-base".into(),
+            desc: None,
+            custom_name: true,
+        },
+        definition: ProfileDefinition::Config {
+            config: ConfigDefinition::File(FileConfig {
+                source: ProfileSource::Local {
+                    binding: LocalBinding::External {
+                        target: ExternalProfilePath::new("/etc/passwd").unwrap(),
+                        mode: ExternalMode::Mirror,
+                        materialized: MaterializedFile {
+                            file: ManagedProfilePath::new("ext-base.yaml").unwrap(),
+                            updated_at: None,
+                        },
+                    },
+                },
+                transforms: vec![],
+            }),
+        },
+    };
+    let ext_transform = ProfileItem {
+        uid: id("ext-tx"),
+        metadata: ProfileMetadata {
+            name: "ext-tx".into(),
+            desc: None,
+            custom_name: true,
+        },
+        definition: ProfileDefinition::Transform {
+            transform: TransformDefinition::Overlay(OverlayTransform {
+                source: ProfileSource::Local {
+                    binding: LocalBinding::External {
+                        target: ExternalProfilePath::new("/etc/shadow").unwrap(),
+                        mode: ExternalMode::Symlink,
+                        materialized: MaterializedFile {
+                            file: ManagedProfilePath::new("ext-tx.yaml").unwrap(),
+                            updated_at: None,
+                        },
+                    },
+                },
+            }),
+        },
+    };
+    let composition = ProfileItem {
+        uid: id("comp"),
+        metadata: ProfileMetadata {
+            name: "comp".into(),
+            desc: None,
+            custom_name: true,
+        },
+        definition: ProfileDefinition::Config {
+            config: ConfigDefinition::Composition(CompositionConfig {
+                base: Some(id("ext-base")),
+                extend_proxies_from: vec![],
+                transforms: vec![],
+            }),
+        },
+    };
+    let mut profiles = profiles_with(vec![
+        ext_config,
+        ext_transform,
+        composition,
+        file_config("clean", "clean.yaml"),
+    ]);
+    profiles.current = Some(id("comp"));
+    profiles.global_transforms = vec![id("ext-tx")];
+
+    assert_eq!(
+        profiles.external_profiles_in_graph(None),
+        vec![id("ext-base"), id("ext-tx")]
+    );
+    assert_eq!(
+        profiles.external_profiles_in_graph(Some(&id("clean"))),
+        vec![id("ext-tx")]
+    );
+
+    let errors = profiles.validate_with_external_policy(false).unwrap_err();
+    assert!(has_error(&errors, |e| matches!(
+        e,
+        ProfileValidationError::ExternalProfileDisabled { profile } if profile == &id("ext-base")
+    )));
+    assert!(has_error(&errors, |e| matches!(
+        e,
+        ProfileValidationError::ExternalProfileDisabled { profile } if profile == &id("ext-tx")
+    )));
+}

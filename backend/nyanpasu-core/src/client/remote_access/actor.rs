@@ -17,7 +17,7 @@ use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use struct_patch::Patch as _;
 use tokio_util::sync::CancellationToken;
 
-use super::error::SetRemoteAccessError;
+use super::{RemoteAccessAuthClient, error::SetRemoteAccessError};
 use crate::{
     client::{
         application::ApplicationClient,
@@ -44,6 +44,7 @@ pub(in crate::client) struct Args {
     pub application: ApplicationClient,
     pub http: Option<Arc<dyn HttpServerControl>>,
     pub local_socket: Option<Arc<dyn LocalSocketControl>>,
+    pub remote_auth: Option<RemoteAccessAuthClient>,
     /// Once cancelled, new changes are refused and `post_stop` stops the listeners.
     pub shutdown: CancellationToken,
 }
@@ -54,6 +55,9 @@ pub(super) struct State {
     application: ApplicationClient,
     http: Option<Arc<dyn HttpServerControl>>,
     local_socket: Option<Arc<dyn LocalSocketControl>>,
+    remote_auth: Option<RemoteAccessAuthClient>,
+    last_http_generation: u64,
+    http_was_enabled: bool,
     shutdown: CancellationToken,
 }
 
@@ -97,7 +101,7 @@ impl State {
     /// Makes the listeners follow the committed settings. Every failure after the commit is a
     /// degradation: the settings stay committed and the outcome says what did not follow.
     async fn follow(
-        &self,
+        &mut self,
         configure_http: bool,
         configure_local: bool,
         mut outcome: MutationOutcome<()>,
@@ -118,8 +122,8 @@ impl State {
             }
             return outcome.extend_degradations(degradations);
         }
-        if configure_http && let Some(http) = &self.http {
-            outcome = self.follow_http(http, &config, outcome).await;
+        if configure_http && let Some(http) = self.http.clone() {
+            outcome = self.follow_http(&http, &config, outcome).await;
         }
         if configure_local && let Some(local_socket) = &self.local_socket {
             outcome = self
@@ -130,7 +134,7 @@ impl State {
     }
 
     async fn follow_http(
-        &self,
+        &mut self,
         http: &Arc<dyn HttpServerControl>,
         config: &RemoteAccessConfig,
         mut outcome: MutationOutcome<()>,
@@ -144,6 +148,19 @@ impl State {
                 )]);
             }
         };
+        let generation_changed = status.listener_generation != self.last_http_generation;
+        let stopped = self.http_was_enabled && !status.enabled;
+        if let Some(remote_auth) = &self.remote_auth
+            && (generation_changed || stopped)
+        {
+            let invalidate_sessions =
+                stopped || (self.last_http_generation != 0 && generation_changed);
+            let _ = remote_auth
+                .advance_listener_generation(invalidate_sessions)
+                .await;
+        }
+        self.last_http_generation = status.listener_generation;
+        self.http_was_enabled = status.enabled;
         if let Some(fault) = status.fault {
             return outcome.extend_degradations(vec![http_degradation(format!(
                 "the HTTP server is not running: {fault:?}"
@@ -223,6 +240,9 @@ impl Actor for RemoteAccessActor {
             application: args.application,
             http: args.http,
             local_socket: args.local_socket,
+            remote_auth: args.remote_auth,
+            last_http_generation: 0,
+            http_was_enabled: false,
             shutdown: args.shutdown,
         })
     }

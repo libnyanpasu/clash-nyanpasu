@@ -8,6 +8,7 @@ import useCustomCss from '@/hooks/use-custom-css'
 import { m } from '@/paraglide/messages'
 import { registerCssDataSlotCompletion } from '@/utils/monaco-css'
 import { ask, message } from '@/utils/notification'
+import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
 import { createWindowAdapter } from '@nyanpasu/platform'
@@ -94,7 +95,7 @@ function RouteComponent() {
       await customCss.saveSource(uid, editorValue)
       setSavedValue(editorValue)
       if (close) {
-        await currentWindow?.close()
+        await closeEditorWindow(currentWindow)
       }
     } catch (error) {
       await message(m.custom_css_save_error(), { kind: 'error', error })
@@ -115,7 +116,7 @@ function RouteComponent() {
 
   const handleCancel = useLockFn(async () => {
     if (await handleBeforeClose()) {
-      await currentWindow?.close()
+      await closeEditorWindow(currentWindow)
     }
   })
 

@@ -781,6 +781,7 @@ async fn headless_loopback_middleware_enforces_401_and_assigns_non_secret_sessio
         dependencies: Arc::clone(&fixture.rpc.dependencies),
         server: ServerInfo::headless("2.0.0-headless"),
         provided: fixture.rpc.provided.clone(),
+        transport_policy: fixture.rpc.transport_policy,
         commands: fixture.rpc.commands.clone(),
     };
     let authenticator = Arc::new(crate::http::auth::NyanpasuClientHttpAuthenticator::new(

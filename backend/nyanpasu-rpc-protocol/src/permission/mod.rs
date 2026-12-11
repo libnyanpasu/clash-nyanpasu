@@ -77,6 +77,57 @@ impl ResourceMetadata {
     }
 }
 
+/// Static allowlist of HTTP-exposed resources by kind.
+///
+/// Anything not listed here is refused as `unsupported` on HTTP regardless of caller role or
+/// permissions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HttpResourceAllowlist {
+    pub commands: &'static [&'static str],
+    pub events: &'static [&'static str],
+    pub routes: &'static [&'static str],
+    pub streams: &'static [&'static str],
+}
+
+impl HttpResourceAllowlist {
+    /// Whether `resource` is explicitly permitted by this HTTP allowlist.
+    #[must_use]
+    pub fn allows(&self, resource: &ResourceMetadata) -> bool {
+        let allowed = match resource.kind {
+            ResourceKind::Command(_) => self.commands,
+            ResourceKind::Event => self.events,
+            ResourceKind::Route => self.routes,
+            ResourceKind::Stream => self.streams,
+        };
+        allowed.contains(&resource.name)
+    }
+}
+
+/// Per-transport static resource exposure policy enforced uniformly inside `Authority::offers()`.
+///
+/// Desktop hosts use [`Self::AllowAll`], where every resource's declared `targets` apply as-is.
+/// Hardened remote hosts (such as OpenWrt) use [`Self::HttpAllowlist`], denying every HTTP
+/// command, event, route, and stream outside the allowlist across dispatch, discovery, direct
+/// routes, and SSE delivery.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostTransportPolicy {
+    #[default]
+    AllowAll,
+    HttpAllowlist(HttpResourceAllowlist),
+}
+
+impl HostTransportPolicy {
+    /// Whether this host policy allows offering `resource` on `target`.
+    #[must_use]
+    pub fn allows(&self, resource: &ResourceMetadata, target: RpcTarget) -> bool {
+        match (self, target) {
+            (Self::AllowAll, _) => true,
+            (Self::HttpAllowlist(list), RpcTarget::Http) => list.allows(resource),
+            (Self::HttpAllowlist(_), RpcTarget::Desktop | RpcTarget::Local) => true,
+        }
+    }
+}
+
 #[cfg(test)]
 mod model_tests;
 
@@ -216,6 +267,7 @@ mod tests {
                 "get_local_socket_status",
                 "get_remote_access_authority_pem",
                 "get_remote_access_certificate",
+                "issue_http_launch_code",
                 "list_local_networks",
                 "list_remote_access_tokens",
                 "list_remote_browser_sessions",
@@ -228,7 +280,8 @@ mod tests {
         );
         // The launch URL is a credential for a browser, so it stays with the desktop that opens it,
         // and the certificate viewer and its export serve only the desktop settings page. The
-        // local socket also reads the certificate fields and the network list.
+        // local socket also reads the certificate fields and the network list, and mints launch
+        // codes for local management tools such as LuCI/CLI.
         assert_eq!(
             names(|command| command.permission.resource == Resource::Remote
                 && command.targets.contains(&RpcTarget::Local)),
@@ -237,6 +290,7 @@ mod tests {
                 "get_local_socket_status",
                 "get_remote_access_authority_pem",
                 "get_remote_access_certificate",
+                "issue_http_launch_code",
                 "list_local_networks",
                 "list_remote_access_tokens",
                 "list_remote_browser_sessions",
@@ -343,7 +397,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 55);
+        assert_eq!(local.len(), 56);
         assert_eq!(
             local,
             [
@@ -378,6 +432,7 @@ mod tests {
                 "get_transparent_proxy_status",
                 "get_transparent_proxy_status_summary",
                 "import_profile",
+                "issue_http_launch_code",
                 "list_local_networks",
                 "list_log_files",
                 "list_remote_access_tokens",

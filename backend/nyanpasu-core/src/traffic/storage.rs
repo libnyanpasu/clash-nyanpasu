@@ -11,7 +11,11 @@ use nyanpasu_observers::traffic::{
 use nyanpasu_traffic::{TrafficDb, store::Opened};
 use nyanpasu_tsdb::{
     ErrorKind, OpenError, Profile, RecoveryError,
-    storage::{StorageError, redb::RedbStorage},
+    storage::{
+        StorageError,
+        memory::{MemoryDisk, MemoryStorage},
+        redb::RedbStorage,
+    },
 };
 use nyanpasu_utils::redb_ext::{RedbFailure, find_failure};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -115,6 +119,59 @@ impl TrafficStorage<RedbStorage> for TrafficFileStorage {
     }
     fn initialize(&self, profile: Profile) -> Result<Opened<RedbStorage>, RecoveryError> {
         self.initialize_with(profile, |path| std::fs::remove_file(path))
+    }
+}
+
+/// Pure in-memory traffic storage backend (for flash-free router deployments when `--traffic-db=memory`).
+#[derive(Default)]
+pub struct TrafficMemoryStorage {
+    disk: MemoryDisk,
+}
+
+impl TrafficMemoryStorage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[async_trait::async_trait]
+impl TrafficOwnerFactory for TrafficMemoryStorage {
+    async fn spawn(
+        self: Arc<Self>,
+        args: TrafficStartArgs,
+        shutdown: CancellationToken,
+        tasks: &TaskTracker,
+    ) -> Result<TrafficClient, SpawnError> {
+        TrafficClient::spawn(
+            TrafficArgs::<MemoryStorage> {
+                storage: self,
+                profile: args.profile,
+                profiles: args.profiles,
+                retention: args.retention,
+                clock: args.clock,
+                frames: args.frames,
+                geo: args.geo,
+                local_source: args.local_source,
+            },
+            shutdown,
+            tasks,
+        )
+        .await
+    }
+}
+
+impl TrafficStorage<MemoryStorage> for TrafficMemoryStorage {
+    fn open(&self) -> Result<MemoryStorage, StorageError> {
+        self.disk.open()
+    }
+
+    fn initialize(&self, profile: Profile) -> Result<Opened<MemoryStorage>, RecoveryError> {
+        let storage = self
+            .disk
+            .open()
+            .map_err(|source| RecoveryError::Reopen { source })?;
+        TrafficDb::open(storage, profile)
     }
 }
 

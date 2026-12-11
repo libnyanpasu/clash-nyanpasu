@@ -7,10 +7,14 @@ mod panic_injection;
 use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use clap::Parser as _;
-use nyanpasu_contracts::bundle_metadata::BundleMetadata;
+use nyanpasu_contracts::{
+    auth::RemoteAuthPolicy, bundle_metadata::BundleMetadata, net::OutboundPolicy,
+    service::ServiceHostManagement,
+};
 use nyanpasu_paths::{PathOverrides, PathResolver};
+use nyanpasu_rpc_protocol::permission::HostTransportPolicy;
 use nyanpasu_server::{
-    compose::ServerSetupArgs,
+    compose::{ServerSetupArgs, TrafficDbMode},
     process::PanicPolicy,
     run::{self, RunOptions},
 };
@@ -59,11 +63,20 @@ struct Options {
     core_bin: Option<String>,
     #[arg(long)]
     endpoint: Option<PathBuf>,
-    /// Enable authenticated loopback HTTP; disabled by default.
+    /// Optional traffic database mode: `off`, `memory`, or a directory path.
+    #[arg(long, value_name = "off|memory|PATH")]
+    traffic_db: Option<String>,
+    /// Enable authenticated loopback HTTP on an ephemeral port; disabled by default.
     #[arg(long)]
     http: bool,
-    /// Serve frontend files in addition to the HTTP API.
-    #[arg(long, requires = "http")]
+    /// Suppress printing the HTTP launch URL (which carries a credential) to standard output.
+    #[arg(long)]
+    no_print_launch_url: bool,
+    /// Defer self-signed TLS certificate issuance until the system wall clock is synced.
+    #[arg(long)]
+    no_rtc_clock_guard: bool,
+    /// Serve frontend files from this directory on the HTTP server (managed or `--http`).
+    #[arg(long)]
     assets: Option<PathBuf>,
 }
 
@@ -123,6 +136,15 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
     let capture = nyanpasu_core::client::jobs::capture();
     let (logger, logging) = logging::start(&paths, capture.clone())?;
     let result = (|| {
+        let frontend = options
+            .assets
+            .map(|path| nyanpasu_rpc::http::Frontend::Embedded(Arc::new(DirectoryAssets(path))));
+        let traffic_db = options
+            .traffic_db
+            .as_deref()
+            .map(TrafficDbMode::parse_cli)
+            .unwrap_or_default();
+        let no_print_launch_url = options.no_print_launch_url;
         let setup = ServerSetupArgs {
             paths: paths.clone(),
             bundle_metadata: BundleMetadata {
@@ -139,14 +161,22 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             executable: std::env::current_exe()?,
             logger: Arc::new(logger),
             jobs_capture: capture,
+            frontend: frontend.clone(),
+            traffic_db,
+            min_tls_clock_unix_ms: options
+                .no_rtc_clock_guard
+                .then_some(RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS),
+            transport_policy: HostTransportPolicy::default(),
+            allow_external_profiles: true,
+            outbound_policy: OutboundPolicy::Unrestricted,
+            service_management: ServiceHostManagement::Installable,
+            enable_os_proxy: true,
         };
         let options = RunOptions {
             data_directory: paths.app_data_dir().as_std_path().to_owned(),
             endpoint: options.endpoint,
             http: options.http,
-            frontend: options.assets.map(|path| {
-                nyanpasu_rpc::http::Frontend::Embedded(Arc::new(DirectoryAssets(path)))
-            }),
+            frontend,
         };
         let stop = CancellationToken::new();
         let shell_stop = stop.clone();
@@ -166,7 +196,9 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
                 },
                 ready = announced => if let Ok(ready) = ready {
                     println!("ready endpoint={}", ready.endpoint.display());
-                    if let Some(url) = ready.http_url {
+                    if !no_print_launch_url
+                        && let Some(url) = ready.http_url
+                    {
                         println!("HTTP access: {url}");
                     }
                 },
@@ -214,33 +246,94 @@ async fn shutdown_signal() -> std::io::Result<()> {
 
 struct DirectoryAssets(PathBuf);
 
-impl nyanpasu_rpc::http::FrontendAssets for DirectoryAssets {
-    fn get(&self, path: &str) -> Option<(String, Vec<u8>)> {
-        let root = self.0.canonicalize().ok()?;
-        let file = root.join(path).canonicalize().ok()?;
-        if !file.starts_with(root) {
-            return None;
-        }
-        let mime = match file.extension()?.to_str()? {
-            "html" => "text/html",
-            "js" => "text/javascript",
-            "css" => "text/css",
+impl DirectoryAssets {
+    fn mime_for(path: &str) -> &'static str {
+        let ext = std::path::Path::new(path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default();
+        match ext {
+            "html" => "text/html; charset=utf-8",
+            "js" | "mjs" => "text/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
             "json" => "application/json",
             "svg" => "image/svg+xml",
             "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "gif" => "image/gif",
             "ico" => "image/x-icon",
+            "woff" => "font/woff",
             "woff2" => "font/woff2",
+            "ttf" => "font/ttf",
+            "wasm" => "application/wasm",
+            "map" => "application/json",
+            "txt" => "text/plain; charset=utf-8",
+            "xml" => "application/xml",
             _ => "application/octet-stream",
-        };
-        Some((mime.to_owned(), std::fs::read(file).ok()?))
+        }
+    }
+
+    fn resolve_under_root(&self, relative: &str) -> Option<PathBuf> {
+        let root = self.0.canonicalize().ok()?;
+        let file = root.join(relative).canonicalize().ok()?;
+        if !file.starts_with(&root) || !file.is_file() {
+            return None;
+        }
+        Some(file)
+    }
+
+    fn etag_for(file: &std::path::Path) -> Option<String> {
+        let meta = std::fs::metadata(file).ok()?;
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        Some(format!("W/\"{:x}-{:x}\"", meta.len(), modified))
+    }
+}
+
+impl nyanpasu_rpc::http::FrontendAssets for DirectoryAssets {
+    fn get(&self, path: &str) -> Option<(String, Vec<u8>)> {
+        let file = self.resolve_under_root(path)?;
+        Some((Self::mime_for(path).to_owned(), std::fs::read(file).ok()?))
+    }
+
+    fn get_encoded(
+        &self,
+        path: &str,
+        accept_gzip: bool,
+    ) -> Option<nyanpasu_rpc::http::FrontendAsset> {
+        let mime = Self::mime_for(path).to_owned();
+        if accept_gzip
+            && let Some(gz_file) = self.resolve_under_root(&format!("{path}.gz"))
+            && let Ok(bytes) = std::fs::read(&gz_file)
+        {
+            return Some(nyanpasu_rpc::http::FrontendAsset {
+                mime,
+                bytes,
+                gzip: true,
+                etag: Self::etag_for(&gz_file),
+            });
+        }
+        let file = self.resolve_under_root(path)?;
+        let bytes = std::fs::read(&file).ok()?;
+        Some(nyanpasu_rpc::http::FrontendAsset {
+            mime,
+            bytes,
+            gzip: false,
+            etag: Self::etag_for(&file),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Options, claim_instance};
+    use super::{DirectoryAssets, Options, TrafficDbMode, claim_instance};
     use clap::Parser as _;
     use nyanpasu_paths::PathResolver;
+    use nyanpasu_rpc::http::FrontendAssets as _;
 
     #[tokio::test]
     async fn one_server_per_configuration_directory() {
@@ -260,23 +353,78 @@ mod tests {
     }
 
     #[test]
-    fn http_requires_explicit_enable() {
+    fn http_requires_explicit_enable_while_assets_and_hardening_flags_parse() {
         let options =
             Options::try_parse_from(["server", "--config-dir", "config", "--data-dir", "data"])
                 .unwrap();
         assert!(!options.http);
-        assert!(
-            Options::try_parse_from([
-                "server",
-                "--config-dir",
-                "config",
-                "--data-dir",
-                "data",
-                "--assets",
-                "web"
-            ])
-            .is_err()
+        assert!(!options.no_print_launch_url);
+        assert!(!options.no_rtc_clock_guard);
+        assert!(options.traffic_db.is_none());
+
+        // `--assets` is valid without `--http` so managed `HttpServerActor` can serve WebUI.
+        let managed = Options::try_parse_from([
+            "server",
+            "--config-dir",
+            "config",
+            "--data-dir",
+            "data",
+            "--assets",
+            "/usr/share/nyanpasu/web",
+            "--traffic-db",
+            "memory",
+            "--no-print-launch-url",
+            "--no-rtc-clock-guard",
+        ])
+        .unwrap();
+        assert!(!managed.http);
+        assert_eq!(
+            managed.assets.as_deref(),
+            Some(std::path::Path::new("/usr/share/nyanpasu/web"))
         );
+        assert_eq!(
+            managed.traffic_db.as_deref().map(TrafficDbMode::parse_cli),
+            Some(TrafficDbMode::Memory)
+        );
+        assert_eq!(TrafficDbMode::parse_cli("off"), TrafficDbMode::Off);
+        assert_eq!(
+            TrafficDbMode::parse_cli("/tmp/t"),
+            TrafficDbMode::Path(std::path::PathBuf::from("/tmp/t"))
+        );
+        assert!(managed.no_print_launch_url);
+        assert!(managed.no_rtc_clock_guard);
+    }
+
+    #[test]
+    fn directory_assets_serves_precompressed_gzip_etag_and_blocks_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("assets")).unwrap();
+        std::fs::write(dir.path().join("index.html"), b"<html>hi</html>").unwrap();
+        std::fs::write(dir.path().join("assets/app.js"), b"console.log(1);").unwrap();
+        std::fs::write(dir.path().join("assets/app.js.gz"), b"\x1f\x8bcompressed").unwrap();
+        std::fs::write(dir.path().join("assets/icon.webp"), b"WEBP").unwrap();
+
+        let assets = DirectoryAssets(dir.path().to_path_buf());
+        let gz = assets.get_encoded("assets/app.js", true).unwrap();
+        assert!(gz.gzip);
+        assert_eq!(gz.mime, "text/javascript; charset=utf-8");
+        assert_eq!(gz.bytes, b"\x1f\x8bcompressed");
+        assert!(gz.etag.as_deref().is_some_and(|e| e.starts_with("W/\"")));
+
+        let plain = assets.get_encoded("assets/app.js", false).unwrap();
+        assert!(!plain.gzip);
+        assert_eq!(plain.bytes, b"console.log(1);");
+
+        // Falls back to uncompressed when `.gz` does not exist.
+        let html = assets.get_encoded("index.html", true).unwrap();
+        assert!(!html.gzip);
+        assert_eq!(html.mime, "text/html; charset=utf-8");
+
+        let webp = assets.get_encoded("assets/icon.webp", false).unwrap();
+        assert_eq!(webp.mime, "image/webp");
+
+        // Rejects directory traversal.
+        assert!(assets.get_encoded("../etc/passwd", true).is_none());
     }
 
     #[test]

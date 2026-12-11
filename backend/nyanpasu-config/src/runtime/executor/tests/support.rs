@@ -4,9 +4,9 @@ use std::collections::HashMap;
 
 use crate::{
     profile::{
-        CompositionConfig, ConfigDefinition, FileConfig, LocalBinding, ManagedProfilePath,
-        MaterializedFile, OverlayTransform, ProfileDefinition, ProfileId, ProfileItem,
-        ProfileMetadata, ProfileSource, Profiles, ScriptRuntime, ScriptTransform,
+        CompositionConfig, CompositionMember, ConfigDefinition, FileConfig, LocalBinding,
+        ManagedProfilePath, MaterializedFile, OverlayTransform, ProfileDefinition, ProfileId,
+        ProfileItem, ProfileMetadata, ProfileSource, Profiles, ScriptRuntime, ScriptTransform,
         TransformDefinition,
     },
     runtime::{
@@ -166,7 +166,11 @@ pub fn composition_item(
         definition: ProfileDefinition::Config {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: base.map(pid),
-                extend_proxies_from: extend.iter().map(|m| pid(m)).collect(),
+                extend_proxies_from: extend
+                    .iter()
+                    .map(|m| CompositionMember::new(pid(m)))
+                    .collect(),
+                duplicate_names: Default::default(),
                 transforms: transforms.iter().map(|t| pid(t)).collect(),
             }),
         },

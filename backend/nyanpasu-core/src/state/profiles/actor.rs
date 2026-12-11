@@ -436,8 +436,8 @@ impl ProfilesActor {
                 configs.push(base.clone());
             }
             for member in &composition.extend_proxies_from {
-                closure.insert(member.clone());
-                configs.push(member.clone());
+                closure.insert(member.profile.clone());
+                configs.push(member.profile.clone());
             }
         }
 

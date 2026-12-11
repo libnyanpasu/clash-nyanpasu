@@ -3117,7 +3117,12 @@ mod tests {
                 config: ConfigDefinition::Composition(
                     nyanpasu_config::profile::CompositionConfig {
                         base: Some(ProfileId("cfg1".into())),
-                        extend_proxies_from: vec![ProfileId("cfg2".into())],
+                        extend_proxies_from: vec![
+                            nyanpasu_config::profile::CompositionMember::new(ProfileId(
+                                "cfg2".into(),
+                            )),
+                        ],
+                        duplicate_names: Default::default(),
                         transforms: vec![],
                     },
                 ),
@@ -3222,6 +3227,7 @@ mod tests {
                     nyanpasu_config::profile::CompositionConfig {
                         base: Some(ProfileId("cfg1".into())),
                         extend_proxies_from: vec![],
+                        duplicate_names: Default::default(),
                         transforms: vec![],
                     },
                 ),

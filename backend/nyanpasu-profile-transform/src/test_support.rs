@@ -1,9 +1,9 @@
 //! Profile-model builders shared by enhance and application tests.
 
 use nyanpasu_config::profile::{
-    CompositionConfig, ConfigDefinition, FileConfig, LocalBinding, ManagedProfilePath,
-    MaterializedFile, OverlayTransform, ProfileDefinition, ProfileId, ProfileItem, ProfileMetadata,
-    ProfileSource, TransformDefinition,
+    CompositionConfig, CompositionMember, ConfigDefinition, FileConfig, LocalBinding,
+    ManagedProfilePath, MaterializedFile, OverlayTransform, ProfileDefinition, ProfileId,
+    ProfileItem, ProfileMetadata, ProfileSource, TransformDefinition,
 };
 
 pub fn managed(name: &str) -> MaterializedFile {
@@ -66,7 +66,11 @@ pub fn composition(
         definition: ProfileDefinition::Config {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: base.map(|b| ProfileId(b.into())),
-                extend_proxies_from: extend.iter().map(|e| ProfileId((*e).into())).collect(),
+                extend_proxies_from: extend
+                    .iter()
+                    .map(|e| CompositionMember::new(ProfileId((*e).into())))
+                    .collect(),
+                duplicate_names: Default::default(),
                 transforms: transforms.iter().map(|t| ProfileId((*t).into())).collect(),
             }),
         },

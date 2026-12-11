@@ -4249,7 +4249,9 @@ export type CompositionConfig_Deserialize = {
    */
   base?: ProfileId | null
   /**  Members that only contribute their scoped-result proxies/nodes. */
-  extend_proxies_from?: ProfileId[]
+  extend_proxies_from?: CompositionMember_Deserialize[]
+  /**  What to do with a contributed proxy whose name is already taken. */
+  duplicate_names?: DuplicateNamePolicy
   /**  Post-processing transforms after proxies have been extended. */
   transforms?: ProfileId[]
 }
@@ -4264,12 +4266,26 @@ export type CompositionConfig_Serialize = {
    */
   base?: ProfileId
   /**  Members that only contribute their scoped-result proxies/nodes. */
-  extend_proxies_from?: ProfileId[]
+  extend_proxies_from?: CompositionMember_Serialize[]
+  /**  What to do with a contributed proxy whose name is already taken. */
+  duplicate_names?: DuplicateNamePolicy
   /**  Post-processing transforms after proxies have been extended. */
   transforms?: ProfileId[]
 }
 
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember =
+  CompositionMember_Serialize | CompositionMember_Deserialize
+
 export type CompositionMemberRole = 'base' | 'contributor'
+
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember_Deserialize =
+  ProfileId | { profile: ProfileId; prefix?: string | null }
+
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember_Serialize =
+  ProfileId | { profile: ProfileId; prefix?: string }
 
 /**  One backup directory, newest first in a list. */
 export type ConfigBackupEntry =
@@ -4346,7 +4362,8 @@ export type ConfigDefinition_Deserialize =
   | {
       type: 'composition'
       base?: ProfileId | null
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Deserialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -4358,7 +4375,8 @@ export type ConfigDefinition_Serialize =
   | {
       type: 'composition'
       base?: ProfileId
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Serialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -6243,6 +6261,16 @@ export type DownloadStatus = {
 /**  The high-level state of a download session. */
 export type DownloaderState =
   'idle' | 'downloading' | { failed: string } | 'finished'
+
+/**
+ *  How a composition resolves a contributed proxy whose name is already taken
+ *  by a proxy or a proxy group.
+ */
+export type DuplicateNamePolicy =
+  /**  Drop an identical duplicate, rename a different proxy with a numeric suffix. */
+  | 'rename'
+  /**  Drop every proxy whose name is taken. */
+  | 'drop'
 
 /**
  *  Type of content the editor window displays.
@@ -9070,7 +9098,8 @@ export type ProfileListingConfig_Deserialize =
   | {
       type: 'composition'
       base?: ProfileId | null
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Deserialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -9084,7 +9113,8 @@ export type ProfileListingConfig_Serialize =
   | {
       type: 'composition'
       base?: ProfileId
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Serialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -9411,6 +9441,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9438,6 +9470,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       DuplicateMaterializedFile?: never
@@ -9465,6 +9499,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
@@ -9497,6 +9533,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9529,6 +9567,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9560,6 +9600,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9592,6 +9634,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
@@ -9624,6 +9668,8 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9657,6 +9703,8 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionDuplicateContributor?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9689,6 +9737,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9721,6 +9771,77 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      CompositionPrefixControlCharacter: {
+        composition: ProfileId
+        profile: ProfileId
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      CompositionPrefixTooLong: {
+        composition: ProfileId
+        profile: ProfileId
+        max: number
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9755,6 +9876,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9787,6 +9910,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9818,6 +9943,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9849,6 +9976,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9881,6 +10010,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9913,6 +10044,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9944,6 +10077,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9975,6 +10110,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10006,6 +10143,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10037,6 +10176,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10068,6 +10209,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10100,6 +10243,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10132,6 +10277,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10163,6 +10310,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10195,6 +10344,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never

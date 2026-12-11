@@ -98,7 +98,8 @@ fn item_atomic_replacement_and_metadata_patch() {
     item.set_definition(ProfileDefinition::Config {
         config: ConfigDefinition::Composition(CompositionConfig {
             base: None,
-            extend_proxies_from: vec![id("sub-a")],
+            extend_proxies_from: vec![CompositionMember::new(id("sub-a"))],
+            duplicate_names: Default::default(),
             transforms: vec![],
         }),
     });
@@ -158,6 +159,7 @@ fn composition_contributor_ops() {
     let mut comp = CompositionConfig {
         base: None,
         extend_proxies_from: vec![],
+        duplicate_names: Default::default(),
         transforms: vec![],
     };
     comp.set_base(Some(id("base")));
@@ -166,7 +168,16 @@ fn composition_contributor_ops() {
     assert!(comp.add_contributor(id("c2")));
     assert!(!comp.add_contributor(id("c1")), "dedup");
     assert!(comp.move_contributor(1, 0));
-    assert_eq!(comp.extend_proxies_from, vec![id("c2"), id("c1")]);
+    assert_eq!(
+        comp.extend_proxies_from,
+        vec![
+            CompositionMember::new(id("c2")),
+            CompositionMember::new(id("c1"))
+        ]
+    );
     assert!(comp.remove_contributor(&id("c2")));
-    assert_eq!(comp.extend_proxies_from, vec![id("c1")]);
+    assert_eq!(
+        comp.extend_proxies_from,
+        vec![CompositionMember::new(id("c1"))]
+    );
 }

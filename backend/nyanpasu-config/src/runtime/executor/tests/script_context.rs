@@ -135,6 +135,7 @@ fn pipeline_passes_readonly_context_with_exact_host_and_selected_targets() {
                     transform_id: Some(pid("tx-base")),
                     target_profile_id: Some(pid("base-cfg")),
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
             (
@@ -143,6 +144,7 @@ fn pipeline_passes_readonly_context_with_exact_host_and_selected_targets() {
                     transform_id: Some(pid("tx-member")),
                     target_profile_id: Some(pid("member-cfg")),
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
             (
@@ -151,6 +153,7 @@ fn pipeline_passes_readonly_context_with_exact_host_and_selected_targets() {
                     transform_id: Some(pid("tx-comp")),
                     target_profile_id: Some(pid("comp")),
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
             (
@@ -159,6 +162,7 @@ fn pipeline_passes_readonly_context_with_exact_host_and_selected_targets() {
                     transform_id: Some(pid("tx-global")),
                     target_profile_id: Some(pid("comp")),
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
             (
@@ -167,6 +171,7 @@ fn pipeline_passes_readonly_context_with_exact_host_and_selected_targets() {
                     transform_id: None,
                     target_profile_id: Some(pid("comp")),
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
         ]
@@ -203,6 +208,7 @@ fn bare_execution_passes_none_target_profile_to_global_and_builtin_transforms() 
                     transform_id: Some(pid("tx-global")),
                     target_profile_id: None,
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
             (
@@ -211,8 +217,50 @@ fn bare_execution_passes_none_target_profile_to_global_and_builtin_transforms() 
                     transform_id: None,
                     target_profile_id: None,
                     storage_mode: StorageAccessMode::ReadOnly,
+                    options: Default::default(),
                 },
             ),
         ]
+    );
+}
+
+#[test]
+fn pipeline_forwards_persisted_script_transform_options_into_execution_context() {
+    let mut tx = script_item("tx-opts", "tx-opts.js", ScriptRuntime::JavaScript);
+    if let crate::profile::ProfileDefinition::Transform {
+        transform: crate::profile::TransformDefinition::Script(script),
+    } = &mut tx.definition
+    {
+        script
+            .options
+            .insert("region".to_owned(), serde_json::json!("jp"));
+        script
+            .options
+            .insert("port".to_owned(), serde_json::json!(8443));
+    }
+    let profiles = profiles_with(
+        Some("cfg"),
+        &[],
+        &[],
+        vec![config_file_item("cfg", "cfg.yaml", &["tx-opts"]), tx],
+    );
+    let content = MapContentSource::from_pairs(&[
+        ("cfg.yaml", "proxies: []\n"),
+        ("tx-opts.js", "src:tx-opts"),
+    ]);
+
+    let seen = run_with(
+        &profiles,
+        ExecutionTarget::Selected(pid("cfg")),
+        &content,
+        &[],
+    );
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        seen[0].1.options,
+        std::collections::BTreeMap::from([
+            ("port".to_owned(), serde_json::json!(8443)),
+            ("region".to_owned(), serde_json::json!("jp")),
+        ])
     );
 }

@@ -13,7 +13,7 @@ table inet nyanpasu {
   set reserved_v4 {
     type ipv4_addr
     flags interval
-    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4, 255.255.255.255/32 }
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 }
   }
   set reserved_v6 {
     type ipv6_addr
@@ -71,12 +71,12 @@ table inet nyanpasu {
     ip6 saddr @bypass_ipv6 return
     meta nfproto ipv4 ip saddr != @allow_ipv4 return
     th dport @bypass_dst_ports return
-    ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & ~0xff) | 0x40 accept
-    ip6 daddr fc00::/18 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & ~0xff) | 0x40 accept
+    ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+    ip6 daddr fc00::/18 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
     fib daddr type { local, broadcast, multicast, anycast } return
     ip daddr @reserved_v4 return
     ip6 daddr @reserved_v6 return
-    meta nfproto ipv4 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & ~0xff) | 0x40 accept
-    meta nfproto ipv6 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & ~0xff) | 0x40 accept
+    meta nfproto ipv4 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+    meta nfproto ipv6 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
   }
 }

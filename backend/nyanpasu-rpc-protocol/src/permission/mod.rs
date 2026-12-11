@@ -175,6 +175,7 @@ mod tests {
                 "list_config_backups",
                 "list_script_storage_items",
                 "list_sync_conflicts",
+                "list_sync_devices",
                 "measure_storage_usage",
                 "probe_profile_url",
                 "query_core_logs",

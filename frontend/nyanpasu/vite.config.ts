@@ -46,21 +46,15 @@ export default defineConfig(({ command, mode }) => {
           'core-js/modules/es.array.at.js',
         ],
       }),
-      createHtmlPlugin(
-        // The demo also ships the theme studio, a second page that frames it.
-        isDemo
-          ? {
-              pages: [
-                {
-                  filename: 'index.html',
-                  template: 'index.html',
-                  injectOptions: { data: htmlData },
-                },
-                { filename: 'studio.html', template: 'studio.html' },
-              ],
-            }
-          : { inject: { data: htmlData } },
-      ),
+      isDemo
+        ? {
+            name: 'demo-html',
+            transformIndexHtml: (html: string) =>
+              html
+                .replace('<%- title %>', htmlData.title)
+                .replace('<%- injectScript %>', htmlData.injectScript),
+          }
+        : createHtmlPlugin({ inject: { data: htmlData } }),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,
@@ -154,6 +148,14 @@ export default defineConfig(({ command, mode }) => {
       outDir: isDemo ? 'dist-demo' : '../../backend/tauri/tmp/dist',
       emptyOutDir: true,
       sourcemap: isDev || IS_NIGHTLY ? 'inline' : false,
+      rolldownOptions: isDemo
+        ? {
+            input: {
+              main: path.resolve('index.html'),
+              studio: path.resolve('studio/index.html'),
+            },
+          }
+        : undefined,
     },
     define: {
       IS_NIGHTLY: IS_NIGHTLY,

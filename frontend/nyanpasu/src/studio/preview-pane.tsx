@@ -14,8 +14,8 @@ export function demoUrl(platform: SimulatedPlatform, route: string) {
     [SIMULATED_PLATFORM_PARAM]: platform,
     [EMBED_PARAM]: 'studio',
   })
-  // The directory URL: in development the HTML plugin renders the app only there.
-  return `./?${query.toString()}#${route}`
+  // Studio lives at `studio/index.html`, one level below the demo root.
+  return `../?${query.toString()}#${route}`
 }
 
 function useElementSize(ref: RefObject<HTMLElement | null>) {

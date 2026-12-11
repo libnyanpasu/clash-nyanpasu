@@ -163,6 +163,14 @@ pnpm run prepare:check
 pnpm dev
 ```
 
+To preview the frontend or Theme Studio (`/studio/`) in a browser against the
+in-page mock backend without building Rust or Tauri:
+
+```sh
+pnpm run web:dev:demo
+pnpm run web:build:demo
+```
+
 The desktop application uses Rust and Tauri with a React and TypeScript frontend.
 Shared backend capabilities are being extracted into `nyanpasu-core` to support
 additional frontends. See the

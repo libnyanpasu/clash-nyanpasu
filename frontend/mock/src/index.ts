@@ -11,3 +11,8 @@ export {
 } from './backend'
 export type { DemandStream } from './events'
 export type { MockRandom } from './random'
+export {
+  createDemoBackend,
+  type DemoBackendOptions,
+  type DemoWorld,
+} from './demo'

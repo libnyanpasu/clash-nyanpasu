@@ -1,5 +1,5 @@
 import { commands } from '@/services/rpc'
-import { detectRuntime } from '@nyanpasu/platform'
+import { getRuntime } from '@/services/runtime'
 
 export type SelectedFile =
   { type: 'path'; path: string } | { type: 'file'; file: File }
@@ -8,13 +8,10 @@ export const pickFile = async (
   title: string | null,
   filters: { name: string; extensions: string[] }[],
 ): Promise<SelectedFile | null> => {
-  const { bridge, platform } = detectRuntime()
-  if (bridge === 'tauri') {
+  if (getRuntime().bridge === 'tauri') {
     const path = await commands.openNativeFileDialog(title, filters)
     return path ? { type: 'path', path } : null
   }
-  if (platform.surface !== 'browser') return null
-
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'

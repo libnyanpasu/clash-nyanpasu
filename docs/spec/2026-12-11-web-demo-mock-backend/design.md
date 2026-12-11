@@ -150,7 +150,7 @@ export type MockHandlers = {
 
 ### 4.1 运行时快照的唯一来源
 
-新增 `frontend/nyanpasu/src/services/runtime.ts`，导出 `runtime: RuntimeInfo`：
+新增 `frontend/nyanpasu/src/services/runtime.ts`，导出 `getRuntime(): RuntimeInfo`。它每次调用都重新探测，因为测试会逐个用例切换 `isTauri`（`typescript.md`：随运行时变化的值不做成模块级常量）：
 
 - 普通构建：`detectRuntime()`。
 - demo 构建（`import.meta.env.VITE_NYANPASU_BACKEND === 'mock'`）：从 URL 参数 `platform` 生成。
@@ -173,13 +173,16 @@ export type MockHandlers = {
 `services/rpc.ts`：
 
 ```ts
-const transport =
-  import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
-    ? demoBackend.transport // 来自 '@/demo/backend'
-    : createDefaultRpcTransport(runtime, { onUnauthorized })
+export const demoBackend =
+  import.meta.env.VITE_NYANPASU_BACKEND === 'mock' ? createDemoBackend() : null
+
+export const rpc = createRpcClient(
+  demoBackend?.transport ??
+    createDefaultRpcTransport(getRuntime(), { onUnauthorized }),
+)
 ```
 
-`@/demo/backend` 调用 `createMockBackend({ runtime, seed })`，并导出 `backend`，供 demo 入口安装 `window.nyanpasu`。Vite 会把 `import.meta.env.*` 替换成常量；配合 `@nyanpasu/mock` 的 `sideEffects: false`，生产构建会删掉这条分支和整个包。成功判据 6 用脚本验证这一点（在产物里搜标记字符串 `__nyanpasu_mock__`）。
+`createDemoBackend()`（`@nyanpasu/mock`）装好示例数据和 handler；`demoBackend` 同时供 demo 入口安装 `window.nyanpasu`。Vite 会把 `import.meta.env.*` 替换成常量；配合 `@nyanpasu/mock` 的 `sideEffects: false`，生产构建会删掉这条分支和整个包。`pnpm run lint:mock-free-dist` 在 CI 里验证这一点（在 `backend/tauri/tmp/dist` 里搜标记字符串 `__nyanpasu_mock__`）。
 
 ### 4.3 路由与构建
 

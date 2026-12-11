@@ -16,9 +16,13 @@ const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
   const isDev = command === 'serve'
+  // The web demo: static files that run on the in-page mock backend (`.env.demo`).
+  const isDemo = mode === 'demo'
 
   const config = {
     // root: "/",
+    // Relative, so the demo works below any path, such as a GitHub Pages project site.
+    base: isDemo ? './' : '/',
     clearScreen: false,
     server: {
       port: 3000,
@@ -136,7 +140,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     build: {
-      outDir: '../../backend/tauri/tmp/dist',
+      outDir: isDemo ? 'dist-demo' : '../../backend/tauri/tmp/dist',
       emptyOutDir: true,
       sourcemap: isDev || IS_NIGHTLY ? 'inline' : false,
     },

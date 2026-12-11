@@ -109,6 +109,8 @@
     "storage:recover": "node scripts/src/artifacts/recover-storage.ts",
     "archive:register": "node scripts/src/artifacts/internet-archive-upload.ts --register-only",
     "lint:ts:scripts": "tsc --noEmit --project ./scripts/tsconfig.json",
+    "openwrt:build:binaries": "node scripts/src/openwrt/build-binaries.ts",
+    "openwrt:package:sdk": "node scripts/src/openwrt/package-sdk.ts",
     "prepare:worktree": "node scripts/src/worktree/main.ts"
   },
   "dependencies": {

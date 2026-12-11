@@ -1,0 +1,227 @@
+name: '[Reusable] Build OpenWrt Packages'
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'OpenWrt SemVer package version (for example 2.0.1)'
+        required: true
+        type: string
+        default: '2.0.1'
+      pkg_release:
+        description: 'OpenWrt package release number'
+        required: true
+        type: string
+        default: '1'
+
+  workflow_call:
+    inputs:
+      version:
+        description: 'OpenWrt SemVer package version'
+        required: true
+        type: string
+      pkg_release:
+        description: 'OpenWrt package release number'
+        required: false
+        type: string
+        default: '1'
+
+jobs:
+  build-musl-binaries:
+    name: Build No-AES Musl Binaries (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - x86_64
+          - aarch64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Rust toolchain and musl target
+        shell: bash
+        run: |
+          if [ "${{ matrix.arch }}" = "x86_64" ]; then
+            rustup target add x86_64-unknown-linux-musl
+            sudo apt-get update && sudo apt-get install -y musl-tools binutils
+          else
+            rustup target add aarch64-unknown-linux-musl
+            sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu musl-tools binutils-aarch64-linux-gnu
+          fi
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: 'backend'
+          key: openwrt-musl-${{ matrix.arch }}
+
+      - name: Install repository dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build zero-AES musl binaries
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
+        run: pnpm run openwrt:build:binaries -- --arch ${{ matrix.arch }} --out-dir dist/openwrt-prebuilt
+
+      - name: Upload prebuilt musl binaries
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: openwrt-prebuilt-${{ matrix.arch }}
+          path: dist/openwrt-prebuilt/${{ matrix.arch }}
+          retention-days: 7
+
+  build-webui-gzip:
+    name: Build Pre-Compressed WebUI (.gz)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install repository dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build gzip-only WebUI assets
+        run: pnpm run web:build:gzip
+
+      - name: Upload gzipped WebUI assets
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: openwrt-webui-gzip
+          path: backend/tauri/tmp/dist
+          retention-days: 7
+
+  package-sdk:
+    name: Package OpenWrt ${{ matrix.release }} (${{ matrix.subarch }})
+    needs:
+      - build-musl-binaries
+      - build-webui-gzip
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: '24.10'
+            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/x86/64/openwrt-sdk-24.10.1-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: x86_64
+            musl_arch: x86_64
+          - release: '24.10'
+            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/armsr/armv8/openwrt-sdk-24.10.1-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_generic
+            musl_arch: aarch64
+          - release: '24.10'
+            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/mediatek/filogic/openwrt-sdk-24.10.1-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_cortex-a53
+            musl_arch: aarch64
+          - release: '24.10'
+            sdk_url: 'https://downloads.openwrt.org/releases/24.10.1/targets/bcm27xx/bcm2711/openwrt-sdk-24.10.1-bcm27xx-bcm2711_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_cortex-a72
+            musl_arch: aarch64
+          - release: '25.12'
+            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/x86/64/openwrt-sdk-25.12.0-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: x86_64
+            musl_arch: x86_64
+          - release: '25.12'
+            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/armsr/armv8/openwrt-sdk-25.12.0-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_generic
+            musl_arch: aarch64
+          - release: '25.12'
+            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/mediatek/filogic/openwrt-sdk-25.12.0-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_cortex-a53
+            musl_arch: aarch64
+          - release: '25.12'
+            sdk_url: 'https://downloads.openwrt.org/releases/25.12.0/targets/bcm27xx/bcm2711/openwrt-sdk-25.12.0-bcm27xx-bcm2711_gcc-14.3.0_musl.Linux-x86_64.tar.zst'
+            subarch: aarch64_cortex-a72
+            musl_arch: aarch64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install SDK prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential curl file gawk gettext libncurses-dev libssl-dev python3 unzip zstd
+
+      - name: Download prebuilt musl binaries
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: openwrt-prebuilt-${{ matrix.musl_arch }}
+          path: dist/openwrt-prebuilt/${{ matrix.musl_arch }}
+
+      - name: Download gzipped WebUI assets
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: openwrt-webui-gzip
+          path: dist/openwrt-webui
+
+      - name: Download and extract OpenWrt SDK
+        shell: bash
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          curl -fsSL "${{ matrix.sdk_url }}" | tar --zstd -xf - -C /tmp/openwrt-sdk --strip-components=1
+          /tmp/openwrt-sdk/scripts/feeds update luci
+          /tmp/openwrt-sdk/scripts/feeds install luci-base
+
+      - name: Package OpenWrt artifacts
+        run: >-
+          pnpm run openwrt:package:sdk --
+          --sdk-dir /tmp/openwrt-sdk
+          --prebuilt-dir dist/openwrt-prebuilt
+          --webui-dist dist/openwrt-webui
+          --out-dir dist/openwrt-packages
+          --release ${{ matrix.release }}
+          --subarch ${{ matrix.subarch }}
+          --version ${{ inputs.version }}
+          --pkg-release ${{ inputs.pkg_release }}
+
+      - name: Upload OpenWrt packages
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: openwrt-packages-${{ matrix.release }}-${{ matrix.subarch }}
+          path: dist/openwrt-packages/${{ matrix.release }}-${{ matrix.subarch }}
+          retention-days: 14

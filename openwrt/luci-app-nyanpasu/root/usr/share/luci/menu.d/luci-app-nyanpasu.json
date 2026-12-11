@@ -17,6 +17,14 @@
       "path": "nyanpasu/overview"
     }
   },
+  "admin/services/nyanpasu/network": {
+    "title": "Network",
+    "order": 15,
+    "action": {
+      "type": "view",
+      "path": "nyanpasu/network"
+    }
+  },
   "admin/services/nyanpasu/access": {
     "title": "Access",
     "order": 20,

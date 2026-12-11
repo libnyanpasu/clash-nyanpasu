@@ -75,9 +75,11 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['frontend'],
   },
   {
-    // Backend submodule gitlinks also change as one path; CLI tests embed `skills/`.
+    // Backend submodule gitlinks also change as one path; CLI tests embed `skills/` and
+    // `nyanpasu-openwrt` tests verify `openwrt/` LuCI ACL definitions.
     patterns: [
       'backend/**',
+      'openwrt/**',
       'skills/**',
       '.cargo/**',
       'rust-toolchain.toml',

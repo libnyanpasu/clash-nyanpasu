@@ -9,6 +9,9 @@ msgstr "Nyanpasu"
 msgid "Overview"
 msgstr "Overview"
 
+msgid "Network"
+msgstr "Network"
+
 msgid "Access"
 msgstr "Access"
 

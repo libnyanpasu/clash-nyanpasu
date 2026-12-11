@@ -1025,6 +1025,7 @@ fn project_clash_read_error(error: &ClashReadError) -> PublicClashReadError {
         ClashReadError::SettingsUnavailable => PublicClashReadError::SettingsUnavailable,
         ClashReadError::ProxiesUnavailable => PublicClashReadError::ProxiesUnavailable,
         ClashReadError::UnknownGroup => PublicClashReadError::UnknownGroup,
+        ClashReadError::UnknownProxy => PublicClashReadError::UnknownProxy,
         ClashReadError::DelayTestFailed => PublicClashReadError::DelayTestFailed,
         ClashReadError::VersionUnavailable => PublicClashReadError::VersionUnavailable,
         ClashReadError::RulesUnavailable => PublicClashReadError::RulesUnavailable,

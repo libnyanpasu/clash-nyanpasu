@@ -8,6 +8,7 @@ use nyanpasu_contracts::bundle_metadata::BundleMetadata;
 use nyanpasu_net::{
     device_headers::{self, DeviceHeaders},
     direct_egress::NetworkDirectEgressProbe,
+    node_probe::NetworkNodeEntryResolver,
     subscription_http::SubscriptionHttpFetcher,
 };
 use nyanpasu_os::{
@@ -569,6 +570,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             elevation_consent.clone(),
         )),
         direct_egress: Arc::new(NetworkDirectEgressProbe::default()),
+        node_entry_resolver: Arc::new(NetworkNodeEntryResolver::default()),
         geo_index,
         os_proxy: os_proxy.clone(),
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(

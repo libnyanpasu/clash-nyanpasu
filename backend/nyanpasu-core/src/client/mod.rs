@@ -49,6 +49,7 @@ pub mod logs;
 pub mod network_automation;
 #[cfg(test)]
 mod network_tests;
+pub mod node_probe;
 pub(crate) mod ports;
 pub mod profiles;
 pub mod reconciler;
@@ -160,6 +161,7 @@ pub struct ClientSetupArgs {
     pub service: ServiceClient,
     pub system_dns: Arc<dyn SystemDnsCache>,
     pub direct_egress: Arc<dyn DirectEgressProbe>,
+    pub node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
     pub geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
     pub os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
     pub binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
@@ -217,6 +219,8 @@ pub enum SetupError {
     StartAppUpdater { source: app_update::Error },
     #[snafu(display("failed to start proxies"))]
     StartProxies { source: crate::proxies::Error },
+    #[snafu(display("failed to start node probe"))]
+    StartNodeProbe { source: node_probe::NodeProbeError },
     #[snafu(display("failed to start geo index"))]
     StartGeoIndex {
         source: nyanpasu_observers::geo::SpawnError,
@@ -351,6 +355,7 @@ struct NyanpasuClientInner {
     refused_changes: refused_changes::RefusedChanges,
     core_api: CoreClientV2,
     proxies: crate::proxies::ProxiesClient,
+    node_probe: node_probe::NodeProbeClient,
     streams: crate::clash::ws::StreamsClient,
     traffic: Option<TrafficClient>,
     updater: nyanpasu_updater::UpdaterClient,
@@ -402,6 +407,7 @@ impl NyanpasuClient {
             service,
             system_dns,
             direct_egress,
+            node_entry_resolver,
             geo_index,
             os_proxy,
             binary_installer,
@@ -475,6 +481,7 @@ impl NyanpasuClient {
             service,
             system_dns,
             direct_egress,
+            node_entry_resolver,
             geo_index,
             os_proxy,
             binary_installer,
@@ -517,6 +524,7 @@ impl NyanpasuClient {
         service: ServiceClient,
         system_dns: Arc<dyn SystemDnsCache>,
         direct_egress: Arc<dyn DirectEgressProbe>,
+        node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
         geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
         os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
         binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
@@ -759,6 +767,15 @@ impl NyanpasuClient {
         )
         .await
         .context(StartGeoIndexSnafu)?;
+        let node_probe = node_probe::NodeProbeClient::spawn(
+            core_v2.clone(),
+            node_entry_resolver,
+            geo_index.subscribe(),
+            shutdown.child_token(),
+            &tasks,
+        )
+        .await
+        .context(StartNodeProbeSnafu)?;
         let local_source = Arc::new(traffic::LocalSourceCache::new(
             application.snapshot_handle(),
             clash_config.snapshot_handle(),
@@ -852,6 +869,7 @@ impl NyanpasuClient {
                 refused_changes,
                 core_api: core_v2,
                 proxies,
+                node_probe,
                 streams,
                 traffic,
                 updater,
@@ -3497,6 +3515,9 @@ pub(crate) mod tests {
             service,
             system_dns: Arc::new(NoopSystemDnsCache),
             direct_egress: Arc::new(MockDirectEgressProbe::new()),
+            node_entry_resolver: Arc::new(
+                nyanpasu_contracts::node_probe::MockNodeEntryResolver::new(),
+            ),
             geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
             os_proxy: Arc::new(MockOsProxyPort::new()),
             binary_installer: Arc::new(Installer::succeeding()),

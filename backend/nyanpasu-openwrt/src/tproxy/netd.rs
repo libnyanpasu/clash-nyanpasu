@@ -366,6 +366,85 @@ pub fn collect_diagnostics(
     }
 }
 
+/// Plain-text kernel-state report for `nyanpasu-netd diagnostics`.
+///
+/// Everything here needs root (`nft`, `ip rule`/`ip route` for our table), which is why the
+/// diagnostics bundle sources it from this helper instead of the unprivileged server.
+/// Each section is best-effort: a failing command is reported inline, never aborts the report.
+#[must_use]
+pub fn render_diagnostics_report(
+    config: &OpenWrtTransparentConfig,
+    sys: &dyn NetdSystem,
+) -> String {
+    fn command_section(
+        out: &mut String,
+        sys: &dyn NetdSystem,
+        title: &str,
+        program: &str,
+        args: &[&str],
+    ) {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        out.push_str(&format!("--- {title} ---\n"));
+        match sys.run_cmd(program, &args) {
+            Ok((0, stdout, _)) => {
+                out.push_str(stdout.trim_end());
+                out.push('\n');
+            }
+            Ok((code, stdout, stderr)) => {
+                out.push_str(&format!(
+                    "(exit {code}) {}{}\n",
+                    stdout.trim(),
+                    stderr.trim()
+                ));
+            }
+            Err(err) => out.push_str(&format!("(unavailable: {err})\n")),
+        }
+    }
+
+    let diagnostics = collect_diagnostics(config, sys);
+    let mut out = String::new();
+    out.push_str("--- transparent proxy conflict report ---\n");
+    out.push_str(
+        &serde_json::to_string_pretty(&json!({
+            "enabled": config.enabled,
+            "mode": config.mode,
+            "dns_mode": config.dns_mode,
+            "table_present": diagnostics.table_present,
+            "ip_rules_present": diagnostics.ip_rules_present,
+            "has_blocking_conflicts": has_blocking_conflicts(&diagnostics.conflicts),
+            "conflicts": diagnostics.conflicts,
+        }))
+        .unwrap_or_default(),
+    );
+    out.push('\n');
+
+    let table = config.routing_table.to_string();
+    command_section(
+        &mut out,
+        sys,
+        "nft list table inet nyanpasu",
+        "nft",
+        &["list", "table", "inet", NFT_TABLE_NAME],
+    );
+    command_section(&mut out, sys, "ip rule", "ip", &["-4", "rule", "show"]);
+    command_section(&mut out, sys, "ip -6 rule", "ip", &["-6", "rule", "show"]);
+    command_section(
+        &mut out,
+        sys,
+        &format!("ip route show table {table}"),
+        "ip",
+        &["-4", "route", "show", "table", &table],
+    );
+    command_section(
+        &mut out,
+        sys,
+        &format!("ip -6 route show table {table}"),
+        "ip",
+        &["-6", "route", "show", "table", &table],
+    );
+    out
+}
+
 fn load_config(path: &Path) -> Result<OpenWrtTransparentConfig, NetdError> {
     if !path.exists() {
         return Ok(OpenWrtTransparentConfig::default());
@@ -481,6 +560,10 @@ pub fn run_main() -> std::process::ExitCode {
                 std::process::ExitCode::FAILURE
             }
         },
+        "diagnostics" => {
+            print!("{}", render_diagnostics_report(&config, &sys));
+            std::process::ExitCode::SUCCESS
+        }
         "status" => {
             let diag = collect_diagnostics(&config, &sys);
             println!("{}", json!({ "ok": true, "diagnostics": diag }));
@@ -514,7 +597,7 @@ pub fn run_main() -> std::process::ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: nyanpasu-netd <apply|reload|cleanup|status|serve> [--config PATH] [--watch-socket PATH]"
+                "usage: nyanpasu-netd <apply|reload|cleanup|status|diagnostics|serve> [--config PATH] [--watch-socket PATH]"
             );
             std::process::ExitCode::from(2)
         }
@@ -582,6 +665,87 @@ mod tests {
         fn tmp_root(&self) -> &Path {
             self.tmp.path()
         }
+    }
+
+    #[test]
+    fn diagnostics_report_lists_conflicts_and_every_kernel_state_command() {
+        let cfg = OpenWrtTransparentConfig {
+            enabled: true,
+            routing_table: 233,
+            ..OpenWrtTransparentConfig::default()
+        };
+        let sys = FakeNetdSystem::new(HostNetworkSnapshot {
+            nft_tables: vec!["inet fw4".into(), "inet openclash".into()],
+            ..HostNetworkSnapshot::default()
+        });
+
+        let report = render_diagnostics_report(&cfg, &sys);
+
+        assert!(report.contains("--- transparent proxy conflict report ---"));
+        assert!(report.contains("\"has_blocking_conflicts\": true"));
+        for title in [
+            "--- nft list table inet nyanpasu ---",
+            "--- ip rule ---",
+            "--- ip -6 rule ---",
+            "--- ip route show table 233 ---",
+            "--- ip -6 route show table 233 ---",
+        ] {
+            assert!(report.contains(title), "missing {title}");
+        }
+        let cmds = sys.cmds.borrow();
+        for (program, args) in [
+            ("nft", vec!["list", "table", "inet", "nyanpasu"]),
+            ("ip", vec!["-4", "rule", "show"]),
+            ("ip", vec!["-6", "rule", "show"]),
+            ("ip", vec!["-4", "route", "show", "table", "233"]),
+            ("ip", vec!["-6", "route", "show", "table", "233"]),
+        ] {
+            assert!(
+                cmds.iter()
+                    .any(|(p, a)| p == program
+                        && a.iter().map(String::as_str).eq(args.iter().copied())),
+                "command not run: {program} {args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn diagnostics_report_survives_failing_commands() {
+        struct Failing(FakeNetdSystem);
+        impl NetdSystem for Failing {
+            fn run_nft_stdin(&self, s: &str) -> Result<String, NetdError> {
+                self.0.run_nft_stdin(s)
+            }
+            fn run_cmd(
+                &self,
+                program: &str,
+                _args: &[String],
+            ) -> Result<(i32, String, String), NetdError> {
+                if program == "nft" {
+                    Err(NetdError::ExecFailed {
+                        program: "nft".into(),
+                        reason: "not found".into(),
+                    })
+                } else {
+                    Ok((
+                        1,
+                        String::new(),
+                        "RTNETLINK answers: Operation not permitted".into(),
+                    ))
+                }
+            }
+            fn probe_host_snapshot(&self, c: &OpenWrtTransparentConfig) -> HostNetworkSnapshot {
+                self.0.probe_host_snapshot(c)
+            }
+            fn tmp_root(&self) -> &Path {
+                self.0.tmp_root()
+            }
+        }
+        let sys = Failing(FakeNetdSystem::new(HostNetworkSnapshot::default()));
+        let report = render_diagnostics_report(&OpenWrtTransparentConfig::default(), &sys);
+        assert!(report.contains("(unavailable: command `nft` failed: not found)"));
+        assert!(report.contains("(exit 1) RTNETLINK answers: Operation not permitted"));
+        assert!(report.contains("--- ip -6 route show table 100 ---"));
     }
 
     #[test]

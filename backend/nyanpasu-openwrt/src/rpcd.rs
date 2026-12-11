@@ -18,7 +18,8 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{Duration, SystemTime},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
@@ -34,6 +35,7 @@ use sha2::{Digest as _, Sha256};
 use snafu::Snafu;
 
 use crate::{
+    diagnostics::{BundleBuilder, tail_lines},
     luci_policy::is_luci_rpc_command_allowed,
     rpcd_client::{LocalRpcError, LocalRpcTransport, UnixSocketLocalRpcClient},
 };
@@ -78,6 +80,10 @@ pub struct RpcdConfig {
     pub geodata_dir: PathBuf,
     pub webui_dir: PathBuf,
     pub core_bin: PathBuf,
+    pub server_bin: PathBuf,
+    /// Privileged helper from the optional `nyanpasu-tproxy` package.
+    pub netd_bin: PathBuf,
+    pub release_file: PathBuf,
     pub target_uid: u32,
     pub target_gid: u32,
 }
@@ -91,6 +97,9 @@ impl Default for RpcdConfig {
             geodata_dir: PathBuf::from("/usr/share/nyanpasu/geodata"),
             webui_dir: PathBuf::from("/usr/share/nyanpasu/webui"),
             core_bin: PathBuf::from("/usr/bin/mihomo"),
+            server_bin: PathBuf::from("/usr/bin/nyanpasu-server"),
+            netd_bin: PathBuf::from("/usr/bin/nyanpasu-netd"),
+            release_file: PathBuf::from("/etc/openwrt_release"),
             target_uid: DEFAULT_NYANPASU_UID,
             target_gid: DEFAULT_NYANPASU_GID,
         }
@@ -120,6 +129,25 @@ pub trait PrivilegeDropper {
 /// Process execution abstraction for `/etc/init.d/nyanpasu` and `/usr/bin/nyanpasu-netd`.
 pub trait ProcessRunner {
     fn run_init(&self, init_script: &Path, verb: &str) -> Result<i32, RpcdError>;
+
+    /// Runs `program args` directly (no shell) and returns `(exit code, stdout + stderr)`, bounded
+    /// by [`CAPTURE_MAX_BYTES`] and [`CAPTURE_TIMEOUT`]. Used only by `diagnostics_bundle`.
+    fn capture(&self, program: &Path, args: &[&str]) -> Result<(i32, String), RpcdError>;
+}
+
+/// Per-command output cap for [`ProcessRunner::capture`].
+pub const CAPTURE_MAX_BYTES: u64 = 256 * 1024;
+/// Per-command wall-clock limit for [`ProcessRunner::capture`].
+pub const CAPTURE_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn read_capped(reader: Option<impl Read>) -> Vec<u8> {
+    let mut buf = Vec::new();
+    if let Some(mut reader) = reader {
+        let _ = (&mut reader).take(CAPTURE_MAX_BYTES).read_to_end(&mut buf);
+        // Keep draining so a chatty child is not blocked on a full pipe.
+        let _ = io::copy(&mut reader, &mut io::sink());
+    }
+    buf
 }
 
 /// Production Unix privilege dropper: `setgroups(0)` + `setgid(gid)` + `setuid(uid)` + verify.
@@ -206,6 +234,47 @@ impl ProcessRunner for OsProcessRunner {
             })?;
         Ok(status.code().unwrap_or(1))
     }
+
+    fn capture(&self, program: &Path, args: &[&str]) -> Result<(i32, String), RpcdError> {
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| RpcdError::CommandFailed {
+                reason: format!("failed to execute {}: {error}", program.display()),
+            })?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let out_reader = thread::spawn(move || read_capped(stdout));
+        let err_reader = thread::spawn(move || read_capped(stderr));
+        let deadline = Instant::now() + CAPTURE_TIMEOUT;
+        let code = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status.code().unwrap_or(1)),
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(20)),
+                Err(error) => {
+                    return Err(RpcdError::CommandFailed {
+                        reason: format!("failed to wait for {}: {error}", program.display()),
+                    });
+                }
+            }
+        };
+        let mut text = String::from_utf8_lossy(&out_reader.join().unwrap_or_default()).into_owned();
+        text.push_str(&String::from_utf8_lossy(
+            &err_reader.join().unwrap_or_default(),
+        ));
+        code.map(|code| (code, text))
+            .ok_or_else(|| RpcdError::CommandFailed {
+                reason: format!("{} timed out after {CAPTURE_TIMEOUT:?}", program.display()),
+            })
+    }
 }
 
 /// Returns the static `rpcd list` signature object registered on the `nyanpasu` ubus object.
@@ -250,6 +319,7 @@ pub fn list_methods_schema() -> Value {
         "clear_core_logs": {},
         "net_reconcile": { "config": {} },
         "net_cleanup": {},
+        "diagnostics_bundle": {},
         // LuCI embedded UI RPC bridge (granted ONLY to `write` ACL; scalar top-level schema)
         "rpc_call": {
             "method": "string",
@@ -1152,6 +1222,175 @@ fn collect_geodata_status(geodata_dir: &Path) -> Value {
     Value::Object(map)
 }
 
+fn capture_text(runner: &dyn ProcessRunner, program: &str, args: &[&str]) -> String {
+    match runner.capture(Path::new(program), args) {
+        Ok((0, output)) => output,
+        Ok((code, output)) => format!("(exit {code})\n{output}"),
+        Err(error) => format!("(unavailable: {error})"),
+    }
+}
+
+fn keep_lines_containing(text: &str, needles: &[&str]) -> String {
+    text.lines()
+        .filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            needles.iter().any(|needle| lower.contains(needle))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn pretty_rpc(rpc: &dyn LocalRpcTransport, config: &RpcdConfig, method: &str) -> String {
+    match rpc.call(&config.socket_path, method, json!({})) {
+        Ok(value) => serde_json::to_string_pretty(&value).unwrap_or_default(),
+        Err(error) => format!("(unavailable: {error})"),
+    }
+}
+
+fn core_log_tail(rpc: &dyn LocalRpcTransport, config: &RpcdConfig) -> String {
+    let query = json!({ "query": {
+        "direction": "latest", "cursor": null, "level": null, "keyword": "", "limit": 200
+    }});
+    let page = match rpc.call(&config.socket_path, "query_core_logs", query) {
+        Ok(page) => page,
+        Err(error) => return format!("(unavailable: {error})"),
+    };
+    let mut rows: Vec<(i64, String)> = page["rows"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .map(|row| {
+                    let record = &row["record"];
+                    let received = record["received_at"].as_i64().unwrap_or(0);
+                    let line = format!(
+                        "{} [{}] {}",
+                        record["time"].as_str().unwrap_or("-"),
+                        record["type"].as_str().unwrap_or("-"),
+                        record["payload"].as_str().unwrap_or("")
+                    );
+                    (received, line)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    rows.sort_by_key(|(received, _)| *received);
+    rows.into_iter()
+        .map(|(_, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Builds the redacted diagnostics text. Root-only facts are read first; privileges are then
+/// dropped to the service user before anything is asked of `nyanpasu-server` or the core binary.
+fn handle_diagnostics_bundle(
+    config: &RpcdConfig,
+    dropper: &dyn PrivilegeDropper,
+    runner: &dyn ProcessRunner,
+    rpc: &dyn LocalRpcTransport,
+) -> Result<Value, RpcdError> {
+    // --- Phase 1: still root (rpcd exec), no connection to the server ---
+    let service = dispatch_call("service_status", &Map::new(), config, dropper, runner, rpc)
+        .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+        .unwrap_or_else(|error| format!("(unavailable: {error})"));
+    let release = fs::read_to_string(&config.release_file)
+        .unwrap_or_else(|error| format!("(unavailable: {error})"));
+    let uname = capture_text(runner, "/bin/uname", &["-srm"]);
+    let mut packages = capture_text(runner, "/usr/bin/apk", &["list", "-I"]);
+    if packages.starts_with('(') {
+        packages = capture_text(runner, "/bin/opkg", &["list-installed"]);
+    }
+    if !packages.starts_with('(') {
+        packages = keep_lines_containing(&packages, &["nyanpasu", "mihomo"]);
+    }
+    let uci = capture_text(runner, "/sbin/uci", &["show", "nyanpasu"]);
+    let configured_core = capture_text(
+        runner,
+        "/sbin/uci",
+        &["-q", "get", "nyanpasu.main.core_bin"],
+    );
+    let core_bin = Some(configured_core.trim())
+        .filter(|path| path.starts_with('/') && !path.contains('\n'))
+        .map_or_else(|| config.core_bin.clone(), PathBuf::from);
+    let netd = if config.netd_bin.is_file() {
+        capture_text(runner, &config.netd_bin.to_string_lossy(), &["diagnostics"])
+    } else {
+        "(not installed: nyanpasu-tproxy package is absent)".to_owned()
+    };
+    let syslog = capture_text(runner, "/sbin/logread", &["-l", "2000"]);
+    let syslog = tail_lines(
+        &keep_lines_containing(&syslog, &["nyanpasu", "mihomo", "fw4", "firewall"]),
+        200,
+        32 * 1024,
+    );
+
+    // --- Phase 2: service user (650) ---
+    dropper.drop_to(config.target_uid, config.target_gid)?;
+    let server_version = capture_text(runner, &config.server_bin.to_string_lossy(), &["--version"]);
+    let core_version = capture_text(runner, &core_bin.to_string_lossy(), &["-v"]);
+    let core_status = pretty_rpc(rpc, config, "get_core_status_summary");
+    let core_log_status = pretty_rpc(rpc, config, "get_core_log_status_summary");
+    let core_logs = tail_lines(&core_log_tail(rpc, config), 200, 32 * 1024);
+
+    let generated = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut bundle = BundleBuilder::new(&format!(
+        "Clash Nyanpasu diagnostics bundle (format 1)\nGenerated (unix seconds): {generated}\n\
+         Redacted: URLs, secrets, tokens, passwords, private keys. Core logs may still contain domain names."
+    ));
+    bundle.section(
+        "OpenWrt release",
+        &config.release_file.to_string_lossy(),
+        &release,
+    );
+    bundle.section("Kernel", "uname -srm", &uname);
+    bundle.section("Packages", "apk list -I / opkg list-installed", &packages);
+    bundle.section(
+        "Service",
+        "rpcd service_status (init.d running/enabled)",
+        &service,
+    );
+    bundle.section(
+        "Server version",
+        "nyanpasu-server --version (uid 650)",
+        &server_version,
+    );
+    bundle.section("Core version", "<core_bin> -v (uid 650)", &core_version);
+    bundle.section(
+        "Core status",
+        "nyanpasu-server RPC get_core_status_summary",
+        &core_status,
+    );
+    bundle.section("UCI nyanpasu", "uci show nyanpasu (root)", &uci);
+    bundle.section(
+        "Transparent proxy (conflicts, nft, ip rule, routes)",
+        "nyanpasu-netd diagnostics (root)",
+        &netd,
+    );
+    bundle.section(
+        "System log (relevant lines)",
+        "logread (root), filtered",
+        &syslog,
+    );
+    bundle.section(
+        "Core log status",
+        "nyanpasu-server RPC get_core_log_status_summary",
+        &core_log_status,
+    );
+    bundle.section(
+        "Core log tail",
+        "nyanpasu-server RPC query_core_logs (latest 200)",
+        &core_logs,
+    );
+    let (text, truncated) = bundle.finish();
+    Ok(json!({
+        "ok": true,
+        "filename": format!("nyanpasu-diagnostics-{generated}.txt"),
+        "truncated": truncated,
+        "text": text,
+    }))
+}
+
 /// Dispatches one validated `rpcd call <method>` request.
 pub fn dispatch_call(
     method: &str,
@@ -1203,6 +1442,8 @@ pub fn dispatch_call(
             let code = runner.run_init(&config.init_script, "disable")?;
             Ok(json!({ "ok": code == 0, "exit_code": code }))
         }
+
+        "diagnostics_bundle" => handle_diagnostics_bundle(config, dropper, runner, rpc),
 
         // --- LuCI embedded UI generic RPC bridge (write ACL only, allowlist-enforced) ---
         "rpc_call" => handle_rpc_call(params, config, dropper, rpc),
@@ -1483,12 +1724,17 @@ mod tests {
 
     struct RecordingRunner {
         init_calls: RefCell<Vec<(PathBuf, String)>>,
+        /// `"<program> <args...>"` -> `(exit code, output)`; unscripted commands fail.
+        captures: std::collections::HashMap<String, (i32, String)>,
+        events: Option<Rc<RefCell<Vec<String>>>>,
     }
 
     impl RecordingRunner {
         fn new() -> Self {
             Self {
                 init_calls: RefCell::new(Vec::new()),
+                captures: std::collections::HashMap::new(),
+                events: None,
             }
         }
     }
@@ -1499,6 +1745,19 @@ mod tests {
                 .borrow_mut()
                 .push((init_script.to_path_buf(), verb.to_owned()));
             Ok(0)
+        }
+
+        fn capture(&self, program: &Path, args: &[&str]) -> Result<(i32, String), RpcdError> {
+            let key = format!("{} {}", program.display(), args.join(" "));
+            if let Some(events) = &self.events {
+                events.borrow_mut().push(format!("exec:{key}"));
+            }
+            self.captures
+                .get(&key)
+                .cloned()
+                .ok_or_else(|| RpcdError::CommandFailed {
+                    reason: format!("not scripted: {key}"),
+                })
         }
     }
 
@@ -1593,6 +1852,7 @@ mod tests {
             "net_diagnostics",
             "net_reconcile",
             "net_cleanup",
+            "diagnostics_bundle",
             "rpc_call",
             "rpc_chunk_begin",
             "rpc_chunk_append",
@@ -2294,6 +2554,195 @@ mod tests {
     }
 
     #[test]
+    fn diagnostics_bundle_reads_root_facts_before_dropping_and_redacts_everything() {
+        let dir = tempfile::tempdir().unwrap();
+        let release = dir.path().join("openwrt_release");
+        std::fs::write(&release, "DISTRIB_RELEASE='24.10.7'\n").unwrap();
+        let netd = dir.path().join("nyanpasu-netd");
+        std::fs::write(&netd, "").unwrap();
+        let config = RpcdConfig {
+            release_file: release,
+            netd_bin: netd.clone(),
+            ..test_config(dir.path())
+        };
+
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let dropper = RecordingDropper::with_events(events.clone());
+        let mut runner = RecordingRunner::new();
+        runner.events = Some(events.clone());
+        let netd_key = format!("{} diagnostics", netd.display());
+        for (key, output) in [
+            ("/bin/uname -srm", "Linux 6.6.100 x86_64"),
+            (
+                "/usr/bin/apk list -I",
+                "nyanpasu-2.0.0 x86_64\nbusybox-1.37 x86_64\nmihomo-1.19 x86_64",
+            ),
+            (
+                "/sbin/uci show nyanpasu",
+                "nyanpasu.main.enabled='1'\nnyanpasu.main.secret='uci-secret-value'\nnyanpasu.main.sub_token='tok-9'",
+            ),
+            ("/sbin/uci -q get nyanpasu.main.core_bin", "/opt/mihomo\n"),
+            (
+                "/sbin/logread -l 2000",
+                "Dec 11 daemon.err nyanpasu-server[1]: fetch https://sub.example.com/x?token=leak-1 failed\n\
+                 Dec 11 daemon.info dropbear[2]: unrelated line\n\
+                 Dec 11 daemon.notice netifd: fw4 reload",
+            ),
+            (
+                "/usr/bin/nyanpasu-server --version",
+                "nyanpasu-server 2.0.0",
+            ),
+            ("/opt/mihomo -v", "Mihomo Meta v1.19.0 linux amd64"),
+        ] {
+            runner
+                .captures
+                .insert(key.to_owned(), (0, output.to_owned()));
+        }
+        runner.captures.insert(
+            netd_key,
+            (
+                0,
+                "--- nft list table inet nyanpasu ---\ntable inet nyanpasu {}\n--- ip rule ---\n100: from all fwmark 0x40/0xff lookup 100".to_owned(),
+            ),
+        );
+        let rpc = MockRpcTransport::with_handler(|_, method, _| match method {
+            "get_core_status_summary" => Ok(json!({ "state": "running", "controller": "unix" })),
+            "get_core_log_status_summary" => Ok(json!({ "count": 2 })),
+            "query_core_logs" => Ok(json!({ "rows": [
+                { "record": { "received_at": 2, "time": "t2", "type": "info",
+                  "payload": "later line secret=core-secret-2" } },
+                { "record": { "received_at": 1, "time": "t1", "type": "warn",
+                  "payload": "dial https://node.example.org/path?id=abc" } },
+            ]})),
+            other => Err(LocalRpcError::Rpc {
+                error: json!({ "message": format!("unexpected {other}") }),
+            }),
+        })
+        .with_events(events.clone());
+
+        let res = dispatch_call(
+            "diagnostics_bundle",
+            &Map::new(),
+            &config,
+            &dropper,
+            &runner,
+            &rpc,
+        )
+        .unwrap();
+        assert_eq!(res["ok"], true);
+        let text = res["text"].as_str().unwrap();
+
+        // Privilege split: root reads happen before the drop; server/core access after it.
+        let events = events.borrow();
+        let pos = |needle: &str| events.iter().position(|e| e.contains(needle)).unwrap();
+        let drop_at = pos("drop:650:650");
+        assert_eq!(events.iter().filter(|e| e.starts_with("drop:")).count(), 1);
+        for root_only in [
+            "nyanpasu-netd diagnostics",
+            "/sbin/logread",
+            "/sbin/uci show",
+            "/bin/uname",
+        ] {
+            assert!(pos(root_only) < drop_at, "{root_only} must run as root");
+        }
+        for after in [
+            "nyanpasu-server --version",
+            "/opt/mihomo -v",
+            "rpc:get_core_status_summary",
+            "rpc:query_core_logs",
+        ] {
+            assert!(pos(after) > drop_at, "{after} must run as uid 650");
+        }
+
+        // Content.
+        for expected in [
+            "DISTRIB_RELEASE='24.10.7'",
+            "Linux 6.6.100 x86_64",
+            "nyanpasu-2.0.0 x86_64",
+            "mihomo-1.19 x86_64",
+            "nyanpasu.main.enabled='1'",
+            "table inet nyanpasu {}",
+            "100: from all fwmark 0x40/0xff lookup 100",
+            "fw4 reload",
+            "nyanpasu-server 2.0.0",
+            "Mihomo Meta v1.19.0 linux amd64",
+            "\"state\": \"running\"",
+            "t1 [warn] dial https://<redacted-url>",
+        ] {
+            assert!(text.contains(expected), "missing `{expected}` in:\n{text}");
+        }
+        assert!(!text.contains("busybox"), "package list must be filtered");
+        assert!(!text.contains("dropbear"), "syslog must be filtered");
+        assert!(text.find("t1 [warn]").unwrap() < text.find("t2 [info]").unwrap());
+
+        // Redaction.
+        for secret in [
+            "uci-secret-value",
+            "tok-9",
+            "leak-1",
+            "sub.example.com",
+            "core-secret-2",
+            "node.example.org",
+        ] {
+            assert!(!text.contains(secret), "leaked `{secret}` in:\n{text}");
+        }
+        assert!(
+            res["filename"]
+                .as_str()
+                .unwrap()
+                .starts_with("nyanpasu-diagnostics-")
+        );
+    }
+
+    #[test]
+    fn diagnostics_bundle_degrades_when_helpers_and_server_are_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = RpcdConfig {
+            release_file: dir.path().join("missing"),
+            netd_bin: dir.path().join("no-netd"),
+            ..test_config(dir.path())
+        };
+        let dropper = RecordingDropper::new();
+        let runner = RecordingRunner::new();
+        let rpc = MockRpcTransport::with_handler(|_, _, _| {
+            Err(LocalRpcError::Rpc {
+                error: json!({ "message": "socket closed" }),
+            })
+        });
+        let res = dispatch_call(
+            "diagnostics_bundle",
+            &Map::new(),
+            &config,
+            &dropper,
+            &runner,
+            &rpc,
+        )
+        .unwrap();
+        let text = res["text"].as_str().unwrap();
+        assert!(text.contains("not installed: nyanpasu-tproxy"));
+        assert!(text.contains("(unavailable:"));
+        assert_eq!(*dropper.calls.borrow(), vec![(650, 650)]);
+    }
+
+    #[test]
+    fn diagnostics_bundle_aborts_when_privilege_drop_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = test_config(dir.path());
+        let rpc = MockRpcTransport::fixed(json!({}));
+        let err = dispatch_call(
+            "diagnostics_bundle",
+            &Map::new(),
+            &config,
+            &RecordingDropper::failing(),
+            &RecordingRunner::new(),
+            &rpc,
+        )
+        .unwrap_err();
+        assert!(matches!(err, RpcdError::PrivilegeDrop { .. }));
+        assert!(rpc.calls.borrow().is_empty());
+    }
+
+    #[test]
     fn luci_acl_json_matches_rpcd_schema_and_forbids_wildcard_rc_init_or_readonly_escalation() {
         let acl_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
             "../../openwrt/luci-app-nyanpasu/root/usr/share/rpcd/acl.d/luci-app-nyanpasu.json",
@@ -2345,6 +2794,7 @@ mod tests {
             "clear_core_logs",
             "core_start",
             "core_stop",
+            "diagnostics_bundle",
             "rpc_call",
             "rpc_chunk_begin",
             "rpc_chunk_append",

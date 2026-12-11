@@ -71,6 +71,16 @@ mkdir -p /etc/nyanpasu/config /etc/nyanpasu/data
 chown -h 650:650 /etc/nyanpasu /etc/nyanpasu/config /etc/nyanpasu/data 2>/dev/null || true
 chmod 0750 /etc/nyanpasu /etc/nyanpasu/config /etc/nyanpasu/data 2>/dev/null || true
 [ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload >/dev/null 2>&1 || true
+# An upgrade removed the restart_cron entry in prerm; restore it while the service runs.
+/etc/init.d/nyanpasu running >/dev/null 2>&1 && /etc/init.d/nyanpasu cron_sync >/dev/null 2>&1 || true
+exit 0
+endef
+
+define Package/nyanpasu/prerm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+# Never leave a crontab line that restarts a service that is about to be removed.
+[ -x /etc/init.d/nyanpasu ] && /etc/init.d/nyanpasu cron_remove >/dev/null 2>&1 || true
 exit 0
 endef
 

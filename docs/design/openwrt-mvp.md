@@ -73,3 +73,18 @@
 - **权限与安全硬隔离**：`Authority::offers()` 统一强制全 HTTP 凭证上限；`External` 依赖图、最终产物嵌套字段与 Provider、全链路出站 SSRF（含 Mihomo 延迟测试）、Lua/Boa 硬沙箱与可终止内存隔离、原生 `rpcd` exec 异步降权与跨服务 ACL 拒绝、零 `stdout` 凭证泄漏全部通过自动化对抗测试。
 - **生命周期与存储保护**：`kill -9` 不留孤儿核心、重启遵循持久意图；24 小时压测 + 100 次切节点 + 10 次订阅更新实际 Flash 写入量 ≤ 2 MiB。
 - **网络数据面与分包验收（M4–M5）**：QEMU VM 真实 `fw4` 环境下 TProxy/Mode B DNS/TUN/IPv6、重载保活与崩溃 `≤ 10s` fail-safe 恢复实证通过；多子架构 × 双包管理器安装、保留配置升级与卸载归零验证通过并记录体积/RSS。
+
+---
+
+## 5. 路由器运维选项与诊断包
+
+### 5.1 开机可靠性（UCI `nyanpasu.main.*`，LuCI **System** 页可编辑）
+
+| 选项           | 默认 | 说明                                                                                                                                                                                                                   |
+| -------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_delay`  | `0`  | 开机后延迟 N 秒（0–600）再启动。仅对开机生效，手动 `start`/`restart` 不延迟。                                                                                                                                          |
+| `wait_for_wan` | `0`  | 开机时等到内核出现默认路由（IPv4，或经真实接口的 IPv6）再启动；超时（默认 60 秒，高级选项 `wait_for_wan_timeout`，上限 600）后记录 `daemon.warn` 并照常启动。                                                          |
+| `restart_cron` | 空   | 五段 cron 表达式（仅数字与 `* / , -`，拒绝 `@reboot` 等宏与任何 shell 元字符）。非空且服务启用时，在 `/etc/crontabs/root` 维护**唯一一条**带 `# nyanpasu-managed:restart` 标记的 `/etc/init.d/nyanpasu restart` 记录。 |
+
+- **procd 模式**：覆盖 `boot()`。未设置延迟/等待时与默认行为完全一致（内联 `start`）；设置后在后台子 shell 中等待再调用 `start`，因此不会阻塞 rcS 与其他服务，`start_service` 仍由 procd 正常托管，崩溃重启（`respawn`）不会重复延迟。不使用 `procd_add_interface_trigger`，因为默认路由所在接口名事先未知，且该触发器每次接口 up 都会触发。后台等待以 `/var/run/nyanpasu-boot.pending` 标记取消：`start`/`stop` 删除标记，等待循环每秒检查。
+- **cron 记录**：仅重写带标记的行，其余行（含其他用户的 crontab 文件）逐字保留；内容无变化时不写文件、不重载 cron，重复执行幂等。服务 `stop`、禁用、`restart_cron` 置空/非法、以及软件包 `prerm`（`/etc/init.d/nyanpasu cron_remove`）都会移除该记录；`restart` 与 `reload` 保留它，避免 cron 触发的重启在执行中改写 crontab。写入后在 cron 已启用/运行时执行 `/etc/init.d/cron reload`。

@@ -7,6 +7,12 @@ STOP=10
 NYANPASU_UID=650
 NYANPASU_GID=650
 BOOTSTRAP_SIG_FILE="/tmp/nyanpasu/run/.bootstrap.sig"
+# Present while a delayed boot start is pending; `start`/`stop` remove it to cancel the waiter.
+BOOT_PENDING_FILE="/var/run/nyanpasu-boot.pending"
+START_DELAY_MAX=600
+WAN_WAIT_TIMEOUT_DEFAULT=60
+CRON_FILE="/etc/crontabs/root"
+CRON_TAG="# nyanpasu-managed:restart"
 
 safe_prepare_dir() {
 	local dir="$1"
@@ -35,11 +41,145 @@ read_bootstrap_config() {
 	config_get announced_host main announced_host ''
 	config_get traffic_db main traffic_db 'off'
 	config_get_bool scripts_enabled main scripts_enabled 0
+	config_get restart_cron main restart_cron ''
 }
 
 bootstrap_signature() {
 	printf '%s\n' \
 		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$core_bin|$geodata_dir|$webui_dir|$http_port|$announced_host|$traffic_db|$scripts_enabled"
+}
+
+# Boot-time start gating (start_delay / wait_for_wan). Not part of the bootstrap signature: they
+# only matter at boot, so changing them never restarts a running service.
+read_boot_wait_config() {
+	config_load nyanpasu
+	config_get_bool enabled main enabled 0
+	config_get start_delay main start_delay 0
+	config_get_bool wait_for_wan main wait_for_wan 0
+	config_get wan_timeout main wait_for_wan_timeout "$WAN_WAIT_TIMEOUT_DEFAULT"
+	case "$start_delay" in
+	'' | *[!0-9]*)
+		logger -t nyanpasu -p daemon.warn "ignoring invalid start_delay '$start_delay'"
+		start_delay=0
+		;;
+	esac
+	case "$wan_timeout" in
+	'' | *[!0-9]*) wan_timeout="$WAN_WAIT_TIMEOUT_DEFAULT" ;;
+	esac
+	[ "$start_delay" -le "$START_DELAY_MAX" ] || start_delay="$START_DELAY_MAX"
+	[ "$wan_timeout" -le "$START_DELAY_MAX" ] || wan_timeout="$START_DELAY_MAX"
+}
+
+# True once the kernel has a default route (IPv4, or IPv6 through a real interface).
+default_route_up() {
+	awk '$2 == "00000000" && $8 == "00000000" { found = 1 } END { exit !found }' \
+		/proc/net/route 2>/dev/null && return 0
+	awk '$1 == "00000000000000000000000000000000" && $2 == "00" && $10 != "lo" { found = 1 } END { exit !found }' \
+		/proc/net/ipv6_route 2>/dev/null
+}
+
+boot_wait_then_start() {
+	local waited=0
+	while [ "$waited" -lt "$start_delay" ]; do
+		[ -e "$BOOT_PENDING_FILE" ] || return 0
+		sleep 1
+		waited=$((waited + 1))
+	done
+	if [ "$wait_for_wan" = "1" ]; then
+		waited=0
+		until default_route_up; do
+			[ -e "$BOOT_PENDING_FILE" ] || return 0
+			if [ "$waited" -ge "$wan_timeout" ]; then
+				logger -t nyanpasu -p daemon.warn \
+					"no default route after ${wan_timeout}s (wait_for_wan), starting anyway"
+				break
+			fi
+			sleep 1
+			waited=$((waited + 1))
+		done
+	fi
+	[ -e "$BOOT_PENDING_FILE" ] || return 0
+	rm -f "$BOOT_PENDING_FILE"
+	start
+}
+
+# Boot start. The default `boot` runs `start` inline, which would make a delay or a WAN wait
+# block rcS; instead the wait runs detached and calls `start` when done. Manual start/restart
+# are never delayed.
+boot() {
+	read_boot_wait_config
+	if [ "$enabled" != "1" ] || { [ "$start_delay" -eq 0 ] && [ "$wait_for_wan" != "1" ]; }; then
+		start "$@"
+		return
+	fi
+	: >"$BOOT_PENDING_FILE"
+	# fd 1000 is procd's per-service lock; a waiter holding it would block `stop` until it ends.
+	(
+		exec 1000>&-
+		boot_wait_then_start
+	) >/dev/null 2>&1 </dev/null &
+}
+
+# --- restart_cron: one tagged line in root's crontab -------------------------------------------
+
+# Five fields of digits, `*`, `/`, `,`, `-` only (no macros, names or shell metacharacters).
+valid_cron_expr() {
+	case "$1" in
+	*[!0-9*/,\ -]*) return 1 ;;
+	esac
+	(
+		set -f
+		# shellcheck disable=SC2086
+		set -- $1
+		[ "$#" -eq 5 ]
+	)
+}
+
+cron_reload() {
+	[ -x /etc/init.d/cron ] || return 0
+	if /etc/init.d/cron enabled || /etc/init.d/cron running; then
+		/etc/init.d/cron reload >/dev/null 2>&1 || true
+	fi
+}
+
+# Replaces our tagged lines with "$1" (nothing when empty); every other line is kept verbatim.
+cron_rewrite() {
+	local line="$1" tmp
+	tmp="$(mktemp /tmp/nyanpasu-cron.XXXXXX)" || return 1
+	[ -f "$CRON_FILE" ] && { grep -vF "$CRON_TAG" "$CRON_FILE" >"$tmp" || true; }
+	[ -z "$line" ] || printf '%s\n' "$line" >>"$tmp"
+	if [ -f "$CRON_FILE" ]; then
+		cmp -s "$tmp" "$CRON_FILE" && { rm -f "$tmp"; return 0; }
+	elif [ ! -s "$tmp" ]; then
+		rm -f "$tmp"
+		return 0
+	fi
+	mkdir -p /etc/crontabs
+	[ -f "$CRON_FILE" ] || { : >"$CRON_FILE" && chmod 0600 "$CRON_FILE"; }
+	cat "$tmp" >"$CRON_FILE"
+	rm -f "$tmp"
+	cron_reload
+}
+
+# Entry present iff the service is enabled and restart_cron holds a valid expression.
+cron_apply() {
+	if [ "$enabled" = "1" ] && [ -n "$restart_cron" ]; then
+		if valid_cron_expr "$restart_cron"; then
+			cron_rewrite "$restart_cron /etc/init.d/nyanpasu restart >/dev/null 2>&1 $CRON_TAG"
+			return
+		fi
+		logger -t nyanpasu -p daemon.warn "ignoring invalid restart_cron '$restart_cron'"
+	fi
+	cron_rewrite ""
+}
+
+cron_remove() {
+	cron_rewrite ""
+}
+
+cron_sync() {
+	read_bootstrap_config
+	cron_apply
 }
 
 write_cli_config() {
@@ -58,7 +198,9 @@ EOF
 }
 
 start_service() {
+	rm -f "$BOOT_PENDING_FILE"
 	read_bootstrap_config
+	cron_apply
 	[ "$enabled" = "1" ] || return 0
 
 	safe_prepare_dir "/etc/nyanpasu" 0750 || return 1
@@ -108,8 +250,26 @@ start_service() {
 	procd_close_instance
 }
 
+# `restart` keeps the cron entry across stop+start so a cron-initiated restart does not rewrite
+# the crontab (and bounce crond) underneath itself. Otherwise identical to rc.common's default.
+restart() {
+	trap '' TERM
+	NYANPASU_KEEP_CRON=1
+	stop "$@"
+	trap - TERM
+	start "$@"
+}
+
+stop_service() {
+	rm -f "$BOOT_PENDING_FILE"
+	[ -n "$NYANPASU_KEEP_CRON" ] || cron_remove
+}
+
 reload_service() {
+	# A delayed boot start is pending: the waiter will start the service, do not jump the queue.
+	[ -e "$BOOT_PENDING_FILE" ] && return 0
 	read_bootstrap_config
+	cron_apply
 	local new_sig old_sig
 	new_sig="$(bootstrap_signature)"
 	old_sig=""
@@ -117,9 +277,14 @@ reload_service() {
 	if [ "$new_sig" = "$old_sig" ]; then
 		return 0
 	fi
+	NYANPASU_KEEP_CRON=1
 	stop
 	start
 }
+
+EXTRA_COMMANDS="cron_sync cron_remove"
+EXTRA_HELP="	cron_sync	Reconcile the restart_cron entry in /etc/crontabs/root
+	cron_remove	Remove the restart_cron entry from /etc/crontabs/root"
 
 service_triggers() {
 	procd_add_reload_trigger "nyanpasu"

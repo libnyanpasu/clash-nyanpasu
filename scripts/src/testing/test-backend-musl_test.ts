@@ -33,6 +33,7 @@ test('musl builds and requires the neutral RPC HTTP and local endpoint test targ
   )
   assert.match(runner, /-p nyanpasu-cli --no-default-features --lib --tests/)
   assert.match(runner, /'lib:nyanpasu_server'/)
+  assert.match(runner, /'lib:nyanpasu_openwrt'/)
   assert.match(runner, /'lib:nyanpasu_cli'/)
   assert.match(runner, /'bin:nyanpasu-cli'/)
   // Cargo --tests includes unit tests for binary targets. Every emitted test

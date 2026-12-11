@@ -26,6 +26,7 @@ members = [
   'nyanpasu-net',
   'nyanpasu-sync-opendal',
   'nyanpasu-os',
+  'nyanpasu-openwrt',
   'nyanpasu-profile-transform',
   'nyanpasu-traffic',
   'nyanpasu-tsdb',

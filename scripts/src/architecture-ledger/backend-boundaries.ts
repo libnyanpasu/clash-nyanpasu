@@ -54,6 +54,7 @@ const IMPLEMENTATION = [
   'nyanpasu-profile-io',
   'nyanpasu-net',
   'nyanpasu-os',
+  'nyanpasu-openwrt',
   'nyanpasu-sync-opendal',
 ]
 

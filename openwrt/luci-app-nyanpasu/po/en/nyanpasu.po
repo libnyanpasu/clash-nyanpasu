@@ -1,0 +1,25 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "Nyanpasu"
+msgstr "Nyanpasu"
+
+msgid "Overview"
+msgstr "Overview"
+
+msgid "Access"
+msgstr "Access"
+
+msgid "System"
+msgstr "System"
+
+msgid "Clash Nyanpasu — Overview"
+msgstr "Clash Nyanpasu — Overview"
+
+msgid "Clash Nyanpasu — Remote Access & Credentials"
+msgstr "Clash Nyanpasu — Remote Access & Credentials"
+
+msgid "Clash Nyanpasu — System & Storage"
+msgstr "Clash Nyanpasu — System & Storage"

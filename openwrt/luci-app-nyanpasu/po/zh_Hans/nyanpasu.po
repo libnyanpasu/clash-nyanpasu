@@ -1,0 +1,82 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: zh_Hans\n"
+
+msgid "Nyanpasu"
+msgstr "Nyanpasu"
+
+msgid "Overview"
+msgstr "概览"
+
+msgid "Access"
+msgstr "远程访问"
+
+msgid "System"
+msgstr "系统与存储"
+
+msgid "Clash Nyanpasu — Overview"
+msgstr "Clash Nyanpasu — 服务概览"
+
+msgid "Clash Nyanpasu — Remote Access & Credentials"
+msgstr "Clash Nyanpasu — 远程访问与凭证"
+
+msgid "Clash Nyanpasu — System & Storage"
+msgstr "Clash Nyanpasu — 系统与存储"
+
+msgid "Service & Core Status"
+msgstr "服务与核心状态"
+
+msgid "Daemon Status"
+msgstr "守护进程状态"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Boot Autostart"
+msgstr "开机自启"
+
+msgid "Enabled"
+msgstr "已启用"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Start Service"
+msgstr "启动服务"
+
+msgid "Stop Service"
+msgstr "停止服务"
+
+msgid "Restart Service"
+msgstr "重启服务"
+
+msgid "Enable Autostart"
+msgstr "启用开机自启"
+
+msgid "Disable Autostart"
+msgstr "禁用开机自启"
+
+msgid "Start / Apply Core"
+msgstr "启动 / 应用核心"
+
+msgid "Stop Core"
+msgstr "停止核心"
+
+msgid "LAN HTTPS Trust & WebUI"
+msgstr "局域网 HTTPS 信任与 WebUI"
+
+msgid "1. Download CA Certificate (.crt)"
+msgstr "1. 下载 CA 证书 (.crt)"
+
+msgid "2. Verify Browser Trust"
+msgstr "2. 验证浏览器信任"
+
+msgid "3. Open WebUI (Operator)"
+msgstr "3. 打开 WebUI（操作员）"
+
+msgid "Clear Core Logs"
+msgstr "清空核心日志"

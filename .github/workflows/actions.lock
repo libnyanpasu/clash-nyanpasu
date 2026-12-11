@@ -16,6 +16,11 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'oleksiyrudenko/gha-git-credentials@v2.1.2'
         - 'pnpm/action-setup@v6.1.1'
+    '.github/workflows/deploy-web-demo.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.4.0'
+        - 'actions/setup-node@v7.2.0'
+        - 'pnpm/action-setup@v6.1.1'
     '.github/workflows/deps-build-linux.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'

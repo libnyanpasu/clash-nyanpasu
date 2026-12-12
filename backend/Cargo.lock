@@ -905,7 +905,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.4",
  "shlex 2.0.1",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1076,7 +1076,7 @@ dependencies = [
  "boa_interner",
  "boa_macros",
  "boa_string",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "num-bigint 0.5.1",
  "rustc-hash 2.1.4",
  "strum",
@@ -1110,7 +1110,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "icu_calendar",
  "icu_normalizer",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "intrusive-collections",
  "itertools 0.15.0",
  "num-bigint 0.5.1",
@@ -1160,7 +1160,7 @@ dependencies = [
  "boa_gc",
  "boa_macros",
  "hashbrown 0.17.1",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "once_cell",
  "phf 0.14.0",
  "rustc-hash 2.1.4",
@@ -1869,7 +1869,7 @@ dependencies = [
  "backon",
  "futures-core",
  "futures-util",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "ipnet",
  "jiff 1.1.1",
  "nyanpasu-serde",
@@ -1924,7 +1924,7 @@ dependencies = [
  "glob",
  "http-body-util",
  "image",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "inventory",
  "itertools 0.15.0",
  "jiff 1.1.1",
@@ -2517,7 +2517,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4345,7 +4345,7 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "http",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "slab",
  "tokio",
  "tokio-util",
@@ -4808,7 +4808,7 @@ dependencies = [
  "i-slint-common",
  "icu_normalizer",
  "icu_properties",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "itertools 0.15.0",
  "lyon_extra",
  "lyon_path",
@@ -5326,9 +5326,9 @@ dependencies = [
 
 [[package]]
 name = "indexmap"
-version = "2.14.2"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.1",
@@ -6570,7 +6570,7 @@ dependencies = [
  "codespan-reporting",
  "half",
  "hashbrown 0.17.1",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "libm",
  "log",
  "naga-types",
@@ -6589,7 +6589,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
 dependencies = [
  "hashbrown 0.17.1",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "rustc-hash 1.1.0",
  "thiserror 2.0.21",
 ]
@@ -7091,7 +7091,7 @@ dependencies = [
  "enumflags2",
  "fancy-regex",
  "hex",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "ipnet",
  "jiff 1.1.1",
  "json-patch",
@@ -7168,7 +7168,7 @@ dependencies = [
  "futures-util",
  "gxhash",
  "hex",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "jiff 1.1.1",
  "memmap2",
  "mockall",
@@ -7336,7 +7336,7 @@ dependencies = [
  "derive_builder",
  "futures-util",
  "http",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "interprocess",
  "nyanpasu-core-metadata",
  "nyanpasu-logging",
@@ -7647,7 +7647,7 @@ dependencies = [
  "async-trait",
  "boa_engine",
  "boa_utils",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "mlua",
  "nyanpasu-config",
  "nyanpasu-scripts",
@@ -7673,7 +7673,7 @@ dependencies = [
  "dirs 7.0.0",
  "futures",
  "hyper-util",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "interprocess",
  "inventory",
  "ipnet",
@@ -7743,7 +7743,7 @@ name = "nyanpasu-rpc-protocol"
 version = "0.1.0"
 dependencies = [
  "clash-api",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core-metadata",
@@ -7804,7 +7804,7 @@ dependencies = [
  "boa_runtime",
  "boa_utils",
  "dunce",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "mlua",
  "nyanpasu-config",
  "nyanpasu-log-preview",
@@ -7828,7 +7828,7 @@ dependencies = [
 name = "nyanpasu-serde"
 version = "0.1.5"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "nyanpasu-serde-derive",
  "serde",
 ]
@@ -9351,7 +9351,7 @@ checksum = "8701b58ea97060d5e5b155d383a69952a60943f0e6dfe30b04c287beb0b27455"
 dependencies = [
  "fixedbitset",
  "hashbrown 0.15.5",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde",
 ]
 
@@ -9522,7 +9522,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2896bade328c13f7042a297ea5ac5b0951f6cf989dea5f32c2fd98da398195cb"
 dependencies = [
  "base64 0.23.1",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "quick-xml 0.42.0",
  "serde",
  "time",
@@ -11172,7 +11172,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash 0.2.0",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "itoa",
  "memchr",
  "serde",
@@ -11243,7 +11243,7 @@ dependencies = [
  "chrono",
  "hex",
  "indexmap 1.9.3",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "jiff 0.2.46",
  "jiff 1.1.1",
  "schemars 0.9.0",
@@ -11272,7 +11272,7 @@ version = "0.9.34+deprecated"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "itoa",
  "ryu",
  "serde",
@@ -11851,7 +11851,7 @@ version = "2.0.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3fa60a95f1bed059a9e9b1f4052dfa8fee47813c429223c8590b338f719ac12e"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "paste",
  "rustc_version",
  "serde_json",
@@ -13333,7 +13333,7 @@ version = "1.2.1+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5755c51863cdac711f1956baf8eb9588e060755f7d3c4c979e70ea1e1f32cd7"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde_core",
  "serde_spanned 1.1.3",
  "toml_datetime 1.1.3+spec-1.1.0",
@@ -13366,7 +13366,7 @@ version = "0.22.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41fe8c660ae4257887cf66394862d21dbca4a6ddd26f04a3560410406a2f819a"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "serde",
  "serde_spanned 0.6.9",
  "toml_datetime 0.6.11",
@@ -13380,7 +13380,7 @@ version = "0.25.15+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1340ea94a5856333492c9064b02c778b191dd2c853778d9609debdcdfea3a614"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
  "toml_writer",
@@ -14503,7 +14503,7 @@ dependencies = [
  "cfg_aliases",
  "document-features",
  "hashbrown 0.17.1",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "log",
  "naga",
  "naga-types",
@@ -15387,7 +15387,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cae90d1d9f6d1d36ef116b0b1e651a6d7c12ba925439d4d06ff9adc94662a3d8"
 dependencies = [
  "font-types",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "kurbo",
  "log",
  "read-fonts",
@@ -15616,7 +15616,7 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "itoa",
  "libyaml-rs",
  "ryu",
@@ -15628,7 +15628,7 @@ name = "yaml_serde"
 version = "0.10.7"
 source = "git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa#17f2267d811a6371bd316e4bb46ccb7a9b39f4fa"
 dependencies = [
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "itoa",
  "libyaml-rs",
  "ryu",
@@ -15941,7 +15941,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "hmac",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "lzma-rust2 0.16.5",
  "memchr",
  "pbkdf2",
@@ -15965,7 +15965,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "hmac",
- "indexmap 2.14.2",
+ "indexmap 2.15.0",
  "libc",
  "lzma-rust2 0.25.0",
  "memchr",

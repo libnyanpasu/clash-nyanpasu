@@ -8,8 +8,8 @@
 //!   rules that write them;
 //! - dedicated settings with their own command: `hotkeys` (`set_hotkeys`), `enable_service_mode`
 //!   (`set_service_mode`), `profile_file_opener` (`set_profile_file_opener`),
-//!   `remote_access` (`set_remote_access`) and `core`
-//!   (`change_clash_core`).
+//!   `remote_access` (`set_remote_access`), `core` (`change_clash_core`) and
+//!   `first_run` (`accept_usage_notice`).
 //!
 //! Every request type accepts only its own fields, so its fields, and its schema, are exactly the
 //! permitted ones.
@@ -104,6 +104,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             lighten_animation_effects,
             enable_service_mode,
             profile_file_opener,
+            first_run,
             enable_auto_launch,
             enable_silent_start,
             enable_system_proxy,
@@ -152,6 +153,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             hotkeys,
             enable_service_mode,
             profile_file_opener,
+            first_run,
             remote_access,
             core,
             enable_auto_launch,
@@ -295,6 +297,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             // Other classes are never written from here.
             enable_service_mode: None,
             profile_file_opener: None,
+            first_run: None,
             enable_auto_launch: None,
             enable_system_proxy: None,
             enable_proxy_guard: None,
@@ -339,6 +342,16 @@ mod tests {
                 vec![json!([]), json!(["open_or_close_dashboard,Ctrl+Q"])],
             ),
             ("enable_service_mode", vec![json!(false), json!(true)]),
+            (
+                "first_run",
+                vec![
+                    json!({}),
+                    json!({"notice": {
+                        "revision": 1, "accepted_at": "2026-12-08T08:00:00Z",
+                        "language": "zh-cn", "app_version": "2.0.1"
+                    }}),
+                ],
+            ),
             (
                 "profile_file_opener",
                 vec![

@@ -99,6 +99,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             lighten_animation_effects,
             enable_service_mode,
             profile_file_opener: _,
+            first_run: _,
             enable_auto_launch,
             enable_silent_start,
             enable_system_proxy,

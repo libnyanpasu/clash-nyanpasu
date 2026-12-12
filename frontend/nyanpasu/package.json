@@ -82,7 +82,7 @@
     "postcss-selector-parser": "7.2.1",
     "shiki": "4.6.1",
     "unplugin-auto-import": "21.1.0",
-    "unplugin-icons": "24.0.0",
+    "unplugin-icons": "24.0.1",
     "vite": "8.4.2",
     "vite-plugin-html": "3.2.2",
     "vite-plugin-svgr": "5.2.0",

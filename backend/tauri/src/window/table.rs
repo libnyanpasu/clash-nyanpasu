@@ -5,8 +5,24 @@
 //! from the facts alone, so the result does not depend on the order the
 //! events arrive in.
 
-use std::collections::HashMap;
-use tokio::task::AbortHandle;
+use std::{collections::HashMap, sync::Arc};
+use tokio::{sync::watch, task::AbortHandle};
+
+type PresentationResult = Option<Result<(), String>>;
+pub(super) type PresentationAttempt = Arc<watch::Sender<PresentationResult>>;
+
+pub(crate) struct WindowPresentation(watch::Receiver<PresentationResult>);
+
+impl WindowPresentation {
+    pub(crate) async fn wait(mut self) -> anyhow::Result<()> {
+        let result = self.0.wait_for(Option::is_some).await?;
+        result
+            .as_ref()
+            .expect("completed presentation")
+            .clone()
+            .map_err(anyhow::Error::msg)
+    }
+}
 
 #[derive(Debug)]
 struct Entry<H> {
@@ -23,9 +39,16 @@ struct Entry<H> {
     watchdog: Option<AbortHandle>,
     /// What the kind of window does when it is applied.
     hooks: H,
+    presentation: Option<PresentationAttempt>,
 }
 
 impl<H> Entry<H> {
+    fn finish_presentation(&mut self, result: Result<(), String>) {
+        if let Some(attempt) = self.presentation.take() {
+            attempt.send_replace(Some(result));
+        }
+    }
+
     fn stop_watchdog(&mut self) {
         if let Some(watchdog) = self.watchdog.take() {
             watchdog.abort();
@@ -60,6 +83,7 @@ pub enum Opened {
 /// is taken out of the table.
 #[derive(Debug)]
 pub struct Facts<H> {
+    pub(super) presentation: Option<PresentationAttempt>,
     pub ready: bool,
     pub wanted: bool,
     /// Set the webview up: its first ready is not yet acted on.
@@ -145,6 +169,7 @@ impl<H: Clone> WindowTable<H> {
                 setup_pending: false,
                 watchdog: None,
                 hooks,
+                presentation: None,
             },
         );
         Opened::Build(label)
@@ -178,6 +203,7 @@ impl<H: Clone> WindowTable<H> {
         match self.entries.get_mut(label) {
             Some(entry) if entry.wanted => {
                 entry.wanted = false;
+                entry.finish_presentation(Err("window was closed before presentation".into()));
                 true
             }
             _ => false,
@@ -197,6 +223,7 @@ impl<H: Clone> WindowTable<H> {
             return None;
         }
         Some(Facts {
+            presentation: entry.presentation.clone(),
             ready: entry.ready,
             wanted: entry.wanted,
             setup: std::mem::take(&mut entry.setup_pending),
@@ -219,8 +246,43 @@ impl<H: Clone> WindowTable<H> {
         }
     }
 
+    /// Subscribe under the same lock as the open so callers share the build and reveal.
+    pub fn subscribe_presentation(&mut self, label: &str) -> WindowPresentation {
+        let entry = self.entries.get_mut(label).expect("registered window");
+        let attempt = entry.presentation.get_or_insert_with(|| {
+            let (sender, _) = watch::channel(None);
+            Arc::new(sender)
+        });
+        WindowPresentation(attempt.subscribe())
+    }
+
+    pub(super) fn presentation(&self, label: &str) -> Option<PresentationAttempt> {
+        self.entries.get(label)?.presentation.clone()
+    }
+
+    pub(super) fn complete_presentation(
+        &mut self,
+        label: &str,
+        attempt: &PresentationAttempt,
+        result: Result<(), String>,
+    ) {
+        if let Some(entry) = self.entries.get_mut(label)
+            && entry
+                .presentation
+                .as_ref()
+                .is_some_and(|active| Arc::ptr_eq(active, attempt))
+        {
+            entry.finish_presentation(result);
+        }
+    }
+
     pub fn remove(&mut self, label: &str) {
+        self.remove_failed(label, "window was destroyed before presentation".into());
+    }
+
+    pub fn remove_failed(&mut self, label: &str, reason: String) {
         if let Some(mut entry) = self.entries.remove(label) {
+            entry.finish_presentation(Err(reason));
             entry.stop_watchdog();
         }
     }
@@ -576,6 +638,44 @@ mod tests {
             table.open("editor", false, ()),
             Opened::Build("editor-2".into())
         );
+    }
+
+    #[tokio::test]
+    async fn concurrent_open_waiters_receive_the_same_build_error() {
+        let mut table = WindowTable::default();
+        assert_eq!(table.open("main", true, ()), Opened::Build("main".into()));
+        let first = table.subscribe_presentation("main");
+        assert_eq!(
+            table.open("main", true, ()),
+            Opened::Existing("main".into())
+        );
+        let second = table.subscribe_presentation("main");
+        assert!(table.facts("main").is_none());
+
+        table.remove_failed("main", "build failed".into());
+        assert_eq!(first.wait().await.unwrap_err().to_string(), "build failed");
+        assert_eq!(second.wait().await.unwrap_err().to_string(), "build failed");
+        assert_eq!(table.open("main", true, ()), Opened::Build("main".into()));
+    }
+
+    #[tokio::test]
+    async fn a_show_failure_resolves_waiters_and_retry_gets_its_own_result() {
+        let mut table = WindowTable::default();
+        let label = built_window(&mut table, "main", true);
+        let first = table.subscribe_presentation(&label);
+        assert!(!table.facts(&label).unwrap().actions(false).show);
+        table.ready(&label);
+        let facts = table.facts(&label).unwrap();
+        assert!(facts.actions(false).show);
+        let attempt = facts.presentation.unwrap();
+        table.complete_presentation(&label, &attempt, Err("show failed".into()));
+        assert_eq!(first.wait().await.unwrap_err().to_string(), "show failed");
+
+        let retry = table.subscribe_presentation(&label);
+        let retry_attempt = table.presentation(&label).unwrap();
+        table.complete_presentation(&label, &attempt, Err("stale error".into()));
+        table.complete_presentation(&label, &retry_attempt, Ok(()));
+        retry.wait().await.unwrap();
     }
 
     async fn never() {

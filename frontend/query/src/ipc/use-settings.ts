@@ -14,6 +14,7 @@ import {
   useQuery,
   useQueryClient,
   type MutationKey,
+  type NetworkMode,
   type QueryKey,
 } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
@@ -33,6 +34,7 @@ type ConfigMutation<TPatch> = {
 }
 
 type QueryApi = ReturnType<typeof useQueryApi>
+type ConfigOptions = { enabled?: boolean; networkMode?: NetworkMode }
 
 /** The safe and the full application config queries, which a patch refreshes. */
 const appSettingsKeys = (api: QueryApi) => [
@@ -54,17 +56,22 @@ const useTypedConfig = <TConfig, TPatch>(
   configQuery: ConfigQuery<TConfig>,
   patchConfig: ConfigMutation<TPatch>,
   refreshKeys: readonly QueryKey[],
-  options?: { enabled?: boolean },
+  options?: ConfigOptions,
 ) => {
   const queryClient = useQueryClient()
+  const network = options?.networkMode
+    ? { networkMode: options.networkMode }
+    : {}
 
   const query = useQuery({
+    ...network,
     queryKey: configQuery.queryKey,
     queryFn: async () => await invokeQuery(configQuery),
     enabled: options?.enabled,
   })
 
   const upsert = useMutation({
+    ...network,
     mutationKey: patchConfig.mutationKey,
     // Returns the whole MutationOutcome so the MutationCache can see
     // `committed_degraded`: a settings change whose side effects degraded is
@@ -156,7 +163,7 @@ type AppConfigPatch = Partial<ApplicationPreferencesPatch_Deserialize>
  * upsert.mutate({ theme_mode: 'dark' })
  * ```
  */
-export const useSettings = (options?: { enabled?: boolean }) => {
+export const useSettings = (options?: ConfigOptions) => {
   const api = useQueryApi()
   return useTypedConfig<ApplicationSettings_Serialize, AppConfigPatch>(
     api.queries.getAppSettings(),

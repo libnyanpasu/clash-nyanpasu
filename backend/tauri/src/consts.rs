@@ -1,6 +1,7 @@
 use once_cell::sync::Lazy;
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
+pub const FIRST_RUN_WINDOW_LABEL: &str = "first-run";
 pub const EDITOR_WINDOW_LABEL: &str = "editor";
 pub const TRAY_MENU_WINDOW_LABEL: &str = "tray-menu";
 pub const APP_NAME: &str = "Clash Nyanpasu";

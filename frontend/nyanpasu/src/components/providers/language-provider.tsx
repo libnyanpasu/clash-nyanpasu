@@ -8,6 +8,7 @@ import {
 import { getLocale, Locale, setLocale } from '@/paraglide/runtime'
 import { getCachedLanguage, normalizeLanguage } from '@/utils/language'
 import { useLockFn } from '@nyanpasu/hooks'
+import { useRuntime } from '@nyanpasu/platform/react'
 import { useSettings } from '@nyanpasu/query'
 
 const LanguageContext = createContext<{
@@ -37,7 +38,11 @@ export const LanguageProvider = ({
   enabled = true,
   children,
 }: PropsWithChildren<{ enabled?: boolean }>) => {
-  const { query, upsert } = useSettings({ enabled })
+  const { bridge } = useRuntime()
+  const { query, upsert } = useSettings({
+    enabled,
+    networkMode: bridge === 'tauri' ? 'always' : undefined,
+  })
 
   const persisted = normalizeLanguage(query.data?.language)
   const settled = !enabled || query.isSuccess || query.isError

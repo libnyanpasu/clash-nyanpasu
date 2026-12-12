@@ -598,11 +598,10 @@ pub fn run() -> std::process::ExitCode {
         }
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Reopen { .. } => {
-            log_err!(
-                app_handle
-                    .state::<window::WindowManager>()
-                    .open(&window::kinds::MainWindow, None)
-            );
+            log_err!(desktop::first_run::open_app_entry(
+                app_handle,
+                desktop::first_run::EntryTrigger::User,
+            ));
         }
         _ => {}
     });

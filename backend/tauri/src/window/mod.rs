@@ -16,6 +16,7 @@ mod table;
 
 pub use engine::collect_webview_info;
 pub use manager::WindowManager;
+pub(crate) use table::WindowPresentation;
 
 use crate::trace_err;
 use anyhow::Result;

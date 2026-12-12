@@ -4,7 +4,7 @@
 
 use super::{
     AppWindow, WindowHooks, WindowParams, engine,
-    table::{Opened, WindowTable},
+    table::{Opened, WindowPresentation, WindowTable},
 };
 use crate::{log_err, trace_err};
 use anyhow::Result;
@@ -38,23 +38,49 @@ impl WindowManager {
     /// Opens a window of this kind: builds it hidden, or asks the existing one
     /// to be shown.
     pub fn open<K: AppWindow>(&self, kind: &K, params: Option<WindowParams>) -> Result<String> {
+        self.request_open(kind, params, false)
+            .map(|(label, _)| label)
+    }
+
+    /// Waits for a requested window's native presentation, including any in-flight build.
+    pub(crate) fn open_presented<K: AppWindow>(&self, kind: &K) -> Result<WindowPresentation> {
+        let (_, confirmation) = self.request_open(kind, None, true)?;
+        Ok(confirmation.expect("confirmation was requested"))
+    }
+
+    fn request_open<K: AppWindow>(
+        &self,
+        kind: &K,
+        params: Option<WindowParams>,
+        confirm: bool,
+    ) -> Result<(String, Option<WindowPresentation>)> {
         let hooks: Arc<dyn WindowHooks> = Arc::new(kind.clone());
-        let opened = self
-            .table
-            .lock()
-            .open(kind.label(), kind.config().singleton, hooks);
-        match opened {
+        let (opened, confirmation, joined) = {
+            let mut table = self.table.lock();
+            let opened = table.open(kind.label(), kind.config().singleton, hooks);
+            let (Opened::Existing(label) | Opened::Build(label)) = &opened;
+            let joined = confirm && table.presentation(label).is_some();
+            let confirmation = confirm.then(|| table.subscribe_presentation(label));
+            (opened, confirmation, joined)
+        };
+        let label = match opened {
             Opened::Existing(label) => {
                 tracing::debug!("{} window is already opened, try to focus it", label);
-                // Always applied, so a window that is already shown is focused.
-                self.queue_apply(&label);
-                Ok(label)
+                if !joined {
+                    self.queue_apply(&label);
+                }
+                label
             }
             Opened::Build(label) => {
-                self.create(kind, &label, params)?;
-                Ok(label)
+                let created = self.create(kind, &label, params);
+                // Creation publishes any failure to all presentation subscribers.
+                if !confirm {
+                    created?;
+                }
+                label
             }
-        }
+        };
+        Ok((label, confirmation))
     }
 
     /// The frontend of `label` has rendered.
@@ -144,9 +170,22 @@ impl WindowManager {
     fn queue_apply(&self, label: &str) {
         let handle = self.app_handle.clone();
         let label = label.to_string();
+        let attempt = self.table.lock().presentation(&label);
         tauri::async_runtime::spawn(async move {
             let on_main = handle.clone();
-            log_err!(handle.run_on_main_thread(move || apply(&on_main, &label)));
+            let apply_label = label.clone();
+            if let Err(error) = handle.run_on_main_thread(move || apply(&on_main, &apply_label)) {
+                tracing::error!(%error, %label, "failed to apply window state");
+                if let Some(attempt) = attempt
+                    && let Some(windows) = handle.try_state::<WindowManager>()
+                {
+                    windows.table.lock().complete_presentation(
+                        &label,
+                        &attempt,
+                        Err(error.to_string()),
+                    );
+                }
+            }
         });
     }
 
@@ -253,7 +292,7 @@ impl WindowManager {
             Ok(win) => win,
             Err(err) => {
                 log::error!(target: "app", "failed to create window, {err:?}");
-                self.table.lock().remove(label);
+                self.table.lock().remove_failed(label, err.to_string());
                 if let Some(win) = app_handle.get_webview_window(label) {
                     // Cleanup window if failed to create, it's a workaround for tauri bug
                     log_err!(
@@ -441,6 +480,13 @@ fn apply(handle: &AppHandle, label: &str) {
         return;
     };
     let Some(window) = handle.get_webview_window(label) else {
+        if let Some(attempt) = facts.presentation {
+            windows.table.lock().complete_presentation(
+                label,
+                &attempt,
+                Err("native window is unavailable".into()),
+            );
+        }
         return;
     };
     let presented = window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false);
@@ -452,15 +498,35 @@ fn apply(handle: &AppHandle, label: &str) {
 
     if actions.show {
         #[cfg(target_os = "macos")]
-        if label == crate::consts::MAIN_WINDOW_LABEL {
+        if matches!(
+            label,
+            crate::consts::MAIN_WINDOW_LABEL | crate::consts::FIRST_RUN_WINDOW_LABEL
+        ) {
             crate::utils::dock::macos::show_dock_icon();
         }
 
         // The webview is in sight before its window, so it has drawn by then.
         engine::set_in_sight(&window, true);
         trace_err!(window.unminimize(), "set win unminimize");
-        trace_err!(window.show(), "set win visible");
+        let shown = window.show();
+        if let Err(error) = &shown {
+            tracing::warn!(%error, %label, "failed to show window");
+        }
         trace_err!(window.set_focus(), "set win focus");
+        if let Some(attempt) = facts.presentation {
+            let result = shown
+                .and_then(|()| Ok(window.is_visible()? && !window.is_minimized()?))
+                .map_err(|error| error.to_string())
+                .and_then(|visible| {
+                    visible
+                        .then_some(())
+                        .ok_or_else(|| "window remained hidden".into())
+                });
+            windows
+                .table
+                .lock()
+                .complete_presentation(label, &attempt, result);
+        }
     } else if actions.retire {
         if actions.dismiss {
             log_err!(

@@ -12,7 +12,10 @@ use snafu::Snafu;
 use tauri::{AppHandle, Manager as _};
 use url::Url;
 
-use crate::window;
+use crate::{
+    desktop::first_run::{self, EntryTrigger},
+    window,
+};
 
 /// The schemes this app handles. The installers register the same list.
 pub const SCHEMES: [&str; 2] = ["clash-nyanpasu", "clash"];
@@ -37,7 +40,7 @@ pub fn accepted(url: Url) -> Option<Url> {
     SCHEMES.contains(&url.scheme()).then_some(url)
 }
 
-/// Queues `url` for the frontend, shows the main window and pokes any listening
+/// Queues `url` for the frontend, shows the gated entry window and pokes any listening
 /// frontend to take the queue. With no frontend listening yet the poke is lost
 /// but the link is not: a frontend drains the queue once it has registered its
 /// listener.
@@ -59,17 +62,21 @@ pub fn deliver(app_handle: &AppHandle, url: &Url) {
     {
         tracing::error!(%error, "failed to emit scheme-request-received event");
     }
-    show_main_window(app_handle);
+    show_app_entry(app_handle, EntryTrigger::DeepLink);
 }
 
-/// Shows and focuses the main window, building it when it is closed. Before
-/// setup has managed the window manager there is no window to show yet.
-pub fn show_main_window(app_handle: &AppHandle) {
-    let Some(windows) = app_handle.try_state::<window::WindowManager>() else {
+/// Sends a launch through the app entry gate. Before setup has managed the
+/// window manager, the queue waits for the next startup or frontend mount.
+pub fn show_app_entry(app_handle: &AppHandle, trigger: EntryTrigger) {
+    if app_handle.try_state::<window::WindowManager>().is_none()
+        || app_handle
+            .try_state::<nyanpasu_core::client::NyanpasuClient>()
+            .is_none()
+    {
         return;
-    };
-    if let Err(error) = windows.open(&window::kinds::MainWindow, None) {
-        tracing::error!(%error, "failed to show the main window");
+    }
+    if let Err(error) = first_run::open_app_entry(app_handle, trigger) {
+        tracing::error!(%error, "failed to show the app entry window");
     }
 }
 

@@ -8,6 +8,7 @@ pub mod elevation;
 pub mod local_networks;
 pub mod logs;
 pub mod network_environment;
+pub mod rule_providers;
 pub mod service;
 pub mod sync;
 pub mod system_dns;

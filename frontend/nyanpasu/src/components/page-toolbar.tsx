@@ -15,6 +15,7 @@ export default function PageToolbar({
   titleHidden,
   backTo,
   start,
+  subtitle,
   context,
   actions,
   contextClassName,
@@ -29,6 +30,8 @@ export default function PageToolbar({
   backTo?: LinkProps['to']
   /** Leading controls before the title, such as `BackButton` and `ReturnButton`. */
   start?: ReactNode
+  /** A second line under the title, such as the kind of thing the page shows. */
+  subtitle?: ReactNode
   /** Page state beside the title, such as what the page applies to. */
   context?: ReactNode
   /** Controls at the end of the toolbar. */
@@ -41,6 +44,19 @@ export default function PageToolbar({
   contextClassName?: string
   actionsClassName?: string
 }) {
+  const heading = (
+    <h1
+      className={cn(
+        'text-on-surface max-w-full min-w-0 truncate text-base leading-6 font-semibold',
+        !subtitle && 'py-1',
+        titleHidden && 'sr-only',
+      )}
+      data-slot="page-toolbar-title"
+    >
+      {title}
+    </h1>
+  )
+
   return (
     <header
       className={cn(
@@ -57,15 +73,20 @@ export default function PageToolbar({
 
       {start}
 
-      <h1
-        className={cn(
-          'text-on-surface max-w-full min-w-0 truncate py-1 text-base leading-6 font-semibold',
-          titleHidden && 'sr-only',
-        )}
-        data-slot="page-toolbar-title"
-      >
-        {title}
-      </h1>
+      {subtitle ? (
+        <div className="flex min-w-0 flex-col" data-slot="page-toolbar-heading">
+          {heading}
+
+          <p
+            className="text-on-surface-variant truncate text-xs leading-4"
+            data-slot="page-toolbar-subtitle"
+          >
+            {subtitle}
+          </p>
+        </div>
+      ) : (
+        heading
+      )}
 
       {context && (
         <div

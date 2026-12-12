@@ -54,6 +54,7 @@ pub mod profiles;
 pub mod reconciler;
 mod refused_changes;
 mod remote_access;
+pub mod rule_provider_content;
 pub mod runtime;
 pub mod runtime_build;
 pub mod runtime_error;
@@ -339,6 +340,8 @@ struct NyanpasuClientInner {
     clash_config: ClashConfigClient,
     profiles: profiles::ProfilesClient,
     fs: Arc<dyn ProfileFsPort>,
+    rule_provider_files: Arc<dyn nyanpasu_contracts::rule_providers::RuleProviderFilePort>,
+    rule_provider_cache: Arc<rule_provider_content::RuleProviderContentCache>,
     ports: Arc<SessionPortResolver>,
     profiles_dir: PathBuf,
     paths: PathResolver,
@@ -842,6 +845,10 @@ impl NyanpasuClient {
                 clash_config,
                 profiles,
                 fs,
+                rule_provider_files: host_adapters.rule_provider_files,
+                rule_provider_cache: Arc::new(
+                    rule_provider_content::RuleProviderContentCache::default(),
+                ),
                 ports,
                 profiles_dir,
                 paths,

@@ -87,6 +87,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::system::core::clash_api_get_version,
             commands::proxy::rules::clash_api_get_rules,
             commands::proxy::rules::clash_api_get_providers_rules,
+            commands::proxy::rules::clash_api_get_rule_provider_content,
             commands::proxy::delay::clash_api_get_group_delay,
             commands::proxy::providers::clash_api_get_providers_proxies,
             commands::proxy::dns::clash_api_query_dns,

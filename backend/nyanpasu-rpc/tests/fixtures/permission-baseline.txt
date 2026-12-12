@@ -15,6 +15,7 @@ command | clash_api_get_group_delay | proxy:write |  | query | desktop,http,loca
 command | clash_api_get_providers_proxies | proxy:read |  | query | desktop,http |  | presentation
 command | clash_api_get_providers_rules | proxy:read |  | query | desktop,http |  |
 command | clash_api_get_proxy_delay | proxy:write |  | query | desktop,http,local |  | presentation
+command | clash_api_get_rule_provider_content | proxy:read | sensitive | query | desktop,http |  |
 command | clash_api_get_rules | proxy:read |  | query | desktop,http |  |
 command | clash_api_get_settings | settings:read |  | query | desktop,http |  |
 command | clash_api_get_version | system:read |  | query | desktop,http,local |  |

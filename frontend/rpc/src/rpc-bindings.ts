@@ -6584,6 +6584,18 @@ export type Filter_Serialize = {
   text: string | null
 }
 
+export type FirstRunState = FirstRunState_Serialize | FirstRunState_Deserialize
+
+export type FirstRunState_Deserialize = {
+  /**  `None`: never accepted on this installation. */
+  notice?: NoticeAcceptance_Deserialize | null
+}
+
+export type FirstRunState_Serialize = {
+  /**  `None`: never accepted on this installation. */
+  notice?: NoticeAcceptance_Serialize
+}
+
 /**
  *  Stable identifier of a profile folder. It is minted by the profiles actor and
  *  never reused, so a folder keeps its identity across renames and reorders.
@@ -8279,6 +8291,30 @@ export type NewProfileRequest_Serialize = {
   folder: FolderId | null
 }
 
+export type NoticeAcceptance =
+  NoticeAcceptance_Serialize | NoticeAcceptance_Deserialize
+
+export type NoticeAcceptance_Deserialize = {
+  revision: NoticeRevision
+  accepted_at: string
+  /**  The language the notice was shown in. */
+  language: I18nLanguage_Deserialize
+  /**  The app version that recorded the acceptance. */
+  app_version: string
+}
+
+export type NoticeAcceptance_Serialize = {
+  revision: NoticeRevision
+  accepted_at: string
+  /**  The language the notice was shown in. */
+  language: I18nLanguage_Serialize
+  /**  The app version that recorded the acceptance. */
+  app_version: string
+}
+
+/**  Revision of the usage notice text. Raised only for a substantive change. */
+export type NoticeRevision = number
+
 /**  `application.yaml` schema. */
 export type NyanpasuAppConfig =
   NyanpasuAppConfig_Serialize | NyanpasuAppConfig_Deserialize
@@ -8294,6 +8330,8 @@ export type NyanpasuAppConfig_Deserialize = {
   app_log_level: LoggingLevel_Deserialize
   /**  Core log disk settings, applied as soon as they are committed. */
   core_logs?: CoreLogSettings_Deserialize
+  /**  First-run progress. Written only by `accept_usage_notice`. */
+  first_run?: FirstRunState_Deserialize
   language: I18nLanguage_Deserialize
   /**  `light` or `dark` or `system` */
   theme_mode: ThemeMode
@@ -8447,6 +8485,8 @@ export type NyanpasuAppConfig_Serialize = {
   app_log_level: LoggingLevel_Serialize
   /**  Core log disk settings, applied as soon as they are committed. */
   core_logs: CoreLogSettings_Serialize
+  /**  First-run progress. Written only by `accept_usage_notice`. */
+  first_run: FirstRunState_Serialize
   language: I18nLanguage_Serialize
   /**  `light` or `dark` or `system` */
   theme_mode: ThemeMode

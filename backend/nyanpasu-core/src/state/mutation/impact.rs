@@ -224,8 +224,8 @@ mod tests {
     use super::*;
     use nyanpasu_config::{
         application::{
-            ClashCore, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
-            ProxiesSelectorMode, ReleaseChannel, StatisticWidgetVariant, ThemeMode,
+            ClashCore, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NoticeAcceptance,
+            NoticeRevision, ProxiesSelectorMode, ReleaseChannel, StatisticWidgetVariant, ThemeMode,
             ThemeSpecVersion, ThemeVariant, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
             WindowCloseBehavior, WindowCloseSettings,
         },
@@ -357,6 +357,19 @@ mod tests {
                 mutate: |app| {
                     app.profile_file_opener =
                         nyanpasu_config::application::ProfileFileOpener::VsCode
+                },
+                impact: false,
+                owners: &[],
+            },
+            AppCase {
+                field: "first_run",
+                mutate: |app| {
+                    app.first_run.notice = Some(NoticeAcceptance {
+                        revision: NoticeRevision(1),
+                        accepted_at: jiff::Timestamp::UNIX_EPOCH,
+                        language: I18nLanguage::SimplifiedChinese,
+                        app_version: semver::Version::new(2, 0, 0),
+                    });
                 },
                 impact: false,
                 owners: &[],

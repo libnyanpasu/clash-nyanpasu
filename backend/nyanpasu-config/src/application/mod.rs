@@ -6,6 +6,7 @@ use url::Url;
 
 mod clash_core;
 mod core_logs;
+mod first_run;
 mod i18n;
 mod logging;
 mod network_automation;
@@ -21,6 +22,7 @@ mod widget;
 mod window_close;
 pub use clash_core::*;
 pub use core_logs::*;
+pub use first_run::*;
 pub use i18n::*;
 pub use logging::*;
 pub use network_automation::*;
@@ -185,6 +187,10 @@ pub struct NyanpasuAppConfig {
     /// Core log disk settings, applied as soon as they are committed.
     #[serde(default)]
     pub core_logs: CoreLogSettings,
+
+    /// First-run progress. Written only by `accept_usage_notice`.
+    #[serde(default)]
+    pub first_run: FirstRunState,
 
     // i18n
     pub language: I18nLanguage,
@@ -423,6 +429,7 @@ impl Default for NyanpasuAppConfig {
             app_singleton_port: 0,
             app_log_level: LoggingLevel::default(),
             core_logs: CoreLogSettings::default(),
+            first_run: FirstRunState::default(),
             language: default_i18n_language(),
             theme_mode: ThemeMode::System,
             traffic_graph: true,

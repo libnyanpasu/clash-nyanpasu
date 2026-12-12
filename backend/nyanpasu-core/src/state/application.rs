@@ -10,7 +10,9 @@ use nyanpasu_runtime_values::mutation::ConfigDomain;
 
 use nyanpasu_config::application::{NyanpasuAppConfig, NyanpasuAppConfigPatch};
 use nyanpasu_migration::modules::application::ApplicationFormat;
-use nyanpasu_state_engine::{PersistentStateManager, ReplaceIfVersionResult, VersionedState};
+use nyanpasu_state_engine::{
+    PersistentStateManager, ReplaceIfVersionResult, Version, VersionedState,
+};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::ensure;
 use struct_patch::Patch;
@@ -66,6 +68,7 @@ pub enum ApplicationActorMessage {
     },
     Replace {
         state: NyanpasuAppConfig,
+        expected: Option<Version>,
         attribution: crate::state::mutation::ports::Attribution,
         reply: RpcReplyPort<Result<ApplicationSnapshot, ConfigError>>,
     },
@@ -274,11 +277,21 @@ impl Actor for ApplicationActor {
             }
             ApplicationActorMessage::Replace {
                 state: next,
+                expected,
                 attribution,
                 reply,
             } => {
-                let _ =
-                    reply.send(Self::commit(state, next, Default::default(), attribution).await);
+                let actual = state.manager.snapshot_handle().load().version;
+                let result = match expected {
+                    Some(expected) if expected != actual => Err(ConfigError::VersionConflict {
+                        domain: ConfigDomain::Application,
+                        expected: *expected.as_ref(),
+                        actual: *actual.as_ref(),
+                        candidate_snapshot_id: None,
+                    }),
+                    _ => Self::commit(state, next, Default::default(), attribution).await,
+                };
+                let _ = reply.send(result);
             }
         }
         Ok(())

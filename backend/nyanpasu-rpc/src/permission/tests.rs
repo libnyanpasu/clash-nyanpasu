@@ -79,8 +79,8 @@ fn visibility_is_the_admission_predicate() {
     }
 }
 
-/// `rpc_describe` is open to every resolved caller because it requires `meta:read`, which every
-/// resolved caller holds, not because of its name.
+/// The two meta queries are open to every resolved caller because they require `meta:read`,
+/// which every resolved caller holds, not because of their names.
 #[test]
 fn any_resolved_caller_may_describe_itself() {
     let describe = RESOURCES
@@ -94,6 +94,17 @@ fn any_resolved_caller_may_describe_itself() {
             .admit(describe, RpcTarget::Http, Some(&Permissions::NONE))
             .is_ok()
     );
+    let gate = RESOURCES
+        .iter()
+        .find(|resource| resource.name == "get_usage_notice_required")
+        .unwrap();
+    assert_eq!(gate.permission, Permission::META_READ);
+    assert!(
+        authority
+            .admit(gate, RpcTarget::Http, Some(&Permissions::NONE))
+            .is_ok()
+    );
+    assert!(authority.admit(gate, RpcTarget::Http, None).is_err());
     // The same name with another requirement is refused.
     let renamed = ResourceMetadata {
         permission: Permission::new(Resource::Proxy, Access::Read),

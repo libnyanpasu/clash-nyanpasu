@@ -13,6 +13,7 @@ const KNOWN_IPC_DOMAINS = new Set<string>([
   'clash_read',
   'core_log_read',
   'profile_sync_read',
+  'first_run',
 ])
 
 const KNOWN_PUBLIC_FAILURE_DOMAINS = new Set<string>([

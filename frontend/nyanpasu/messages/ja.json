@@ -1519,6 +1519,7 @@
   "error_runtime_core_reason_operation_conflict": "別のコア操作が進行中です",
   "error_runtime_core_reason_backend_unavailable": "コアまたはサービスに接続できません",
   "error_runtime_core_reason_internal": "内部エラーが発生しました",
+  "error_first_run_stale_revision": "利用上の注意が更新されました。もう一度お読みください。",
   "error_public_internal_error": "内部エラーが発生しました",
   "error_public_profiles_fetch_subscription_status": "プロファイルをダウンロードできませんでした (HTTP {status})",
   "error_public_profiles_fetch_subscription_failed": "プロファイルをダウンロードできませんでした",

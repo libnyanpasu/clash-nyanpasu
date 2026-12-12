@@ -253,6 +253,8 @@ async fn local_allowlist_matches_the_reviewed_existing_commands() {
         "query_logs",
         "close_log_session",
         "rpc_describe",
+        "get_first_run_status",
+        "get_usage_notice_required",
         "patch_app_config",
         "get_http_server_status",
         "get_local_socket_status",
@@ -273,6 +275,12 @@ async fn local_allowlist_matches_the_reviewed_existing_commands() {
     assert_eq!(actual, expected);
     let fixture = Fixture::new(false).await;
     let peer = Peer::start(&fixture, Source::new()).await;
+    assert!(
+        matches!(peer.client.call("get_first_run_status", Value::Null).await.unwrap(), Reply::Result(body) if body["notice"]["kind"] == "required")
+    );
+    assert!(
+        matches!(peer.client.call("get_usage_notice_required", Value::Null).await.unwrap(), Reply::Result(body) if body == json!(true))
+    );
     for name in &expected {
         if let Reply::Error(error) = peer.client.call(name, Value::Null).await.unwrap() {
             assert_ne!(error["kind"], "unsupported", "reviewed command {name}");
@@ -283,6 +291,7 @@ async fn local_allowlist_matches_the_reviewed_existing_commands() {
         "get_all_storage_items",
         "subscribe_clash_connection_details",
         "quit_application",
+        "accept_usage_notice",
         "create_http_launch_url",
     ] {
         assert!(

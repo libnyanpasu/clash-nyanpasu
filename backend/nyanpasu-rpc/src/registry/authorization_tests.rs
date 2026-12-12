@@ -297,6 +297,100 @@ async fn unauthenticated_http_routes_fail_closed_with_401() {
 }
 
 #[tokio::test]
+async fn usage_notice_gate_is_a_public_query_but_acceptance_is_desktop_only() {
+    let fixture = Fixture::new(false).await;
+    let router = fixture.rpc.clone().router();
+    let (status, body) = rpc_for_test_call_with_auth(
+        &router,
+        "get_usage_notice_required",
+        json!({}),
+        None,
+        Some(token_holding(&[])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!(true));
+    let (status, _) = rpc_for_test_call_with_auth(
+        &router,
+        "get_first_run_status",
+        json!({}),
+        None,
+        Some(token_holding(&[])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = rpc_for_test_call_with_auth(
+        &router,
+        "get_first_run_status",
+        json!({}),
+        None,
+        Some(token_with_role(Role::Viewer)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["notice"]["kind"], "required");
+    let (status, _) = rpc_for_test_call_with_auth(
+        &router,
+        "accept_usage_notice",
+        json!({"revision": 1, "language": "en"}),
+        None,
+        Some(full_session("notice")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert!(
+        fixture
+            .rpc
+            .dependencies
+            .client
+            .first_run_status()
+            .notice_required()
+    );
+    fixture
+        .rpc
+        .dependencies
+        .client
+        .accept_usage_notice(
+            nyanpasu_core::client::first_run::USAGE_NOTICE_REVISION,
+            nyanpasu_config::application::I18nLanguage::English,
+        )
+        .await
+        .unwrap();
+    let (status, body) = rpc_for_test_call_with_auth(
+        &router,
+        "get_usage_notice_required",
+        json!({}),
+        None,
+        Some(token_holding(&[])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!(false));
+    fixture.shutdown().await;
+
+    let directory = tempfile::tempdir().unwrap();
+    let mut args = test_client_args_with_endpoint(
+        &directory,
+        nyanpasu_core::client::test_support::TestControlEndpoint::succeeding(),
+    )
+    .await;
+    args.window = None;
+    let fixture = Fixture::with_setup(false, &[], directory, args).await;
+    let router = fixture.rpc.clone().router();
+    let (status, body) = rpc_for_test_call_with_auth(
+        &router,
+        "get_usage_notice_required",
+        json!({}),
+        None,
+        Some(token_holding(&[])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!(false));
+    fixture.shutdown().await;
+}
+
+#[tokio::test]
 async fn rpc_describe_is_callable_without_permissions_and_reflects_capabilities() {
     let fixture = Fixture::with_capabilities(false, &[ShellCapability::OsIntegration]).await;
     let router = fixture.rpc.clone().router();

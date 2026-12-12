@@ -435,6 +435,11 @@ fn public_application_error(error: &(dyn std::error::Error + 'static)) -> RpcErr
 fn project_public_ipc_error(ipc: &IpcError) -> IpcError {
     match ipc.kind_ref() {
         IpcErrorKind::Unknown => IpcError::public_unknown(PUBLIC_INTERNAL_MESSAGE),
+        IpcErrorKind::FirstRun(error) => {
+            let projected = PublicFailure::FirstRun(**error);
+            let message = public_failure_message(&projected).to_owned();
+            IpcError::public(projected, message)
+        }
         IpcErrorKind::Public(failure) => {
             let message = public_failure_message(failure).to_owned();
             IpcError::public((**failure).clone(), message)
@@ -516,6 +521,7 @@ fn public_failure_message(failure: &PublicFailure) -> &'static str {
         PublicFailure::ClashRead(_) => "Clash API read failed",
         PublicFailure::CoreLogRead(error) => public_core_log_message(*error),
         PublicFailure::ProfileSyncRead(_) => "profile sync read failed",
+        PublicFailure::FirstRun(_) => "first-run operation failed",
         PublicFailure::Core { .. } => "core operation failed",
     }
 }

@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn dedicated_settings_commands_are_desktop_only() {
-        for name in ["set_hotkeys", "set_service_mode"] {
+        for name in ["accept_usage_notice", "set_hotkeys", "set_service_mode"] {
             let command = RESOURCES
                 .iter()
                 .find(|command| command.name == name)
@@ -339,7 +339,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 47);
+        assert_eq!(local.len(), 49);
         assert_eq!(
             local,
             [
@@ -359,6 +359,7 @@ mod tests {
                 "get_configuration_status_summary",
                 "get_core_status",
                 "get_core_status_summary",
+                "get_first_run_status",
                 "get_http_server_status",
                 "get_local_socket_status",
                 "get_profiles",
@@ -367,6 +368,7 @@ mod tests {
                 "get_storage_item",
                 "get_sys_proxy",
                 "get_traffic_summary",
+                "get_usage_notice_required",
                 "import_profile",
                 "list_log_files",
                 "list_remote_access_tokens",

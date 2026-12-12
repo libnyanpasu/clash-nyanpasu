@@ -1,7 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { Route } from '../src/pages/(main)/main/settings/about/index'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 vi.hoisted(() => {
   Object.assign(globalThis, { isTauri: true })
@@ -13,6 +15,18 @@ const rpc = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/rpc', () => ({ rpc }))
+vi.mock('@nyanpasu/query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nyanpasu/query')>()),
+  useFirstRunStatus: () => ({
+    data: {
+      notice: {
+        kind: 'accepted',
+        revision: 1,
+        accepted_at: '2026-12-08T08:00:00Z',
+      },
+    },
+  }),
+}))
 vi.mock('@/components/page-title', () => ({
   PageTitle: ({ children }: { children: string }) => <h1>{children}</h1>,
 }))
@@ -28,12 +42,20 @@ vi.mock('@/components/logo/animated-logo', () => ({
 const AboutPage = Route.options.component ?? (() => null)
 
 test('About shows the version and opens the help links', async () => {
-  const view = await render(<AboutPage />)
+  const view = await render(
+    <CapabilitiesProvider snapshot={DEFAULT_TEST_CAPABILITIES}>
+      <AboutPage />
+    </CapabilitiesProvider>,
+  )
 
   await expect
     .element(
       view.getByText(m.settings_label_about_version({ version: '2.0.0' })),
     )
+    .toBeInTheDocument()
+
+  await expect
+    .element(view.getByText(m.settings_about_usage_notice_title()))
     .toBeInTheDocument()
 
   await view

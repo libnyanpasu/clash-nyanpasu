@@ -1,9 +1,9 @@
 //! Controlled comparison: identical rows/query algorithm, only target storage varies.
-use gxhash::GxBuildHasher;
+use foldhash::fast::RandomState;
 use serde_json::json;
 use std::{collections::HashMap, hint::black_box, time::Instant};
 
-type Hasher = GxBuildHasher;
+type Hasher = RandomState;
 trait Pool {
     fn new() -> Self;
     type Key;

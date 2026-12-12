@@ -16,12 +16,18 @@ use boa_utils::module::{
 use nyanpasu_config::script_storage::ScriptStoragePort;
 use nyanpasu_scripts::{
     ConsoleSink,
-    extensions::{JavaScriptExtensions, LuaExtensions, ScriptExtensionFactory},
+    extensions::{
+        JavaScriptExtensions, JsSandboxLimits, JsSubprocessHelper, LuaExtensions,
+        ScriptExtensionFactory,
+    },
 };
 
 pub(crate) struct ServerScriptExtensions {
     source: Arc<dyn HttpModuleSource>,
     script_storage: Option<Arc<dyn ScriptStoragePort>>,
+    scripts_enabled: bool,
+    allow_http_modules: bool,
+    js_subprocess_helper: Option<JsSubprocessHelper>,
 }
 
 impl ServerScriptExtensions {
@@ -32,7 +38,27 @@ impl ServerScriptExtensions {
         Self {
             source,
             script_storage,
+            scripts_enabled: true,
+            allow_http_modules: true,
+            js_subprocess_helper: None,
         }
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn with_scripts_enabled(mut self, enabled: bool) -> Self {
+        self.scripts_enabled = enabled;
+        self
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn with_http_modules(mut self, allow: bool) -> Self {
+        self.allow_http_modules = allow;
+        self
+    }
+
+    pub(crate) fn with_js_subprocess_helper(mut self, helper: JsSubprocessHelper) -> Self {
+        self.js_subprocess_helper = Some(helper);
+        self
     }
 }
 
@@ -42,21 +68,33 @@ impl ScriptExtensionFactory for ServerScriptExtensions {
     }
 
     fn javascript(&self, scripts_dir: &Path) -> JsResult<Option<JavaScriptExtensions>> {
-        Ok(Some(JavaScriptExtensions::new(
-            Rc::new(CombineModuleLoader::new(
-                SimpleModuleLoader::new(scripts_dir)?,
-                HttpModuleLoader::new(self.source.clone()),
-                BuiltinModuleLoader,
-            )),
-            ConsoleSink::register_javascript,
-        )))
+        if !self.scripts_enabled {
+            return Ok(None);
+        }
+        let mut limits = JsSandboxLimits::strict();
+        if let Some(ref helper) = self.js_subprocess_helper {
+            limits = limits.with_subprocess_helper(helper.clone());
+        }
+        let ext = if self.allow_http_modules {
+            JavaScriptExtensions::new(
+                Rc::new(CombineModuleLoader::new(
+                    SimpleModuleLoader::new(scripts_dir)?,
+                    HttpModuleLoader::new(self.source.clone()),
+                    BuiltinModuleLoader,
+                )),
+                ConsoleSink::register_javascript,
+            )
+        } else {
+            JavaScriptExtensions::new_without_http(scripts_dir, ConsoleSink::register_javascript)?
+        };
+        Ok(Some(ext.with_sandbox(limits)))
     }
 
     fn lua(&self) -> Option<LuaExtensions> {
-        Some(LuaExtensions::new(
-            mlua::StdLib::ALL_SAFE,
-            ConsoleSink::register_lua,
-        ))
+        if !self.scripts_enabled {
+            return None;
+        }
+        Some(LuaExtensions::sandboxed(ConsoleSink::register_lua))
     }
 }
 

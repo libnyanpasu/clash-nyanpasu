@@ -389,6 +389,10 @@ pub enum RuntimeBuildError {
     UnsupportedConfigValues {
         values: Vec<UnsupportedConfigValue>,
     },
+    /// The final rendered config violated host security or storage policy.
+    PolicyViolation {
+        violations: Vec<nyanpasu_config::runtime::policy::FinalArtifactViolation>,
+    },
 }
 
 /// Serialized shape for the app's error channel: library sources are skipped and
@@ -591,6 +595,12 @@ pub enum ServiceCommandError {
         source: ElevationConsentError,
     },
     SessionEnding,
+    HostAbsent {
+        command: ServiceCommand,
+    },
+    ExternallyManaged {
+        command: ServiceCommand,
+    },
     ResolveServiceUser {},
     ResolveServiceDirs {},
     RunElevated {
@@ -651,6 +661,7 @@ pub enum OsProxyError {
         host: String,
         port: u16,
     },
+    Unsupported,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

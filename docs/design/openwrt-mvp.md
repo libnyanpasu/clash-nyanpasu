@@ -1,149 +1,61 @@
-# OpenWrt / ImmortalWrt MVP
+# OpenWrt / ImmortalWrt 产品定义
 
-Status: paused by user, 2026-10-08. This is a downstream product definition,
-not an implementation contract. Wait for the related shared-backend and
-shell/Tauri separation work to complete, then reassess against main when the
-user explicitly resumes. See the [roadmap](openwrt-roadmap.md) for the resume gate.
+**状态：** `Approved`（M0 已于 2026-11-26 冻结；完成两轮交叉对抗审查且 Q1–Q6 全部拍板，进入 M1 实施）。排期与量化验收门禁见 [OpenWrt 适配路线图](openwrt-roadmap.md)，完整技术架构与安全契约见 [OpenWrt 适配技术设计方案](../spec/2026-11-25-openwrt-adaptation/design.md)。
 
-## Product outcome
+---
 
-Provide a lightweight native LuCI interface over a separate Rust server that
-uses the same shared application as the desktop shell. The router form is
-client/server: `nyanpasu-server` owns the application, LuCI drives
-`nyanpasu-cli`, and the CLI talks to the server over a local socket. LuCI uses
-rpcd sessions and ACLs to authorize each CLI invocation. Do not run the desktop
-Tauri binary or embed its React distribution on the router.
+## 1. 产品形态：单核心守护进程 + WebUI / LuCI 双轨协同
 
-The first usable loop is:
+在 OpenWrt / ImmortalWrt 路由器上，Clash Nyanpasu 与桌面端共享同一套 `nyanpasu-core` 与 `nyanpasu-rpc`，不在路由器运行 Tauri 二进制，也不在 LuCI 中用 `<iframe>` 嵌套前端：
 
-1. Open Services → Nyanpasu in authenticated LuCI.
-2. Import a small local YAML profile, optionally with ordered JavaScript/Lua
-   transforms, and choose the selected profile.
-3. Build and inspect the resulting Mihomo configuration through the accepted
-   shared runtime pipeline; expose validation failures clearly.
-4. Start/stop Mihomo through the router lifecycle adapter and inspect actual
-   process/configuration state rather than an optimistic running flag.
-5. Restart the server and retain committed profiles, script order and selection;
-   reconcile runtime/process state according to the agreed recovery policy.
-
-This loop is the end-to-end MVP. Headless composition and a CLI status probe
-are feasibility milestones, not a claim that the MVP is delivered.
-
-## Architecture after upstream completion
+- **守护进程（`nyanpasu-server`）**：由 `procd` 托管，以固定数值 UID 的专用非 root 用户 `nyanpasu` 运行（MVP 阶段零 Linux capabilities），独占 `NyanpasuClient`、Profile/变换链、核心生命周期与事件总线；依据 `layout.rs::MANIFEST` 的 `PathClass` 将高频运行态、日志、缓存与 Mihomo `working_dir` 严格隔离至 tmpfs（保护路由器 Flash）。
+- **日常操作面（Nyanpasu React WebUI）**：管理员从 HTTPS LuCI 一键打开（独立标签页/弹窗，LAN HTTPS + 两步 CA 信任 + 一次性 `operator` Launch Code），完成高频代理运维——策略组/节点切换、受控延迟测试、Managed Profile 与受控订阅管理、实时连接与日志查看。**服务端在 `Authority::offers()` 内对所有 HTTP 凭证统一执行 OpenWrt 允许白名单上限，高危操作、敏感配置读与危险字段在服务端强制拦截，前端自动降级只读并引导至 LuCI。**
+- **特权/危险操作面（原生 `luci-app-nyanpasu`）**：通过 OpenWrt 原生异步 `rpcd` exec 插件 `/usr/libexec/rpcd/nyanpasu`（内置固定服务名 `nyanpasu` 启停 + 原位降权至 `nyanpasu` 经管道 `--params-stdin` 调 `nyanpasu-cli` 连同 UID `/tmp/nyanpasu/run/rpc.sock`）+ 逐方法 ACL（零通用 `rc.init`），独占全部宿主与高危管控——服务启停与开机自启、核心启停与内核切换、远程访问与 TLS CA 指纹/PEM 导出/重置、`viewer`/`operator` Token 与会话管理、脚本引擎总开关、透明代理与 DNS 接管、实时内核诊断与一键紧急清理。
 
 ```text
-Desktop shell / Tauri adapters          nyanpasu-server / OpenWrt target crate
-                 \                         /
-                  nyanpasu-rpc: neutral commands and registry
-                               |
-                  nyanpasu-core: NyanpasuClient and shared APIs
-                  profile/config/runtime owners and consumed ports
-                               |
-                  domain/config/transaction primitives
+日常操作（代理 / 受控订阅 / 流量 / 日志读）:
+  浏览器 ──LAN HTTPS (Session Cookie, operator + Authority::offers 白名单)──▶ nyanpasu-server (uid=nyanpasu)
 
-LuCI -> rpcd sessions + ACL -> nyanpasu-cli -> local socket -> nyanpasu-server
-procd supervises the server; the server controls the core process through an
-injected router control adapter
+特权与危险操作（服务 / 远程访问与凭证 / 核心管理 / 透明代理与 DNS / 脚本开关）:
+  浏览器 ──HTTPS LuCI (rpcd 逐方法 ACL)──▶ /usr/libexec/rpcd/nyanpasu (原生异步 exec)
+                                             ├──▶ 固定服务 /etc/init.d/nyanpasu (procd)
+                                             └──▶ 降权(nyanpasu) + nyanpasu-cli --params-stdin
+                                                  ──(/tmp/nyanpasu/run/rpc.sock, 同 UID owner)──▶ nyanpasu-server
 ```
 
-The shared facade and application graph live in the core package family
-described in the [target ownership](application-platform-extraction.md#target-ownership).
-The remaining facade/actor migration must settle before OpenWrt resumes.
-Concrete infrastructure stays behind consumed ports and is injected by shells.
+---
 
-Use the reviewed upstream package boundaries and construction APIs rather than
-freezing a second application architecture during the pause. Shared application
-code owns decisions, transactions and actor state. Router code owns concrete
-paths, process/native transport adapters and host composition. Presentation,
-HTTP assets, Tauri events/windows/tray and desktop helper installation are not
-mandatory server dependencies.
+## 2. 两阶段产品闭环
 
-Reuse shared persistence/materialization, runtime receipts and recovery. Do not
-introduce a router-only profile document, journal, StateActor or duplicate facade
-to bypass incomplete extraction. Headless startup must not substitute successful
-no-op business effects for unsupported desktop capabilities.
+### 阶段 A：MVP 闭环（M1–M3，零路由器网络接管）
 
-## Runtime and failure behavior
+1. 首次启动时，`nyanpasu-server` 自动探测路由器 LAN 网段，经 Rust 类型化路径生成 `application.yaml`（rev 4）并初始化 LAN HTTPS 监听与常开本地管理 Socket；管理员在 LuCI **Services → Nyanpasu** 管理服务启停与开机自启，检查 Mihomo 与 Geodata 就绪状态。
+2. 在 LuCI **Access** 页查看 CA 指纹、一键下载公开 CA `.crt`、管理 `viewer`/`operator` Access Token 与活跃会话；只读 ACL 用户仅见状态摘要，无法执行任何写操作、跨服务控制或打开 WebUI。
+3. 完成 CA 信任后在 HTTPS LuCI 点击 **Open WebUI**，通过一次性 `operator` Launch Code 打开独立窗口进入 React WebUI。
+4. 在 WebUI 中导入/更新受控订阅、管理 Managed Profile、激活驱动真实 Mihomo、切换节点、测延迟、看日志与实时流量；验证 `External` 路径、危险 Mihomo 字段/Provider、`system:write`、`remote:*` 与敏感配置读在服务端一律被拒，前端零 403 报错且有清晰 LuCI 引导；用户脚本引擎默认关闭，仅在 LuCI 显式开启后运行于硬沙箱中。
+5. 服务重启或遭遇 `kill -9` 崩溃时，`procd` 自动拉起，保留已提交配置与最后一次显式核心启停意图，绝不遗留孤儿核心进程，且常规运行期不对内部 Flash 进行高频磨损写入。
 
-Use real shared JS/Lua execution, source provenance, ordering and validation.
-Failed source persistence preserves committed state. Runtime preparation/apply
-errors retain the shared transaction distinction between rejected changes and
-committed changes with degradation/recovery; a transport timeout is not proof
-of cancellation or safe retry.
+### 阶段 B：完整路由器网关闭环（M4a–M4b + M5，透明代理 + 多子架构双生态分包）
 
-Expose source revision, published candidate and observed applied state according
-to the accepted upstream models. The UI must distinguish an available candidate
-from proof that the process applied it. Choose Build/Apply/Start semantics only
-after mapping to those models; the MVP does not impose a router-only stop/start
-transaction convention on shared use cases.
+1. **M4a**：在 LuCI **Network** 页（直接读写 `nyanpasu-core` 单一事实源，无 UCI 双写分裂）启用基于独立 `table inet nyanpasu` 的 **TProxy（IPv4 TCP+UDP）+ Mode B（nftables 53 端口 DNS 劫持，零 `dnsmasq` 改写，`.lan`/PTR 经 Mihomo 回落本地 `dnsmasq`）**，支持入站接口与绕过、LAN `conntrack` 定向清理、fwmark/同类插件冲突探测、实时内核对象诊断与一键紧急清理；`fw4 reload` 与 WAN 重拨自动保活；核心停止/崩溃在 `≤ 10s` SLA 内恢复直连与原生 DNS，且管理端口永不失联。
+2. **M4b**：扩展 **TUN 模式**（含硬件 flow offload 冲突检测）、**Redirect 模式**、**IPv6 捕获**、设备 MAC/IP/端口 ACL 与可选的 `dnsmasq` 多实例 RAM 配置转发（Mode A）。
+3. **M5**：CI 预编译无 AES 的 `x86_64`/`aarch64` musl 二进制，由 OpenWrt 24.10 SDK（`opkg` `.ipk` + `usign`）与 25.12 SDK（`apk` 语义化版本）按 `{x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72}` 分别封装为 `nyanpasu`、`nyanpasu-webui`（预压缩可选）、`luci-app-nyanpasu`、`nyanpasu-tproxy`（可选）4 个标准包（M3 容器验收先用测试二进制/测试包验证运行态，正式 SDK 软件包由 M5 统一交付）。
 
-MVP networking remains loopback-only, without TUN, DNS interception or
-redir/tproxy listeners. Apply router policy after user transforms and before
-validation/application, so imported configuration cannot silently take over router
-networking. Final listener ports and supported policy fields are chosen on resume.
+---
 
-procd owns process supervision; shared application owners request and observe
-lifecycle actions. Specify graceful shutdown and crash/restart separately. Decide
-whether core survives server crashes and how identity/configuration are recovered
-before implementing lifecycle promises.
+## 3. 目标设备与交付边界
 
-## Transport and authorization
+- **目标发行版**：OpenWrt ≥ 24.10 / ImmortalWrt ≥ 24.10（`opkg`）与 OpenWrt ≥ 25.12（`apk`），均要求 `firewall4` (`nftables`)。
+- **首批目标架构**：`x86_64`、`aarch64_generic`、`aarch64_cortex-a53`、`aarch64_cortex-a72`（Linux/musl，**零硬件 AES 依赖**）。
+- **推荐硬件门槛**：软路由及中高端路由器（≥ 128 MiB Flash / ≥ 256 MiB RAM，或外置存储/extroot）。不承诺 16/32 MiB 极小闪存机型。
+- **验收声明**：M3–M5 以容器与 QEMU VM 实测建立工程验收证据；物理路由器认证待真实硬件实测记录补齐后再行声明。
 
-Use the shared RPC registry's CLI target: an explicit allowlist covering the MVP
-operations, served by the server over a local socket that only the intended
-user can open. LuCI invokes the CLI through rpcd with per-method ACLs. Keep
-handlers thin and preserve shared structured errors/receipts.
-No generic desktop-command forwarding, new unauthenticated HTTP listener, or
-browser-selected filesystem path/executable/argv.
+---
 
-Exact CLI subcommands, DTOs, envelopes, frame limits and the rpcd integration
-are intentionally deferred until upstream APIs settle. A query classification does
-not imply read authorization. Enumerate ACL methods explicitly; decide whether
-read-only sessions receive redacted previews or full YAML containing credentials.
-LuCI write access is administrative access to imported script execution; audit
-engine capabilities and resource limits before exposure.
+## 4. 完成判据
 
-## Target and delivery boundary
-
-Retain aarch64 and x86_64 Linux/musl as the intended first targets, local Docker
-verification and ImmortalWrt preference. No physical router is available for the
-initial acceptance plan. Select exact release/SDK/target tuples on resume.
-
-Measure binary size, JS/Lua peak RSS and CPU/native-library requirements in the
-chosen targets. Do not import desktop AES assumptions into generic router builds.
-Docker musl compilation does not establish SDK package installation or
-physical-router support. Build/test orchestration uses named repository Deno
-tasks; the server does not require Node/Deno at runtime.
-
-The future deliverables are the OpenWrt target crate and server assembly, the
-CLI, native LuCI view/menu/ACL, and target feed packages.
-Package layout, init service names and storage paths are not frozen during pause.
-
-## Completion evidence
-
-- A GUI-free host constructs and executes the same application operations that
-  the desktop consumes, preserving transaction/lifecycle behavior.
-- Authenticated LuCI, through the CLI and the server, completes the
-  import/select/script/build/inspect/start/stop loop, including visible failures
-  and authorization denials.
-- Real Mihomo validation and procd observations establish actual process state;
-  restart/crash tests establish the selected recovery policy.
-- Persistence, failed build/publication, concurrent commands and orderly shutdown
-  retain the shared ownership and failure semantics.
-- Both target results, release/SDK/native-library compatibility, package
-  installation, size/RSS and unverified hardware boundaries are recorded.
-
-Transparent proxy, firewall4/nftables integration, DNS takeover, TUN routing,
-remote subscription scheduling, proxy selection, traffic history, updater and
-full React reuse remain outside this MVP. Resume does not automatically authorize
-implementation of these later capabilities.
-
-## Reference implementation
-
-Use [OpenWrt-nikki](https://github.com/nikkinikki-org/OpenWrt-nikki) as a concrete
-reference for native LuCI, package separation, procd integration and SDK builds.
-The [roadmap reference track](openwrt-roadmap.md#openwrt-nikki-reference-track)
-records inspected source paths and the pinned review revision. It does not
-replace the shared Rust application or expand the MVP into transparent proxying.
-Reconcile reference details with the completed upstream shell and target release
-when resuming; method DTOs, storage and package layout remain unfrozen.
+- **共享语义与门禁**：无 GUI 宿主复用 `nyanpasu-core` 事务/持久化/回滚语义，桌面端零回归，`lint:backend-boundaries`、`lint:architecture-ledger`、`rpc_resource_table_is_fresh`、`test:backend-musl`（含 CLI）与 OpenWrt allowlist fixture 全通过。
+- **无 AES 可移植性实证**：`qemu-x86_64 -cpu qemu64,-aes` 与已确认无 `aes` 特性的 ARM64 环境运行零 `SIGILL`，且二进制反汇编确认零 `aes*` 指令。
+- **权限与安全硬隔离**：`Authority::offers()` 统一强制全 HTTP 凭证上限；`External` 依赖图、最终产物嵌套字段与 Provider、全链路出站 SSRF（含 Mihomo 延迟测试）、Lua/Boa 硬沙箱与可终止内存隔离、原生 `rpcd` exec 异步降权与跨服务 ACL 拒绝、零 `stdout` 凭证泄漏全部通过自动化对抗测试。
+- **生命周期与存储保护**：`kill -9` 不留孤儿核心、重启遵循持久意图；24 小时压测 + 100 次切节点 + 10 次订阅更新实际 Flash 写入量 ≤ 2 MiB。
+- **网络数据面与分包验收（M4–M5）**：QEMU VM 真实 `fw4` 环境下 TProxy/Mode B DNS/TUN/IPv6、重载保活与崩溃 `≤ 10s` fail-safe 恢复实证通过；多子架构 × 双包管理器安装、保留配置升级与卸载归零验证通过并记录体积/RSS。

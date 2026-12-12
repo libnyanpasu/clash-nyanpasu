@@ -100,6 +100,27 @@ pub enum ServiceCommandError {
     StillRunning { limit_ms: u64 },
     #[snafu(display("the command's task was cancelled"))]
     TaskCancelled,
+    #[snafu(display("no service host is available on this platform (cannot run {command})"))]
+    HostAbsent { command: ServiceCommand },
+    #[snafu(display(
+        "the service host is managed externally and cannot run {command} from inside the application"
+    ))]
+    ExternallyManaged { command: ServiceCommand },
+}
+
+/// How the host manages the privileged service daemon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ServiceHostManagement {
+    /// Desktop default: the application may probe, install, start, stop, update, and uninstall
+    /// the privileged service daemon.
+    #[default]
+    Installable,
+    /// The service daemon is packaged and supervised externally (for example, by OpenWrt `procd`):
+    /// the host probes and adopts it, but never installs, updates, starts, stops, or uninstalls it
+    /// in-process.
+    ExternallyManaged,
+    /// This host has no privileged service daemon at all.
+    Absent,
 }
 
 /// Elevated daemon mechanics behind one narrow boundary. `probe` reports what

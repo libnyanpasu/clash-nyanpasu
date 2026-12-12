@@ -515,6 +515,15 @@ cases!(
             vec![]
         },
     },
+    PolicyViolation {
+        violations: if present {
+            vec![sample(
+                json!({"kind": "forbidden_top_level_key", "key": "external-ui"}),
+            )]
+        } else {
+            vec![]
+        },
+    },
 );
 
 cases!(
@@ -803,6 +812,12 @@ cases!(
     TimedOut { limit_ms: 7 },
     StillRunning { limit_ms: 7 },
     TaskCancelled,
+    HostAbsent {
+        command: sample(json!("start")),
+    },
+    ExternallyManaged {
+        command: sample(json!("start")),
+    },
 );
 
 cases!(
@@ -848,6 +863,7 @@ cases!(
         port: 6,
         source: Box::new(io_source()),
     },
+    Unsupported,
 );
 
 cases!(

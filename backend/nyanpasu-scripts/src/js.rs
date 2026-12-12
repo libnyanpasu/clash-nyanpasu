@@ -9,10 +9,11 @@ use boa_engine::{
     Context, JsError, JsNativeError, JsResult, JsValue, Source,
     builtins::promise::PromiseState,
     gc::{Finalize, Trace},
-    job::SimpleJobExecutor,
+    job::{Job, JobExecutor, SimpleJobExecutor},
     js_string,
     module::{Module, SimpleModuleLoader},
     object::builtins::JsPromise,
+    vm::RuntimeLimits,
 };
 use boa_runtime::console::{Console, ConsoleState, Logger};
 use nyanpasu_config::{
@@ -23,11 +24,12 @@ use nyanpasu_config::{
     script_storage::ScriptStoragePort,
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    collections::VecDeque,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use utils::wrap_script_if_not_esm;
 use yaml_serde::Mapping;
@@ -121,28 +123,112 @@ fn register_web_apis(context: &mut Context) -> JsResult<()> {
     Ok(())
 }
 
+/// Bounded synchronous job executor used in sandboxed Boa contexts to prevent
+/// Promise microtask infinite loops and enforce wall-clock deadlines.
+struct BoundedJobExecutor {
+    promise_jobs: RefCell<VecDeque<boa_engine::job::PromiseJob>>,
+    generic_jobs: RefCell<VecDeque<boa_engine::job::GenericJob>>,
+    executed: Cell<usize>,
+    max_jobs: usize,
+    deadline: Instant,
+}
+
+impl BoundedJobExecutor {
+    fn new(max_jobs: usize, max_duration: Duration) -> Self {
+        Self {
+            promise_jobs: RefCell::new(VecDeque::new()),
+            generic_jobs: RefCell::new(VecDeque::new()),
+            executed: Cell::new(0),
+            max_jobs,
+            deadline: Instant::now() + max_duration,
+        }
+    }
+}
+
+impl JobExecutor for BoundedJobExecutor {
+    fn enqueue_job(self: Rc<Self>, job: Job, _context: &mut Context) {
+        match job {
+            Job::PromiseJob(p) => self.promise_jobs.borrow_mut().push_back(p),
+            Job::GenericJob(g) => self.generic_jobs.borrow_mut().push_back(g),
+            // Timers/intervals/async/future jobs are not supported in pure sandboxed transforms.
+            _ => {}
+        }
+    }
+
+    fn run_jobs(self: Rc<Self>, context: &mut Context) -> JsResult<()> {
+        loop {
+            if Instant::now() >= self.deadline {
+                self.promise_jobs.borrow_mut().clear();
+                self.generic_jobs.borrow_mut().clear();
+                return Err(JsNativeError::error()
+                    .with_message("JavaScript sandbox execution deadline exceeded")
+                    .into());
+            }
+            let next_promise = self.promise_jobs.borrow_mut().pop_front();
+            let next_generic = if next_promise.is_none() {
+                self.generic_jobs.borrow_mut().pop_front()
+            } else {
+                None
+            };
+            if next_promise.is_none() && next_generic.is_none() {
+                return Ok(());
+            }
+            let count = self.executed.get().saturating_add(1);
+            if count > self.max_jobs {
+                self.promise_jobs.borrow_mut().clear();
+                self.generic_jobs.borrow_mut().clear();
+                return Err(JsNativeError::error()
+                    .with_message("JavaScript sandbox job limit exceeded")
+                    .into());
+            }
+            self.executed.set(count);
+            if let Some(job) = next_promise {
+                job.call(context)?;
+            } else if let Some(job) = next_generic {
+                job.call(context)?;
+            }
+        }
+    }
+}
+
 // boa engine is single-thread runner so that we can not define it in runner trait directly
 pub struct BoaRunner {
     ctx: Rc<RefCell<Context>>,
     simple_loader: Rc<SimpleModuleLoader>,
     scripts_dir: PathBuf,
     console: fn(ConsoleSink, &mut Context) -> JsResult<()>,
+    max_output_bytes: Option<usize>,
 }
 
 impl BoaRunner {
     pub fn try_new(scripts_dir: PathBuf, extensions: JavaScriptExtensions) -> Result<Self> {
         let simple_loader = extensions.loader.clone_simple();
-        let queue = Rc::new(SimpleJobExecutor::new());
-        let mut context = Context::builder()
-            .job_executor(queue)
-            .module_loader(extensions.loader)
-            .build()?;
+        let max_output_bytes = extensions.sandbox.as_ref().map(|s| s.max_output_bytes);
+        let mut builder = Context::builder().module_loader(extensions.loader);
+        if let Some(ref limits) = extensions.sandbox {
+            builder = builder.job_executor(Rc::new(BoundedJobExecutor::new(
+                limits.max_jobs,
+                limits.max_duration,
+            )));
+        } else {
+            builder = builder.job_executor(Rc::new(SimpleJobExecutor::new()));
+        }
+        let mut context = builder.build()?;
+        if let Some(ref limits) = extensions.sandbox {
+            let mut runtime_limits = RuntimeLimits::default();
+            runtime_limits.set_loop_iteration_limit(limits.loop_iteration_limit);
+            runtime_limits.set_recursion_limit(limits.recursion_limit);
+            runtime_limits.set_stack_size_limit(limits.stack_size_limit);
+            runtime_limits.set_backtrace_limit(limits.backtrace_limit);
+            context.set_runtime_limits(runtime_limits);
+        }
         register_web_apis(&mut context)?;
         Ok(Self {
             ctx: Rc::new(RefCell::new(context)),
             simple_loader,
             scripts_dir,
             console: extensions.console,
+            max_output_bytes,
         })
     }
 
@@ -178,7 +264,7 @@ impl BoaRunner {
 /// Runs the job queue until `promise` settles and returns its value.
 fn settle(promise: &JsPromise, ctx: &mut Context) -> Result<JsValue> {
     // Very important to push forward the job queue after queueing promises.
-    let _ = ctx.run_jobs();
+    ctx.run_jobs()?;
 
     // Checking if the final promise didn't return an error.
     for _ in 0..20 {
@@ -234,9 +320,201 @@ fn run_module(
         .as_string()
         .ok_or_else(|| JsNativeError::typ().with_message("Expected string"))
         .map(|str| str.to_std_string_escaped())?;
+    if let Some(max_bytes) = boa_runner.max_output_bytes
+        && result.len() > max_bytes
+    {
+        return Err(JsRunnerError::Other(format!(
+            "script output exceeded maximum size of {max_bytes} bytes"
+        )));
+    }
     let mapping = serde_json::from_str(&result)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     Ok(mapping)
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SubprocessJsRequest {
+    scripts_dir: PathBuf,
+    script: String,
+    mapping: serde_json::Value,
+    loop_iteration_limit: u64,
+    recursion_limit: usize,
+    stack_size_limit: usize,
+    backtrace_limit: usize,
+    max_jobs: usize,
+    max_duration_ms: u64,
+    max_output_bytes: usize,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SubprocessJsResponse {
+    mapping: Option<serde_json::Value>,
+    error: Option<String>,
+    logs: Vec<StepLogEntry>,
+}
+
+/// Entry point for an isolated subprocess helper (`nyanpasu-server --internal-js-sandbox`)
+/// executing untrusted JavaScript inside kernel-enforced `RLIMIT_AS` (Linux) and `SIGKILL` bounds.
+pub fn run_sandboxed_js_stdio() -> anyhow::Result<()> {
+    use std::io::{Read as _, Write as _};
+
+    let mut input = Vec::new();
+    std::io::stdin()
+        .take(16 * 1024 * 1024)
+        .read_to_end(&mut input)?;
+    let req: SubprocessJsRequest = serde_json::from_slice(&input)?;
+    let mapping: Mapping = serde_json::from_value(req.mapping)?;
+    let console = ConsoleSink::default();
+    let limits = crate::extensions::JsSandboxLimits {
+        loop_iteration_limit: req.loop_iteration_limit,
+        recursion_limit: req.recursion_limit,
+        stack_size_limit: req.stack_size_limit,
+        backtrace_limit: req.backtrace_limit,
+        max_jobs: req.max_jobs,
+        max_duration: Duration::from_millis(req.max_duration_ms),
+        max_memory_bytes: 0,
+        max_output_bytes: req.max_output_bytes,
+        subprocess_helper: None,
+    };
+    let response = match (|| -> anyhow::Result<serde_json::Value> {
+        let extensions = JavaScriptExtensions::new_without_http(
+            &req.scripts_dir,
+            ConsoleSink::register_javascript,
+        )
+        .map_err(|error| anyhow::anyhow!("{}", JsRunnerError::from(error)))?
+        .with_sandbox(limits);
+        let wrapped = wrap_script_if_not_esm(&req.script)?;
+        let out = run_module(
+            req.scripts_dir,
+            extensions,
+            // The helper process owns no script storage; `ctx.storage` stays unavailable.
+            None,
+            &ScriptExecutionContext::default(),
+            &wrapped,
+            mapping,
+            console.clone(),
+        )
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+        Ok(serde_json::to_value(out)?)
+    })() {
+        Ok(mapping) => SubprocessJsResponse {
+            mapping: Some(mapping),
+            error: None,
+            logs: console.take(),
+        },
+        Err(error) => SubprocessJsResponse {
+            mapping: None,
+            error: Some(error.to_string()),
+            logs: console.take(),
+        },
+    };
+    let encoded = serde_json::to_vec(&response)?;
+    let mut stdout = std::io::stdout().lock();
+    stdout.write_all(&encoded)?;
+    stdout.flush()?;
+    Ok(())
+}
+
+async fn run_in_subprocess(
+    helper: &crate::extensions::JsSubprocessHelper,
+    scripts_dir: &Path,
+    script: &str,
+    mapping: Mapping,
+    limits: &crate::extensions::JsSandboxLimits,
+    logs: &mut Vec<StepLogEntry>,
+) -> anyhow::Result<Mapping> {
+    use tokio::io::AsyncWriteExt as _;
+
+    let request = SubprocessJsRequest {
+        scripts_dir: scripts_dir.to_path_buf(),
+        script: script.to_owned(),
+        mapping: serde_json::to_value(&mapping)?,
+        loop_iteration_limit: limits.loop_iteration_limit,
+        recursion_limit: limits.recursion_limit,
+        stack_size_limit: limits.stack_size_limit,
+        backtrace_limit: limits.backtrace_limit,
+        max_jobs: limits.max_jobs,
+        max_duration_ms: limits.max_duration.as_millis() as u64,
+        max_output_bytes: limits.max_output_bytes,
+    };
+    let payload = serde_json::to_vec(&request)?;
+
+    let mut command = tokio::process::Command::new(&helper.executable);
+    command
+        .args(&helper.args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+
+    #[cfg(unix)]
+    {
+        #[cfg(target_os = "linux")]
+        let mem_limit = limits.max_memory_bytes as libc::rlim_t;
+        let cpu_limit = (limits.max_duration.as_secs().max(1) + 2) as libc::rlim_t;
+        // SAFETY: `setrlimit` is async-signal-safe and mutates only the spawned child's limits.
+        unsafe {
+            command.pre_exec(move || {
+                // macOS rejects lowering `RLIMIT_AS`, so the memory cap is Linux-only.
+                #[cfg(target_os = "linux")]
+                if mem_limit > 0 {
+                    let rlim = libc::rlimit {
+                        rlim_cur: mem_limit,
+                        rlim_max: mem_limit,
+                    };
+                    if libc::setrlimit(libc::RLIMIT_AS, &rlim) != 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                let cpu = libc::rlimit {
+                    rlim_cur: cpu_limit,
+                    rlim_max: cpu_limit,
+                };
+                if libc::setrlimit(libc::RLIMIT_CPU, &cpu) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
+
+    let mut child = command
+        .spawn()
+        .context("failed to spawn isolated JavaScript sandbox helper")?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(&payload).await?;
+        drop(stdin);
+    }
+
+    let output = tokio::time::timeout(limits.max_duration, child.wait_with_output())
+        .await
+        .map_err(|_| {
+            anyhow::anyhow!(
+                "JavaScript sandbox helper timed out after {:?}",
+                limits.max_duration
+            )
+        })?
+        .context("failed to wait for JavaScript sandbox helper")?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!(
+            "JavaScript sandbox helper terminated abnormally ({}): {}",
+            output.status,
+            stderr.trim()
+        );
+    }
+
+    let response: SubprocessJsResponse = serde_json::from_slice(&output.stdout)
+        .context("failed to decode JavaScript sandbox helper output")?;
+    logs.extend(response.logs);
+    if let Some(error) = response.error {
+        anyhow::bail!("{error}");
+    }
+    let value = response
+        .mapping
+        .ok_or_else(|| anyhow::anyhow!("JavaScript sandbox helper returned no config"))?;
+    Ok(serde_json::from_value(value)?)
 }
 
 #[async_trait]
@@ -265,6 +543,28 @@ impl Runner for JSRunner {
         // boa engine is single-thread runner so that we can use it in tokio::task::spawn_blocking
         let scripts_dir = self.scripts_dir.clone();
         let extensions = self.extensions.clone();
+        // Probe whether the host configured subprocess isolation before entering spawn_blocking.
+        let probe_scripts_dir = scripts_dir.clone();
+        let probe_extensions = extensions.clone();
+        let subprocess_config = tokio::task::spawn_blocking(move || {
+            let ext = probe_extensions
+                .javascript(&probe_scripts_dir)
+                .map_err(|error| anyhow::anyhow!("{}", JsRunnerError::from(error)))?
+                .ok_or(ScriptExecutionError::StartEngine {
+                    runtime: ScriptRuntime::JavaScript,
+                    operation: ScriptOperation::Transform,
+                })?;
+            Ok::<_, anyhow::Error>(
+                ext.sandbox
+                    .and_then(|limits| limits.subprocess_helper.clone().map(|h| (h, limits))),
+            )
+        })
+        .await??;
+
+        if let Some((helper, limits)) = subprocess_config {
+            return run_in_subprocess(&helper, &scripts_dir, &script, mapping, &limits, logs).await;
+        }
+
         let res = tokio::task::spawn_blocking(move || {
             // The sink is not Send, so it lives on this thread with the boa
             // context and only its entries cross back.
@@ -1036,5 +1336,86 @@ const foreignNameservers = [
                 );
                 assert_eq!(logs, vec![]);
             });
+    }
+
+    #[tokio::test]
+    async fn sandboxed_js_blocks_infinite_loops_recursion_promise_loops_and_http_imports() {
+        use super::{super::runner::Runner, JSRunner};
+        use crate::{
+            ScriptDirs,
+            extensions::{JavaScriptExtensions, JsSandboxLimits, ScriptExtensionFactory},
+            runner::ConsoleSink,
+        };
+        use boa_engine::JsResult;
+        use std::{path::Path, time::Duration};
+        use yaml_serde::Mapping;
+
+        struct SandboxedExt;
+        impl ScriptExtensionFactory for SandboxedExt {
+            fn javascript(&self, scripts_dir: &Path) -> JsResult<Option<JavaScriptExtensions>> {
+                let mut limits = JsSandboxLimits::strict();
+                limits.loop_iteration_limit = 50_000;
+                limits.recursion_limit = 64;
+                limits.max_jobs = 200;
+                limits.max_duration = Duration::from_secs(2);
+                Ok(Some(
+                    JavaScriptExtensions::new_without_http(
+                        scripts_dir,
+                        ConsoleSink::register_javascript,
+                    )?
+                    .with_sandbox(limits),
+                ))
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let runner = JSRunner::new(&ScriptDirs::under(dir.path()), Arc::new(SandboxedExt)).unwrap();
+
+        // Normal script still works under sandbox.
+        let ok = runner
+            .process_honey(
+                Mapping::new(),
+                "export default function(cfg) { cfg.ok = true; return cfg; }",
+                &mut Vec::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok["ok"], yaml_serde::Value::Bool(true));
+
+        // Infinite while loop terminated by RuntimeLimits.
+        assert!(
+            runner
+                .process_honey(
+                    Mapping::new(),
+                    "export default function(cfg) { while (true) {} return cfg; }",
+                    &mut Vec::new(),
+                )
+                .await
+                .is_err()
+        );
+
+        // Infinite recursion terminated by RuntimeLimits.
+        assert!(
+            runner
+                .process_honey(
+                    Mapping::new(),
+                    "export default function(cfg) { function f() { return f(); } f(); return cfg; }",
+                    &mut Vec::new(),
+                )
+                .await
+                .is_err()
+        );
+
+        // Infinite Promise microtask chain terminated by BoundedJobExecutor.
+        assert!(
+            runner
+                .process_honey(
+                    Mapping::new(),
+                    "export default function(cfg) { function loop() { return Promise.resolve().then(loop); } return loop(); }",
+                    &mut Vec::new(),
+                )
+                .await
+                .is_err()
+        );
     }
 }

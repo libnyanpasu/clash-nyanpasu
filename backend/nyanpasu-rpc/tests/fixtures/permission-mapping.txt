@@ -22,7 +22,7 @@ command | clash_api_healthcheck_proxy_provider | proxy:write | proxy.providers |
 command | clash_api_query_dns | proxy:read | proxy.dns |  |  | desktop,http | nyanpasu-rpc/src/commands/proxy/dns.rs
 command | clash_api_update_providers_rules | profile:write | profile.providers |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clear_clash_ws_history | traffic:write | traffic.connections |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
-command | clear_core_logs | logs:write | logs.core |  |  | desktop,http | nyanpasu-rpc/src/commands/traffic.rs
+command | clear_core_logs | logs:write | logs.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/traffic.rs
 command | clear_proxy_fixed | proxy:write | proxy.groups |  |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | clear_script_storage | profile:write | profile.script_storage |  |  | desktop,http | nyanpasu-rpc/src/commands/profile/script_storage.rs
 command | clear_storage | settings:write | settings.storage |  |  | desktop,http | nyanpasu-rpc/src/commands/storage.rs
@@ -93,7 +93,8 @@ command | get_profiles_listing | profile:read | profile.store |  |  | desktop,ht
 command | get_proxies | proxy:read | proxy.groups |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
 command | get_proxy_group_icons | proxy:read | proxy.groups | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
 command | get_release_channel | settings:read | settings.app |  |  | desktop | tauri/src/ipc.rs
-command | get_remote_access_certificate | remote:read | remote.settings |  |  | desktop | nyanpasu-rpc/src/commands/remote/settings.rs
+command | get_remote_access_authority_pem | remote:read | remote.settings |  |  | desktop,local | nyanpasu-rpc/src/commands/remote/settings.rs
+command | get_remote_access_certificate | remote:read | remote.settings |  |  | desktop,local | nyanpasu-rpc/src/commands/remote/settings.rs
 command | get_runtime_config | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_runtime_exists | profile:read | profile.runtime |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_runtime_yaml | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
@@ -108,9 +109,9 @@ command | get_sync_status | settings:read | settings.sync |  |  | desktop | nyan
 command | get_sys_proxy | system:read | system.proxy |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_system_accent_color | system:read | system.os |  |  | desktop,http | nyanpasu-rpc/src/commands/host.rs
 command | get_traffic_summary | traffic:read | traffic.usage |  |  | desktop,http,local | nyanpasu-rpc/src/commands/traffic.rs
-command | get_transparent_proxy_diagnostics | system:read | system.proxy | sensitive |  | desktop | tauri/src/ipc.rs
-command | get_transparent_proxy_status | system:read | system.proxy | sensitive |  | desktop | tauri/src/ipc.rs
-command | get_transparent_proxy_status_summary | system:read | system.proxy |  |  | desktop | tauri/src/ipc.rs
+command | get_transparent_proxy_diagnostics | system:read | system.proxy | sensitive |  | desktop,local | nyanpasu-rpc/src/commands/system/proxy.rs
+command | get_transparent_proxy_status | system:read | system.proxy | sensitive |  | desktop,local | nyanpasu-rpc/src/commands/system/proxy.rs
+command | get_transparent_proxy_status_summary | system:read | system.proxy |  |  | desktop,http,local | nyanpasu-rpc/src/commands/system/proxy.rs
 command | import_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | inspect_applied_runtime | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_candidate_node | profile:read | profile.runtime | sensitive |  | desktop | nyanpasu-rpc/src/commands/profile/runtime.rs
@@ -129,7 +130,7 @@ command | is_portable | system:read | system.os |  |  | desktop,http | nyanpasu-
 command | is_tray_icon_set | system:read | system.icons |  |  | desktop,http | nyanpasu-rpc/src/commands/icons.rs
 command | is_widget_icon_set | system:read | system.icons |  |  | desktop,http | nyanpasu-rpc/src/commands/icons.rs
 command | list_config_backups | settings:read | settings.backup | sensitive |  | desktop | tauri/src/ipc/settings/backup.rs
-command | list_local_networks | remote:read | remote.settings |  |  | desktop | nyanpasu-rpc/src/commands/remote/settings.rs
+command | list_local_networks | remote:read | remote.settings |  |  | desktop,local | nyanpasu-rpc/src/commands/remote/settings.rs
 command | list_log_files | logs:read | logs.app |  |  | desktop,http,local | nyanpasu-rpc/src/commands/logs.rs
 command | list_remote_access_tokens | remote:read | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | list_remote_browser_sessions | remote:read | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
@@ -223,6 +224,7 @@ command | show_native_notification | system:write | system.os |  |  | desktop | 
 command | simulate_crash | system:write | system.window |  |  | desktop | tauri/src/ipc.rs
 command | start_service | system:write | system.service |  |  | desktop | tauri/src/ipc.rs
 command | status_service | system:read | system.service | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/status.rs
+command | stop_core | system:write | system.core |  |  | desktop,local | nyanpasu-rpc/src/commands/system/core.rs
 command | stop_service | system:write | system.service |  |  | desktop | tauri/src/ipc.rs
 command | subscribe_clash_connection_details | traffic:read | traffic.connections |  | read | desktop | tauri/src/ipc.rs
 command | sync_now | settings:write | settings.sync |  |  | desktop | nyanpasu-rpc/src/commands/sync.rs

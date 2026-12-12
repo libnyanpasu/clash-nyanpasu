@@ -146,7 +146,7 @@ test('server composition retains refusal, concrete effects and all server musl t
   }
   assert.match(
     source,
-    /ApplicationEffectExecutor::new\(system_proxy, logger, None\)/,
+    /ApplicationEffectExecutor::new\(\s*Some\(system_proxy\),\s*logger,\s*None,?\s*\)/,
   )
   const manifest = readFileSync(
     new URL('backend/nyanpasu-server/Cargo.toml', root),

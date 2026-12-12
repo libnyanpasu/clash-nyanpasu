@@ -6,7 +6,7 @@ use nyanpasu_config::profile::ScriptRuntime;
 mod adapter;
 pub use adapter::EnhanceScriptRunner;
 #[cfg(feature = "javascript")]
-mod js;
+pub mod js;
 #[cfg(feature = "javascript")]
 mod js_storage;
 #[cfg(feature = "lua")]

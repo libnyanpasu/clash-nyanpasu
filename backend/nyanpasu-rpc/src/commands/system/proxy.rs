@@ -71,3 +71,37 @@ pub async fn patch_system_settings(
 ) -> Result<RpcUnitMutationOutcome> {
     Ok(client.patch_app_config(patch.into()).await?.into())
 }
+
+/// Full transparent proxy capture status including raw host diagnostics.
+/// Exposed on the desktop and local socket only.
+#[nyanpasu_rpc::rpc(query, expose = [local], sensitive)]
+#[specta::specta]
+pub async fn get_transparent_proxy_status(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<nyanpasu_ipc::api::network::transparent_proxy::NetworkTransparentProxyStatus> {
+    Ok(client.get_transparent_proxy_status().await?)
+}
+
+/// Safe transparent proxy capture status without raw host error diagnostics. The full status is
+/// [`get_transparent_proxy_status`].
+#[nyanpasu_rpc::rpc(query)]
+#[specta::specta]
+pub async fn get_transparent_proxy_status_summary(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<nyanpasu_runtime_values::observation::TransparentProxyStatusSummary> {
+    Ok(
+        nyanpasu_runtime_values::observation::TransparentProxyStatusSummary::from(
+            &client.get_transparent_proxy_status().await?,
+        ),
+    )
+}
+
+/// Read-only Linux transparent proxy diagnostics. Contains observed host kernel objects, so it
+/// stays off HTTP and is marked sensitive.
+#[nyanpasu_rpc::rpc(query, expose = [local], sensitive)]
+#[specta::specta]
+pub async fn get_transparent_proxy_diagnostics(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<nyanpasu_runtime_values::transparent_proxy::TransparentProxyDiagnostics> {
+    Ok(client.get_transparent_proxy_diagnostics().await?)
+}

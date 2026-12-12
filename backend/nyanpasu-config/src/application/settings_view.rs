@@ -15,7 +15,7 @@ use serde::Serialize;
 use specta::Type;
 
 use super::{
-    ClashCore, CoreLogSettings, I18nLanguage, IpLookupProvider, LoggingLevel,
+    ClashCore, CoreLogSettings, CoreRunIntent, I18nLanguage, IpLookupProvider, LoggingLevel,
     NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogo, NyanpasuAppConfig,
     ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, StunServer, ThemeMode,
     ThemeSpecVersion, ThemeVariant, TrafficRetention, TrayLeftClickAction, TrayMenuMode,
@@ -49,6 +49,7 @@ pub struct ApplicationSettings {
     pub theme_contrast_level: f64,
     pub theme_spec_version: ThemeSpecVersion,
     pub core: ClashCore,
+    pub core_run_intent: CoreRunIntent,
     pub hotkeys: Vec<String>,
     /// Whether a default latency test URL is set. The URL itself is only in the full config; a
     /// probe that omits its URL uses it on the backend.
@@ -110,6 +111,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             theme_contrast_level,
             theme_spec_version,
             core,
+            core_run_intent,
             hotkeys,
             default_latency_test,
             default_latency_timeout_ms,
@@ -163,6 +165,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             theme_contrast_level: *theme_contrast_level,
             theme_spec_version: *theme_spec_version,
             core: *core,
+            core_run_intent: *core_run_intent,
             hotkeys: hotkeys.clone(),
             latency_test_configured: !default_latency_test.is_empty(),
             default_latency_timeout_ms: *default_latency_timeout_ms,

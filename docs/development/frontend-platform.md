@@ -12,6 +12,8 @@ Use `@nyanpasu/platform` as the single frontend boundary for runtime facts and l
 
 `detectRuntime()` is the runtime probe. It does not use Vite's build machine OS as a client OS fallback. Mobile user-agent hints remain `unknown` for the three desktop operating systems. `useIsMobile` and breakpoint hooks describe viewport width; do not use them to infer OS or shell.
 
+The app reads its snapshot through `getRuntime()` in `frontend/nyanpasu/src/services/runtime.ts`, not through direct `detectRuntime()` calls. The web demo build (`pnpm run web:build:demo`) simulates the platform named by its `platform` URL parameter there: a desktop OS gives `surface: 'desktop'` with `bridge: 'none'`, so pages draw the desktop chrome while native adapters stay unavailable and RPC goes to the in-page mock backend. Choose between native and web capabilities (clipboard, dialogs, notifications, file pickers, external links) by `bridge`, and use `surface` only for presentation.
+
 When a feature needs to know the backend host, use a backend query or add an explicit RPC fact. The local snapshot never assumes the backend runs on the same OS as a WebUI client. Packaging facts such as AppImage and portable mode remain backend queries.
 
 ## Matching and React

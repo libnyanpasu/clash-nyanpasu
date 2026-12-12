@@ -3,6 +3,12 @@ import { useMockConnectionsNow } from '@/hooks/use-mock-connections'
 import { searchableText } from '@/utils/searchable-text'
 import { RANGE_HOURS } from '@/utils/traffic-retention'
 import {
+  groupKey,
+  mockActiveConnections,
+  mockActiveDimensions,
+  mockClosedConnections,
+} from '@nyanpasu/mock/generators'
+import {
   useClashConnectionDetails,
   useTrafficActiveConnectionIds,
   useTrafficClosedConnections,
@@ -17,12 +23,6 @@ import {
   toTrafficFilters,
   type SearchFilter,
 } from '../../../_modules/traffic-filters'
-import { groupKey } from '../../../topology/_modules/mock-traffic'
-import {
-  mockActiveConnections,
-  mockActiveDimensions,
-  mockClosedConnections,
-} from './mock-connections'
 import { activeConnectionDetail } from './table-row'
 
 export type ConnectionRow = ClashConnection_Serialize & {

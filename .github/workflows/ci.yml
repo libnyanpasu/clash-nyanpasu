@@ -191,6 +191,10 @@ jobs:
         if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.SCRIPTS == 'true')
         run: pnpm run lint:frontend-boundaries
 
+      - name: Check the app build has no mock backend
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.FRONTEND == 'true'
+        run: pnpm run lint:mock-free-dist
+
       - name: Lint scripts
         if: startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true'
         run: pnpm run lint:ts:scripts

@@ -12,22 +12,22 @@ script dependencies in `scripts/package.json` and the type-check configuration i
 
 Put handwritten script source under `scripts/src/`, grouped by responsibility:
 
-| Directory              | Responsibility                                                                      |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| `architecture-ledger/` | Architecture policy, Rust scanning, snapshots and gate/report CLI                   |
-| `prepare/`             | Sidecar and resource preparation, downloading and progress display                  |
-| `worktree/`            | Worktree submodule and dependency preparation                                       |
-| `release/`             | Version publication, build configuration, package finalization and signing          |
-| `updater/`             | Updater manifests, release channels, platform selection and release notes           |
-| `manifest/`            | Core version resolution and version manifest generation                             |
-| `artifacts/`           | Build cache and artifact/file-server operations                                     |
-| `notifications/`       | Release notifications                                                               |
-| `generate/`            | Git metadata, data slots, offline map, credits, tray icons and script editor types  |
-| `testing/`             | Browser integration checks requiring a running application                          |
-| `benchmark/`           | Alternating A/B runs of the frontend page benchmarks, and profile and trace reports |
-| `frontend/`            | Frontend workspace package-boundary inventory, policy checks and gate CLI           |
-| `ci/`                  | Pull request change classification for CI                                           |
-| `shared/`              | Small modules reused across script categories, such as logging and repository paths |
+| Directory              | Responsibility                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `architecture-ledger/` | Architecture policy, Rust scanning, snapshots and gate/report CLI                               |
+| `prepare/`             | Sidecar and resource preparation, downloading and progress display                              |
+| `worktree/`            | Worktree submodule and dependency preparation                                                   |
+| `release/`             | Version publication, build configuration, package finalization and signing                      |
+| `updater/`             | Updater manifests, release channels, platform selection and release notes                       |
+| `manifest/`            | Core version resolution and version manifest generation                                         |
+| `artifacts/`           | Build cache and artifact/file-server operations                                                 |
+| `notifications/`       | Release notifications                                                                           |
+| `generate/`            | Git metadata, data slots, offline map, credits, tray icons and script editor types              |
+| `testing/`             | Browser integration checks requiring a running application                                      |
+| `benchmark/`           | Alternating A/B runs of the frontend page benchmarks, and profile and trace reports             |
+| `frontend/`            | Frontend workspace package-boundary inventory, policy checks, gate CLI and mock-free dist check |
+| `ci/`                  | Pull request change classification for CI                                                       |
+| `shared/`              | Small modules reused across script categories, such as logging and repository paths             |
 
 Keep `package.json`, `tsconfig.json` and the script documentation at `scripts/`; non-source fixtures belong in `scripts/fixtures/`. Co-locate
 `*_test.ts` files with their domain modules. The upstream `backend/nyanpasu-runtime`

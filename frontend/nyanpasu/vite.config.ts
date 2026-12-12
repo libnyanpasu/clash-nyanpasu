@@ -16,9 +16,20 @@ const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
   const isDev = command === 'serve'
+  // The web demo: static files that run on the in-page mock backend (`.env.demo`).
+  const isDemo = mode === 'demo'
+  const htmlData = {
+    title: 'Clash Nyanpasu',
+    injectScript:
+      mode === 'development'
+        ? '<script src="https://unpkg.com/react-scan/dist/auto.global.js"></script>'
+        : '',
+  }
 
   const config = {
     // root: "/",
+    // Relative, so the demo works below any path, such as a GitHub Pages project site.
+    base: isDemo ? './' : '/',
     clearScreen: false,
     server: {
       port: 3000,
@@ -35,17 +46,15 @@ export default defineConfig(({ command, mode }) => {
           'core-js/modules/es.array.at.js',
         ],
       }),
-      createHtmlPlugin({
-        inject: {
-          data: {
-            title: 'Clash Nyanpasu',
-            injectScript:
-              mode === 'development'
-                ? '<script src="https://unpkg.com/react-scan/dist/auto.global.js"></script>'
-                : '',
-          },
-        },
-      }),
+      isDemo
+        ? {
+            name: 'demo-html',
+            transformIndexHtml: (html: string) =>
+              html
+                .replace('<%- title %>', htmlData.title)
+                .replace('<%- injectScript %>', htmlData.injectScript),
+          }
+        : createHtmlPlugin({ inject: { data: htmlData } }),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,
@@ -136,9 +145,17 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     build: {
-      outDir: '../../backend/tauri/tmp/dist',
+      outDir: isDemo ? 'dist-demo' : '../../backend/tauri/tmp/dist',
       emptyOutDir: true,
       sourcemap: isDev || IS_NIGHTLY ? 'inline' : false,
+      rolldownOptions: isDemo
+        ? {
+            input: {
+              main: path.resolve('index.html'),
+              studio: path.resolve('studio/index.html'),
+            },
+          }
+        : undefined,
     },
     define: {
       IS_NIGHTLY: IS_NIGHTLY,

@@ -80,6 +80,7 @@ pnpm run test:scripts
 | `finalize-linux-release`           | Finalize Linux release package metadata                                                                               |
 | `test:http-ui`                     | Run the browser HTTP UI integration test                                                                              |
 | `lint:frontend-boundaries`         | Check frontend workspace package exports and dependency boundaries                                                    |
+| `lint:mock-free-dist`              | Check that the application build in `backend/tauri/tmp/dist` contains no web demo mock backend                        |
 | `storage:preflight`                | Check mirror configuration, archive authentication/database and SFTP connectivity without uploading                   |
 | `recover:central-publication`      | Restore original publication identity and validate retained build bytes                                               |
 | `storage:recover`                  | Register, upload or verify selected retained storage targets without rebuilding                                       |

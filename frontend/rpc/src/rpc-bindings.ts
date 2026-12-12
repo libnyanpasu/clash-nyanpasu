@@ -492,6 +492,18 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    inspectProxyNode: (name: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<ProxyNodeInspection_Serialize>(
+        'inspect_proxy_node',
+        { name },
+        options,
+      ),
+    getProxyNodeProbes: (names: string[] | null, options?: InvokeOptions) =>
+      __RPC_INVOKE<NodeProbeSnapshot_Serialize>(
+        'get_proxy_node_probes',
+        { names },
+        options,
+      ),
     isTrayIconSet: (mode: TrayIcon, options?: InvokeOptions) =>
       __RPC_INVOKE<boolean>('is_tray_icon_set', { mode }, options),
     isWidgetIconSet: (mode: TrayIcon, options?: InvokeOptions) =>
@@ -1110,6 +1122,15 @@ export function createRpcClient(
       __RPC_INVOKE<null>('clash_api_flush_fake_ip_cache', undefined, options),
     clashApiFlushDnsCache: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('clash_api_flush_dns_cache', undefined, options),
+    runProxyNodeProbe: (
+      request: RunProxyNodeProbeRequest_Deserialize,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<NodeProbeEntry_Serialize>(
+        'run_proxy_node_probe',
+        { request },
+        options,
+      ),
     clashApiUpdateProvidersRules: (name: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('clash_api_update_providers_rules', { name }, options),
     invokeUwpTool: (options?: InvokeOptions) =>
@@ -2111,6 +2132,27 @@ export const HTTP_COMMANDS = [
   {
     name: 'select_proxy',
     namespace: 'proxy.groups',
+    permission: { resource: 'proxy', access: 'write' },
+    effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'inspect_proxy_node',
+    namespace: 'proxy.inspect',
+    permission: { resource: 'proxy', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'get_proxy_node_probes',
+    namespace: 'proxy.inspect',
+    permission: { resource: 'proxy', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'run_proxy_node_probe',
+    namespace: 'proxy.inspect',
     permission: { resource: 'proxy', access: 'write' },
     effect: 'mutation',
     sensitive: false,
@@ -3746,6 +3788,7 @@ export type ClashReadError =
   | { kind: 'settings_unavailable' }
   | { kind: 'proxies_unavailable' }
   | { kind: 'unknown_group' }
+  | { kind: 'unknown_proxy' }
   | { kind: 'delay_test_failed' }
   | { kind: 'version_unavailable' }
   | { kind: 'rules_unavailable' }
@@ -6456,6 +6499,19 @@ export type EnhancedMode =
   /**  Every core's default when the key is absent. */
   'normal' | 'fake-ip' | 'redir-host'
 
+/**  How an entry host's IP addresses were obtained. */
+export type EntryAddressResolutionSource =
+  /**  The configured `server` value is already an IP literal. */
+  | 'literal'
+  /**  Resolved through the running core's `/dns/query` endpoint. */
+  | 'core_dns'
+  /**  Resolved through direct DoH fallback after core DNS failed or returned only Fake-IPs. */
+  | 'direct_doh'
+
+/**  Network reachability scope of a resolved entry address. */
+export type EntryIpScope =
+  'public' | 'private' | 'loopback' | 'link_local' | 'other'
+
 /**
  *  A filesystem path as it appears in an error. The lossy conversion keeps it
  *  serializable when the path is not valid UTF-8.
@@ -7069,6 +7125,9 @@ export type InterfaceKind = 'wifi' | 'ethernet' | 'other'
 export type InterruptFailure =
   /**  The Clash API belongs to a core instance that has since been retired. */
   'stale' | 'unavailable' | 'timeout' | 'protocol'
+
+/**  Address family of a resolved entry or exit IP address. */
+export type IpAddressFamily = 'ipv4' | 'ipv6'
 
 /**
  *  HTTP services that answer with the caller's address. Each one receives
@@ -8278,6 +8337,134 @@ export type NewProfileRequest_Serialize = {
   /**  Folder the new Config profile joins in the same commit. */
   folder: FolderId | null
 }
+
+/**  Successful payload produced by a probe runner. */
+export type NodeProbeData = NodeProbeData_Serialize | NodeProbeData_Deserialize
+
+/**  Successful payload produced by a probe runner. */
+export type NodeProbeData_Deserialize = {
+  kind: 'entry_address'
+  host: string
+  port?: number | null
+  source: EntryAddressResolutionSource
+  addresses: ResolvedEntryAddress_Deserialize[]
+}
+
+/**  Successful payload produced by a probe runner. */
+export type NodeProbeData_Serialize = {
+  kind: 'entry_address'
+  host: string
+  port: number | null
+  source: EntryAddressResolutionSource
+  addresses: ResolvedEntryAddress_Serialize[]
+}
+
+/**  One cached or freshly computed probe result for a proxy node. */
+export type NodeProbeEntry =
+  NodeProbeEntry_Serialize | NodeProbeEntry_Deserialize
+
+/**  One cached or freshly computed probe result for a proxy node. */
+export type NodeProbeEntry_Deserialize = {
+  node: string
+  probe: NodeProbeKind
+  /**  Unix timestamp in milliseconds when this entry was recorded. */
+  checkedAtMs: number
+  outcome: NodeProbeOutcome_Deserialize
+}
+
+/**  One cached or freshly computed probe result for a proxy node. */
+export type NodeProbeEntry_Serialize = {
+  node: string
+  probe: NodeProbeKind
+  /**  Unix timestamp in milliseconds when this entry was recorded. */
+  checkedAtMs: number
+  outcome: NodeProbeOutcome_Serialize
+}
+
+/**  Structured failure category for a probe that attempted execution and failed. */
+export type NodeProbeFailureCode =
+  /**  DNS lookup completed without returning any usable IP address. */
+  | 'no_address'
+  /**  DNS or DoH resolution failed. */
+  | 'dns_failed'
+  /**  The running core API was unavailable during probing. */
+  | 'core_unavailable'
+  /**  Unexpected internal error while running the probe. */
+  | 'internal'
+
+/**
+ *  Which diagnostic probe to run or read for a proxy node.
+ *
+ *  New probe families extend this enum while reusing the shared `NodeProbeActor`
+ *  cache, RPC surface, and frontend query model.
+ */
+export type NodeProbeKind =
+  /**  Resolve the node's entry server host to IPv4/IPv6 addresses with local GeoIP. */
+  | { kind: 'entry_address' }
+  /**  Reserved for outbound exit IPv4/IPv6 + GeoIP/ASN probing through this node. */
+  | { kind: 'exit_address' }
+  /**  Reserved for exit IP purity and risk scoring. */
+  | { kind: 'ip_purity' }
+  /**  Reserved for service connectivity and media/AI unlock probing. */
+  | { kind: 'service_connectivity'; service_id: string }
+
+/**  Terminal outcome of a single `(node, probe)` execution. */
+export type NodeProbeOutcome =
+  NodeProbeOutcome_Serialize | NodeProbeOutcome_Deserialize
+
+/**  Terminal outcome of a single `(node, probe)` execution. */
+export type NodeProbeOutcome_Deserialize =
+  | { status: 'ready'; data: NodeProbeData_Deserialize; duration_ms: number }
+  | { status: 'failed'; code: NodeProbeFailureCode; message: string }
+  | { status: 'unsupported'; reason: NodeProbeUnsupportedReason }
+
+/**  Terminal outcome of a single `(node, probe)` execution. */
+export type NodeProbeOutcome_Serialize =
+  | { status: 'ready'; data: NodeProbeData_Serialize; duration_ms: number }
+  | { status: 'failed'; code: NodeProbeFailureCode; message: string }
+  | { status: 'unsupported'; reason: NodeProbeUnsupportedReason }
+
+/**
+ *  Snapshot of cached probe entries across one or more nodes.
+ *
+ *  Keyed by runtime revision so future batch views or dedicated probe pages can
+ *  subscribe to or merge node-level results without restructuring the RPC contract.
+ */
+export type NodeProbeSnapshot =
+  NodeProbeSnapshot_Serialize | NodeProbeSnapshot_Deserialize
+
+/**
+ *  Snapshot of cached probe entries across one or more nodes.
+ *
+ *  Keyed by runtime revision so future batch views or dedicated probe pages can
+ *  subscribe to or merge node-level results without restructuring the RPC contract.
+ */
+export type NodeProbeSnapshot_Deserialize = {
+  revision: string
+  entries: NodeProbeEntry_Deserialize[]
+}
+
+/**
+ *  Snapshot of cached probe entries across one or more nodes.
+ *
+ *  Keyed by runtime revision so future batch views or dedicated probe pages can
+ *  subscribe to or merge node-level results without restructuring the RPC contract.
+ */
+export type NodeProbeSnapshot_Serialize = {
+  revision: string
+  entries: NodeProbeEntry_Serialize[]
+}
+
+/**  Why a probe kind cannot run for a given node or current runtime. */
+export type NodeProbeUnsupportedReason =
+  /**  Reserved probe kind whose runner has not been implemented yet. */
+  | 'not_implemented_yet'
+  /**  The active proxy core does not expose the capability this probe requires. */
+  | 'unsupported_by_core'
+  /**  Built-in nodes (DIRECT/REJECT) and proxy groups do not have a server endpoint. */
+  | 'not_applicable_to_node'
+  /**  The node's static configuration could not be located in the runtime profile or providers. */
+  | 'missing_node_config'
 
 /**  `application.yaml` schema. */
 export type NyanpasuAppConfig =
@@ -10554,6 +10741,17 @@ export type ProfilesListing_Serialize = {
 export type ProviderConfig =
   ProviderConfig_Serialize | ProviderConfig_Deserialize
 
+/**  Why a proxy provider's backing configuration could not be read or parsed. */
+export type ProviderConfigUnavailableReason =
+  /**  The referenced provider file does not exist on disk. */
+  | 'missing_file'
+  /**  The resolved provider path escapes the application data directory. */
+  | 'path_outside_app_dir'
+  /**  The provider file could not be parsed as a supported YAML proxy list. */
+  | 'unsupported_format'
+  /**  Reading the provider file failed or exceeded the size limit. */
+  | 'read_failed'
+
 /**  Where a vault lives. Holds no secret: those travel as [`ProviderSecrets`]. */
 export type ProviderConfig_Deserialize =
   | {
@@ -10761,6 +10959,213 @@ export type ProxyGroup_Serialize = {
 
 export type ProxyName = string
 
+/**  Where a node's static proxy configuration was resolved from. */
+export type ProxyNodeConfigSource =
+  /**  Found under the top-level `proxies:` sequence in the rendered runtime profile. */
+  | { kind: 'runtime_profile' }
+  /**  Found under `proxy-providers.<provider>.payload`. */
+  | { kind: 'inline_provider'; provider: string }
+  /**  Found in a local provider file referenced by `proxy-providers.<provider>.path`. */
+  | { kind: 'provider_file'; provider: string }
+  /**  Built-in target (`DIRECT`, `REJECT`, etc.) or proxy group with no node transport config. */
+  | { kind: 'built_in_or_group' }
+  /**  The node's provider entry exists but its backing file could not be inspected. */
+  | {
+      kind: 'provider_unavailable'
+      provider: string
+      reason: ProviderConfigUnavailableReason
+    }
+  /**  No matching node configuration was found in the runtime profile or providers. */
+  | { kind: 'not_found' }
+
+/**  A single non-sensitive whitelisted protocol attribute formatted for display. */
+export type ProxyNodeExtraField = {
+  key: string
+  value: string
+}
+
+/**  Combined live metadata and redacted static configuration for a single proxy node or group. */
+export type ProxyNodeInspection =
+  ProxyNodeInspection_Serialize | ProxyNodeInspection_Deserialize
+
+/**  Combined live metadata and redacted static configuration for a single proxy node or group. */
+export type ProxyNodeInspection_Deserialize = {
+  name: string
+  proxyType: string
+  alive?: boolean | null
+  provider?: string | null
+  udp: boolean
+  uot?: boolean | null
+  xudp?: boolean | null
+  tfo?: boolean | null
+  mptcp?: boolean | null
+  smux?: boolean | null
+  dialerProxy?: string | null
+  interface?: string | null
+  routingMark?: number | null
+  isGroup: boolean
+  groupNow?: string | null
+  configSource: ProxyNodeConfigSource
+  protocolSpec?: ProxyNodeProtocolSpec_Deserialize | null
+  redactedYaml?: string | null
+}
+
+/**  Combined live metadata and redacted static configuration for a single proxy node or group. */
+export type ProxyNodeInspection_Serialize = {
+  name: string
+  proxyType: string
+  alive: boolean | null
+  provider: string | null
+  udp: boolean
+  uot: boolean | null
+  xudp: boolean | null
+  tfo: boolean | null
+  mptcp: boolean | null
+  smux: boolean | null
+  dialerProxy: string | null
+  interface: string | null
+  routingMark: number | null
+  isGroup: boolean
+  groupNow: string | null
+  configSource: ProxyNodeConfigSource
+  protocolSpec: ProxyNodeProtocolSpec_Serialize | null
+  redactedYaml: string | null
+}
+
+/**  Structured, strictly whitelisted protocol configuration for a proxy node. */
+export type ProxyNodeProtocolSpec =
+  ProxyNodeProtocolSpec_Serialize | ProxyNodeProtocolSpec_Deserialize
+
+/**  Structured, strictly whitelisted protocol configuration for a proxy node. */
+export type ProxyNodeProtocolSpec_Deserialize = {
+  protocol: string
+  server?: string | null
+  port?: number | null
+  ports?: string | null
+  ipVersion?: string | null
+  udp?: boolean | null
+  tfo?: boolean | null
+  mptcp?: boolean | null
+  dialerProxy?: string | null
+  interfaceName?: string | null
+  routingMark?: number | null
+  up?: string | null
+  down?: string | null
+  transport?: ProxyNodeTransportSpec_Deserialize | null
+  security?: ProxyNodeSecuritySpec_Deserialize | null
+  smux?: ProxyNodeSmuxSpec_Deserialize | null
+  extraFields: ProxyNodeExtraField[]
+}
+
+/**  Structured, strictly whitelisted protocol configuration for a proxy node. */
+export type ProxyNodeProtocolSpec_Serialize = {
+  protocol: string
+  server: string | null
+  port: number | null
+  ports: string | null
+  ipVersion: string | null
+  udp: boolean | null
+  tfo: boolean | null
+  mptcp: boolean | null
+  dialerProxy: string | null
+  interfaceName: string | null
+  routingMark: number | null
+  up: string | null
+  down: string | null
+  transport: ProxyNodeTransportSpec_Serialize | null
+  security: ProxyNodeSecuritySpec_Serialize | null
+  smux: ProxyNodeSmuxSpec_Serialize | null
+  extraFields: ProxyNodeExtraField[]
+}
+
+/**  Whitelisted TLS, REALITY, encryption, and obfuscation fields (never credentials or keys). */
+export type ProxyNodeSecuritySpec =
+  ProxyNodeSecuritySpec_Serialize | ProxyNodeSecuritySpec_Deserialize
+
+/**  Whitelisted TLS, REALITY, encryption, and obfuscation fields (never credentials or keys). */
+export type ProxyNodeSecuritySpec_Deserialize = {
+  tls?: boolean | null
+  reality: boolean
+  sni?: string | null
+  alpn: string[]
+  clientFingerprint?: string | null
+  skipCertVerify?: boolean | null
+  cipher?: string | null
+  flow?: string | null
+  congestionController?: string | null
+  obfs?: string | null
+  version?: string | null
+}
+
+/**  Whitelisted TLS, REALITY, encryption, and obfuscation fields (never credentials or keys). */
+export type ProxyNodeSecuritySpec_Serialize = {
+  tls: boolean | null
+  reality: boolean
+  sni: string | null
+  alpn: string[]
+  clientFingerprint: string | null
+  skipCertVerify: boolean | null
+  cipher: string | null
+  flow: string | null
+  congestionController: string | null
+  obfs: string | null
+  version: string | null
+}
+
+/**  Whitelisted `smux` multiplexing parameters. */
+export type ProxyNodeSmuxSpec =
+  ProxyNodeSmuxSpec_Serialize | ProxyNodeSmuxSpec_Deserialize
+
+/**  Whitelisted `smux` multiplexing parameters. */
+export type ProxyNodeSmuxSpec_Deserialize = {
+  enabled: boolean
+  protocol?: string | null
+  maxConnections?: number | null
+  minStreams?: number | null
+  maxStreams?: number | null
+  padding?: boolean | null
+}
+
+/**  Whitelisted `smux` multiplexing parameters. */
+export type ProxyNodeSmuxSpec_Serialize = {
+  enabled: boolean
+  protocol: string | null
+  maxConnections: number | null
+  minStreams: number | null
+  maxStreams: number | null
+  padding: boolean | null
+}
+
+/**  Whitelisted transport-layer options extracted from a proxy node definition. */
+export type ProxyNodeTransportSpec =
+  ProxyNodeTransportSpec_Serialize | ProxyNodeTransportSpec_Deserialize
+
+/**  Whitelisted transport-layer options extracted from a proxy node definition. */
+export type ProxyNodeTransportSpec_Deserialize = {
+  network?: string | null
+  path?: string | null
+  host?: string | null
+  serviceName?: string | null
+  mode?: string | null
+  httpMethod?: string | null
+  earlyDataHeader?: string | null
+  maxEarlyData?: number | null
+  v2rayHttpUpgrade?: boolean | null
+}
+
+/**  Whitelisted transport-layer options extracted from a proxy node definition. */
+export type ProxyNodeTransportSpec_Serialize = {
+  network: string | null
+  path: string | null
+  host: string | null
+  serviceName: string | null
+  mode: string | null
+  httpMethod: string | null
+  earlyDataHeader: string | null
+  maxEarlyData: number | null
+  v2rayHttpUpgrade: boolean | null
+}
+
 /**  Provider metadata the application keeps after assembling its node view. */
 export type ProxyProviderSummary =
   ProxyProviderSummary_Serialize | ProxyProviderSummary_Deserialize
@@ -10848,6 +11253,7 @@ export type PublicClashReadError =
   | { kind: 'settings_unavailable' }
   | { kind: 'proxies_unavailable' }
   | { kind: 'unknown_group' }
+  | { kind: 'unknown_proxy' }
   | { kind: 'delay_test_failed' }
   | { kind: 'version_unavailable' }
   | { kind: 'rules_unavailable' }
@@ -11746,6 +12152,28 @@ export type ReportRequest_Serialize = {
   topology: TopologyRequest_Serialize | null
 }
 
+/**  One resolved entry IP address with its scope and optional local GeoIP country code. */
+export type ResolvedEntryAddress =
+  ResolvedEntryAddress_Serialize | ResolvedEntryAddress_Deserialize
+
+/**  One resolved entry IP address with its scope and optional local GeoIP country code. */
+export type ResolvedEntryAddress_Deserialize = {
+  address: string
+  family: IpAddressFamily
+  scope: EntryIpScope
+  /**  Upper-case ISO 3166-1 alpha-2 country code from local geodata when available. */
+  country?: string | null
+}
+
+/**  One resolved entry IP address with its scope and optional local GeoIP country code. */
+export type ResolvedEntryAddress_Serialize = {
+  address: string
+  family: IpAddressFamily
+  scope: EntryIpScope
+  /**  Upper-case ISO 3166-1 alpha-2 country code from local geodata when available. */
+  country: string | null
+}
+
 /**
  *  A domain resource: the part of the application a permission covers. One variant per
  *  top-level `namespace!`; the names are persisted, so renaming one is a migration.
@@ -12127,6 +12555,26 @@ export type RunPageDto_Deserialize = {
 export type RunPageDto_Serialize = {
   items: RunDto_Serialize[]
   next: RunCursorDto | null
+}
+
+/**  Request payload for triggering a single probe on one proxy node. */
+export type RunProxyNodeProbeRequest =
+  RunProxyNodeProbeRequest_Serialize | RunProxyNodeProbeRequest_Deserialize
+
+/**  Request payload for triggering a single probe on one proxy node. */
+export type RunProxyNodeProbeRequest_Deserialize = {
+  name: string
+  probe: NodeProbeKind
+  /**  Bypass the cached result and run the probe again. */
+  force?: boolean
+}
+
+/**  Request payload for triggering a single probe on one proxy node. */
+export type RunProxyNodeProbeRequest_Serialize = {
+  name: string
+  probe: NodeProbeKind
+  /**  Bypass the cached result and run the probe again. */
+  force: boolean
 }
 
 export type RunStateDto =

@@ -44,6 +44,8 @@ pub enum ClashReadError {
     ProxiesUnavailable,
     #[error("the proxy group does not exist")]
     UnknownGroup,
+    #[error("the proxy node does not exist")]
+    UnknownProxy,
     #[error("the delay test could not be completed")]
     DelayTestFailed,
     #[error("the Clash core version is unavailable")]

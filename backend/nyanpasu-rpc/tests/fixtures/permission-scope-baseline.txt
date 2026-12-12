@@ -92,6 +92,7 @@ command | get_profiles | sensitive_read | query | desktop,http,local |  |
 command | get_profiles_listing | read | query | desktop,http,local |  |
 command | get_proxies | read | query | desktop,http,local |  | presentation
 command | get_proxy_group_icons | sensitive_read | query | desktop,http |  | presentation
+command | get_proxy_node_probes | read | query | desktop,http |  |
 command | get_release_channel | read | query | desktop |  |
 command | get_remote_access_certificate | remote_admin | query | desktop |  |
 command | get_runtime_config | sensitive_read | query | desktop,http |  |
@@ -115,6 +116,7 @@ command | import_profile | profile | mutation | desktop,http,local |  | elevatio
 command | inspect_applied_runtime | sensitive_read | query | desktop,http |  |
 command | inspect_candidate_node | sensitive_read | query | desktop |  |
 command | inspect_candidate_runtime | sensitive_read | query | desktop |  |
+command | inspect_proxy_node | sensitive_read | query | desktop,http |  |
 command | inspect_runtime | sensitive_read | query | desktop,http |  |
 command | inspect_runtime_node | sensitive_read | query | desktop,http |  |
 command | inspect_updater | sensitive_read | query | desktop,http |  |
@@ -197,6 +199,7 @@ command | retry_storage_cleanup | system | mutation | desktop |  |
 command | revoke_remote_access_token | remote_admin | mutation | desktop,local |  |
 command | revoke_remote_browser_session | remote_admin | mutation | desktop,local |  |
 command | rpc_describe | read | query | desktop,http,local |  |
+command | run_proxy_node_probe | proxy | mutation | desktop,http |  |
 command | save_profile_file | profile | mutation | desktop,http |  | elevation,os_integration,presentation
 command | save_window_size_state | system | mutation | desktop | window |
 command | schedule_storage_relocation | system | mutation | desktop | lifecycle |

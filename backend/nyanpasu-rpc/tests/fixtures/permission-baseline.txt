@@ -92,6 +92,7 @@ command | get_profiles | profile:read | sensitive | query | desktop,http,local |
 command | get_profiles_listing | profile:read |  | query | desktop,http,local |  |
 command | get_proxies | proxy:read |  | query | desktop,http,local |  | presentation
 command | get_proxy_group_icons | proxy:read | sensitive | query | desktop,http |  | presentation
+command | get_proxy_node_probes | proxy:read |  | query | desktop,http |  |
 command | get_release_channel | settings:read |  | query | desktop |  |
 command | get_remote_access_certificate | remote:read |  | query | desktop |  |
 command | get_runtime_config | profile:read | sensitive | query | desktop,http |  |
@@ -115,6 +116,7 @@ command | import_profile | profile:write |  | mutation | desktop,http,local |  |
 command | inspect_applied_runtime | profile:read | sensitive | query | desktop,http |  |
 command | inspect_candidate_node | profile:read | sensitive | query | desktop |  |
 command | inspect_candidate_runtime | profile:read | sensitive | query | desktop |  |
+command | inspect_proxy_node | proxy:read | sensitive | query | desktop,http |  |
 command | inspect_runtime | profile:read | sensitive | query | desktop,http |  |
 command | inspect_runtime_node | profile:read | sensitive | query | desktop,http |  |
 command | inspect_updater | system:read | sensitive | query | desktop,http |  |
@@ -197,6 +199,7 @@ command | retry_storage_cleanup | system:write |  | mutation | desktop |  |
 command | revoke_remote_access_token | remote:write |  | mutation | desktop,local |  |
 command | revoke_remote_browser_session | remote:write |  | mutation | desktop,local |  |
 command | rpc_describe | meta:read |  | query | desktop,http,local |  |
+command | run_proxy_node_probe | proxy:write |  | mutation | desktop,http |  |
 command | save_profile_file | profile:write |  | mutation | desktop,http |  | elevation,os_integration,presentation
 command | save_window_size_state | system:write |  | mutation | desktop | window |
 command | schedule_storage_relocation | system:write |  | mutation | desktop | lifecycle |

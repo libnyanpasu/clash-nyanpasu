@@ -92,6 +92,7 @@ command | get_profiles | profile:read | profile.store | sensitive |  | desktop,h
 command | get_profiles_listing | profile:read | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | get_proxies | proxy:read | proxy.groups |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
 command | get_proxy_group_icons | proxy:read | proxy.groups | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/clash.rs
+command | get_proxy_node_probes | proxy:read | proxy.inspect |  |  | desktop,http | nyanpasu-rpc/src/commands/proxy/inspect.rs
 command | get_release_channel | settings:read | settings.app |  |  | desktop | tauri/src/ipc.rs
 command | get_remote_access_certificate | remote:read | remote.settings |  |  | desktop | nyanpasu-rpc/src/commands/remote/settings.rs
 command | get_runtime_config | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
@@ -115,6 +116,7 @@ command | import_profile | profile:write | profile.store |  |  | desktop,http,lo
 command | inspect_applied_runtime | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_candidate_node | profile:read | profile.runtime | sensitive |  | desktop | nyanpasu-rpc/src/commands/profile/runtime.rs
 command | inspect_candidate_runtime | profile:read | profile.runtime | sensitive |  | desktop | nyanpasu-rpc/src/commands/profile/runtime.rs
+command | inspect_proxy_node | proxy:read | proxy.inspect | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/proxy/inspect.rs
 command | inspect_runtime | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_runtime_node | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_updater | system:read | system.core | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/updater.rs
@@ -197,6 +199,7 @@ command | retry_storage_cleanup | system:write | system.app_dirs |  |  | desktop
 command | revoke_remote_access_token | remote:write | remote.tokens |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | revoke_remote_browser_session | remote:write | remote.sessions |  |  | desktop,local | nyanpasu-rpc/src/commands/remote_access.rs
 command | rpc_describe | meta:read | meta |  |  | desktop,http,local | nyanpasu-rpc/src/commands/describe.rs
+command | run_proxy_node_probe | proxy:write | proxy.inspect |  |  | desktop,http | nyanpasu-rpc/src/commands/proxy/inspect.rs
 command | save_profile_file | profile:write | profile.content |  |  | desktop,http | nyanpasu-rpc/src/commands/profiles.rs
 command | save_window_size_state | system:write | system.window |  |  | desktop | tauri/src/ipc.rs
 command | schedule_storage_relocation | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs

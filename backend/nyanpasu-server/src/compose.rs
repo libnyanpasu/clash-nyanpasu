@@ -311,58 +311,64 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         })??;
     let destination = install_dir.to_owned();
     let updater_paths = paths.clone();
-    let client = NyanpasuClient::try_new(ClientSetupArgs {
-        bundle_metadata,
-        host_adapters,
-        updater_backend_factory: Arc::new(move |ports| {
-            Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
-                destination.clone(),
-                updater_paths.clone(),
-                ports,
-                bundle_metadata,
-            )))
-        }),
-        jobs,
-        logging,
-        paths: paths.clone(),
-        storage: Arc::new(storage.clone()),
-        script_storage: Some(script_storage),
-        runtime_paths,
-        remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
-            nyanpasu_os::remote_auth::OsAuthClock::new(),
-            nyanpasu_os::remote_auth::OsEntropySource,
-            nyanpasu_os::remote_auth::FsSecretStore::new(
-                paths.remote_access_secrets_path().into_std_path_buf(),
-                nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
+    let client =
+        NyanpasuClient::try_new(ClientSetupArgs {
+            bundle_metadata,
+            host_adapters,
+            updater_backend_factory: Arc::new(move |ports| {
+                Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
+                    destination.clone(),
+                    updater_paths.clone(),
+                    ports,
+                    bundle_metadata,
+                )))
+            }),
+            jobs,
+            logging,
+            paths: paths.clone(),
+            storage: Arc::new(storage.clone()),
+            script_storage: Some(script_storage),
+            runtime_paths,
+            remote_auth: nyanpasu_core::client::RemoteAccessAuthPorts::new(
+                nyanpasu_os::remote_auth::OsAuthClock::new(),
+                nyanpasu_os::remote_auth::OsEntropySource,
+                nyanpasu_os::remote_auth::FsSecretStore::new(
+                    paths.remote_access_secrets_path().into_std_path_buf(),
+                    nyanpasu_core::client::MAX_SECRET_RECORD_BYTES,
+                ),
+                nyanpasu_os::remote_auth::RcgenCertificateGenerator,
             ),
-            nyanpasu_os::remote_auth::RcgenCertificateGenerator,
-        ),
-        ui_sink: Arc::new(nyanpasu_rpc::events::BusUiEventSink::new(events.clone())),
-        app_update_backend_factory: None,
-        app_update_event_sink: None,
-        core_v2: core,
-        service,
-        system_dns: adapters.dns,
-        direct_egress: Arc::new(nyanpasu_net::direct_egress::NetworkDirectEgressProbe::default()),
-        geo_index: Arc::new(nyanpasu_core::geo::FsCountryIndexSource::new(
-            paths.app_data_dir().as_std_path().to_owned(),
-            paths.cache_dir().join("geodata").into_std_path_buf(),
-        )),
-        os_proxy,
-        binary_installer: adapters.installer,
-        core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
-            Arc::new(ExecutableSource(executable)),
-        )),
-        effects,
-        window: None,
-        accelerators: None,
-        traffic_store,
-        sync_adapters: None,
-        shutdown: owners.shutdown.clone(),
-        tasks: owners.tasks.clone(),
-    })
-    .await
-    .context("build application client")?;
+            ui_sink: Arc::new(nyanpasu_rpc::events::BusUiEventSink::new(events.clone())),
+            app_update_backend_factory: None,
+            app_update_event_sink: None,
+            core_v2: core,
+            service,
+            system_dns: adapters.dns,
+            direct_egress: Arc::new(
+                nyanpasu_net::direct_egress::NetworkDirectEgressProbe::default(),
+            ),
+            node_entry_resolver: Arc::new(
+                nyanpasu_net::node_probe::NetworkNodeEntryResolver::default(),
+            ),
+            geo_index: Arc::new(nyanpasu_core::geo::FsCountryIndexSource::new(
+                paths.app_data_dir().as_std_path().to_owned(),
+                paths.cache_dir().join("geodata").into_std_path_buf(),
+            )),
+            os_proxy,
+            binary_installer: adapters.installer,
+            core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
+                Arc::new(ExecutableSource(executable)),
+            )),
+            effects,
+            window: None,
+            accelerators: None,
+            traffic_store,
+            sync_adapters: None,
+            shutdown: owners.shutdown.clone(),
+            tasks: owners.tasks.clone(),
+        })
+        .await
+        .context("build application client")?;
     let rpc = UnifiedRpc::new(
         RpcDependencies {
             icon_files: None,

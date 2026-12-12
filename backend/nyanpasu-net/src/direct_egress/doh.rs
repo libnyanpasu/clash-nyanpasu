@@ -17,7 +17,7 @@ const MAX_ECHO_BODY_LEN: usize = 256;
 /// IP-literal DoH JSON endpoints used only when system DNS returns Fake-IPs
 /// (`198.18.0.0/15`), omits the requested family, fails, or returns unreachable
 /// (e.g. DNS-poisoned) addresses. Using IP literals avoids depending on system DNS.
-pub(super) const DEFAULT_DOH_ENDPOINTS: [&str; 3] = [
+pub(crate) const DEFAULT_DOH_ENDPOINTS: [&str; 3] = [
     "https://223.5.5.5/resolve",
     "https://1.1.1.1/dns-query",
     "https://1.12.12.12/resolve",
@@ -45,7 +45,7 @@ pub(super) enum HttpBodyError {
     InvalidUtf8 { source: std::string::FromUtf8Error },
 }
 
-pub(super) fn build_direct_http_client() -> Option<reqwest::Client> {
+pub(crate) fn build_direct_http_client() -> Option<reqwest::Client> {
     // The system proxy and the core's ports would both route requests by rule,
     // and redirects could bounce a probe onto an unintended or internal host.
     match reqwest::Client::builder()
@@ -64,7 +64,7 @@ pub(super) fn build_direct_http_client() -> Option<reqwest::Client> {
 /// Queries configured DoH JSON endpoints sequentially in priority order within
 /// `deadline`, stopping as soon as one returns usable addresses or an
 /// authoritative empty (`Status == 0`, no matching records) response.
-pub(super) async fn resolve_doh_ips(
+pub(crate) async fn resolve_doh_ips(
     client: &reqwest::Client,
     endpoints: &[String],
     host: &str,

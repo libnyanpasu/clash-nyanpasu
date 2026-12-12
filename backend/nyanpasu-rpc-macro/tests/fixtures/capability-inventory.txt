@@ -94,6 +94,7 @@ get_profiles | desktop,http,local | - | - | query | profile:read
 get_profiles_listing | desktop,http,local | - | - | query | profile:read
 get_proxies | desktop,http,local | - | presentation | query | proxy:read
 get_proxy_group_icons | desktop,http | - | presentation | query | proxy:read
+get_proxy_node_probes | desktop,http | - | - | query | proxy:read
 get_release_channel | desktop | - | - | query | settings:read
 get_remote_access_certificate | desktop | - | - | query | remote:read
 get_runtime_config | desktop,http | - | - | query | profile:read
@@ -117,6 +118,7 @@ import_profile | desktop,http,local | - | elevation,os_integration,presentation 
 inspect_applied_runtime | desktop,http | - | - | query | profile:read
 inspect_candidate_node | desktop | - | - | query | profile:read
 inspect_candidate_runtime | desktop | - | - | query | profile:read
+inspect_proxy_node | desktop,http | - | - | query | proxy:read
 inspect_runtime | desktop,http | - | - | query | profile:read
 inspect_runtime_node | desktop,http | - | - | query | profile:read
 inspect_updater | desktop,http | - | - | query | system:read
@@ -199,6 +201,7 @@ retry_storage_cleanup | desktop | - | - | mutation | system:write
 revoke_remote_access_token | desktop,local | - | - | mutation | remote:write
 revoke_remote_browser_session | desktop,local | - | - | mutation | remote:write
 rpc_describe | desktop,http,local | - | - | query | meta:read
+run_proxy_node_probe | desktop,http | - | - | mutation | proxy:write
 save_profile_file | desktop,http | - | elevation,os_integration,presentation | mutation | profile:write
 save_window_size_state | desktop | window | - | mutation | system:write
 schedule_storage_relocation | desktop | lifecycle | - | mutation | system:write

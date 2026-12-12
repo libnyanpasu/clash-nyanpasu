@@ -1,3 +1,6 @@
+import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
+import FlashOnRounded from '~icons/material-symbols/flash-on-rounded'
+import InfoOutlineRounded from '~icons/material-symbols/info-outline-rounded'
 import KeepOffRounded from '~icons/material-symbols/keep-off-rounded'
 import KeepRounded from '~icons/material-symbols/keep-rounded'
 import {
@@ -8,13 +11,22 @@ import {
 } from 'motion/react'
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import {
   useScrollAreaViewport,
   useScrollAreaViewportElement,
 } from '@nyanpasu/ui/scroll-area'
+import { Snackbar } from '@nyanpasu/ui/snackbar'
 import { useCapabilities } from '@/components/auth/capabilities'
+import {
+  RegisterContextMenu,
+  RegisterContextMenuContent,
+  RegisterContextMenuTrigger,
+} from '@/components/providers/context-menu-provider'
 import { DelayHistoryTooltip } from '@/components/proxies/delay-history'
+import { ProxyNodeInspectorDialog } from '@/components/proxies/node-inspector'
 import { m } from '@/paraglide/messages'
+import { writeClipboardText } from '@/utils/clipboard'
 import { message } from '@/utils/notification'
 import { useContainerBreakpointValue, useLockFn } from '@nyanpasu/hooks'
 import {
@@ -236,6 +248,39 @@ function RouteComponent() {
     },
     [mutateProxyDelay, delayOptions, groupName],
   )
+
+  // One shared controlled inspector dialog for the virtualized node grid;
+  // `inspectedNodeName` stays populated until the exit animation finishes.
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [inspectedNodeName, setInspectedNodeName] = useState<string | null>(
+    null,
+  )
+  const [copiedToastOpen, setCopiedToastOpen] = useState(false)
+
+  const handleInspectProxy = useCallback(
+    (proxy: ClashProxiesQueryProxyItem) => {
+      setInspectedNodeName(proxy.name)
+      setInspectorOpen(true)
+    },
+    [],
+  )
+
+  const handleCopyNodeName = useCallback(async (name: string) => {
+    try {
+      await writeClipboardText(name)
+      setCopiedToastOpen(true)
+    } catch (error) {
+      message(m.proxies_node_action_copy_name(), { kind: 'error', error })
+    }
+  }, [])
+
+  const inspectedProxy = inspectedNodeName
+    ? proxies?.nodes[inspectedNodeName]
+    : undefined
+
+  const inspectedState = inspectedNodeName
+    ? memberStates.get(inspectedNodeName)
+    : undefined
 
   const { viewportRef } = useScrollAreaViewport()
   const viewportElement = useScrollAreaViewportElement()
@@ -488,17 +533,50 @@ function RouteComponent() {
                     data-slot="proxies-virtual-item"
                     data-active={String(name === currentGroup?.now)}
                   >
-                    <ProxyNodeButton
-                      proxy={proxy}
-                      selectable={selectable}
-                      fixed={name === currentGroup?.fixed}
-                      onSelect={handleSelectProxy}
-                      onDelayTest={handleDelayTest}
-                      history={state.history}
-                      delay={state.delay}
-                      leaf={state.leaf}
-                      searchText={searchText}
-                    />
+                    <RegisterContextMenu>
+                      <RegisterContextMenuTrigger asChild>
+                        <ProxyNodeButton
+                          proxy={proxy}
+                          selectable={selectable}
+                          fixed={name === currentGroup?.fixed}
+                          onSelect={handleSelectProxy}
+                          onDelayTest={handleDelayTest}
+                          onInspect={handleInspectProxy}
+                          history={state.history}
+                          delay={state.delay}
+                          leaf={state.leaf}
+                          searchText={searchText}
+                        />
+                      </RegisterContextMenuTrigger>
+
+                      <RegisterContextMenuContent>
+                        <ContextMenuItem
+                          onSelect={() => handleInspectProxy(proxy)}
+                        >
+                          <InfoOutlineRounded className="size-4" />
+                          <span>{m.proxies_node_action_inspect()}</span>
+                        </ContextMenuItem>
+
+                        <ContextMenuItem
+                          disabled={!canProxy}
+                          onSelect={() => {
+                            handleDelayTest(proxy)
+                          }}
+                        >
+                          <FlashOnRounded className="size-4" />
+                          <span>{m.proxies_node_action_test_delay()}</span>
+                        </ContextMenuItem>
+
+                        <ContextMenuItem
+                          onSelect={() => {
+                            handleCopyNodeName(proxy.name)
+                          }}
+                        >
+                          <ContentCopyRounded className="size-4" />
+                          <span>{m.proxies_node_action_copy_name()}</span>
+                        </ContextMenuItem>
+                      </RegisterContextMenuContent>
+                    </RegisterContextMenu>
                   </div>
                 )
               })}
@@ -507,6 +585,30 @@ function RouteComponent() {
       )}
 
       {canProxy && <DelayTestButton delayOptions={delayOptions} />}
+
+      <ProxyNodeInspectorDialog
+        open={inspectorOpen}
+        onOpenChange={setInspectorOpen}
+        onExitComplete={() => {
+          if (!inspectorOpen) {
+            setInspectedNodeName(null)
+          }
+        }}
+        nodeName={inspectedNodeName}
+        proxy={inspectedProxy}
+        delay={inspectedState?.delay}
+        history={inspectedState?.history}
+        leaf={inspectedState?.leaf}
+        onDelayTest={handleDelayTest}
+      />
+
+      <Snackbar
+        open={copiedToastOpen}
+        onOpenChange={setCopiedToastOpen}
+        duration={2500}
+      >
+        {m.proxies_node_action_copied()}
+      </Snackbar>
     </>
   )
 }

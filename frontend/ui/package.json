@@ -40,7 +40,7 @@
     "@types/d3": "7.4.3",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "unplugin-icons": "24.0.0"
+    "unplugin-icons": "24.0.1"
   },
   "sideEffects": false
 }

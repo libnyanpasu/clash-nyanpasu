@@ -1,4 +1,5 @@
 use serde_json::json;
+use struct_patch::Patch;
 
 use crate::{
     clash::config::{
@@ -7,12 +8,12 @@ use crate::{
     },
     runtime::{
         executor::{
-            DnsParams, GuardInputs, ResolvedPortBindings, StepLogEntry, TunFlavor, TunParams,
-            TunStackWrite,
+            DnsParams, GuardInputs, OverriddenField, ResolvedPortBindings, StepLogEntry, TunFlavor,
+            TunParams, TunStackWrite,
             builtin::{filter_fields, known_fields, stage1_fields},
             plan::{
                 cache_ownership, dns_ownership, guard_ownership, hosts_ownership,
-                managed_settings_logs, tun_ownership,
+                managed_settings_logs, overridden_guard_fields, tun_ownership,
             },
         },
         post_process::{apply_defaults, apply_settings},
@@ -272,6 +273,44 @@ fn guard_leaves_unmanaged_fields_to_the_profile() {
     assert_eq!(result["mode"], json!("rule"));
     assert_eq!(result["secret"], json!("golden-secret"));
     assert_eq!(result["mixed-port"], json!(7890));
+}
+
+/// Only a forced boolean the profile set to the other value is reported: an
+/// equal value, a missing key, a non-boolean, an unmanaged field and the
+/// non-boolean guard fields are not.
+#[test]
+fn overridden_guard_fields_report_only_forced_booleans_that_differ() {
+    let profile = value(json!({
+        "ipv6": true,
+        "unified-delay": true,
+        "tcp-concurrent": "yes",
+        "allow-lan": true,
+        "mode": "global",
+        "secret": "from-profile",
+        "mixed-port": 1234,
+    }));
+
+    let fixed = fixed_overrides();
+    assert_eq!(
+        overridden_guard_fields(&guard_inputs(&fixed), &profile),
+        vec![
+            OverriddenField {
+                key: "allow-lan".to_owned(),
+                profile: true,
+                forced: false,
+            },
+            OverriddenField {
+                key: "ipv6".to_owned(),
+                profile: true,
+                forced: false,
+            },
+        ]
+    );
+
+    let mut unmanaged = unmanaged_overrides();
+    unmanaged.apply(yaml_serde::from_str("ipv6: {kind: unmanaged}\nallow-lan: true\n").unwrap());
+    assert!(overridden_guard_fields(&guard_inputs(&unmanaged), &profile).is_empty());
+    assert!(overridden_guard_fields(&guard_inputs(&fixed), &value(json!({}))).is_empty());
 }
 
 #[test]

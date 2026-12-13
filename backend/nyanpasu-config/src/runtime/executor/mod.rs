@@ -22,8 +22,8 @@ use indexmap::{IndexMap, IndexSet};
 
 pub use crate::script_storage::ScriptExecutionContext;
 pub use artifact::{
-    HaltedStep, PartialArtifact, PipelineFailure, PipelineHalt, RuntimeArtifact, StepLog,
-    StepLogEntry, StepLogLevel, TransformFailure,
+    HaltedStep, OverriddenField, PartialArtifact, PipelineFailure, PipelineHalt, RuntimeArtifact,
+    StepLog, StepLogEntry, StepLogLevel, TransformFailure,
 };
 pub use builtin::known_fields;
 pub use error::RuntimePipelineError;
@@ -464,6 +464,9 @@ fn run(
         step,
     };
     let ownership = plan::ownership(&inputs.guard, &inputs.tun, &inputs.dns);
+    // Before the field filter: the hint is about what the profiles set, not
+    // about what the filter kept.
+    let overridden_fields = plan::overridden_guard_fields(&inputs.guard, &working);
     if inputs.whitelist_enabled {
         let stage1 = builtin::stage1_fields(&inputs.profiles.valid);
         let (filtered, patch) = builtin::filter_fields(&working, &stage1);
@@ -568,6 +571,7 @@ fn run(
         final_node,
         step_logs: std::mem::take(logs).into_step_logs(),
         applied_fields,
+        overridden_fields,
         transform_failures,
     })
 }

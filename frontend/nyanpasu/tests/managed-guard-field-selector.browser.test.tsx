@@ -6,6 +6,7 @@ import ManagedGuardFieldSelector from '../src/pages/(main)/main/settings/clash/_
 const backend = vi.hoisted(() => ({
   upsert: vi.fn(),
   message: vi.fn(),
+  overridden: [] as { key: string; profile: boolean; forced: boolean }[],
 }))
 vi.mock('@nyanpasu/query', () => ({
   useClashSettings: () => ({
@@ -16,6 +17,7 @@ vi.mock('@nyanpasu/query', () => ({
     },
   }),
   useClashConfig: () => ({ upsert: { mutateAsync: backend.upsert } }),
+  useRuntimeOverriddenFields: () => ({ data: backend.overridden }),
 }))
 vi.mock('@/utils/notification', () => ({ message: backend.message }))
 
@@ -73,4 +75,57 @@ test('shows an error when saving ipv6 fails', async ({ onTestFinished }) => {
     kind: 'error',
     error,
   })
+})
+
+test('shows the profile value only while ipv6 overrides it', async ({
+  onTestFinished,
+}) => {
+  backend.overridden = [{ key: 'ipv6', profile: true, forced: false }]
+  const view = await render(
+    <>
+      <ManagedGuardFieldSelector field="ipv6" />
+      <ManagedGuardFieldSelector field="unified-delay" />
+    </>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    backend.overridden = []
+    vi.clearAllMocks()
+  })
+
+  await expect
+    .element(
+      view.getByText(
+        m.settings_clash_settings_managed_guard_field_profile_on(),
+      ),
+    )
+    .toBeVisible()
+  expect(
+    view.container.querySelectorAll(
+      '[data-slot="managed-guard-field-profile-value"]',
+    ),
+  ).toHaveLength(1)
+})
+
+test('shows no profile value without an override', async ({
+  onTestFinished,
+}) => {
+  const view = await render(<ManagedGuardFieldSelector field="ipv6" />)
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  await expect
+    .element(
+      view.getByRole('combobox', {
+        name: m.settings_clash_settings_ipv6_label(),
+      }),
+    )
+    .toBeVisible()
+  expect(
+    view.container.querySelector(
+      '[data-slot="managed-guard-field-profile-value"]',
+    ),
+  ).toBeNull()
 })

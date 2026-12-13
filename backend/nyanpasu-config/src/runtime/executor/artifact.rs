@@ -68,9 +68,22 @@ pub struct RuntimeArtifact {
     pub final_node: Idx,
     pub step_logs: Vec<StepLog>,
     pub applied_fields: IndexSet<String>,
+    /// The guard fields Nyanpasu forced to the other value than the profiles'.
+    pub overridden_fields: Vec<OverriddenField>,
     /// Execution failures that the legacy lenient pipeline passed through.
     /// Candidate validation must refuse these even when the final YAML parses.
     pub transform_failures: Vec<TransformFailure>,
+}
+
+/// A boolean guard field Nyanpasu forced over the value the profiles set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct OverriddenField {
+    /// The runtime config key, such as `ipv6`.
+    pub key: String,
+    /// What the profiles produced.
+    pub profile: bool,
+    /// What Nyanpasu wrote instead.
+    pub forced: bool,
 }
 
 /// The steps a halted pipeline completed before the failing one. The failing

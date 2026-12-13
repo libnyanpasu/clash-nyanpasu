@@ -14,7 +14,9 @@ use crate::{
     },
 };
 
-use super::{DnsParams, GuardInputs, StepLogEntry, TunFlavor, TunParams, TunStackWrite};
+use super::{
+    DnsParams, GuardInputs, OverriddenField, StepLogEntry, TunFlavor, TunParams, TunStackWrite,
+};
 
 /// The `dns` keys a profile uses to send lookups to its own resolvers. They
 /// are reported when Nyanpasu's `dns` replaces them.
@@ -188,6 +190,35 @@ fn tun_entries(tun: &TunParams) -> OwnershipEntries {
         }
     }
     entries
+}
+
+/// The boolean guard fields Nyanpasu forces to the other value than `config`,
+/// the profiles' result, sets. A key the profiles left out is filled in, not
+/// overridden, and the secret and the host bindings are not booleans.
+pub(super) fn overridden_guard_fields(
+    guard: &GuardInputs<'_>,
+    config: &ConfigValue,
+) -> Vec<OverriddenField> {
+    let Some(root) = config.as_object_arc() else {
+        return Vec::new();
+    };
+    guard
+        .overrides
+        .ownership_entries()
+        .into_iter()
+        .filter_map(|(key, ownership)| match (ownership, root.get(key)) {
+            (Ownership::Forced(ConfigValue::Bool(forced)), Some(ConfigValue::Bool(profile)))
+                if *profile != forced =>
+            {
+                Some(OverriddenField {
+                    key: key.to_owned(),
+                    profile: *profile,
+                    forced,
+                })
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// What the managed settings step reports about the settings it applies to

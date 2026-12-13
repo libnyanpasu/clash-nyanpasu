@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import {
   Item,
   ItemContent,
+  ItemDescription,
   ItemTitle,
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
@@ -16,7 +17,11 @@ import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
-import { useClashConfig, useClashSettings } from '@nyanpasu/query'
+import {
+  useClashConfig,
+  useClashSettings,
+  useRuntimeOverriddenFields,
+} from '@nyanpasu/query'
 import type { ManageableField } from '@nyanpasu/rpc/types'
 
 type ManagedGuardField = 'unified-delay' | 'tcp-concurrent' | 'ipv6'
@@ -62,6 +67,11 @@ export default function ManagedGuardFieldSelector({
 
   const { upsert } = useClashConfig()
 
+  // Present only while Nyanpasu forces the field over the profile's value.
+  const overridden = useRuntimeOverriddenFields().data?.find(
+    (entry) => entry.key === field,
+  )
+
   const current = useMemo(() => {
     const value = overrides?.[field]
     return value ? toOption(value) : undefined
@@ -83,6 +93,13 @@ export default function ManagedGuardFieldSelector({
     <Item data-slot="managed-guard-field-selector">
       <ItemContent>
         <ItemTitle>{FIELD_LABELS[field]()}</ItemTitle>
+        {overridden && (
+          <ItemDescription data-slot="managed-guard-field-profile-value">
+            {overridden.profile
+              ? m.settings_clash_settings_managed_guard_field_profile_on()
+              : m.settings_clash_settings_managed_guard_field_profile_off()}
+          </ItemDescription>
+        )}
       </ItemContent>
 
       <ItemTrailing>

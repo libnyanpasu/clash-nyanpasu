@@ -98,6 +98,7 @@ get_release_channel | desktop | - | - | query | settings:read
 get_remote_access_certificate | desktop | - | - | query | remote:read
 get_runtime_config | desktop,http | - | - | query | profile:read
 get_runtime_exists | desktop,http | - | - | query | profile:read
+get_runtime_overridden_fields | desktop,http | - | - | query | profile:read
 get_runtime_yaml | desktop,http | - | - | query | profile:read
 get_service_install_prompt | desktop,http | - | - | query | system:read
 get_service_status_summary | desktop,http | - | - | query | system:read

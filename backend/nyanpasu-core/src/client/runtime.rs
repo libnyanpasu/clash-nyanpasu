@@ -17,7 +17,7 @@ use std::{
 };
 
 use camino::{Utf8Path, Utf8PathBuf};
-use nyanpasu_config::application::ClashCore;
+use nyanpasu_config::{application::ClashCore, runtime::executor::OverriddenField};
 use sha2::{Digest, Sha256};
 use snafu::{ResultExt, Snafu};
 
@@ -60,6 +60,7 @@ impl RuntimeRevisionAllocator {
 pub struct RuntimeSnapshotData {
     pub config_text: Arc<str>,
     pub exists_keys: Vec<String>,
+    pub overridden_fields: Vec<OverriddenField>,
     pub postprocessing_output: PostProcessingOutput,
     pub(crate) inspection: Arc<super::runtime_inspection::RuntimeInspectionData>,
 }
@@ -76,6 +77,8 @@ pub struct RuntimeSnapshot {
     /// submitted to the core, the apply receipt and the YAML view all share it.
     pub(crate) config_text: Arc<str>,
     pub exists_keys: Vec<String>,
+    /// The guard fields this build forced over the profiles' value.
+    pub overridden_fields: Vec<OverriddenField>,
     pub postprocessing_output: PostProcessingOutput,
     pub(crate) inspection: Arc<super::runtime_inspection::RuntimeInspectionData>,
 }
@@ -100,6 +103,7 @@ impl RuntimeSnapshot {
             product_sha256,
             config_text: data.config_text,
             exists_keys: data.exists_keys,
+            overridden_fields: data.overridden_fields,
             postprocessing_output: data.postprocessing_output,
             inspection: data.inspection,
         }
@@ -610,6 +614,7 @@ pub(crate) mod tests {
             RuntimeSnapshotData {
                 config_text: Arc::from("mode: rule\n"),
                 exists_keys: Vec::new(),
+                overridden_fields: Vec::new(),
                 postprocessing_output: PostProcessingOutput::default(),
                 inspection: Arc::new(super::super::runtime_inspection::tests::inspection_data()),
             },
@@ -711,6 +716,7 @@ pub(crate) mod tests {
         let data = || RuntimeSnapshotData {
             config_text: Arc::from("mode: rule\n"),
             exists_keys: Vec::new(),
+            overridden_fields: Vec::new(),
             postprocessing_output: PostProcessingOutput::default(),
             inspection: Arc::new(super::super::runtime_inspection::tests::inspection_data()),
         };

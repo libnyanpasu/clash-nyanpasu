@@ -96,7 +96,7 @@ command | get_release_channel | settings:read | settings.app |  |  | desktop | t
 command | get_remote_access_certificate | remote:read | remote.settings |  |  | desktop | nyanpasu-rpc/src/commands/remote/settings.rs
 command | get_runtime_config | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_runtime_exists | profile:read | profile.runtime |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
-command | get_runtime_overridden_fields | profile:read | profile.runtime |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
+command | get_runtime_overridden_fields | profile:read | profile.runtime |  |  | desktop,http | nyanpasu-rpc/src/commands/profile/runtime.rs
 command | get_runtime_yaml | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_service_install_prompt | system:read | system.service | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/host.rs
 command | get_service_status_summary | system:read | system.service |  |  | desktop,http | nyanpasu-rpc/src/commands/status.rs

@@ -7,12 +7,17 @@ const backend = vi.hoisted(() => ({
   upsert: vi.fn(),
   message: vi.fn(),
   overridden: [] as { key: string; profile: boolean; forced: boolean }[],
+  ipv6: { kind: 'managed', value: false } as
+    { kind: 'managed'; value: boolean } | { kind: 'unmanaged' },
 }))
 vi.mock('@nyanpasu/query', () => ({
   useClashSettings: () => ({
     query: {
       data: {
-        overrides: { ipv6: { kind: 'managed', value: false } },
+        overrides: {
+          ipv6: backend.ipv6,
+          'unified-delay': { kind: 'managed', value: true },
+        },
       },
     },
   }),
@@ -20,6 +25,9 @@ vi.mock('@nyanpasu/query', () => ({
   useRuntimeOverriddenFields: () => ({ data: backend.overridden }),
 }))
 vi.mock('@/utils/notification', () => ({ message: backend.message }))
+vi.mock('@/components/auth/capabilities', () => ({
+  useCapabilities: () => ({ hasPermission: () => true }),
+}))
 
 test('shows that ipv6 is forced off and hands it to the profile', async ({
   onTestFinished,
@@ -123,6 +131,36 @@ test('shows no profile value without an override', async ({
       }),
     )
     .toBeVisible()
+  expect(
+    view.container.querySelector(
+      '[data-slot="managed-guard-field-profile-value"]',
+    ),
+  ).toBeNull()
+})
+
+test('hides a profile value the stored setting no longer forces', async ({
+  onTestFinished,
+}) => {
+  backend.overridden = [{ key: 'ipv6', profile: true, forced: false }]
+  backend.ipv6 = { kind: 'unmanaged' }
+  const view = await render(<ManagedGuardFieldSelector field="ipv6" />)
+  onTestFinished(async () => {
+    await view.unmount()
+    backend.overridden = []
+    backend.ipv6 = { kind: 'managed', value: false }
+    vi.clearAllMocks()
+  })
+
+  await expect
+    .poll(
+      () =>
+        view
+          .getByRole('combobox', {
+            name: m.settings_clash_settings_ipv6_label(),
+          })
+          .element().textContent,
+    )
+    .toContain(m.settings_clash_settings_managed_guard_field_unmanaged())
   expect(
     view.container.querySelector(
       '[data-slot="managed-guard-field-profile-value"]',

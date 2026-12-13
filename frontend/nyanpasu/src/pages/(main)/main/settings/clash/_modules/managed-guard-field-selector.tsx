@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@nyanpasu/ui/select'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -67,9 +68,17 @@ export default function ManagedGuardFieldSelector({
 
   const { upsert } = useClashConfig()
 
-  // Present only while Nyanpasu forces the field over the profile's value.
-  const overridden = useRuntimeOverriddenFields().data?.find(
-    (entry) => entry.key === field,
+  // The last promoted runtime may predate the stored setting, so its entry
+  // counts only while the field is still forced to the value it reports.
+  const canReadRuntime = useCapabilities().hasPermission('profile:read')
+  const stored = overrides?.[field]
+  const overridden = useRuntimeOverriddenFields({
+    enabled: canReadRuntime,
+  }).data?.find(
+    (entry) =>
+      entry.key === field &&
+      stored?.kind === 'managed' &&
+      stored.value === entry.forced,
   )
 
   const current = useMemo(() => {

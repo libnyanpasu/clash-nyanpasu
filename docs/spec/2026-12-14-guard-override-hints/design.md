@@ -85,19 +85,27 @@ pub async fn get_runtime_overridden_fields(..) -> Result<Vec<OverriddenField>>
 ```
 
 It lives next to `get_runtime_exists` in `commands/profile/runtime.rs`,
-returns an empty list without a promoted runtime, and is not sensitive: the
+returns the entries of the last promoted runtime (an empty list without
+one), and is not sensitive: the
 values are booleans of non-secret fields. The resource table, permission
 baseline, mapping report, capability inventory and the three frontend
 bindings are regenerated.
 
 ### 3.3 Settings (frontend)
 
-`ManagedGuardFieldSelector` reads the query and, when it finds an entry for
-its field, renders an `ItemDescription` under the title: "Profile: on" or
-"Profile: off". Any entry means the field is currently forced, so the line
-disappears once the user picks "Follow profile" and the runtime rebuilds.
+`ManagedGuardFieldSelector` reads the query and renders an `ItemDescription`
+under the title, "Profile: on" or "Profile: off", for the entry of its field.
 
-The query is refetched on the `clash_config` state change, which is sent
+The entries describe the last successfully promoted runtime. A failed build
+or publication keeps that runtime, and the settings change is published
+before the rebuild, so an entry can describe a setting the user has since
+changed. The selector therefore shows the entry only while the stored field
+is still `managed` with the entry's `forced` value: picking "Follow profile"
+or the profile's value hides the line at once.
+
+The query needs `profile:read` while the selector needs `settings:read`, so
+the query runs only for a caller holding `profile:read`; the selector itself
+stays available. It is refetched on the `clash_config` state change, sent
 after every apply, together with `get_clash_settings`.
 
 ## 4. Out of scope
@@ -115,5 +123,6 @@ after every apply, together with `get_clash_settings`.
 - `nyanpasu-config`: forced value that differs is reported; equal value,
   missing key, non-boolean profile value and an unmanaged field are not; a
   key the field filter drops is still reported.
-- Frontend: the selector shows the hint for a reported field and nothing
-  otherwise.
+- Frontend: the selector shows the hint for a reported field, nothing
+  without an entry, and nothing for an entry the stored setting no longer
+  forces.

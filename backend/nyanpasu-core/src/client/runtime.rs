@@ -60,6 +60,7 @@ impl RuntimeRevisionAllocator {
 pub struct RuntimeSnapshotData {
     pub config_text: Arc<str>,
     pub exists_keys: Vec<String>,
+    /// The guard fields the build forced over the profiles' value.
     pub overridden_fields: Vec<OverriddenField>,
     pub postprocessing_output: PostProcessingOutput,
     pub(crate) inspection: Arc<super::runtime_inspection::RuntimeInspectionData>,

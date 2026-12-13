@@ -1,5 +1,6 @@
 //! The runtime configuration the profiles produce.
 
+use nyanpasu_config::runtime::executor::OverriddenField;
 use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_profile_transform::PostProcessingOutput;
 use nyanpasu_runtime_values::candidate::CandidateSnapshotId;
@@ -38,6 +39,21 @@ pub async fn get_runtime_exists(client: RpcState<'_, NyanpasuClient>) -> Result<
         .await
         .as_ref()
         .map(|state| state.exists_keys.clone())
+        .unwrap_or_default())
+}
+
+/// The guard fields the promoted runtime forced to the other value than the
+/// profiles set.
+#[nyanpasu_rpc::rpc(query)]
+#[specta::specta]
+pub async fn get_runtime_overridden_fields(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Vec<OverriddenField>> {
+    Ok(client
+        .promoted_runtime()
+        .await
+        .as_ref()
+        .map(|state| state.overridden_fields.clone())
         .unwrap_or_default())
 }
 

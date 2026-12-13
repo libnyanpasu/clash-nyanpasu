@@ -1415,7 +1415,7 @@ async fn local_server_assigns_socket_user_principal_and_allows_the_reviewed_comm
                 .any(|meta| meta.name == command.name)
         })
         .collect();
-    assert_eq!(production_local.len(), 127);
+    assert_eq!(production_local.len(), 128);
     assert!(production_local.iter().all(|command| command.allowed));
 
     {

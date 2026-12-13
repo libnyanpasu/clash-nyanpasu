@@ -105,6 +105,7 @@ command | get_remote_access_authority_pem | remote_admin | query | desktop,local
 command | get_remote_access_certificate | remote_admin | query | desktop,local |  |
 command | get_runtime_config | sensitive_read | query | desktop,http,local |  |
 command | get_runtime_exists | read | query | desktop,http,local |  |
+command | get_runtime_overridden_fields | read | query | desktop,http,local |  |
 command | get_runtime_yaml | sensitive_read | query | desktop,http,local |  |
 command | get_script_transform_options | sensitive_read | query | desktop,http |  |
 command | get_service_install_prompt | sensitive_read | query | desktop,http |  |

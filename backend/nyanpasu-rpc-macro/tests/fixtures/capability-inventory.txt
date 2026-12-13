@@ -115,6 +115,7 @@ get_remote_access_authority_pem | desktop,local | - | - | query | remote:read
 get_remote_access_certificate | desktop,local | - | - | query | remote:read
 get_runtime_config | desktop,http,local | - | - | query | profile:read
 get_runtime_exists | desktop,http,local | - | - | query | profile:read
+get_runtime_overridden_fields | desktop,http,local | - | - | query | profile:read
 get_runtime_yaml | desktop,http,local | - | - | query | profile:read
 get_script_transform_options | desktop,http | - | - | query | profile:read
 get_service_install_prompt | desktop,http | - | - | query | system:read

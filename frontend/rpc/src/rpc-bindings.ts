@@ -187,6 +187,16 @@ export function createRpcClient(
       __RPC_INVOKE<string>('get_runtime_yaml', undefined, options),
     getRuntimeExists: (options?: InvokeOptions) =>
       __RPC_INVOKE<string[]>('get_runtime_exists', undefined, options),
+    /**
+     *  The guard fields the promoted runtime forced to the other value than the
+     *  profiles set.
+     */
+    getRuntimeOverriddenFields: (options?: InvokeOptions) =>
+      __RPC_INVOKE<OverriddenField[]>(
+        'get_runtime_overridden_fields',
+        undefined,
+        options,
+      ),
     inspectRuntime: (options?: InvokeOptions) =>
       __RPC_INVOKE<RuntimeInspection_Serialize | null>(
         'inspect_runtime',
@@ -2167,6 +2177,13 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
+    name: 'get_runtime_overridden_fields',
+    namespace: 'profile.runtime',
+    permission: { resource: 'profile', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
     name: 'get_runtime_yaml',
     namespace: 'profile.runtime',
     permission: { resource: 'profile', access: 'read' },
@@ -3067,6 +3084,7 @@ export const UBUS_COMMANDS = [
   { name: 'get_postprocessing_output', effect: 'query' },
   { name: 'get_runtime_config', effect: 'query' },
   { name: 'get_runtime_exists', effect: 'query' },
+  { name: 'get_runtime_overridden_fields', effect: 'query' },
   { name: 'get_runtime_yaml', effect: 'query' },
   { name: 'inspect_applied_runtime', effect: 'query' },
   { name: 'inspect_runtime', effect: 'query' },
@@ -10419,6 +10437,16 @@ export type OverlayTransform_Deserialize = {
 
 export type OverlayTransform_Serialize = {
   source: ProfileSource_Serialize
+}
+
+/**  A boolean guard field Nyanpasu forced over the value the profiles set. */
+export type OverriddenField = {
+  /**  The runtime config key, such as `ipv6`. */
+  key: string
+  /**  What the profiles produced. */
+  profile: boolean
+  /**  What Nyanpasu wrote instead. */
+  forced: boolean
 }
 
 export type PageCapabilities =

@@ -23,6 +23,7 @@ import {
   resolveWintun,
 } from './resources.ts'
 import type { DownloadProgress, ResolveInfo, VersionManifest } from './types.ts'
+import { resolveVCRedist } from './vc-redist.ts'
 import { normalizeVersion } from './versions.ts'
 
 interface CheckArgs {
@@ -196,6 +197,20 @@ async function main(
       name: 'wintun',
       func: (onProgress) =>
         resolveWintun(resourceContext, force ?? false, onProgress),
+      retry: 5,
+      winOnly: true,
+    },
+    {
+      name: 'vc-redist',
+      func: (onProgress) =>
+        resolveVCRedist(
+          {
+            outputDir: path.join(WORKSPACE_ROOT, 'backend/tauri/tmp/vc-redist'),
+            tempRoot: resourceContext.tempRoot,
+            arch,
+          },
+          { force, onProgress },
+        ),
       retry: 5,
       winOnly: true,
     },

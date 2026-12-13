@@ -5379,11 +5379,18 @@ export type StorageValueChangedEvent = {
  *  A failure to download a subscription. The URL is not repeated here: the
  *  caller that knows it names it.
  */
+/**
+ * Why a subscription response refused this device. `x-hwid-active` is not a
+ * refusal: it only means the panel's device limit is enabled.
+ */
+export type HwidRejection = 'not_supported' | 'device_limit_reached' | 'limit'
+
 export type SubscriptionFetchError =
   | { kind: 'build_http_client' }
   | { kind: 'request_subscription' }
   | { kind: 'subscription_http_status'; status: number }
   | { kind: 'read_subscription_body' }
+  | { kind: 'hwid_rejected'; reason: HwidRejection }
 
 /**
  *  Identifies one `subscribe_clash_connection_details` call, for a later

@@ -221,6 +221,13 @@ fn sync_error(error: &ProfilesError) -> JobError {
             "subscription_http_status",
             format!("Subscription server returned HTTP {status}"),
         ),
+        ProfilesError::FetchSubscription {
+            source: SubscriptionFetchError::HwidRejected { reason },
+            ..
+        } => JobError::new(
+            "subscription_hwid_rejected",
+            format!("Subscription server rejected this device: {reason}"),
+        ),
         ProfilesError::FetchSubscription { .. } => JobError::new(
             "subscription_download_failed",
             "Could not download the subscription",

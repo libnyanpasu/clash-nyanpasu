@@ -280,6 +280,29 @@ impl SubscriptionFetchError {
     }
 }
 
+/// Why a subscription response refused this device. `x-hwid-active` is not a
+/// refusal: it only means the panel's device limit is enabled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum HwidRejection {
+    /// `x-hwid-not-supported: true`.
+    NotSupported,
+    /// `x-hwid-max-devices-reached: true`.
+    DeviceLimitReached,
+    /// `x-hwid-limit: true` without a more specific refusal.
+    Limit,
+}
+
+impl std::fmt::Display for HwidRejection {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::NotSupported => "the client did not present a valid HWID",
+            Self::DeviceLimitReached => "the HWID device limit was reached",
+            Self::Limit => "the HWID device limit rejected this device",
+        })
+    }
+}
+
 /// A failure to download a subscription. The URL is not repeated here: the
 /// caller that knows it names it.
 #[derive(Debug, Snafu, Serialize, specta::Type)]
@@ -303,6 +326,8 @@ pub enum SubscriptionFetchError {
         #[serde(skip)]
         source: reqwest::Error,
     },
+    #[snafu(display("the subscription server rejected this device: {reason}"))]
+    HwidRejected { reason: HwidRejection },
 }
 
 /// Downloaded or read content that is not a valid profile document.

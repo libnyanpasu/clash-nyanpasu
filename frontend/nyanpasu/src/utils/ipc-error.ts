@@ -11,6 +11,7 @@ import type {
   ExecutionHost,
   HotkeyAction,
   HotkeyParseError,
+  HwidRejection,
   InstallCoreBinaryError,
   IpcError,
   OsProxyError,
@@ -107,6 +108,19 @@ function runtimeAftermathMessage(runtime: RuntimeAftermath) {
   }
 }
 
+function hwidRejectionMessage(host: string, reason: HwidRejection) {
+  switch (reason) {
+    case 'not_supported':
+      return m.error_profiles_fetch_subscription_hwid_not_supported({ host })
+    case 'device_limit_reached':
+      return m.error_profiles_fetch_subscription_hwid_limit_reached({
+        host,
+      })
+    case 'limit':
+      return m.error_profiles_fetch_subscription_hwid_rejected({ host })
+  }
+}
+
 /** A subscription URL can carry a token, so only its host is shown. */
 function hostOf(url: string) {
   try {
@@ -152,12 +166,16 @@ export function profilesErrorMessage(
       return m.error_profiles_refresh_in_progress()
     case 'fetch_subscription': {
       const host = hostOf(error.url)
-      return error.source.kind === 'subscription_http_status'
-        ? m.error_profiles_fetch_subscription_status({
-            host,
-            status: error.source.status,
-          })
-        : m.error_profiles_fetch_subscription_failed({ host })
+      if (error.source.kind === 'subscription_http_status') {
+        return m.error_profiles_fetch_subscription_status({
+          host,
+          status: error.source.status,
+        })
+      }
+      if (error.source.kind === 'hwid_rejected') {
+        return hwidRejectionMessage(host, error.source.reason)
+      }
+      return m.error_profiles_fetch_subscription_failed({ host })
     }
     case 'profile_content_rejected':
       return profileContentMessage(error.source)

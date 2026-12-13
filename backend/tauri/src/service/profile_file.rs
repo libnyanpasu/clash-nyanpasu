@@ -2092,10 +2092,9 @@ impl SubscriptionFetcher for ProfileFileService {
             builder = builder.swift_set_proxy(&proxy_url);
         }
 
-        let user_agent = options
-            .user_agent
-            .clone()
-            .unwrap_or_else(|| format!("clash-nyanpasu/v{}", crate::utils::dirs::APP_VERSION));
+        // Remnawave matches this app on `clash-nyanpasu/v{version}`. The agent
+        // stored on the profile card stays there and is not sent.
+        let user_agent = format!("clash-nyanpasu/v{}", crate::utils::dirs::APP_VERSION);
         let client = builder
             .user_agent(user_agent)
             .build()
@@ -2134,6 +2133,10 @@ impl SubscriptionFetcher for ProfileFileService {
             })
             .await?;
 
+        if let Some(reason) = hwid_rejection(resp.headers()) {
+            return Err(SubscriptionFetchError::HwidRejected { reason });
+        }
+
         let subscription = parse_subscription_userinfo(resp.headers());
         let filename = parse_profile_title(resp.headers());
         let suggested_update_interval_minutes = parse_suggested_update_interval(resp.headers());
@@ -2157,6 +2160,27 @@ impl SubscriptionFetcher for ProfileFileService {
             file_name,
         })
     }
+}
+
+/// Panel 3.4.11 refuses a device with HTTP 200 plus these headers, not 404.
+/// `x-hwid-active` only means the limit is on.
+fn hwid_rejection(headers: &reqwest::header::HeaderMap) -> Option<HwidRejection> {
+    if header_is_true(headers, "x-hwid-not-supported") {
+        Some(HwidRejection::NotSupported)
+    } else if header_is_true(headers, "x-hwid-max-devices-reached") {
+        Some(HwidRejection::DeviceLimitReached)
+    } else if header_is_true(headers, "x-hwid-limit") {
+        Some(HwidRejection::Limit)
+    } else {
+        None
+    }
+}
+
+fn header_is_true(headers: &reqwest::header::HeaderMap, name: &str) -> bool {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
 }
 
 fn parse_media_type(headers: &reqwest::header::HeaderMap) -> Option<String> {
@@ -3759,6 +3783,165 @@ mod tests {
             format!("clash-nyanpasu/v{}", crate::utils::dirs::APP_VERSION)
         );
         assert!(has_hwid);
+    }
+
+    #[tokio::test]
+    async fn fetch_sends_app_user_agent_when_the_profile_stores_another() {
+        let seen = Arc::new(Mutex::new(None::<AxumHeaderMap>));
+        let seen_request = Arc::clone(&seen);
+        let router = Router::new().route(
+            "/",
+            get(move |headers: AxumHeaderMap| {
+                let seen_request = Arc::clone(&seen_request);
+                async move {
+                    *seen_request.lock().unwrap() = Some(headers);
+                    "proxies: []\n"
+                }
+            }),
+        );
+        let (url, _server) = serve(router).await;
+        let (_temp, service) = service();
+        let mut options = options_direct();
+        options.user_agent = Some("clash-meta/v1.18.0".into());
+
+        service
+            .fetch(&Url::parse(&url).unwrap(), &options)
+            .await
+            .unwrap();
+
+        let headers = seen.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            headers.get(header::USER_AGENT).unwrap().to_str().unwrap(),
+            format!("clash-nyanpasu/v{}", crate::utils::dirs::APP_VERSION)
+        );
+        for name in ["x-hwid", "x-device-os", "x-ver-os", "x-device-model"] {
+            assert!(headers.get(name).is_some(), "{name}");
+        }
+        assert!(
+            !headers
+                .get("x-hwid")
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .trim()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_rejects_hwid_not_supported_without_retry() {
+        let error = fetch_hwid_response(
+            &[
+                ("x-hwid-active", "true"),
+                ("x-hwid-not-supported", "true"),
+                ("x-hwid-limit", "true"),
+            ],
+            "proxies: []\n",
+        )
+        .await;
+        assert_eq!(
+            serde_json::to_value(&error).unwrap(),
+            serde_json::json!({
+                "kind": "hwid_rejected",
+                "reason": "not_supported",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_rejects_hwid_device_limit_without_retry() {
+        let error = fetch_hwid_response(
+            &[
+                ("x-hwid-active", "true"),
+                ("x-hwid-max-devices-reached", "true"),
+                ("x-hwid-limit", "TRUE"),
+            ],
+            "not a profile",
+        )
+        .await;
+        assert!(matches!(
+            error,
+            SubscriptionFetchError::HwidRejected {
+                reason: HwidRejection::DeviceLimitReached
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn fetch_rejects_bare_hwid_limit_header() {
+        let error = fetch_hwid_response(&[("x-hwid-limit", "true")], "proxies: []\n").await;
+        assert!(matches!(
+            error,
+            SubscriptionFetchError::HwidRejected {
+                reason: HwidRejection::Limit
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn fetch_keeps_body_when_hwid_headers_do_not_reject() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let request_hits = Arc::clone(&hits);
+        let router = Router::new().route(
+            "/",
+            get(move || {
+                let request_hits = Arc::clone(&request_hits);
+                async move {
+                    request_hits.fetch_add(1, Ordering::SeqCst);
+                    let mut headers = AxumHeaderMap::new();
+                    headers.insert("x-hwid-active", "true".parse().unwrap());
+                    headers.insert("x-hwid-limit", "false".parse().unwrap());
+                    (headers, "proxies: []\n")
+                }
+            }),
+        );
+        let (url, _server) = serve(router).await;
+        let (_temp, service) = service();
+        let fetched = service
+            .fetch(&Url::parse(&url).unwrap(), &options_direct())
+            .await
+            .unwrap();
+        assert_eq!(fetched.content, "proxies: []\n");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    async fn fetch_hwid_response(
+        response_headers: &[(&str, &str)],
+        body: &'static str,
+    ) -> SubscriptionFetchError {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let request_hits = Arc::clone(&hits);
+        let headers_to_send = response_headers
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect::<Vec<_>>();
+        let router = Router::new().route(
+            "/",
+            get(move || {
+                let request_hits = Arc::clone(&request_hits);
+                let headers_to_send = headers_to_send.clone();
+                let body = body;
+                async move {
+                    request_hits.fetch_add(1, Ordering::SeqCst);
+                    let mut headers = AxumHeaderMap::new();
+                    for (name, value) in headers_to_send {
+                        headers.insert(
+                            axum::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                            value.parse().unwrap(),
+                        );
+                    }
+                    (headers, body)
+                }
+            }),
+        );
+        let (url, _server) = serve(router).await;
+        let (_temp, service) = service();
+        let error = service
+            .fetch(&Url::parse(&url).unwrap(), &options_direct())
+            .await
+            .unwrap_err();
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        error
     }
 
     #[tokio::test]

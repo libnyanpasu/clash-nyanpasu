@@ -120,6 +120,46 @@ test('a failed download names the host and the status but not the token', () => 
       profiles({
         kind: 'fetch_subscription',
         url,
+        source: { kind: 'hwid_rejected', reason: 'not_supported' },
+      }),
+    ),
+  ).toBe(
+    m.error_profiles_fetch_subscription_hwid_not_supported({
+      host: 'sub.example.com:8443',
+    }),
+  )
+  expect(
+    ipcErrorMessage(
+      profiles({
+        kind: 'fetch_subscription',
+        url,
+        source: { kind: 'hwid_rejected', reason: 'device_limit_reached' },
+      }),
+    ),
+  ).toBe(
+    m.error_profiles_fetch_subscription_hwid_limit_reached({
+      host: 'sub.example.com:8443',
+    }),
+  )
+  expect(
+    ipcErrorMessage(
+      profiles({
+        kind: 'fetch_subscription',
+        url,
+        source: { kind: 'hwid_rejected', reason: 'limit' },
+      }),
+    ),
+  ).toBe(
+    m.error_profiles_fetch_subscription_hwid_rejected({
+      host: 'sub.example.com:8443',
+    }),
+  )
+
+  expect(
+    ipcErrorMessage(
+      profiles({
+        kind: 'fetch_subscription',
+        url,
         source: { kind: 'request_subscription' },
       }),
     ),

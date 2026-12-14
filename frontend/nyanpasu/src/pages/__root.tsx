@@ -21,7 +21,8 @@ import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { m } from '@/paraglide/messages'
-import { queryClient, rpc } from '@/services/rpc'
+import { demoBackend, queryClient, rpc } from '@/services/rpc'
+import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
 import {
   degradationCandidateId,
@@ -30,18 +31,18 @@ import {
 } from '@/utils/ipc-error'
 import { message } from '@/utils/notification'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
-import {
-  createWindowAdapter,
-  detectRuntime,
-  type RuntimeInfo,
-} from '@nyanpasu/platform'
+import { createWindowAdapter, type RuntimeInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
   NyanpasuQueryProvider,
   useSettings,
   type AnyDegradation,
 } from '@nyanpasu/query'
-import { type DegradationPhase } from '@nyanpasu/rpc/types'
+import type { ConnectionDetailsTransport } from '@nyanpasu/rpc'
+import type {
+  ClashConnectionDetails_Serialize,
+  DegradationPhase,
+} from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import {
   createRootRouteWithContext,
@@ -52,7 +53,7 @@ import {
 
 // The backend shows a window once its frontend has rendered.
 const reportWindowReady = () => {
-  if (detectRuntime().bridge === 'tauri') {
+  if (getRuntime().bridge === 'tauri') {
     rpc
       .reportWindowReady()
 
@@ -68,7 +69,7 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   const contextRuntime = Route.useRouteContext({
     select: (context) => context.runtime,
   })
-  const [runtime] = useState(() => contextRuntime ?? detectRuntime())
+  const [runtime] = useState(() => contextRuntime ?? getRuntime())
   return (
     <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
       {children}
@@ -149,7 +150,7 @@ const TanStackRouterDevtools = import.meta.env.PROD
 export const Route = createRootRouteWithContext<RootContext>()({
   beforeLoad: ({ context, location }) => {
     if (
-      (context.runtime ?? detectRuntime()).platform.surface === 'browser' &&
+      (context.runtime ?? getRuntime()).bridge !== 'tauri' &&
       location.pathname === '/'
     ) {
       throw redirect({ to: '/main/dashboard' })
@@ -354,6 +355,11 @@ function AuthenticatedApp() {
       onDegraded={onDegraded}
       kvPersistence={canReadSettings ? 'backend' : 'local'}
       clashWsEnabled={canReadTraffic}
+      connectionDetailsTransport={
+        demoBackend?.transport.connectionDetails as
+          | ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
+          | undefined
+      }
     >
       <BlockTaskProvider>
         <LanguageProvider enabled={canReadSettings}>

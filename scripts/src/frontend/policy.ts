@@ -238,10 +238,23 @@ export function checkFrontendBoundaries(
                   '@nyanpasu/interface',
                   '@tauri-apps/api',
                 ]
-              : []
+              : pkg.name === '@nyanpasu/mock'
+                ? [
+                    'react',
+                    'react-dom',
+                    '@tanstack/react-query',
+                    '@nyanpasu/query',
+                    '@nyanpasu/platform',
+                    '@nyanpasu/hooks',
+                    '@nyanpasu/ui',
+                    '@tauri-apps/api',
+                  ]
+                : []
 
     const blockedImports =
-      pkg.name === '@nyanpasu/hooks' || pkg.name === '@nyanpasu/ui'
+      pkg.name === '@nyanpasu/hooks' ||
+      pkg.name === '@nyanpasu/ui' ||
+      pkg.name === '@nyanpasu/mock'
         ? [...blockedDependencies, '@tauri-apps/']
         : blockedDependencies
 

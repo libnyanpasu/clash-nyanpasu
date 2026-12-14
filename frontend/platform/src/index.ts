@@ -91,9 +91,9 @@ export interface BrowserAdapter {
 }
 
 export function createBrowserAdapter(
-  surface: Surface = detectRuntime().platform.surface,
+  bridge: Bridge = detectRuntime().bridge,
 ): BrowserAdapter | null {
-  if (surface !== 'browser' || typeof window === 'undefined') return null
+  if (bridge !== 'none' || typeof window === 'undefined') return null
   return {
     alert: (message) => window.alert(message),
     confirm: (message) => window.confirm(message),

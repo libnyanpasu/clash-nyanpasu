@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  createBrowserAdapter,
   createWindowAdapter,
   getClientOs,
   matchesPlatform,
@@ -71,6 +72,16 @@ describe('runtime helpers', () => {
     mocks.isTauri.mockReset()
     mocks.getCurrentWebviewWindow.mockReset()
   })
+  test('creates the browser adapter whenever there is no Tauri bridge', () => {
+    vi.stubGlobal('window', {})
+    try {
+      expect(createBrowserAdapter('none')).not.toBeNull()
+      expect(createBrowserAdapter('tauri')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('does not obtain native window resources without the bridge', () => {
     expect(createWindowAdapter('none')).toBeNull()
     expect(mocks.getCurrentWebviewWindow).not.toHaveBeenCalled()

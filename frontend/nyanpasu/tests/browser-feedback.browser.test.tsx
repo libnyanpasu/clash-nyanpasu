@@ -202,3 +202,26 @@ test('transient info snackbars do not dismiss an active confirmation and queued 
   await page.getByRole('button', { name: m.common_close() }).click()
   await expect(queuedWarning).resolves.toBeUndefined()
 })
+
+test('hosts feedback on a simulated desktop surface without a Tauri bridge', async ({
+  onTestFinished,
+}) => {
+  const view = await render(
+    <PlatformProvider
+      platform={{ surface: 'desktop', clientOs: 'windows' }}
+      bridge="none"
+    >
+      <SnackbarProvider>
+        <BrowserFeedbackProvider>
+          <p>content</p>
+        </BrowserFeedbackProvider>
+      </SnackbarProvider>
+    </PlatformProvider>,
+  )
+  onTestFinished(() => view.unmount())
+
+  const confirmed = ask('Reload the core?')
+  await expect.element(page.getByRole('alertdialog')).toBeInTheDocument()
+  await page.getByRole('button', { name: m.common_yes() }).click()
+  await expect(confirmed).resolves.toBe(true)
+})

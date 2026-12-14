@@ -1,3 +1,4 @@
+import { useRuntime } from '@nyanpasu/platform/react'
 import type { StorageUsage } from '@nyanpasu/rpc/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Channel } from '@tauri-apps/api/core'
@@ -13,6 +14,7 @@ const USAGE_STALE_TIME = 60_000
  */
 export const useAppDirs = () => {
   const api = useQueryApi()
+  const runtime = useRuntime()
   const queryClient = useQueryClient()
 
   const locations = useQuery(api.queries.getStorageLocations())
@@ -23,7 +25,12 @@ export const useAppDirs = () => {
     queryKey: usageKey,
     queryFn: async () => {
       let settled = false
-      const progress = new Channel<StorageUsage>()
+      // `new Channel()` registers a Tauri callback, so avoid it when no native
+      // bridge is present while preserving the `onmessage` slot for fakes.
+      const progress =
+        runtime.bridge === 'tauri'
+          ? new Channel<StorageUsage>()
+          : ({ onmessage: () => {} } as unknown as Channel<StorageUsage>)
       progress.onmessage = (running) => {
         // A frame that arrives after the reply must not replace the final figures.
         if (!settled) {

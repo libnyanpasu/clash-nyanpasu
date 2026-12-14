@@ -44,18 +44,18 @@ const PUBLIC_SOURCE = { ip: '203.0.113.50', region: 'CN' }
 const INBOUNDS = ['mixed', 'tun', 'alice']
 
 const DESTINATIONS = [
-  { target: 'www.google.com', region: 'US' },
-  { target: 'api.github.com', region: 'US' },
-  { target: 'store.steampowered.com', region: 'US' },
-  { target: 'cdn.jsdelivr.net', region: 'JP' },
-  { target: 'www.bilibili.com', region: 'CN' },
-  { target: 'www.baidu.com', region: 'CN' },
-  { target: 'api.telegram.org', region: 'NL' },
+  { target: 'www.example.com', region: 'US' },
+  { target: 'api.example.com', region: 'US' },
+  { target: 'store.example.com', region: 'US' },
+  { target: 'cdn.example.net', region: 'JP' },
+  { target: 'video.example.cn', region: 'CN' },
+  { target: 'search.example.cn', region: 'CN' },
+  { target: 'chat.example.org', region: 'NL' },
   // Reached through a proxy only, so the core's local DNS is all that places them.
-  { target: 'www.bbc.co.uk', region: 'GB', proxied: true },
-  { target: 'www.spiegel.de', region: 'DE' },
-  { target: 'www.naver.com', region: 'KR' },
-  { target: 'www.netflix.com', region: 'SG', proxied: true },
+  { target: 'news.example.co.uk', region: 'GB', proxied: true },
+  { target: 'press.example.de', region: 'DE' },
+  { target: 'portal.example.kr', region: 'KR' },
+  { target: 'stream.example.com', region: 'SG', proxied: true },
   // Addresses the client connected to itself.
   { target: '149.154.167.51', region: 'NL' },
   { target: '192.168.1.1', region: 'unknown' },
@@ -64,19 +64,19 @@ const DESTINATIONS = [
 
 const CHAINS = [
   ['DIRECT'],
-  ['HK-01', 'Auto', 'Proxy'],
-  ['JP-02', 'Auto', 'Proxy'],
-  ['US-03', 'Proxy'],
+  ['Hong Kong 01', 'Auto', 'Proxy'],
+  ['Tokyo 02', 'Auto', 'Proxy'],
+  ['Los Angeles 01', 'Proxy'],
 ]
 
 const RULES = [
   { kind: 'GeoSite', payload: 'cn' },
   { kind: 'GeoIP', payload: 'CN' },
-  { kind: 'DomainSuffix', payload: 'google.com' },
+  { kind: 'DomainSuffix', payload: 'example.com' },
   { kind: 'Match', payload: '' },
 ]
 
-const PROFILES = ['mock-profile-a', 'mock-profile-b']
+const PROFILES = ['demo-aurora', 'demo-home']
 
 /** Longer ranges hold more of the same traffic. */
 const RANGE_SCALE: Record<TrafficRange, number> = {

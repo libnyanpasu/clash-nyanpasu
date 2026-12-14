@@ -1,0 +1,87 @@
+name: '[Release] Deploy Web Demo'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/deploy-web-demo.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: web-demo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish Web Demo
+    if: github.repository == 'libnyanpasu/clash-nyanpasu'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web demo
+        run: pnpm run web:build:demo
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+
+      # Publish the static bundle to an orphan branch that libnyanpasu.github.io
+      # checks out into dist/app/ so nyanpasu.org/app and /app/studio serve it.
+      - name: Publish bundle to web-demo branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          WORK=$(mktemp -d)
+          cp -a frontend/nyanpasu/dist-demo/. "$WORK/"
+          touch "$WORK/.nojekyll"
+          git -C "$WORK" init -b web-demo
+          git -C "$WORK" config user.name 'github-actions[bot]'
+          git -C "$WORK" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C "$WORK" add -A
+          git -C "$WORK" commit -m "chore(web-demo): publish from ${SOURCE_SHA}"
+          git -C "$WORK" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          git -C "$WORK" push --force origin web-demo:web-demo
+
+      - name: Create website app token
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: libnyanpasu
+          repositories: libnyanpasu.github.io
+          permission-contents: write
+
+      - name: Notify website to redeploy /app
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          jq -n --arg sha "$SOURCE_SHA" \
+            '{event_type: "clash-nyanpasu-web-demo", client_payload: {sha: $sha}}' \
+            | gh api --method POST repos/libnyanpasu/libnyanpasu.github.io/dispatches --input -

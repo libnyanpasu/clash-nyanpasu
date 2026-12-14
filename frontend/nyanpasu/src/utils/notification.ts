@@ -4,8 +4,9 @@ import {
 } from '@/components/providers/browser-feedback-provider'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
+import { getRuntime } from '@/services/runtime'
 import { writeClipboardText } from '@/utils/clipboard'
-import { detectRuntime, showWebNotification } from '@nyanpasu/platform'
+import { showWebNotification } from '@nyanpasu/platform'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type { NativeDialogButtons, NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
@@ -28,8 +29,9 @@ export const notification = async ({ title, body }: NotificationOptions) => {
   if (!title) {
     throw new Error('missing message argument!')
   }
-  const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  const runtime = getRuntime()
+  // Without the native bridge the page shows its own notifications and dialogs.
+  if (runtime.bridge !== 'tauri') {
     await showWebNotification({ title, body })
     return
   }
@@ -44,8 +46,6 @@ export const notification = async ({ title, body }: NotificationOptions) => {
     return
   }
 
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Notifications are unavailable in this runtime')
   await commands.showNativeNotification(title, body ?? null)
 }
 
@@ -116,16 +116,13 @@ export const ask = async (
   value: string,
   options?: string | Pick<MessageOptions, 'title' | 'kind'>,
 ) => {
-  const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  if (getRuntime().bridge !== 'tauri') {
     return await requestBrowserAsk({
       message: value,
       title: typeof options === 'string' ? options : options?.title,
       kind: typeof options === 'string' ? 'info' : (options?.kind ?? 'info'),
     })
   }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Dialogs are unavailable in this runtime')
 
   const title = typeof options === 'string' ? options : (options?.title ?? null)
   const kind = typeof options === 'string' ? 'info' : (options?.kind ?? 'info')
@@ -169,8 +166,7 @@ export const message = async (
     }
   }
 
-  const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  if (getRuntime().bridge !== 'tauri') {
     await requestBrowserMessage({
       message: value,
       title: dialog?.title,
@@ -179,8 +175,6 @@ export const message = async (
     })
     return
   }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Dialogs are unavailable in this runtime')
 
   const copyLabel = m.common_copy_error_details()
   const buttons = nativeButtons(

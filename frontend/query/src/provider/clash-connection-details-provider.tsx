@@ -8,7 +8,10 @@ import {
   type PropsWithChildren,
 } from 'react'
 import { useRuntime } from '@nyanpasu/platform/react'
-import { createConnectionDetailsTransport } from '@nyanpasu/rpc'
+import {
+  createConnectionDetailsTransport,
+  type ConnectionDetailsTransport,
+} from '@nyanpasu/rpc'
 import type {
   ClashConnectionDetails_Deserialize,
   ClashConnectionDetails_Serialize,
@@ -96,6 +99,7 @@ export const ClashConnectionDetailsFreezeBoundary = ({
 
 export const ClashConnectionDetailsProvider = ({
   connectorState,
+  transport: providedTransport,
   children,
 }: PropsWithChildren<{
   /**
@@ -104,6 +108,8 @@ export const ClashConnectionDetailsProvider = ({
    * neither depends on nor needs `ClashWSProvider` mounted to be tested.
    */
   connectorState: ClashConnectionsConnectorState
+  /** Optional override (such as the web demo's in-page mock stream). */
+  transport?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
 }>) => {
   const rpc = useRpc()
   const runtime = useRuntime()
@@ -151,6 +157,7 @@ export const ClashConnectionDetailsProvider = ({
     setFrame(null)
 
     const transport =
+      providedTransport ??
       createConnectionDetailsTransport<ClashConnectionDetails_Serialize>(
         runtime,
         {
@@ -187,7 +194,14 @@ export const ClashConnectionDetailsProvider = ({
       setStatus('idle')
       setError(null)
     }
-  }, [connectorState, hasSubscribers, retrySequence, rpc, runtime])
+  }, [
+    connectorState,
+    hasSubscribers,
+    providedTransport,
+    retrySequence,
+    rpc,
+    runtime,
+  ])
 
   const value = useMemo(
     () => ({ frame, status, connectorState, error, retry }),

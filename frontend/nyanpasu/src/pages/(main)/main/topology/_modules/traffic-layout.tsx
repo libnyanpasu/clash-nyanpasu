@@ -20,6 +20,7 @@ import { useMockTrafficNow } from '@/hooks/use-mock-traffic'
 import { m } from '@/paraglide/messages'
 import { usageAmount } from '@/utils/traffic-usage'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { mockTrafficReport } from '@nyanpasu/mock/generators'
 import { useLocalIpProbe, useSetting, useTrafficReport } from '@nyanpasu/query'
 import { type ReportRequest } from '@nyanpasu/rpc/types'
 import { Link, useMatches } from '@tanstack/react-router'
@@ -31,7 +32,6 @@ import {
   useDataPageBottomInset,
 } from '../../_modules/data-page'
 import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
-import { mockTrafficReport } from './mock-traffic'
 import Notice from './notice'
 import {
   pollInterval,

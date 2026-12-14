@@ -163,7 +163,7 @@ const isTransientNotice = (request: BrowserFeedbackRequest) =>
 
 export function BrowserFeedbackProvider({ children }: PropsWithChildren) {
   const runtime = useRuntime()
-  const browser = runtime.platform.surface === 'browser'
+  const browser = runtime.bridge !== 'tauri'
 
   const [activeModal, setActiveModal] = useState<QueuedFeedback | undefined>(
     undefined,

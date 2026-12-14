@@ -1,11 +1,12 @@
 import { rpc } from '@/services/rpc'
+import { getRuntime } from '@/services/runtime'
 import { probeWebviewCapabilities } from '@/utils/webview-capabilities'
-import { createBrowserAdapter, detectRuntime } from '@nyanpasu/platform'
+import { createBrowserAdapter } from '@nyanpasu/platform'
 
 const REPOSITORY_URL = 'https://github.com/libnyanpasu/clash-nyanpasu'
 
 async function openHelpLink(url: string) {
-  if (detectRuntime().bridge === 'tauri') return rpc.openThat(url)
+  if (getRuntime().bridge === 'tauri') return rpc.openThat(url)
   createBrowserAdapter()?.navigate(url)
 }
 

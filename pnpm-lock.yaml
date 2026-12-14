@@ -394,6 +394,15 @@ importers:
         specifier: 19.3.3
         version: 19.3.3
 
+  frontend/mock:
+    dependencies:
+      '@nyanpasu/rpc':
+        specifier: workspace:^
+        version: link:../rpc
+      es-toolkit:
+        specifier: 1.54.0
+        version: 1.54.0
+
   frontend/nyanpasu:
     dependencies:
       '@dnd-kit/collision':
@@ -432,6 +441,9 @@ importers:
       '@nyanpasu/hooks':
         specifier: workspace:^
         version: link:../hooks
+      '@nyanpasu/mock':
+        specifier: workspace:^
+        version: link:../mock
       '@nyanpasu/platform':
         specifier: workspace:^
         version: link:../platform

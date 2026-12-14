@@ -7,15 +7,19 @@ import { ResizeObserver } from '@juggle/resize-observer'
 import '@csstools/normalize.css/normalize.css'
 import '@csstools/normalize.css/opinionated.css'
 import '@fontsource-variable/inter'
-import { createRouter, RouterProvider } from '@tanstack/react-router'
+import {
+  createHashHistory,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import '@nyanpasu/theme/styles/fonts.css'
 import '@nyanpasu/theme/styles/theme.css'
 import './assets/styles/index.css'
 import './assets/styles/tailwind.css'
-import { detectRuntime } from '@nyanpasu/platform'
 import { routeTree } from './route-tree.gen'
 // installs error reporting before the app runs
 import { reactRootErrorOptions } from './services/error-reporting'
+import { getRuntime } from './services/runtime'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
@@ -47,9 +51,22 @@ applyDocumentFont(getCachedSystemFont())
 // Set up a Router instance
 const router = createRouter({
   routeTree,
-  context: { runtime: detectRuntime() },
+  context: { runtime: getRuntime() },
+  // Static hosting has no rewrites, and the studio embeds the demo in a frame.
+  history:
+    import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
+      ? createHashHistory()
+      : undefined,
   defaultPreload: 'intent',
 })
+
+if (import.meta.env.VITE_NYANPASU_BACKEND === 'mock') {
+  import('./demo/install')
+    .then(({ installDemo }) => installDemo((to) => router.history.push(to)))
+    .catch((error: unknown) =>
+      console.error('failed to install the demo', error),
+    )
+}
 
 // Register things for typesafety
 declare module '@tanstack/react-router' {

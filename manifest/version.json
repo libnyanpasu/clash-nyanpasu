@@ -4,9 +4,9 @@
     "mihomo": "v1.19.35",
     "mihomo_alpha": "alpha-af0c8cd",
     "clash_rs": "v0.12.1",
-    "clash_rs_alpha": "0.12.1-alpha+sha.776988b",
+    "clash_rs_alpha": "0.12.1-alpha+sha.b47089b",
     "meow": "v0.31.2",
-    "meow_alpha": "alpha-8563fc9",
+    "meow_alpha": "alpha-e82adf4",
     "clash_premium": "2023-09-05-gdcc8d87"
   },
   "arch_template": {
@@ -67,5 +67,5 @@
       "darwin-x64": "clash-darwin-amd64-n{}.gz"
     }
   },
-  "updated_at": "2026-12-13T22:18:18.096Z"
+  "updated_at": "2026-12-14T22:19:23.329Z"
 }

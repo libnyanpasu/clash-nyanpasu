@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import figlet from 'figlet'
 import { runCommand } from '../shared/command.ts'
@@ -30,56 +31,123 @@ interface CheckArgs {
   arch?: string
   'sidecar-host'?: string
   'cli-profile'?: string
+  'skip-alpha'?: boolean
+  only?: string
 }
 
-interface Task {
+export interface TaskRunContext {
+  onProgress?: (progress: DownloadProgress) => void
+  allowFallback: boolean
+}
+
+export interface Task {
   name: string
   version?: string
-  func: (
-    onProgress?: (progress: DownloadProgress) => void,
-  ) => Promise<ResolveInfo>
+  func: (context: TaskRunContext) => Promise<ResolveInfo>
   retry: number
   winOnly?: boolean
+  alpha?: boolean
 }
 
-async function runTask(
+export interface RunTaskOptions {
+  sleep?: (ms: number) => Promise<void>
+  random?: () => number
+  onFatal?: (taskName: string, err: unknown) => never
+}
+
+const RETRY_BASE_DELAY_MS = 2000
+const RETRY_MAX_DELAY_MS = 30_000
+
+export function computeRetryDelayMs(
+  attempt: number,
+  random: () => number = Math.random,
+): number {
+  const cap = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** attempt)
+  return Math.round(cap * (0.5 + random() * 0.5))
+}
+
+export function filterTasks(
+  tasks: readonly Task[],
+  options: { platform: string; skipAlpha?: boolean; only?: string },
+): Task[] {
+  let active = tasks.filter(
+    (task) => !task.winOnly || options.platform === 'win32',
+  )
+  if (options.skipAlpha) {
+    active = active.filter((task) => !task.alpha)
+  }
+  if (options.only) {
+    const requested = new Set(
+      options.only
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean),
+    )
+    const knownNames = new Set(tasks.map((task) => task.name))
+    const unknown = [...requested].filter((name) => !knownNames.has(name))
+    if (unknown.length > 0) {
+      throw new Error(
+        `unknown --only task(s): ${unknown.join(', ')} (available: ${[...knownNames].join(', ')})`,
+      )
+    }
+    active = active.filter((task) => requested.has(task.name))
+  }
+  return active
+}
+
+export async function runTask(
   queue: Task[],
   progress: ProgressRenderer,
+  options: RunTaskOptions = {},
 ): Promise<void> {
+  const sleep = options.sleep ?? ((ms: number) => delay(ms))
+  const random = options.random ?? Math.random
+  const onFatal =
+    options.onFatal ??
+    ((taskName: string, err: unknown): never => {
+      consola.fatal(`task::${taskName} failed`, err)
+      process.exit(1)
+    })
+
   const task = queue.shift()
   if (!task) return
 
   for (let attempt = 0; attempt < task.retry; attempt++) {
+    const isLastAttempt = attempt === task.retry - 1
     try {
       progress.update(
         task.name,
         'Pulling',
         task.version ? { version: task.version } : {},
       )
-      const info = await task.func((download) => {
-        progress.update(task.name, 'Pulling', {
-          version: normalizeVersion(download.version) ?? task.version,
-          size: formatProgressSize(download.downloaded, download.total),
-          speed: formatSpeed(download.speed),
-        })
+      const info = await task.func({
+        allowFallback: isLastAttempt,
+        onProgress: (download) => {
+          progress.update(task.name, 'Pulling', {
+            version: normalizeVersion(download.version) ?? task.version,
+            size: formatProgressSize(download.downloaded, download.total),
+            speed: formatSpeed(download.speed),
+          })
+        },
       })
       progress.update(task.name, 'Done', formatResolveInfo(info))
       break
     } catch (err) {
-      if (attempt === task.retry - 1) {
+      if (isLastAttempt) {
         progress.update(task.name, 'Failed')
         progress.finish()
-        consola.fatal(`task::${task.name} failed`, err)
-        process.exit(1)
+        onFatal(task.name, err)
       }
+      const waitMs = computeRetryDelayMs(attempt, random)
       progress.update(task.name, 'Retrying', {
-        note: `${attempt + 1}/${task.retry}`,
+        note: `${attempt + 1}/${task.retry} (${(waitMs / 1000).toFixed(1)}s)`,
         version: task.version,
       })
+      await sleep(waitMs)
     }
   }
 
-  return runTask(queue, progress)
+  return runTask(queue, progress, options)
 }
 
 async function resolveRustHost(): Promise<string | undefined> {
@@ -95,6 +163,8 @@ async function main(
       arch: { type: 'string' },
       'sidecar-host': { type: 'string' },
       'cli-profile': { type: 'string' },
+      'skip-alpha': { type: 'boolean' },
+      only: { type: 'string' },
     },
     strict: false,
   }).values as CheckArgs,
@@ -138,28 +208,31 @@ async function main(
     platform,
     arch,
     debugLog,
+    warnLog: (message: string) => consola.warn(message),
   }
   const tasks: Task[] = [
     {
       name: 'mihomo',
       version: versionManifest.latest.mihomo,
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveSidecar(resourceContext, binary.mihomo(), { force, onProgress }),
       retry: 5,
     },
     {
       name: 'mihomo-alpha',
-      func: (onProgress) =>
+      alpha: true,
+      func: ({ onProgress, allowFallback }) =>
         resolveSidecar(resourceContext, binary.mihomoAlpha(), {
           force,
           onProgress,
+          allowFallback,
         }),
       retry: 5,
     },
     {
       name: 'clash-rs',
       version: versionManifest.latest.clash_rs,
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveSidecar(resourceContext, binary.clashRs(), {
           force,
           onProgress,
@@ -168,40 +241,44 @@ async function main(
     },
     {
       name: 'clash-rs-alpha',
-      func: (onProgress) =>
+      alpha: true,
+      func: ({ onProgress, allowFallback }) =>
         resolveSidecar(resourceContext, binary.clashRsAlpha(), {
           force,
           onProgress,
+          allowFallback,
         }),
       retry: 5,
     },
     {
       name: 'meow',
       version: versionManifest.latest.meow,
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveSidecar(resourceContext, binary.meow(), { force, onProgress }),
       retry: 5,
     },
     {
       name: 'meow-alpha',
+      alpha: true,
       version: versionManifest.latest.meow_alpha,
-      func: (onProgress) =>
+      func: ({ onProgress, allowFallback }) =>
         resolveSidecar(resourceContext, binary.meowAlpha(), {
           force,
           onProgress,
+          allowFallback,
         }),
       retry: 5,
     },
     {
       name: 'wintun',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveWintun(resourceContext, force ?? false, onProgress),
       retry: 5,
       winOnly: true,
     },
     {
       name: 'nyanpasu-service',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveSidecar(resourceContext, binary.nyanpasuService(), {
           force,
           onProgress,
@@ -230,7 +307,7 @@ async function main(
     },
     {
       name: 'mmdb',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveResource(
           resourceContext,
           {
@@ -244,7 +321,7 @@ async function main(
     },
     {
       name: 'geoip',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveResource(
           resourceContext,
           {
@@ -258,7 +335,7 @@ async function main(
     },
     {
       name: 'geosite',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveResource(
           resourceContext,
           {
@@ -272,7 +349,7 @@ async function main(
     },
     {
       name: 'enableLoopback',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveEnableLoopback(
           resourceContext,
           getEnableLoopbackInfo(WORKSPACE_ROOT, arch),
@@ -283,7 +360,7 @@ async function main(
     },
     {
       name: 'enableLoopbackBootstrapper',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveEnableLoopbackBootstrapper(
           resourceContext,
           getEnableLoopbackInfo(WORKSPACE_ROOT, arch),
@@ -294,9 +371,11 @@ async function main(
     },
   ]
 
-  const activeTasks = tasks.filter(
-    (task) => !task.winOnly || platform === 'win32',
-  )
+  const activeTasks = filterTasks(tasks, {
+    platform,
+    skipAlpha: args['skip-alpha'],
+    only: args.only,
+  })
   const progress = new ProgressRenderer(
     activeTasks.map((task) => task.name),
     consola,

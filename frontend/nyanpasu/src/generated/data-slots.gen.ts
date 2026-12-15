@@ -1298,6 +1298,8 @@ export const DATA_SLOTS = [
   'usage-notice-actions',
   'usage-notice-agree',
   'usage-notice-content',
+  'usage-notice-dialog',
+  'usage-notice-row',
   'usage-notice-step',
   'uwp-tools-button-card',
   'web-ui-card',

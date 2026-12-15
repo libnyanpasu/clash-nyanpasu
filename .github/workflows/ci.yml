@@ -143,7 +143,7 @@ jobs:
         if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         with:
           workspaces: 'backend'
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: false
 
       # Git dependencies are cloned from GitHub, which sometimes resets the
       # connection mid-clone; cargo does not retry that, so retry it here
@@ -325,6 +325,16 @@ jobs:
         env:
           NODE_OPTIONS: '--max_old_space_size=4096'
 
+      - name: Free up disk space
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.BACKEND == 'true'
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h
+
       - name: Build Backend
         if: env.BACKEND == 'true'
         run: cargo build --profile ci-release --manifest-path backend/Cargo.toml
@@ -433,7 +443,6 @@ jobs:
           sudo rm -rf /usr/local/lib/android
           sudo rm -rf /opt/ghc
           sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force
           df -h
 
       - name: Install test browser

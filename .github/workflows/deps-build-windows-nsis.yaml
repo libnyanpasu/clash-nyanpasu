@@ -135,6 +135,7 @@ jobs:
         with:
           workspaces: 'backend'
           key: ${{ inputs.arch }}
+          save-if: ${{ inputs.nightly == false }}
 
       - name: Install Node.js dependencies
         run: |

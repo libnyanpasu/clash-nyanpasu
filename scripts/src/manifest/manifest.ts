@@ -165,6 +165,22 @@ export const resolveMihomo = async (): LatestVersionResolver => {
   return { name: 'mihomo', version, archMapping }
 }
 
+function extractCompleteVersionFromAssetList(
+  page: string,
+  archMapping: ArchMapping,
+): string | undefined {
+  let resolvedVersion: string | undefined
+
+  for (const template of Object.values(archMapping)) {
+    const version = extractVersionFromAssetList(page, template)
+    if (!version) return undefined
+    if (resolvedVersion && version !== resolvedVersion) return undefined
+    resolvedVersion = version
+  }
+
+  return resolvedVersion
+}
+
 export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   const archMapping: ArchMapping = {
     'windows-x86_64': 'mihomo-windows-amd64-v2-{}.zip',
@@ -175,14 +191,29 @@ export const resolveMihomoAlpha = async (): LatestVersionResolver => {
     'darwin-x64': 'mihomo-darwin-amd64-v2-{}.gz',
   }
 
-  const versionFromFile = (await fetchText(MIHOMO_ALPHA_VERSION_URL))?.trim()
-  const versionFromAssets = extractVersionFromAssetList(
-    (await fetchText(MIHOMO_ALPHA_ASSETS_URL)) ?? '',
-    archMapping['windows-x86_64'],
-  )
-  const alphaReleaseHash = [versionFromFile, versionFromAssets].find(
-    isValidVersion,
-  )
+  const [assetsPage, versionFileText] = await Promise.all([
+    fetchText(MIHOMO_ALPHA_ASSETS_URL),
+    fetchText(MIHOMO_ALPHA_VERSION_URL),
+  ])
+
+  let alphaReleaseHash: string | undefined
+  if (assetsPage !== undefined) {
+    // Upstream deletes and re-uploads Prerelease-Alpha assets non-atomically.
+    // Require all six platform assets to be present at the same version before
+    // recording it in manifest/version.json.
+    alphaReleaseHash = extractCompleteVersionFromAssetList(
+      assetsPage,
+      archMapping,
+    )
+    if (!alphaReleaseHash) {
+      throw new Error('Incomplete mihomo alpha release assets')
+    }
+  } else {
+    const versionFromFile = versionFileText?.trim()
+    if (isValidVersion(versionFromFile)) {
+      alphaReleaseHash = versionFromFile
+    }
+  }
 
   if (!alphaReleaseHash) {
     throw new Error('Unable to resolve mihomo alpha version')

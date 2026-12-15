@@ -541,7 +541,6 @@ function RouteComponent() {
                           fixed={name === currentGroup?.fixed}
                           onSelect={handleSelectProxy}
                           onDelayTest={handleDelayTest}
-                          onInspect={handleInspectProxy}
                           history={state.history}
                           delay={state.delay}
                           leaf={state.leaf}

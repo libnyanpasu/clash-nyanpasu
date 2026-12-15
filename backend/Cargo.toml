@@ -156,8 +156,24 @@ strip = 'symbols'
 [profile.dev]
 debug = 'line-tables-only'
 
+# Omit debug info for third-party dependencies to shrink target/debug disk usage
+# and test binary sizes (test inherits dev package overrides automatically).
+[profile.dev.package.'*']
+debug = 0
+
+# Optimize proc-macros and build scripts during dev builds.
+[profile.dev.build-override]
+opt-level = 3
+
 [profile.test]
 debug = 'line-tables-only'
+
+# Faster release verification profile for CI (thin LTO + parallel codegen);
+# shipping releases keep [profile.release] with fat LTO and codegen-units = 1.
+[profile.ci-release]
+inherits = 'release'
+lto = 'thin'
+codegen-units = 16
 
 # Release code with line tables, so heap profilers can resolve allocation
 # stacks to source lines. Codegen units only change inlining and layout, not

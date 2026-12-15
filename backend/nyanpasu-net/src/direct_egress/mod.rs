@@ -2,7 +2,7 @@
 //! servers first (UDP phase, then TCP fallback phase with staggered hedging),
 //! then the accepted HTTP lookup services.
 
-mod doh;
+pub(crate) mod doh;
 mod stun;
 #[cfg(test)]
 mod tests;
@@ -53,7 +53,7 @@ const PRIMARY_WITH_FALLBACK_BUDGET: Duration = Duration::from_millis(1500);
 const MIN_FALLBACK_RETRY_WINDOW: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Family {
+pub(crate) enum Family {
     Ipv4,
     Ipv6,
 }

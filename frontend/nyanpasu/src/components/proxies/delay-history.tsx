@@ -49,7 +49,7 @@ function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
   }
 
   return (
-    <div className="space-y-2 py-1" data-slot="proxy-delay-history">
+    <div className="max-w-72 space-y-2 py-1" data-slot="proxy-delay-history">
       <div className="font-medium">{m.proxies_delay_history_title()}</div>
       {recent.length === 0 ? (
         <EmptyState
@@ -72,7 +72,7 @@ function DelayHistoryContent({ history }: { history: DelayHistorySample[] }) {
                 {delay > 0 ? (
                   <DelayChip delay={delay} />
                 ) : (
-                  <span className="text-red-500">
+                  <span className="text-error">
                     {m.proxies_delay_history_failed()}
                   </span>
                 )}

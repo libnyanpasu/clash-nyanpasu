@@ -416,6 +416,7 @@ pub enum PublicClashReadError {
     SettingsUnavailable,
     ProxiesUnavailable,
     UnknownGroup,
+    UnknownProxy,
     DelayTestFailed,
     VersionUnavailable,
     RulesUnavailable,

@@ -30,10 +30,12 @@
 # any build/CI step that sets RUSTFLAGS must also include `target-feature=+aes,...`.
 
 [target.x86_64-pc-windows-msvc]
-rustflags = ['-C', 'target-feature=+aes,+sse2']
+linker = 'rust-lld'
+rustflags = ['-C', 'target-feature=+aes,+sse2', '-C', 'linker-flavor=lld-link']
 
 [target.aarch64-pc-windows-msvc]
-rustflags = ['-C', 'target-feature=+aes,+neon']
+linker = 'rust-lld'
+rustflags = ['-C', 'target-feature=+aes,+neon', '-C', 'linker-flavor=lld-link']
 
 [target.x86_64-unknown-linux-gnu]
 rustflags = ['-C', 'target-feature=+aes,+sse2']

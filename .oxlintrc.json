@@ -23,6 +23,7 @@
     "manifest/site/updater/*",
     "!manifest/site/updater/.gitkeep",
     "backend/tauri/gen/",
+    "frontend/nyanpasu/src/paraglide/",
     "**/index.html",
     "**/node_modules/",
     "node_modules/",

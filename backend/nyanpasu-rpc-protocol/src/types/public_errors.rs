@@ -36,6 +36,7 @@ pub enum PublicFailure {
     ClashRead(PublicClashReadError),
     CoreLogRead(PublicCoreLogReadError),
     ProfileSyncRead(PublicProfileSyncReadError),
+    FirstRun(super::FirstRunCommandError),
     Core { kind: CoreErrorKind },
 }
 

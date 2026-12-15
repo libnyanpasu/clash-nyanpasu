@@ -157,6 +157,8 @@ export function ipcErrorMessage(
       return coreLogReadErrorMessage(error.kind.error)
     case 'profile_sync_read':
       return profileSyncReadErrorMessage(error.kind.error)
+    case 'first_run':
+      return m.error_first_run_stale_revision()
     case 'public':
       return publicFailureMessage(error.kind.error)
     case 'system_dns':
@@ -454,6 +456,8 @@ function publicFailureMessage(failure: PublicFailure): string {
       return coreLogReadErrorMessage(failure.error)
     case 'profile_sync_read':
       return profileSyncReadErrorMessage(failure.error)
+    case 'first_run':
+      return m.error_first_run_stale_revision()
     case 'core':
       return coreReasonMessage(failure.error.kind)
   }

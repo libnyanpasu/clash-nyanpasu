@@ -1519,6 +1519,7 @@
   "error_runtime_core_reason_operation_conflict": "另一个内核操作正在进行",
   "error_runtime_core_reason_backend_unavailable": "无法连接内核或服务",
   "error_runtime_core_reason_internal": "发生内部错误",
+  "error_first_run_stale_revision": "使用须知已更新，请重新阅读。",
   "error_public_internal_error": "发生内部错误",
   "error_public_profiles_fetch_subscription_status": "无法下载配置 (HTTP {status})",
   "error_public_profiles_fetch_subscription_failed": "无法下载配置",

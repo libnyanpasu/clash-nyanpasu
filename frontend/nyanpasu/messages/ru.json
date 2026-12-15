@@ -1588,6 +1588,7 @@
   "error_runtime_core_reason_operation_conflict": "выполняется другая операция ядра",
   "error_runtime_core_reason_backend_unavailable": "нет связи с ядром или службой",
   "error_runtime_core_reason_internal": "внутренняя ошибка",
+  "error_first_run_stale_revision": "Уведомление об использовании обновлено. Прочитайте его ещё раз.",
   "error_public_internal_error": "Произошла внутренняя ошибка",
   "error_public_profiles_fetch_subscription_status": "Не удалось скачать профиль (HTTP {status})",
   "error_public_profiles_fetch_subscription_failed": "Не удалось загрузить профиль",

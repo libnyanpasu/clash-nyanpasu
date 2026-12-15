@@ -6,10 +6,12 @@
 mod connection_receive;
 mod connections;
 mod errors;
+mod first_run;
 mod public_errors;
 
 pub use connections::{ClashConnection, ClashConnectionDetails};
 pub use errors::*;
+pub use first_run::FirstRunCommandError;
 pub use public_errors::*;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]

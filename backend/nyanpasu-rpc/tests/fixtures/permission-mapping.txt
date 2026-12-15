@@ -1,5 +1,6 @@
 # P0-2 mapping of every protected resource; reviewed with mapping.md.
 # kind | name | permission | namespace | sensitive | override | targets | origin
+command | accept_usage_notice | settings:write | settings.first_run |  |  | desktop | tauri/src/ipc/settings/first_run.rs
 command | activate_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | apply_network_automation | system:write | system.network |  |  | desktop | nyanpasu-rpc/src/commands/runtime.rs
 command | ask_native_dialog | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
@@ -74,6 +75,7 @@ command | get_core_log_status_summary | logs:read | logs.core |  |  | desktop,ht
 command | get_core_status | system:read | system.core | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_core_status_summary | system:read | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_core_version | system:read | system.core |  |  | desktop | tauri/src/ipc.rs
+command | get_first_run_status | settings:read | settings.first_run |  |  | desktop,http,local | nyanpasu-rpc/src/commands/settings/first_run.rs
 command | get_hotkey_functions | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_hotkeys | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/storage.rs
 command | get_http_server_status | system:read | system.status |  |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
@@ -111,6 +113,7 @@ command | get_traffic_summary | traffic:read | traffic.usage |  |  | desktop,htt
 command | get_transparent_proxy_diagnostics | system:read | system.proxy | sensitive |  | desktop | tauri/src/ipc.rs
 command | get_transparent_proxy_status | system:read | system.proxy | sensitive |  | desktop | tauri/src/ipc.rs
 command | get_transparent_proxy_status_summary | system:read | system.proxy |  |  | desktop | tauri/src/ipc.rs
+command | get_usage_notice_required | meta:read | meta |  |  | desktop,http,local | nyanpasu-rpc/src/commands/meta/mod.rs
 command | import_profile | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | inspect_applied_runtime | profile:read | profile.runtime | sensitive |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | inspect_candidate_node | profile:read | profile.runtime | sensitive |  | desktop | nyanpasu-rpc/src/commands/profile/runtime.rs

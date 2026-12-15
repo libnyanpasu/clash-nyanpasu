@@ -98,12 +98,12 @@ parts, and a file no rule matches checks every part. Push runs disable
 `Build Tauri` and `Unit Test` depend only on `Changes` (not `Lint`) so they run
 in parallel with `Lint`.
 
-| Part       | Lint                                                                       | Unit Test                                          | Build Tauri                     |
-| ---------- | -------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------- |
-| any change | Ubuntu: Prettier                                                           | —                                                  | —                               |
-| `frontend` | Ubuntu: oxlint, Stylelint, TypeScript, frontend boundaries                 | Ubuntu: Vitest                                     | Ubuntu: `pnpm -r build`         |
-| `backend`  | every OS: Clippy, rustfmt; Ubuntu: architecture ledger, backend boundaries | every OS: `cargo test`; Ubuntu: bindings freshness | every OS: release `cargo build` |
-| `scripts`  | Ubuntu: `lint:ts:scripts`, frontend and backend boundaries                 | every OS: `test:scripts`                           | —                               |
+| Part       | Lint                                                                       | Unit Test                                          | Build Tauri                          |
+| ---------- | -------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------ |
+| any change | Ubuntu: Prettier                                                           | —                                                  | —                                    |
+| `frontend` | Ubuntu: oxlint, Stylelint, TypeScript, frontend boundaries                 | Ubuntu: Vitest                                     | Ubuntu: `pnpm -r build`              |
+| `backend`  | every OS: Clippy, rustfmt; Ubuntu: architecture ledger, backend boundaries | every OS: `cargo test`; Ubuntu: bindings freshness | every OS: `ci-release` `cargo build` |
+| `scripts`  | Ubuntu: `lint:ts:scripts`, frontend and backend boundaries                 | every OS: `test:scripts`                           | —                                    |
 
 The ruleset requires every matrix check of Lint, Build Tauri and Unit Test by
 name. A job skipped by a job-level `if` reports once without its matrix, so those

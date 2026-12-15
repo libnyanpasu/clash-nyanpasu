@@ -30,10 +30,8 @@ test('shows the current mode and saves the selected one', async ({
     vi.clearAllMocks()
   })
 
-  const trigger = view.getByRole('button', {
-    name: new RegExp(
-      m.settings_nyanpasu_enhance_break_when_proxy_change_label(),
-    ),
+  const trigger = view.getByRole('combobox', {
+    name: m.settings_nyanpasu_enhance_break_when_proxy_change_label(),
   })
   await expect
     .poll(() => trigger.element().textContent)
@@ -42,14 +40,14 @@ test('shows the current mode and saves the selected one', async ({
   await trigger.click()
   await expect
     .element(
-      view.getByRole('menuitemcheckbox', {
+      view.getByRole('option', {
         name: m.settings_nyanpasu_enhance_break_when_proxy_change_all(),
       }),
     )
-    .toBeChecked()
+    .toHaveAttribute('data-state', 'checked')
 
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_nyanpasu_enhance_break_when_proxy_change_group(),
     })
     .click()
@@ -69,14 +67,12 @@ test('shows an error when saving fails', async ({ onTestFinished }) => {
   })
 
   await view
-    .getByRole('button', {
-      name: new RegExp(
-        m.settings_nyanpasu_enhance_break_when_proxy_change_label(),
-      ),
+    .getByRole('combobox', {
+      name: m.settings_nyanpasu_enhance_break_when_proxy_change_label(),
     })
     .click()
   await view
-    .getByRole('menuitemcheckbox', {
+    .getByRole('option', {
       name: m.settings_nyanpasu_enhance_break_when_proxy_change_off(),
     })
     .click()

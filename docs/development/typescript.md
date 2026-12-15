@@ -232,6 +232,61 @@ Use a feature-scoped context and hook when multiple descendants share state or
 callbacks; expose only the values they share. Keep each page's composition and
 page-specific data selection in its route.
 
+## Choose the control for a setting value
+
+A setting that takes one value from a fixed set is a row with its title and optional
+description at the start and a chip `Select` (`variant="chip"`) at the end, like the
+DNS enhanced mode. The trigger shows the current value, so nothing has to be opened to
+read it, and every setting of this kind looks and behaves the same.
+
+```tsx
+<Item data-slot="tun-stack-selector">
+  <ItemContent>
+    <ItemTitle>{m.settings_clash_settings_tun_stack_label()}</ItemTitle>
+  </ItemContent>
+
+  <ItemTrailing>
+    <Select variant="chip" value={stack} onValueChange={handleStackChange}>
+      <SelectTrigger aria-label={m.settings_clash_settings_tun_stack_label()}>
+        <SelectValue />
+      </SelectTrigger>
+
+      <SelectContent>
+        {stacks.map((stack) => (
+          <SelectItem key={stack} value={stack}>
+            {STACK_LABELS[stack]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  </ItemTrailing>
+</Item>
+```
+
+- Put the explanation in `ItemDescription`, not in the menu. Disable the whole `Select`
+  while the value cannot change, and disable a `SelectItem` that is unavailable only in
+  the current state. Omit an option the platform or core can never offer.
+- Give the trigger an `aria-label` that repeats the row title. A row that still sits
+  in a `SettingsCard` places the same `Select` in its `ItemContainer`, where a
+  switch would go, so it matches the rows around it.
+- A `Select` value is a string. Map a `null` choice, such as "use the core default", to
+  a named sentinel constant and back in the change handler.
+- Inside a form or dialog, where the field sits with `Input`s, use the outlined
+  variant and the field name as the `SelectValue` placeholder, the same way
+  outlined text fields are labelled.
+
+Do not use these for choosing a setting value:
+
+- **A segmented button or tab-style button row.** It belongs to switching what a view
+  shows, such as tabs, filters, and scopes, and is not a place to edit a setting.
+- **A chevron row that opens a dropdown menu with checkable items.** A trailing chevron
+  means the row opens a sub-page or dialog (`SettingsLinkRow`, `ItemAction`), never a
+  menu of values.
+- **A dropdown menu.** A menu lists actions. Use it for commands, not to pick a value.
+
+A choice that is a visual picker in its own right, such as swatch or radio cards, or
+a grid with one choice per resource, may keep its specialized control.
+
 ## Compose modals and preserve their lifecycle
 
 - Compose ordinary dialogs with `Modal`, `ModalTrigger`, `ModalContent`, and

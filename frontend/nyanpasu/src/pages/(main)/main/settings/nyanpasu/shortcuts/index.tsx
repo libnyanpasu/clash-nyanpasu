@@ -1,9 +1,10 @@
+import { Badge } from '@nyanpasu/ui/badge'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
-import { SettingsGroup } from '../../../_modules/settings-card'
-import HotkeyManager from './_modules/hotket-manager'
+import HotkeyManager from './_modules/hotkey-manager'
+import { useHotkeySettings } from './_modules/use-hotkey-settings'
 
 export const Route = createFileRoute(
   '/(main)/main/settings/nyanpasu/shortcuts/',
@@ -15,17 +16,32 @@ export const Route = createFileRoute(
 })
 
 function RouteComponent() {
+  const { functions, hotkeys, setHotkey, configuredCount, total } =
+    useHotkeySettings()
+
   return (
     <>
-      <PageTitle />
+      <PageTitle
+        actions={
+          <Badge variant="secondary" size="sm" data-slot="hotkey-count">
+            {m.settings_nyanpasu_hotkey_count({
+              count: configuredCount,
+              total,
+            })}
+          </Badge>
+        }
+      />
 
       <ReadOnlyScope permissions={['settings:write']}>
-        <div className="space-y-4 px-4 pb-4">
-          <div data-slot="keyboard-settings-container">
-            <SettingsGroup>
-              <HotkeyManager />
-            </SettingsGroup>
-          </div>
+        <div
+          className="space-y-4 px-4 pb-4"
+          data-slot="keyboard-settings-container"
+        >
+          <HotkeyManager
+            functions={functions}
+            hotkeys={hotkeys}
+            onSave={setHotkey}
+          />
         </div>
       </ReadOnlyScope>
     </>

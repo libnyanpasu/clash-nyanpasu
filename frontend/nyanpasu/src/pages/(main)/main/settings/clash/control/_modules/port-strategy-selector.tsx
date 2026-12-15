@@ -1,22 +1,19 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { useClashSystemSetting } from '@nyanpasu/query'
 import { type PortStrategyKind } from '@nyanpasu/rpc/types'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function PortStrategySelector() {
   const { value, upsert } = useClashSystemSetting('external_controller')
@@ -34,43 +31,34 @@ export default function PortStrategySelector() {
   }
 
   return (
-    <SettingsCard data-slot="port-strategy-selector-card">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent
-            data-slot="port-strategy-selector-trigger"
-            asChild
+    <Item data-slot="port-strategy-selector">
+      <ItemContent>
+        <ItemTitle>{m.settings_clash_settings_port_strategy_label()}</ItemTitle>
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={current}
+          onValueChange={(kind) =>
+            handlePortStrategyChange(kind as PortStrategyKind)
+          }
+        >
+          <SelectTrigger
+            aria-label={m.settings_clash_settings_port_strategy_label()}
           >
-            <Button className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base">
-              <ItemContainer>
-                <ItemLabel>
-                  <ItemLabelText>
-                    {m.settings_clash_settings_port_strategy_label()}
-                  </ItemLabelText>
+            <SelectValue />
+          </SelectTrigger>
 
-                  <ItemLabelDescription>
-                    {messages[current]}
-                  </ItemLabelDescription>
-                </ItemLabel>
-
-                <ArrowForwardIosRounded />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {Object.entries(messages).map(([key, message]) => (
-            <DropdownMenuCheckboxItem
-              checked={current === key}
-              key={key}
-              onSelect={() => handlePortStrategyChange(key as PortStrategyKind)}
-            >
-              {message}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+          <SelectContent>
+            {Object.entries(messages).map(([key, message]) => (
+              <SelectItem key={key} value={key}>
+                {message}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

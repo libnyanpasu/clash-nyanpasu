@@ -249,14 +249,15 @@ test('the web interface switch and the port are saved without losing the rest', 
   })
 })
 
-const choice = (
+/** Opens the chip select named `group` and returns its option `option`. */
+const choice = async (
   view: Awaited<ReturnType<typeof render>>,
   group: () => string,
   option: () => string,
-) =>
-  view.getByRole('radiogroup', { name: group() }).getByRole('radio', {
-    name: option(),
-  })
+) => {
+  await view.getByRole('combobox', { name: group() }).click()
+  return view.getByRole('option', { name: option() })
+}
 
 test('optional authentication warns and offers anonymous permissions up to the operator role', async ({
   onTestFinished,
@@ -271,10 +272,12 @@ test('optional authentication warns and offers anonymous permissions up to the o
     view.getByText(m.settings_remote_access_auth_optional_warning()).query(),
   ).toBeNull()
 
-  await choice(
-    view,
-    m.settings_remote_access_auth_title,
-    m.settings_remote_access_auth_optional,
+  await (
+    await choice(
+      view,
+      m.settings_remote_access_auth_title,
+      m.settings_remote_access_auth_optional,
+    )
   ).click()
 
   expect(saved).toHaveBeenLastCalledWith({
@@ -356,12 +359,12 @@ test('the LAN scope brings HTTPS and authentication, allows the private networks
     name: m.settings_remote_access_tls_title(),
   })
   await expect.element(https).not.toBeChecked()
-  const lanScope = choice(
+  const lanScope = await choice(
     view,
     m.settings_remote_access_listen_title,
     m.settings_remote_access_listen_lan,
   )
-  await expect.element(lanScope).toBeEnabled()
+  await expect.element(lanScope).not.toHaveAttribute('aria-disabled', 'true')
 
   await lanScope.click()
 
@@ -386,13 +389,13 @@ test('the LAN scope brings HTTPS and authentication, allows the private networks
   await expect.element(https).toBeDisabled()
   await expect
     .element(
-      choice(
+      await choice(
         view,
         m.settings_remote_access_auth_title,
         m.settings_remote_access_auth_optional,
       ),
     )
-    .toBeDisabled()
+    .toHaveAttribute('aria-disabled', 'true')
 })
 
 test('every network is reachable only after choosing it, with its own warning', async ({
@@ -405,10 +408,12 @@ test('every network is reachable only after choosing it, with its own warning', 
     lan,
   )
 
-  await choice(
-    view,
-    m.settings_remote_access_listen_title,
-    m.settings_remote_access_listen_any,
+  await (
+    await choice(
+      view,
+      m.settings_remote_access_listen_title,
+      m.settings_remote_access_listen_any,
+    )
   ).click()
 
   // The allow list is kept for a later return to the LAN scope.
@@ -471,13 +476,13 @@ test('the LAN scope cannot be chosen while this computer has no network', async 
 
   await expect
     .element(
-      choice(
+      await choice(
         view,
         m.settings_remote_access_listen_title,
         m.settings_remote_access_listen_lan,
       ),
     )
-    .toBeDisabled()
+    .toHaveAttribute('aria-disabled', 'true')
 })
 
 test('HTTPS can be chosen on its own for the loopback scope', async ({
@@ -864,13 +869,12 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
     .fill('phone')
   // A role is chosen by default and explains itself; its grid shows what it grants and cannot
   // be edited.
+  const grant = dialog.getByRole('combobox', {
+    name: m.settings_remote_access_token_grant(),
+  })
   await expect
-    .element(
-      dialog.getByRole('radio', {
-        name: m.settings_remote_access_role_viewer(),
-      }),
-    )
-    .toBeChecked()
+    .element(grant)
+    .toHaveTextContent(m.settings_remote_access_role_viewer())
   await expect
     .element(
       dialog.getByText(m.settings_remote_access_role_viewer_description()),
@@ -890,8 +894,9 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
       })
       .query(),
   ).toBeNull()
-  await dialog
-    .getByRole('radio', { name: m.settings_remote_access_role_admin() })
+  await grant.click()
+  await view
+    .getByRole('option', { name: m.settings_remote_access_role_admin() })
     .click()
   await expect
     .element(
@@ -906,8 +911,9 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
     )
     .toBeVisible()
   // A custom map offers every resource but remote.
-  await dialog
-    .getByRole('radio', { name: m.settings_remote_access_role_custom() })
+  await grant.click()
+  await view
+    .getByRole('option', { name: m.settings_remote_access_role_custom() })
     .click()
   expect(
     dialog

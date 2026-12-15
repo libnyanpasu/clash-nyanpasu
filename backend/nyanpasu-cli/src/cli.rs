@@ -82,6 +82,9 @@ pub enum Command {
     /// Read or patch application settings.
     #[command(subcommand)]
     Config(ConfigCommand),
+    /// Recover from custom CSS that made the interface unusable.
+    #[command(subcommand)]
+    CustomCss(CustomCssCommand),
     /// Administer remote access: the HTTP server, the local socket, tokens and sessions.
     /// Only the local socket offers these commands.
     #[command(subcommand)]
@@ -264,6 +267,13 @@ pub enum ConfigCommand {
         #[arg(value_name = "JSON")]
         patch: String,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CustomCssCommand {
+    /// Delete every custom CSS item and turn off every bundled preset. The interface goes
+    /// back to its default style at once; deleted CSS cannot be restored.
+    Clear,
 }
 
 /// Remote access administration. It needs `remote:write`, which only the desktop and the
@@ -755,6 +765,7 @@ impl Command {
             Self::Config(ConfigCommand::Patch { patch: text }) => {
                 plan("config_patch", json!({"patch": parse_json_object(text)?}))
             }
+            Self::CustomCss(CustomCssCommand::Clear) => plan("custom_css_clear", json!({})),
             Self::Remote(_)
             | Self::Methods
             | Self::Call(_)
@@ -821,6 +832,7 @@ mod tests {
             (&["traffic"], "traffic"),
             (&["config", "get"], "config_get"),
             (&["config", "patch", "{}"], "config_patch"),
+            (&["custom-css", "clear"], "custom_css_clear"),
         ] {
             let plan = parse(arguments).command.plan().unwrap().expect("a plan");
             assert_eq!(plan.name, name, "{arguments:?}");

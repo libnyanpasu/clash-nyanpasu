@@ -3,7 +3,11 @@ import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
+import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { createWindowAdapter } from '@nyanpasu/platform'
+import { usePlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { createFileRoute } from '@tanstack/react-router'
@@ -36,6 +40,22 @@ const AppContent = () => {
 }
 
 function RouteComponent() {
+  const { surface } = usePlatform()
+  if (surface !== 'desktop') return <MainLayout />
+  return (
+    <FirstRunGate>
+      <MainLayout />
+    </FirstRunGate>
+  )
+}
+
+function DeepLinkImport() {
+  useDeepLinkImport()
+  return null
+}
+
+function MainLayout() {
+  const [appWindow] = useState(createWindowAdapter)
   const isMobile = useIsMobile()
   const [floatingBoundary, setFloatingBoundary] =
     useState<HTMLDivElement | null>(null)
@@ -43,6 +63,7 @@ function RouteComponent() {
   return (
     <NyanpasuUpdateProvider>
       <ContextMenuProvider>
+        {appWindow?.label() === 'main' && <DeepLinkImport />}
         <div
           className={cn(
             'flex max-h-dvh min-h-dvh flex-col overflow-hidden',

@@ -424,6 +424,41 @@ async fn config_patch_works_over_the_socket_and_keeps_its_privilege_separation()
     shell.stop().await;
 }
 
+/// `custom-css clear` overwrites the stored state the interface reads, so a stylesheet that
+/// broke the interface is gone from every window.
+#[tokio::test]
+async fn custom_css_clear_replaces_the_stored_state_with_an_empty_one() {
+    let shell = Shell::start().await;
+    let stored = json!({"items": [{"id": "a", "name": "Broken", "enabled": true,
+        "source": "body { display: none }", "compiled": "body { display: none }"}],
+        "enabledPresets": ["vertical-navbar"]});
+    let seeded = shell
+        .cli(&[
+            "call",
+            "set_storage_item",
+            &json!({"key": "custom-css-items", "value": stored.to_string()}).to_string(),
+        ])
+        .await;
+    assert_eq!(seeded.status, ExitStatus::Success, "{}", seeded.stderr);
+
+    let cleared = shell.cli(&["custom-css", "clear"]).await;
+    assert_eq!(cleared.status, ExitStatus::Success, "{}", cleared.stderr);
+
+    let item = shell
+        .cli(&[
+            "--json",
+            "call",
+            "get_storage_item",
+            r#"{"key": "custom-css-items"}"#,
+        ])
+        .await
+        .json();
+    let value: Value = serde_json::from_str(item["value"].as_str().expect("a stored value"))
+        .expect("the stored value is JSON");
+    assert_eq!(value, json!({"items": [], "enabledPresets": []}), "{item}");
+    shell.stop().await;
+}
+
 /// Every curated command checks the permission the shell itself requires before it calls.
 #[test]
 fn curated_permissions_are_the_shell_requirements() {

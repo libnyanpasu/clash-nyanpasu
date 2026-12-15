@@ -59,6 +59,9 @@ Change state, after confirming with the user:
 - `nyanpasu-cli --json tun on` and `nyanpasu-cli --json tun off`
 - `nyanpasu-cli --json conn close --all` drops every connection.
 - `nyanpasu-cli --json core restart` drops every connection while the core restarts.
+- `nyanpasu-cli --json custom-css clear` deletes every custom CSS item and turns off every
+  bundled preset. The CSS cannot be restored, so run it only when the user wants it gone,
+  such as when custom CSS has made the interface unusable.
 
 Streams (`logs tail -f`, `traffic -f`, `conn list -f`) run until interrupted. Prefer
 the one-shot forms, or stop the stream after the lines you need.

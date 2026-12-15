@@ -14,18 +14,15 @@ import {
   DialogTrigger,
   useDialog,
 } from '@nyanpasu/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
 import { Field, FieldControl, FieldLabel } from '@nyanpasu/ui/field'
 import { Input } from '@nyanpasu/ui/input'
 import {
-  SegmentedButton,
-  SegmentedButtonItem,
-} from '@nyanpasu/ui/segmented-button'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import type { HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -226,24 +223,29 @@ function CreateTokenDialog() {
                   {m.settings_remote_access_token_grant()}
                 </legend>
 
-                <SegmentedButton
-                  size="sm"
-                  aria-label={m.settings_remote_access_token_grant()}
+                <Select
+                  variant="outlined"
                   value={choice}
-                  onValueChange={(next) =>
-                    next && setChoice(next as GrantChoice)
-                  }
+                  onValueChange={(next) => setChoice(next as GrantChoice)}
                 >
-                  {ASSIGNABLE_ROLES.map((role) => (
-                    <SegmentedButtonItem key={role} value={role}>
-                      {ROLE_LABELS[role]()}
-                    </SegmentedButtonItem>
-                  ))}
+                  <SelectTrigger
+                    aria-label={m.settings_remote_access_token_grant()}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
 
-                  <SegmentedButtonItem value="custom">
-                    {m.settings_remote_access_role_custom()}
-                  </SegmentedButtonItem>
-                </SegmentedButton>
+                  <SelectContent>
+                    {ASSIGNABLE_ROLES.map((role) => (
+                      <SelectItem key={role} value={role}>
+                        {ROLE_LABELS[role]()}
+                      </SelectItem>
+                    ))}
+
+                    <SelectItem value="custom">
+                      {m.settings_remote_access_role_custom()}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
 
                 <p
                   className="text-on-surface-variant text-sm"
@@ -261,26 +263,25 @@ function CreateTokenDialog() {
                 <GrantReach held={held} />
               </fieldset>
 
-              <DropdownMenu align="start">
-                <DropdownMenuTrigger asChild>
-                  <Button variant="stroked" className="justify-start">
-                    {m.settings_remote_access_token_expiry()}:{' '}
-                    {expiryLabel(expiry)}
-                  </Button>
-                </DropdownMenuTrigger>
+              <Select
+                variant="outlined"
+                value={expiry}
+                onValueChange={(next) => setExpiry(next as ExpiryId)}
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={m.settings_remote_access_token_expiry()}
+                  />
+                </SelectTrigger>
 
-                <DropdownMenuContent>
+                <SelectContent>
                   {EXPIRIES.map((option) => (
-                    <DropdownMenuCheckboxItem
-                      key={option.id}
-                      checked={expiry === option.id}
-                      onSelect={() => setExpiry(option.id)}
-                    >
+                    <SelectItem key={option.id} value={option.id}>
                       {expiryLabel(option.id)}
-                    </DropdownMenuCheckboxItem>
+                    </SelectItem>
                   ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                </SelectContent>
+              </Select>
 
               {error && (
                 <p role="alert" className="text-error text-sm">

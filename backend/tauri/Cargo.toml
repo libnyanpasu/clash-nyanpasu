@@ -108,7 +108,7 @@ thiserror = { workspace = true }
 snafu = { workspace = true }
 parking_lot = { version = '0.13.0' }
 fs-err = { workspace = true }  # for more detailed io error
-itertools = '0.15'  # sweet iterator utilities
+itertools = '0.16'  # sweet iterator utilities
 rayon = '1.10'  # for iterator parallel processing
 ambassador = '0.5.0'  # for trait delegation
 strum = { version = '0.28', features = ['derive'] }  # for enum string conversion

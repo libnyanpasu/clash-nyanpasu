@@ -65,6 +65,12 @@ MAC addresses, so the safe settings view (`get_app_settings`) reduces them to
 `network_automation_enabled`; the rule editor reads the full config (a sensitive query) and
 writes through `patch_system_settings`.
 
+First-run acceptance uses its desktop-only `accept_usage_notice` mutation;
+neither ordinary nor system patches accept `first_run`. The `settings:read`
+status query returns details, while the non-sensitive `meta:read`
+`get_usage_notice_required` query returns only whether the desktop GUI gate is
+required (false on the standalone server).
+
 Hotkeys, service mode, remote access and the core selection keep their dedicated commands
 (`set_hotkeys`, `set_service_mode`, `set_remote_access`, `change_clash_core`). The whole
 `overrides` record is in no Clash patch: replacing it also writes the proxy mode and the
@@ -248,7 +254,7 @@ or credentials.
 checks on `/bridge/rpc`, credentials resolve in order as `Authorization: Bearer <token>` on
 `/bridge/*` only (`Principal::Token`), `nyanpasu_session` (`HttpOnly; SameSite=Strict; Path=/`)
 cookie (`Principal::Session`, `sess_...`), or (under `auth: optional` with `listen: local`)
-`Principal::Anonymous` with the `anonymous` role, which holds only capability discovery, plus
+`Principal::Anonymous` with the `anonymous` role, which holds only the non-sensitive meta queries, plus
 `anonymous_permissions` capped at the `operator` role by `cap_anonymous_permissions`, whatever
 the persisted settings say. The desktop window and the same-user local socket are the `owner`;
 a launch-code session is `admin`; a token, and every browser session opened with it, holds the
@@ -326,8 +332,9 @@ inherited and only narrows: a module below may declare a smaller `expose`, and a
 write its own. `namespace!(sensitive)` marks a subtree and `sensitive` marks one command. Both
 roots form one tree, so a native module (`tauri/src/ipc/system/os.rs`) inherits the settings
 of the shared one of the same path (`nyanpasu-rpc/src/commands/system`); native commands that
-stay on the desktop write `expose = []`. `meta` holds only `rpc_describe`, and a namespace is
-unconditional: `cfg` guards go on the declarations below it. A declaration outside a registered
+stay on the desktop write `expose = []`. `meta` holds only `rpc_describe` and
+`get_usage_notice_required`, and a namespace is unconditional: `cfg` guards go
+on the declarations below it. A declaration outside a registered
 top-level module is an error, and the attribute rejects `permission`, `http` and `local` at
 compile time.
 
@@ -393,7 +400,8 @@ source: the generator turns it into the `effect`, `permission` and `sensitive` f
 committed resource table and the capability inventory, and the Specta query/mutation groups
 that become the frontend bindings are checked against it.
 
-- The resources are `nyanpasu_config::application::Resource`: `meta` (only `rpc_describe`),
+- The resources are `nyanpasu_config::application::Resource`: `meta` (only
+  `rpc_describe` and `get_usage_notice_required`),
   `proxy`, `profile`, `settings`, `system`, `logs`, `traffic` and `remote` (never HTTP), one per
   top-level command module. A declaration's resource is the module it stands in.
 - `query` marks a command that only reads and changes nothing; it requires its resource's
@@ -842,7 +850,7 @@ The local command allowlist is exactly:
   `activate_profile`, `update_profile`, `import_profile`, `read_profile_file`
 - status: `get_configuration_status`, `get_configuration_status_summary`,
   `get_core_status`, `get_core_status_summary`
-- settings and core: `get_app_settings`, `get_clash_settings`, `set_proxy_mode`,
+- settings and core: `get_app_settings`, `get_first_run_status`, `get_clash_settings`, `set_proxy_mode`,
   `patch_app_config`, `patch_system_settings`, `patch_clash_system_config`,
   `change_clash_core`, `restart_sidecar`, `get_sys_proxy`
 - remote access: `get_http_server_status`, `get_local_socket_status`, `set_remote_access`,
@@ -854,7 +862,7 @@ The local command allowlist is exactly:
 - logs and storage: `query_core_logs`, `list_log_files`, `open_log_session`,
   `query_logs`, `close_log_session`, `get_storage_item`, `set_storage_item`,
   `remove_storage_item`
-- `rpc_describe`
+- `rpc_describe`, `get_usage_notice_required`
 
 These declarations reuse shared handlers and retain the existing HTTP exposure, except
 that the `remote` commands are never HTTP. The local principal is the same OS user

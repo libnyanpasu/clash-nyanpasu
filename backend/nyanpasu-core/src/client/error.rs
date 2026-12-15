@@ -26,6 +26,8 @@ pub enum ClientError {
     Runtime(#[from] nyanpasu_runtime_values::runtime_error::RuntimeError),
     #[error(transparent)]
     Window(#[from] super::hotkey::ports::WindowError),
+    #[error("first-run progress must be written by accept_usage_notice")]
+    FirstRunRequiresDedicatedCommand,
     #[error("{0}")]
     Custom(String),
 }

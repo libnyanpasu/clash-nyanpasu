@@ -228,7 +228,11 @@ function CustomCssItemsContent() {
           empty={items.length === 0}
           emptyMessage={m.settings_user_interface_custom_css_empty()}
           description={
-            <p>{m.settings_user_interface_custom_css_description()}</p>
+            <>
+              <p>{m.settings_user_interface_custom_css_description()}</p>
+
+              <p>{m.settings_user_interface_custom_css_recovery()}</p>
+            </>
           }
         >
           {items.map((item, index) => (

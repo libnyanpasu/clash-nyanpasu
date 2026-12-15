@@ -43,11 +43,95 @@ pub struct CompositionConfig {
 
     /// Members that only contribute their scoped-result proxies/nodes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub extend_proxies_from: Vec<ProfileId>,
+    pub extend_proxies_from: Vec<CompositionMember>,
+
+    /// What to do with a contributed proxy whose name is already taken.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub duplicate_names: DuplicateNamePolicy,
 
     /// Post-processing transforms after proxies have been extended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transforms: Vec<ProfileId>,
+}
+
+pub(super) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// A contributor of a composition.
+///
+/// Persists as a bare profile id when it has no prefix, so a file without
+/// prefixes stays readable by versions that only know the id form. Reads both
+/// forms. An empty prefix is the same as none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "CompositionMemberRepr", into = "CompositionMemberRepr")]
+pub struct CompositionMember {
+    pub profile: ProfileId,
+
+    /// Literal text prepended to every proxy name this member contributes.
+    pub prefix: Option<String>,
+}
+
+impl CompositionMember {
+    /// A member that contributes its proxies under their own names.
+    pub fn new(profile: ProfileId) -> Self {
+        Self {
+            profile,
+            prefix: None,
+        }
+    }
+
+    /// The prefix to apply, or `None` when it is absent or empty.
+    pub fn effective_prefix(&self) -> Option<&str> {
+        self.prefix.as_deref().filter(|prefix| !prefix.is_empty())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum CompositionMemberRepr {
+    Id(ProfileId),
+    Full {
+        profile: ProfileId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prefix: Option<String>,
+    },
+}
+
+impl From<CompositionMemberRepr> for CompositionMember {
+    fn from(repr: CompositionMemberRepr) -> Self {
+        match repr {
+            CompositionMemberRepr::Id(profile) => Self::new(profile),
+            CompositionMemberRepr::Full { profile, prefix } => Self {
+                profile,
+                prefix: prefix.filter(|prefix| !prefix.is_empty()),
+            },
+        }
+    }
+}
+
+impl From<CompositionMember> for CompositionMemberRepr {
+    fn from(member: CompositionMember) -> Self {
+        match member.prefix.filter(|prefix| !prefix.is_empty()) {
+            None => Self::Id(member.profile),
+            prefix => Self::Full {
+                profile: member.profile,
+                prefix,
+            },
+        }
+    }
+}
+
+/// How a composition resolves a contributed proxy whose name is already taken
+/// by a proxy or a proxy group.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DuplicateNamePolicy {
+    /// Drop an identical duplicate, rename a different proxy with a numeric suffix.
+    #[default]
+    Rename,
+    /// Drop every proxy whose name is taken.
+    Drop,
 }
 
 /// A named config transformer. Transform profiles are reusable but not activatable.
@@ -214,9 +298,25 @@ mod specta_wire {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             base: Option<crate::profile::ProfileId>,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
-            extend_proxies_from: Vec<crate::profile::ProfileId>,
+            extend_proxies_from: Vec<crate::profile::CompositionMember>,
+            #[serde(default, skip_serializing_if = "super::is_default")]
+            duplicate_names: crate::profile::DuplicateNamePolicy,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             transforms: Vec<crate::profile::ProfileId>,
+        },
+    }
+
+    /// A contributor of a composition: a bare profile id, or an object with a name prefix.
+    #[allow(dead_code)]
+    #[derive(Serialize, Deserialize, Type)]
+    #[specta(remote = super::CompositionMember)]
+    #[serde(untagged)]
+    enum CompositionMember {
+        Id(crate::profile::ProfileId),
+        Full {
+            profile: crate::profile::ProfileId,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            prefix: Option<String>,
         },
     }
 

@@ -1,0 +1,280 @@
+import DatabaseRounded from '~icons/material-symbols/database-rounded'
+import DnsRounded from '~icons/material-symbols/dns-rounded'
+import FolderRounded from '~icons/material-symbols/folder-rounded'
+import { useState, type ComponentType } from 'react'
+import { Alert } from '@nyanpasu/ui/alert'
+import { Button } from '@nyanpasu/ui/button'
+import { Input, PasswordInput } from '@nyanpasu/ui/input'
+import { ItemAction, ItemGroup } from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
+import { m } from '@/paraglide/messages'
+import { formatError } from '@/utils'
+import { useLockFn } from '@nyanpasu/hooks'
+import { useSync } from '@nyanpasu/query'
+import type {
+  ProviderKind,
+  SyncConnectionReport,
+  SyncNetwork,
+  SyncSettings,
+} from '@nyanpasu/rpc/types'
+import {
+  SettingsCard,
+  SettingsCardContent,
+} from '../../../_modules/settings-card'
+import {
+  SYNC_NETWORK_LABELS,
+  SYNC_NETWORKS,
+  SYNC_PROVIDER_LABELS,
+} from './sync-labels'
+import type { SyncProviderDraft } from './sync-provider-draft'
+
+export const SYNC_PROVIDER_ICONS = {
+  webdav: DnsRounded,
+  s3: DatabaseRounded,
+  fs: FolderRounded,
+} satisfies Record<ProviderKind, ComponentType>
+
+const PROVIDER_DESCRIPTIONS = {
+  webdav: m.settings_sync_provider_webdav_description,
+  s3: m.settings_sync_provider_s3_description,
+  fs: m.settings_sync_provider_fs_description,
+} satisfies Record<ProviderKind, () => string>
+
+/** The storage kinds this build offers, as a single-choice list. */
+export function SyncProviderChoice({
+  draft,
+  kinds,
+}: {
+  draft: SyncProviderDraft
+  kinds: ProviderKind[]
+}) {
+  return (
+    <ItemGroup role="radiogroup" data-slot="sync-provider-choice">
+      {kinds.map((kind) => {
+        const Icon = SYNC_PROVIDER_ICONS[kind]
+
+        return (
+          <ItemAction
+            key={kind}
+            role="radio"
+            aria-checked={draft.kind === kind}
+            leading={<Icon />}
+            leadingVariant="tonal"
+            title={SYNC_PROVIDER_LABELS[kind]()}
+            description={PROVIDER_DESCRIPTIONS[kind]()}
+            selected={draft.kind === kind}
+            showChevron={false}
+            onClick={() => draft.setKind(kind)}
+          />
+        )
+      })}
+    </ItemGroup>
+  )
+}
+
+/** The fields the chosen kind needs, its credentials and the network path. */
+export function SyncConnectionFields({
+  draft,
+  credentialsPresent,
+}: {
+  draft: SyncProviderDraft
+  credentialsPresent: boolean
+}) {
+  return (
+    <SettingsCard>
+      <SettingsCardContent className="gap-4" data-slot="sync-connection-fields">
+        {draft.kind !== 'fs' && (
+          <Input
+            label={m.settings_sync_endpoint()}
+            aria-label={m.settings_sync_endpoint()}
+            value={draft.endpoint}
+            onChange={(event) => draft.setEndpoint(event.target.value)}
+          />
+        )}
+
+        {draft.kind === 's3' && (
+          <>
+            <Input
+              label={m.settings_sync_bucket()}
+              aria-label={m.settings_sync_bucket()}
+              value={draft.bucket}
+              onChange={(event) => draft.setBucket(event.target.value)}
+            />
+
+            <Input
+              label={m.settings_sync_region()}
+              aria-label={m.settings_sync_region()}
+              value={draft.region}
+              onChange={(event) => draft.setRegion(event.target.value)}
+            />
+
+            <Input
+              label={m.settings_sync_access_key()}
+              aria-label={m.settings_sync_access_key()}
+              value={draft.accessKeyId}
+              onChange={(event) => draft.setAccessKeyId(event.target.value)}
+            />
+
+            <PasswordInput
+              autoComplete="off"
+              label={m.settings_sync_secret_key()}
+              aria-label={m.settings_sync_secret_key()}
+              value={draft.secretKey}
+              onChange={(event) => draft.setSecretKey(event.target.value)}
+            />
+          </>
+        )}
+
+        <Input
+          label={m.settings_sync_root()}
+          aria-label={m.settings_sync_root()}
+          value={draft.root}
+          onChange={(event) => draft.setRoot(event.target.value)}
+        />
+
+        {draft.kind === 'webdav' && (
+          <>
+            <Input
+              label={m.settings_sync_username()}
+              aria-label={m.settings_sync_username()}
+              value={draft.username}
+              onChange={(event) => draft.setUsername(event.target.value)}
+            />
+
+            <PasswordInput
+              autoComplete="off"
+              label={m.settings_sync_password()}
+              aria-label={m.settings_sync_password()}
+              value={draft.password}
+              onChange={(event) => draft.setPassword(event.target.value)}
+            />
+          </>
+        )}
+
+        <Select
+          variant="outlined"
+          value={draft.network}
+          onValueChange={(next) => draft.setNetwork(next as SyncNetwork)}
+        >
+          <SelectTrigger
+            aria-label={m.settings_sync_network_title()}
+            data-slot="sync-network"
+          >
+            <SelectValue placeholder={m.settings_sync_network_title()} />
+          </SelectTrigger>
+
+          <SelectContent>
+            {SYNC_NETWORKS.map((network) => (
+              <SelectItem key={network} value={network}>
+                {SYNC_NETWORK_LABELS[network]()}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {draft.kind !== 'fs' && (
+          <p className="text-on-surface-variant text-sm">
+            {credentialsPresent
+              ? m.settings_sync_credentials_present()
+              : m.settings_sync_credentials_absent()}
+          </p>
+        )}
+      </SettingsCardContent>
+    </SettingsCard>
+  )
+}
+
+const describeReport = (report: SyncConnectionReport) =>
+  report.head
+    ? m.settings_sync_test_found({
+        device: report.head.device_name,
+        generation: report.head.generation,
+      })
+    : m.settings_sync_test_empty()
+
+/**
+ * Checks the drafted connection without saving it and says what the endpoint
+ * holds; a change to the draft clears the answer.
+ */
+export function useSyncConnectionTest(
+  settings: SyncSettings,
+  draft: SyncProviderDraft,
+) {
+  const sync = useSync()
+  const [result, setResult] = useState<
+    { ok: true; text: string } | { ok: false; text: string } | null
+  >(null)
+
+  const candidate = {
+    ...settings,
+    provider: draft.provider,
+    network: draft.network,
+  }
+  const candidateKey = JSON.stringify([candidate, draft.secrets])
+  const [testedKey, setTestedKey] = useState<string | null>(null)
+
+  const run = async () => {
+    setTestedKey(candidateKey)
+    try {
+      const report = await sync.testConnection.mutateAsync({
+        settings: candidate,
+        secrets: draft.secrets,
+      })
+      setResult({ ok: true, text: describeReport(report) })
+    } catch (error) {
+      setResult({ ok: false, text: formatError(error) })
+    }
+  }
+
+  return {
+    candidate,
+    run,
+    testing: sync.testConnection.isPending,
+    result: testedKey === candidateKey ? result : null,
+  }
+}
+
+export function SyncConnectionTestResult({
+  result,
+}: {
+  result: ReturnType<typeof useSyncConnectionTest>['result']
+}) {
+  if (!result) {
+    return null
+  }
+
+  return (
+    <Alert
+      tone={result.ok ? 'success' : 'error'}
+      data-slot="sync-connection-test-result"
+    >
+      {result.text}
+    </Alert>
+  )
+}
+
+export function SyncConnectionTestButton({
+  test,
+}: {
+  test: ReturnType<typeof useSyncConnectionTest>
+}) {
+  const handleTest = useLockFn(test.run)
+
+  return (
+    <Button
+      variant="stroked"
+      loading={test.testing}
+      disabled={test.testing}
+      onClick={handleTest}
+      data-slot="sync-connection-test"
+    >
+      {m.settings_sync_test_connection()}
+    </Button>
+  )
+}

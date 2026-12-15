@@ -1,13 +1,24 @@
+import '@/assets/styles/tailwind.css'
+import '@nyanpasu/theme/styles/theme.css'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { QueryClient } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import {
   createTestRpc,
   rpcWrapper,
   type RpcHandler,
 } from '../../query/tests/rpc-test-utils'
-import AllowLanSwitch from '../src/pages/(main)/main/settings/clash/network/_modules/allow-lan-switch'
+import { Route } from '../src/pages/(main)/main/settings/clash/network/lan-addresses/index'
 import { AllPermissions, withPermissions } from './all-permissions'
 
 const mocks = vi.hoisted(() => ({
@@ -62,10 +73,26 @@ async function mount(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
+  const rootRoute = createRootRoute({ component: Outlet })
+  const lanAddressesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/main/settings/clash/network/lan-addresses',
+    component: Route.options.component,
+    staticData: Route.options.staticData,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([lanAddressesRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/main/settings/clash/network/lan-addresses'],
+    }),
+  })
+
   const Wrapper = rpcWrapper(testRpc.rpc, client)
   const view = await render(
     <Wrapper>
-      <AllowLanSwitch />
+      <ScrollArea className="h-screen w-full">
+        <RouterProvider router={router} />
+      </ScrollArea>
     </Wrapper>,
     { wrapper },
   )
@@ -84,18 +111,13 @@ test('lists controller, mixed, socks5 and http addresses per LAN IP and copies t
 }) => {
   const { view, listNetworks } = await mount(onTestFinished)
 
-  const button = view.getByRole('button', {
-    name: m.settings_clash_settings_allow_lan_addresses_button(),
-  })
-  await expect.element(button).toBeVisible()
-  expect(listNetworks).not.toHaveBeenCalled()
-
-  await button.click()
-
   await expect
     .element(
       view.getByText(m.settings_clash_settings_allow_lan_addresses_title()),
     )
+    .toBeVisible()
+  await expect
+    .element(view.getByText('http://192.168.1.20:9090', { exact: true }))
     .toBeVisible()
   expect(listNetworks).toHaveBeenCalledOnce()
 
@@ -132,12 +154,6 @@ test('skips disabled ports and notices when allow-lan is off or controller is lo
       port: null,
     }),
   })
-
-  await view
-    .getByRole('button', {
-      name: m.settings_clash_settings_allow_lan_addresses_button(),
-    })
-    .click()
 
   await expect
     .element(
@@ -190,12 +206,6 @@ test('skips controller port when HTTP controller is disabled and live config omi
     }),
   })
 
-  await view
-    .getByRole('button', {
-      name: m.settings_clash_settings_allow_lan_addresses_button(),
-    })
-    .click()
-
   await expect
     .element(view.getByText('192.168.1.20:7890', { exact: true }))
     .toBeVisible()
@@ -215,12 +225,6 @@ test('shows empty state when no LAN networks are present', async ({
     list_local_networks: () => [],
   })
 
-  await view
-    .getByRole('button', {
-      name: m.settings_clash_settings_allow_lan_addresses_button(),
-    })
-    .click()
-
   await expect
     .element(
       view.getByText(
@@ -230,7 +234,7 @@ test('shows empty state when no LAN networks are present', async ({
     .toBeVisible()
 })
 
-test('hides the LAN addresses button for browser callers without remote:read', async ({
+test('restricts the page for browser callers without remote:read', async ({
   onTestFinished,
 }) => {
   const { view, listNetworks } = await mount(
@@ -239,15 +243,6 @@ test('hides the LAN addresses button for browser callers without remote:read', a
     withPermissions({ settings: 'write', system: 'write' }),
   )
 
-  await expect
-    .element(view.getByText(m.settings_clash_settings_allow_lan_label()))
-    .toBeVisible()
-  expect(
-    view
-      .getByRole('button', {
-        name: m.settings_clash_settings_allow_lan_addresses_button(),
-      })
-      .query(),
-  ).toBeNull()
+  await expect.element(view.getByText(m.auth_restricted_title())).toBeVisible()
   expect(listNetworks).not.toHaveBeenCalled()
 })

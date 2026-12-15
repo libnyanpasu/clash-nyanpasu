@@ -160,32 +160,24 @@ test('release channel selects another channel through the mutation', async ({
   const view = await render(<ReleaseChannelPreference />)
   onTestFinished(async () => view.unmount())
 
-  const group = view.getByRole('radiogroup', {
-    name: m.release_channel_label(),
-  })
   expect(
     view.container.querySelector(
       '[data-slot="about-release-channel-preference"]',
     ),
   ).not.toBeNull()
-  expect(
-    view.container.querySelector('[data-slot="connected-button-group"]'),
-  ).not.toBeNull()
-  await expect.element(group).toBeVisible()
-  const stable = group.getByRole('radio', { name: m.release_channel_stable() })
-  const beta = group.getByRole('radio', { name: m.release_channel_beta() })
-  await expect.element(stable).toBeChecked()
-  await expect.element(beta).not.toBeChecked()
+  const channel = view.getByRole('combobox', {
+    name: m.release_channel_label(),
+  })
+  await expect
+    .element(channel.getByText(m.release_channel_stable(), { exact: true }))
+    .toBeVisible()
+
+  await channel.click()
   await expect
     .element(view.getByText(m.release_channel_stable_notice()))
     .toBeVisible()
-
-  await beta.click()
+  await view.getByRole('option', { name: m.release_channel_beta() }).click()
   expect(state.changeChannel).toHaveBeenCalledWith('beta')
-
-  state.changeChannel.mockReset()
-  await stable.click()
-  expect(state.changeChannel).not.toHaveBeenCalled()
 })
 
 test('nightly installations lock channel selection with the nightly notice', async ({
@@ -199,23 +191,9 @@ test('nightly installations lock channel selection with the nightly notice', asy
   await expect
     .element(view.getByText(m.release_channel_nightly_notice()))
     .toBeVisible()
-  for (const channel of [
-    m.release_channel_stable(),
-    m.release_channel_beta(),
-    m.release_channel_nightly(),
-  ]) {
-    await expect
-      .element(view.getByRole('radio', { name: channel }))
-      .toBeDisabled()
-  }
-
-  const betaElement = view
-    .getByRole('radio', { name: m.release_channel_beta() })
-    .element()
-  if (!(betaElement instanceof HTMLElement)) {
-    throw new Error('Beta channel control is not available')
-  }
-  betaElement.click()
+  await expect
+    .element(view.getByRole('combobox', { name: m.release_channel_label() }))
+    .toBeDisabled()
   expect(state.changeChannel).not.toHaveBeenCalled()
 })
 
@@ -226,27 +204,14 @@ test('channel selection disables while updates are busy or the mutation is pendi
   const view = await render(<ReleaseChannelPreference />)
   onTestFinished(async () => view.unmount())
 
-  for (const channel of [
-    m.release_channel_stable(),
-    m.release_channel_beta(),
-    m.release_channel_nightly(),
-  ]) {
-    await expect
-      .element(view.getByRole('radio', { name: channel }))
-      .toBeDisabled()
-  }
+  const channel = view.getByRole('combobox', {
+    name: m.release_channel_label(),
+  })
+  await expect.element(channel).toBeDisabled()
 
   state.isBusy = false
   state.mutationPending = true
   await view.rerender(<ReleaseChannelPreference />)
-  for (const channel of [
-    m.release_channel_stable(),
-    m.release_channel_beta(),
-    m.release_channel_nightly(),
-  ]) {
-    await expect
-      .element(view.getByRole('radio', { name: channel }))
-      .toBeDisabled()
-  }
+  await expect.element(channel).toBeDisabled()
   expect(state.changeChannel).not.toHaveBeenCalled()
 })

@@ -30,6 +30,8 @@ import { ActiveGradient } from './active-gradient'
 import ProfileCardAction from './profile-card-action'
 import ProfileCardFeatures, { ProfileCardChip } from './profile-card-features'
 import ProfileCardSubscription, {
+  compositionMemberQuotasOf,
+  ProfileCardMemberQuotas,
   ProfileCardTraffic,
   ProfileCardUpdate,
 } from './profile-card-subscription'
@@ -68,6 +70,7 @@ export const GridViewProfile = memo(function GridViewProfile({
   const move = useProfileMove(profile.uid)
 
   const remote = getRemoteSource(profile)
+  const memberQuotas = compositionMemberQuotasOf(profile, profiles)
   const featured = activeProfile.isActive && isProxyProfile(profile)
   const isScriptTransform = isScriptTransformProfile(profile)
 
@@ -176,6 +179,11 @@ export const GridViewProfile = memo(function GridViewProfile({
                   {remote ? (
                     <ProfileCardSubscription
                       profile={profile}
+                      featured={featured}
+                    />
+                  ) : memberQuotas.length > 0 ? (
+                    <ProfileCardMemberQuotas
+                      quotas={memberQuotas}
                       featured={featured}
                     />
                   ) : isConfigItem(profile) ? (

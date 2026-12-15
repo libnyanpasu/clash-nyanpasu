@@ -3,6 +3,7 @@ import { ItemGroup } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import { formatDate } from '@/utils/date'
 import {
+  compositionMembersOf,
   isRemoteItem,
   scopedTransformsOf,
   useProfile,
@@ -10,7 +11,11 @@ import {
   useProfileSyncStatus,
 } from '@nyanpasu/query'
 import { type ProfileItem_Serialize } from '@nyanpasu/rpc/types'
-import { isChainProfile, isProxyProfile } from '../../../_modules/utils'
+import {
+  compositionOf,
+  isChainProfile,
+  isProxyProfile,
+} from '../../../_modules/utils'
 import { type DetailPanelKind } from './detail-panel'
 import { DetailRow } from './detail-section'
 import { mergeSyncRuns, runStatus } from './sync-history-run'
@@ -65,6 +70,49 @@ function TransformsEntry({
   )
 }
 
+/** The base and contributors of a composition, or that it has none. */
+function MembersEntry({
+  profile,
+  selected,
+  onOpen,
+}: {
+  profile: ProfileItem_Serialize
+  selected: boolean
+  onOpen: () => void
+}) {
+  const {
+    query: { data },
+  } = useProfile()
+
+  const names = new Map(
+    (data?.items ?? []).map((item) => [item.uid, item.name]),
+  )
+
+  const members = compositionMembersOf(profile).map(
+    (member) => names.get(member.profile) ?? member.profile,
+  )
+
+  const summary =
+    data == null
+      ? undefined
+      : members.length === 0
+        ? m.profile_members_empty()
+        : [
+            m.profile_members_count({ count: members.length }),
+            members.join(', '),
+          ].join(' · ')
+
+  return (
+    <DetailRow
+      label={m.profile_members_title()}
+      description={summary && <EntrySummary>{summary}</EntrySummary>}
+      selected={selected}
+      data-panel="members"
+      onClick={onOpen}
+    />
+  )
+}
+
 /** The latest run and the next scheduled sync of a remote profile. */
 function SyncEntry({
   uid,
@@ -111,7 +159,7 @@ function SyncEntry({
 
 /**
  * The rows that open the detail page's panels: the transform chain of a
- * config and the sync history of a remote profile.
+ * config, the members of a composition and the sync history of a remote profile.
  */
 export default function PanelEntries({
   profile,
@@ -137,9 +185,10 @@ export default function PanelEntries({
   }, [restoreFocus])
 
   const hasTransforms = isProxyProfile(profile)
+  const hasMembers = isProxyProfile(profile) && !!compositionOf(profile)
   const hasSync = isRemoteItem(profile)
 
-  if (!hasTransforms && !hasSync) return null
+  if (!hasTransforms && !hasMembers && !hasSync) return null
 
   // Activating the open row again would only navigate to where the page is.
   const open = (next: DetailPanelKind) => {
@@ -153,6 +202,14 @@ export default function PanelEntries({
           profile={profile}
           selected={panel === 'transforms'}
           onOpen={() => open('transforms')}
+        />
+      )}
+
+      {hasMembers && (
+        <MembersEntry
+          profile={profile}
+          selected={panel === 'members'}
+          onOpen={() => open('members')}
         />
       )}
 

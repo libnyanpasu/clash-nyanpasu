@@ -1,11 +1,16 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -46,49 +51,39 @@ export default function ControlChannelSettings() {
       <SettingsLabel>{m.settings_clash_control_channel_label()}</SettingsLabel>
 
       <SettingsGroup>
-        <SettingsCard>
-          <DropdownMenu align="end">
-            <DropdownMenuTrigger asChild>
-              <SettingsCardContent asChild>
-                <Button
-                  disabled={channel.isPending}
-                  className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base"
-                >
-                  <ItemContainer>
-                    <ItemLabel>
-                      <ItemLabelText>
-                        {m.settings_clash_control_channel_label()}
-                      </ItemLabelText>
+        <Item data-slot="control-channel-selector">
+          <ItemContent>
+            <ItemTitle>{m.settings_clash_control_channel_label()}</ItemTitle>
+          </ItemContent>
 
-                      <ItemLabelDescription>
-                        {options[current]}
-                      </ItemLabelDescription>
-                    </ItemLabel>
+          <ItemTrailing>
+            <Select
+              variant="chip"
+              value={current}
+              disabled={channel.isPending}
+              onValueChange={(value) => {
+                channel
+                  .upsert(value as keyof typeof options)
+                  .catch(reportError)
+                  .finally(() => channel.refetch())
+              }}
+            >
+              <SelectTrigger
+                aria-label={m.settings_clash_control_channel_label()}
+              >
+                <SelectValue />
+              </SelectTrigger>
 
-                    <ArrowForwardIosRounded />
-                  </ItemContainer>
-                </Button>
-              </SettingsCardContent>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-              {(['prefer_ipc', 'http_only'] as const).map((value) => (
-                <DropdownMenuCheckboxItem
-                  key={value}
-                  checked={value === current}
-                  onSelect={() => {
-                    channel
-                      .upsert(value)
-                      .catch(reportError)
-                      .finally(() => channel.refetch())
-                  }}
-                >
-                  {options[value]}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </SettingsCard>
+              <SelectContent>
+                {(['prefer_ipc', 'http_only'] as const).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {options[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </ItemTrailing>
+        </Item>
 
         <SettingsCard>
           <SettingsCardContent>

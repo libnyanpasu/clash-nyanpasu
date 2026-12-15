@@ -104,14 +104,39 @@ impl CompositionConfig {
     }
 
     pub fn add_contributor(&mut self, uid: ProfileId) -> bool {
-        list_add(&mut self.extend_proxies_from, uid)
+        if self
+            .extend_proxies_from
+            .iter()
+            .any(|member| member.profile == uid)
+        {
+            false
+        } else {
+            self.extend_proxies_from.push(CompositionMember::new(uid));
+            true
+        }
     }
 
     pub fn remove_contributor(&mut self, uid: &ProfileId) -> bool {
-        list_remove(&mut self.extend_proxies_from, uid)
+        match self
+            .extend_proxies_from
+            .iter()
+            .position(|member| member.profile == *uid)
+        {
+            Some(pos) => {
+                self.extend_proxies_from.remove(pos);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn move_contributor(&mut self, from: usize, to: usize) -> bool {
-        list_move(&mut self.extend_proxies_from, from, to)
+        let len = self.extend_proxies_from.len();
+        if from >= len || to >= len || from == to {
+            return false;
+        }
+        let member = self.extend_proxies_from.remove(from);
+        self.extend_proxies_from.insert(to, member);
+        true
     }
 }

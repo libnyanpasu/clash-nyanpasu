@@ -16,7 +16,9 @@ import type {
   CreditPackage,
   OpenSourceCredits,
 } from '../src/pages/(main)/main/settings/about/credits/_modules/use-open-source-credits'
-import { Route } from '../src/pages/(main)/main/settings/about/credits/index'
+import { Route as PackageRoute } from '../src/pages/(main)/main/settings/about/credits/$source/$package/index'
+import { Route as ListRoute } from '../src/pages/(main)/main/settings/about/credits/index'
+import { Route as CreditsRoute } from '../src/pages/(main)/main/settings/about/credits/route'
 
 const state = vi.hoisted(() => ({
   credits: null as OpenSourceCredits | null,
@@ -33,6 +35,11 @@ vi.mock(
     }),
   }),
 )
+// The transition needs the query providers' freeze boundaries, which a page's
+// own behavior does not depend on.
+vi.mock('@/components/router/animated-outlet', () => ({
+  AnimatedOutletPreset: () => <Outlet />,
+}))
 vi.mock('@/utils', () => ({ formatError: String }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
 vi.mock('@/services/rpc', () => ({
@@ -83,34 +90,63 @@ function credits(crates = 3): OpenSourceCredits {
         license: 'MIT',
         textIds: ['mit'],
       },
+      {
+        source: 'npm',
+        name: '@tanstack/react-query',
+        version: '5.0.0',
+        license: 'MIT',
+        textIds: ['mit'],
+      },
     ],
   }
 }
 
-async function renderCredits() {
+// The routes are the page's own, placed in a tree like the generated one.
+async function renderCredits(path = '/main/settings/about/credits') {
   const rootRoute = createRootRoute({ component: Outlet })
-  const creditsRoute = createRoute({
+  const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
-    path: '/main/settings/about/credits',
-    component: Route.options.component,
+    path: '/main/settings',
+    component: () => null,
   })
   const aboutRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/main/settings/about',
-    component: () => null,
+    component: Outlet,
   })
+  const creditsRoute = CreditsRoute.update({
+    id: '/credits',
+    path: '/credits',
+    getParentRoute: () => aboutRoute,
+  } as never)
+  const listRoute = ListRoute.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => creditsRoute,
+  } as never)
+  const packageRoute = PackageRoute.update({
+    id: '/$source/$package/',
+    path: '/$source/$package/',
+    getParentRoute: () => creditsRoute,
+  } as never)
+
   const router = createRouter({
-    routeTree: rootRoute.addChildren([creditsRoute, aboutRoute]),
-    history: createMemoryHistory({
-      initialEntries: ['/main/settings/about/credits'],
-    }),
+    routeTree: rootRoute.addChildren([
+      settingsRoute,
+      aboutRoute.addChildren([
+        creditsRoute.addChildren([listRoute, packageRoute]),
+      ]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [path] }),
   })
 
-  return await render(
+  const view = await render(
     <ScrollArea className="h-screen w-full">
       <RouterProvider router={router} />
     </ScrollArea>,
   )
+
+  return { view, router }
 }
 
 afterEach(() => {
@@ -120,7 +156,7 @@ afterEach(() => {
 
 test('packages are searchable and filterable by source', async () => {
   state.credits = credits()
-  const view = await renderCredits()
+  const { view } = await renderCredits()
 
   await expect.element(view.getByText('crate-0002')).toBeVisible()
   await expect
@@ -150,7 +186,7 @@ test('packages are searchable and filterable by source', async () => {
 
 test('each source is listed under a heading with its count', async () => {
   state.credits = credits()
-  const view = await renderCredits()
+  const { view } = await renderCredits()
 
   const sections = () =>
     [
@@ -162,7 +198,7 @@ test('each source is listed under a heading with its count', async () => {
   expect(sections()).toEqual([
     `${m.settings_about_credits_source_bundled()}2`,
     `${m.settings_about_credits_source_cargo()}3`,
-    `${m.settings_about_credits_source_npm()}1`,
+    `${m.settings_about_credits_source_npm()}2`,
   ])
 
   const slots = [
@@ -183,27 +219,48 @@ test('each source is listed under a heading with its count', async () => {
     .toEqual([`${m.settings_about_credits_source_cargo()}1`])
 })
 
-test('the license dialog shows texts, notes and the homepage', async () => {
+test('a package opens its own page with its license text and homepage', async () => {
   state.credits = credits()
-  const view = await renderCredits()
+  const { view, router } = await renderCredits()
 
   await view.getByText('mihomo').click()
-  const dialog = view.getByRole('dialog')
   await expect
-    .element(dialog.getByText('GNU GENERAL PUBLIC LICENSE'))
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/settings/about/credits/bundled/mihomo')
+  await expect
+    .element(view.getByText('GNU GENERAL PUBLIC LICENSE'))
     .toBeVisible()
+  await expect.element(view.getByText('GPL-3.0-only')).toBeVisible()
 
-  await dialog
-    .getByRole('button', { name: m.settings_about_credits_homepage() })
+  await view
+    .getByRole('button', {
+      name: new RegExp(m.settings_about_credits_homepage()),
+    })
     .click()
   expect(state.openThat).toHaveBeenCalledWith(
     'https://github.com/MetaCubeX/mihomo',
   )
 
-  await dialog.getByRole('button', { name: m.common_close() }).click()
-  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+  // Back returns to the list, which keeps what was searched.
+  await view
+    .getByRole('link', {
+      name: m.navigation_return_to({
+        page: m.settings_about_credits_title(),
+      }),
+    })
+    .click()
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/settings/about/credits')
+  await expect.element(view.getByText('mihomo')).toBeVisible()
+})
 
-  await view.getByText('uwp-tool').click()
+test('a package without a license shows its notes and platforms', async () => {
+  state.credits = credits()
+  const { view } = await renderCredits(
+    '/main/settings/about/credits/bundled/uwp-tool',
+  )
+
   await expect
     .element(view.getByText(m.settings_about_credits_no_license_text()))
     .toBeVisible()
@@ -219,9 +276,34 @@ test('the license dialog shows texts, notes and the homepage', async () => {
     .toBeVisible()
 })
 
+test('a scoped npm package is addressed by its name and version', async () => {
+  state.credits = credits()
+  const { view, router } = await renderCredits()
+
+  await view.getByText('@tanstack/react-query').click()
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/settings/about/credits/npm/%40tanstack%2Freact-query%405.0.0')
+  await expect
+    .element(view.getByText(m.settings_about_credits_license_text()))
+    .toBeVisible()
+  await expect.element(view.getByText('5.0.0')).toBeVisible()
+})
+
+test('a package missing from the list says so', async () => {
+  state.credits = credits()
+  const { view } = await renderCredits(
+    '/main/settings/about/credits/npm/not-a-package',
+  )
+
+  await expect
+    .element(view.getByText(m.settings_about_credits_not_found()))
+    .toBeVisible()
+})
+
 test('the virtual list mounts only the rows in view and reaches its end', async () => {
   state.credits = credits(500)
-  const view = await renderCredits()
+  const { view } = await renderCredits()
 
   await expect.element(view.getByText('crate-0000')).toBeVisible()
   // Section headings and package rows alike.
@@ -240,7 +322,7 @@ test('the virtual list mounts only the rows in view and reaches its end', async 
 })
 
 test('a build without credits says so', async () => {
-  const view = await renderCredits()
+  const { view } = await renderCredits()
 
   await expect
     .element(view.getByText(m.settings_about_credits_missing()))

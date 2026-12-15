@@ -190,8 +190,33 @@ export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   return { name: 'mihomo_alpha', version: alphaReleaseHash, archMapping }
 }
 
+const CLASH_RS_OWNER = 'oxi-proxy'
+const CLASH_RS_REPO = 'clash-rs'
+
+interface GitRefResponse {
+  object: { type: string; sha: string; url: string }
+}
+
+async function fetchGitTagRef(
+  owner: string,
+  repo: string,
+  tag: string,
+): Promise<GitRefResponse | undefined> {
+  const url = `https://api.github.com/repos/${owner}/${repo}/git/ref/tags/${encodeURIComponent(tag)}`
+  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  if (resp.status === 404) {
+    return undefined
+  }
+  if (!resp.ok) {
+    throw new Error(
+      `GitHub API error: ${resp.statusText} (${resp.status}) — ${url}`,
+    )
+  }
+  return resp.json() as Promise<GitRefResponse>
+}
+
 export const resolveClashRs = async (): LatestVersionResolver => {
-  const version = await getLatestRelease('ibigbug', 'clash-rs')
+  const version = await getLatestRelease(CLASH_RS_OWNER, CLASH_RS_REPO)
   consola.debug(`clash-rs latest release: ${version}`)
 
   const archMapping: ArchMapping = {
@@ -207,13 +232,18 @@ export const resolveClashRs = async (): LatestVersionResolver => {
 }
 
 export const resolveClashRsAlpha = async (): LatestVersionResolver => {
-  // Fetch commit SHA for the "latest" pre-release tag and the stable base version in parallel
-  const [ref, stableTag] = await Promise.all([
-    githubFetch<{ object: { type: string; sha: string; url: string } }>(
-      'https://api.github.com/repos/ibigbug/clash-rs/git/ref/tags/latest',
-    ),
-    getLatestRelease('ibigbug', 'clash-rs'),
+  // Fetch commit SHA for the "latest" pre-release tag and the stable base version in parallel.
+  // Upstream temporarily deletes `tags/latest` while rebuilding it, so fall back to the stable
+  // release tag when `tags/latest` returns 404.
+  const [latestRef, stableTag] = await Promise.all([
+    fetchGitTagRef(CLASH_RS_OWNER, CLASH_RS_REPO, 'latest'),
+    getLatestRelease(CLASH_RS_OWNER, CLASH_RS_REPO),
   ])
+  const ref =
+    latestRef ??
+    (await githubFetch<GitRefResponse>(
+      `https://api.github.com/repos/${CLASH_RS_OWNER}/${CLASH_RS_REPO}/git/ref/tags/${encodeURIComponent(stableTag)}`,
+    ))
 
   // Dereference annotated tags to get the underlying commit SHA
   let commitSha = ref.object.sha

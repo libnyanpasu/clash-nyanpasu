@@ -1,11 +1,17 @@
-import ArrowForwardIosRounded from '~icons/material-symbols/arrow-forward-ios-rounded'
-import { Button } from '@nyanpasu/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  ItemTrailing,
+} from '@nyanpasu/ui/item-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -14,14 +20,6 @@ import { usePlatform } from '@nyanpasu/platform/react'
 import { invokeMutation, useFullSetting, useQueryApi } from '@nyanpasu/query'
 import { type ProfileFileOpener } from '@nyanpasu/rpc/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  ItemContainer,
-  ItemLabel,
-  ItemLabelDescription,
-  ItemLabelText,
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
 
 export default function ProfileFileOpenerSelector() {
   const { clientOs } = usePlatform()
@@ -49,9 +47,6 @@ export default function ProfileFileOpenerSelector() {
     { type: 'notepad_plus_plus', label: 'Notepad++' },
     { type: 'custom', label: m.settings_user_interface_file_opener_custom() },
   ] as const
-
-  const selected = options.find((option) => option.type === value?.type)
-  const description = value?.type === 'custom' ? value.path : selected?.label
 
   const handleSelect = useLockFn(async (type: ProfileFileOpener['type']) => {
     try {
@@ -81,45 +76,41 @@ export default function ProfileFileOpenerSelector() {
   })
 
   return (
-    <SettingsCard data-slot="profile-file-opener-selector">
-      <DropdownMenu align="end">
-        <DropdownMenuTrigger asChild>
-          <SettingsCardContent asChild>
-            <Button
-              className="text-on-surface! h-auto w-full rounded-none px-5 text-left text-base"
-              disabled={!value || update.isPending}
-            >
-              <ItemContainer>
-                <ItemLabel className="min-w-0">
-                  <ItemLabelText>
-                    {m.settings_user_interface_file_opener()}
-                  </ItemLabelText>
-                  <ItemLabelDescription className="truncate">
-                    {description}
-                  </ItemLabelDescription>
-                </ItemLabel>
-                <ArrowForwardIosRounded aria-hidden />
-              </ItemContainer>
-            </Button>
-          </SettingsCardContent>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent sideOffset={-16} alignOffset={16}>
-          {options
-            .filter(
-              (option) =>
-                option.type !== 'notepad_plus_plus' || clientOs === 'windows',
-            )
-            .map(({ type, label }) => (
-              <DropdownMenuCheckboxItem
-                key={type}
-                checked={value?.type === type}
-                onSelect={() => handleSelect(type)}
-              >
-                {label}
-              </DropdownMenuCheckboxItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SettingsCard>
+    <Item data-slot="profile-file-opener-selector">
+      <ItemContent>
+        <ItemTitle>{m.settings_user_interface_file_opener()}</ItemTitle>
+        {value?.type === 'custom' ? (
+          <ItemDescription className="truncate">{value.path}</ItemDescription>
+        ) : null}
+      </ItemContent>
+
+      <ItemTrailing>
+        <Select
+          variant="chip"
+          value={value?.type}
+          disabled={!value || update.isPending}
+          onValueChange={(type) =>
+            handleSelect(type as ProfileFileOpener['type'])
+          }
+        >
+          <SelectTrigger aria-label={m.settings_user_interface_file_opener()}>
+            <SelectValue />
+          </SelectTrigger>
+
+          <SelectContent>
+            {options
+              .filter(
+                (option) =>
+                  option.type !== 'notepad_plus_plus' || clientOs === 'windows',
+              )
+              .map(({ type, label }) => (
+                <SelectItem key={type} value={type}>
+                  {label}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+      </ItemTrailing>
+    </Item>
   )
 }

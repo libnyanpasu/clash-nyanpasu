@@ -1778,6 +1778,13 @@ export type SyncBlockedReason =
   /**  The candidate could not be checked; a later cycle retries it. */
   | { kind: 'runtime_unavailable'; reason: string }
 
+/**  What the last completed cycle moved, by item. */
+export type SyncChanges = {
+  pushed: number
+  pulled: number
+  merged: number
+}
+
 /**  A classified sync failure. The UI localizes by variant. */
 export type SyncError =
   | { kind: 'unauthorized' }
@@ -1844,6 +1851,11 @@ export type SyncStatus_Deserialize = {
   head?: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged?: boolean
+  /**
+   *  What the last completed cycle moved. Kept in memory only, so it is
+   *  absent until a cycle completes after the application starts.
+   */
+  last_changes?: SyncChanges | null
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -1861,6 +1873,11 @@ export type SyncStatus_Serialize = {
   head: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged: boolean
+  /**
+   *  What the last completed cycle moved. Kept in memory only, so it is
+   *  absent until a cycle completes after the application starts.
+   */
+  last_changes: SyncChanges | null
 }
 
 export type TrafficRate = {

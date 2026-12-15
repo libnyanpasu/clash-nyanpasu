@@ -24,7 +24,7 @@
 pub enum Resource {
     /// Application and core logs.
     Logs,
-    /// Capability discovery: `rpc_describe`, which every resolved caller may call.
+    /// Capability discovery and the GUI entry-gate signal.
     Meta,
     /// Stored profile definitions, subscriptions, chains and the proxy group layout.
     Profile,

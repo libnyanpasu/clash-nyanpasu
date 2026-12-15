@@ -27,6 +27,12 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**
+     *  Whether this host requires desktop first-run setup before mounting its GUI.
+     *  The separate server has no such gate; this reveals no acceptance metadata.
+     */
+    getUsageNoticeRequired: (options?: InvokeOptions) =>
+      __RPC_INVOKE<boolean>('get_usage_notice_required', undefined, options),
     getHttpServerStatus: (options?: InvokeOptions) =>
       __RPC_INVOKE<HttpServerStatus_Serialize>(
         'get_http_server_status',
@@ -344,6 +350,12 @@ export function createRpcClient(
     getAppSettings: (options?: InvokeOptions) =>
       __RPC_INVOKE<ApplicationSettings_Serialize>(
         'get_app_settings',
+        undefined,
+        options,
+      ),
+    getFirstRunStatus: (options?: InvokeOptions) =>
+      __RPC_INVOKE<FirstRunStatus_Serialize>(
+        'get_first_run_status',
         undefined,
         options,
       ),
@@ -770,6 +782,9 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**  Devices that committed to the vault, newest first; names are user-chosen. */
+    listSyncDevices: (options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncDevice[]>('list_sync_devices', undefined, options),
     writeClipboardText: (text: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('write_clipboard_text', { text }, options),
     showNativeNotification: (
@@ -826,6 +841,16 @@ export function createRpcClient(
       __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
         'set_release_channel',
         { channel },
+        options,
+      ),
+    acceptUsageNotice: (
+      revision: NoticeRevision,
+      language: I18nLanguage_Deserialize,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'accept_usage_notice',
+        { revision, language },
         options,
       ),
     checkAppUpdate: (options?: InvokeOptions) =>
@@ -1526,13 +1551,16 @@ export function createRpcClient(
       secrets: SyncSecrets_Deserialize | null,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('configure_sync', { settings, secrets }, options),
-    /**  Checks reachability and credentials without saving anything. */
+    /**
+     *  Checks reachability and credentials without saving anything, and reports
+     *  the vault the endpoint already holds.
+     */
     testSyncConnection: (
       settings: SyncSettings_Deserialize,
       secrets: SyncSecrets_Deserialize | null,
       options?: InvokeOptions,
     ) =>
-      __RPC_INVOKE<null>(
+      __RPC_INVOKE<SyncConnectionReport_Serialize>(
         'test_sync_connection',
         { settings, secrets },
         options,
@@ -1546,15 +1574,17 @@ export function createRpcClient(
     /**  Runs one cycle now. */
     syncNow: (options?: InvokeOptions) =>
       __RPC_INVOKE<SyncRunView_Serialize>('sync_now', undefined, options),
-    /**  Records a conflict resolution and runs a cycle. */
-    resolveSyncConflict: (
-      conflictId: string,
-      choice: ConflictChoice,
+    /**
+     *  Records several conflict resolutions and runs one cycle; an unknown
+     *  conflict id records none of them.
+     */
+    resolveSyncConflicts: (
+      resolutions: SyncResolution[],
       options?: InvokeOptions,
     ) =>
       __RPC_INVOKE<SyncRunView_Serialize>(
-        'resolve_sync_conflict',
-        { conflictId, choice },
+        'resolve_sync_conflicts',
+        { resolutions },
         options,
       ),
     /**  Re-applies a snapshot's pre-images; the next cycle pushes them. */
@@ -1752,6 +1782,13 @@ export const HTTP_COMMANDS = [
   },
   {
     name: 'rpc_describe',
+    namespace: 'meta',
+    permission: { resource: 'meta', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'get_usage_notice_required',
     namespace: 'meta',
     permission: { resource: 'meta', access: 'read' },
     effect: 'query',
@@ -2210,6 +2247,13 @@ export const HTTP_COMMANDS = [
     namespace: 'settings.clash',
     permission: { resource: 'settings', access: 'write' },
     effect: 'mutation',
+    sensitive: false,
+  },
+  {
+    name: 'get_first_run_status',
+    namespace: 'settings.first_run',
+    permission: { resource: 'settings', access: 'read' },
+    effect: 'query',
     sensitive: false,
   },
   {
@@ -4241,7 +4285,9 @@ export type CompositionConfig_Deserialize = {
    */
   base?: ProfileId | null
   /**  Members that only contribute their scoped-result proxies/nodes. */
-  extend_proxies_from?: ProfileId[]
+  extend_proxies_from?: CompositionMember_Deserialize[]
+  /**  What to do with a contributed proxy whose name is already taken. */
+  duplicate_names?: DuplicateNamePolicy
   /**  Post-processing transforms after proxies have been extended. */
   transforms?: ProfileId[]
 }
@@ -4256,12 +4302,26 @@ export type CompositionConfig_Serialize = {
    */
   base?: ProfileId
   /**  Members that only contribute their scoped-result proxies/nodes. */
-  extend_proxies_from?: ProfileId[]
+  extend_proxies_from?: CompositionMember_Serialize[]
+  /**  What to do with a contributed proxy whose name is already taken. */
+  duplicate_names?: DuplicateNamePolicy
   /**  Post-processing transforms after proxies have been extended. */
   transforms?: ProfileId[]
 }
 
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember =
+  CompositionMember_Serialize | CompositionMember_Deserialize
+
 export type CompositionMemberRole = 'base' | 'contributor'
+
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember_Deserialize =
+  ProfileId | { profile: ProfileId; prefix?: string | null }
+
+/**  A contributor of a composition: a bare profile id, or an object with a name prefix. */
+export type CompositionMember_Serialize =
+  ProfileId | { profile: ProfileId; prefix?: string }
 
 /**  One backup directory, newest first in a list. */
 export type ConfigBackupEntry =
@@ -4338,7 +4398,8 @@ export type ConfigDefinition_Deserialize =
   | {
       type: 'composition'
       base?: ProfileId | null
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Deserialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -4350,7 +4411,8 @@ export type ConfigDefinition_Serialize =
   | {
       type: 'composition'
       base?: ProfileId
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Serialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -6237,6 +6299,16 @@ export type DownloaderState =
   'idle' | 'downloading' | { failed: string } | 'finished'
 
 /**
+ *  How a composition resolves a contributed proxy whose name is already taken
+ *  by a proxy or a proxy group.
+ */
+export type DuplicateNamePolicy =
+  /**  Drop an identical duplicate, rename a different proxy with a numeric suffix. */
+  | 'rename'
+  /**  Drop every proxy whose name is taken. */
+  | 'drop'
+
+/**
  *  Type of content the editor window displays.
  *  Used to derive the window label (for singleton logic) and URL path params.
  */
@@ -6546,6 +6618,35 @@ export type Filter_Serialize = {
   from_ms: number | null
   to_ms: number | null
   text: string | null
+}
+
+export type FirstRunCommandError = {
+  kind: 'stale_revision'
+  shown: NoticeRevision
+  current: NoticeRevision
+}
+
+export type FirstRunState = FirstRunState_Serialize | FirstRunState_Deserialize
+
+export type FirstRunState_Deserialize = {
+  /**  `None`: never accepted on this installation. */
+  notice?: NoticeAcceptance_Deserialize | null
+}
+
+export type FirstRunState_Serialize = {
+  /**  `None`: never accepted on this installation. */
+  notice?: NoticeAcceptance_Serialize
+}
+
+export type FirstRunStatus =
+  FirstRunStatus_Serialize | FirstRunStatus_Deserialize
+
+export type FirstRunStatus_Deserialize = {
+  notice: NoticeStatus_Deserialize
+}
+
+export type FirstRunStatus_Serialize = {
+  notice: NoticeStatus_Serialize
 }
 
 /**
@@ -7070,6 +7171,7 @@ export type IpcErrorKind_Deserialize =
   | { domain: 'clash_read'; error: ClashReadError }
   | { domain: 'core_log_read'; error: CoreLogReadError }
   | { domain: 'profile_sync_read'; error: ProfileSyncReadError }
+  | { domain: 'first_run'; error: FirstRunCommandError }
   /**  Exhaustive public classification for redacted responses. */
   | { domain: 'public'; error: PublicFailure_Deserialize }
 
@@ -7089,6 +7191,7 @@ export type IpcErrorKind_Serialize =
   | { domain: 'clash_read'; error: ClashReadError }
   | { domain: 'core_log_read'; error: CoreLogReadError }
   | { domain: 'profile_sync_read'; error: ProfileSyncReadError }
+  | { domain: 'first_run'; error: FirstRunCommandError }
   /**  Exhaustive public classification for redacted responses. */
   | { domain: 'public'; error: PublicFailure_Serialize }
 
@@ -8243,6 +8346,48 @@ export type NewProfileRequest_Serialize = {
   folder: FolderId | null
 }
 
+export type NoticeAcceptance =
+  NoticeAcceptance_Serialize | NoticeAcceptance_Deserialize
+
+export type NoticeAcceptance_Deserialize = {
+  revision: NoticeRevision
+  accepted_at: string
+  /**  The language the notice was shown in. */
+  language: I18nLanguage_Deserialize
+  /**  The app version that recorded the acceptance. */
+  app_version: string
+}
+
+export type NoticeAcceptance_Serialize = {
+  revision: NoticeRevision
+  accepted_at: string
+  /**  The language the notice was shown in. */
+  language: I18nLanguage_Serialize
+  /**  The app version that recorded the acceptance. */
+  app_version: string
+}
+
+/**  Revision of the usage notice text. Raised only for a substantive change. */
+export type NoticeRevision = number
+
+export type NoticeStatus = NoticeStatus_Serialize | NoticeStatus_Deserialize
+
+export type NoticeStatus_Deserialize =
+  | { kind: 'accepted'; revision: NoticeRevision; accepted_at: string }
+  | {
+      kind: 'required'
+      revision: NoticeRevision
+      previous?: NoticeRevision | null
+    }
+
+export type NoticeStatus_Serialize =
+  | { kind: 'accepted'; revision: NoticeRevision; accepted_at: string }
+  | {
+      kind: 'required'
+      revision: NoticeRevision
+      previous: NoticeRevision | null
+    }
+
 /**  `application.yaml` schema. */
 export type NyanpasuAppConfig =
   NyanpasuAppConfig_Serialize | NyanpasuAppConfig_Deserialize
@@ -8258,6 +8403,8 @@ export type NyanpasuAppConfig_Deserialize = {
   app_log_level: LoggingLevel_Deserialize
   /**  Core log disk settings, applied as soon as they are committed. */
   core_logs?: CoreLogSettings_Deserialize
+  /**  First-run progress. Written only by `accept_usage_notice`. */
+  first_run?: FirstRunState_Deserialize
   language: I18nLanguage_Deserialize
   /**  `light` or `dark` or `system` */
   theme_mode: ThemeMode
@@ -8411,6 +8558,8 @@ export type NyanpasuAppConfig_Serialize = {
   app_log_level: LoggingLevel_Serialize
   /**  Core log disk settings, applied as soon as they are committed. */
   core_logs: CoreLogSettings_Serialize
+  /**  First-run progress. Written only by `accept_usage_notice`. */
+  first_run: FirstRunState_Serialize
   language: I18nLanguage_Serialize
   /**  `light` or `dark` or `system` */
   theme_mode: ThemeMode
@@ -9062,7 +9211,8 @@ export type ProfileListingConfig_Deserialize =
   | {
       type: 'composition'
       base?: ProfileId | null
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Deserialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -9076,7 +9226,8 @@ export type ProfileListingConfig_Serialize =
   | {
       type: 'composition'
       base?: ProfileId
-      extend_proxies_from?: ProfileId[]
+      extend_proxies_from?: CompositionMember_Serialize[]
+      duplicate_names?: DuplicateNamePolicy
       transforms?: ProfileId[]
     }
 
@@ -9403,6 +9554,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9430,6 +9583,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       DuplicateMaterializedFile?: never
@@ -9457,6 +9612,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
@@ -9489,6 +9646,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9521,6 +9680,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9552,6 +9713,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9584,6 +9747,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
@@ -9616,6 +9781,8 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9649,6 +9816,8 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionDuplicateContributor?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9681,6 +9850,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9713,6 +9884,77 @@ export type ProfileValidationError =
       CompositionBaseAlsoContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      CompositionPrefixControlCharacter: {
+        composition: ProfileId
+        profile: ProfileId
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      CompositionPrefixTooLong: {
+        composition: ProfileId
+        profile: ProfileId
+        max: number
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9747,6 +9989,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9779,6 +10023,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9810,6 +10056,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9841,6 +10089,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9873,6 +10123,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9905,6 +10157,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9936,6 +10190,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9967,6 +10223,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -9998,6 +10256,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10029,6 +10289,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10060,6 +10322,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10092,6 +10356,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10124,6 +10390,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10155,6 +10423,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10187,6 +10457,8 @@ export type ProfileValidationError =
       CompositionDuplicateContributor?: never
       CompositionMemberNotDirectFileConfig?: never
       CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
       CompositionSelfReference?: never
       CurrentNotConfig?: never
       CurrentNotFound?: never
@@ -10877,6 +11149,7 @@ export type PublicFailure_Deserialize =
   | { domain: 'clash_read'; error: PublicClashReadError }
   | { domain: 'core_log_read'; error: PublicCoreLogReadError }
   | { domain: 'profile_sync_read'; error: PublicProfileSyncReadError }
+  | { domain: 'first_run'; error: FirstRunCommandError }
   | {
       domain: 'core'
       error: {
@@ -10898,6 +11171,7 @@ export type PublicFailure_Serialize =
   | { domain: 'clash_read'; error: PublicClashReadError }
   | { domain: 'core_log_read'; error: PublicCoreLogReadError }
   | { domain: 'profile_sync_read'; error: PublicProfileSyncReadError }
+  | { domain: 'first_run'; error: FirstRunCommandError }
   | {
       domain: 'core'
       error: {
@@ -11594,7 +11868,7 @@ export type ReportRequest_Serialize = {
 export type Resource =
   /**  Application and core logs. */
   | 'logs'
-  /**  Capability discovery: `rpc_describe`, which every resolved caller may call. */
+  /**  Capability discovery and the GUI entry-gate signal. */
   | 'meta'
   /**  Stored profile definitions, subscriptions, chains and the proxy group layout. */
   | 'profile'
@@ -13343,6 +13617,13 @@ export type SyncBlockedReason =
   /**  The candidate could not be checked; a later cycle retries it. */
   | { kind: 'runtime_unavailable'; reason: string }
 
+/**  What the last completed cycle moved, by item. */
+export type SyncChanges = {
+  pushed: number
+  pulled: number
+  merged: number
+}
+
 /**  One unit both sides changed, with both values so the UI can show them. */
 export type SyncConflict = SyncConflict_Serialize | SyncConflict_Deserialize
 
@@ -13381,6 +13662,32 @@ export type SyncConflict_Serialize = {
   remote: string | null
   /**  The user's recorded choice, consumed by the next cycle. */
   resolution?: ConflictChoice
+}
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport =
+  SyncConnectionReport_Serialize | SyncConnectionReport_Deserialize
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport_Deserialize = {
+  /**  The newest commit of the vault there, or `None` for an empty endpoint. */
+  head?: SyncHead | null
+}
+
+/**  What a connection test found at the endpoint. */
+export type SyncConnectionReport_Serialize = {
+  /**  The newest commit of the vault there, or `None` for an empty endpoint. */
+  head: SyncHead | null
+}
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice = {
+  id: string
+  name: string
+  last_commit_at: string
+  generation: number
+  /**  Whether this is the device answering. */
+  this_device: boolean
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
@@ -13430,6 +13737,12 @@ export type SyncPhase =
 export type SyncProgress = {
   done: number
   total: number
+}
+
+/**  A recorded decision the next cycle consumes. */
+export type SyncResolution = {
+  conflict_id: string
+  choice: ConflictChoice
 }
 
 export type SyncRunPageSummary =
@@ -13589,6 +13902,11 @@ export type SyncStatus_Deserialize = {
   head?: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged?: boolean
+  /**
+   *  What the last completed cycle moved. Kept in memory only, so it is
+   *  absent until a cycle completes after the application starts.
+   */
+  last_changes?: SyncChanges | null
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -13606,6 +13924,11 @@ export type SyncStatus_Serialize = {
   head: SyncHead | null
   /**  The last cycle merged a diverged remote branch. */
   diverged: boolean
+  /**
+   *  What the last completed cycle moved. Kept in memory only, so it is
+   *  absent until a cycle completes after the application starts.
+   */
+  last_changes: SyncChanges | null
 }
 
 /**

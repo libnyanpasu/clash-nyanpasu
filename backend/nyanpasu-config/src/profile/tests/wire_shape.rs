@@ -34,7 +34,8 @@ fn config_definition_variants_match_the_flat_wire_contract() {
 
     let composition = ConfigDefinition::Composition(CompositionConfig {
         base: Some(ProfileId("base".into())),
-        extend_proxies_from: vec![ProfileId("member".into())],
+        extend_proxies_from: vec![CompositionMember::new(ProfileId("member".into()))],
+        duplicate_names: DuplicateNamePolicy::Rename,
         transforms: vec![],
     });
     let value = serde_json::to_value(composition).unwrap();
@@ -42,6 +43,79 @@ fn config_definition_variants_match_the_flat_wire_contract() {
     assert_eq!(value["base"], "base");
     assert_eq!(value["extend_proxies_from"], json!(["member"]));
     assert!(value.get("composition").is_none());
+    assert!(
+        value.get("duplicate_names").is_none(),
+        "the default policy is not written"
+    );
+
+    let composition = ConfigDefinition::Composition(CompositionConfig {
+        base: None,
+        extend_proxies_from: vec![
+            CompositionMember::new(ProfileId("plain".into())),
+            CompositionMember {
+                profile: ProfileId("hk".into()),
+                prefix: Some("HK ".into()),
+            },
+            CompositionMember {
+                profile: ProfileId("empty".into()),
+                prefix: Some(String::new()),
+            },
+        ],
+        duplicate_names: DuplicateNamePolicy::Drop,
+        transforms: vec![],
+    });
+    let value = serde_json::to_value(composition).unwrap();
+    assert_eq!(
+        value["extend_proxies_from"],
+        json!(["plain", { "profile": "hk", "prefix": "HK " }, "empty"])
+    );
+    assert_eq!(value["duplicate_names"], "drop");
+}
+
+#[test]
+fn composition_member_reads_the_legacy_id_and_the_object_form() {
+    let config: CompositionConfig = serde_json::from_value(json!({
+        "extend_proxies_from": [
+            "legacy",
+            { "profile": "object" },
+            { "profile": "hk", "prefix": "HK " },
+            { "profile": "blank", "prefix": "" }
+        ]
+    }))
+    .unwrap();
+    assert_eq!(config.duplicate_names, DuplicateNamePolicy::Rename);
+    assert_eq!(
+        config.extend_proxies_from,
+        vec![
+            CompositionMember::new(ProfileId("legacy".into())),
+            CompositionMember::new(ProfileId("object".into())),
+            CompositionMember {
+                profile: ProfileId("hk".into()),
+                prefix: Some("HK ".into()),
+            },
+            CompositionMember::new(ProfileId("blank".into())),
+        ]
+    );
+}
+
+#[test]
+fn composition_member_round_trips_through_yaml() {
+    let config = CompositionConfig {
+        base: None,
+        extend_proxies_from: vec![
+            CompositionMember::new(ProfileId("plain".into())),
+            CompositionMember {
+                profile: ProfileId("hk".into()),
+                prefix: Some("HK ".into()),
+            },
+        ],
+        duplicate_names: DuplicateNamePolicy::Drop,
+        transforms: vec![],
+    };
+    let yaml = yaml_serde::to_string(&config).unwrap();
+    let parsed: CompositionConfig = yaml_serde::from_str(&yaml).unwrap();
+    assert_eq!(parsed.extend_proxies_from, config.extend_proxies_from);
+    assert_eq!(parsed.duplicate_names, DuplicateNamePolicy::Drop);
 }
 
 #[test]

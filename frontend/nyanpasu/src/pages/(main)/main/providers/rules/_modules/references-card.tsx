@@ -1,14 +1,7 @@
 import { useMemo } from 'react'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-  ItemValue,
-} from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import { useClashRules } from '@nyanpasu/query'
 import { Link } from '@tanstack/react-router'
@@ -27,34 +20,44 @@ export const ReferencesCard = ({ provider }: { provider: string }) => {
   )
 
   return (
-    <Card variant="raised" data-slot="providers-references-card">
-      <CardHeader>{m.providers_rules_references_title()}</CardHeader>
+    <Card variant="basic" data-slot="providers-references-card">
+      <CardHeader className="text-on-surface-variant text-sm font-semibold">
+        {m.providers_rules_references_title()}
+      </CardHeader>
 
-      <CardContent>
-        <ItemGroup>
-          {references.map((rule, index) => (
-            <Item key={index} data-slot="providers-rule-reference">
-              <ItemContent>
-                <ItemTitle>{rule.payload}</ItemTitle>
+      <CardContent className="gap-2 pt-2">
+        {references.length > 0 ? (
+          <ul className="flex flex-col gap-1.5">
+            {references.map((rule, index) => (
+              <li
+                key={index}
+                data-slot="providers-rule-reference"
+                className="bg-surface-container dark:bg-surface-container-high rounded-medium flex items-center justify-between gap-3 px-3 py-2.5"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-on-surface truncate text-sm font-medium">
+                    {rule.payload}
+                  </span>
 
-                <ItemDescription>{rule.type}</ItemDescription>
-              </ItemContent>
+                  <span className="text-on-surface-variant text-xs">
+                    {rule.type}
+                  </span>
+                </div>
 
-              <ItemValue className="text-primary font-semibold">
-                {rule.proxy}
-              </ItemValue>
-            </Item>
-          ))}
-
-          {references.length === 0 && (
-            <Item className="text-on-surface-variant py-4 text-sm">
-              {m.providers_rules_references_empty()}
-            </Item>
-          )}
-        </ItemGroup>
+                <Badge variant="primary" size="md" className="max-w-[45%]">
+                  <span className="truncate">{rule.proxy}</span>
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-on-surface-variant py-2 text-sm">
+            {m.providers_rules_references_empty()}
+          </p>
+        )}
       </CardContent>
 
-      <CardFooter>
+      <CardFooter className="px-4 pb-4">
         <Button variant="tonal" asChild>
           <Link to="/main/rules/list" search={{ q: provider }}>
             {m.providers_rules_view_in_list()}

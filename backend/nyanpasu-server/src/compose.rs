@@ -463,6 +463,9 @@ fn host_adapters(
                 }),
             ),
         ),
+        rule_provider_files: Arc::new(
+            nyanpasu_profile_io::rule_provider_fs::FsRuleProviderFileReader::new(paths.clone()),
+        ),
         profile_files: Arc::new(move |ports| {
             let files = Arc::new(ProfileFileService::new(profile_paths.clone()));
             ProfileFilePorts {

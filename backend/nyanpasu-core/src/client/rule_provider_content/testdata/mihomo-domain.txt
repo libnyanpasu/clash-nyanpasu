@@ -1,0 +1,5 @@
++.example.com
++.中文.com
+.sub-only.net
+exact.org
+www.baidu.com

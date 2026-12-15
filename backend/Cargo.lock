@@ -7171,6 +7171,7 @@ dependencies = [
  "hex",
  "indexmap 2.15.0",
  "jiff 1.1.1",
+ "md-5",
  "memmap2",
  "mockall",
  "nanoid",

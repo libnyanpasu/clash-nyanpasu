@@ -225,6 +225,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['clashApiGetProvidersRules', ...args],
         queryFn: () => commands.clashApiGetProvidersRules(...args),
       }),
+    clashApiGetRuleProviderContent: (
+      ...args: Parameters<typeof commands.clashApiGetRuleProviderContent>
+    ) =>
+      queryOptions({
+        queryKey: ['clashApiGetRuleProviderContent', ...args],
+        queryFn: () => commands.clashApiGetRuleProviderContent(...args),
+      }),
     clashApiGetGroupDelay: (
       ...args: Parameters<typeof commands.clashApiGetGroupDelay>
     ) =>
@@ -803,6 +810,11 @@ export function createQueryBindings(rpc: RpcClient) {
     clashApiGetProvidersRules: (
       ...args: Partial<Parameters<typeof commands.clashApiGetProvidersRules>>
     ) => ['clashApiGetProvidersRules', ...args],
+    clashApiGetRuleProviderContent: (
+      ...args: Partial<
+        Parameters<typeof commands.clashApiGetRuleProviderContent>
+      >
+    ) => ['clashApiGetRuleProviderContent', ...args],
     clashApiGetGroupDelay: (
       ...args: Partial<Parameters<typeof commands.clashApiGetGroupDelay>>
     ) => ['clashApiGetGroupDelay', ...args],

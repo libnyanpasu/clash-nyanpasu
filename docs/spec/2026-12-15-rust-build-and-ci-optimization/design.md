@@ -2,15 +2,15 @@
 
 r2 · 2026-12-15 · 代码基准 `origin/main` `eb0496f` · 数据证据见 [research.md](research.md) · 任务清单见 [tasks.md](tasks.md) · 承接 `docs/report/2026-11-09-rust-build-performance.md`
 
-r2 相对 r1 经 Claude Opus 5.5 与 Gemini 4 Neon 两轮交叉审阅（逐条对照仓库核对）后修订：删除 worktree mtime 回写、`cargo-hakari` 降级为 spike、撤销不可行的 TLS provider 统一与 `--profile ci-release` 用于 Nightly 的方案、补齐 Phase 3 信任模型与各卡文档同步，并把原 T2/T3/T4/T5/T7/T8/T9 拆为原子子卡。
+r2 相对 r1 经 Claude Opus 5.5 与 Gemini 4 Neon 两轮交叉审阅（逐条对照仓库核对）后修订：删除 worktree mtime 回写、`cargo-hakari` 降级为 spike、撤销不可行的 TLS provider 统一与 `--profile ci-release` 用于 Nightly 的方案、补齐 Phase 3 信任模型与各卡文档同步，并把原 T2/T3/T4/T5/T7/T8/T9 拆为原子子卡。**r2.1：维护者已裁定 Q-0——暂不切回 Stable，继续固定 nightly**，故 T1 缩减为“固定 nightly 的一致性清理”，Stable 迁移作为未来条件记录（§3.3）。
 
-本设计针对 `clash-nyanpasu` 38-crate 工作区长期存在的四大痛点——**Nightly 锁定导致的工具链抖动与缓存失效、`target/` 磁盘暴涨（18–60+ GB）、本地编译/测试反馈慢、CI 动辄 80–120 分钟且 42% 的 `push` 被取消**——给出一套分三阶段（Phase 1 零成本止血、Phase 2 架构与依赖瘦身、Phase 3 基础设施加速）的工程方案。凡未在本仓库实测的收益数字，均标注为“估算”，并由对应任务卡的验收步骤回填实测值。
+本设计针对 `clash-nyanpasu` 38-crate 工作区长期存在的四大痛点——**固定 nightly 升级时的缓存失效（工具链本身暂不切回 Stable，见 Q-0）、`target/` 磁盘暴涨（18–60+ GB）、本地编译/测试反馈慢、CI 动辄 80–120 分钟且 42% 的 `push` 被取消**——给出一套分三阶段（Phase 1 零成本止血、Phase 2 架构与依赖瘦身、Phase 3 基础设施加速）的工程方案。凡未在本仓库实测的收益数字，均标注为“估算”，并由对应任务卡的验收步骤回填实测值。
 
 ## 1. 目标、非目标与成功判据
 
 ### 1.1 目标
 
-1. **评估并（经 Q-0 裁定后）脱离 Rust Nightly**：迁至 **Rust Stable `1.100.1`**。代价是失去 Nightly 独占的 `checksum-freshness` 内容指纹，seeded worktree 首次校验需重编本地 crate（见 §3.2、Q-0）。
+1. **暂不切回 Stable，继续固定 `nightly-2026-12-14`（Q-0 已裁定）**：保留 Nightly 独占的 `checksum-freshness` 内容指纹，使 Btrfs/ReFS seeded worktree 维持 2026-11-09 实测的秒级增量校验。本 spec 只清理固定工具链的**一致性问题**（CI/脚本里多余或漂移的浮动 `nightly`），不迁移工具链。
 2. **压降本地 `target/` 体积与增量耗时**：Profile 精调、桌面 `crate-type` 收敛（T8a）、`cargo-hakari`（经 spike 证实后）与重型依赖清理；体积目标 **-50%~-70%** 与测试提速 **2×–3×** 为**估算**，以各卡实测为准。
 3. **缓解 CI 排队与缓存淘汰**：全量 `ci.yml` 墙钟目标 Phase 1 **< 45m**（macOS `ci-release` 约 39–42m）、Phase 2 以 T8a/T5/T6 实测后回填（估算 25–30m）；前端/文档-only `push` **< 10m**；`push` 取消率目标 **< 5%**，**前提**是 T3a 同时修复 `push` 的 `cancel-in-progress`（见 §6.1.2）。
 4. **预留终极性能扩展点**：在 §6.2 信任模型成立的前提下，接入 **Cloudflare R2 + `sccache`** 与 8–16 核第三方/自托管 Runner。
@@ -26,8 +26,8 @@ r2 相对 r1 经 Claude Opus 5.5 与 Gemini 4 Neon 两轮交叉审阅（逐条�
 
 ### 1.3 成功判据（可量化验收）
 
-1. 若 Q-0 选 Stable：`rust-toolchain.toml` 锁定 `1.100.1`，`pnpm run lint:rustfmt`、`pnpm run lint:clippy`、`pnpm run test:backend` 全绿；旧 nightly 的 `1.102 → 1.100.1` 回退预检（`cargo +1.100.1 check/clippy` 三端）无新增错误/警告。
-2. 新建 seeded worktree 后首次 `cargo check`：**不重编任何第三方依赖**；本地 crate 重编耗时记录在 PR 中（2026-11-09 实测约 84.76s，作为参照而非目标）。
+1. 工具链保持 `nightly-2026-12-14`；CI 与脚本里不再出现独立于 `rust-toolchain.toml` 的浮动 `nightly`（`ci.yml`、三个 `deps-build-*.yaml`、`test-backend-musl.ts` 均使用仓库固定的工具链）；`pnpm run lint:rustfmt`、`pnpm run lint:clippy`、`pnpm run test:backend` 全绿。
+2. seeded worktree 的首次 `cargo check` 行为**不退化**（仍保留内容指纹，不重编未改动的 crate），回归以 `workflow.md` 记录的 seeded-target 行为为准。
 3. `backend/Cargo.lock` 重复实例数（实例数 − 唯一包名数，脚本化计算，当前 **194**）降至 **< 120**；`rav1e`/`syn 1.0`/`termwiz` 消失；另报告每个 target triple 的 `cargo tree -d -e normal,build`。`reqwest 0.12` 随 `include_url_macro` 升级消失（`ring` 因 `tauri-plugin-updater` 仍保留）。
 4. 桌面 `cargo build`/`test` 不再生成 5.13 GiB 的 `.a`/`.so`（T8a）。
 5. `ci.yml` 前端-only `push` **< 10m**；后端全量 `ci.yml` **< 45m**（Phase 1）；`pull_request_target` 零 `startup_failure`（或有记录的根因与处置）。
@@ -37,7 +37,7 @@ r2 相对 r1 经 Claude Opus 5.5 与 Gemini 4 Neon 两轮交叉审阅（逐条�
 
 ```text
 Phase 1（零成本止血 · P0）
-  ├─ T1  Rust Stable 1.100.1 迁移（受 Q-0 裁定约束；不含 mtime 回写）
+  ├─ T1  固定 nightly 一致性清理（去掉浮动 nightly；不迁 Stable）
   ├─ T2a Windows 链接器 rust-lld（含 manifest 嵌入验证）
   ├─ T2b Profile 精调（dev 依赖 debug=0、build-override、ci-release）
   ├─ T2c rust-analyzer targetDir 隔离 + clean:target-stale 脚本
@@ -63,37 +63,26 @@ Phase 3（基础设施 · P2/P3，按需启用）
 
 ## 3. 工具链与 Worktree 复用
 
-### 3.1 工具链锁定与配置清理（受 Q-0 裁定约束）
+### 3.1 固定 nightly 的一致性清理（T1）
 
-- **`rust-toolchain.toml`**：
+Q-0 已裁定：**不切回 Stable**。`rust-toolchain.toml`（`channel = 'nightly-2026-12-14'`，因 `rust-lang/rust#165263` 的 E0391 "needs async drop" 循环而固定）、`.cargo/config.toml` 中的 `fingerprint = 'content'` / `checksum-freshness = true`、`backend/rustfmt.toml` 的 `imports_granularity = 'Crate'` **全部保持不变**。
 
-  ```toml
-  [toolchain]
-  channel = '1.100.1'
-  profile = 'minimal'
-  components = ['clippy', 'rustfmt']
-  ```
+仍需清理的是“固定工具链与 CI/脚本里浮动 `nightly` 不一致”：
 
-- **预检（先于切换）**：当前为 `nightly-2026-12-14`（≈1.102 nightly）。切到 `1.100.1` 属于**版本回退**：先在 PR 分支跑 `cargo +1.100.1 check --all-targets --all-features`、`cargo +1.100.1 clippy` 三端，确认无因新 lint/新 API 导致的回归；并在 §7 跟踪 `rust#165263`（nightly 升级阻塞项）在 Stable 1.102 的前向风险。
-- **`#![feature]` 扫描**：范围为父仓库 `cargo metadata` 依赖图内全部 `.rs`。`nyanpasu-service-runtime`（子模块内、位于主 workspace 依赖图之外）含 `#![feature]`，不得纳入“零 `#![feature]`”断言，应单独说明。
-- **`backend/Cargo.toml`**：`rust-version = '1.100'` 仅在每个 member 采用 `rust-version.workspace = true` 时才有意义；否则不要添加（避免只写 `[workspace.package]` 却不被继承）。
-- **`.cargo/config.toml`**：删除 `[build] fingerprint = 'content'` 与 `[unstable] checksum-freshness = true`；保留全部 6 个 triple 的 `+aes` 标志。
-- **`backend/rustfmt.toml`**：`imports_granularity = 'Crate'` 在当前 nightly 上**生效**（实测会把 `use std::fmt; use std::io;` 合并为 `use std::{fmt, io};`），不是 no-op。Stable 会对它仅给警告并忽略。T1 须二选一并记录于 PR：(i) 删除该行并同步更新 `docs/development/rust.md`（L34、L58 关于 import 合并的约定），在迁移 PR 内一次性重排现有 import；或 (ii) 保留 nightly rustfmt（`cargo +nightly fmt`）作为唯一格式化入口。本设计推荐 (i)。
-- **CI 与脚本统一**：
-  - 删除 `ci.yml:108-110` 与三个 `deps-build-*.yaml` 中的手动 `rustup install nightly`/`rustup default nightly`，改为 `rustup toolchain install --no-self-update`（无参，按 `rust-toolchain.toml` 安装工具链及组件；rustup ≥ 1.28 的 `rustup show` 不再自动安装），随后 `rustup target add …`。
-  - `scripts/src/testing/test-backend-musl.ts:64-66` 去除 `--toolchain nightly`，并验证 `rust:alpine` 容器内 `rust-toolchain.toml` 是否生效；同步 `test-backend-musl_test.ts`。
-  - `scripts/src/artifacts/build-cache.ts`（**可选、独立 PR**）：当前手动缓存工具的键未含工具链，升级后恢复的是**无用产物（磁盘膨胀）**而非“投毒”。如做，须同时修改 `getCacheKey` 与 `getFallbackPrefix`，将 `rust-toolchain.toml` 哈希纳入。
-  - `CONTRIBUTING.md:48` 改为 `Stable (pinned in rust-toolchain.toml)`。
-  - 同步更新 `docs/development/rust.md:50,67`（“selects nightly”“A nightly toolchain does not permit…”）与 `docs/development/workflow.md:231,235-262`（content fingerprint / seeded-target 重编解释）。
+- `ci.yml` 与三个 `deps-build-*.yaml` 手动执行 `rustup toolchain install nightly` + `rustup default nightly`，随后在仓库内被 `rust-toolchain.toml` 覆盖，造成**一次多余的浮动 nightly 下载**；改为无参 `rustup toolchain install --no-self-update`（按 `rust-toolchain.toml` 安装固定工具链及组件；rustup ≥ 1.28 的 `rustup show` 不再自动安装），再 `rustup target add …`。
+- `scripts/src/testing/test-backend-musl.ts:64-66` 在 `rust:alpine` 容器内安装并使用**浮动 `nightly`**（`rustup which --toolchain nightly cargo/rustc`），绕过了 `rust-toolchain.toml` 的固定。一旦浮动 nightly 前进到触发 `rust#165263` 的版本，该测试会在 CI 其余部分仍绿的情况下失败。应改为读取仓库固定的 channel；同步 `test-backend-musl_test.ts`，并验证容器内 `rust-toolchain.toml` 是否生效。
+- `scripts/src/artifacts/build-cache.ts`（**可选、独立 PR**）：手动缓存工具的键未含工具链，升级 nightly 后恢复的是**无用产物（磁盘膨胀）**而非“投毒”；如做，须同时修改 `getCacheKey` 与 `getFallbackPrefix`，把 `rust-toolchain.toml` 哈希纳入。当前没有 workflow 调用它，优先级低。
+- 不改 `CONTRIBUTING.md`（仍要求 Nightly）与 `docs/development/rust.md`、`workflow.md` 中关于 nightly/内容指纹的描述。
 
-### 3.2 `checksum-freshness` 的取舍（Q-0）
+`#![feature]` 扫描：子模块内的 `nyanpasu-service-runtime` 含 `#![feature]`，位于主 workspace 依赖图之外；此处仅作背景说明，不影响固定 nightly 的现状。
 
-2026-11-09 报告证明，启用 `checksum-freshness` 的唯一目的是避免新 worktree 检出重置源文件 mtime 导致全量本地 crate 重编（实测 84.76s）。Stable 只有 mtime 新鲜度，因此：
+### 3.2 Worktree 复用保持现状
 
-- r1 提出的“把主 worktree 的 mtime 复制到新 worktree”**已撤销**：它等于回溯源文件时间戳，违反 `docs/development/workflow.md` 的“不得为复用而改写 Cargo 指纹/回溯源文件”；且 seed 可能来自另一个 worktree，而 mtime 取自主 worktree，二者内容不同则 Cargo 会把新文件判为 fresh，造成**静默陈旧构建**。同时 `scripts/src/worktree/prepare.ts` **并不克隆 `backend/target/`**（`workflow.md` 明确 `prepare:worktree` 不克隆 Cargo target），r1 的前提不成立。
-- 因此 Stable 路线接受：seeded worktree 首次校验**重编约 40 个本地 crate，但完整复用第三方依赖**；应用 `build.rs` 因 `rerun-if-changed` 本就始终重跑。需同步更新 `workflow.md` 的“Reuse Cargo target through CoW”与“Why a seeded target still rebuilds”两节。
-- 备选路线：保持 pinned nightly，直至 `rust-lang/cargo#14136` 稳定；代价是继续承担 nightly 升级抖动与全量缓存失效。
-- **该决策由维护者裁定（Q-0），T1 在裁定前不动工。** 其余各卡不依赖 T1 的结论（`ci-release`、路径过滤、缓存预算等在任一工具链下均成立）。
+保持 `checksum-freshness`，因此 2026-11-09 报告的 seeded worktree 行为不变，**无需任何 mtime 处理**。r1 曾提出把主 worktree 的 mtime 复制到新 worktree 作为 Stable 迁移的补偿，该方案**已撤销**：它等于回溯源文件时间戳，违反 `docs/development/workflow.md` 的“不得为复用而改写 Cargo 指纹/回溯源文件”；且 seed 可能来自另一个 worktree，造成**静默陈旧构建**；同时 `scripts/src/worktree/prepare.ts` 并不克隆 `backend/target/`，r1 的前提不成立。
+
+### 3.3 未来迁回 Stable 的条件（不在本 spec 范围）
+
+重新评估迁回 Stable 的前置条件：(1) `rust-lang/cargo#14136`（content fingerprint）在 Stable 稳定，或维护者明确接受“seeded worktree 首次校验重编约 40 个本地 crate（2026-11-09 实测 84.76s，第三方依赖仍复用）”的代价；(2) `rust#165263` 修复；(3) 1.102-nightly → 目标 Stable 的回退预检（`cargo +<stable> check/clippy` 三端）通过；(4) `imports_granularity = 'Crate'` 的去留（Stable 仅警告并忽略）；(5) 同步更新 `rust.md`、`workflow.md` 的 nightly/内容指纹章节。届时另立 spec，不在本 spec 内预留任务卡。
 
 ## 4. `target/` 磁盘、链接器与 Profile 设计
 
@@ -101,7 +90,7 @@ Phase 3（基础设施 · P2/P3，按需启用）
 
 为避免覆盖 `gxhash` 必需的 `+aes`，**禁止用 `RUSTFLAGS` 环境变量配置链接器**。
 
-- **Windows**：在 `.cargo/config.toml` 为 x64/arm64 设置 `linker = "rust-lld"` 与 `-C linker-flavor=lld-link`（均为稳定选项；`rust-lld` 随工具链分发，Stable 1.100.1 下无需在 `PATH`）。**不得使用不稳定的 `-C linker-features`**。风险：`backend/tauri/build.rs:128-150` 会发出 `/MANIFEST:EMBED` 与 `/MANIFESTINPUT:`，lld-link 合并清单需要 libxml2 或 `mt.exe`。T2a 验收**必须**在 Windows x64 与 arm64 CI 上实跑 `cargo build` 与 `cargo test --no-run`，并以 `mt.exe -inputresource:<exe>;#1 -out:x.xml` 确认清单含 Common-Controls v6；失败则回退 MSVC `link.exe`。
+- **Windows**：在 `.cargo/config.toml` 为 x64/arm64 设置 `linker = "rust-lld"` 与 `-C linker-flavor=lld-link`（均为稳定选项；`rust-lld` 随工具链 sysroot 分发，评审中已在 Stable 1.100.1 上验证 rustc 可直接解析、无需在 `PATH`；固定 nightly 同样随工具链分发，仍须以 T2a 的 CI 实跑确认）。**不得使用不稳定的 `-C linker-features`**。风险：`backend/tauri/build.rs:128-150` 会发出 `/MANIFEST:EMBED` 与 `/MANIFESTINPUT:`，lld-link 合并清单需要 libxml2 或 `mt.exe`。T2a 验收**必须**在 Windows x64 与 arm64 CI 上实跑 `cargo build` 与 `cargo test --no-run`，并以 `mt.exe -inputresource:<exe>;#1 -out:x.xml` 确认清单含 Common-Controls v6；失败则回退 MSVC `link.exe`。
 - **Linux**：`x86_64-unknown-linux-gnu` 在当前工具链上已默认使用自带 `rust-lld`（2026-11-09 报告“Explicit lld selection”条目），因此 `mold` 的收益是 **mold vs lld**，远小于 mold vs GNU ld；2026-11-09 实测应用单次编辑+测试重链接仅 14.64s。结论（Q-1）：**不写入仓库 `.cargo/config.toml`**；本地仅在文档中给出 `~/.cargo/config.toml` 的可选配方；CI 仅在实测有收益后，通过 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER` 与 `--config` 注入，**不用 `RUSTFLAGS`**，且不得使用 Ubuntu 22.04 apt 自带的 `mold 1.0.3`。验收：`cargo config get target.x86_64-unknown-linux-gnu.rustflags` 仍含 `+aes`；`readelf -p .comment <bin> | grep -i mold` 证明实际使用 mold。
 - macOS 维持默认。
 
@@ -196,27 +185,27 @@ T4a 先产出**实测预算表**（各 workflow × OS 的缓存大小、保存�
 
 ## 7. 风险与回滚策略
 
-| 风险点                                                                               | 缓解与回滚手段                                                                                                 |
-| :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
-| 1.102-nightly → 1.100.1 版本回退引入新错误；`rust#165263` 在 Stable 1.102 的前向风险 | T1 预检三端 `check/clippy`；§7 记录并跟踪该 issue                                                              |
-| `nyanpasu-runtime` 子模块含 `#![feature]`（`nyanpasu-service-runtime`）              | 仅作用于主 workspace 依赖图外；T1 扫描范围限定在父仓库 `cargo metadata` 图                                     |
-| Windows `rust-lld` 清单合并失败（`/MANIFESTINPUT`）                                  | T2a 在 x64/arm64 CI 实跑 + `mt.exe` 验证；失败则回退 `link.exe`                                                |
-| Linux mold 未安装/版本过旧                                                           | 不入库配置；CI 实测后用 `--config` 注入，禁用 22.04 apt `mold 1.0.3`                                           |
-| `cargo-hakari` 误将 `tokio/full`/GUI 依赖引入 CLI/server                             | T5b 为 spike，以 `lint:backend-boundaries` 与 CLI 特性断言为门禁，失败则回退到 `[workspace.dependencies]` 对齐 |
-| 替换 `deelevate` 后 UWP loopback 豁免流程差异                                        | 单独 PR（T7b），Windows 实机走查，秒级 `git revert`                                                            |
-| `image` 窄化丢格式（BMP）                                                            | features 含 `bmp`；解码单测覆盖选择器所有扩展名                                                                |
-| `ubuntu-22.04-arm` 上 `webkit2gtk-4.1` 或 glibc 差异                                 | T9a 先在 PR 分支实机产包并校验 glibc ≤ 2.35                                                                    |
-| R2 sccache 缓存投毒/fork PR 失败                                                     | §6.2 信任模型；release 不用共享缓存；fork 无凭据时静默退化                                                     |
-| 自托管 Runner 执行不受信任代码                                                       | T11：fork PR 一律不得上自托管 runner                                                                           |
-| nextest 丢 doctest / `#[global_allocator]` 泄漏                                      | T6：追加 `cargo test --doc`；`build_heap.rs` 保持独立                                                          |
+| 风险点                                                                                                                      | 缓解与回滚手段                                                                                                 |
+| :-------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| 固定 nightly 在 CI/脚本中被浮动 `nightly` 绕过（`test-backend-musl.ts`），可能因 `rust#165263` 在 CI 其余部分仍绿时单独失败 | T1 让所有入口使用 `rust-toolchain.toml` 固定的工具链；`nightly-2026-12-14` 升级时同步评估 `build-cache` 键     |
+| `nyanpasu-runtime` 子模块含 `#![feature]`（`nyanpasu-service-runtime`）                                                     | 位于主 workspace 依赖图外；固定 nightly 下无影响                                                               |
+| Windows `rust-lld` 清单合并失败（`/MANIFESTINPUT`）                                                                         | T2a 在 x64/arm64 CI 实跑 + `mt.exe` 验证；失败则回退 `link.exe`                                                |
+| Linux mold 未安装/版本过旧                                                                                                  | 不入库配置；CI 实测后用 `--config` 注入，禁用 22.04 apt `mold 1.0.3`                                           |
+| `cargo-hakari` 误将 `tokio/full`/GUI 依赖引入 CLI/server                                                                    | T5b 为 spike，以 `lint:backend-boundaries` 与 CLI 特性断言为门禁，失败则回退到 `[workspace.dependencies]` 对齐 |
+| 替换 `deelevate` 后 UWP loopback 豁免流程差异                                                                               | 单独 PR（T7b），Windows 实机走查，秒级 `git revert`                                                            |
+| `image` 窄化丢格式（BMP）                                                                                                   | features 含 `bmp`；解码单测覆盖选择器所有扩展名                                                                |
+| `ubuntu-22.04-arm` 上 `webkit2gtk-4.1` 或 glibc 差异                                                                        | T9a 先在 PR 分支实机产包并校验 glibc ≤ 2.35                                                                    |
+| R2 sccache 缓存投毒/fork PR 失败                                                                                            | §6.2 信任模型；release 不用共享缓存；fork 无凭据时静默退化                                                     |
+| 自托管 Runner 执行不受信任代码                                                                                              | T11：fork PR 一律不得上自托管 runner                                                                           |
+| nextest 丢 doctest / `#[global_allocator]` 泄漏                                                                             | T6：追加 `cargo test --doc`；`build_heap.rs` 保持独立                                                          |
 
 ## 8. 待裁定事项（Open Questions）
 
-| 编号    | 问题                                                                                                                                                                                                      | 推荐选项                                                                                                                                                                                                      | 备选                                                                               |
-| :------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :--------------------------------------------------------------------------------- |
-| **Q-0** | **（新增，阻塞 T1）** 迁至 Stable 后失去内容指纹，seeded worktree 首次校验需重编约 40 个本地 crate（2026-11-09 实测 84.76s，依赖仍复用）；是接受该代价，还是留在 pinned nightly 直至 `cargo#14136` 稳定？ | 由维护者裁定。倾向：**接受代价迁 Stable**（消除每次 nightly 升级的全量缓存失效），并更新 `workflow.md`；不得回写 mtime                                                                                        | 保持 pinned nightly（仍可做 `build-cache` 键与冗余 `rustup install nightly` 清理） |
-| **Q-1** | Linux `mold` 是否写入仓库 `.cargo/config.toml`？                                                                                                                                                          | **否**：Linux 已用 `rust-lld`，mold 增益有限；本地仅文档；CI 实测有收益后再以 `--config` 注入                                                                                                                 | 写入仓库并要求 Linux 开发者安装 mold                                               |
-| **Q-2** | Nightly（`target-dev-build.yaml`）是否改 thin LTO？                                                                                                                                                       | **暂不**，待 T8a 后复测；若采用，用 `CARGO_PROFILE_RELEASE_LTO=thin` 环境变量而非 `--profile ci-release`，并在每次发版前保留一次 Fat LTO 构建（Nightly 是预发布用户实际运行的产物，不应脱离发版代码生成路径） | 保持与正式版一致的 Fat LTO                                                         |
-| **Q-3** | Phase 3 是否启用 R2 `sccache` / 第三方 Runner？                                                                                                                                                           | **先落地 Phase 1+2 再按实测决定**；启用的先决条件是 §6.2 信任模型与 macOS 并发排队数据（单次 run 观察到 macOS 作业排队约 10m）                                                                                | 同步直接上 R2 + 赞助 Runner                                                        |
-| **Q-4** | `backend/tauri` 收敛 `crate-type` 的时机？                                                                                                                                                                | **立即，作为 Phase 1 的 T8a**（无移动端工程可被破坏；明确取代 2026-11-09 后续建议）                                                                                                                           | 保留 `cdylib`/`staticlib` 直至移动端立项                                           |
-| **Q-5** | `imports_granularity = 'Crate'`：删除并更新 `rust.md`，还是保留 nightly rustfmt？                                                                                                                         | **删除该行并一次性重排现有 import，更新 `rust.md`**（仅当 Q-0 选 Stable 时需要）                                                                                                                              | 保持 nightly rustfmt 为唯一格式化入口                                              |
+| 编号    | 问题                                                | 推荐选项                                                                                                                                                                                                      | 备选                                                     |
+| :------ | :-------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------- |
+| **Q-0** | 是否切回 Rust Stable？                              | **已裁定：暂不切回，继续固定 nightly**（保留内容指纹与 seeded worktree 的秒级校验）；迁回条件见 §3.3                                                                                                          | 迁 Stable 并接受首次校验重编约 40 个本地 crate（84.76s） |
+| **Q-1** | Linux `mold` 是否写入仓库 `.cargo/config.toml`？    | **否**：Linux 已用 `rust-lld`，mold 增益有限；本地仅文档；CI 实测有收益后再以 `--config` 注入                                                                                                                 | 写入仓库并要求 Linux 开发者安装 mold                     |
+| **Q-2** | Nightly（`target-dev-build.yaml`）是否改 thin LTO？ | **暂不**，待 T8a 后复测；若采用，用 `CARGO_PROFILE_RELEASE_LTO=thin` 环境变量而非 `--profile ci-release`，并在每次发版前保留一次 Fat LTO 构建（Nightly 是预发布用户实际运行的产物，不应脱离发版代码生成路径） | 保持与正式版一致的 Fat LTO                               |
+| **Q-3** | Phase 3 是否启用 R2 `sccache` / 第三方 Runner？     | **先落地 Phase 1+2 再按实测决定**；启用的先决条件是 §6.2 信任模型与 macOS 并发排队数据（单次 run 观察到 macOS 作业排队约 10m）                                                                                | 同步直接上 R2 + 赞助 Runner                              |
+| **Q-4** | `backend/tauri` 收敛 `crate-type` 的时机？          | **立即，作为 Phase 1 的 T8a**（无移动端工程可被破坏；明确取代 2026-11-09 后续建议）                                                                                                                           | 保留 `cdylib`/`staticlib` 直至移动端立项                 |
+| **Q-5** | `imports_granularity = 'Crate'` 的去留              | **随 Q-0 一并保持不变**（继续使用 nightly rustfmt）                                                                                                                                                           | 仅在迁回 Stable 时再议（§3.3）                           |

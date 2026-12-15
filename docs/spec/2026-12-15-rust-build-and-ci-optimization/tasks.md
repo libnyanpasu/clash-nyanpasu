@@ -1,6 +1,6 @@
 # Rust 构建性能与 CI 流水线优化任务清单（`docs/spec/2026-12-15-rust-build-and-ci-optimization/tasks.md`）
 
-[设计](design.md) r2 的可执行任务卡清单。数据基线见 [research.md](research.md)，代码基准 `eb0496f`。r2 把 r1 的 T2/T3/T4/T5/T7/T8/T9 拆为原子子卡，编号 T1–T11 保留为分组。
+[设计](design.md) r2.1 的可执行任务卡清单。数据基线见 [research.md](research.md)，代码基准 `227666e47`（`origin/main`）。r2 把 r1 的 T2/T3/T4/T5/T7/T8/T9 拆为原子子卡，编号 T1–T11 保留为分组。**Q-0 已裁定暂不切回 Stable**，T1 缩减为固定 nightly 的一致性清理。
 
 ## 执行约定
 
@@ -16,7 +16,7 @@
 
 ```text
 第一波（无相互依赖，可并行）
-  T1  Stable 迁移（⛔ 受 Q-0 裁定阻塞；其余卡不依赖它）
+  T1  固定 nightly 一致性清理（去掉浮动 nightly）
   T2a Windows rust-lld        T2b Profile / ci-release     T2c RA targetDir + 清理脚本
   T3a ci.yml 路径过滤/lint 屏障/credits/pull_request_target/CLI dev profile
   T4a 缓存预算 + 磁盘清理     T8a 桌面 crate-type = ['rlib']
@@ -30,7 +30,7 @@
   T8a ──▶ （实测后）决定 Q-2 Nightly thin LTO
   T6 nextest：与 T2c 无关；T5b hakari spike：建议在 T5a 之后
   T8b widget-ipc 拆分：独立
-  T9a/T9b/T9c 发布流水线：T1 非必需；T9a 依赖 T4a 的磁盘清理步骤已定稿
+  T9a/T9b/T9c 发布流水线：T9a 依赖 T4a 的磁盘清理步骤已定稿
   T7d kill_tree：上游子模块 PR，独立
 
 Phase 3
@@ -40,23 +40,19 @@ Phase 3
 
 ## Phase 1：零成本止血（目标：后端全量 CI 90m → < 45m，本地 `target/` 减负幅度以 T2b/T8a 实测为准）
 
-### T1：迁至 Rust Stable `1.100.1`（受 Q-0 阻塞）
+### T1：固定 nightly 的一致性清理
 
-- **目标**：消除 nightly 抖动；接受“无内容指纹”的代价（seeded worktree 首次校验重编本地 crate，依赖复用）。
-- **依赖**：**Q-0 裁定为“迁 Stable”**；Q-5（`imports_granularity`）裁定。若 Q-0 选“留 nightly”，本卡缩减为：移除各 workflow 里多余的 `rustup install nightly`、`CONTRIBUTING.md` 不动、`build-cache.ts` 键修复（可选）。
+- **目标**：保持 `nightly-2026-12-14` 与内容指纹不变（Q-0 已裁定暂不切回 Stable），消除 CI/脚本里独立于 `rust-toolchain.toml` 的浮动 `nightly`。
+- **依赖**：无。
 - **涉及文件**：
-  - `rust-toolchain.toml`（`channel = '1.100.1'`、`profile = 'minimal'`、`components = ['clippy', 'rustfmt']`）
-  - `.cargo/config.toml`（删除 `fingerprint = 'content'` 与 `checksum-freshness = true`）
-  - `backend/rustfmt.toml`（按 Q-5 删除 `imports_granularity`，并在本 PR 内一次性重排现有 import）
-  - `backend/Cargo.toml` 与各 member（仅当采用 `rust-version.workspace = true` 时；否则不添加 `rust-version`）
-  - `scripts/src/testing/test-backend-musl.ts`、`test-backend-musl_test.ts`（去除 `--toolchain nightly`，验证 `rust:alpine` 读取 `rust-toolchain.toml`）
-  - `.github/workflows/{ci.yml,deps-build-linux.yaml,deps-build-macos.yaml,deps-build-windows-nsis.yaml}`（移除手动 `rustup install nightly`；改为无参 `rustup toolchain install --no-self-update` 再 `rustup target add`）；`.github/workflows/actions.lock` 如涉及 action 变动
-  - `CONTRIBUTING.md`（L48）；文档同步：`docs/development/rust.md:34,50,58,67`、`docs/development/workflow.md:231,235-262`（content fingerprint 与 seeded-target 重编说明）
+  - `.github/workflows/{ci.yml,deps-build-linux.yaml,deps-build-macos.yaml,deps-build-windows-nsis.yaml}`（移除手动 `rustup install nightly` / `rustup default nightly`；改为无参 `rustup toolchain install --no-self-update`，再 `rustup target add`）；`.github/workflows/actions.lock` 仅在涉及 action 变动时更新
+  - `scripts/src/testing/test-backend-musl.ts`、`test-backend-musl_test.ts`（容器内改用 `rust-toolchain.toml` 固定的 channel，而非浮动 `nightly`；验证 `rust:alpine` 读取仓库工具链文件）
   - `scripts/src/artifacts/build-cache.ts`（**可选，建议另拆 PR**；若做，须同时改 `getCacheKey` 与 `getFallbackPrefix`）
+  - **不改**：`rust-toolchain.toml`、`.cargo/config.toml`、`backend/rustfmt.toml`、`CONTRIBUTING.md`、`docs/development/{rust,workflow}.md` 中的 nightly/内容指纹描述
 - **验收**：
-  1. 预检：`cargo +1.100.1 check --all-targets --all-features` 与 `cargo +1.100.1 clippy` 在三端无新增错误/警告；`#![feature]` 扫描限定于父仓库 `cargo metadata` 依赖图（子模块内 `nyanpasu-service-runtime` 除外并说明）。
-  2. `rustc --version` 为 `1.100.1`；`pnpm run lint:rustfmt`、`pnpm run lint:clippy`、`pnpm run test:backend` 全绿（Cargo workspace 位于 `backend/`，不得直接在仓库根跑 `cargo test --workspace`）。
-  3. seeded worktree 首次 `cargo check`：不重编任何第三方依赖，本地 crate 重编时间记录于 PR；`workflow.md` 相应章节已更新。
+  1. `grep -rn 'rustup.*install nightly\|default nightly\|--toolchain nightly' .github scripts/src` 无匹配（固定通道的引用除外）。
+  2. CI 三端 `rustc --version` 与 `rust-toolchain.toml` 的 channel 一致；`pnpm run test:backend-musl`（及其单测）使用同一固定 channel 并通过。
+  3. `pnpm run lint:rustfmt`、`pnpm run lint:clippy`、`pnpm run test:backend` 全绿；CI 不再出现一次多余的浮动 nightly 下载（以 `Rust` 步骤耗时前后对比）。
 
 ### T2a：Windows `rust-lld`
 

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changedParts, partsOf, type Part } from './changed-parts.ts'
+import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
+import {
+  changedParts,
+  creditsChanged,
+  partsOf,
+  resolveChangedFiles,
+  ZERO_SHA,
+  type Part,
+} from './changed-parts.ts'
 
 const sorted = (parts: Iterable<Part>) => [...parts].sort()
 
@@ -64,4 +72,31 @@ test("a change checks the union of its files' parts", () => {
   )
   assert.deepStrictEqual(sorted(changedParts(['README.md', 'docs/a.md'])), [])
   assert.deepStrictEqual(sorted(changedParts([])), [])
+})
+
+test('credits check runs only when Rust/npm dependency inputs or credits change', () => {
+  assert.equal(creditsChanged(['backend/Cargo.lock']), true)
+  assert.equal(creditsChanged(['backend/tauri/Cargo.toml']), true)
+  assert.equal(creditsChanged(['pnpm-lock.yaml']), true)
+  assert.equal(creditsChanged(['package.json']), true)
+  assert.equal(creditsChanged(['frontend/nyanpasu/package.json']), true)
+  assert.equal(creditsChanged(['credits/components.toml']), true)
+  assert.equal(creditsChanged(['frontend/nyanpasu/src/main.tsx']), false)
+  assert.equal(creditsChanged(['backend/tauri/src/main.rs']), false)
+  assert.equal(creditsChanged(['docs/development/workflow.md']), false)
+})
+
+test('resolveChangedFiles falls back to full check on missing, zero, or unreachable base', async () => {
+  assert.equal(await resolveChangedFiles(WORKSPACE_ROOT, undefined), null)
+  assert.equal(await resolveChangedFiles(WORKSPACE_ROOT, ''), null)
+  assert.equal(await resolveChangedFiles(WORKSPACE_ROOT, ZERO_SHA), null)
+  assert.equal(
+    await resolveChangedFiles(
+      WORKSPACE_ROOT,
+      'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+    ),
+    null,
+  )
+  const sameHead = await resolveChangedFiles(WORKSPACE_ROOT, 'HEAD')
+  assert.deepStrictEqual(sameHead, [])
 })

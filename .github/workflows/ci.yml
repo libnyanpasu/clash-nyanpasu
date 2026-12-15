@@ -13,7 +13,9 @@ name: '[CI] Lint, Build, and Test'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Keep main/release branch push runs running to completion so every push gets a
+  # full verdict and saves its caches instead of cancelling mid-flight.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -41,6 +43,7 @@ jobs:
       frontend: ${{ steps.classify.outputs.frontend }}
       backend: ${{ steps.classify.outputs.backend }}
       scripts: ${{ steps.classify.outputs.scripts }}
+      credits: ${{ steps.classify.outputs.credits }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -58,12 +61,18 @@ jobs:
         with:
           run_install: false
 
+      # Ensure the push `before` commit is available locally for diffing;
+      # force-pushes or initial branch pushes fall back to checking every part.
+      - name: Fetch push base commit
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        run: git fetch --no-tags --depth=1 origin "${{ github.event.before }}" || true
+
       # The rules live in scripts/src/ci/changed-parts.ts.
       - name: Classify changed paths
         id: classify
         run: pnpm run check:changed-parts "$BASE"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
 
   lint:
     name: Lint
@@ -80,6 +89,7 @@ jobs:
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       BACKEND: ${{ needs.changes.outputs.backend }}
       SCRIPTS: ${{ needs.changes.outputs.scripts }}
+      CREDITS: ${{ needs.changes.outputs.credits }}
       # Ubuntu runs Prettier for every change; macOS and Windows only lint Rust.
       RUN: ${{ startsWith(matrix.targets.os, 'ubuntu-') || needs.changes.outputs.backend == 'true' }}
     steps:
@@ -103,7 +113,7 @@ jobs:
           submodules: recursive
 
       - name: Rust
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         run: |
           rustup toolchain install --profile minimal --no-self-update
           rustup component add clippy rustfmt
@@ -130,7 +140,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         with:
           workspaces: 'backend'
           save-if: ${{ github.event_name == 'push' }}
@@ -140,7 +150,7 @@ jobs:
       # instead of failing the lint. Backend-boundary checks also run for
       # scripts-only changes and need these sources for offline metadata.
       - name: Fetch Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -199,7 +209,7 @@ jobs:
         run: pnpm run-s lint:architecture-ledger lint:backend-boundaries
 
       - name: Install cargo-about
-        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.CREDITS == 'true'
         uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-about@0.9.2
@@ -212,7 +222,7 @@ jobs:
 
       # Any dependency change can bring in a license the credits do not accept.
       - name: Lint open source credits
-        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.CREDITS == 'true'
         run: pnpm run lint:credits
 
       # The tray icons are rendered from the logos, and the renderer must give
@@ -238,7 +248,7 @@ jobs:
           - os: windows-latest
       fail-fast: false
     runs-on: ${{ matrix.targets.os }}
-    needs: [changes, lint]
+    needs: changes
     env:
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       BACKEND: ${{ needs.changes.outputs.backend }}
@@ -307,7 +317,7 @@ jobs:
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
-        run: pnpm run prepare:check
+        run: pnpm run prepare:check --cli-profile dev
 
       - name: Prepare frontend
         if: env.RUN == 'true'
@@ -321,7 +331,7 @@ jobs:
 
   test_unit:
     name: Unit Test
-    needs: [changes, lint]
+    needs: changes
 
     # we want to run on the latest linux environment
     strategy:

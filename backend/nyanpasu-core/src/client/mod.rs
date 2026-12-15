@@ -1225,7 +1225,8 @@ impl NyanpasuClient {
         Ok(self.inner.app_updater.discard().await?)
     }
 
-    /// Release notes of the versions in `(from, to]`, newest first.
+    /// Release notes of the versions in `(from, to]`, newest first; `from == to`
+    /// gives that version's own notes.
     pub async fn get_app_update_changelog(
         &self,
         from: &str,

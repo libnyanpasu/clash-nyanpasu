@@ -138,6 +138,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getRuntimeExists', ...args],
         queryFn: () => commands.getRuntimeExists(...args),
       }),
+    getRuntimeOverriddenFields: (
+      ...args: Parameters<typeof commands.getRuntimeOverriddenFields>
+    ) =>
+      queryOptions({
+        queryKey: ['getRuntimeOverriddenFields', ...args],
+        queryFn: () => commands.getRuntimeOverriddenFields(...args),
+      }),
     inspectRuntime: (...args: Parameters<typeof commands.inspectRuntime>) =>
       queryOptions({
         queryKey: ['inspectRuntime', ...args],
@@ -750,6 +757,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getRuntimeExists: (
       ...args: Partial<Parameters<typeof commands.getRuntimeExists>>
     ) => ['getRuntimeExists', ...args],
+    getRuntimeOverriddenFields: (
+      ...args: Partial<Parameters<typeof commands.getRuntimeOverriddenFields>>
+    ) => ['getRuntimeOverriddenFields', ...args],
     inspectRuntime: (
       ...args: Partial<Parameters<typeof commands.inspectRuntime>>
     ) => ['inspectRuntime', ...args],

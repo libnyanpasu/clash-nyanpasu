@@ -475,6 +475,8 @@
   "settings_clash_settings_managed_guard_field_unmanaged": "ファイルに従う",
   "settings_clash_settings_managed_guard_field_enabled": "常にオン",
   "settings_clash_settings_managed_guard_field_disabled": "常にオフ",
+  "settings_clash_settings_managed_guard_field_profile_on": "プロファイル: オン",
+  "settings_clash_settings_managed_guard_field_profile_off": "プロファイル: オフ",
   "settings_clash_settings_tun_stack_label": "TUN スタック",
   "settings_clash_settings_tun_congestion_controller_label": "TCP 輻輳制御",
   "settings_clash_settings_tun_congestion_controller_core_default": "コアの既定値",

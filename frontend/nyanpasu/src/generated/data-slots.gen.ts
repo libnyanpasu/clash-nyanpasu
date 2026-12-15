@@ -622,6 +622,7 @@ export const DATA_SLOTS = [
   'logs-toolbar',
   'logs-virtual-item',
   'logs-virtual-list',
+  'managed-guard-field-profile-value',
   'managed-guard-field-selector-card',
   'managed-guard-field-selector-trigger',
   'mapping-field',

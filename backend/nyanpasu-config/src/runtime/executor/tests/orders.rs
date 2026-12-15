@@ -646,3 +646,34 @@ fn unmanaged_fields_keep_the_profile_value_the_filter_drops() {
     assert_eq!(config["unified-delay"], json!(true));
     assert_eq!(config["tcp-concurrent"], json!(true));
 }
+
+/// The field filter always drops `ipv6`, yet a forced `ipv6` that differs from
+/// the profile's is reported: the comparison reads the profiles' result before
+/// the filter runs.
+#[test]
+fn overridden_fields_compare_the_profile_value_before_the_filter() {
+    let profiles = profiles_with(
+        Some("sub-a"),
+        &[],
+        &[],
+        vec![config_file_item("sub-a", "sub-a.yaml", &[])],
+    );
+    let content = MapContentSource::from_pairs(&[(
+        "sub-a.yaml",
+        "ipv6: true\nunified-delay: true\nproxies: []\n",
+    )]);
+    let ov = overrides();
+    let inputs = base_inputs(&profiles, ExecutionTarget::Selected(pid("sub-a")), &ov, &[]);
+
+    let artifact = execute(&inputs, &content, &FakeScriptRunner::default()).unwrap();
+
+    assert_eq!(artifact.final_config.to_json()["ipv6"], json!(false));
+    assert_eq!(
+        artifact.overridden_fields,
+        vec![crate::runtime::executor::OverriddenField {
+            key: "ipv6".to_owned(),
+            profile: true,
+            forced: false,
+        }]
+    );
+}

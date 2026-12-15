@@ -121,6 +121,7 @@ pub fn runtime_snapshot_data_from_artifact(
     crate::client::runtime::RuntimeSnapshotData {
         config_text: config_text.into(),
         exists_keys,
+        overridden_fields: artifact.overridden_fields,
         inspection: std::sync::Arc::new(crate::client::runtime_inspection::RuntimeInspectionData {
             graph: artifact.graph,
             final_node: artifact.final_node,

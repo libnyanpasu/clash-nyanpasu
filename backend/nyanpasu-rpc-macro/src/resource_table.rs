@@ -1322,6 +1322,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
     // icon reads in favor of the special byte entries. Remote access renames the debug
     // HTTP status read to get_http_server_status, which no longer returns a credential.
     // The DNS settings add the core DNS query and its two cache flushes.
+    // The guard override hints add the runtime's overridden fields.
     const BEFORE: &[&str] = &[
         "activate_profile",
         "change_clash_core",
@@ -1386,6 +1387,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_proxy_group_icons",
         "get_runtime_config",
         "get_runtime_exists",
+        "get_runtime_overridden_fields",
         "get_runtime_yaml",
         "get_service_install_prompt",
         "get_service_status_summary",

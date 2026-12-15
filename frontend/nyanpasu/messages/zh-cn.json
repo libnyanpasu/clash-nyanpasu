@@ -475,6 +475,8 @@
   "settings_clash_settings_managed_guard_field_unmanaged": "跟随配置文件",
   "settings_clash_settings_managed_guard_field_enabled": "强制开启",
   "settings_clash_settings_managed_guard_field_disabled": "强制关闭",
+  "settings_clash_settings_managed_guard_field_profile_on": "配置文件：开启",
+  "settings_clash_settings_managed_guard_field_profile_off": "配置文件：关闭",
   "settings_clash_settings_tun_stack_label": "TUN 堆栈",
   "settings_clash_settings_tun_congestion_controller_label": "TCP 拥塞控制",
   "settings_clash_settings_tun_congestion_controller_core_default": "内核默认",

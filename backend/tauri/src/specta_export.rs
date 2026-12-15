@@ -75,6 +75,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::profile::runtime::get_runtime_config,
             commands::profile::runtime::get_runtime_yaml,
             commands::profile::runtime::get_runtime_exists,
+            commands::profile::runtime::get_runtime_overridden_fields,
             commands::profile::runtime::inspect_runtime,
             commands::profile::runtime::inspect_applied_runtime,
             commands::profile::runtime::inspect_runtime_node,

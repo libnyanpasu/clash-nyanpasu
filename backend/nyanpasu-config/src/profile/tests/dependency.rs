@@ -70,7 +70,8 @@ fn index_maps_base_extend_transform_and_global() {
         definition: ProfileDefinition::Config {
             config: ConfigDefinition::Composition(CompositionConfig {
                 base: Some(id("a")),
-                extend_proxies_from: vec![id("b")],
+                extend_proxies_from: vec![CompositionMember::new(id("b"))],
+                duplicate_names: Default::default(),
                 transforms: vec![id("ov")],
             }),
         },

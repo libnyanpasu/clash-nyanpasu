@@ -1,6 +1,7 @@
 use std::{io, path::PathBuf, sync::Arc};
 
 use nyanpasu_config::{
+    application::NoticeRevision,
     clash::config::clash_strategy::port::PickPortError,
     profile::{ExternalProfilePath, ProfileRevisionError, ProfileValidationError},
     runtime::{
@@ -28,7 +29,7 @@ use nyanpasu_core::{
 use nyanpasu_logging::LogError;
 use nyanpasu_paths::InstallDirError;
 use nyanpasu_profile_transform::RuntimeBuildError;
-use nyanpasu_rpc_protocol::types as received;
+use nyanpasu_rpc_protocol::types::{self as received, FirstRunCommandError};
 use nyanpasu_runtime_values::{
     check::RuntimeCheckUnavailable,
     core_spec::CoreSpecError,
@@ -1154,6 +1155,8 @@ cases!(profile_validation_error_cases, ProfileValidationError, ProfileValidation
     CompositionMemberNotDirectFileConfig { composition: sample(json!("profile")), role: sample(json!("base")), profile: sample(json!("member")) },
     CompositionBaseAlsoContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
     CompositionDuplicateContributor { composition: sample(json!("profile")), profile: sample(json!("member")) },
+    CompositionPrefixControlCharacter { composition: sample(json!("profile")), profile: sample(json!("member")) },
+    CompositionPrefixTooLong { composition: sample(json!("profile")), profile: sample(json!("member")), max: 32 },
     DuplicateMaterializedFile { file: sample(json!("profile.yaml")), first: sample(json!("first")), second: sample(json!("second")) },
     UnsupportedRemoteUrlScheme { profile: sample(json!("profile")), scheme: "invalid".into() },
     FolderDuplicateId { id: sample(json!("folder")) },
@@ -1236,6 +1239,37 @@ fn validation_errors(present: bool) -> Vec<ProfileValidationError> {
     }
 }
 
+cases!(
+    first_run_command_error_cases,
+    FirstRunCommandError,
+    received::FirstRunCommandError,
+    present;
+    StaleRevision {
+        shown: NoticeRevision(0),
+        current: NoticeRevision(1),
+    },
+);
+
+#[test]
+fn stale_usage_notice_revision_is_preserved_in_the_rpc_error() {
+    use crate::error::{IpcError, application_error};
+    use nyanpasu_core::client::first_run::AcceptNoticeError;
+
+    let error: IpcError = AcceptNoticeError::StaleRevision {
+        shown: NoticeRevision(1),
+        current: NoticeRevision(2),
+    }
+    .into();
+    let payload = receive::<received::RpcError>(application_error(error));
+    assert_eq!(
+        payload["domain_error"]["kind"],
+        json!({
+            "domain": "first_run",
+            "error": { "kind": "stale_revision", "shown": 1, "current": 2 }
+        })
+    );
+}
+
 fn ipc_domains_and_envelope(present: bool) {
     use crate::error::{IpcError, IpcErrorKind, application_error};
     macro_rules! domains {
@@ -1282,6 +1316,7 @@ fn ipc_domains_and_envelope(present: bool) {
         ClashRead => clash_read_error_cases,
         CoreLogRead => core_log_read_error_cases,
         ProfileSyncRead => profile_sync_read_error_cases,
+        FirstRun => first_run_command_error_cases,
     );
     receive::<received::Degradation>(degradation(present));
     // Verify receiving types decode both Full and Public `ReceivedMutationOutcome` and `RpcAppUpdateOutcome`.

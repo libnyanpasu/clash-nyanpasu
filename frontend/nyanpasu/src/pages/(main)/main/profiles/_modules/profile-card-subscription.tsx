@@ -7,6 +7,7 @@ import { useBlockTask } from '@/components/providers/block-task-provider'
 import {
   calculateSubscriptionQuota,
   subscriptionExpiryTimestamp,
+  type SubscriptionQuota,
 } from '@/components/widgets/dashboard-daily-utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
@@ -16,6 +17,7 @@ import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
+  compositionMembersOf,
   getRemoteSource,
   isConfigItem,
   useProfileMutations,
@@ -192,6 +194,104 @@ function ProfileCardMetric({
         </SharedTooltipTrigger>
       )}
     </>
+  )
+}
+
+export type CompositionMemberQuota = {
+  uid: string
+  name: string
+  quota: SubscriptionQuota
+  expiry: number | null
+}
+
+/** Quota of each member of a composition; members without quota are skipped. */
+export function compositionMemberQuotasOf(
+  profile: ProfileItem_Serialize,
+  profiles: ProfileItem_Serialize[],
+): CompositionMemberQuota[] {
+  if (!isConfigItem(profile) || profile.config.type !== 'composition') return []
+
+  const uids = new Set([
+    ...(profile.config.base ? [profile.config.base] : []),
+    ...compositionMembersOf(profile).map((member) => member.profile),
+  ])
+
+  return [...uids].flatMap((uid) => {
+    const member = profiles.find((item) => item.uid === uid)
+    if (!member || !isConfigItem(member)) return []
+
+    const subscription = getRemoteSource(member)?.subscription
+    const quota = calculateSubscriptionQuota(subscription)
+    if (!quota) return []
+
+    return [
+      {
+        uid,
+        name: member.name,
+        quota,
+        expiry: subscriptionExpiryTimestamp(subscription?.expire),
+      },
+    ]
+  })
+}
+
+export function ProfileCardMemberQuotas({
+  quotas,
+  featured,
+}: {
+  quotas: CompositionMemberQuota[]
+  featured: boolean
+}) {
+  const remainingLabel = m.profile_card_remaining()
+
+  return (
+    <div
+      data-slot="profile-card-member-quotas"
+      className={cn(
+        'flex min-h-0 flex-1 flex-col justify-evenly',
+        featured ? 'gap-3' : 'gap-2',
+      )}
+    >
+      {quotas.map(({ uid, name, quota, expiry }) => (
+        <div
+          key={uid}
+          data-slot="profile-card-member-quota"
+          className="flex min-w-0 flex-col gap-1"
+        >
+          <div className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
+            <span className="truncate">{name}</span>
+            <span className="shrink-0 font-medium tabular-nums">
+              {formatBytes(quota.remaining)}
+              <span className="text-on-surface-variant font-normal">
+                {' '}
+                {m.profile_card_total({ total: formatBytes(quota.total) })}
+              </span>
+            </span>
+          </div>
+
+          <SharedTooltipTrigger
+            content={`${remainingLabel} ${Math.round(quota.remainingPercent)}%`}
+          >
+            <div data-slot="profile-card-quota" className="w-full">
+              <LinearProgress
+                className="h-1.5 motion-reduce:[&>div]:transition-none"
+                value={quota.remainingPercent}
+                role="meter"
+                aria-label={`${name} · ${remainingLabel}`}
+              />
+            </div>
+          </SharedTooltipTrigger>
+
+          {expiry && (
+            <p className="text-on-surface-variant text-xs">
+              {m.profile_subscription_expires_in({
+                expires: formatDate(expiry, 'yyyy-MM-dd'),
+              })}
+            </p>
+          )}
+        </div>
+      ))}
+    </div>
   )
 }
 

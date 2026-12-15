@@ -15,6 +15,17 @@ export type TransformProfile<
   T extends ProfileSummaryLike = ProfileItem_Serialize,
 > = Extract<T, { type: 'transform' }>
 
+export type CompositionConfig = Extract<
+  ConfigProfile['config'],
+  { type: 'composition' }
+>
+
+/** The composition behind a config profile; `undefined` for a file config. */
+export const compositionOf = (
+  profile: ConfigProfile,
+): CompositionConfig | undefined =>
+  profile.config.type === 'composition' ? profile.config : undefined
+
 export const transformLabelOf = (profile: ProfileSummaryLike) => {
   if (profile.type !== 'transform') return undefined
   if (profile.transform.type === 'overlay') return 'YAML'

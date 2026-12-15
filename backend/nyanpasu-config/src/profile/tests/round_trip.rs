@@ -154,7 +154,7 @@ items:
             assert_eq!(c.base, Some(ProfileId("subscription-a".into())));
             assert_eq!(
                 c.extend_proxies_from,
-                vec![ProfileId("subscription-b".into())]
+                vec![CompositionMember::new(ProfileId("subscription-b".into()))]
             );
         }
         other => panic!("expected composition, got {other:?}"),

@@ -354,6 +354,19 @@ pub enum ProfileValidationError {
         profile: ProfileId,
     },
 
+    #[error("composition member prefix contains a control character: {profile}")]
+    CompositionPrefixControlCharacter {
+        composition: ProfileId,
+        profile: ProfileId,
+    },
+
+    #[error("composition member prefix is longer than {max} characters: {profile}")]
+    CompositionPrefixTooLong {
+        composition: ProfileId,
+        profile: ProfileId,
+        max: usize,
+    },
+
     #[error("multiple profiles use the same materialized file {file}: {first}, {second}")]
     DuplicateMaterializedFile {
         file: ManagedProfilePath,
@@ -433,6 +446,9 @@ fn validate_transforms(
     }
 }
 
+/// The longest member prefix, in characters.
+const MAX_COMPOSITION_PREFIX_CHARS: usize = 32;
+
 fn validate_composition_config(
     profiles: &Profiles,
     composition_id: &ProfileId,
@@ -459,7 +475,8 @@ fn validate_composition_config(
     }
 
     let mut seen = IndexSet::new();
-    for contributor in &composition.extend_proxies_from {
+    for member in &composition.extend_proxies_from {
+        let contributor = &member.profile;
         if let Some(base) = &composition.base
             && contributor == base
         {
@@ -474,6 +491,22 @@ fn validate_composition_config(
                 composition: composition_id.clone(),
                 profile: contributor.clone(),
             });
+        }
+
+        if let Some(prefix) = member.effective_prefix() {
+            if prefix.chars().any(char::is_control) {
+                errors.push(ProfileValidationError::CompositionPrefixControlCharacter {
+                    composition: composition_id.clone(),
+                    profile: contributor.clone(),
+                });
+            }
+            if prefix.chars().count() > MAX_COMPOSITION_PREFIX_CHARS {
+                errors.push(ProfileValidationError::CompositionPrefixTooLong {
+                    composition: composition_id.clone(),
+                    profile: contributor.clone(),
+                    max: MAX_COMPOSITION_PREFIX_CHARS,
+                });
+            }
         }
 
         validate_composition_member(

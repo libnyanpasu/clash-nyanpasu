@@ -2,6 +2,7 @@ import {
   Item,
   ItemContent,
   ItemDescription,
+  ItemGroup,
   ItemTitle,
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
@@ -43,46 +44,48 @@ export default function ReleaseChannelPreference() {
   })
 
   return (
-    <Item data-slot="about-release-channel-preference">
-      <ItemContent>
-        <ItemTitle>{m.settings_about_channel_title()}</ItemTitle>
+    <ItemGroup data-slot="about-release-channel-preference">
+      <Item>
+        <ItemContent>
+          <ItemTitle>{m.settings_about_channel_title()}</ItemTitle>
 
-        {isChannelLocked ? (
-          <ItemDescription>{notices.nightly}</ItemDescription>
-        ) : null}
-      </ItemContent>
+          {isChannelLocked ? (
+            <ItemDescription>{notices.nightly}</ItemDescription>
+          ) : null}
+        </ItemContent>
 
-      <ItemTrailing>
-        <Select
-          variant="chip"
-          value={releaseChannel}
-          disabled={
-            !releaseChannel || isChannelLocked || isBusy || mutation.isPending
-          }
-          onValueChange={(channel) => handleChange(channel as ReleaseChannel)}
-        >
-          <SelectTrigger aria-label={m.release_channel_label()}>
-            <SelectValue>
-              {releaseChannel && labels[releaseChannel]}
-            </SelectValue>
-          </SelectTrigger>
+        <ItemTrailing>
+          <Select
+            variant="chip"
+            value={releaseChannel}
+            disabled={
+              !releaseChannel || isChannelLocked || isBusy || mutation.isPending
+            }
+            onValueChange={(channel) => handleChange(channel as ReleaseChannel)}
+          >
+            <SelectTrigger aria-label={m.release_channel_label()}>
+              <SelectValue>
+                {releaseChannel && labels[releaseChannel]}
+              </SelectValue>
+            </SelectTrigger>
 
-          <SelectContent>
-            {(Object.keys(labels) as ReleaseChannel[]).map((channel) => (
-              <SelectItem key={channel} value={channel}>
-                <span className="flex flex-col gap-0.5">
-                  <span>{labels[channel]}</span>
-                  {notices[channel] && (
-                    <span className="text-on-surface-variant text-xs">
-                      {notices[channel]}
-                    </span>
-                  )}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </ItemTrailing>
-    </Item>
+            <SelectContent>
+              {(Object.keys(labels) as ReleaseChannel[]).map((channel) => (
+                <SelectItem key={channel} value={channel}>
+                  <span className="flex flex-col gap-0.5">
+                    <span>{labels[channel]}</span>
+                    {notices[channel] && (
+                      <span className="text-on-surface-variant text-xs">
+                        {notices[channel]}
+                      </span>
+                    )}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </ItemTrailing>
+      </Item>
+    </ItemGroup>
   )
 }

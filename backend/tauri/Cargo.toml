@@ -89,7 +89,7 @@ nyanpasu-traffic = { path = '../nyanpasu-traffic', features = ['specta'] }
 nyanpasu-panics = { path = '../nyanpasu-panics' }
 
 # Common Utilities
-tokio = { workspace = true, features = ['test-util'] }
+tokio = { workspace = true }
 tokio-util = { version = '0.7', features = ['full'] }
 oneshot = '0.2'
 futures = '0.3'
@@ -291,6 +291,7 @@ windows-core = '0.62'
 webview2-com = '0.39'
 
 [dev-dependencies]
+tokio = { workspace = true, features = ['test-util'] }
 nyanpasu-os = { path = '../nyanpasu-os', default-features = false, features = [
   'test-support'
 ] }

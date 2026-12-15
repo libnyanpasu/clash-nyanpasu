@@ -205,7 +205,12 @@ test-log = { workspace = true }
 tracing-test = { workspace = true }
 
 # Image & Graphics
-image = '0.25.5'
+image = { version = '0.25.5', default-features = false, features = [
+  'png',
+  'jpeg',
+  'bmp',
+  'ico'
+] }
 fast_image_resize = '6'
 display-info = '0.5.0'  # should be removed after upgrading to tauri v2
 

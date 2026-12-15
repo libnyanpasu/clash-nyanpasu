@@ -135,7 +135,7 @@ test('stable binary resolvers map assets for all supported platforms', () => {
     assert.deepStrictEqual(clashRs.exeFile, `clash-rs-${label}-clash-rs-v1`)
     assert.deepStrictEqual(
       clashRs.downloadURL,
-      `https://github.com/ibigbug/clash-rs/releases/download/clash-rs-v1/clash-rs-${label}-clash-rs-v1`,
+      `https://github.com/oxi-proxy/clash-rs/releases/download/clash-rs-v1/clash-rs-${label}-clash-rs-v1`,
     )
 
     const meow = binary.meow()
@@ -288,4 +288,30 @@ test('Mihomo Alpha refresh re-resolves the live version', async () => {
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('Clash-rs Alpha refresh falls back to the latest stable release', async () => {
+  const binary = createBinaryResolvers({
+    versionManifest: versionManifest(),
+    sidecarHost: 'x86_64-unknown-linux-gnu',
+    platform: 'linux',
+    arch: 'x64',
+    workspaceRoot: '/workspace',
+  })
+  const pinned = binary.clashRsAlpha()
+  assert.deepStrictEqual(pinned.version, 'clash-rs-alpha-v1')
+  assert.deepStrictEqual(
+    pinned.downloadURL,
+    'https://github.com/oxi-proxy/clash-rs/releases/download/latest/' +
+      'clash-rs-alpha-linux-amd64-clash-rs-alpha-v1',
+  )
+  assert.deepStrictEqual(typeof pinned.refresh, 'function')
+
+  const refreshed = await pinned.refresh!()
+  assert.deepStrictEqual(refreshed.version, 'clash-rs-v1')
+  assert.deepStrictEqual(
+    refreshed.downloadURL,
+    'https://github.com/oxi-proxy/clash-rs/releases/latest/download/' +
+      'clash-rs-alpha-linux-amd64-clash-rs-v1',
+  )
 })

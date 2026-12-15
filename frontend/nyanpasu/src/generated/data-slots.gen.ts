@@ -426,6 +426,7 @@ export const DATA_SLOTS = [
   'find-bar-previous',
   'find-bar-status',
   'first-run-brand',
+  'first-run-gate',
   'first-run-language',
   'first-run-window',
   'floating-toolbar',

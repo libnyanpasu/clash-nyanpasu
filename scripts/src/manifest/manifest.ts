@@ -1,3 +1,4 @@
+import { buildGitHubApiHeaders, isGitHubApiUrl } from '../shared/github.ts'
 import { consola } from '../shared/logger.ts'
 
 // === Types ===
@@ -87,8 +88,7 @@ export interface GitHubRelease {
 
 // === GitHub API helpers ===
 
-const GITHUB_API_HEADERS = {
-  Accept: 'application/vnd.github+json',
+const WEB_FETCH_HEADERS = {
   'User-Agent': 'clash-nyanpasu',
 }
 
@@ -98,7 +98,7 @@ const MIHOMO_ALPHA_ASSETS_URL =
   'https://github.com/MetaCubeX/mihomo/releases/expanded_assets/Prerelease-Alpha'
 
 async function githubFetch<T>(url: string): Promise<T> {
-  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  const resp = await fetch(url, { headers: buildGitHubApiHeaders() })
   if (!resp.ok) {
     throw new Error(
       `GitHub API error: ${resp.statusText} (${resp.status}) — ${url}`,
@@ -137,7 +137,10 @@ function extractVersionFromAssetList(
 }
 
 async function fetchText(url: string): Promise<string | undefined> {
-  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  const headers = isGitHubApiUrl(url)
+    ? buildGitHubApiHeaders()
+    : WEB_FETCH_HEADERS
+  const resp = await fetch(url, { headers })
   if (!resp.ok) {
     return undefined
   }
@@ -203,7 +206,7 @@ async function fetchGitTagRef(
   tag: string,
 ): Promise<GitRefResponse | undefined> {
   const url = `https://api.github.com/repos/${owner}/${repo}/git/ref/tags/${encodeURIComponent(tag)}`
-  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  const resp = await fetch(url, { headers: buildGitHubApiHeaders() })
   if (resp.status === 404) {
     return undefined
   }

@@ -1,3 +1,5 @@
+import { buildGitHubApiHeaders, isGitHubApiUrl } from '../shared/github.ts'
+
 export function normalizeVersion(version?: string): string | undefined {
   if (!version || version === 'Not Found') return undefined
   return version
@@ -29,11 +31,16 @@ export async function fetchText(
   url: string,
   options?: { headers?: RequestInit['headers'] },
 ): Promise<string | undefined> {
+  const baseHeaders: Record<string, string> = isGitHubApiUrl(url)
+    ? buildGitHubApiHeaders()
+    : {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0',
+      }
   const response = await fetch(url, {
     method: 'GET',
     headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0',
+      ...baseHeaders,
       ...options?.headers,
     },
   })

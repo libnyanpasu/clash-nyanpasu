@@ -649,18 +649,33 @@ test('the changelog lists every version since the installed one', async ({
   )
 })
 
-test('the changelog section is hidden without a release or when up to date', async ({
+test('the installed version notes fill the section without a release or when up to date', async ({
   onTestFinished,
 }) => {
   state.snapshot = { ...state.snapshot, release: null }
+  state.changelog = {
+    entries: [
+      {
+        version: '2.0.0',
+        date: '2026-11-01',
+        body: '- Installed change',
+        source: 'changelog',
+      },
+    ],
+    compare_url: null,
+  }
   const view = await render(<UpdateChangelogSection />)
   onTestFinished(async () => view.unmount())
 
-  expect(
-    view.container.querySelector(
-      '[data-slot="about-update-changelog-section"]',
-    ),
-  ).toBeNull()
+  expect(state.changelogRange).toHaveBeenLastCalledWith('2.0.0', '2.0.0')
+  await expect
+    .element(
+      view.getByRole('heading', {
+        name: m.settings_about_update_changelog_title({ version: '2.0.0' }),
+      }),
+    )
+    .toBeVisible()
+  await expect.element(view.getByText('Installed change')).toBeVisible()
 
   state.snapshot = {
     ...state.snapshot,
@@ -668,6 +683,24 @@ test('the changelog section is hidden without a release or when up to date', asy
     release: { version: '2.1.0', date: null, body: null },
   }
   await view.rerender(<UpdateChangelogSection />)
+  expect(state.changelogRange).toHaveBeenLastCalledWith('2.0.0', '2.0.0')
+  await expect
+    .element(
+      view.getByRole('heading', {
+        name: m.settings_about_update_changelog_title({ version: '2.0.0' }),
+      }),
+    )
+    .toBeVisible()
+})
+
+test('the changelog section is hidden when the installed version has no notes', async ({
+  onTestFinished,
+}) => {
+  state.snapshot = { ...state.snapshot, phase: 'up_to_date', release: null }
+  state.changelog = { entries: [], compare_url: null }
+  const view = await render(<UpdateChangelogSection />)
+  onTestFinished(async () => view.unmount())
+
   expect(
     view.container.querySelector(
       '[data-slot="about-update-changelog-section"]',

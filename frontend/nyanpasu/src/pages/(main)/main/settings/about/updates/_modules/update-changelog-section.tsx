@@ -7,15 +7,25 @@ import {
 } from '@nyanpasu/ui/item-group'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
+import { useAppUpdateChangelog } from '@nyanpasu/query'
 import { AppUpdateChangelog } from '../../../_modules/app-update-changelog'
 
-/** Notes of every release between the installed and the offered version. */
+/**
+ * Notes of every release between the installed and the offered version. With
+ * no update on offer, the notes of the installed version itself.
+ */
 export default function UpdateChangelogSection() {
   const headingId = useId()
   const { currentVersion, snapshot } = useNyanpasuUpdate()
-  const release = snapshot?.release
+  const release = snapshot?.phase === 'up_to_date' ? null : snapshot?.release
 
-  if (!release || snapshot?.phase === 'up_to_date') {
+  const version = release?.version ?? currentVersion
+
+  // Shares its query with `AppUpdateChangelog`; a build without published
+  // notes, such as a nightly, hides the section rather than leave it empty.
+  const { data } = useAppUpdateChangelog(currentVersion, version)
+
+  if (!release && data?.entries.length === 0) {
     return null
   }
 
@@ -26,9 +36,7 @@ export default function UpdateChangelogSection() {
     >
       <ItemSectionHeader>
         <ItemSectionTitle id={headingId}>
-          {m.settings_about_update_changelog_title({
-            version: release.version,
-          })}
+          {m.settings_about_update_changelog_title({ version })}
         </ItemSectionTitle>
       </ItemSectionHeader>
 
@@ -36,8 +44,8 @@ export default function UpdateChangelogSection() {
         <CardContent className="px-5 py-5">
           <AppUpdateChangelog
             from={currentVersion}
-            to={release.version}
-            fallbackBody={release.body}
+            to={version}
+            fallbackBody={release?.body}
           />
         </CardContent>
       </Card>

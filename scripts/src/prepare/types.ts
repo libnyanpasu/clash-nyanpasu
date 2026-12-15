@@ -20,6 +20,11 @@ export interface BinInfo {
    * gone, such as after a rolling alpha tag moved past the manifest version.
    */
   refresh?: () => Promise<BinInfo>
+  /**
+   * Falls back to a pinned stable release when a rolling prerelease tag is
+   * unavailable across retries (e.g. deleted mid-upload or broken upstream).
+   */
+  fallback?: () => BinInfo | Promise<BinInfo>
 }
 
 export interface VersionManifest {
@@ -82,4 +87,9 @@ export interface DownloadResult {
 export interface ResolveOptions {
   force?: boolean
   onProgress?: (progress: DownloadProgress) => void
+  /**
+   * When true, allows falling back to `BinInfo.fallback` if both the primary
+   * download and `refresh()` fail.
+   */
+  allowFallback?: boolean
 }

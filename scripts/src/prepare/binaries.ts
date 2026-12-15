@@ -100,20 +100,38 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
     }
   }
 
+  function makeClashMetaAlphaFallback(): BinInfo {
+    const stable = getClashMetaInfo()
+    debugLog(
+      `mihomo-alpha Prerelease-Alpha unavailable, falling back to stable (${stable.version})`,
+    )
+    return {
+      ...stable,
+      name: 'mihomo-alpha',
+      targetFile: targetName('mihomo-alpha'),
+    }
+  }
+
   async function getClashMetaAlphaInfo(): Promise<BinInfo> {
     const { ARCH_MAPPING, URL_PREFIX, VERSION_URL } = clashMetaAlphaManifest
     const assetTemplate = ARCH_MAPPING[mapArch(platform, arch)]
-    const versionFromFile = normalizeVersion(
-      (await fetchText(VERSION_URL!))?.trim(),
-    )
+    const [assetsPage, versionText] = await Promise.all([
+      fetchText(MIHOMO_ALPHA_ASSETS_URL),
+      fetchText(VERSION_URL!),
+    ])
+    // Prefer the version extracted from the live asset list over version.txt:
+    // upstream deletes all Prerelease-Alpha assets before re-uploading them
+    // non-atomically, so version.txt can be ahead of or behind the target
+    // platform binary.
     const versionFromAssets = extractVersionFromAssetList(
-      (await fetchText(MIHOMO_ALPHA_ASSETS_URL)) ?? '',
+      assetsPage ?? '',
       assetTemplate,
     )
+    const versionFromFile = normalizeVersion(versionText?.trim())
     const fallbackVersion = normalizeVersion(
       versionManifest.latest.mihomo_alpha,
     )
-    const version = [versionFromFile, versionFromAssets, fallbackVersion].find(
+    const version = [versionFromAssets, versionFromFile, fallbackVersion].find(
       isValidVersion,
     )
     if (!version) throw new Error('cannot resolve mihomo-alpha version')
@@ -129,6 +147,7 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
       tmpFile: name,
       downloadURL: `${URL_PREFIX}/${name}`,
       refresh: () => getClashMetaAlphaInfo(),
+      fallback: () => makeClashMetaAlphaFallback(),
     }
   }
 
@@ -159,6 +178,17 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
     }
   }
 
+  function makeClashRustAlphaFallback(): BinInfo {
+    const stableVersion = versionManifest.latest.clash_rs
+    debugLog(
+      `clash-rs-alpha latest tag unavailable, falling back to stable (${stableVersion})`,
+    )
+    return makeClashRustAlphaInfo(
+      `https://github.com/oxi-proxy/clash-rs/releases/download/${stableVersion}`,
+      stableVersion,
+    )
+  }
+
   function getClashRustAlphaInfo(): BinInfo {
     const { URL_PREFIX } = clashRsAlphaManifest
     const version = versionManifest.latest.clash_rs_alpha
@@ -175,6 +205,7 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
           stableVersion,
         )
       },
+      fallback: () => makeClashRustAlphaFallback(),
     }
   }
 
@@ -211,6 +242,18 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
     }
   }
 
+  function makeMeowAlphaFallback(): BinInfo {
+    const stable = getMeowInfo()
+    debugLog(
+      `meow-alpha Prerelease-Alpha unavailable, falling back to stable (${stable.version})`,
+    )
+    return {
+      ...stable,
+      name: 'meow-alpha',
+      targetFile: targetName('meow-alpha'),
+    }
+  }
+
   function getMeowAlphaInfo(): BinInfo {
     return {
       ...makeMeowAlphaInfo(versionManifest.latest.meow_alpha),
@@ -223,6 +266,7 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
         debugLog(`meow-alpha version: ${version}`)
         return makeMeowAlphaInfo(version)
       },
+      fallback: () => makeMeowAlphaFallback(),
     }
   }
 

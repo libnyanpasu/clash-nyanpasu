@@ -315,3 +315,80 @@ test('Clash-rs Alpha refresh falls back to the latest stable release', async () 
       'clash-rs-alpha-linux-amd64-clash-rs-v1',
   )
 })
+
+test('Mihomo Alpha prefers the live asset list over a skewed version.txt', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (input) =>
+    String(input).endsWith('/version.txt')
+      ? Promise.resolve(new Response('alpha-ahead99'))
+      : Promise.resolve(new Response('mihomo-alpha-linux-amd64-alpha-live123'))
+
+  try {
+    const binary = createBinaryResolvers({
+      versionManifest: versionManifest(),
+      sidecarHost: 'x86_64-unknown-linux-gnu',
+      platform: 'linux',
+      arch: 'x64',
+      workspaceRoot: '/workspace',
+    })
+    const info = await binary.mihomoAlpha()
+    assert.deepStrictEqual(info.version, 'alpha-live123')
+    assert.deepStrictEqual(
+      info.downloadURL,
+      'https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/' +
+        'mihomo-alpha-linux-amd64-alpha-live123',
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('Rolling alpha resolvers provide stable fallbacks under alpha target names', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = () =>
+    Promise.resolve(new Response('not found', { status: 404 }))
+
+  try {
+    const binary = createBinaryResolvers({
+      versionManifest: versionManifest(),
+      sidecarHost: 'x86_64-unknown-linux-gnu',
+      platform: 'linux',
+      arch: 'x64',
+      workspaceRoot: '/workspace',
+    })
+
+    const mihomoFallback = await (await binary.mihomoAlpha()).fallback!()
+    assert.deepStrictEqual(mihomoFallback.name, 'mihomo-alpha')
+    assert.deepStrictEqual(mihomoFallback.version, 'mihomo-v1')
+    assert.deepStrictEqual(
+      mihomoFallback.targetFile,
+      'mihomo-alpha-x86_64-unknown-linux-gnu',
+    )
+    assert.deepStrictEqual(
+      mihomoFallback.downloadURL,
+      'https://github.com/MetaCubeX/mihomo/releases/download/mihomo-v1/mihomo-linux-amd64-mihomo-v1',
+    )
+
+    const meowFallback = await binary.meowAlpha().fallback!()
+    assert.deepStrictEqual(meowFallback.name, 'meow-alpha')
+    assert.deepStrictEqual(meowFallback.version, 'v0.22.0')
+    assert.deepStrictEqual(
+      meowFallback.targetFile,
+      'meow-alpha-x86_64-unknown-linux-gnu',
+    )
+    assert.deepStrictEqual(
+      meowFallback.downloadURL,
+      'https://github.com/meow-rs/meow-rs/releases/download/v0.22.0/meow-v0.22.0-x86_64-unknown-linux-musl.tar.gz',
+    )
+
+    const clashRsFallback = await binary.clashRsAlpha().fallback!()
+    assert.deepStrictEqual(clashRsFallback.name, 'clash-rs-alpha')
+    assert.deepStrictEqual(clashRsFallback.version, 'clash-rs-v1')
+    assert.deepStrictEqual(
+      clashRsFallback.downloadURL,
+      'https://github.com/oxi-proxy/clash-rs/releases/download/clash-rs-v1/clash-rs-alpha-linux-amd64-clash-rs-v1',
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

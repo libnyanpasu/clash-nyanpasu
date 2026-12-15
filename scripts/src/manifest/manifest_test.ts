@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import {
   createVersionManifest,
+  resolveClashRsAlpha,
   resolveMeowAlphaRelease,
   type ArchMapping,
   type GitHubRelease,
@@ -102,6 +103,51 @@ test('generated manifest keeps the fields required by older clients', () => {
   )
 })
 
+test('resolveClashRsAlpha falls back to stable tag when latest tag is 404', async () => {
+  const originalFetch = globalThis.fetch
+  const requested: string[] = []
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    requested.push(url)
+    if (url.endsWith('/git/ref/tags/latest')) {
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    }
+    if (url.endsWith('/releases/latest')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ tag_name: 'v0.12.2' }), { status: 200 }),
+      )
+    }
+    if (url.endsWith('/git/ref/tags/v0.12.2')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            object: {
+              type: 'commit',
+              sha: 'bfa09d15d3c3818fb4c6870b5faacd20c33767a8',
+              url: 'https://api.github.com/repos/oxi-proxy/clash-rs/git/commits/bfa09d1',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    const resolved = await resolveClashRsAlpha()
+    assert.deepStrictEqual(resolved.name, 'clash_rs_alpha')
+    assert.deepStrictEqual(resolved.version, '0.12.2-alpha+sha.bfa09d1')
+    assert.deepStrictEqual(requested, [
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/releases/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/v0.12.2',
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('checked-in manifest keeps the fields required by older clients', async () => {
   const manifest = JSON.parse(
     await readFile(path.join(WORKSPACE_ROOT, 'manifest/version.json'), 'utf8'),
@@ -112,4 +158,49 @@ test('checked-in manifest keeps the fields required by older clients', async () 
     manifest.arch_template.clash_premium,
     legacyClashPremiumArchMapping,
   )
+})
+
+test('resolveClashRsAlpha falls back to stable tag when latest tag is 404', async () => {
+  const originalFetch = globalThis.fetch
+  const requested: string[] = []
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    requested.push(url)
+    if (url.endsWith('/git/ref/tags/latest')) {
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    }
+    if (url.endsWith('/releases/latest')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ tag_name: 'v0.12.2' }), { status: 200 }),
+      )
+    }
+    if (url.endsWith('/git/ref/tags/v0.12.2')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            object: {
+              type: 'commit',
+              sha: 'bfa09d15d3c3818fb4c6870b5faacd20c33767a8',
+              url: 'https://api.github.com/repos/oxi-proxy/clash-rs/git/commits/bfa09d1',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    const resolved = await resolveClashRsAlpha()
+    assert.deepStrictEqual(resolved.name, 'clash_rs_alpha')
+    assert.deepStrictEqual(resolved.version, '0.12.2-alpha+sha.bfa09d1')
+    assert.deepStrictEqual(requested, [
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/releases/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/v0.12.2',
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

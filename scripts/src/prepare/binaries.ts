@@ -44,7 +44,7 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
   }
 
   const clashRsManifest: ClashManifest = {
-    URL_PREFIX: 'https://github.com/ibigbug/clash-rs/releases/download/',
+    URL_PREFIX: 'https://github.com/oxi-proxy/clash-rs/releases/download/',
     VERSION: versionManifest.latest.clash_rs,
     ARCH_MAPPING: versionManifest.arch_template.clash_rs,
   }
@@ -52,7 +52,8 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
   const clashRsAlphaManifest: ClashManifest = {
     // The rolling `latest` tag serves versionless assets, so its URL stays
     // valid even when the manifest version lags behind.
-    URL_PREFIX: 'https://github.com/ibigbug/clash-rs/releases/download/latest',
+    URL_PREFIX:
+      'https://github.com/oxi-proxy/clash-rs/releases/download/latest',
     ARCH_MAPPING: versionManifest.arch_template.clash_rs_alpha,
   }
 
@@ -144,18 +145,36 @@ export function createBinaryResolvers(options: BinaryResolverOptions) {
     }
   }
 
-  function getClashRustAlphaInfo(): BinInfo {
-    const { ARCH_MAPPING, URL_PREFIX } = clashRsAlphaManifest
-    const version = versionManifest.latest.clash_rs_alpha
-    debugLog(`clash-rs-alpha version: ${version}`)
-    const name = ARCH_MAPPING[mapArch(platform, arch)].replace('{}', version)
+  function makeClashRustAlphaInfo(urlPrefix: string, version: string): BinInfo {
+    const name = clashRsAlphaManifest.ARCH_MAPPING[
+      mapArch(platform, arch)
+    ].replace('{}', version)
     return {
       name: 'clash-rs-alpha',
       version,
       targetFile: targetName('clash-rs-alpha'),
       exeFile: name,
       tmpFile: name,
-      downloadURL: `${URL_PREFIX}/${name}`,
+      downloadURL: `${urlPrefix}/${name}`,
+    }
+  }
+
+  function getClashRustAlphaInfo(): BinInfo {
+    const { URL_PREFIX } = clashRsAlphaManifest
+    const version = versionManifest.latest.clash_rs_alpha
+    debugLog(`clash-rs-alpha version: ${version}`)
+    return {
+      ...makeClashRustAlphaInfo(URL_PREFIX, version),
+      refresh: async () => {
+        const stableVersion = versionManifest.latest.clash_rs
+        debugLog(
+          `clash-rs-alpha latest tag unavailable, falling back to latest release (${stableVersion})`,
+        )
+        return makeClashRustAlphaInfo(
+          'https://github.com/oxi-proxy/clash-rs/releases/latest/download',
+          stableVersion,
+        )
+      },
     }
   }
 

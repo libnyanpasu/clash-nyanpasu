@@ -104,6 +104,7 @@ jobs:
         with:
           workspaces: 'backend'
           key: ${{ inputs.aarch64 == true && 'aarch64' || 'x86_64' }}
+          save-if: ${{ inputs.nightly == false }}
 
       - name: Pnpm install
         shell: bash

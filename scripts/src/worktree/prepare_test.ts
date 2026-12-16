@@ -31,7 +31,7 @@ function repo(path: string): void {
   git(path, 'commit', '-m', 'initial')
 }
 
-test('reuses nested submodules offline in independent checkouts', () => {
+test('reuses nested submodules offline in independent checkouts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'worktree-prepare-'))
   try {
     const leaf = join(root, 'leaf')
@@ -52,7 +52,7 @@ test('reuses nested submodules offline in independent checkouts', () => {
     rmSync(parent, { recursive: true, force: true })
     rmSync(leaf, { recursive: true, force: true })
 
-    initializeSubmodules(destination, source)
+    await initializeSubmodules(destination, source)
 
     const targetFile = join(destination, 'module', 'nested', 'file')
     assert.equal(readFileSync(targetFile, 'utf8'), 'original')
@@ -70,7 +70,7 @@ test('reuses nested submodules offline in independent checkouts', () => {
   }
 })
 
-test('uses the configured remote when the source submodule is absent', () => {
+test('uses the configured remote when the source submodule is absent', async () => {
   const root = mkdtempSync(join(tmpdir(), 'worktree-prepare-'))
   try {
     const child = join(root, 'child')
@@ -85,7 +85,7 @@ test('uses the configured remote when the source submodule is absent', () => {
     // Local test remotes need the same explicit permission as any local Git URL.
     process.env.GIT_ALLOW_PROTOCOL = 'file'
     try {
-      initializeSubmodules(destination, source)
+      await initializeSubmodules(destination, source)
     } finally {
       delete process.env.GIT_ALLOW_PROTOCOL
     }
@@ -99,7 +99,7 @@ test('uses the configured remote when the source submodule is absent', () => {
   }
 })
 
-test('fetches the pinned revision from the remote when the local source lacks it', () => {
+test('fetches the pinned revision from the remote when the local source lacks it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'worktree-prepare-'))
   try {
     const child = join(root, 'child')
@@ -118,7 +118,7 @@ test('fetches the pinned revision from the remote when the local source lacks it
     const previous = process.env.GIT_ALLOW_PROTOCOL
     process.env.GIT_ALLOW_PROTOCOL = 'file'
     try {
-      initializeSubmodules(destination, source)
+      await initializeSubmodules(destination, source)
     } finally {
       if (previous === undefined) delete process.env.GIT_ALLOW_PROTOCOL
       else process.env.GIT_ALLOW_PROTOCOL = previous

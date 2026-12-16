@@ -1,87 +1,75 @@
-import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { $ } from '../shared/shell.ts'
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+async function git(cwd: string, args: string[]): Promise<string> {
+  return (await $`git ${args}`.cwd(cwd).text()).trim()
 }
 
-export function initializeSubmodules(
+export async function initializeSubmodules(
   destination: string,
   source: string,
-): void {
+): Promise<void> {
   const modules = join(destination, '.gitmodules')
   if (!existsSync(modules)) return
 
-  const result = spawnSync(
-    'git',
-    [
-      'config',
-      '--null',
-      '--file',
-      modules,
-      '--get-regexp',
-      '^submodule\\..*\\.path$',
-    ],
-    { cwd: destination, encoding: 'utf8' },
-  )
-  if (result.status === 1) return
-  if (result.status !== 0)
+  const result =
+    await $`git config --null --file ${modules} --get-regexp ${'^submodule\\..*\\.path$'}`
+      .cwd(destination)
+      .stdout('piped')
+      .stderr('piped')
+      .noThrow()
+  if (result.code === 1) return
+  if (result.code !== 0) {
     throw new Error(result.stderr || 'Cannot read .gitmodules')
+  }
 
   for (const entry of result.stdout.split('\0').filter(Boolean)) {
     const separator = entry.indexOf('\n')
     const key = entry.slice(0, separator)
-    const path = entry.slice(separator + 1)
-    const url = git(destination, [
+    const submodulePath = entry.slice(separator + 1)
+    const url = await git(destination, [
       'config',
       '--file',
       modules,
       '--get',
       `${key.slice(0, -5)}.url`,
     ])
-    const sourcePath = resolve(source, path)
-    const destinationPath = resolve(destination, path)
+    const sourcePath = resolve(source, submodulePath)
+    const destinationPath = resolve(destination, submodulePath)
     let sourceGitDir: string | undefined
     try {
-      if (git(sourcePath, ['rev-parse', '--show-prefix']) === '') {
-        sourceGitDir = git(sourcePath, ['rev-parse', '--absolute-git-dir'])
+      if ((await git(sourcePath, ['rev-parse', '--show-prefix'])) === '') {
+        sourceGitDir = await git(sourcePath, [
+          'rev-parse',
+          '--absolute-git-dir',
+        ])
       }
     } catch {
       // An uninitialized source submodule has no local object database to reuse.
     }
 
-    const update = ['submodule', 'update', '--init', '--', path]
+    const update = ['submodule', 'update', '--init', '--', submodulePath]
     if (sourceGitDir) {
       console.log(`Preparing ${destinationPath} from ${sourceGitDir}`)
       const localUrl = pathToFileURL(sourceGitDir).href
-      const local = spawnSync(
-        'git',
-        [
-          '-c',
-          'protocol.file.allow=always',
-          '-c',
-          `url.${localUrl}.insteadOf=${url}`,
-          ...update,
-        ],
-        {
-          cwd: destination,
-          stdio: 'inherit',
-        },
-      )
-      if (local.status !== 0) {
+      const local =
+        await $`git -c protocol.file.allow=always -c ${`url.${localUrl}.insteadOf=${url}`} ${update}`
+          .cwd(destination)
+          .noThrow()
+      if (local.code !== 0) {
         console.warn(
-          `Local objects unavailable for ${path}; trying its configured remote.`,
+          `Local objects unavailable for ${submodulePath}; trying its configured remote.`,
         )
-        execFileSync('git', update, { cwd: destination, stdio: 'inherit' })
+        await $`git ${update}`.cwd(destination)
       }
     } else {
       console.log(
-        `No initialized local source for ${path}; using its configured remote.`,
+        `No initialized local source for ${submodulePath}; using its configured remote.`,
       )
-      execFileSync('git', update, { cwd: destination, stdio: 'inherit' })
+      await $`git ${update}`.cwd(destination)
     }
-    initializeSubmodules(destinationPath, sourcePath)
+    await initializeSubmodules(destinationPath, sourcePath)
   }
 }

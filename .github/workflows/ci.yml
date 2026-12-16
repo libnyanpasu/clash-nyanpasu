@@ -2,6 +2,7 @@ on:
   pull_request:
   pull_request_target:
     types: [closed]
+  merge_group:
   push:
     branches:
       - main
@@ -39,6 +40,9 @@ jobs:
     name: Changes
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       frontend: ${{ steps.classify.outputs.frontend }}
       backend: ${{ steps.classify.outputs.backend }}
@@ -61,18 +65,49 @@ jobs:
         with:
           node-version-file: package.json
 
-      # Ensure the push `before` commit is available locally for diffing;
-      # force-pushes or initial branch pushes fall back to checking every part.
-      - name: Fetch push base commit
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
-        run: git fetch --no-tags --depth=1 origin "${{ github.event.before }}" || true
+      # Resolve and fetch the diff base commit for non-PR events:
+      # - merge_group: compare against the target branch base SHA.
+      # - push: compare against the latest successful push run on this branch so
+      #   commits whose push runs failed or were dropped by concurrency are not
+      #   skipped. Missing, unreachable, or API-failed bases fall back to a full
+      #   check in `check:changed-parts`.
+      - name: Resolve diff base commit
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          BASE=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="HEAD^1"
+          elif [ "$EVENT_NAME" = "merge_group" ]; then
+            BASE="$MERGE_GROUP_BASE"
+            if [ -n "$BASE" ]; then
+              git fetch --no-tags --depth=1 origin "$BASE" || true
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            BASE=$(gh api --method GET \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
+              -f branch="$BRANCH_NAME" \
+              -f event=push \
+              -f status=success \
+              -f per_page=5 \
+              | jq -r --arg sha "$CURRENT_SHA" '[.workflow_runs[] | select(.head_sha != $sha) | .head_sha][0] // ""') || BASE=""
+            if [ -n "$BASE" ]; then
+              git fetch --no-tags --depth=1 origin "$BASE" || true
+            fi
+          fi
+          echo "sha=$BASE" >> "$GITHUB_OUTPUT"
 
       # The rules live in scripts/src/ci/changed-parts.ts.
       - name: Classify changed paths
         id: classify
         run: pnpm run check:changed-parts "$BASE"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          BASE: ${{ steps.base.outputs.sha }}
 
   # Builds frontend assets once and uploads dist + generated paraglide sources
   # for downstream jobs. Uses step-level `if` (never job-level) so required

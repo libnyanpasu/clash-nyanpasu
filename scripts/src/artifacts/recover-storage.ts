@@ -66,7 +66,7 @@ if (import.meta.main) {
     Awaited<ReturnType<typeof verifySourceforgeMirror>> | undefined
   const results = await runPublicationTasks(
     targets,
-    args.mode === 'upload' ? 6 : 2,
+    args.mode === 'upload' && args.backend === 'telegram' ? 6 : 2,
     async (target, index) => {
       console.log(
         `[storage] ${args.mode} ${args.backend} target ${target} (${

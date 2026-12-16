@@ -1,4 +1,4 @@
-import { setTimeout as delay } from 'node:timers/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 export class RetryError extends Error {
   constructor(cause: unknown, attempts: number) {
@@ -10,10 +10,14 @@ export class RetryError extends Error {
 export interface RetryOptions {
   maxAttempts?: number
   isRetriable?: (error: unknown) => boolean
+  minTimeoutMs?: number
+  maxTimeoutMs?: number
+  random?: () => number
+  delay?: (milliseconds: number) => Promise<void>
 }
 
-const MIN_TIMEOUT_MS = 1000
-const MAX_TIMEOUT_MS = 60000
+const DEFAULT_MIN_TIMEOUT_MS = 1000
+const DEFAULT_MAX_TIMEOUT_MS = 60000
 const MULTIPLIER = 2
 
 /**
@@ -23,7 +27,14 @@ const MULTIPLIER = 2
  */
 export async function retry<T>(
   fn: () => Promise<T> | T,
-  { maxAttempts = 5, isRetriable = () => true }: RetryOptions = {},
+  {
+    maxAttempts = 5,
+    isRetriable = () => true,
+    minTimeoutMs = DEFAULT_MIN_TIMEOUT_MS,
+    maxTimeoutMs = DEFAULT_MAX_TIMEOUT_MS,
+    random = Math.random,
+    delay = (milliseconds) => sleep(milliseconds),
+  }: RetryOptions = {},
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -33,10 +44,10 @@ export async function retry<T>(
       if (attempt + 1 >= maxAttempts) throw new RetryError(error, maxAttempts)
 
       const backoff = Math.min(
-        MAX_TIMEOUT_MS,
-        MIN_TIMEOUT_MS * MULTIPLIER ** attempt,
+        maxTimeoutMs,
+        minTimeoutMs * MULTIPLIER ** attempt,
       )
-      await delay((1 - Math.random()) * backoff)
+      await delay((1 - random()) * backoff)
     }
   }
 }

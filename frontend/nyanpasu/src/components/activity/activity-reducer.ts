@@ -1,0 +1,225 @@
+import type { ActivityState, Change, Notice, Task, TaskData } from './types'
+
+export const initialActivity: ActivityState = {
+  notices: [],
+  tasks: [],
+  open: false,
+}
+const rank = { error: 2, warning: 1, info: 0, success: 0 }
+export const attention = (n: Notice) =>
+  n.state === 'active' && rank[n.severity] > 0
+export const selectAttentionCount = (state: ActivityState) =>
+  state.notices.filter(attention).length
+export const pending = (task: TaskData) =>
+  task.status === 'running' || task.status === 'queued'
+export const selectRunningTasks = (state: ActivityState, now: number) =>
+  state.tasks.filter(
+    (t) =>
+      !t.parentId &&
+      now - t.startedAt >= 1000 &&
+      (pending(t) ||
+        (t.status === 'succeeded' &&
+          t.updatedAt - t.startedAt >= 1000 &&
+          now - t.updatedAt < 2000)),
+  )
+
+export function selectOverlay(state: ActivityState, max: number) {
+  const groups = new Map<string, Notice[]>()
+  if (!state.open)
+    for (const notice of state.notices
+      .filter((n) => !n.dismissedRevision && n.state !== 'history')
+      .sort(
+        (a, b) =>
+          rank[b.severity] - rank[a.severity] || b.updatedAt - a.updatedAt,
+      )) {
+      const key = notice.groupKey ?? notice.key
+      const group = groups.get(key) ?? []
+      group.push(notice)
+      groups.set(key, group)
+    }
+  return {
+    cards: [...groups.values()].slice(0, max),
+    overflow: Math.max(0, groups.size - max),
+  }
+}
+
+function updateTask(tasks: Task[], data: TaskData, now: number): Task[] {
+  const previous = tasks.find((t) => t.id === data.id)
+  const fresh = !previous || (!pending(previous) && pending(data))
+  const task = {
+    ...data,
+    startedAt: fresh ? now : previous.startedAt,
+    updatedAt: now,
+  }
+  let next = [
+    task,
+    ...tasks.filter(
+      (t) => t.id !== data.id && !(fresh && t.parentId === data.id),
+    ),
+  ]
+  if (!data.parentId) return next
+  const parent = next.find((t) => t.id === data.parentId)
+  if (!parent) return next
+  const children = next.filter((t) => t.parentId === parent.id)
+  const failed = children.filter((t) => t.status === 'failed').length
+  const done = children.filter((t) => t.status === 'succeeded').length
+  const total = parent.progress?.total ?? children.length
+  const complete = done + failed === total
+  const status = failed ? 'failed' : 'succeeded'
+  next = next.map((t) =>
+    t === parent
+      ? {
+          ...parent,
+          status: complete ? status : 'running',
+          progress: { done, total, failed },
+          updatedAt: now,
+          seen: false,
+        }
+      : t,
+  )
+  return next
+}
+
+function reduce(
+  state: ActivityState,
+  change: Change,
+  now: number,
+  hidden: boolean,
+): ActivityState {
+  const { notices, tasks } = state
+  switch (change.type) {
+    case 'upsert': {
+      const n = change.notice
+      const old = notices.find((item) => item.key === n.key)
+      const revision = (old?.revision ?? 0) + 1
+      const muted = state.open || (hidden && rank[n.severity] === 0)
+      const keep =
+        old?.dismissedRevision &&
+        old.state === 'active' &&
+        rank[n.severity] <= rank[old.severity]
+      const notice: Notice = {
+        ...n,
+        count:
+          n.count ?? (old?.count ?? 0) + (change.increment || !old ? 1 : 0),
+        state: n.silent ? 'history' : 'active',
+        revision,
+        firstAt: old?.firstAt ?? now,
+        updatedAt: now,
+        seenRevision: old?.seenRevision ?? 0,
+        dismissedRevision: muted || keep ? revision : undefined,
+      }
+      return {
+        ...state,
+        notices: [notice, ...notices.filter((item) => item !== old)],
+      }
+    }
+    case 'resolve':
+    case 'remove':
+    case 'dismiss':
+      return {
+        ...state,
+        notices: notices.map((n): Notice => {
+          if (n.key !== change.key) return n
+          if (change.type === 'dismiss')
+            return { ...n, dismissedRevision: n.revision }
+          if (n.state !== 'active') return n
+          if (change.type === 'remove')
+            return { ...n, state: 'history', actions: [], busy: false }
+          const revision = n.revision + 1
+          return {
+            ...n,
+            state: 'resolved',
+            severity: 'success',
+            title: change.title,
+            body: change.body,
+            actions: [],
+            busy: false,
+            persistent: false,
+            updatedAt: now,
+            revision,
+            dismissedRevision:
+              hidden || state.open || n.dismissedRevision
+                ? revision
+                : undefined,
+          }
+        }),
+      }
+    case 'task':
+      return { ...state, tasks: updateTask(tasks, change.task, now) }
+    case 'finish': {
+      const task = tasks.find((t) => t.id === change.id && pending(t))
+      return task
+        ? {
+            ...state,
+            tasks: updateTask(
+              tasks,
+              { ...task, status: change.status, action: undefined },
+              now,
+            ),
+          }
+        : state
+    }
+    case 'panel':
+    case 'read': {
+      if (change.type === 'panel' && !change.open)
+        return { ...state, open: false }
+      return {
+        open: change.type === 'panel' || state.open,
+        notices: notices.map((n) => ({
+          ...n,
+          seenRevision: n.revision,
+          dismissedRevision: n.revision,
+        })),
+        tasks: tasks.map((t) => ({ ...t, seen: true })),
+      }
+    }
+    case 'clear': {
+      const keep = tasks.filter(pending).map((t) => t.id)
+      return {
+        ...state,
+        notices: notices.filter((n) => attention(n) || n.persistent),
+        tasks: tasks.filter(
+          (t) => pending(t) || keep.includes(t.parentId ?? ''),
+        ),
+      }
+    }
+    case 'restore':
+      return {
+        ...state,
+        notices: [
+          ...notices,
+          ...change.snapshot.notices.filter(
+            (n) => !notices.some((x) => x.key === n.key),
+          ),
+        ],
+        tasks: [
+          ...tasks,
+          ...change.snapshot.tasks.filter(
+            (t) => !tasks.some((x) => x.id === t.id || x.id === t.parentId),
+          ),
+        ],
+      }
+  }
+}
+export function activityReducer(
+  state: ActivityState,
+  change: Change,
+  now: number,
+  hidden = false,
+) {
+  const next = reduce(state, change, now, hidden)
+  const history = [
+    ...next.notices.filter((n) => !attention(n) && !n.persistent),
+    ...next.tasks.filter((t) => !pending(t) && !t.parentId),
+  ]
+  if (history.length <= 100) return next
+  const removed = new Set(
+    history.sort((a, b) => b.updatedAt - a.updatedAt).slice(100),
+  )
+  const ids = new Set(next.tasks.filter((t) => removed.has(t)).map((t) => t.id))
+  return {
+    ...next,
+    notices: next.notices.filter((n) => !removed.has(n)),
+    tasks: next.tasks.filter((t) => !ids.has(t.parentId ?? t.id)),
+  }
+}

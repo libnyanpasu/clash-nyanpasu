@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
@@ -16,7 +17,9 @@ function Providers({ children }: { children: ReactNode }) {
   return (
     <PlatformProvider platform={{ surface: 'browser', clientOs: 'linux' }}>
       <SnackbarProvider>
-        <FeedbackProvider>{children}</FeedbackProvider>
+        <ActivityProvider>
+          <FeedbackProvider>{children}</FeedbackProvider>
+        </ActivityProvider>
       </SnackbarProvider>
     </PlatformProvider>
   )

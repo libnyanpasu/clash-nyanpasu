@@ -13,6 +13,7 @@ import { useSnackbar } from '@nyanpasu/ui/snackbar'
 import { m } from '@/paraglide/messages'
 import { createBrowserAdapter } from '@nyanpasu/platform'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
+import { usePublish } from '../activity/activity-provider'
 import { ErrorDetailsDialog } from '../activity/error-details-dialog'
 
 export interface Feedback {
@@ -46,6 +47,7 @@ export function requestFeedback(detail: Feedback) {
 }
 
 export function FeedbackProvider({ children }: PropsWithChildren) {
+  const publish = usePublish()
   const { enqueue } = useSnackbar()
   const [details, setDetails] = useState<Feedback>()
   const [modalRequest, setModalRequest] = useState<
@@ -75,6 +77,19 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
         enqueue({ message: request.message })
         return
       }
+      publish({
+        type: 'upsert',
+        notice: {
+          key: 'feedback:' + ++id.current,
+          source: 'config',
+          severity: request.kind,
+          title: { text: request.message },
+          detail: request.details,
+          candidate: request.candidate,
+          actions: [{ kind: 'details' }],
+          silent: true,
+        },
+      })
       enqueue({
         message: request.message,
         tone: 'error',
@@ -89,7 +104,7 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
       window.removeEventListener(FEEDBACK, show)
       for (const item of pending.splice(0)) item.resolve(false)
     }
-  }, [enqueue])
+  }, [enqueue, publish])
   return (
     <>
       {children}

@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import { ErrorMessage } from '@/components/error-message'
 import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import { m } from '@/paraglide/messages'
@@ -18,7 +19,9 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
 async function mountFeedback() {
   return render(
     <SnackbarProvider>
-      <FeedbackProvider />
+      <ActivityProvider>
+        <FeedbackProvider />
+      </ActivityProvider>
     </SnackbarProvider>,
   )
 }

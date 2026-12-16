@@ -127,7 +127,7 @@ export const message = async (
 
   requestFeedback({
     message: value,
-    kind: dialog?.kind ?? 'info',
+    kind: dialog?.kind ?? (error ? 'error' : 'info'),
     details,
     candidate:
       detectRuntime().bridge === 'tauri'

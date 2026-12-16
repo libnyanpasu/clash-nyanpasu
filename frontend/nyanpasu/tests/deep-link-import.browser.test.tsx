@@ -15,7 +15,9 @@ vi.mock('@/services/rpc', () => ({
   commands: { takePendingDeepLinks: backend.take },
   events: { schemeRequestReceivedEvent: { listen: backend.listen } },
 }))
-vi.mock('@/utils/notification', () => ({ message: backend.message }))
+vi.mock('@/components/activity/activity-provider', () => ({
+  usePublish: () => backend.message,
+}))
 
 const link = (name: string) =>
   `clash://install-config?url=${encodeURIComponent(`https://example.com/${name}`)}`
@@ -85,4 +87,13 @@ test('a cancelled import reports nothing and lets the next link through', async 
     .toEqual([[imported('a')], [imported('b')]])
   // Only `b`, which was imported, is reported.
   await expect.poll(() => backend.message.mock.calls.length).toBe(1)
+})
+test('three confirmed imports publish independently without waiting for dismissal', async ({
+  onTestFinished,
+}) => {
+  backend.listen.mockResolvedValue(() => {})
+  backend.take.mockResolvedValue([link('a'), link('b'), link('c')])
+  backend.importUrl.mockResolvedValue('uid')
+  mount(onTestFinished)
+  await expect.poll(() => backend.message.mock.calls.length).toBe(3)
 })

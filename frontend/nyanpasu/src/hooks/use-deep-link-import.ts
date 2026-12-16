@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
+import { usePublish } from '@/components/activity/activity-provider'
 import { useImportUrl } from '@/components/profile-import/import-url-provider'
-import { m } from '@/paraglide/messages'
 import { commands, events } from '@/services/rpc'
+import { formatError } from '@/utils'
 import { parseInstallConfigDeepLink, receiveDeepLinks } from '@/utils/deep-link'
-import { message } from '@/utils/notification'
 
 // Guard against duplicate registration across React StrictMode's double-mount
 // and against multiple hook consumers: only one global listener should exist.
@@ -15,11 +15,13 @@ let listenerRegistered = false
  * link until a frontend takes it and pokes listeners through the
  * `scheme-request-received` Tauri event, so a link that arrives before this
  * hook listens, or while the webview reloads, is taken once it does. Because
- * links are handled in turn, an import dialog or a result dialog left open
+ * links are handled in turn, an import confirmation left open
  * holds back later links, which stay queued in the backend meanwhile. Mount
  * once, in the main window, inside `ImportUrlProvider`.
  */
 export function useDeepLinkImport() {
+  const publish = usePublish()
+  const sequence = useRef(0)
   const importUrl = useImportUrl()
 
   // Keep the latest importer without re-registering the listener on every render.
@@ -33,12 +35,17 @@ export function useDeepLinkImport() {
     listenerRegistered = true
 
     const handleDeepLink = async (raw: string) => {
+      const key = 'import.deep_link:' + ++sequence.current
       const parsed = parseInstallConfigDeepLink(raw)
       if (!parsed) {
-        console.error('[deep-link] ignored unsupported deep link:', raw)
-        await message(m.deep_link_import_invalid_message(), {
-          title: m.deep_link_import_title(),
-          kind: 'error',
+        publish({
+          type: 'upsert',
+          notice: {
+            key,
+            source: 'import',
+            severity: 'warning',
+            title: { key: 'deep_link_import_invalid_message' },
+          },
         })
         return
       }
@@ -54,18 +61,33 @@ export function useDeepLinkImport() {
           return
         }
 
-        await message(
-          m.deep_link_import_success_message({
-            name: parsed.name ?? parsed.url,
-          }),
-          { title: m.deep_link_import_title(), kind: 'info' },
-        )
+        publish({
+          type: 'upsert',
+          notice: {
+            key,
+            source: 'import',
+            severity: 'success',
+            title: {
+              key: 'deep_link_import_success_message',
+              params: { name: parsed.name ?? uid },
+            },
+            actions: [
+              { kind: 'profile', id: uid },
+              { kind: 'activate', id: uid },
+            ],
+          },
+        })
       } catch (error) {
-        console.error('[deep-link] import failed:', error)
-        await message(m.deep_link_import_failed_message(), {
-          title: m.deep_link_import_title(),
-          kind: 'error',
-          error,
+        publish({
+          type: 'upsert',
+          notice: {
+            key,
+            source: 'import',
+            severity: 'error',
+            title: { key: 'deep_link_import_failed_message' },
+            detail: formatError(error),
+            actions: [{ kind: 'details' }],
+          },
         })
       }
     }
@@ -89,5 +111,5 @@ export function useDeepLinkImport() {
       stop()
       listenerRegistered = false
     }
-  }, [])
+  }, [publish])
 }

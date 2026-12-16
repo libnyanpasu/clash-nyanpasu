@@ -79,3 +79,14 @@ test('parents wait for all children and short tasks stay out of running', () => 
   })
   expect(selectRunningTasks(s, 1100)).toEqual([])
 })
+test('degraded writes increment a single phase', () => {
+  const change = {
+    type: 'upsert',
+    increment: true,
+    notice: { ...event, key: 'degradation:apply' },
+  } as const
+  expect(
+    activityReducer(activityReducer(initialActivity, change, 0), change, 1)
+      .notices,
+  ).toMatchObject([{ count: 2 }])
+})

@@ -1,7 +1,6 @@
 import { ItemSwitch } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashSetting } from '@nyanpasu/query'
 
@@ -14,14 +13,7 @@ export default function BreakWhenProfileChangeSwitch() {
     try {
       await breakConnection.upsert({ on_profile_change: next })
     } catch (error) {
-      message(
-        `Update break when profile change failed!\n Error: ${formatError(error)}`,
-        {
-          title: 'Error',
-          kind: 'error',
-          error,
-        },
-      )
+      reportSettingFailure(error)
     }
   })
 

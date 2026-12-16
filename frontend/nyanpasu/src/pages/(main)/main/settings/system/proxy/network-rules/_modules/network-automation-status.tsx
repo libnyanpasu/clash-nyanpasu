@@ -95,7 +95,6 @@ export default function NetworkAutomationStatus() {
       await applyNow.mutateAsync()
     } catch (error) {
       message(formatError(error), {
-        title: 'Error',
         kind: 'error',
         error,
       })

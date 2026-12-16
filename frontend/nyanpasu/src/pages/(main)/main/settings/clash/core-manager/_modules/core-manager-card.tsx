@@ -355,7 +355,6 @@ export default function CoreManagerCard() {
           {
             kind: 'error',
             error: e,
-            title: 'Error',
           },
         )
       }
@@ -378,7 +377,6 @@ export default function CoreManagerCard() {
           {
             kind: 'error',
             error: e,
-            title: 'Error',
           },
         )
       }
@@ -393,7 +391,6 @@ export default function CoreManagerCard() {
       message(formatError(e), {
         kind: 'error',
         error: e,
-        title: 'Error',
       })
     }
   })

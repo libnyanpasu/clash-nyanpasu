@@ -144,7 +144,6 @@ const EditItemForm = ({
           setOpen(false)
         } catch (error) {
           message(formatError(error), {
-            title: 'Error',
             kind: 'error',
             error,
           })
@@ -152,7 +151,6 @@ const EditItemForm = ({
       },
       (error) => {
         message(formatError(error), {
-          title: 'Error',
           kind: 'error',
           error,
         })

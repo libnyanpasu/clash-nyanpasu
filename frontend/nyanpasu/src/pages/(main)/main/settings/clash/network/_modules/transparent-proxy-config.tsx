@@ -26,7 +26,7 @@ import {
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useClashSystemSetting, useQueryApi, useSetting } from '@nyanpasu/query'
 import type {
   NetworkTransparentProxyMode,
@@ -58,8 +58,7 @@ const DEFAULT_CONFIG: EffectiveTransparentProxyConfig = {
 
 const STATUS_QUERY_KEY = ['getTransparentProxyStatusSummary'] as const
 
-const reportError = (error: unknown) =>
-  message(formatError(error), { title: 'Error', kind: 'error', error })
+const reportError = (error: unknown) => reportSettingFailure(error)
 
 function GatewayInterfacesConfig({
   interfaces,

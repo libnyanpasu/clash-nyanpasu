@@ -350,7 +350,6 @@ export default function CurrentSystemProxy() {
       await writeClipboardText(serverAddress)
     } catch (error) {
       message(formatError(error), {
-        title: 'Error',
         kind: 'error',
         error,
       })

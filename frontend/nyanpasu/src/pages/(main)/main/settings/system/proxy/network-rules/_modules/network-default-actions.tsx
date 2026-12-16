@@ -23,7 +23,6 @@ export default function NetworkDefaultActions() {
       await save({ ...policy, default_actions })
     } catch (error) {
       message(formatError(error), {
-        title: 'Error',
         kind: 'error',
         error,
       })

@@ -12,8 +12,7 @@ import {
 import { Textarea } from '@nyanpasu/ui/input'
 import { ItemAction } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useSystemSetting } from '@nyanpasu/query'
 
@@ -54,11 +53,7 @@ function ProxyBypassConfigForm() {
       form.reset({ systemProxyBypass: next })
       setOpen(false)
     } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
     }
   })
 

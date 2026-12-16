@@ -41,7 +41,6 @@ export default function ControlChannelSettings() {
 
   const reportError = (error: unknown) =>
     message(formatError(error), {
-      title: 'Error',
       kind: 'error',
       error,
     })

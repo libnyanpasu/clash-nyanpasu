@@ -1,7 +1,6 @@
 import { ItemSwitch } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashSystemSetting } from '@nyanpasu/query'
 
@@ -12,14 +11,7 @@ export default function FieldFilterButton() {
     try {
       await upsert(input)
     } catch (error) {
-      message(
-        `Activation Field Filter failed!\n Error: ${formatError(error)}`,
-        {
-          title: 'Error',
-          kind: 'error',
-          error,
-        },
-      )
+      reportSettingFailure(error)
     }
   })
 

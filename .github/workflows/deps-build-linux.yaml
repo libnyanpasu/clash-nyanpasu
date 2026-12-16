@@ -64,10 +64,9 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      - name: Install Rust nightly
+      - name: Install Rust toolchain
         run: |
-          rustup install nightly --profile minimal --no-self-update
-          rustup default nightly
+          rustup toolchain install --profile minimal --no-self-update
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about

@@ -1,3 +1,8 @@
+// Without the stylesheet a button's loading overlay is not absolutely
+// positioned, so its exit animation keeps the footer taller and then collapses
+// it under the pointer, and a Cancel click lands on the page instead.
+import '@/assets/styles/tailwind.css'
+import '@nyanpasu/theme/styles/theme.css'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'

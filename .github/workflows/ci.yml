@@ -105,8 +105,7 @@ jobs:
       - name: Rust
         if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
         run: |
-          rustup toolchain install nightly --profile minimal --no-self-update
-          rustup default nightly
+          rustup toolchain install --profile minimal --no-self-update
           rustup component add clippy rustfmt
           rustc --version
           cargo --version
@@ -276,6 +275,13 @@ jobs:
         with:
           xcode-version: 'latest-stable'
 
+      - name: Install Rust toolchain
+        if: env.BACKEND == 'true'
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustc --version
+          cargo --version
+
       - name: Install Node.js
         if: env.RUN == 'true'
         uses: actions/setup-node@v7.2.0
@@ -368,6 +374,13 @@ jobs:
         if: startsWith(matrix.os, 'macos-') && env.BACKEND == 'true'
         with:
           xcode-version: 'latest-stable'
+
+      - name: Install Rust toolchain
+        if: env.BACKEND == 'true' || env.SCRIPTS == 'true'
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustc --version
+          cargo --version
 
       - name: Install Node.js
         if: env.RUN == 'true'

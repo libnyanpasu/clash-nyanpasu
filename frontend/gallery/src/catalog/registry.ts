@@ -304,6 +304,9 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'progress',
       'loading',
       'snackbar',
+      'notice-card',
+      'notice-stack',
+      'activity-entry-button',
     ],
     uiModules: [
       'modal',
@@ -323,6 +326,9 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'loading-indicator',
       'progress',
       'snackbar',
+      'notice-card',
+      'notice-stack',
+      'activity-entry-button',
     ],
   },
   {

@@ -2453,6 +2453,8 @@
   "activity_applied": "Settings applied",
   "activity_partial": "Some providers failed to update",
   "activity_retry": "Retry",
+  "activity_core_download": "Downloading {name}",
+  "activity_core_updated": "Updated {name} to {version}",
   "common_copy_error_details": "Copy error details",
   "common_open": "Open",
   "common_cut": "Cut",

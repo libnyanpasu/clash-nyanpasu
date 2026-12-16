@@ -2336,6 +2336,8 @@
   "activity_applied": "설정이 적용되었습니다",
   "activity_partial": "일부 공급자 업데이트 실패",
   "activity_retry": "다시 시도",
+  "activity_core_download": "{name} 다운로드 중",
+  "activity_core_updated": "{name}을(를) {version} 버전으로 업데이트했습니다",
   "common_copy_error_details": "오류 세부 정보 복사",
   "common_open": "열기",
   "common_cut": "잘라내기",

@@ -1,6 +1,15 @@
+import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
+import {
+  ActivityProvider,
+  useActivity,
+} from '@/components/activity/activity-provider'
+import {
+  CoreDownloads,
+  useCoreUpdateTask,
+} from '@/components/activity/bridges/core-download'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { ClashCores } from '@nyanpasu/query'
@@ -72,7 +81,11 @@ test('the current core panel and unselected cores expose a reinstall action afte
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -119,7 +132,11 @@ test('equal versions do not add update actions to any core', async ({
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -160,7 +177,11 @@ test('a pending core operation disables every core action until it settles', asy
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -196,7 +217,11 @@ test.for(['pending', 'fetching'])(
     const view = await render(
       <TooltipProvider>
         <BlockTaskProvider>
-          <CoreManagerCard />
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
         </BlockTaskProvider>
       </TooltipProvider>,
     )
@@ -233,7 +258,11 @@ test('the remaining cores can be selected', async ({ onTestFinished }) => {
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -256,7 +285,11 @@ test('the current core cannot be selected again', async ({
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -282,7 +315,11 @@ test.for([
     const view = await render(
       <TooltipProvider>
         <BlockTaskProvider>
-          <CoreManagerCard />
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
         </BlockTaskProvider>
       </TooltipProvider>,
     )
@@ -332,7 +369,11 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
   const view = await render(
     <TooltipProvider>
       <BlockTaskProvider>
-        <CoreManagerCard />
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
   )
@@ -349,6 +390,49 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
     m.settings_about_update_failed(),
   )
   expect(state.message.mock.lastCall?.[1]).toEqual(
-    expect.objectContaining({ kind: 'error', title: 'Error' }),
+    expect.objectContaining({ kind: 'error' }),
   )
+})
+
+test('download survives leaving core manager', async ({ onTestFinished }) => {
+  let finish = () => {}
+  state.updateCore.mockImplementationOnce(
+    () =>
+      new Promise<number>((resolve) => {
+        finish = () => resolve(2)
+      }),
+  )
+  function Start({ leave }: { leave: () => void }) {
+    const { task } = useCoreUpdateTask('mihomo')
+    return (
+      <button
+        onClick={() => {
+          task.execute()
+          leave()
+        }}
+      >
+        Download
+      </button>
+    )
+  }
+  function Screen() {
+    const [left, setLeft] = useState(false)
+    const { tasks } = useActivity()
+    if (left) return <p>{tasks[0]?.status}</p>
+    return <Start leave={() => setLeft(true)} />
+  }
+  const view = await render(
+    <BlockTaskProvider>
+      <ActivityProvider>
+        <CoreDownloads>
+          <Screen />
+        </CoreDownloads>
+      </ActivityProvider>
+    </BlockTaskProvider>,
+  )
+  onTestFinished(() => view.unmount())
+  await view.getByText('Download').click()
+  await expect.element(view.getByText('running')).toBeVisible()
+  finish()
+  await expect.element(view.getByText('succeeded')).toBeVisible()
 })

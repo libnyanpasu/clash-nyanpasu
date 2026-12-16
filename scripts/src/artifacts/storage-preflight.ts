@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { defineCommand, runCliCommand } from '../shared/cli.ts'
 import { runCommand } from '../shared/command.ts'
 import {
   sftpQuote,
@@ -138,13 +139,52 @@ async function probeSourceforge(project: string) {
   }
 }
 
+export const storagePreflightCommand = defineCommand({
+  name: 'pnpm run storage:preflight',
+  summary:
+    'Verify mirror config, archive auth, and SourceForge SFTP connectivity without uploading',
+  envDocs: [
+    {
+      name: 'SOURCEFORGE_PROJECT',
+      description:
+        'SourceForge project slug (enables FRS + Project Web checks)',
+    },
+    {
+      name: 'SOURCEFORGE_USERNAME',
+      description:
+        'SourceForge SSH username (required when SOURCEFORGE_PROJECT is set)',
+    },
+    {
+      name: 'SOURCEFORGE_SSH_KEY',
+      description:
+        'SourceForge SSH private key (required when SOURCEFORGE_PROJECT is set)',
+    },
+    {
+      name: 'SOURCEFORGE_KNOWN_HOSTS',
+      description: 'Known hosts entries for frs/web.sourceforge.net',
+    },
+    {
+      name: 'TELEGRAM_ARCHIVE_CHANNEL',
+      description: 'Public Telegram archive channel (@channel)',
+    },
+    {
+      name: 'ARCHIVE_UPLOAD_TOKEN',
+      description:
+        'Archive registration token (or FILE_SERVER_TOKEN / UPLOAD_TOKEN)',
+    },
+  ],
+  async run({ env, stdout }) {
+    const configuration = storageConfiguration((name) => env[name])
+    if (configuration.archive || configuration.telegram) {
+      await probeArchiveApi(configuration.token!)
+    }
+    if (configuration.sourceforge) {
+      await probeSourceforge(configuration.sourceforge)
+    }
+    stdout('Storage configuration and read-only connectivity checks passed')
+  },
+})
+
 if (import.meta.main) {
-  const configuration = storageConfiguration((name) => process.env[name])
-  if (configuration.archive || configuration.telegram) {
-    await probeArchiveApi(configuration.token!)
-  }
-  if (configuration.sourceforge) {
-    await probeSourceforge(configuration.sourceforge)
-  }
-  console.log('Storage configuration and read-only connectivity checks passed')
+  await runCliCommand(storagePreflightCommand)
 }

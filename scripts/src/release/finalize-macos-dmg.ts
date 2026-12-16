@@ -8,8 +8,8 @@ import {
 } from 'node:fs/promises'
 import * as path from 'node:path'
 import { globby } from 'globby'
-import { runCommand } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
+import { $ } from '../shared/shell.ts'
 
 // create-dmg puts .background beyond the window's right edge. Finder includes
 // that hidden item's saved location when calculating its horizontal scroll range.
@@ -41,17 +41,6 @@ export function containBackgroundIcon(bytes: Uint8Array): Uint8Array {
   return result
 }
 
-async function run(args: string[]) {
-  const result = await runCommand('hdiutil', {
-    args,
-    stdout: 'piped',
-    stderr: 'piped',
-  })
-  if (!result.success) {
-    throw new Error(result.stderr.toString('utf8'))
-  }
-}
-
 export async function finalizeDmg(file: string) {
   const work = await mkdtemp(path.join(path.dirname(file), '.nyanpasu-dmg-'))
   const mount = path.join(work, 'mount')
@@ -60,30 +49,22 @@ export async function finalizeDmg(file: string) {
   let attached = false
   try {
     await mkdir(mount)
-    await run(['convert', file, '-format', 'UDRW', '-o', writable])
-    await run([
-      'attach',
-      writable,
-      '-readwrite',
-      '-noautoopen',
-      '-nobrowse',
-      '-mountpoint',
-      mount,
-    ])
+    await $`hdiutil convert ${file} -format UDRW -o ${writable}`.quiet()
+    await $`hdiutil attach ${writable} -readwrite -noautoopen -nobrowse -mountpoint ${mount}`.quiet()
     attached = true
     const store = path.join(mount, '.DS_Store')
     await writeFile(store, containBackgroundIcon(await readFile(store)))
-    await run(['detach', mount])
+    await $`hdiutil detach ${mount}`.quiet()
     attached = false
-    await run(['convert', writable, '-format', 'UDZO', '-o', finished])
-    await run(['verify', finished])
+    await $`hdiutil convert ${writable} -format UDZO -o ${finished}`.quiet()
+    await $`hdiutil verify ${finished}`.quiet()
     // Never replace the original until conversion and verification succeed.
     await rename(finished, file)
     consola.success(
       `Contained hidden background icon in ${path.basename(file)}`,
     )
   } finally {
-    if (attached) await run(['detach', mount])
+    if (attached) await $`hdiutil detach ${mount}`.quiet()
     await rm(work, { recursive: true })
   }
 }

@@ -47,3 +47,29 @@ test('retry reports the last error after the attempt limit', async () => {
   )
   assert.deepStrictEqual(calls, 1)
 })
+
+test('retry uses jittered exponential backoff and respects the cap', async () => {
+  const delays: number[] = []
+  let calls = 0
+  await assert.rejects(
+    () =>
+      retry(
+        () => {
+          calls++
+          throw new Error('flaky')
+        },
+        {
+          maxAttempts: 4,
+          minTimeoutMs: 1_000,
+          maxTimeoutMs: 3_000,
+          random: () => 0.5,
+          delay: async (milliseconds) => {
+            delays.push(milliseconds)
+          },
+        },
+      ),
+    RetryError,
+  )
+  assert.deepStrictEqual(calls, 4)
+  assert.deepStrictEqual(delays, [500, 1_000, 1_500])
+})

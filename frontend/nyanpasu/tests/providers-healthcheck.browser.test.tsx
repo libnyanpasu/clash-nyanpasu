@@ -108,4 +108,9 @@ test('a rejected health check reports the failure', async ({
   await expect
     .poll(() => notify.message.mock.calls[0]?.[0])
     .toBe(m.providers_healthcheck_failed_message({ name: 'sub' }))
+  await expect
+    .element(
+      view.getByText(m.providers_healthcheck_failed_message({ name: 'sub' })),
+    )
+    .toBeVisible()
 })

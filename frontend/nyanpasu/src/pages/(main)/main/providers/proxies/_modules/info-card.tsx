@@ -4,6 +4,7 @@ import { ItemGroup } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatRelativeTime } from '@/utils/date'
+import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { ClashProxiesProviderQueryItem } from '@nyanpasu/query'
 import { InfoItem } from '../../_modules/info-item'
@@ -20,7 +21,14 @@ export const InfoCard = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
   })
 
   const handleHealthcheckClick = useLockFn(async () => {
-    await healthcheck.execute()
+    try {
+      await healthcheck.execute()
+    } catch (error) {
+      await message(
+        m.providers_healthcheck_failed_message({ name: data.name }),
+        { kind: 'error', error },
+      )
+    }
   })
 
   return (
@@ -43,6 +51,11 @@ export const InfoCard = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
             {formatRelativeTime(data.updatedAt, Date.now(), getLocale())}
           </InfoItem>
         </ItemGroup>
+        {healthcheck.isError && (
+          <p data-slot="provider-health-error" className="text-error text-sm">
+            {m.providers_healthcheck_failed_message({ name: data.name })}
+          </p>
+        )}
       </CardContent>
 
       {/* The footer lays its children out in reverse, so the main action is first. */}

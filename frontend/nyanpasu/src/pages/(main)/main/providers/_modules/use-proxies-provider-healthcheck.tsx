@@ -1,6 +1,4 @@
 import { useBlockTask } from '@/components/providers/block-task-provider'
-import { m } from '@/paraglide/messages'
-import { message } from '@/utils/notification'
 import {
   ClashProxiesProviderQueryItem,
   invokeMutation,
@@ -17,26 +15,18 @@ export const useProxiesProviderHealthcheck = (
   const blockTask = useBlockTask(
     `healthcheck-proxies-provider-${data.name}`,
     async () => {
-      try {
-        await invokeMutation(api.mutations.clashApiHealthcheckProxyProvider(), {
-          name: data.name,
-        })
+      await invokeMutation(api.mutations.clashApiHealthcheckProxyProvider(), {
+        name: data.name,
+      })
 
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: api.queries.clashApiGetProvidersProxies().queryKey,
-          }),
-          queryClient.invalidateQueries({
-            queryKey: api.queries.getProxies().queryKey,
-          }),
-        ])
-      } catch (error) {
-        console.error('Failed to health check proxies provider', error)
-        message(m.providers_healthcheck_failed_message({ name: data.name }), {
-          kind: 'error',
-          error,
-        })
-      }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: api.queries.clashApiGetProvidersProxies().queryKey,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: api.queries.getProxies().queryKey,
+        }),
+      ])
     },
   )
 

@@ -877,6 +877,7 @@ export const DATA_SLOTS = [
   'profiles-list',
   'profiles-sections',
   'profiles-sidebar-scroll-area',
+  'provider-health-error',
   'providers-card',
   'providers-card-count',
   'providers-container',

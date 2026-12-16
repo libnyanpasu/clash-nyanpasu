@@ -157,6 +157,8 @@ export function ipcErrorMessage(
       return coreLogReadErrorMessage(error.kind.error)
     case 'profile_sync_read':
       return profileSyncReadErrorMessage(error.kind.error)
+    case 'first_run':
+      return m.error_first_run_stale_revision()
     case 'public':
       return publicFailureMessage(error.kind.error)
     case 'system_dns':
@@ -454,6 +456,8 @@ function publicFailureMessage(failure: PublicFailure): string {
       return coreLogReadErrorMessage(failure.error)
     case 'profile_sync_read':
       return profileSyncReadErrorMessage(failure.error)
+    case 'first_run':
+      return m.error_first_run_stale_revision()
     case 'core':
       return coreReasonMessage(failure.error.kind)
   }
@@ -962,6 +966,8 @@ function clashReadErrorMessage(error: ClashReadError): string {
       return m.error_clash_read_proxies_unavailable()
     case 'unknown_group':
       return m.error_clash_read_unknown_group()
+    case 'unknown_proxy':
+      return m.error_clash_read_unknown_proxy()
     case 'delay_test_failed':
       return m.error_clash_read_delay_test_failed()
     case 'version_unavailable':

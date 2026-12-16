@@ -5,7 +5,7 @@ use camino::Utf8PathBuf;
 use nyanpasu_config::application::{NyanpasuAppConfig, NyanpasuAppConfigPatch, ReleaseChannel};
 use nyanpasu_migration::modules::application::ApplicationFormat;
 use nyanpasu_state_engine::{
-    PersistentStateManager, PersistentStateManagerSetup, StateSnapshot,
+    PersistentStateManager, PersistentStateManagerSetup, StateSnapshot, Version,
     error::{LoadError, UpsertError},
 };
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
@@ -185,18 +185,20 @@ impl ApplicationClient {
         &self,
         state: NyanpasuAppConfig,
     ) -> Result<ApplicationSnapshot, ConfigError> {
-        self.replace_for(state, Attribution::default()).await
+        self.replace_for(state, None, Attribution::default()).await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
+    /// Replace on behalf of the caller, optionally requiring its source version.
     pub(crate) async fn replace_for(
         &self,
         state: NyanpasuAppConfig,
+        expected: Option<Version>,
         attribution: Attribution,
     ) -> Result<ApplicationSnapshot, ConfigError> {
         self.call(
             |reply| ApplicationActorMessage::Replace {
                 state,
+                expected,
                 attribution,
                 reply,
             },

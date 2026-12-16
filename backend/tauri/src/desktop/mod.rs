@@ -2,6 +2,7 @@
 
 pub mod deep_link;
 pub mod effects;
+pub mod first_run;
 pub mod hotkey;
 pub mod instance;
 pub mod main_thread;

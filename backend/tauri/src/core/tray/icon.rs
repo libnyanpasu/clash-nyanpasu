@@ -179,6 +179,29 @@ pub fn check_icon(bytes: &[u8]) -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn decodes_every_tray_icon_picker_format() {
+        use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+        use std::io::Cursor;
+
+        let sample = DynamicImage::ImageRgba8(RgbaImage::from_pixel(2, 2, Rgba([10, 20, 30, 255])));
+        for format in [
+            ImageFormat::Png,
+            ImageFormat::Jpeg,
+            ImageFormat::Bmp,
+            ImageFormat::Ico,
+        ] {
+            let mut buf = Cursor::new(Vec::new());
+            sample
+                .write_to(&mut buf, format)
+                .unwrap_or_else(|e| panic!("encode {format:?} failed: {e}"));
+            let decoded = image::load_from_memory(buf.get_ref())
+                .unwrap_or_else(|e| panic!("decode {format:?} failed: {e}"));
+            assert_eq!(decoded.width(), 2, "{format:?}");
+            assert_eq!(decoded.height(), 2, "{format:?}");
+        }
+    }
+
     // Moved from the original path tests: this assertion includes GUI icon layout.
     #[test]
     fn config_derived_paths_join_config_dir() {

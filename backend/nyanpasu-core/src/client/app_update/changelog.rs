@@ -59,7 +59,8 @@ struct Section {
     entry: AppUpdateChangelogEntry,
 }
 
-/// Collects the notes of every version in `(from, to]`.
+/// Collects the notes of every version in `(from, to]`; when `from == to`, the
+/// notes of that version alone, which describe the installed release.
 pub async fn resolve_changelog(
     http: &dyn ChangelogHttp,
     sources: &[UpdateSource],
@@ -68,8 +69,9 @@ pub async fn resolve_changelog(
 ) -> Result<AppUpdateChangelog> {
     let from = parse_version(from)?;
     let to = parse_version(to)?;
-    if to.cmp_precedence(&from) != Ordering::Greater {
-        bail!("{to} is not newer than {from}");
+    let single = to.cmp_precedence(&from) == Ordering::Equal;
+    if to.cmp_precedence(&from) == Ordering::Less {
+        bail!("{to} is older than {from}");
     }
     // Nightly builds carry build metadata and are not tagged.
     if !from.build.is_empty() || !to.build.is_empty() {
@@ -80,8 +82,12 @@ pub async fn resolve_changelog(
     }
 
     let in_range = |version: &Version| {
-        version.cmp_precedence(&from) == Ordering::Greater
-            && version.cmp_precedence(&to) != Ordering::Greater
+        let after_from = match version.cmp_precedence(&from) {
+            Ordering::Greater => true,
+            Ordering::Equal => single,
+            Ordering::Less => false,
+        };
+        after_from && version.cmp_precedence(&to) != Ordering::Greater
     };
 
     let mut sections = Vec::new();
@@ -120,7 +126,7 @@ pub async fn resolve_changelog(
     sections.sort_by(|a, b| b.version.cmp_precedence(&a.version));
     Ok(AppUpdateChangelog {
         entries: sections.into_iter().map(|section| section.entry).collect(),
-        compare_url: Some(format!("{REPOSITORY_URL}/compare/v{from}...v{to}")),
+        compare_url: (!single).then(|| format!("{REPOSITORY_URL}/compare/v{from}...v{to}")),
     })
 }
 
@@ -509,13 +515,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_target_must_be_newer() {
+    async fn the_same_version_resolves_its_own_notes() {
         let http = FakeHttp::default().with(CHANGELOG_URL, CHANGELOG);
-        assert!(
-            resolve_changelog(&http, &[], "2.0.0", "2.0.0")
+        let changelog =
+            resolve_changelog(&http, &[UpdateSource::Github], "2.0.0-rc.2", "2.0.0-rc.2")
                 .await
-                .is_err()
+                .unwrap();
+        assert_eq!(
+            versions(&changelog),
+            [("2.0.0-rc.2", AppUpdateChangelogSource::Changelog)]
         );
+        assert_eq!(changelog.compare_url, None);
+    }
+
+    #[tokio::test]
+    async fn the_same_version_falls_back_to_its_release() {
+        let releases = releases_json(&[("v2.0.1", "- patch fix", false)]);
+        let http = FakeHttp::default()
+            .with(CHANGELOG_URL, CHANGELOG)
+            .with(RELEASES_URL, &releases);
+        let changelog = resolve_changelog(&http, &[UpdateSource::Github], "2.0.1", "2.0.1")
+            .await
+            .unwrap();
+        assert_eq!(
+            versions(&changelog),
+            [("2.0.1", AppUpdateChangelogSource::Release)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_nightly_has_no_notes_of_its_own() {
+        let http = FakeHttp::default().with(CHANGELOG_URL, CHANGELOG);
+        let changelog = resolve_changelog(
+            &http,
+            &[UpdateSource::Github],
+            "2.0.1-alpha+abcdef0",
+            "2.0.1-alpha+abcdef0",
+        )
+        .await
+        .unwrap();
+        assert!(changelog.entries.is_empty());
+        assert_eq!(changelog.compare_url, None);
+    }
+
+    #[tokio::test]
+    async fn the_target_must_not_be_older() {
+        let http = FakeHttp::default().with(CHANGELOG_URL, CHANGELOG);
         assert!(
             resolve_changelog(&http, &[], "2.0.0", "1.6.1")
                 .await

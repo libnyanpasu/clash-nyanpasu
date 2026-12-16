@@ -41,6 +41,7 @@ export interface ResourceResolverOptions {
   platform: string
   arch: string
   debugLog?: DebugLog
+  warnLog?: DebugLog
   runMeowVersion?: (executablePath: string) => Promise<string>
 }
 
@@ -259,23 +260,35 @@ export async function resolveSidecar(
   options?: ResolveOptions,
 ): Promise<ResolveInfo> {
   const info = await binInfo
+  const debugLog = context.debugLog ?? (() => {})
+  const warnLog = context.warnLog ?? debugLog
+  let primaryErr: unknown
+
   try {
     return await materializeSidecar(context, info, options)
   } catch (err) {
-    if (!info.refresh) throw err
-    const debugLog = context.debugLog ?? (() => {})
+    primaryErr = err
+  }
 
-    let refreshed: BinInfo
+  if (info.refresh) {
     try {
-      refreshed = await info.refresh()
+      const refreshed = await info.refresh()
+      debugLog(`retrying ${info.name} with version ${refreshed.version}`)
+      return await materializeSidecar(context, refreshed, options)
     } catch (refreshErr) {
       debugLog(`failed to refresh ${info.name}: ${String(refreshErr)}`)
-      throw err
     }
-
-    debugLog(`retrying ${info.name} with version ${refreshed.version}`)
-    return await materializeSidecar(context, refreshed, options)
   }
+
+  if (options?.allowFallback && info.fallback) {
+    const fallback = await info.fallback()
+    warnLog(
+      `${info.name} rolling release unavailable, falling back to stable ${fallback.version ?? ''}`.trim(),
+    )
+    return await materializeSidecar(context, fallback, options)
+  }
+
+  throw primaryErr
 }
 
 async function materializeSidecar(

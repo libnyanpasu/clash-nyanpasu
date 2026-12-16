@@ -5,7 +5,9 @@ import { test } from 'node:test'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import {
   createVersionManifest,
+  resolveClashRsAlpha,
   resolveMeowAlphaRelease,
+  resolveMihomoAlpha,
   type ArchMapping,
   type GitHubRelease,
   type ResolvedCoreVersion,
@@ -102,6 +104,51 @@ test('generated manifest keeps the fields required by older clients', () => {
   )
 })
 
+test('resolveClashRsAlpha falls back to stable tag when latest tag is 404', async () => {
+  const originalFetch = globalThis.fetch
+  const requested: string[] = []
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    requested.push(url)
+    if (url.endsWith('/git/ref/tags/latest')) {
+      return Promise.resolve(new Response('not found', { status: 404 }))
+    }
+    if (url.endsWith('/releases/latest')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ tag_name: 'v0.12.2' }), { status: 200 }),
+      )
+    }
+    if (url.endsWith('/git/ref/tags/v0.12.2')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            object: {
+              type: 'commit',
+              sha: 'bfa09d15d3c3818fb4c6870b5faacd20c33767a8',
+              url: 'https://api.github.com/repos/oxi-proxy/clash-rs/git/commits/bfa09d1',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    const resolved = await resolveClashRsAlpha()
+    assert.deepStrictEqual(resolved.name, 'clash_rs_alpha')
+    assert.deepStrictEqual(resolved.version, '0.12.2-alpha+sha.bfa09d1')
+    assert.deepStrictEqual(requested, [
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/releases/latest',
+      'https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/v0.12.2',
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('checked-in manifest keeps the fields required by older clients', async () => {
   const manifest = JSON.parse(
     await readFile(path.join(WORKSPACE_ROOT, 'manifest/version.json'), 'utf8'),
@@ -112,4 +159,107 @@ test('checked-in manifest keeps the fields required by older clients', async () 
     manifest.arch_template.clash_premium,
     legacyClashPremiumArchMapping,
   )
+})
+
+test('resolveMihomoAlpha prefers complete expanded_assets over a skewed version.txt', async () => {
+  const originalFetch = globalThis.fetch
+  const completeAssetsHtml = [
+    'mihomo-windows-amd64-v2-alpha-1111111.zip',
+    'mihomo-windows-arm64-alpha-1111111.zip',
+    'mihomo-linux-arm64-alpha-1111111.gz',
+    'mihomo-linux-amd64-v2-alpha-1111111.gz',
+    'mihomo-darwin-arm64-alpha-1111111.gz',
+    'mihomo-darwin-amd64-v2-alpha-1111111.gz',
+  ].join('\n')
+
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    if (url.endsWith('/expanded_assets/Prerelease-Alpha')) {
+      return Promise.resolve(new Response(completeAssetsHtml, { status: 200 }))
+    }
+    if (url.endsWith('/version.txt')) {
+      return Promise.resolve(new Response('alpha-2222222\n', { status: 200 }))
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    const resolved = await resolveMihomoAlpha()
+    assert.strictEqual(resolved.name, 'mihomo_alpha')
+    assert.strictEqual(resolved.version, 'alpha-1111111')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('resolveMihomoAlpha rejects incomplete expanded_assets mid-upload', async () => {
+  const originalFetch = globalThis.fetch
+  const partialAssetsHtml = 'mihomo-windows-amd64-v2-alpha-1111111.zip'
+
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    if (url.endsWith('/expanded_assets/Prerelease-Alpha')) {
+      return Promise.resolve(new Response(partialAssetsHtml, { status: 200 }))
+    }
+    if (url.endsWith('/version.txt')) {
+      return Promise.resolve(new Response('alpha-1111111\n', { status: 200 }))
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    await assert.rejects(() => resolveMihomoAlpha(), {
+      message: /Incomplete mihomo alpha release assets/,
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('GitHub API requests forward GITHUB_TOKEN as Bearer authorization', async () => {
+  const originalFetch = globalThis.fetch
+  const originalToken = process.env['GITHUB_TOKEN']
+  const authHeaders: Array<string | undefined> = []
+  process.env['GITHUB_TOKEN'] = 'ghp_test_token_123'
+
+  globalThis.fetch = (input, init) => {
+    const headers = init?.headers as Record<string, string> | undefined
+    authHeaders.push(headers?.['Authorization'])
+    const url = String(input)
+    if (url.endsWith('/git/ref/tags/latest')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            object: {
+              type: 'commit',
+              sha: 'abcdef1234567890',
+              url: 'https://api.github.com/repos/oxi-proxy/clash-rs/git/commits/abcdef1',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+    }
+    if (url.endsWith('/releases/latest')) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ tag_name: 'v0.12.2' }), { status: 200 }),
+      )
+    }
+    return Promise.reject(new Error(`unexpected URL: ${url}`))
+  }
+
+  try {
+    await resolveClashRsAlpha()
+    assert.deepStrictEqual(authHeaders, [
+      'Bearer ghp_test_token_123',
+      'Bearer ghp_test_token_123',
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalToken === undefined) {
+      delete process.env['GITHUB_TOKEN']
+    } else {
+      process.env['GITHUB_TOKEN'] = originalToken
+    }
+  }
 })

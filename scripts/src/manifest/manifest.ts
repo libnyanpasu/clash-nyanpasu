@@ -1,3 +1,4 @@
+import { buildGitHubApiHeaders, isGitHubApiUrl } from '../shared/github.ts'
 import { consola } from '../shared/logger.ts'
 
 // === Types ===
@@ -87,8 +88,7 @@ export interface GitHubRelease {
 
 // === GitHub API helpers ===
 
-const GITHUB_API_HEADERS = {
-  Accept: 'application/vnd.github+json',
+const WEB_FETCH_HEADERS = {
   'User-Agent': 'clash-nyanpasu',
 }
 
@@ -98,7 +98,7 @@ const MIHOMO_ALPHA_ASSETS_URL =
   'https://github.com/MetaCubeX/mihomo/releases/expanded_assets/Prerelease-Alpha'
 
 async function githubFetch<T>(url: string): Promise<T> {
-  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  const resp = await fetch(url, { headers: buildGitHubApiHeaders() })
   if (!resp.ok) {
     throw new Error(
       `GitHub API error: ${resp.statusText} (${resp.status}) — ${url}`,
@@ -137,7 +137,10 @@ function extractVersionFromAssetList(
 }
 
 async function fetchText(url: string): Promise<string | undefined> {
-  const resp = await fetch(url, { headers: GITHUB_API_HEADERS })
+  const headers = isGitHubApiUrl(url)
+    ? buildGitHubApiHeaders()
+    : WEB_FETCH_HEADERS
+  const resp = await fetch(url, { headers })
   if (!resp.ok) {
     return undefined
   }
@@ -162,6 +165,22 @@ export const resolveMihomo = async (): LatestVersionResolver => {
   return { name: 'mihomo', version, archMapping }
 }
 
+function extractCompleteVersionFromAssetList(
+  page: string,
+  archMapping: ArchMapping,
+): string | undefined {
+  let resolvedVersion: string | undefined
+
+  for (const template of Object.values(archMapping)) {
+    const version = extractVersionFromAssetList(page, template)
+    if (!version) return undefined
+    if (resolvedVersion && version !== resolvedVersion) return undefined
+    resolvedVersion = version
+  }
+
+  return resolvedVersion
+}
+
 export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   const archMapping: ArchMapping = {
     'windows-x86_64': 'mihomo-windows-amd64-v2-{}.zip',
@@ -172,14 +191,29 @@ export const resolveMihomoAlpha = async (): LatestVersionResolver => {
     'darwin-x64': 'mihomo-darwin-amd64-v2-{}.gz',
   }
 
-  const versionFromFile = (await fetchText(MIHOMO_ALPHA_VERSION_URL))?.trim()
-  const versionFromAssets = extractVersionFromAssetList(
-    (await fetchText(MIHOMO_ALPHA_ASSETS_URL)) ?? '',
-    archMapping['windows-x86_64'],
-  )
-  const alphaReleaseHash = [versionFromFile, versionFromAssets].find(
-    isValidVersion,
-  )
+  const [assetsPage, versionFileText] = await Promise.all([
+    fetchText(MIHOMO_ALPHA_ASSETS_URL),
+    fetchText(MIHOMO_ALPHA_VERSION_URL),
+  ])
+
+  let alphaReleaseHash: string | undefined
+  if (assetsPage !== undefined) {
+    // Upstream deletes and re-uploads Prerelease-Alpha assets non-atomically.
+    // Require all six platform assets to be present at the same version before
+    // recording it in manifest/version.json.
+    alphaReleaseHash = extractCompleteVersionFromAssetList(
+      assetsPage,
+      archMapping,
+    )
+    if (!alphaReleaseHash) {
+      throw new Error('Incomplete mihomo alpha release assets')
+    }
+  } else {
+    const versionFromFile = versionFileText?.trim()
+    if (isValidVersion(versionFromFile)) {
+      alphaReleaseHash = versionFromFile
+    }
+  }
 
   if (!alphaReleaseHash) {
     throw new Error('Unable to resolve mihomo alpha version')
@@ -190,8 +224,33 @@ export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   return { name: 'mihomo_alpha', version: alphaReleaseHash, archMapping }
 }
 
+const CLASH_RS_OWNER = 'oxi-proxy'
+const CLASH_RS_REPO = 'clash-rs'
+
+interface GitRefResponse {
+  object: { type: string; sha: string; url: string }
+}
+
+async function fetchGitTagRef(
+  owner: string,
+  repo: string,
+  tag: string,
+): Promise<GitRefResponse | undefined> {
+  const url = `https://api.github.com/repos/${owner}/${repo}/git/ref/tags/${encodeURIComponent(tag)}`
+  const resp = await fetch(url, { headers: buildGitHubApiHeaders() })
+  if (resp.status === 404) {
+    return undefined
+  }
+  if (!resp.ok) {
+    throw new Error(
+      `GitHub API error: ${resp.statusText} (${resp.status}) — ${url}`,
+    )
+  }
+  return resp.json() as Promise<GitRefResponse>
+}
+
 export const resolveClashRs = async (): LatestVersionResolver => {
-  const version = await getLatestRelease('ibigbug', 'clash-rs')
+  const version = await getLatestRelease(CLASH_RS_OWNER, CLASH_RS_REPO)
   consola.debug(`clash-rs latest release: ${version}`)
 
   const archMapping: ArchMapping = {
@@ -207,13 +266,18 @@ export const resolveClashRs = async (): LatestVersionResolver => {
 }
 
 export const resolveClashRsAlpha = async (): LatestVersionResolver => {
-  // Fetch commit SHA for the "latest" pre-release tag and the stable base version in parallel
-  const [ref, stableTag] = await Promise.all([
-    githubFetch<{ object: { type: string; sha: string; url: string } }>(
-      'https://api.github.com/repos/ibigbug/clash-rs/git/ref/tags/latest',
-    ),
-    getLatestRelease('ibigbug', 'clash-rs'),
+  // Fetch commit SHA for the "latest" pre-release tag and the stable base version in parallel.
+  // Upstream temporarily deletes `tags/latest` while rebuilding it, so fall back to the stable
+  // release tag when `tags/latest` returns 404.
+  const [latestRef, stableTag] = await Promise.all([
+    fetchGitTagRef(CLASH_RS_OWNER, CLASH_RS_REPO, 'latest'),
+    getLatestRelease(CLASH_RS_OWNER, CLASH_RS_REPO),
   ])
+  const ref =
+    latestRef ??
+    (await githubFetch<GitRefResponse>(
+      `https://api.github.com/repos/${CLASH_RS_OWNER}/${CLASH_RS_REPO}/git/ref/tags/${encodeURIComponent(stableTag)}`,
+    ))
 
   // Dereference annotated tags to get the underlying commit SHA
   let commitSha = ref.object.sha

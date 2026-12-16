@@ -61,9 +61,9 @@ export async function main(args: string[]): Promise<void> {
       'sh',
       '-ec',
       'apk add --no-cache build-base cmake perl pkgconf git openssl-dev >&2\n' +
-        'rustup toolchain install nightly --profile minimal >&2\n' +
-        'toolchain_cargo=$(rustup which --toolchain nightly cargo)\n' +
-        'export RUSTC=$(rustup which --toolchain nightly rustc)\n' +
+        'rustup toolchain install --profile minimal --no-self-update >&2\n' +
+        'toolchain_cargo=$(rustup which cargo)\n' +
+        'export RUSTC=$(rustup which rustc)\n' +
         // Resolve the client library separately: test/dev and RPC features must not mask omissions.
         '"$toolchain_cargo" build --locked --manifest-path backend/Cargo.toml ' +
         '-p nyanpasu-rpc-protocol --lib --no-default-features --features local-client --jobs 12 >&2\n' +

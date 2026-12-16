@@ -19,7 +19,7 @@ import CustomCssProvider from '@/components/providers/custom-css-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
 import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
-import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
+import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
 import { m } from '@/paraglide/messages'
 import { queryClient, rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -35,7 +35,7 @@ import {
   detectRuntime,
   type RuntimeInfo,
 } from '@nyanpasu/platform'
-import { PlatformProvider } from '@nyanpasu/platform/react'
+import { PlatformProvider, usePlatform } from '@nyanpasu/platform/react'
 import {
   NyanpasuQueryProvider,
   useSettings,
@@ -277,11 +277,6 @@ function MutationDegradationNotifier({
   return null
 }
 
-function DeepLinkImport() {
-  useDeepLinkImport()
-  return null
-}
-
 function BootstrapErrorFallback({
   error,
   retry,
@@ -317,7 +312,7 @@ function BootstrapErrorFallback({
 }
 
 function AuthenticatedApp() {
-  const [appWindow] = useState(createWindowAdapter)
+  const { surface } = usePlatform()
   const { hasPermission } = useCapabilities()
   const canReadSettings = hasPermission('settings:read')
   const canReadProfiles = hasPermission('profile:read')
@@ -339,8 +334,13 @@ function AuthenticatedApp() {
               handler={degradationHandler}
               canRead={canReadProfiles}
             />
-            {appWindow?.label() === 'main' && <DeepLinkImport />}
-            <Outlet />
+            {surface === 'browser' ? (
+              <FirstRunGate>
+                <Outlet />
+              </FirstRunGate>
+            ) : (
+              <Outlet />
+            )}
           </ImportUrlProvider>
         </BrowserFeedbackProvider>
       </SnackbarProvider>

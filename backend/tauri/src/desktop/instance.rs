@@ -14,7 +14,7 @@ use snafu::Snafu;
 use tauri::AppHandle;
 use tokio::time::Instant;
 
-use super::deep_link;
+use super::{deep_link, first_run::EntryTrigger};
 
 /// How long a launch keeps trying to reach the primary. It covers a restart,
 /// whose old process may still own the endpoint while the new one starts.
@@ -97,7 +97,7 @@ pub async fn wait_for_release(
     }
 }
 
-/// Shows the main window for every later launch and delivers the deep link
+/// Shows the app entry window for every later launch and delivers the deep link
 /// it carries.
 pub fn serve(app_handle: AppHandle, mut launches: Launches) {
     // Detached rather than tracked with the owners: the task holds the instance
@@ -108,7 +108,7 @@ pub fn serve(app_handle: AppHandle, mut launches: Launches) {
         while let Some(launch) = launches.recv().await {
             match deep_link::from_args(&launch.args) {
                 Some(url) => deep_link::deliver(&app_handle, &url),
-                None => deep_link::show_main_window(&app_handle),
+                None => deep_link::show_app_entry(&app_handle, EntryTrigger::User),
             }
         }
     });

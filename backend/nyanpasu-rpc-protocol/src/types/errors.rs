@@ -790,6 +790,7 @@ pub enum ClashReadError {
     SettingsUnavailable,
     ProxiesUnavailable,
     UnknownGroup,
+    UnknownProxy,
     DelayTestFailed,
     VersionUnavailable,
     RulesUnavailable,
@@ -849,5 +850,6 @@ pub enum IpcErrorKind {
     ClashRead(Box<ClashReadError>),
     CoreLogRead(Box<CoreLogReadError>),
     ProfileSyncRead(Box<ProfileSyncReadError>),
+    FirstRun(Box<super::FirstRunCommandError>),
     Public(Box<super::public_errors::PublicFailure>),
 }

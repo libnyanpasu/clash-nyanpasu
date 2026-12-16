@@ -105,10 +105,9 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      - name: Install Rust nightly
+      - name: Install Rust toolchain
         run: |
-          rustup install nightly --profile minimal --no-self-update
-          rustup default nightly
+          rustup toolchain install --profile minimal --no-self-update
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about
@@ -121,25 +120,27 @@ jobs:
         run: |
           rustup target add ${{ inputs.arch }}-pc-windows-msvc
 
-      - name: Install Node latest
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-
       - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
         with:
           workspaces: 'backend'
           key: ${{ inputs.arch }}
+          save-if: ${{ inputs.nightly == false }}
 
       - name: Install Node.js dependencies
         run: |
-          pnpm i
+          pnpm install --frozen-lockfile
 
       - name: Prepare sidecars and resources
         run: |

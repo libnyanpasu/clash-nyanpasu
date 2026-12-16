@@ -36,6 +36,7 @@ pub enum PublicFailure {
     ClashRead(PublicClashReadError),
     CoreLogRead(PublicCoreLogReadError),
     ProfileSyncRead(PublicProfileSyncReadError),
+    FirstRun(super::FirstRunCommandError),
     Core { kind: CoreErrorKind },
 }
 
@@ -415,6 +416,7 @@ pub enum PublicClashReadError {
     SettingsUnavailable,
     ProxiesUnavailable,
     UnknownGroup,
+    UnknownProxy,
     DelayTestFailed,
     VersionUnavailable,
     RulesUnavailable,

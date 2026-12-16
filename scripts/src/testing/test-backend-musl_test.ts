@@ -39,4 +39,10 @@ test('musl builds and requires the neutral RPC HTTP and local endpoint test targ
   assert.doesNotMatch(production, /panic-injection|--all-features/)
   assert.match(runner, /artifact\.profile\?\.test/)
   assert.match(runner, /unexpected test target/)
+  // Must honor rust-toolchain.toml instead of installing or selecting floating nightly.
+  assert.doesNotMatch(runner, /install nightly|--toolchain nightly/)
+  assert.match(
+    runner,
+    /rustup toolchain install --profile minimal --no-self-update/,
+  )
 })

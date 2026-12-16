@@ -35,3 +35,8 @@ supportedArchitectures:
     - musl
     - current
 minimumReleaseAge: 0
+patchedDependencies:
+  # The layer budget reads a node's projection delta, which is unset for a node
+  # re-measured that frame. The throw stops every layout animation afterwards.
+  # Drop once motion-dom guards it upstream.
+  motion-dom@15.0.2: patches/motion-dom@15.0.2.patch

@@ -1,11 +1,12 @@
-import { type ReactNode } from 'react'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
-import UpdatePreferencesCard from './_modules/update-preferences-card'
+import ReleaseChannelPreference from './_modules/release-channel-preference'
+import UpdateChangelogSection from './_modules/update-changelog-section'
+import UpdatePreferencesSection from './_modules/update-preferences-section'
 import UpdateSourceSelector from './_modules/update-source-selector'
-import UpdateStatusCard from './_modules/update-status-card'
+import UpdateStatusHero from './_modules/update-status-hero'
 
 export const Route = createFileRoute('/(main)/main/settings/about/updates/')({
   component: RouteComponent,
@@ -19,37 +20,34 @@ export const Route = createFileRoute('/(main)/main/settings/about/updates/')({
   },
 })
 
-// Cards keep their own height; the columns pack them without row gaps.
-function UpdatesMasonryItem({ children }: { children: ReactNode }) {
-  return (
-    <div className="break-inside-avoid pb-4" data-slot="updates-masonry-item">
-      {children}
-    </div>
-  )
-}
-
 function RouteComponent() {
   return (
     <>
       <PageTitle />
 
       <ReadOnlyScope permissions={['settings:write']}>
-        <div className="space-y-4 px-4 pb-4">
+        <div
+          className="flex flex-col gap-6 px-4 pb-4 lg:flex-row lg:items-start"
+          data-slot="updates-layout"
+        >
           <div
-            className="-mb-4 columns-1 gap-x-4 md:columns-2"
-            data-slot="updates-masonry"
+            className="flex min-w-0 flex-col gap-6 lg:flex-3"
+            data-slot="updates-status-column"
           >
-            <UpdatesMasonryItem>
-              <UpdateStatusCard />
-            </UpdatesMasonryItem>
+            <UpdateStatusHero />
 
-            <UpdatesMasonryItem>
-              <UpdateSourceSelector />
-            </UpdatesMasonryItem>
+            <UpdateChangelogSection />
+          </div>
 
-            <UpdatesMasonryItem>
-              <UpdatePreferencesCard />
-            </UpdatesMasonryItem>
+          <div
+            className="flex min-w-0 flex-col gap-6 lg:flex-2"
+            data-slot="updates-settings-column"
+          >
+            <ReleaseChannelPreference />
+
+            <UpdatePreferencesSection />
+
+            <UpdateSourceSelector />
           </div>
         </div>
       </ReadOnlyScope>

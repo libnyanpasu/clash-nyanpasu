@@ -2456,6 +2456,7 @@
   "activity_core_download": "Downloading {name}",
   "activity_core_updated": "Updated {name} to {version}",
   "activity_save_failed": "Could not save settings",
+  "activity_manual_refresh": "Could not update “{name}”",
   "common_copy_error_details": "Copy error details",
   "common_open": "Open",
   "common_cut": "Cut",

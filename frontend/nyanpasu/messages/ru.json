@@ -2452,6 +2452,7 @@
   "activity_core_download": "Загрузка {name}",
   "activity_core_updated": "{name} обновлено до {version}",
   "activity_save_failed": "Не удалось сохранить настройки",
+  "activity_manual_refresh": "Не удалось обновить «{name}»",
   "common_copy_error_details": "Копировать подробности ошибки",
   "common_open": "Открыть",
   "common_cut": "Вырезать",

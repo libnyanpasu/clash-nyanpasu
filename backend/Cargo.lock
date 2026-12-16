@@ -1129,7 +1129,7 @@ dependencies = [
  "async-trait",
  "boa_engine",
  "boa_parser",
- "brotli 9.1.5",
+ "brotli 9.1.6",
  "futures-concurrency",
  "futures-util",
  "include_url_macro",
@@ -1289,9 +1289,9 @@ dependencies = [
 
 [[package]]
 name = "brotli"
-version = "9.1.5"
+version = "9.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8aa80dae1bf2461007e6b64308edc7c59b1aca84e5b0fc59dc0a22606d897a86"
+checksum = "3f0a0059e8bade81e72d4f7f1c4a13f23b8463f325e2c847b0eb144fd795d8d2"
 dependencies = [
  "alloc-no-stdlib 3.0.0",
  "alloc-stdlib 0.3.0",
@@ -11876,7 +11876,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96c0e6d4ad77790f6da7ac445f1a8908211785e5324bb6a9662582f3ac127231"
 dependencies = [
  "base64 0.23.1",
- "brotli 9.1.5",
+ "brotli 9.1.6",
  "ico",
  "json-patch",
  "plist",
@@ -12225,7 +12225,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4b3bb2217a2c5632f25a375c305f5a1f9b3beaa7b0614a21e79f297b6b3cbc92"
 dependencies = [
  "anyhow",
- "brotli 9.1.5",
+ "brotli 9.1.6",
  "cargo_metadata",
  "ctor 1.0.13",
  "dom_query",

@@ -2411,6 +2411,7 @@
   "common_validate": "Validate",
   "common_close": "Close",
   "common_copy": "Copy",
+  "common_details": "Details",
   "common_copy_error_details": "Copy error details",
   "common_open": "Open",
   "common_cut": "Cut",

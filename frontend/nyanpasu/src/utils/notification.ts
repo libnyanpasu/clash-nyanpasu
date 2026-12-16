@@ -1,13 +1,11 @@
 import {
   requestBrowserAsk,
-  requestBrowserMessage,
-} from '@/components/providers/browser-feedback-provider'
-import { m } from '@/paraglide/messages'
+  requestFeedback,
+} from '@/components/providers/feedback-provider'
 import { commands } from '@/services/rpc'
-import { writeClipboardText } from '@/utils/clipboard'
 import { detectRuntime, showWebNotification } from '@nyanpasu/platform'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
-import type { NativeDialogButtons, NativeDialogKind } from '@nyanpasu/rpc/types'
+import type { NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
 import { candidateSnapshotId } from './ipc-error'
 import { profileDialogLabel, profileMessageParts } from './profile-label'
@@ -70,48 +68,6 @@ export type MessageOptions = {
   candidate?: string
 }
 
-const nativeButtons = (
-  buttons: MessageButtons | undefined,
-  okLabel: string | undefined,
-  cancelLabel: string,
-): NativeDialogButtons => {
-  if (typeof buttons === 'string') {
-    const types = {
-      Ok: 'ok',
-      OkCancel: 'ok_cancel',
-      YesNo: 'yes_no',
-      YesNoCancel: 'yes_no_cancel',
-    } as const
-    return { type: types[buttons] }
-  }
-  if (buttons?.yes && buttons.no) {
-    return {
-      type: 'yes_no_cancel_custom',
-      yes: buttons.yes,
-      no: buttons.no,
-      cancel: buttons.cancel ?? cancelLabel,
-    }
-  }
-  if (buttons?.ok && buttons.cancel) {
-    return {
-      type: 'ok_cancel_custom',
-      ok: buttons.ok,
-      cancel: buttons.cancel,
-    }
-  }
-  if (buttons?.ok ?? okLabel) {
-    return { type: 'ok_custom', ok: buttons?.ok ?? okLabel! }
-  }
-  if (buttons?.cancel) {
-    return {
-      type: 'ok_cancel_custom',
-      ok: 'Ok',
-      cancel: buttons.cancel,
-    }
-  }
-  return { type: buttons?.yes ? 'yes_no' : 'ok' }
-}
-
 export const ask = async (
   value: string,
   options?: string | Pick<MessageOptions, 'title' | 'kind'>,
@@ -169,77 +125,13 @@ export const message = async (
     }
   }
 
-  const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
-    await requestBrowserMessage({
-      message: value,
-      title: dialog?.title,
-      kind: dialog?.kind ?? 'info',
-      details,
-    })
-    return
-  }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Dialogs are unavailable in this runtime')
-
-  const copyLabel = m.common_copy_error_details()
-  const buttons = nativeButtons(
-    dialog?.buttons,
-    dialog?.okLabel,
-    m.common_close(),
-  )
-  // Only the desktop can open a kept candidate; the browser returned above.
-  const candidate = dialog?.candidate ?? candidateSnapshotId(error)
-  if (details !== undefined || candidate !== undefined) {
-    return showErrorMessage(value, dialog, copyLabel, details, candidate)
-  }
-
-  const title =
-    typeof options === 'string'
-      ? options
-      : dialog?.title
-        ? `Clash Nyanpasu - ${dialog.title}`
-        : 'Clash Nyanpasu'
-  await commands.showNativeMessageDialog(
-    value,
-    title,
-    dialog?.kind ?? 'info',
-    buttons,
-  )
-}
-
-const showErrorMessage = async (
-  value: string,
-  dialog: MessageOptions | undefined,
-  copyLabel: string,
-  details: string | undefined,
-  candidate: string | undefined,
-) => {
-  const title = dialog?.title
-    ? `Clash Nyanpasu - ${dialog.title}`
-    : 'Clash Nyanpasu'
-  const viewLabel = m.inspect_candidate_view()
-  const close = m.common_close()
-  const buttons: NativeDialogButtons =
-    candidate === undefined
-      ? { type: 'ok_cancel_custom', ok: copyLabel, cancel: close }
-      : details === undefined
-        ? { type: 'ok_cancel_custom', ok: viewLabel, cancel: close }
-        : {
-            type: 'yes_no_cancel_custom',
-            yes: viewLabel,
-            no: copyLabel,
-            cancel: close,
-          }
-  const result = await commands.showNativeMessageDialog(
-    value,
-    title,
-    dialog?.kind ?? 'info',
-    buttons,
-  )
-  if (candidate !== undefined && result === viewLabel) {
-    await commands.openCandidateConfigWindow(candidate)
-  } else if (details !== undefined && result === copyLabel) {
-    await writeClipboardText(details)
-  }
+  requestFeedback({
+    message: value,
+    kind: dialog?.kind ?? 'info',
+    details,
+    candidate:
+      detectRuntime().bridge === 'tauri'
+        ? (dialog?.candidate ?? candidateSnapshotId(error))
+        : undefined,
+  })
 }

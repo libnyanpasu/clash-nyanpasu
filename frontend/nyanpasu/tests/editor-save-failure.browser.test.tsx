@@ -1,3 +1,5 @@
+import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
+import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import '@nyanpasu/theme/styles/theme.css'
 import '@/assets/styles/tailwind.css'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -89,10 +91,9 @@ const envelope = {
   domain_error: refused,
 }
 
-test('a refused editor save shows one dialog that offers the kept candidate', async ({
+test('a refused editor save shows a snackbar that offers the kept candidate', async ({
   onTestFinished,
 }) => {
-  const dialogs: { buttons: unknown }[] = []
   const opened: unknown[] = []
   mockIPC(
     (command, args) => {
@@ -110,9 +111,6 @@ test('a refused editor save shows one dialog that offers the kept candidate', as
           return 'mode: rule'
         case 'save_profile_file':
           return Promise.reject(envelope)
-        case 'show_native_message_dialog':
-          dialogs.push(params as { buttons: unknown })
-          return m.inspect_candidate_view()
         case 'open_candidate_config_window':
           opened.push(params)
           return
@@ -130,7 +128,11 @@ test('a refused editor save shows one dialog that offers the kept candidate', as
       <TestQueryProvider client={client}>
         <BlockTaskProvider>
           <TooltipProvider>
-            <Outlet />
+            <SnackbarProvider>
+              <FeedbackProvider>
+                <Outlet />
+              </FeedbackProvider>
+            </SnackbarProvider>
           </TooltipProvider>
         </BlockTaskProvider>
       </TestQueryProvider>
@@ -159,14 +161,9 @@ test('a refused editor save shows one dialog that offers the kept candidate', as
   await userEvent.fill(content, 'mode: global')
   await userEvent.click(page.getByRole('button', { name: m.common_apply() }))
 
+  await page.getByRole('button', { name: m.common_details() }).click()
+  await page.getByRole('button', { name: m.inspect_candidate_view() }).click()
   await expect.poll(() => opened).toEqual([{ snapshotId: candidate }])
-  expect(dialogs).toHaveLength(1)
-  expect(dialogs[0].buttons).toEqual({
-    type: 'yes_no_cancel_custom',
-    yes: m.inspect_candidate_view(),
-    no: m.common_copy_error_details(),
-    cancel: m.common_close(),
-  })
   // The draft stays for another try.
   await expect.element(content).toHaveValue('mode: global')
 })

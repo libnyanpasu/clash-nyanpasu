@@ -384,6 +384,7 @@ export const DATA_SLOTS = [
   'empty-state-icon',
   'empty-state-message',
   'enable-builtin-enhanced-switch',
+  'error-details-dialog',
   'error-reporting-debug-section',
   'expand-include-all-switch',
   'expressive-choice',

@@ -7,6 +7,9 @@ export type Part = 'frontend' | 'backend' | 'scripts'
 
 export const PARTS: readonly Part[] = ['frontend', 'backend', 'scripts']
 
+/** Git null OID sent by GitHub for initial branch pushes. */
+export const ZERO_SHA = '0000000000000000000000000000000000000000'
+
 export interface ChangeRule {
   /** Repository-relative globs; `*` stays within one path segment. */
   patterns: string[]
@@ -91,6 +94,18 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
   },
 ]
 
+/** Files whose changes can affect open-source license credits (Rust or npm). */
+export const CREDITS_PATTERNS: readonly string[] = [
+  'Cargo.toml',
+  '**/Cargo.toml',
+  'Cargo.lock',
+  '**/Cargo.lock',
+  'package.json',
+  '**/package.json',
+  'pnpm-lock.yaml',
+  'credits/**',
+]
+
 /** Compiles a glob where `*` stays in one segment and `**` crosses segments. */
 function globToRegExp(pattern: string): RegExp {
   let source = ''
@@ -118,6 +133,10 @@ const compiledRules = CHANGE_RULES.map((rule) => ({
   parts: rule.parts,
 }))
 
+const compiledCreditsPatterns = CREDITS_PATTERNS.map((pattern) =>
+  globToRegExp(pattern),
+)
+
 export function partsOf(file: string): readonly Part[] {
   return (
     compiledRules.find((rule) =>
@@ -134,25 +153,47 @@ export function changedParts(files: Iterable<string>): Set<Part> {
   return parts
 }
 
-async function changedFiles(cwd: string, base: string) {
+export function creditsChanged(files: Iterable<string>): boolean {
+  for (const file of files) {
+    if (compiledCreditsPatterns.some((regexp) => regexp.test(file))) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Returns the changed repository-relative paths between `base` and `HEAD`,
+ * or `null` when every part must be checked (missing base, initial branch
+ * push all-zero SHA, unreachable force-push commit, or git diff failure).
+ */
+export async function resolveChangedFiles(
+  cwd: string,
+  base: string | undefined,
+): Promise<string[] | null> {
+  if (!base || base === ZERO_SHA) {
+    return null
+  }
   const result = await runCommand('git', {
     cwd,
     args: ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--'],
   })
   if (result.code !== 0) {
-    throw new Error(result.stderr.toString('utf8'))
+    return null
   }
   return result.stdout.toString('utf8').split('\0').filter(Boolean)
 }
 
 if (import.meta.main) {
-  // Without a base (pushes pass an empty one), every part is checked.
   const base = process.argv[2]
-  const parts = base
-    ? changedParts(await changedFiles(WORKSPACE_ROOT, base))
-    : new Set(PARTS)
+  const files = await resolveChangedFiles(WORKSPACE_ROOT, base)
+  const parts = files === null ? new Set(PARTS) : changedParts(files)
+  const credits = files === null ? true : creditsChanged(files)
 
-  const lines = PARTS.map((part) => `${part}=${parts.has(part)}`)
+  const lines = [
+    ...PARTS.map((part) => `${part}=${parts.has(part)}`),
+    `credits=${credits}`,
+  ]
   console.log(lines.join('\n'))
 
   const output = process.env.GITHUB_OUTPUT

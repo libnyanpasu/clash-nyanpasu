@@ -26,6 +26,7 @@ export const DATA_SLOTS = [
   'accordion-trigger',
   'action-swap',
   'action-swap-text',
+  'activity-debug-section',
   'activity-entry-button',
   'activity-event',
   'activity-panel',

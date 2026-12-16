@@ -1,5 +1,7 @@
 import type { ActivityState, Change, Notice, Task, TaskData } from './types'
 
+export const SIMULATION_PREFIX = 'debug.activity.'
+
 export const initialActivity: ActivityState = {
   notices: [],
   tasks: [],
@@ -190,6 +192,12 @@ function reduce(
         tasks: tasks.map((t) => ({ ...t, seen: true })),
       }
     }
+    case 'resetSimulation':
+      return {
+        ...state,
+        notices: notices.filter((n) => !n.key.startsWith(SIMULATION_PREFIX)),
+        tasks: tasks.filter((t) => !t.id.startsWith(SIMULATION_PREFIX)),
+      }
     case 'clear': {
       const keep = tasks.filter(pending).map((t) => t.id)
       return {

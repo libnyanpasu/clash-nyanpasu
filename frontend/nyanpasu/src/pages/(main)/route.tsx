@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
+import { NoticeOverlay } from '@/components/activity/notice-overlay'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
@@ -74,6 +75,7 @@ function MainLayout() {
           data-app-version={packageJson.version}
         >
           <Header className="shrink-0" />
+          <NoticeOverlay />
 
           <div
             className="relative flex min-h-0 flex-1 flex-col"

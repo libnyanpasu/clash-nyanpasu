@@ -46,6 +46,15 @@ export function ActivityAction({
   const close = () => publish({ type: 'panel', open: false })
   const props = { size: 'xs', variant: 'basic' } as const
   switch (action.kind) {
+    case 'tasks':
+      return (
+        <Button
+          {...props}
+          onClick={() => publish({ type: 'panel', open: true })}
+        >
+          {m.activity_title()}
+        </Button>
+      )
     case 'details':
       if (!notice) return null
       return (

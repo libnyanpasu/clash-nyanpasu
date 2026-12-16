@@ -86,17 +86,21 @@ uses the pull request number rather than the merged branch ref, so closing a pul
 request does not cancel the target branch's push CI. Normal pull request checks
 continue to use `pull_request`.
 
-`ci.yml` checks pull requests and pushes only in the parts they change. Its
-`Changes` job runs `pnpm run check:changed-parts` against `HEAD^1` on pull
-requests and against `github.event.before` on pushes (falling back to every part
-when `before` is missing, all-zero, or unreachable after a force-push), and
-outputs `frontend`, `backend`, `scripts`, and `credits` (set when Cargo/npm
-manifests, lockfiles, or `credits/**` change). The rules live in
-`scripts/src/ci/changed-parts.ts`: the first rule matching a file decides its
-parts, and a file no rule matches checks every part. Push runs disable
-`cancel-in-progress` so each commit on `main` completes and saves caches.
-`Build Tauri` and `Unit Test` depend only on `Changes` (not `Lint`) so they run
-in parallel with `Lint`.
+`ci.yml` checks pull requests, merge queue groups (`merge_group`), and pushes
+only in the parts they change. Its `Changes` job runs
+`pnpm run check:changed-parts` against `HEAD^1` on pull requests, against
+`github.event.merge_group.base_sha` on merge queue runs, and against the latest
+successful `push` run's `head_sha` on the target branch for pushes (falling back
+to every part when no prior successful base is available, the API query fails,
+or the commit is unreachable after a force-push). Using the latest successful
+push SHA ensures commits whose intermediate push runs failed or were dropped by
+concurrency are still covered by the next run. `Changes` outputs `frontend`,
+`backend`, `scripts`, and `credits` (set when Cargo/npm manifests, lockfiles, or
+`credits/**` change). The rules live in `scripts/src/ci/changed-parts.ts`: the
+first rule matching a file decides its parts, and a file no rule matches checks
+every part. Push runs disable `cancel-in-progress` so an in-flight run on `main`
+completes and saves caches. `Build Tauri` and `Unit Test` depend only on
+`Changes` (not `Lint`) so they run in parallel with `Lint`.
 
 | Part       | Lint                                                                       | Unit Test                                          | Build Tauri                          |
 | ---------- | -------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------ |

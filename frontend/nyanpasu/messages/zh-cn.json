@@ -2334,6 +2334,8 @@
   "activity_proxy": "系统代理未生效",
   "activity_tun": "TUN 未生效",
   "activity_applied": "设置已生效",
+  "activity_partial": "部分提供者更新失败",
+  "activity_retry": "重试",
   "common_copy_error_details": "复制错误详情",
   "common_open": "打开",
   "common_cut": "剪切",

@@ -6,14 +6,14 @@ import { Card, CardContent, CardFooter } from '@nyanpasu/ui/card'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
+import { usePublish } from '@/components/activity/activity-provider'
+import { updateProviders } from '@/components/activity/bridges/block-tasks'
 import { PageTitle } from '@/components/page-title'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
-import { formatError } from '@/utils'
 import { formatRelativeTime } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
-import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
   ClashProxiesProviderQueryItem,
@@ -232,6 +232,7 @@ const Rules = ({ data }: { data: ClashRulesProviderQueryItem }) => {
 }
 
 function RouteComponent() {
+  const publish = usePublish()
   const proxiesProvider = useClashProxiesProvider()
 
   const proxies = proxiesProvider.data
@@ -245,18 +246,12 @@ function RouteComponent() {
       return
     }
 
-    try {
-      await Promise.all(
-        proxies.map(([_, data]) => updateProxies.mutateAsync(data.name)),
-      )
-    } catch (error) {
-      console.error('Failed to update proxies provider', error)
-      message(`Update provider failed: \n ${formatError(error)}`, {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
-    }
+    await updateProviders(
+      'retryProvider',
+      proxies.map(([, data]) => data.name),
+      (name) => updateProxies.mutateAsync(name),
+      publish,
+    )
   })
 
   const handleUpdateProxies = useLockFn(proxiesBlockTask.execute)
@@ -272,18 +267,12 @@ function RouteComponent() {
       return
     }
 
-    try {
-      await Promise.all(
-        rules.map(([_, data]) => updateRules.mutateAsync(data.name)),
-      )
-    } catch (error) {
-      console.error('Failed to update rules provider', error)
-      message(`Update provider failed: \n ${formatError(error)}`, {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
-    }
+    await updateProviders(
+      'retryRule',
+      rules.map(([, data]) => data.name),
+      (name) => updateRules.mutateAsync(name),
+      publish,
+    )
   })
 
   const handleUpdateRules = useLockFn(rulesBlockTask.execute)

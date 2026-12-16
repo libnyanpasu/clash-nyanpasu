@@ -3,13 +3,18 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
 import { message } from '@/utils/notification'
-import { useProfileMutations } from '@nyanpasu/query'
+import {
+  useProfileMutations,
+  useUpdateClashProxiesProvider,
+  useUpdateClashRulesProvider,
+} from '@nyanpasu/query'
 import { Button } from '@nyanpasu/ui'
 import { Link } from '@tanstack/react-router'
 import { useBlockTask } from '../providers/block-task-provider'
 import { useNyanpasuUpdate } from '../providers/nyanpasu-update-provider'
 import { translate } from './activity-messages'
-import { usePublish } from './activity-provider'
+import { useActivity, usePublish } from './activity-provider'
+import { updateChild } from './bridges/block-tasks'
 import { ErrorDetailsDialog } from './error-details-dialog'
 import type { Action, Notice } from './types'
 
@@ -62,6 +67,42 @@ function Activate({ uid }: { uid: string }) {
       }
     >
       {m.profile_active_title()}
+    </Button>
+  )
+}
+function RetryProvider({
+  kind,
+  id,
+}: {
+  kind: 'retryRule' | 'retryProvider'
+  id: string
+}) {
+  const rules = useUpdateClashRulesProvider()
+  const proxies = useUpdateClashProxiesProvider()
+  const update = kind === 'retryRule' ? rules : proxies
+  const publish = usePublish()
+  const { tasks } = useActivity()
+  const parent = 'provider.update_all:' + kind
+  const retry = async () => {
+    try {
+      await updateChild(kind, id, (name) => update.mutateAsync(name), publish)
+      if (
+        tasks.filter((t) => t.parentId === parent && t.status === 'failed')
+          .length === 1
+      )
+        publish({ type: 'remove', key: parent })
+    } catch (error) {
+      await message(m.activity_failed(), { kind: 'error', error })
+    }
+  }
+  return (
+    <Button
+      size="xs"
+      variant="basic"
+      loading={update.isPending}
+      onClick={retry}
+    >
+      {m.activity_retry()}
     </Button>
   )
 }
@@ -159,6 +200,11 @@ export function ActivityAction({
         >
           {m.inspect_candidate_view()}
         </Button>
+      ) : null
+    case 'retryRule':
+    case 'retryProvider':
+      return hasPermission('proxy:write') ? (
+        <RetryProvider kind={action.kind} id={action.id} />
       ) : null
     case 'tasks':
       return (

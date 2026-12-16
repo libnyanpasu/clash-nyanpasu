@@ -114,3 +114,30 @@ against existing output and browser tooling against a real browser. Publishing,
 uploading and notification tasks have external effects: validate their local logic
 and configuration without making live releases solely to test a refactor. Record
 platform-specific or environment-dependent checks that could not run.
+
+## Unified CLI, command contracts, and `dax` boundary
+
+New and refactored script entrypoints should declare their arguments, options,
+and environment contracts with `defineCommand` from `scripts/src/shared/cli.ts`
+(built on `node:util` `parseArgs` and `zod`), so every command automatically
+exposes `--help` and fails fast on missing configuration. All repository
+operations are also discoverable through the grouped router:
+
+```sh
+pnpm run ops --help
+pnpm run ops storage --help
+pnpm run ops storage preflight --help
+```
+
+### Process execution boundary (`shared/command.ts` vs `shared/shell.ts`)
+
+- **`shared/command.ts` (`shell: false`)**: Use `runCommand`, `execText`, or
+  `execInherit` for security-sensitive or credential-bearing invocations
+  (`sftp`, `curl --config -`, nested container `sh -ec`) and modules whose unit
+  tests inject a pure `CommandRunner` function.
+- **`shared/shell.ts` (preconfigured `dax` `$`)**: Use `$` / `createShell` for
+  linear CLI glue (`git`, `hdiutil`, `pnpm`) where auto-escaped template
+  literals and `.errorTail()` improve readability. `shared/shell.ts` locks
+  `.stdin('null')` by default so CI jobs never hang on interactive prompts.
+  Do **not** use `dax`'s `$.path` or `$.request`; keep `node:fs/promises` and
+  global `fetch` as the single filesystem and HTTP model across `@nyanpasu/scripts`.

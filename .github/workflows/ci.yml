@@ -327,7 +327,7 @@ jobs:
 
       - name: Build Backend
         if: env.BACKEND == 'true'
-        run: cargo build --release --manifest-path backend/Cargo.toml
+        run: cargo build --profile ci-release --manifest-path backend/Cargo.toml
 
   test_unit:
     name: Unit Test

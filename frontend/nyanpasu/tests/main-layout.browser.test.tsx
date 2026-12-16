@@ -25,6 +25,12 @@ vi.mock('@/components/auth/capabilities', () => ({
   useCapabilities: () => ({ hasPermissions: () => false }),
 }))
 
+vi.mock('@/components/activity/bridges/updates', () => ({
+  UpdatesBridge: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}))
+
 vi.mock('@/hooks/use-deep-link-import', () => ({
   useDeepLinkImport: () => mocks.deepLinkImport(),
 }))

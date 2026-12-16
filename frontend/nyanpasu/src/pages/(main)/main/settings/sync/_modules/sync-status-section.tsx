@@ -4,12 +4,13 @@ import CloudSyncRounded from '~icons/material-symbols/cloud-sync-rounded'
 import MergeRounded from '~icons/material-symbols/merge-rounded'
 import SyncProblemRounded from '~icons/material-symbols/sync-problem-rounded'
 import { cva } from 'class-variance-authority'
-import { useState, type ComponentType } from 'react'
+import { use, useState, type ComponentType } from 'react'
 import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
 import { ItemAction, ItemGroup } from '@nyanpasu/ui/item-group'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { CircularProgress } from '@nyanpasu/ui/progress'
+import { ManualSync } from '@/components/activity/bridges/updates'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatError } from '@/utils'
@@ -138,11 +139,15 @@ export default function SyncStatusSection() {
   const status = sync.status.data
   const enabled = sync.settings.data?.settings.enabled ?? false
 
+  const manual = use(ManualSync)
   const handleSyncNow = useLockFn(async () => {
     try {
+      if (manual) manual.current = true
       await sync.syncNow.mutateAsync()
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
+    } finally {
+      if (manual) manual.current = false
     }
   })
 

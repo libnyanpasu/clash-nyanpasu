@@ -347,7 +347,6 @@ export default function CoreManagerCard() {
 
         message(m.settings_clash_core_manager_card_loading_success(), {
           kind: 'info',
-          title: 'Successful',
         })
       } catch (e) {
         console.error(e)
@@ -371,7 +370,6 @@ export default function CoreManagerCard() {
 
         message(m.settings_clash_core_manager_card_restart_sidecar_success(), {
           kind: 'info',
-          title: 'Successful',
         })
       } catch (e) {
         console.error(e)

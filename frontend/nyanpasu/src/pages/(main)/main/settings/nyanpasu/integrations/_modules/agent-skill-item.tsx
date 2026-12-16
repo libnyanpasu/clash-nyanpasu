@@ -12,7 +12,6 @@ import {
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
 import { useInstallAgentSkill } from '@nyanpasu/query'
 import type { AgentSkillReport, SkillAgent } from '@nyanpasu/rpc/types'
 
@@ -84,20 +83,7 @@ export default function AgentSkillItem({
       variant="tonal"
       disabled={!canWrite}
       loading={install.isPending}
-      onClick={() =>
-        install.mutate(
-          { agent, force },
-          {
-            onSuccess: () =>
-              message(
-                m.settings_integrations_agent_installed_message({
-                  agent: AGENTS[agent].title(),
-                }),
-                { title: 'Success', kind: 'info' },
-              ),
-          },
-        )
-      }
+      onClick={() => install.mutate({ agent, force })}
     >
       {label}
     </Button>

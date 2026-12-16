@@ -100,6 +100,7 @@ function CoreSecretConfigForm() {
         extraActions={
           <CopyButton
             variant="basic"
+            copiedLabel={m.settings_clash_settings_core_secret_copied()}
             disabled={!data?.secret || form.formState.isSubmitting}
             onCopy={async () => {
               if (!data?.secret) {
@@ -107,11 +108,6 @@ function CoreSecretConfigForm() {
               }
 
               await writeClipboardText(data.secret)
-
-              message(m.settings_clash_settings_core_secret_copied(), {
-                title: 'Success',
-                kind: 'info',
-              })
             }}
             onCopyError={(error) => {
               message(formatError(error), {

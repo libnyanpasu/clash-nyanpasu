@@ -136,14 +136,15 @@ export function ActivityPanel({ running }: { running: Task[] }) {
     new Date(item.updatedAt).toLocaleDateString(getLocale()),
   )
   const close = () => publish({ type: 'panel', open: false })
+  const clearable = history.filter(
+    (item) => !('persistent' in item && item.persistent),
+  ).length
   const clear = () => {
     publish({ type: 'clear' })
     close()
     enqueue({
       message: m.activity_cleared({
-        count: history.filter(
-          (item) => !('persistent' in item && item.persistent),
-        ).length,
+        count: clearable,
       }),
       actionLabel: m.activity_undo(),
       onAction: () => publish({ type: 'restore', snapshot: state }),
@@ -217,7 +218,7 @@ export function ActivityPanel({ running }: { running: Task[] }) {
           </p>
         )}
       </div>
-      {history.length > 0 && (
+      {clearable > 0 && (
         <Button variant="basic" size="sm" onClick={clear}>
           {m.activity_clear()}
         </Button>

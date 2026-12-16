@@ -96,6 +96,7 @@ function reduce(
       const keep =
         old?.dismissedRevision &&
         old.state === 'active' &&
+        old.busy === n.busy &&
         rank[n.severity] <= rank[old.severity]
       const notice: Notice = {
         ...n,
@@ -128,6 +129,7 @@ function reduce(
             return {
               ...n,
               state: 'history',
+              persistent: false,
               silent: false,
               actions: [],
               busy: false,
@@ -151,8 +153,16 @@ function reduce(
           }
         }),
       }
-    case 'task':
-      return { ...state, tasks: updateTask(tasks, change.task, now) }
+    case 'task': {
+      const next = { ...state, tasks: updateTask(tasks, change.task, now) }
+      const parent = change.task.parentId
+      if (
+        parent &&
+        next.tasks.some((t) => t.id === parent && t.status === 'succeeded')
+      )
+        return reduce(next, { type: 'remove', key: parent }, now, hidden)
+      return next
+    }
     case 'finish': {
       const task = tasks.find((t) => t.id === change.id && pending(t))
       return task

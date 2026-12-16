@@ -52,7 +52,7 @@ export function coreNotices(prev: Core | undefined, next: Core): Change[] {
           ? {
               key: 'activity_risk',
               params: {
-                mode: networkAtRisk === 'tun' ? 'TUN' : 'System Proxy',
+                mode: networkAtRisk,
               },
             }
           : undefined,

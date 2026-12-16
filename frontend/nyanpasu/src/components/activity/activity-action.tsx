@@ -13,7 +13,7 @@ import { Link } from '@tanstack/react-router'
 import { useBlockTask } from '../providers/block-task-provider'
 import { useNyanpasuUpdate } from '../providers/nyanpasu-update-provider'
 import { translate } from './activity-messages'
-import { useActivity, usePublish } from './activity-provider'
+import { usePublish } from './activity-provider'
 import { updateChild } from './bridges/block-tasks'
 import { ErrorDetailsDialog } from './error-details-dialog'
 import type { Action, Notice } from './types'
@@ -81,16 +81,10 @@ function RetryProvider({
   const proxies = useUpdateClashProxiesProvider()
   const update = kind === 'retryRule' ? rules : proxies
   const publish = usePublish()
-  const { tasks } = useActivity()
-  const parent = 'provider.update_all:' + kind
+
   const retry = async () => {
     try {
       await updateChild(kind, id, (name) => update.mutateAsync(name), publish)
-      if (
-        tasks.filter((t) => t.parentId === parent && t.status === 'failed')
-          .length === 1
-      )
-        publish({ type: 'remove', key: parent })
     } catch (error) {
       await message(m.activity_failed(), { kind: 'error', error })
     }

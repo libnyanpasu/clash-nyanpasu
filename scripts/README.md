@@ -42,6 +42,7 @@ pnpm run test:scripts
 | `telegram:publish`                 | Upload finalized six-target artifacts to the Telegram channel using MTProto                                           |
 | `telegram-notify`                  | Send a Telegram notification for releases or nightly builds                                                           |
 | `build-cache`                      | Save or restore the build cache through the file server                                                               |
+| `clean:target-stale`               | Remove stale Cargo artifacts via `cargo-sweep` (`cargo binstall cargo-sweep` or `cargo install cargo-sweep`)          |
 | `upload-build-artifacts`           | Upload build artifacts to the file server                                                                             |
 | `verify:archive-uploads`           | Verify all release or nightly archive upload reports                                                                  |
 | `prepare:publication-manifest`     | Hash finalized target artifacts into an archive and mirror manifest                                                   |

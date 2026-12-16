@@ -84,6 +84,7 @@
     "telegram:publish": "node scripts/src/artifacts/publish-telegram.ts",
     "telegram-notify": "node scripts/src/notifications/telegram-notify.ts",
     "build-cache": "node scripts/src/artifacts/build-cache.ts",
+    "clean:target-stale": "node scripts/src/artifacts/clean-target.ts",
     "upload-build-artifacts": "node scripts/src/artifacts/upload-build-artifacts.ts",
     "verify:archive-uploads": "node scripts/src/artifacts/verify-upload-reports.ts",
     "prepare:publication-manifest": "node scripts/src/artifacts/prepare-publish-manifest.ts",

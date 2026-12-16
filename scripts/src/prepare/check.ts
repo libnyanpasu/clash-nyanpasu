@@ -279,7 +279,7 @@ async function main(
     },
     {
       name: 'vc-redist',
-      func: (onProgress) =>
+      func: ({ onProgress }) =>
         resolveVCRedist(
           {
             outputDir: path.join(WORKSPACE_ROOT, 'backend/tauri/tmp/vc-redist'),

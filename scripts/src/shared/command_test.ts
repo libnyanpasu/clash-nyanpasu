@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { exitStatus, runCommand, spawnCommand } from './command.ts'
+import {
+  CommandError,
+  execInherit,
+  execText,
+  exitStatus,
+  runCommand,
+  spawnCommand,
+} from './command.ts'
 
 test('runCommand captures output and a non-zero exit without throwing', async () => {
   const result = await runCommand('sh', {
@@ -73,3 +80,51 @@ test(
     })
   },
 )
+
+test('execText trims stdout and throws CommandError with stderr tail on failure', async () => {
+  const output = await execText(process.execPath, {
+    args: ['-e', 'process.stdout.write("  hello world  \\n")'],
+  })
+  assert.equal(output, 'hello world')
+
+  await assert.rejects(
+    () =>
+      execText(process.execPath, {
+        args: [
+          '-e',
+          'for (let i = 1; i <= 25; i++) console.error("err-" + i); process.exit(7)',
+        ],
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof CommandError)
+      assert.equal(error.code, 7)
+      assert.match(error.message, /exit code 7/)
+      assert.match(error.message, /5 earlier lines omitted/)
+      assert.match(error.message, /err-25/)
+      assert.doesNotMatch(error.message, /err-1\n/)
+      return true
+    },
+  )
+})
+
+test('execInherit succeeds on exit 0 and throws CommandError on non-zero exit', async () => {
+  await execInherit(process.execPath, {
+    args: ['-e', 'process.exit(0)'],
+    stdout: 'null',
+    stderr: 'null',
+  })
+
+  await assert.rejects(
+    () =>
+      execInherit(process.execPath, {
+        args: ['-e', 'process.exit(4)'],
+        stdout: 'null',
+        stderr: 'null',
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof CommandError)
+      assert.equal(error.code, 4)
+      return true
+    },
+  )
+})

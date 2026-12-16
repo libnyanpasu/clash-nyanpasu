@@ -28,6 +28,50 @@ export interface CommandOutput extends ExitStatus {
   stderr: Buffer
 }
 
+const MAX_ERROR_TAIL_LINES = 20
+
+function formatStderrTail(stderr: string): string {
+  const lines = stderr
+    .replace(/\r\n/g, '\n')
+    .trimEnd()
+    .split('\n')
+    .filter((line) => line.length > 0)
+  if (lines.length === 0) return ''
+  const tail = lines.slice(-MAX_ERROR_TAIL_LINES)
+  const prefix =
+    lines.length > MAX_ERROR_TAIL_LINES
+      ? `... (${lines.length - MAX_ERROR_TAIL_LINES} earlier lines omitted)\n`
+      : ''
+  return `\n${prefix}${tail.join('\n')}`
+}
+
+/** Raised by `execText` / `execInherit` when a child exits with a non-zero status. */
+export class CommandError extends Error {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly code: number
+  readonly stdout: string
+  readonly stderr: string
+
+  constructor(
+    command: string,
+    args: readonly string[],
+    code: number,
+    stdout: string,
+    stderr: string,
+  ) {
+    const invocation = [command, ...args].join(' ')
+    const tail = formatStderrTail(stderr)
+    super(`Command failed with exit code ${code}: ${invocation}${tail}`)
+    this.name = 'CommandError'
+    this.command = command
+    this.args = args
+    this.code = code
+    this.stdout = stdout
+    this.stderr = stderr
+  }
+}
+
 const NODE_STDIO = {
   piped: 'pipe',
   inherit: 'inherit',
@@ -93,4 +137,51 @@ export async function runCommand(
     collect(child.stderr),
   ])
   return { ...status, stdout, stderr }
+}
+
+/**
+ * Run a command with `shell: false`, capture UTF-8 stdout, and throw
+ * `CommandError` (with a trailing stderr snippet) on non-zero exit.
+ */
+export async function execText(
+  command: string,
+  options: CommandOptions = {},
+): Promise<string> {
+  const result = await runCommand(command, options)
+  const stdout = result.stdout.toString('utf8')
+  const stderr = result.stderr.toString('utf8')
+  if (!result.success) {
+    throw new CommandError(
+      command,
+      options.args ?? [],
+      result.code,
+      stdout,
+      stderr,
+    )
+  }
+  return stdout.trim()
+}
+
+/**
+ * Run a command with inherited stdout/stderr and `shell: false`, throwing
+ * `CommandError` on non-zero exit.
+ */
+export async function execInherit(
+  command: string,
+  options: CommandOptions = {},
+): Promise<void> {
+  const result = await runCommand(command, {
+    stdout: 'inherit',
+    stderr: 'inherit',
+    ...options,
+  })
+  if (!result.success) {
+    throw new CommandError(
+      command,
+      options.args ?? [],
+      result.code,
+      result.stdout.toString('utf8'),
+      result.stderr.toString('utf8'),
+    )
+  }
 }

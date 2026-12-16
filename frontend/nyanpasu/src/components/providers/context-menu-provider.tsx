@@ -6,6 +6,8 @@ import {
   cloneElement,
   ComponentProps,
   createContext,
+  Fragment,
+  isValidElement,
   PropsWithChildren,
   ReactElement,
   ReactNode,
@@ -237,7 +239,20 @@ const isEditable = (el: Element | null): boolean => {
   return false
 }
 
-export default function ContextMenuProvider({ children }: PropsWithChildren) {
+export default function ContextMenuProvider({
+  children,
+}: {
+  children: ReactElement
+}) {
+  if (
+    import.meta.env.DEV &&
+    (!isValidElement(children) || children.type === Fragment)
+  ) {
+    throw new Error(
+      'ContextMenuProvider expects a single non-Fragment element that forwards trigger props and ref',
+    )
+  }
+
   const [hasSelection, setHasSelection] = useState(false)
 
   const [editable, setEditable] = useState(false)

@@ -1,4 +1,5 @@
 import { ComponentProps } from 'react'
+import { ActivityEntry } from '@/components/activity/activity-entry'
 import {
   DefaultHeader,
   MacOSHeader,
@@ -28,14 +29,18 @@ export default function Header({ className, ...props }: ComponentProps<'div'>) {
   return (
     <PlatformMacos
       fallback={
-        <DefaultHeader className={className} {...props}>
+        <DefaultHeader
+          actions={<ActivityEntry />}
+          className={className}
+          {...props}
+        >
           <Title className="hidden md:flex" />
           <HeaderTitleMenu className="md:hidden" />
           <HeaderMenu className="hidden md:flex" />
         </DefaultHeader>
       }
     >
-      <MacOSHeader className={className} {...props}>
+      <MacOSHeader actions={<ActivityEntry />} className={className} {...props}>
         <MacOSHeaderLeft>
           <HeaderMenu />
         </MacOSHeaderLeft>

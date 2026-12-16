@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+import { m } from '@/paraglide/messages'
+import { useIsMobile } from '@nyanpasu/hooks'
+import {
+  ActivityEntryButton,
+  Drawer,
+  DrawerContent,
+  DrawerHandle,
+  DrawerTitle,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@nyanpasu/ui'
+import { ActivityPanel } from './activity-panel'
+import { useActivity, usePublish } from './activity-provider'
+import {
+  pending,
+  selectAttentionCount,
+  selectRunningTasks,
+} from './activity-reducer'
+import type { Task } from './types'
+
+export function useRunningTasks(tasks: Task[]) {
+  const state = useActivity()
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const now = Date.now()
+    const deadlines = tasks
+      .flatMap((t) => [t.startedAt + 1000, t.updatedAt + 2000])
+      .filter((time) => time > now)
+    if (!deadlines.length) return
+    const timer = setTimeout(
+      () => tick((n) => n + 1),
+      Math.min(...deadlines) - now,
+    )
+    return () => clearTimeout(timer)
+  })
+  return selectRunningTasks(state, Date.now())
+}
+
+export function ActivityEntry() {
+  const state = useActivity()
+  const publish = usePublish()
+  const mobile = useIsMobile()
+  const running = useRunningTasks(state.tasks)
+  const progress = running.length === 1 ? running[0].progress : undefined
+  const count = selectAttentionCount(state)
+  const unread =
+    state.notices.some((n) => n.seenRevision < n.revision) ||
+    state.tasks.some((t) => !pending(t) && !t.seen)
+  const setOpen = (open: boolean) => publish({ type: 'panel', open })
+  const entry = (
+    <ActivityEntryButton
+      label={m.activity_entry({ attention: count, running: running.length })}
+      expanded={state.open}
+      count={count}
+      unread={unread}
+      running={running.length > 0}
+      value={
+        progress?.total ? (100 * progress.done) / progress.total : undefined
+      }
+      onClick={mobile ? () => setOpen(true) : undefined}
+    />
+  )
+  const panel = <ActivityPanel running={running} />
+  if (mobile)
+    return (
+      <>
+        {entry}
+        <Drawer open={state.open} onOpenChange={setOpen}>
+          <DrawerContent
+            aria-describedby={undefined}
+            className="bg-surface-container-high max-h-[82dvh]"
+          >
+            <DrawerHandle aria-label={m.common_close()} />
+            <DrawerTitle className="sr-only">{m.activity_title()}</DrawerTitle>
+            {panel}
+          </DrawerContent>
+        </Drawer>
+      </>
+    )
+  return (
+    <Popover open={state.open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{entry}</PopoverTrigger>
+      <PopoverContent
+        surface="solid"
+        align="end"
+        className="h-[min(640px,100dvh-56px)] w-100"
+        aria-label={m.activity_title()}
+      >
+        {panel}
+      </PopoverContent>
+    </Popover>
+  )
+}

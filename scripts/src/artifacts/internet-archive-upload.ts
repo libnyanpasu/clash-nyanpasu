@@ -513,6 +513,7 @@ export const uploadFileRequest = async (
   let progress: ReturnType<typeof setInterval> | undefined
   let child: ChildProcess | undefined
   let exited: Promise<ExitStatus> | undefined
+  let closed: Promise<void> | undefined
   try {
     const configuration = Object.entries(headers)
       .map(([name, value]) => `header = ${quote(`${name}: ${value}`)}`)
@@ -549,6 +550,12 @@ export const uploadFileRequest = async (
       stderr: 'piped',
     })
     exited = exitStatus(child)
+    // AbortSignal makes `exitStatus` reject on the child's error event before
+    // curl has exited and closed its stdio. Wait for `close` before removing
+    // the temporary directory so Windows does not reject `rm` with EBUSY.
+    closed = new Promise((resolve) => {
+      child!.once('close', () => resolve())
+    })
     const started = Date.now()
     let lastProgress = 'connecting'
     let stderr = ''
@@ -624,6 +631,7 @@ export const uploadFileRequest = async (
         /* The process may already have exited. */
       }
       await exited?.catch(() => {})
+      await closed
     }
     await rm(directory, { recursive: true })
   }

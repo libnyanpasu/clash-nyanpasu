@@ -62,8 +62,8 @@ function MainLayout() {
 
   return (
     <NyanpasuUpdateProvider>
+      {appWindow?.label() === 'main' && <DeepLinkImport />}
       <ContextMenuProvider>
-        {appWindow?.label() === 'main' && <DeepLinkImport />}
         <div
           className={cn(
             'flex max-h-dvh min-h-dvh flex-col overflow-hidden',

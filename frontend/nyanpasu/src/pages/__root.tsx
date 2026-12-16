@@ -30,12 +30,12 @@ import {
 } from '@/utils/ipc-error'
 import { message } from '@/utils/notification'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
+import { detectRuntime, type RuntimeInfo } from '@nyanpasu/platform'
 import {
-  createWindowAdapter,
-  detectRuntime,
-  type RuntimeInfo,
-} from '@nyanpasu/platform'
-import { PlatformProvider, usePlatform } from '@nyanpasu/platform/react'
+  PlatformProvider,
+  usePlatform,
+  useWindowAdapter,
+} from '@nyanpasu/platform/react'
 import {
   NyanpasuQueryProvider,
   useSettings,
@@ -76,8 +76,20 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   )
 }
 
+function CloseWindowButton() {
+  const appWindow = useWindowAdapter()
+
+  return (
+    <button
+      className="bg-surface-container-high text-on-surface cursor-pointer px-3 py-2"
+      onClick={() => appWindow?.close()}
+    >
+      Close Window
+    </button>
+  )
+}
+
 export const Catch = ({ error }: ErrorComponentProps) => {
-  const [appWindow] = useState(createWindowAdapter)
   // A window that failed to render is still shown, with the error.
   useEffect(reportWindowReady, [])
 
@@ -117,12 +129,7 @@ export const Catch = ({ error }: ErrorComponentProps) => {
             Reload Resource
           </button>
 
-          <button
-            className="bg-surface-container-high text-on-surface cursor-pointer px-3 py-2"
-            onClick={() => appWindow?.close()}
-          >
-            Close Window
-          </button>
+          <CloseWindowButton />
         </div>
       </div>
     </RootPlatformBoundary>

@@ -11,8 +11,7 @@ import { formatError } from '@/utils'
 import { ask, message } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
-import { usePlatform } from '@nyanpasu/platform/react'
+import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useProfileContent } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
@@ -57,7 +56,7 @@ function GuardedRouteComponent() {
 
 function RouteComponent() {
   const { clientOs } = usePlatform()
-  const [currentWindow] = useState(createWindowAdapter)
+  const currentWindow = useWindowAdapter()
   const { uid } = Route.useSearch()
 
   const monacoTheme = useMonacoTheme()

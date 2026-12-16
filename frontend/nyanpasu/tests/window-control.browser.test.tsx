@@ -4,23 +4,40 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { Modal, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
 import WindowControl from '@/components/window/window-control'
+import type { WindowAdapter } from '@nyanpasu/platform'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 
-const native = vi.hoisted(() => ({
-  minimize: vi.fn(),
-  toggleMaximize: vi.fn(),
-  close: vi.fn(),
-  setAlwaysOnTop: vi.fn(),
-  upsert: vi.fn(),
-}))
+const native = vi.hoisted(() => {
+  const minimize = vi.fn()
+  const toggleMaximize = vi.fn()
+  const close = vi.fn()
+  const setAlwaysOnTop = vi.fn()
+  const upsert = vi.fn()
+  const window: WindowAdapter = {
+    label: () => 'main',
+    close,
+    show: vi.fn().mockResolvedValue(undefined),
+    minimize,
+    maximize: vi.fn().mockResolvedValue(undefined),
+    setAlwaysOnTop,
+    isMaximized: vi.fn().mockResolvedValue(false),
+    isFullscreen: vi.fn().mockResolvedValue(false),
+    toggleMaximize,
+    isMinimized: vi.fn().mockResolvedValue(false),
+    theme: vi.fn().mockResolvedValue(null),
+    setTheme: vi.fn().mockResolvedValue(undefined),
+    onThemeChanged: vi.fn().mockResolvedValue(() => {}),
+  }
+  return {
+    minimize,
+    toggleMaximize,
+    close,
+    setAlwaysOnTop,
+    upsert,
+    window,
+  }
+})
 
-vi.mock('@nyanpasu/platform', () => ({ createWindowAdapter: () => native }))
-vi.mock('@nyanpasu/platform/react', () => ({
-  useMatchesPlatform: (condition: unknown) => condition !== 'browser',
-  PlatformDesktop: ({ children }: { children: React.ReactNode }) => children,
-}))
-vi.mock('@tauri-apps/api/webviewWindow', () => ({
-  getCurrentWebviewWindow: () => native,
-}))
 vi.mock('@nyanpasu/query', () => ({
   useSetting: () => ({ value: false, upsert: native.upsert }),
 }))
@@ -36,7 +53,11 @@ test('window controls stay clickable above a modal without dismissing it or stea
 }) => {
   const onOpenChange = vi.fn()
   const view = await render(
-    <>
+    <PlatformProvider
+      platform={{ surface: 'desktop', clientOs: 'linux' }}
+      bridge="tauri"
+      window={native.window}
+    >
       <div style={{ transform: 'translateZ(0)', isolation: 'isolate' }}>
         <WindowControl />
       </div>
@@ -46,7 +67,7 @@ test('window controls stay clickable above a modal without dismissing it or stea
           <input aria-label="Configuration" />
         </ModalContent>
       </Modal>
-    </>,
+    </PlatformProvider>,
   )
   onTestFinished(async () => {
     await view.unmount()

@@ -10,8 +10,7 @@ import { registerCssDataSlotCompletion } from '@/utils/monaco-css'
 import { ask, message } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
-import { usePlatform } from '@nyanpasu/platform/react'
+import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
 import { EditorFooter } from '../_modules/footer'
@@ -64,7 +63,7 @@ function RouteComponent() {
   const { uid } = Route.useSearch()
 
   const { clientOs } = usePlatform()
-  const [currentWindow] = useState(createWindowAdapter)
+  const currentWindow = useWindowAdapter()
   const monacoTheme = useMonacoTheme()
 
   const [editorInstance, setEditorInstance] =

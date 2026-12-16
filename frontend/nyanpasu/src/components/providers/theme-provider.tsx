@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react'
 import { insertStyle } from '@/utils/styled'
-import { createWindowAdapter } from '@nyanpasu/platform'
+import { useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSetting, useSettings } from '@nyanpasu/query'
 import type { ApplicationSettings_Serialize } from '@nyanpasu/rpc/types'
 import {
@@ -142,7 +142,7 @@ export function ExperimentalThemeProvider({
   enabled = true,
   children,
 }: PropsWithChildren<{ enabled?: boolean }>) {
-  const [appWindow] = useState(createWindowAdapter)
+  const appWindow = useWindowAdapter()
   const themeMode = useSetting('theme_mode', { enabled })
 
   const themeColor = useSetting('theme_color', { enabled })

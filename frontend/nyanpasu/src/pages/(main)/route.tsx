@@ -4,9 +4,9 @@ import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
+import { MainWindow } from '@/components/window/app-window'
 import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { useIsMobile } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
 import { usePlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
@@ -55,7 +55,6 @@ function DeepLinkImport() {
 }
 
 function MainLayout() {
-  const [appWindow] = useState(createWindowAdapter)
   const isMobile = useIsMobile()
   const [floatingBoundary, setFloatingBoundary] =
     useState<HTMLDivElement | null>(null)
@@ -63,7 +62,9 @@ function MainLayout() {
   return (
     <NyanpasuUpdateProvider>
       <ContextMenuProvider>
-        {appWindow?.label() === 'main' && <DeepLinkImport />}
+        <MainWindow>
+          <DeepLinkImport />
+        </MainWindow>
         <div
           className={cn(
             'flex max-h-dvh min-h-dvh flex-col overflow-hidden',

@@ -1,6 +1,5 @@
-import { useState } from 'react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
+import { useWindowAdapter } from '@nyanpasu/platform/react'
 
 export type AsyncHandler<
   P extends unknown[] = [React.MouseEvent<HTMLButtonElement>],
@@ -13,7 +12,7 @@ export type AsyncButtonOnClick<
 export function useTrayClickHandler<
   P extends unknown[] = [React.MouseEvent<HTMLButtonElement>],
 >(onClick?: AsyncHandler<P>, disableClose?: boolean) {
-  const [appWindow] = useState(createWindowAdapter)
+  const appWindow = useWindowAdapter()
   return useLockFn(async (...args: P) => {
     if (disableClose) {
       await onClick?.(...args)

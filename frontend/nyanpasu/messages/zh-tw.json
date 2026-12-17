@@ -2327,6 +2327,8 @@
   "activity_fallback": "服務模式未生效，核心暫時在本機執行",
   "activity_service_ready": "系統服務已復原",
   "activity_service_busy": "正在重新啟動系統服務",
+  "activity_ready": "新版本 {version} 已就緒",
+  "activity_conflicts": "同步有 {count} 處衝突",
   "common_copy_error_details": "複製錯誤詳細資訊",
   "common_open": "開啟",
   "common_cut": "剪下",

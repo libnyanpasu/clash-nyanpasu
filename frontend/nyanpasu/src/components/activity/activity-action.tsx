@@ -6,11 +6,45 @@ import { message } from '@/utils/notification'
 import { Button } from '@nyanpasu/ui'
 import { Link } from '@tanstack/react-router'
 import { useBlockTask } from '../providers/block-task-provider'
+import { useNyanpasuUpdate } from '../providers/nyanpasu-update-provider'
 import { translate } from './activity-messages'
 import { usePublish } from './activity-provider'
 import { ErrorDetailsDialog } from './error-details-dialog'
 import type { Action, Notice } from './types'
 
+function UpdateAction({
+  kind,
+}: {
+  kind: 'install' | 'retryUpdate' | 'cancelUpdate'
+}) {
+  const update = useNyanpasuUpdate()
+  const [run, label] = (
+    {
+      install: [update.install, m.settings_about_update_install],
+      cancelUpdate: [
+        update.cancelDownload,
+        m.settings_about_update_cancel_download,
+      ],
+      retryUpdate: [
+        update.snapshot?.release ? update.download : update.check,
+        m.settings_about_update_retry_download,
+      ],
+    } as const
+  )[kind]
+  return (
+    <Button
+      variant="tonal"
+      size="xs"
+      onClick={() =>
+        run().catch((error) =>
+          message(m.settings_about_update_failed(), { kind: 'error', error }),
+        )
+      }
+    >
+      {label()}
+    </Button>
+  )
+}
 function Restart() {
   const task = useBlockTask('core-manager-restart-sidecar', () =>
     commands.restartSidecar(),
@@ -46,6 +80,32 @@ export function ActivityAction({
   const close = () => publish({ type: 'panel', open: false })
   const props = { size: 'xs', variant: 'basic' } as const
   switch (action.kind) {
+    case 'sync':
+      return hasPermission('settings:read') ? (
+        <Button {...props} asChild>
+          <Link onClick={close} to="/main/settings/sync">
+            {m.activity_sync()}
+          </Link>
+        </Button>
+      ) : null
+    case 'update':
+      return (
+        <Button {...props} asChild>
+          <Link onClick={close} to="/main/settings/about/updates">
+            {m.settings_about_update_changelog()}
+          </Link>
+        </Button>
+      )
+    case 'install':
+    case 'retryUpdate':
+    case 'cancelUpdate': {
+      const command = {
+        install: 'install_app_update',
+        retryUpdate: 'download_app_update',
+        cancelUpdate: 'cancel_app_update_download',
+      }[action.kind]
+      return canCall(command) ? <UpdateAction kind={action.kind} /> : null
+    }
     case 'tasks':
       return (
         <Button

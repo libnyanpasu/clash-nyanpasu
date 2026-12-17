@@ -2327,6 +2327,8 @@
   "activity_fallback": "服务模式未生效，内核暂在本地运行",
   "activity_service_ready": "系统服务已恢复",
   "activity_service_busy": "正在重启系统服务",
+  "activity_ready": "新版本 {version} 已就绪",
+  "activity_conflicts": "同步有 {count} 处冲突",
   "common_copy_error_details": "复制错误详情",
   "common_open": "打开",
   "common_cut": "剪切",

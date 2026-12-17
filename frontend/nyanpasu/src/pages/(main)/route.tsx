@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { RuntimeBridge } from '@/components/activity/bridges/runtime'
+import { UpdatesBridge } from '@/components/activity/bridges/updates'
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
 import { useCapabilities } from '@/components/auth/capabilities'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
@@ -65,55 +66,57 @@ function MainLayout() {
 
   return (
     <NyanpasuUpdateProvider>
-      <MainWindow>
-        <DeepLinkImport />
-      </MainWindow>
-      <ContextMenuProvider>
-        <div
-          className={cn(
-            'flex max-h-dvh min-h-dvh flex-col overflow-hidden',
-            'bg-surface-container-low dark:bg-surface',
-          )}
-          data-slot="app-root"
-          data-app-version={packageJson.version}
-        >
-          <Header className="shrink-0" />
-          <NoticeOverlay />
-          {hasPermissions(['system:read', 'settings:read']) && (
-            <RuntimeBridge />
-          )}
-
+      <UpdatesBridge>
+        <MainWindow>
+          <DeepLinkImport />
+        </MainWindow>
+        <ContextMenuProvider>
           <div
-            className="relative flex min-h-0 flex-1 flex-col"
-            data-slot="app-content-container"
+            className={cn(
+              'flex max-h-dvh min-h-dvh flex-col overflow-hidden',
+              'bg-surface-container-low dark:bg-surface',
+            )}
+            data-slot="app-root"
+            data-app-version={packageJson.version}
           >
-            {!isMobile && (
-              <div
-                className={cn(
-                  'flex h-12 shrink-0 items-center gap-2 px-3',
-                  'dark:bg-on-primary bg-primary-container',
-                  'text-on-secondary-container',
-                )}
-                data-slot="app-navbar"
-              >
-                <DefaultNavbar />
-              </div>
+            <Header className="shrink-0" />
+            <NoticeOverlay />
+            {hasPermissions(['system:read', 'settings:read']) && (
+              <RuntimeBridge />
             )}
 
             <div
-              ref={setFloatingBoundary}
               className="relative flex min-h-0 flex-1 flex-col"
-              data-slot="app-floating-boundary"
+              data-slot="app-content-container"
             >
-              <FloatingBoundaryProvider boundary={floatingBoundary}>
-                <AppContent />
-              </FloatingBoundaryProvider>
-            </div>
+              {!isMobile && (
+                <div
+                  className={cn(
+                    'flex h-12 shrink-0 items-center gap-2 px-3',
+                    'dark:bg-on-primary bg-primary-container',
+                    'text-on-secondary-container',
+                  )}
+                  data-slot="app-navbar"
+                >
+                  <DefaultNavbar />
+                </div>
+              )}
 
-            {isMobile && <MobileNavbarDock />}
+              <div
+                ref={setFloatingBoundary}
+                className="relative flex min-h-0 flex-1 flex-col"
+                data-slot="app-floating-boundary"
+              >
+                <FloatingBoundaryProvider boundary={floatingBoundary}>
+                  <AppContent />
+                </FloatingBoundaryProvider>
+              </div>
+
+              {isMobile && <MobileNavbarDock />}
+            </div>
           </div>
-        </div>
-      </ContextMenuProvider>
+        </ContextMenuProvider>
+      </UpdatesBridge>
     </NyanpasuUpdateProvider>
   )
 }

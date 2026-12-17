@@ -2327,6 +2327,8 @@
   "activity_fallback": "서비스 모드 대신 로컬에서 실행 중입니다",
   "activity_service_ready": "서비스가 복구되었습니다",
   "activity_service_busy": "서비스를 다시 시작하는 중입니다",
+  "activity_ready": "버전 {version} 준비 완료",
+  "activity_conflicts": "동기화 충돌 {count}개",
   "common_copy_error_details": "오류 세부 정보 복사",
   "common_open": "열기",
   "common_cut": "잘라내기",

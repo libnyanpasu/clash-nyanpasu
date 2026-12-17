@@ -2444,6 +2444,8 @@
   "activity_fallback": "Service mode unavailable, core running locally",
   "activity_service_ready": "System service recovered",
   "activity_service_busy": "Restarting system service",
+  "activity_ready": "Version {version} is ready",
+  "activity_conflicts": "Sync conflicts · {count}",
   "common_copy_error_details": "Copy error details",
   "common_open": "Open",
   "common_cut": "Cut",

@@ -2327,6 +2327,8 @@
   "activity_fallback": "サービスを利用できないためローカルで実行中です",
   "activity_service_ready": "サービスが復旧しました",
   "activity_service_busy": "サービスを再起動しています",
+  "activity_ready": "バージョン {version} の準備ができました",
+  "activity_conflicts": "同期の競合 {count} 件",
   "common_copy_error_details": "エラーの詳細をコピー",
   "common_open": "開く",
   "common_cut": "切り取り",

@@ -15,6 +15,7 @@ import TuneRounded from '~icons/material-symbols/tune-rounded'
 import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { useState, type MouseEvent, type ReactNode } from 'react'
 import {
+  ActivityEntryButton,
   AdaptiveDialog,
   AdaptiveDialogBody,
   AdaptiveDialogClose,
@@ -91,6 +92,8 @@ import {
   ModalDescription,
   ModalTitle,
   ModalTrigger,
+  NoticeCard,
+  NoticeStack,
   NumericInput,
   Popover,
   PopoverContent,
@@ -1238,6 +1241,32 @@ export function OverlaysFeedbackPage() {
               <span>Enqueue Error Tone</span>
             </Button>
 
+            <div className="flex gap-2">
+              {[
+                {},
+                { unread: true },
+                { running: true },
+                { count: 2 },
+                { count: 3, running: true, value: 62 },
+              ].map((state, index) => (
+                <ActivityEntryButton
+                  key={index}
+                  label="Activity"
+                  expanded={false}
+                  {...state}
+                />
+              ))}
+            </div>
+            <NoticeStack>
+              <NoticeCard
+                tone="warning"
+                icon="!"
+                title="Restarting the proxy core"
+                body="Attempt 2"
+                closeLabel="Dismiss"
+                onClose={() => snackbar.show({ message: 'Dismissed' })}
+              />
+            </NoticeStack>
             {lastSnackbarAction && (
               <span className="text-on-surface-variant text-xs">
                 Last action: {lastSnackbarAction}

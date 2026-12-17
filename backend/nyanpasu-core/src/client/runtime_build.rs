@@ -113,6 +113,22 @@ impl RuntimeBuildPort for RuntimeBuildService {
     ) -> Result<(), PublishRuntimeError> {
         runtime::write_product(self.paths.product().as_std_path(), snapshot.product_bytes()).await
     }
+
+    async fn extract_script_manifest(
+        &self,
+        runtime: nyanpasu_config::profile::ScriptRuntime,
+        source: String,
+    ) -> Result<Option<nyanpasu_config::script_transform::ScriptManifest>, String> {
+        let script_runner = self.scripts.clone();
+        let extracted = tokio::task::spawn_blocking(move || {
+            let scripts = script_runner().map_err(|error| error.to_string())?;
+            scripts
+                .extract_manifest(runtime, &source)
+                .map_err(|error| error.to_string())
+        })
+        .await;
+        nyanpasu_owner_support::blocking::join(extracted)
+    }
 }
 
 /// Builds a snapshot on the calling blocking thread. A failure keeps the

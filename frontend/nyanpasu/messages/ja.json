@@ -2334,6 +2334,8 @@
   "activity_proxy": "システムプロキシが反映されていません",
   "activity_tun": "TUN が反映されていません",
   "activity_applied": "設定を適用しました",
+  "activity_partial": "一部のプロバイダーを更新できませんでした",
+  "activity_retry": "再試行",
   "common_copy_error_details": "エラーの詳細をコピー",
   "common_open": "開く",
   "common_cut": "切り取り",

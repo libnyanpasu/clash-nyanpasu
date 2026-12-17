@@ -2334,6 +2334,8 @@
   "activity_proxy": "系統 Proxy 未生效",
   "activity_tun": "TUN 未生效",
   "activity_applied": "設定已套用",
+  "activity_partial": "部分提供者更新失敗",
+  "activity_retry": "重試",
   "common_copy_error_details": "複製錯誤詳細資訊",
   "common_open": "開啟",
   "common_cut": "剪下",

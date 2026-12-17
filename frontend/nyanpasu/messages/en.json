@@ -2451,6 +2451,8 @@
   "activity_proxy": "System proxy settings did not take effect",
   "activity_tun": "TUN settings did not take effect",
   "activity_applied": "Settings applied",
+  "activity_partial": "Some providers failed to update",
+  "activity_retry": "Retry",
   "common_copy_error_details": "Copy error details",
   "common_open": "Open",
   "common_cut": "Cut",

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
+import { BlockTasks } from '@/components/activity/bridges/block-tasks'
 import { RuntimeBridge } from '@/components/activity/bridges/runtime'
 import { UpdatesBridge } from '@/components/activity/bridges/updates'
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
@@ -81,6 +82,7 @@ function MainLayout() {
           >
             <Header className="shrink-0" />
             <NoticeOverlay />
+            <BlockTasks />
             {hasPermissions(['system:read', 'settings:read']) && (
               <RuntimeBridge />
             )}

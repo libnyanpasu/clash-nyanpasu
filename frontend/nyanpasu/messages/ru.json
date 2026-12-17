@@ -2447,6 +2447,8 @@
   "activity_proxy": "Системный прокси не применён",
   "activity_tun": "Настройки TUN не применены",
   "activity_applied": "Настройки применены",
+  "activity_partial": "Часть провайдеров не обновилась",
+  "activity_retry": "Повторить",
   "common_copy_error_details": "Копировать подробности ошибки",
   "common_open": "Открыть",
   "common_cut": "Вырезать",

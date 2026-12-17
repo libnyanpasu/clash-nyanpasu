@@ -12,7 +12,7 @@ camino = { version = '=1.2.6', features = ['serde1'] }
 chrono = { version = '=0.4.45', features = ['serde'] }
 derive_builder = { version = '=0.20.2', features = [] }
 itertools = { version = '=0.16.0', features = [] }
-rustc-hash = { version = '=2.1.4', features = [] }
+rustc-hash = { version = '=2.1.5', features = [] }
 serde = { version = '=1.0.230', features = ['derive'] }
 serde_json = { version = '=1.0.157', features = [] }
 tokio = { version = '=1.54.2', features = ['fs', 'io-util', 'macros', 'rt'] }

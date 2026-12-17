@@ -106,6 +106,26 @@ export function ActivityAction({
       }[action.kind]
       return canCall(command) ? <UpdateAction kind={action.kind} /> : null
     }
+    case 'profile':
+      return hasPermission('profile:read') ? (
+        <Button {...props} asChild>
+          <Link
+            onClick={close}
+            to="/main/profiles/$type/detail/$uid"
+            params={{ type: 'profile', uid: action.id }}
+          >
+            {m.common_open()}
+          </Link>
+        </Button>
+      ) : null
+    case 'settings':
+      return hasPermission('settings:read') ? (
+        <Button {...props} asChild>
+          <Link onClick={close} to="/main/settings/system/proxy">
+            {m.header_settings_action_title()}
+          </Link>
+        </Button>
+      ) : null
     case 'tasks':
       return (
         <Button

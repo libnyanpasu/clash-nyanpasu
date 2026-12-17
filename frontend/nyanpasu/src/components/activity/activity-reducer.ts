@@ -122,9 +122,16 @@ function reduce(
           if (n.key !== change.key) return n
           if (change.type === 'dismiss')
             return { ...n, dismissedRevision: n.revision }
-          if (n.state !== 'active') return n
+          if (n.state !== 'active' && !(change.type === 'remove' && n.silent))
+            return n
           if (change.type === 'remove')
-            return { ...n, state: 'history', actions: [], busy: false }
+            return {
+              ...n,
+              state: 'history',
+              silent: false,
+              actions: [],
+              busy: false,
+            }
           const revision = n.revision + 1
           return {
             ...n,

@@ -32,4 +32,5 @@ test('partial batch keeps the failed child retryable', async () => {
   })
   await updateChild('retryRule', '2', async () => {}, publish)
   expect(state.tasks.find((t) => !t.parentId)?.status).toBe('succeeded')
+  expect(state.notices[0].state).toBe('history')
 })

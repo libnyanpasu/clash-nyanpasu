@@ -15,13 +15,19 @@ import type { Notice } from './types'
 
 const icons = { error: ErrorIcon, warning: Warning, success: Check, info: Info }
 
-function FloatingNotice({ group }: { group: Notice[] }) {
+function FloatingNotice({
+  group,
+  hidden,
+}: {
+  group: Notice[]
+  hidden: boolean
+}) {
   const n = group[0]
   const Icon = icons[n.severity]
   const publish = usePublish()
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState(false)
-  const [blur, setBlur] = useState(false)
+  const [blur, setBlur] = useState(() => !document.hasFocus())
   const dismiss = () =>
     group.forEach(({ key }) => publish({ type: 'dismiss', key }))
   useEffect(() => {
@@ -34,7 +40,7 @@ function FloatingNotice({ group }: { group: Notice[] }) {
       window.removeEventListener('focus', resume)
     }
   }, [])
-  const paused = hover || focus || blur
+  const paused = hover || focus || blur || hidden
   const [clock] = useState(() => ({ revision: 0, left: 0 }))
   useEffect(() => {
     if (paused || attention(n) || n.persistent) return
@@ -74,7 +80,7 @@ function FloatingNotice({ group }: { group: Notice[] }) {
             ? m.activity_group({ count: group.length })
             : translate(n.title)
         }
-        count={group.length === 1 ? n.count : undefined}
+        count={group.length === 1 && !n.busy ? n.count : undefined}
         body={n.body && translate(n.body)}
         progress={n.busy && <LinearProgress indeterminate />}
         closeLabel={m.common_close()}
@@ -89,7 +95,7 @@ export function NoticeOverlay() {
   const state = useActivity()
   const publish = usePublish()
   const narrow = useBreakpoint() === 'xs'
-  const running = useRunningTasks(state.tasks)
+  const running = useRunningTasks()
   const [hidden, setHidden] = useState(document.hidden)
   useEffect(() => {
     const change = () => setHidden(document.hidden)
@@ -97,7 +103,7 @@ export function NoticeOverlay() {
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
   const { cards, overflow } = selectOverlay(state, narrow ? 1 : 3)
-  if (hidden || !cards.length) return null
+  if (!cards.length) return null
   const summary = overflow > 0 && (
     <Button
       className="pointer-events-auto self-center"
@@ -112,14 +118,16 @@ export function NoticeOverlay() {
   return (
     <aside
       data-slot="notice-overlay"
+      hidden={hidden}
       aria-label={m.activity_title()}
-      className="pointer-events-none fixed inset-x-3 top-12 z-40 max-h-[calc(100dvh-56px)] overflow-y-auto sm:left-auto sm:w-90 md:top-24 md:right-4 md:max-h-[calc(100dvh-104px)]"
+      className="pointer-events-none fixed inset-x-1 top-10 z-40 max-h-[calc(100dvh-56px)] overflow-y-auto p-2 sm:left-auto sm:w-94 md:top-22 md:right-2 md:max-h-[calc(100dvh-104px)]"
     >
       <NoticeStack summary={summary}>
         {cards.map((group) => (
           <FloatingNotice
             key={group[0].groupKey ?? group[0].key}
             group={group}
+            hidden={hidden}
           />
         ))}
       </NoticeStack>

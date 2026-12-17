@@ -18,14 +18,13 @@ import {
   selectAttentionCount,
   selectRunningTasks,
 } from './activity-reducer'
-import type { Task } from './types'
 
-export function useRunningTasks(tasks: Task[]) {
+export function useRunningTasks() {
   const state = useActivity()
   const [, tick] = useState(0)
   useEffect(() => {
     const now = Date.now()
-    const deadlines = tasks
+    const deadlines = state.tasks
       .flatMap((t) => [t.startedAt + 1000, t.updatedAt + 2000])
       .filter((time) => time > now)
     if (!deadlines.length) return
@@ -42,7 +41,7 @@ export function ActivityEntry() {
   const state = useActivity()
   const publish = usePublish()
   const mobile = useIsMobile()
-  const running = useRunningTasks(state.tasks)
+  const running = useRunningTasks()
   const progress = running.length === 1 ? running[0].progress : undefined
   const count = selectAttentionCount(state)
   const unread =

@@ -13,8 +13,7 @@ import {
   SelectValue,
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashConfig, useClashSettings } from '@nyanpasu/query'
 import type { ManageableField } from '@nyanpasu/rpc/types'
@@ -71,11 +70,7 @@ export default function ManagedGuardFieldSelector({
     try {
       await upsert.mutateAsync({ [field]: toField(option) })
     } catch (error) {
-      message(`Update ${field} failed!\n Error: ${formatError(error)}`, {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
     }
   })
 

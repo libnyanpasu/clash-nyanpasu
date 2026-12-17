@@ -13,8 +13,7 @@ import {
   SelectValue,
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import {
   useClashSystemSetting,
   useConfigFeatures,
@@ -54,11 +53,7 @@ export default function TunStackSelector() {
         // need manual mutate to refetch runtime profile
         await runtimeProfile.refetch()
       } catch (error) {
-        message(`Change Tun Stack failed ! \n Error: ${formatError(error)}`, {
-          title: 'Error',
-          kind: 'error',
-          error,
-        })
+        reportSettingFailure(error)
       }
     },
     [tunStack, enableTunMode, runtimeProfile],

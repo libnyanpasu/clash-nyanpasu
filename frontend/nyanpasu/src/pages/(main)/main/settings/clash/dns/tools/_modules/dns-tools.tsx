@@ -44,7 +44,6 @@ function DnsQueryCard() {
       setResponse(await rpc.clashApiQueryDns(name.trim(), recordType))
     } catch (error) {
       message(`${m.settings_clash_dns_query_failed()}\n${formatError(error)}`, {
-        title: 'Error',
         kind: 'error',
         error,
       })
@@ -151,7 +150,6 @@ function FlushButton({
       message(m.settings_clash_dns_flush_succeeded(), { kind: 'info' })
     } catch (error) {
       message(`${m.settings_clash_dns_flush_failed()}\n${formatError(error)}`, {
-        title: 'Error',
         kind: 'error',
         error,
       })

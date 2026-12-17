@@ -47,7 +47,7 @@ export default function WifiNameNotice({
         onRequested?.(status)
       }
     } catch (error) {
-      message(formatError(error), { title: 'Error', kind: 'error', error })
+      message(formatError(error), { kind: 'error', error })
     }
   })
 

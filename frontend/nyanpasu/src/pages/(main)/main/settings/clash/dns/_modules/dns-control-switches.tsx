@@ -1,7 +1,6 @@
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashSystemSetting } from '@nyanpasu/query'
 import {
@@ -31,14 +30,7 @@ function ControlSwitch({
     try {
       await control.upsert(checked ? 'nyanpasu' : 'profile')
     } catch (error) {
-      message(
-        `${m.settings_clash_dns_control_failed()}\n${formatError(error)}`,
-        {
-          title: 'Error',
-          kind: 'error',
-          error,
-        },
-      )
+      reportSettingFailure(error)
     }
   })
 

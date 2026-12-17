@@ -54,7 +54,7 @@ type UrlFormValues = z.infer<typeof urlFormSchema>
 type TimeoutFormValues = z.infer<typeof timeoutFormSchema>
 
 const reportError = (error: unknown) =>
-  message(formatError(error), { title: 'Error', kind: 'error', error })
+  message(formatError(error), { kind: 'error', error })
 
 export default function LatencyTestConfig() {
   return (

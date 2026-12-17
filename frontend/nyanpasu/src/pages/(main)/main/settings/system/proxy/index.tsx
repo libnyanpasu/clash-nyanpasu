@@ -14,8 +14,7 @@ import {
   TunModeButton,
 } from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { PlatformDesktop, PlatformLinux } from '@nyanpasu/platform/react'
 import {
@@ -78,11 +77,7 @@ const ProxyGuardEntry = () => {
     try {
       await proxyGuard.upsert(next)
     } catch (error) {
-      message(`Activation Proxy Guard failed!\n Error: ${formatError(error)}`, {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
     }
   })
 
@@ -132,11 +127,7 @@ const NetworkRulesEntry = () => {
     try {
       await save({ ...policy, enabled: next })
     } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
     }
   })
 

@@ -29,7 +29,7 @@ export function CommandCopyButton({
         await writeClipboardText(command)
       }}
       onCopyError={(error) => {
-        message(formatError(error), { title: 'Error', kind: 'error', error })
+        message(formatError(error), { kind: 'error', error })
       }}
     >
       {m.common_copy()}

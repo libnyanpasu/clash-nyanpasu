@@ -221,7 +221,6 @@ export default function NetworkRuleList() {
       await save(nextPolicy)
     } catch (error) {
       message(formatError(error), {
-        title: 'Error',
         kind: 'error',
         error,
       })

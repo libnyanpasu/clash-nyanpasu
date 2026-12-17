@@ -24,8 +24,7 @@ import {
   SelectValue,
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useClashConfig, useClashSystemSetting } from '@nyanpasu/query'
 import {
@@ -83,8 +82,7 @@ const formSchema = z.object({
   start_port: z.number().int().min(1).max(65535),
 })
 
-const reportError = (error: unknown) =>
-  message(formatError(error), { title: 'Error', kind: 'error', error })
+const reportError = (error: unknown) => reportSettingFailure(error)
 
 /** The strategy, its start port, and the port the running core bound. */
 const describeStrategy = (

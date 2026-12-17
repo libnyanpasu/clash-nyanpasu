@@ -6,8 +6,7 @@ import {
   type ThemeOptions,
 } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { ThemeContrastSection } from './_modules/theme-contrast-section'
@@ -56,11 +55,7 @@ function RouteComponent() {
 
       return true
     } catch (error) {
-      message(`Update theme failed!\n Error: ${formatError(error)}`, {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
 
       return false
     } finally {

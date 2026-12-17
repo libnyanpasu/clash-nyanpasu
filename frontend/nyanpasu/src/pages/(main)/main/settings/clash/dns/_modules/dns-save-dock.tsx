@@ -17,7 +17,6 @@ export default function DnsSaveDock() {
       await save()
     } catch (error) {
       message(`${m.settings_clash_dns_save_failed()}\n${formatError(error)}`, {
-        title: 'Error',
         kind: 'error',
         error,
       })

@@ -23,7 +23,7 @@ export default function DnsYamlEntry() {
     try {
       await rpc.createEditorWindow('dns-hosts', null)
     } catch (error) {
-      message(formatError(error), { title: 'Error', kind: 'error', error })
+      message(formatError(error), { kind: 'error', error })
     }
   })
 

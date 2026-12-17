@@ -164,7 +164,7 @@ export default function NetworkRuleDialog({
           return
         }
       } catch (error) {
-        message(formatError(error), { title: 'Error', kind: 'error', error })
+        message(formatError(error), { kind: 'error', error })
       }
     }
 

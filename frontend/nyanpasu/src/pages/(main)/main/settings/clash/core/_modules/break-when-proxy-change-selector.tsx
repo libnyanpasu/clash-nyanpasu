@@ -13,8 +13,7 @@ import {
   SelectValue,
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashSetting } from '@nyanpasu/query'
 import type { ProxyChangeBreakMode } from '@nyanpasu/rpc/types'
@@ -34,11 +33,7 @@ export default function BreakWhenProxyChangeSelector() {
     try {
       await breakConnection.upsert({ on_proxy_change: next })
     } catch (error) {
-      message(formatError(error), {
-        title: 'Error',
-        kind: 'error',
-        error,
-      })
+      reportSettingFailure(error)
     }
   })
 

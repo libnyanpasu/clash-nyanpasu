@@ -107,7 +107,7 @@ fn parse_lua_options(
     Ok((selector, prefix))
 }
 
-fn json_to_yaml(value: &serde_json::Value) -> yaml_serde::Value {
+pub(super) fn json_to_yaml(value: &serde_json::Value) -> yaml_serde::Value {
     match value {
         serde_json::Value::Null => yaml_serde::Value::Null,
         serde_json::Value::Bool(b) => yaml_serde::Value::Bool(*b),
@@ -254,7 +254,7 @@ pub(super) fn register(
     lua: &Lua,
     port: Option<Arc<dyn ScriptStoragePort>>,
     exec_context: &ScriptExecutionContext,
-) -> LuaResult<()> {
+) -> LuaResult<LuaTable> {
     let handle = LuaStorageHandle::from_parts(port, exec_context);
     let storage = lua.create_table()?;
 
@@ -362,6 +362,6 @@ pub(super) fn register(
             tbl
         }
     };
-    nyan.set("storage", storage)?;
-    Ok(())
+    nyan.set("storage", storage.clone())?;
+    Ok(storage)
 }

@@ -340,7 +340,6 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
           await uploadPreset(preset)
         }
         setChosenMode(preset.id)
-        message(store.messages.setSuccess(), { kind: 'info' })
       } catch (error) {
         message(store.messages.setFailed(), {
           kind: 'error',
@@ -363,12 +362,7 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
     lock(async () => {
       setPendingMode(mode)
       try {
-        const success = await task()
-        if (success == null) {
-          return
-        }
-
-        message(success, { kind: 'info' })
+        await task()
       } catch (error) {
         console.error(error)
         message(failure, { kind: 'error', error })

@@ -937,10 +937,7 @@ test.for(STATES)(
     await expect
       .poll(() => agentRow(view, 'codex')?.textContent)
       .toContain(m.settings_integrations_agent_linked())
-    expect(dialogs.message).toHaveBeenCalledWith(
-      m.settings_integrations_agent_installed_message({ agent: 'Codex' }),
-      expect.anything(),
-    )
+    expect(dialogs.message).not.toHaveBeenCalled()
   },
 )
 

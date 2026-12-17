@@ -45,11 +45,6 @@ export const useActiveProfile = (profile: ProfileItem_Serialize) => {
     } catch (err) {
       console.warn('[active-profile] failed to delete connections:', err)
     }
-
-    message(m.profile_active_title_success({ name: profile.name }), {
-      title: m.profile_active_title(),
-      kind: 'info',
-    })
   })
 
   const handleClick = useLockFn(async () => {

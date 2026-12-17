@@ -85,6 +85,7 @@ export interface ActivityState {
   notices: Notice[]
   tasks: Task[]
   open: boolean
+  target?: string
 }
 export type Change =
   | { type: 'upsert'; notice: EventData; increment?: boolean }
@@ -93,7 +94,7 @@ export type Change =
   | { type: 'dismiss'; key: string }
   | { type: 'task'; task: TaskData }
   | { type: 'finish'; id: string; status: Status }
-  | { type: 'panel'; open: boolean }
+  | { type: 'panel'; open: boolean; target?: string }
   | { type: 'read' | 'clear' }
   | { type: 'resetSimulation' }
   | { type: 'restore'; snapshot: ActivityState }

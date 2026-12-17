@@ -16,6 +16,7 @@ import { useActivity, usePublish } from './activity-provider'
 import {
   pending,
   selectAttentionCount,
+  selectPanelTasks,
   selectRunningTasks,
 } from './activity-reducer'
 
@@ -61,7 +62,7 @@ export function ActivityEntry() {
       onClick={mobile ? () => setOpen(true) : undefined}
     />
   )
-  const panel = <ActivityPanel running={running} />
+  const panel = <ActivityPanel running={selectPanelTasks(state, Date.now())} />
   if (mobile)
     return (
       <>

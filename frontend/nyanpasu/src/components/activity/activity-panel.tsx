@@ -13,7 +13,12 @@ import {
 import { ActivityAction } from './activity-action'
 import { translate } from './activity-messages'
 import { useActivity, usePublish } from './activity-provider'
-import { attention, pending } from './activity-reducer'
+import {
+  attention,
+  clearable as canClear,
+  pending,
+  selectHistory,
+} from './activity-reducer'
 import type { Notice, Source, Task } from './types'
 
 const filters = {
@@ -33,7 +38,7 @@ const statuses = {
 }
 
 function TaskRow({ task }: { task: Task }) {
-  const { tasks } = useActivity()
+  const { tasks, target } = useActivity()
   const children = tasks.filter((t) => t.parentId === task.id)
   const p = task.progress
   const format = p?.bytes ? formatBytes : String
@@ -44,7 +49,13 @@ function TaskRow({ task }: { task: Task }) {
       {children.length === 0 ? (
         label
       ) : (
-        <details>
+        <details
+          open={target === task.id}
+          ref={(node) => {
+            if (node && target === task.id)
+              node.scrollIntoView({ block: 'nearest' })
+          }}
+        >
           <summary className="cursor-pointer">{label}</summary>
           <div className="border-outline-variant border-s ps-3">
             {children.map((t) => (
@@ -80,6 +91,10 @@ function TaskRow({ task }: { task: Task }) {
   )
 }
 function EventRow({ notice }: { notice: Notice }) {
+  const batch = useActivity().tasks.find(
+    (t) => t.id === notice.key && !t.parentId,
+  )
+  if (batch && attention(notice)) return <TaskRow task={batch} />
   return (
     <div data-slot="activity-event" className="py-2 text-sm">
       <div className="flex items-center gap-2">
@@ -125,20 +140,17 @@ export function ActivityPanel({ running }: { running: Task[] }) {
   const match = ({ source }: { source: Source }) =>
     filter === 'all' || filter === source
   const needs = state.notices.filter(attention).filter(match)
-  const active = running.filter(match)
-  const history = [
-    ...state.notices.filter((n) => !attention(n)),
-    ...state.tasks.filter(
-      (t) => !pending(t) && !t.parentId && !running.includes(t),
-    ),
-  ].sort((a, b) => b.updatedAt - a.updatedAt)
+  const active = running
+    .filter(match)
+    .filter((t) => !needs.some((n) => n.key === t.id))
+  const history = selectHistory(state, Date.now()).sort(
+    (a, b) => b.updatedAt - a.updatedAt,
+  )
   const days = Object.groupBy(history.filter(match), (item) =>
     new Date(item.updatedAt).toLocaleDateString(getLocale()),
   )
   const close = () => publish({ type: 'panel', open: false })
-  const clearable = history.filter(
-    (item) => !('persistent' in item && item.persistent),
-  ).length
+  const clearable = history.filter(canClear).length
   const clear = () => {
     publish({ type: 'clear' })
     close()

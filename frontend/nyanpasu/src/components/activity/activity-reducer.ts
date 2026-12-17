@@ -14,7 +14,7 @@ export const selectAttentionCount = (state: ActivityState) =>
   state.notices.filter(attention).length
 export const pending = (task: TaskData) =>
   task.status === 'running' || task.status === 'queued'
-export const selectRunningTasks = (state: ActivityState, now: number) =>
+export const selectPanelTasks = (state: ActivityState, now: number) =>
   state.tasks.filter(
     (t) =>
       !t.parentId &&
@@ -24,6 +24,23 @@ export const selectRunningTasks = (state: ActivityState, now: number) =>
           t.updatedAt - t.startedAt >= 1000 &&
           now - t.updatedAt < 2000)),
   )
+
+export const selectRunningTasks = (state: ActivityState, now: number) =>
+  selectPanelTasks(state, now).filter((t) => t.status === 'running')
+
+export function selectHistory(state: ActivityState, now: number) {
+  const reserved = new Set(selectPanelTasks(state, now).map((t) => t.id))
+  for (const n of state.notices) if (attention(n)) reserved.add(n.key)
+  return [
+    ...state.notices.filter((n) => !attention(n)),
+    ...state.tasks.filter(
+      (t) => !t.parentId && !pending(t) && !reserved.has(t.id),
+    ),
+  ]
+}
+
+export const clearable = (item: Notice | Task) =>
+  !('persistent' in item && item.persistent)
 
 export function selectOverlay(state: ActivityState, max: number) {
   const groups = new Map<string, Notice[]>()
@@ -181,9 +198,10 @@ function reduce(
     case 'panel':
     case 'read': {
       if (change.type === 'panel' && !change.open)
-        return { ...state, open: false }
+        return { ...state, open: false, target: undefined }
       return {
         open: change.type === 'panel' || state.open,
+        target: change.type === 'panel' ? change.target : state.target,
         notices: notices.map((n) => ({
           ...n,
           seenRevision: n.revision,
@@ -199,14 +217,8 @@ function reduce(
         tasks: tasks.filter((t) => !t.id.startsWith(SIMULATION_PREFIX)),
       }
     case 'clear': {
-      const keep = tasks.filter(pending).map((t) => t.id)
-      return {
-        ...state,
-        notices: notices.filter((n) => attention(n) || n.persistent),
-        tasks: tasks.filter(
-          (t) => pending(t) || keep.includes(t.parentId ?? ''),
-        ),
-      }
+      const items = selectHistory(state, now).filter(clearable)
+      return excludeHistory(state, new Set(items))
     }
     case 'restore':
       return {
@@ -233,18 +245,21 @@ export function activityReducer(
   hidden = false,
 ) {
   const next = reduce(state, change, now, hidden)
-  const history = [
-    ...next.notices.filter((n) => !attention(n) && !n.persistent),
-    ...next.tasks.filter((t) => !pending(t) && !t.parentId),
-  ]
+  const history = selectHistory(next, now).filter(clearable)
   if (history.length <= 100) return next
-  const removed = new Set(
-    history.sort((a, b) => b.updatedAt - a.updatedAt).slice(100),
+  return excludeHistory(
+    next,
+    new Set(history.sort((a, b) => b.updatedAt - a.updatedAt).slice(100)),
   )
-  const ids = new Set(next.tasks.filter((t) => removed.has(t)).map((t) => t.id))
+}
+
+function excludeHistory(state: ActivityState, removed: Set<Notice | Task>) {
+  const ids = new Set(
+    state.tasks.filter((t) => removed.has(t)).map((t) => t.id),
+  )
   return {
-    ...next,
-    notices: next.notices.filter((n) => !removed.has(n)),
-    tasks: next.tasks.filter((t) => !ids.has(t.parentId ?? t.id)),
+    ...state,
+    notices: state.notices.filter((n) => !removed.has(n)),
+    tasks: state.tasks.filter((t) => !ids.has(t.parentId ?? t.id)),
   }
 }

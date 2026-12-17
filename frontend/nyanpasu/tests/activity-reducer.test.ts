@@ -3,7 +3,9 @@ import {
   activityReducer,
   initialActivity,
   selectAttentionCount,
+  selectHistory,
   selectOverlay,
+  selectPanelTasks,
   selectRunningTasks,
 } from '@/components/activity/activity-reducer'
 import type { Change, EventData } from '@/components/activity/types'
@@ -89,4 +91,30 @@ test('degraded writes increment a single phase', () => {
     activityReducer(activityReducer(initialActivity, change, 0), change, 1)
       .notices,
   ).toMatchObject([{ count: 2 }])
+})
+
+test('success lingers only in the panel and is not yet clearable', () => {
+  const start = activityReducer(
+    initialActivity,
+    {
+      type: 'task',
+      task: {
+        id: 'a',
+        status: 'running',
+        source: 'core',
+        title: { text: 'download' },
+      },
+    },
+    0,
+  )
+  const done = activityReducer(
+    start,
+    { type: 'finish', id: 'a', status: 'succeeded' },
+    2000,
+  )
+  expect(selectRunningTasks(done, 2500)).toEqual([])
+  expect(selectPanelTasks(done, 2500)).toHaveLength(1)
+  expect(selectHistory(done, 2500)).toEqual([])
+  expect(activityReducer(done, { type: 'clear' }, 2500).tasks).toHaveLength(1)
+  expect(activityReducer(done, { type: 'clear' }, 4000).tasks).toEqual([])
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { use, useState } from 'react'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
@@ -15,6 +15,7 @@ import { useNyanpasuUpdate } from '../providers/nyanpasu-update-provider'
 import { translate } from './activity-messages'
 import { usePublish } from './activity-provider'
 import { updateChild } from './bridges/block-tasks'
+import { ActivityCancellation } from './bridges/updates'
 import { ErrorDetailsDialog } from './error-details-dialog'
 import type { Action, Notice } from './types'
 
@@ -24,6 +25,7 @@ function UpdateAction({
   kind: 'install' | 'retryUpdate' | 'cancelUpdate'
 }) {
   const update = useNyanpasuUpdate()
+  const cancellation = use(ActivityCancellation)
   const [run, label] = (
     {
       install: [update.install, m.settings_about_update_install],
@@ -41,11 +43,22 @@ function UpdateAction({
     <Button
       variant="tonal"
       size="xs"
-      onClick={() =>
-        run().catch((error) =>
-          message(m.settings_about_update_failed(), { kind: 'error', error }),
-        )
-      }
+      onClick={async () => {
+        if (kind === 'cancelUpdate' && cancellation) {
+          if (cancellation.current) return
+          cancellation.current = true
+        }
+        try {
+          await run()
+        } catch (error) {
+          if (kind === 'cancelUpdate' && cancellation)
+            cancellation.current = false
+          await message(m.settings_about_update_failed(), {
+            kind: 'error',
+            error,
+          })
+        }
+      }}
     >
       {label()}
     </Button>
@@ -204,7 +217,13 @@ export function ActivityAction({
       return (
         <Button
           {...props}
-          onClick={() => publish({ type: 'panel', open: true })}
+          onClick={() =>
+            publish({
+              type: 'panel',
+              open: true,
+              target: notice?.groupKey ?? notice?.key,
+            })
+          }
         >
           {m.activity_title()}
         </Button>

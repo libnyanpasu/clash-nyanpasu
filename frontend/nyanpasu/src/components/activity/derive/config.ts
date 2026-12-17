@@ -48,6 +48,10 @@ export function configuration(
         notice: {
           key,
           groupKey: 'profile.refresh',
+          subscription: {
+            uid: s.profile,
+            name: profiles.get(s.profile)?.name ?? s.profile,
+          },
           count,
           silent,
           title: {

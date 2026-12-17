@@ -11,13 +11,14 @@ import {
 } from './glass-surface'
 import { M3E_MOTION } from './m3e-motion'
 
-export type PopoverShape = 'medium' | 'large' | 'extraLarge'
+export type PopoverShape = 'medium' | 'large' | 'largeIncreased' | 'extraLarge'
 
 export type PopoverSurfaceVariant = FloatingSurfaceVariant
 
 const POPOVER_CLIP_RADIUS: Record<PopoverShape, string> = {
   medium: '12px',
   large: '16px',
+  largeIncreased: '20px',
   extraLarge: '28px',
 }
 
@@ -32,6 +33,7 @@ export const popoverSurfaceVariants = cva(
       shape: {
         medium: 'rounded-medium',
         large: 'rounded-large',
+        largeIncreased: 'rounded-large-increased',
         extraLarge: 'rounded-extra-large',
       },
     },

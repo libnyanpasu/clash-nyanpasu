@@ -16,6 +16,7 @@ import { useActivity, usePublish } from './activity-provider'
 import {
   pending,
   selectAttentionCount,
+  selectPanelTasks,
   selectRunningTasks,
 } from './activity-reducer'
 
@@ -61,7 +62,7 @@ export function ActivityEntry() {
       onClick={mobile ? () => setOpen(true) : undefined}
     />
   )
-  const panel = <ActivityPanel running={running} />
+  const panel = <ActivityPanel running={selectPanelTasks(state, Date.now())} />
   if (mobile)
     return (
       <>
@@ -69,7 +70,7 @@ export function ActivityEntry() {
         <Drawer open={state.open} onOpenChange={setOpen}>
           <DrawerContent
             aria-describedby={undefined}
-            className="bg-surface-container-high max-h-[82dvh]"
+            className="bg-surface-container-low dark:bg-surface-container max-h-[82dvh]"
           >
             <DrawerHandle aria-label={m.common_close()} />
             <DrawerTitle className="sr-only">{m.activity_title()}</DrawerTitle>
@@ -83,8 +84,9 @@ export function ActivityEntry() {
       <PopoverTrigger asChild>{entry}</PopoverTrigger>
       <PopoverContent
         surface="solid"
+        shape="largeIncreased"
         align="end"
-        className="h-[min(640px,100dvh-56px)] w-100"
+        className="bg-surface-container h-[min(640px,100dvh-56px)] w-100"
         aria-label={m.activity_title()}
       >
         {panel}

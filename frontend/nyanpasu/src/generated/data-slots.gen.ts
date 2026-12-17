@@ -729,6 +729,7 @@ export const DATA_SLOTS = [
   'node-inspector-yaml',
   'node-inspector-yaml-toggle',
   'notice-card',
+  'notice-overlay',
   'notice-stack',
   'number-stepper',
   'number-stepper-field',

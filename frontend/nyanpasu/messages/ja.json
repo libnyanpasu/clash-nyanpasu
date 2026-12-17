@@ -2336,6 +2336,8 @@
   "activity_applied": "設定を適用しました",
   "activity_partial": "一部のプロバイダーを更新できませんでした",
   "activity_retry": "再試行",
+  "activity_core_download": "{name} をダウンロード中",
+  "activity_core_updated": "{name} を {version} に更新しました",
   "common_copy_error_details": "エラーの詳細をコピー",
   "common_open": "開く",
   "common_cut": "切り取り",

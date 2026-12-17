@@ -2449,6 +2449,8 @@
   "activity_applied": "Настройки применены",
   "activity_partial": "Часть провайдеров не обновилась",
   "activity_retry": "Повторить",
+  "activity_core_download": "Загрузка {name}",
+  "activity_core_updated": "{name} обновлено до {version}",
   "common_copy_error_details": "Копировать подробности ошибки",
   "common_open": "Открыть",
   "common_cut": "Вырезать",

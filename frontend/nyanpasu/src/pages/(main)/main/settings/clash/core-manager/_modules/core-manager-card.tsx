@@ -5,12 +5,12 @@ import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import { cva } from 'class-variance-authority'
 import { motion } from 'motion/react'
-import { useMemo, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Card } from '@nyanpasu/ui/card'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
 import {
   useBlockTask,
   useBlockTaskContext,
@@ -19,7 +19,6 @@ import { CORE_PRESENTATION } from '@/components/widgets/core-status/core-present
 import useCoreIcon from '@/hooks/use-core-icon'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
-import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
@@ -33,116 +32,8 @@ import {
   useDeleteClashConnections,
   useSetting,
 } from '@nyanpasu/query'
-import { ClashCore, UpdaterProgressSummary } from '@nyanpasu/rpc/types'
+import { ClashCore } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-
-function useCoreUpdateTask(
-  core?: ClashCore | null,
-  item?: ClashCoresDetail | null,
-) {
-  const { updateCore, inspectUpdaterSummary, refetchVersions } = useClashCores()
-
-  const [updater, setUpdater] = useState<UpdaterProgressSummary>()
-
-  const task = useBlockTask(`core-manager-update-${core}`, async () => {
-    try {
-      const updaterId = await updateCore.mutateAsync(core!)
-
-      if (!updaterId) {
-        throw new Error(m.settings_about_update_failed())
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        let stopped = false
-        const poll = async () => {
-          try {
-            const result = await inspectUpdaterSummary(updaterId)
-            setUpdater(result)
-            if (
-              result.state === 'failed' ||
-              result.downloader.state === 'failed'
-            ) {
-              throw new Error(m.settings_about_update_failed())
-            }
-            if (result.state === 'done') {
-              stopped = true
-              resolve()
-              return
-            }
-          } catch (error) {
-            stopped = true
-            reject(error)
-          }
-          if (!stopped) setTimeout(poll, 100)
-        }
-        poll()
-      })
-
-      await refetchVersions()
-
-      message(
-        `Successfully updated the core ${item?.name} to ${item?.latestVersion}`,
-        {
-          kind: 'info',
-          title: 'Successful',
-        },
-      )
-    } catch (e) {
-      console.error(e)
-      message(formatError(e), {
-        kind: 'error',
-        error: e,
-        title: 'Error',
-      })
-    }
-  })
-
-  const progress = useMemo(() => {
-    if (!updater || !task.isPending) {
-      return 0
-    }
-
-    const { downloaded, total } = updater.downloader
-
-    if (total <= 0) {
-      return 0
-    }
-    return Math.min((downloaded / total) * 100, 100)
-  }, [updater, task.isPending])
-
-  const stateLabel = useMemo(() => {
-    if (!updater || !task.isPending) {
-      return null
-    }
-
-    const state = updater.state
-
-    if (state === 'downloading') {
-      const { downloaded, total, speed } = updater.downloader
-      return `${formatBytes(downloaded)} / ${formatBytes(total)} · ${formatBytes(speed ?? 0)}/s`
-    }
-
-    if (state === 'decompressing') {
-      return m.settings_clash_core_manager_card_decompressing()
-    }
-
-    if (state === 'replacing') {
-      return m.settings_clash_core_manager_card_replacing()
-    }
-
-    if (state === 'restarting') {
-      return m.settings_clash_core_manager_card_restarting()
-    }
-
-    if (state === 'done') {
-      return m.settings_clash_core_manager_card_done()
-    }
-
-    return null
-  }, [updater, task.isPending])
-
-  return { task, progress, stateLabel }
-}
 
 const UpdateProgressBar = ({
   isPending,

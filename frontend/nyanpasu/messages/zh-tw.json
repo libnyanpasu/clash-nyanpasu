@@ -2336,6 +2336,8 @@
   "activity_applied": "設定已套用",
   "activity_partial": "部分提供者更新失敗",
   "activity_retry": "重試",
+  "activity_core_download": "正在下載 {name}",
+  "activity_core_updated": "已將 {name} 更新至 {version}",
   "common_copy_error_details": "複製錯誤詳細資訊",
   "common_open": "開啟",
   "common_cut": "剪下",

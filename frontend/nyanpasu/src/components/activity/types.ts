@@ -95,4 +95,5 @@ export type Change =
   | { type: 'finish'; id: string; status: Status }
   | { type: 'panel'; open: boolean }
   | { type: 'read' | 'clear' }
+  | { type: 'resetSimulation' }
   | { type: 'restore'; snapshot: ActivityState }

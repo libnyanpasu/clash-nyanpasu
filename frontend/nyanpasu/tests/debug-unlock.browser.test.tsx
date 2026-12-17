@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { QueryClient } from '@tanstack/react-query'
@@ -78,7 +79,9 @@ const mountSettingsShell = async (initialPath: string) => {
       <TestQueryProvider client={queryClient}>
         <BlockTaskProvider>
           <SettingsNavigate />
-          <Outlet />
+          <SnackbarProvider>
+            <Outlet />
+          </SnackbarProvider>
         </BlockTaskProvider>
       </TestQueryProvider>
     ),

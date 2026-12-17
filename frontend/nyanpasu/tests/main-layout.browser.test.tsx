@@ -21,6 +21,10 @@ vi.mock('@nyanpasu/platform', async (importOriginal) => {
   }
 })
 
+vi.mock('@/components/auth/capabilities', () => ({
+  useCapabilities: () => ({ hasPermissions: () => false }),
+}))
+
 vi.mock('@/hooks/use-deep-link-import', () => ({
   useDeepLinkImport: () => mocks.deepLinkImport(),
 }))

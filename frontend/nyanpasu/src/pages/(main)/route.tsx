@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
+import { RuntimeBridge } from '@/components/activity/bridges/runtime'
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
+import { useCapabilities } from '@/components/auth/capabilities'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
@@ -56,6 +58,7 @@ function DeepLinkImport() {
 }
 
 function MainLayout() {
+  const { hasPermissions } = useCapabilities()
   const isMobile = useIsMobile()
   const [floatingBoundary, setFloatingBoundary] =
     useState<HTMLDivElement | null>(null)
@@ -76,6 +79,9 @@ function MainLayout() {
         >
           <Header className="shrink-0" />
           <NoticeOverlay />
+          {hasPermissions(['system:read', 'settings:read']) && (
+            <RuntimeBridge />
+          )}
 
           <div
             className="relative flex min-h-0 flex-1 flex-col"

@@ -1,0 +1,57 @@
+import { expect, test } from 'vitest'
+import {
+  activityReducer,
+  initialActivity,
+} from '@/components/activity/activity-reducer'
+import {
+  coreNotices,
+  delayedCore,
+  serviceNotices,
+} from '@/components/activity/derive/runtime'
+
+const base = {
+  controller: null,
+  networkAtRisk: null,
+  restartAttempt: null,
+  kind: 'running',
+} as const
+const attempt = { ...base, kind: 'restarting', restartAttempt: 1 } as const
+test('auto restart revises one notice and preserves count', () => {
+  let state = initialActivity
+  let prev: Parameters<typeof coreNotices>[1] = base
+  for (const next of [attempt, { ...attempt, restartAttempt: 2 }, base]) {
+    for (const action of coreNotices(prev, next))
+      state = activityReducer(state, action, 1)
+    prev = next
+  }
+  expect(state.notices).toMatchObject([
+    { count: 2, state: 'resolved', revision: 3 },
+  ])
+  expect(coreNotices(undefined, attempt)).toMatchObject([
+    { notice: { silent: true } },
+  ])
+  expect(
+    coreNotices(attempt, { ...base, kind: 'stopped_error' }),
+  ).toMatchObject([{ notice: { title: { key: 'activity_exhausted' } } }])
+  expect(coreNotices(attempt, { ...base, kind: 'stopped' })).toMatchObject([
+    { type: 'remove' },
+  ])
+})
+test.each(['unresponsive', 'host_unreachable'] as const)('delays %s', (kind) =>
+  expect(delayedCore({ ...base, kind })).toBeDefined(),
+)
+test.each(['ready', 'exhausted', 'busy', 'incompatible'] as const)(
+  'service %s',
+  (kind) => {
+    expect(
+      serviceNotices({
+        kind,
+        busy: 'restarting',
+        modeEnabled: true,
+        fallback: false,
+        serviceVersion: null,
+        requiredVersion: null,
+      })[0].type,
+    ).toBe(kind === 'ready' ? 'resolve' : 'upsert')
+  },
+)

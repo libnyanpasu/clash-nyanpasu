@@ -418,8 +418,8 @@ importers:
         specifier: 5.3.2
         version: 5.3.2
       '@hookform/resolvers':
-        specifier: 7.0.21
-        version: 7.0.21(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+        specifier: 7.0.22
+        version: 7.0.22(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       '@inlang/paraglide-js':
         specifier: 3.5.1
         version: 3.5.1(typescript@7.0.2)(vite@8.4.4(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
@@ -771,6 +771,9 @@ importers:
       d3:
         specifier: 7.9.2
         version: 7.9.2
+      dax:
+        specifier: 0.50.2
+        version: 0.50.2
       es-toolkit:
         specifier: 1.54.0
         version: 1.54.0
@@ -1749,6 +1752,15 @@ packages:
     peerDependencies:
       react: '>=16.8.0'
 
+  '@dsherret/path@0.3.4':
+    resolution: {integrity: sha512-eQ4QXKedvwYFUeLhGSjDzJVuwaTlGNQzZ5S0n9YdRRc9TSRbx5BSNNPzVz+sJUKlm/69zpg7XfckukJz4JiKEQ==}
+
+  '@dsherret/shell@0.7.3':
+    resolution: {integrity: sha512-hcNlFuxR6hmKbS3fH3Wjgqtcynrt2wz04Di4QcVVkfegEnx3I+yzMQDXjwP08isowTq+3EWjWK/YBhbkX/1HFw==}
+
+  '@dsherret/which@0.8.0':
+    resolution: {integrity: sha512-Fsb8WeKBVvgMcMb2AlDe8EUpCwtB9eXySFHFteo4nvusV23NHpuwtbYDFx/xoJBxSqkoHq8Wn3C1DX2vJR7hRQ==}
+
   '@emnapi/core@1.11.1':
     resolution: {integrity: sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ==}
 
@@ -1788,8 +1800,8 @@ packages:
   '@grammyjs/types@5.2.0':
     resolution: {integrity: sha512-URnzUV3rBEkEtsHz/+/na8uDJS45eD0vXGM73Ucps2nKpdVfhT4+EyYV8lDftazVRoWN2mT2hjMzMEbSPURBhA==}
 
-  '@hookform/resolvers@7.0.21':
-    resolution: {integrity: sha512-QVKkPu7XL1a+OmTy6+83aDB2wKEO2/MZQtsleqImpQ396sGAPGg9TGnM2oz8H7FJhRdHIsMzpMAvZUAV+keWqg==}
+  '@hookform/resolvers@7.0.22':
+    resolution: {integrity: sha512-Wmto+c1F6cpP1NUfGImUqFczpZDvUgpoE7HHXTNDfWVLheLFcoEiXfqC3OQ5YCXyYrBY9I1Sv/N/RXNNTfjCHg==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       '@vinejs/vine': ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -4816,6 +4828,9 @@ packages:
     resolution: {integrity: sha512-5IKcdX0nnYavi6G7TtOhwkYzyjfJlatbjMjuLSfE2kYT5pMDOilZ4OvMhi637CcDICTmz3wARPoyhqyX1Y+XvA==}
     engines: {node: ^14.18.0 || >=16.10.0}
 
+  console-static-text@0.3.5:
+    resolution: {integrity: sha512-/iyYUmmAGDUQXbDA3drgIUmOEi0FB2TxfmcFt24YhWQaEsaWh3Cf+30vdS4lhQTX2713EdxQljRqoETLkzPk3w==}
+
   content-type@3.1.1:
     resolution: {integrity: sha512-GW4qUsfFo59d0HbUibDlWv5wPz+vAAcaTWbKIuKCf0JkC7wWkSyf8f13IpXn5JkeMlB2P8iTSSIjwXljorg2vA==}
     engines: {node: '>=22'}
@@ -5070,6 +5085,9 @@ packages:
 
   date-fns@4.4.0:
     resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
+
+  dax@0.50.2:
+    resolution: {integrity: sha512-I8dkTGtFAds0KLugSbI34CwBcrAfs0uchcm/RF/lC/T4Mg9W5/ceETZmxECfXoxyJostJSIhGsJ2vBB35zQJlw==}
 
   dayjs@1.11.23:
     resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
@@ -6993,6 +7011,9 @@ packages:
     resolution: {integrity: sha512-1PnNuUgmJofwJNBuwpzV2EbopxyF+Y2lx25oQQ/PnVHGXLrWKUOQKrZXK7es5eg1vPjprbpu7NBDSegtfryHdw==}
     engines: {node: '>=14'}
 
+  undici-types@5.28.4:
+    resolution: {integrity: sha512-3OeMF5Lyowe8VW0skf5qaIE7Or3yS9LS7fvMUI0gg4YxpIBVg0L8BxCmROw2CcYhSkpR68Epz7CGc8MPj94Uww==}
+
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
@@ -8585,6 +8606,16 @@ snapshots:
       react: 19.3.1
       tslib: 2.8.1
 
+  '@dsherret/path@0.3.4': {}
+
+  '@dsherret/shell@0.7.3':
+    dependencies:
+      '@dsherret/path': 0.3.4
+      '@dsherret/which': 0.8.0
+      console-static-text: 0.3.5
+
+  '@dsherret/which@0.8.0': {}
+
   '@emnapi/core@1.11.1':
     dependencies:
       '@emnapi/wasi-threads': 1.2.2
@@ -8638,7 +8669,7 @@ snapshots:
 
   '@grammyjs/types@5.2.0': {}
 
-  '@hookform/resolvers@7.0.21(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)':
+  '@hookform/resolvers@7.0.22(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.93.0(@types/react@19.3.3)(react@19.3.1)
@@ -11192,6 +11223,8 @@ snapshots:
 
   consola@3.4.2: {}
 
+  console-static-text@0.3.5: {}
+
   content-type@3.1.1: {}
 
   conventional-changelog-angular@9.4.0:
@@ -11481,6 +11514,12 @@ snapshots:
       lodash-es: 4.18.1
 
   date-fns@4.4.0: {}
+
+  dax@0.50.2:
+    dependencies:
+      '@dsherret/path': 0.3.4
+      '@dsherret/shell': 0.7.3
+      undici-types: 5.28.4
 
   dayjs@1.11.23: {}
 
@@ -13745,6 +13784,8 @@ snapshots:
   ufo@1.6.4: {}
 
   unbash@6.0.6: {}
+
+  undici-types@5.28.4: {}
 
   undici-types@8.9.0: {}
 

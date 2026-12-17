@@ -61,10 +61,10 @@ function MainLayout() {
 
   return (
     <NyanpasuUpdateProvider>
+      <MainWindow>
+        <DeepLinkImport />
+      </MainWindow>
       <ContextMenuProvider>
-        <MainWindow>
-          <DeepLinkImport />
-        </MainWindow>
         <div
           className={cn(
             'flex max-h-dvh min-h-dvh flex-col overflow-hidden',

@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { defineCommand, runCliCommand } from '../shared/cli.ts'
 import {
   runCommand,
   type CommandOptions,
@@ -51,10 +52,24 @@ export async function cleanTargetStale(
   }
 }
 
+export const cleanTargetCommand = defineCommand({
+  name: 'pnpm run clean:target-stale',
+  summary: 'Remove stale Cargo build artifacts via cargo-sweep',
+  positionals: [
+    {
+      name: 'days',
+      description: `Retention window in days (default: ${DEFAULT_DAYS})`,
+    },
+  ],
+  async run({ positionals }) {
+    await cleanTargetStale(positionals)
+  },
+})
+
 export async function main(args: string[]): Promise<void> {
   await cleanTargetStale(args)
 }
 
 if (import.meta.main) {
-  await main(process.argv.slice(2))
+  await runCliCommand(cleanTargetCommand)
 }

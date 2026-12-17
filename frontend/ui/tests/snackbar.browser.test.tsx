@@ -144,3 +144,48 @@ test('useSnackbar enqueues transient snackbars with action, error tone, and prog
     .poll(() => document.querySelector('[data-slot="snackbar"]'))
     .toBeNull()
 })
+
+function Trigger() {
+  const { enqueue } = useSnackbar()
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        enqueue({ message: 'First' })
+        enqueue({ message: 'Second' })
+        enqueue({ message: 'Last', tone: 'error' })
+      }}
+    >
+      Send
+    </button>
+  )
+}
+
+test('only the latest notification remains and hovering preserves its remaining time', async ({
+  onTestFinished,
+}) => {
+  const view = await render(
+    <SnackbarProvider>
+      <Trigger />
+    </SnackbarProvider>,
+  )
+  onTestFinished(() => {
+    vi.useRealTimers()
+    return view.unmount()
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  document.querySelector('button')!.click()
+  await expect.element(page.getByRole('alert')).toHaveTextContent('Last')
+  const cards = document.querySelectorAll('[data-slot="snackbar"]')
+  expect(cards).toHaveLength(1)
+  vi.advanceTimersByTime(3000)
+  cards[0].dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+  vi.advanceTimersByTime(5000)
+  expect(cards[0].isConnected).toBe(true)
+  cards[0].parentElement?.parentElement?.dispatchEvent(
+    new PointerEvent('pointerleave'),
+  )
+  vi.advanceTimersByTime(1001)
+  vi.useRealTimers()
+  await expect.element(page.getByRole('alert')).not.toBeInTheDocument()
+})

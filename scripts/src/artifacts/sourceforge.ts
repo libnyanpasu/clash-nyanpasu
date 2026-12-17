@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { retry, RetryError, type RetryOptions } from '../shared/retry.ts'
 
 export interface SourceforgeArtifact {
   fileName: string
@@ -22,6 +23,29 @@ export interface SourceforgeReleaseCandidate {
   artifacts: Array<
     Pick<SourceforgeArtifact, 'fileName' | 'fileSize' | 'sha256'>
   >
+}
+
+const SOURCEFORGE_SFTP_ATTEMPTS = 6
+const SOURCEFORGE_SFTP_MIN_DELAY_MS = 5_000
+const SOURCEFORGE_SFTP_MAX_DELAY_MS = 60_000
+
+export async function retrySourceforgeSftp(
+  operation: () => Promise<void>,
+  options: Pick<RetryOptions, 'delay' | 'random'> = {},
+): Promise<void> {
+  try {
+    await retry(operation, {
+      maxAttempts: SOURCEFORGE_SFTP_ATTEMPTS,
+      minTimeoutMs: SOURCEFORGE_SFTP_MIN_DELAY_MS,
+      maxTimeoutMs: SOURCEFORGE_SFTP_MAX_DELAY_MS,
+      ...options,
+    })
+  } catch (error) {
+    if (error instanceof RetryError && error.cause instanceof Error) {
+      throw new Error(error.cause.message, { cause: error })
+    }
+    throw error
+  }
 }
 
 function validateReleaseMirrorManifest(

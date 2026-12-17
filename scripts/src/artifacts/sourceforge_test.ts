@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   guardReleaseMirrorUpload,
   reserveSourceforgeArtifact,
+  retrySourceforgeSftp,
   sourceforgeDownloadUrl,
   sourceforgeReservationBatch,
   sourceforgeUploadBatch,
@@ -11,6 +12,48 @@ import {
   validateSourceforgeProject,
   validateSourceforgeUsername,
 } from './sourceforge.ts'
+
+test('SourceForge SFTP retries transient connection failures with jittered backoff', async () => {
+  const delays: number[] = []
+  let calls = 0
+  await retrySourceforgeSftp(
+    async () => {
+      calls++
+      if (calls < 3) throw new Error('Connection closed by 216.105.38.21')
+    },
+    {
+      random: () => 0.5,
+      delay: async (milliseconds) => {
+        delays.push(milliseconds)
+      },
+    },
+  )
+  assert.deepStrictEqual(calls, 3)
+  assert.deepStrictEqual(delays, [2_500, 5_000])
+})
+
+test('SourceForge SFTP reports the final transport failure after the attempt bound', async () => {
+  const delays: number[] = []
+  let calls = 0
+  await assert.rejects(
+    () =>
+      retrySourceforgeSftp(
+        async () => {
+          calls++
+          throw new Error('Connection closed by 216.105.38.21')
+        },
+        {
+          random: () => 0,
+          delay: async (milliseconds) => {
+            delays.push(milliseconds)
+          },
+        },
+      ),
+    { message: 'Connection closed by 216.105.38.21' },
+  )
+  assert.deepStrictEqual(calls, 6)
+  assert.deepStrictEqual(delays, [5_000, 10_000, 20_000, 40_000, 60_000])
+})
 
 test('SourceForge inputs constrain project, account and SFTP filenames', () => {
   validateSourceforgeProject('nyanpasu-project')

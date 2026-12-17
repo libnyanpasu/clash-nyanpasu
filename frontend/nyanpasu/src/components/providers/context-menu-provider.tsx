@@ -237,7 +237,11 @@ const isEditable = (el: Element | null): boolean => {
   return false
 }
 
-export default function ContextMenuProvider({ children }: PropsWithChildren) {
+export default function ContextMenuProvider({
+  children,
+}: {
+  children: ReactElement
+}) {
   const [hasSelection, setHasSelection] = useState(false)
 
   const [editable, setEditable] = useState(false)

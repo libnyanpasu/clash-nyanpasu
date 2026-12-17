@@ -68,7 +68,6 @@ export interface SnackbarManager {
 
 interface QueuedSnackbar extends SnackbarEnqueueOptions {
   id: string
-  open: boolean
 }
 
 const SnackbarManagerContext = createContext<SnackbarManager | null>(null)
@@ -94,28 +93,20 @@ export function SnackbarProvider({
   children,
   ...props
 }: SnackbarProviderProps) {
-  const [items, setItems] = useState<QueuedSnackbar[]>([])
+  const [item, setItem] = useState<QueuedSnackbar>()
   const nextIdRef = useRef(0)
 
   const enqueue = useCallback((options: SnackbarEnqueueOptions) => {
     nextIdRef.current += 1
     const id = `snackbar-${nextIdRef.current}`
 
-    setItems((current) => [...current, { ...options, id, open: true }])
+    setItem({ ...options, id })
 
     return id
   }, [])
 
   const dismiss = useCallback((id?: string) => {
-    setItems((current) =>
-      current.map((item) =>
-        id == null || item.id === id ? { ...item, open: false } : item,
-      ),
-    )
-  }, [])
-
-  const remove = useCallback((id: string) => {
-    setItems((current) => current.filter((item) => item.id !== id))
+    setItem((current) => (!id || current?.id === id ? undefined : current))
   }, [])
 
   const manager = useMemo<SnackbarManager>(
@@ -132,39 +123,42 @@ export function SnackbarProvider({
       <ToastPrimitive.Provider {...props}>
         {children}
 
-        {items.map((item) => (
-          <Snackbar
-            key={item.id}
-            open={item.open}
-            duration={item.duration}
-            tone={item.tone}
-            onOpenChange={(open) => {
-              if (!open) {
-                dismiss(item.id)
-              }
-            }}
-            onExitComplete={() => remove(item.id)}
-          >
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              {item.title != null && (
-                <SnackbarTitle>{item.title}</SnackbarTitle>
+        <AnimatePresence mode="wait">
+          {item && (
+            <Snackbar
+              key={item.id}
+              open
+              duration={item.duration ?? (item.actionLabel ? 10000 : 4000)}
+              tone={item.tone}
+              onOpenChange={(open) => {
+                if (!open) {
+                  dismiss(item.id)
+                }
+              }}
+            >
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                {item.title != null && (
+                  <SnackbarTitle>{item.title}</SnackbarTitle>
+                )}
+
+                <SnackbarDescription>{item.message}</SnackbarDescription>
+              </div>
+
+              {item.actionLabel && (
+                <SnackbarAction
+                  altText={item.actionAltText ?? item.actionLabel}
+                  onClick={() => item.onAction?.()}
+                >
+                  {item.actionLabel}
+                </SnackbarAction>
               )}
 
-              <SnackbarDescription>{item.message}</SnackbarDescription>
-            </div>
-
-            {item.actionLabel && (
-              <SnackbarAction
-                altText={item.actionAltText ?? item.actionLabel}
-                onClick={() => item.onAction?.()}
-              >
-                {item.actionLabel}
-              </SnackbarAction>
-            )}
-
-            {item.closeLabel && <SnackbarClose aria-label={item.closeLabel} />}
-          </Snackbar>
-        ))}
+              {item.closeLabel && (
+                <SnackbarClose aria-label={item.closeLabel} />
+              )}
+            </Snackbar>
+          )}
+        </AnimatePresence>
 
         <ToastPrimitive.Viewport
           data-slot="snackbar-viewport"
@@ -216,6 +210,7 @@ export function Snackbar({
   return (
     <SnackbarToneContext.Provider value={tone}>
       <AnimatePresence
+        propagate
         onExitComplete={() => {
           if (!open) {
             onExitComplete?.()
@@ -232,6 +227,7 @@ export function Snackbar({
           >
             <motion.li
               data-slot="snackbar"
+              role={tone === 'error' ? 'alert' : 'status'}
               data-tone={tone}
               className={cn(snackbarVariants({ tone }), className)}
               initial={{ opacity: 0, y: reducedMotion ? 0 : 16 }}

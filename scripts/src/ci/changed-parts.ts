@@ -1,4 +1,5 @@
 import { appendFile } from 'node:fs/promises'
+import { defineCommand, runCliCommand } from '../shared/cli.ts'
 import { runCommand } from '../shared/command.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 
@@ -184,20 +185,42 @@ export async function resolveChangedFiles(
   return result.stdout.toString('utf8').split('\0').filter(Boolean)
 }
 
+export const changedPartsCommand = defineCommand({
+  name: 'pnpm run check:changed-parts',
+  summary: 'Report which of frontend, backend, scripts, and credits changed',
+  positionals: [
+    {
+      name: 'base',
+      description:
+        'Base git ref or commit SHA (omit to mark every part changed)',
+    },
+  ],
+  envDocs: [
+    {
+      name: 'GITHUB_OUTPUT',
+      description:
+        'Optional GitHub Actions output file to append key=value lines to',
+    },
+  ],
+  async run({ positionals, env, stdout }) {
+    const base = positionals[0]
+    const files = await resolveChangedFiles(WORKSPACE_ROOT, base)
+    const parts = files === null ? new Set(PARTS) : changedParts(files)
+    const credits = files === null ? true : creditsChanged(files)
+
+    const lines = [
+      ...PARTS.map((part) => `${part}=${parts.has(part)}`),
+      `credits=${credits}`,
+    ]
+    stdout(lines.join('\n'))
+
+    const output = env['GITHUB_OUTPUT']
+    if (output) {
+      await appendFile(output, `${lines.join('\n')}\n`)
+    }
+  },
+})
+
 if (import.meta.main) {
-  const base = process.argv[2]
-  const files = await resolveChangedFiles(WORKSPACE_ROOT, base)
-  const parts = files === null ? new Set(PARTS) : changedParts(files)
-  const credits = files === null ? true : creditsChanged(files)
-
-  const lines = [
-    ...PARTS.map((part) => `${part}=${parts.has(part)}`),
-    `credits=${credits}`,
-  ]
-  console.log(lines.join('\n'))
-
-  const output = process.env.GITHUB_OUTPUT
-  if (output) {
-    await appendFile(output, `${lines.join('\n')}\n`)
-  }
+  await runCliCommand(changedPartsCommand)
 }

@@ -79,11 +79,16 @@ test.for([1152, 360])(
           : '[data-slot="popover-content"]',
       ),
     ).toBeTruthy()
-    await page.getByText(m.activity_core()).click()
+    await page.getByRole('button', { name: m.activity_core() }).click()
     await expect.element(page.getByText('Core failure')).toBeVisible()
     await expect.element(page.getByText('Working')).not.toBeInTheDocument()
+    await page.getByRole('button', { name: m.activity_service() }).click()
+    await expect.element(page.getByText(m.activity_filtered())).toBeVisible()
+    await expect
+      .element(page.getByText(m.activity_clear({ count: 1 })))
+      .toBeVisible()
     await page.getByText(m.activity_all()).click()
-    await page.getByText(m.activity_clear()).click()
+    await page.getByText(m.activity_clear({ count: 1 })).click()
     await page.getByText(m.activity_undo()).click()
     await entry.click()
     await expect.element(page.getByText('Downloaded')).toBeVisible()

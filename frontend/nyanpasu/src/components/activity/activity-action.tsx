@@ -41,7 +41,7 @@ function UpdateAction({
   )[kind]
   return (
     <Button
-      variant="tonal"
+      variant={kind === 'install' ? 'flat' : 'tonal'}
       size="xs"
       onClick={async () => {
         if (kind === 'cancelUpdate' && cancellation) {
@@ -120,7 +120,7 @@ function Restart() {
   return (
     <Button
       size="xs"
-      variant="tonal"
+      variant="flat"
       loading={task.isPending}
       onClick={() =>
         task
@@ -225,7 +225,7 @@ export function ActivityAction({
             })
           }
         >
-          {m.activity_title()}
+          {m.activity_view()}
         </Button>
       )
     case 'details':

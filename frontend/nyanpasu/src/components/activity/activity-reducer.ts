@@ -42,23 +42,24 @@ export function selectHistory(state: ActivityState, now: number) {
 export const clearable = (item: Notice | Task) =>
   !('persistent' in item && item.persistent)
 
+export function groupNotices(notices: Notice[]) {
+  return [...Map.groupBy(notices, (n) => n.groupKey ?? n.key).values()]
+}
+
 export function selectOverlay(state: ActivityState, max: number) {
-  const groups = new Map<string, Notice[]>()
-  if (!state.open)
-    for (const notice of state.notices
-      .filter((n) => !n.dismissedRevision && n.state !== 'history')
-      .sort(
-        (a, b) =>
-          rank[b.severity] - rank[a.severity] || b.updatedAt - a.updatedAt,
-      )) {
-      const key = notice.groupKey ?? notice.key
-      const group = groups.get(key) ?? []
-      group.push(notice)
-      groups.set(key, group)
-    }
+  const groups = groupNotices(
+    state.open
+      ? []
+      : state.notices
+          .filter((n) => !n.dismissedRevision && n.state !== 'history')
+          .sort(
+            (a, b) =>
+              rank[b.severity] - rank[a.severity] || b.updatedAt - a.updatedAt,
+          ),
+  )
   return {
-    cards: [...groups.values()].slice(0, max),
-    overflow: Math.max(0, groups.size - max),
+    cards: groups.slice(0, max),
+    overflow: Math.max(0, groups.length - max),
   }
 }
 

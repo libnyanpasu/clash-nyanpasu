@@ -1,7 +1,11 @@
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
+import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { ErrorMessage } from '@/components/error-message'
+import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { ipcErrorMessage } from '@/utils/ipc-error'
@@ -10,6 +14,14 @@ import { profileDialogLabel } from '@/utils/profile-label'
 import { RpcFailure } from '@nyanpasu/rpc'
 import type { IpcError, ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+
+async function mountFeedback() {
+  return render(
+    <SnackbarProvider>
+      <FeedbackProvider />
+    </SnackbarProvider>,
+  )
+}
 
 vi.hoisted(() => {
   Object.assign(globalThis, { isTauri: true })
@@ -46,7 +58,15 @@ const items: ProfileItem_Serialize[] = [
 beforeEach(() => vi.stubGlobal('isTauri', true))
 afterEach(() => vi.unstubAllGlobals())
 
-const dialog = vi.hoisted(() => vi.fn())
+const dialog = vi.fn()
+function capture(event: Event) {
+  dialog((event as CustomEvent).detail.message)
+}
+beforeEach(() => {
+  dialog.mockClear()
+  window.addEventListener('nyanpasu:feedback', capture)
+})
+afterEach(() => window.removeEventListener('nyanpasu:feedback', capture))
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ isMinimized: async () => false }),
 }))
@@ -149,16 +169,14 @@ test('a rejected profile returns console output and transform reports with names
   expect(profileDialogLabel(lookup, 'deleted')).toBe('deleted')
 })
 
-test('native error dialogs resolve names without losing the caller title or logs', async () => {
+test('error notices resolve names without losing the caller title or logs', async () => {
   mockIPC((command, args) => {
     expect(command).toBe('call_rpc')
-    const { method, params } = args as { method: string; params: unknown }
+    const { method } = args as { method: string }
     if (method === 'get_profiles_listing') {
       return { items, current: 'p1', global_transforms: [] }
     }
-    expect(method).toBe('show_native_message_dialog')
-    dialog((params as { message: string }).message)
-    return 'Close'
+    throw Error('Unexpected RPC ' + method)
   })
   await message(`Activation failed\n${formatError(error)}`, {
     kind: 'error',
@@ -173,12 +191,10 @@ test('native error dialogs resolve names without losing the caller title or logs
 test('a failed name lookup still shows the original failure and logs', async () => {
   mockIPC((command, args) => {
     expect(command).toBe('call_rpc')
-    const { method, params } = args as { method: string; params: unknown }
+    const { method } = args as { method: string }
     if (method === 'get_profiles_listing')
       throw new Error('profiles unavailable')
-    expect(method).toBe('show_native_message_dialog')
-    dialog((params as { message: string }).message)
-    return 'Close'
+    throw Error('Unexpected RPC ' + method)
   })
   const text = formatError(error)
   await message(text, { kind: 'error', error })
@@ -239,6 +255,8 @@ test.for(['desktop', 'browser'])(
   '%s diagnostic copy includes method and envelope',
   async (transport, { onTestFinished }) => {
     vi.stubGlobal('isTauri', transport === 'desktop')
+    const view = await mountFeedback()
+    onTestFinished(() => view.unmount())
     const copied = vi.fn()
     if (transport === 'desktop') {
       mockIPC((_command, args) => {
@@ -248,8 +266,7 @@ test.for(['desktop', 'browser'])(
         }
         if (method === 'get_profiles_listing')
           return { items, current: 'p1', global_transforms: [] }
-        if (method === 'show_native_message_dialog')
-          return m.common_copy_error_details()
+
         expect(method).toBe('write_clipboard_text')
         copied(params.text)
         return null
@@ -271,7 +288,11 @@ test.for(['desktop', 'browser'])(
 
     await message(formatError(error), { kind: 'error', error })
 
-    expect(copied).toHaveBeenCalledOnce()
+    await page.getByRole('button', { name: m.common_details() }).click()
+    await page
+      .getByRole('button', { name: m.common_copy_error_details() })
+      .click()
+    await expect.poll(() => copied.mock.calls.length).toBe(1)
     expect(JSON.parse(copied.mock.calls[0][0])).toEqual({
       method: error.method,
       envelope: error.envelope,
@@ -317,8 +338,8 @@ test('public IpcError without detail skips copy-details prompt and keeps localiz
     error: publicError,
   })
 
-  expect(alert).toHaveBeenCalledTimes(1)
-  expect(alert).toHaveBeenCalledWith(
+  expect(alert).not.toHaveBeenCalled()
+  expect(dialog).toHaveBeenCalledWith(
     m.error_public_system_proxy_write_os_proxy(),
   )
   expect(confirm).not.toHaveBeenCalled()
@@ -328,7 +349,7 @@ test('public IpcError without detail skips copy-details prompt and keeps localiz
     error: { ...publicError, detail: null },
   })
 
-  expect(alert).toHaveBeenCalledTimes(2)
+  expect(dialog).toHaveBeenCalledTimes(2)
   expect(confirm).not.toHaveBeenCalled()
 })
 
@@ -363,94 +384,49 @@ const keptError = new RpcFailure('save_profile_file', {
   },
 })
 
-test('a native error that kept a candidate offers it beside copy and close', async () => {
-  const opened: unknown[] = []
-  const copied: string[] = []
-  let choice = m.inspect_candidate_view()
-  mockIPC((command, args) => {
-    expect(command).toBe('call_rpc')
-    const { method, params } = args as {
-      method: string
-      params: { buttons: unknown; text: string }
-    }
-    if (method === 'open_candidate_config_window') {
+test.for([true, false])(
+  'kept candidate actions on desktop=%s',
+  async (desktop, { onTestFinished }) => {
+    vi.stubGlobal('isTauri', desktop)
+    const view = await mountFeedback()
+    onTestFinished(() => view.unmount())
+    const opened: unknown[] = []
+    mockIPC((_command, args) => {
+      const { method, params } = args as { method: string; params: unknown }
+      if (method === 'get_profiles_listing')
+        return { items, current: 'p1', global_transforms: [] }
+      expect(method).toBe('open_candidate_config_window')
       opened.push(params)
-      return
-    }
-    if (method === 'write_clipboard_text') {
-      copied.push(params.text)
-      return
-    }
-    expect(method).toBe('show_native_message_dialog')
-    expect(params.buttons).toEqual({
-      type: 'yes_no_cancel_custom',
-      yes: m.inspect_candidate_view(),
-      no: m.common_copy_error_details(),
-      cancel: m.common_close(),
     })
-    return choice
-  })
-  const show = () => message(formatError(keptError), { error: keptError })
-
-  await show()
-  expect(opened).toEqual([{ snapshotId: candidate }])
-  choice = m.common_copy_error_details()
-  await show()
-  expect(copied).toEqual([
-    JSON.stringify(
-      { method: keptError.method, envelope: keptError.envelope },
-      null,
-      2,
-    ),
-  ])
-  choice = m.common_close()
-  await show()
-  expect(opened).toHaveLength(1)
-  expect(copied).toHaveLength(1)
-})
-
-test('a message without an error offers the candidate it is given', async () => {
-  const opened: unknown[] = []
-  mockIPC((command, args) => {
-    const { method, params } = args as {
-      method: string
-      params: { buttons: unknown }
-    }
-    if (method === 'open_candidate_config_window') {
-      opened.push(params)
+    await message(formatError(keptError), { kind: 'error', error: keptError })
+    await page.getByRole('button', { name: m.common_details() }).click()
+    const candidateButton = page.getByRole('button', {
+      name: m.inspect_candidate_view(),
+    })
+    await expect
+      .element(
+        page.getByRole('button', { name: m.common_copy_error_details() }),
+      )
+      .toBeVisible()
+    if (!desktop) {
+      await expect.element(candidateButton).not.toBeInTheDocument()
       return
     }
-    expect(method).toBe('show_native_message_dialog')
-    expect(params.buttons).toEqual({
-      type: 'ok_cancel_custom',
-      ok: m.inspect_candidate_view(),
-      cancel: m.common_close(),
-    })
-    return m.inspect_candidate_view()
-  })
-
-  await message('degraded', { kind: 'warning', candidate })
-
-  expect(opened).toEqual([{ snapshotId: candidate }])
-})
-
-test('the browser never offers a kept candidate', async ({
+    await candidateButton.click()
+    await expect.poll(() => opened).toEqual([{ snapshotId: candidate }])
+  },
+)
+test('a warning can offer a candidate without diagnostic text', async ({
   onTestFinished,
 }) => {
-  vi.stubGlobal('isTauri', false)
-  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-  onTestFinished(() => {
-    alert.mockRestore()
-    confirm.mockRestore()
-  })
-
-  await message(formatError(keptError), { kind: 'error', error: keptError })
+  const view = await mountFeedback()
+  onTestFinished(() => view.unmount())
   await message('degraded', { kind: 'warning', candidate })
-
-  expect(alert).toHaveBeenCalledTimes(2)
-  // Only the copy-details question of the error; nothing opens a window.
-  expect(confirm).toHaveBeenCalledExactlyOnceWith(
-    `${m.common_copy_error_details()}?`,
-  )
+  await page.getByRole('button', { name: m.common_details() }).click()
+  await expect
+    .element(page.getByRole('button', { name: m.inspect_candidate_view() }))
+    .toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: m.common_copy_error_details() }))
+    .not.toBeInTheDocument()
 })

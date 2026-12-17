@@ -14,8 +14,8 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
 import { useProfileLookup } from '@/components/profile-label'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
-import { BrowserFeedbackProvider } from '@/components/providers/browser-feedback-provider'
 import CustomCssProvider from '@/components/providers/custom-css-provider'
+import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
 import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
@@ -333,7 +333,7 @@ function AuthenticatedApp() {
   const appTree = (
     <TooltipProvider>
       <SnackbarProvider>
-        <BrowserFeedbackProvider>
+        <FeedbackProvider>
           <ImportUrlProvider>
             <WindowReadyReporter canRead={canReadSettings} />
             <SystemFontSync />
@@ -349,7 +349,7 @@ function AuthenticatedApp() {
               <Outlet />
             )}
           </ImportUrlProvider>
-        </BrowserFeedbackProvider>
+        </FeedbackProvider>
       </SnackbarProvider>
     </TooltipProvider>
   )

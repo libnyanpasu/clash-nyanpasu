@@ -775,7 +775,9 @@ test('a narrow content area gives the page to the panel, with a back button', as
   expect(
     container.querySelector('[data-slot="profile-transform-library"]'),
   ).toBeNull()
-  expect(panel()!.getBoundingClientRect().width).toBeGreaterThan(600)
+  await expect
+    .poll(() => panel()?.getBoundingClientRect().width, { timeout: 5000 })
+    .toBeGreaterThan(600)
 
   await page.getByRole('button', { name: m.profile_back() }).click()
   await expect.poll(() => search().panel).toBeUndefined()

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import { AuthBootstrapGate } from '@/components/auth/auth-bootstrap-gate'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
@@ -333,23 +334,25 @@ function AuthenticatedApp() {
   const appTree = (
     <TooltipProvider>
       <SnackbarProvider>
-        <FeedbackProvider>
-          <ImportUrlProvider>
-            <WindowReadyReporter canRead={canReadSettings} />
-            <SystemFontSync />
-            <MutationDegradationNotifier
-              handler={degradationHandler}
-              canRead={canReadProfiles}
-            />
-            {surface === 'browser' ? (
-              <FirstRunGate>
+        <ActivityProvider>
+          <FeedbackProvider>
+            <ImportUrlProvider>
+              <WindowReadyReporter canRead={canReadSettings} />
+              <SystemFontSync />
+              <MutationDegradationNotifier
+                handler={degradationHandler}
+                canRead={canReadProfiles}
+              />
+              {surface === 'browser' ? (
+                <FirstRunGate>
+                  <Outlet />
+                </FirstRunGate>
+              ) : (
                 <Outlet />
-              </FirstRunGate>
-            ) : (
-              <Outlet />
-            )}
-          </ImportUrlProvider>
-        </FeedbackProvider>
+              )}
+            </ImportUrlProvider>
+          </FeedbackProvider>
+        </ActivityProvider>
       </SnackbarProvider>
     </TooltipProvider>
   )

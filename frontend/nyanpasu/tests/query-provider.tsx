@@ -1,4 +1,5 @@
 import { useState, type PropsWithChildren } from 'react'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { KvStorageProvider, RpcProvider } from '@nyanpasu/query/provider'
 import { createRpcClient, type RpcClient } from '@nyanpasu/rpc'
@@ -40,7 +41,9 @@ export function TestQueryProvider({
     <CapabilitiesProvider snapshot={capabilities}>
       <RpcProvider rpc={rpc}>
         <QueryClientProvider client={client}>
-          <KvStorageProvider>{children}</KvStorageProvider>
+          <KvStorageProvider>
+            <ActivityProvider>{children}</ActivityProvider>
+          </KvStorageProvider>
         </QueryClientProvider>
       </RpcProvider>
     </CapabilitiesProvider>

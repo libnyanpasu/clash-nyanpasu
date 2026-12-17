@@ -1,4 +1,5 @@
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import '@nyanpasu/theme/styles/theme.css'
 import '@/assets/styles/tailwind.css'
@@ -129,9 +130,11 @@ test('a refused editor save shows a snackbar that offers the kept candidate', as
         <BlockTaskProvider>
           <TooltipProvider>
             <SnackbarProvider>
-              <FeedbackProvider>
-                <Outlet />
-              </FeedbackProvider>
+              <ActivityProvider>
+                <FeedbackProvider>
+                  <Outlet />
+                </FeedbackProvider>
+              </ActivityProvider>
             </SnackbarProvider>
           </TooltipProvider>
         </BlockTaskProvider>

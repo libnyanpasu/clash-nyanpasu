@@ -1218,7 +1218,7 @@ export function OverlaysFeedbackPage() {
               }
             >
               <NotificationsRounded className="size-4" />
-              <span>Enqueue Snackbar</span>
+              <span>Show or replace Snackbar</span>
             </Button>
 
             <Button

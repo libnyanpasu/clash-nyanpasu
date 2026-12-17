@@ -9,7 +9,10 @@ import {
 } from 'react'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
-import { ActivityProvider } from '@/components/activity/activity-provider'
+import {
+  ActivityProvider,
+  usePublish,
+} from '@/components/activity/activity-provider'
 import { ConfigurationBridge } from '@/components/activity/bridges/config'
 import { AuthBootstrapGate } from '@/components/auth/auth-bootstrap-gate'
 import { useCapabilities } from '@/components/auth/capabilities'
@@ -30,12 +33,12 @@ import {
   degradationReasonMessage,
   publicDegradationReasonMessage,
 } from '@/utils/ipc-error'
-import { message } from '@/utils/notification'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
 import { detectRuntime, type RuntimeInfo } from '@nyanpasu/platform'
 import {
   PlatformProvider,
   usePlatform,
+  useRuntime,
   useWindowAdapter,
 } from '@nyanpasu/platform/react'
 import {
@@ -239,6 +242,8 @@ function MutationDegradationNotifier({
   handler: RefObject<DegradationHandler | null>
   canRead: boolean
 }) {
+  const publish = usePublish()
+  const { bridge } = useRuntime()
   const profiles = useProfileLookup({ enabled: canRead })
   useEffect(() => {
     const notify: DegradationHandler = (degradations) => {
@@ -256,34 +261,40 @@ function MutationDegradationNotifier({
         })
       }
 
-      const items = degradations
-        .map((degradation) =>
-          formatDegradationItem(degradation, (id) =>
-            profileDialogLabel(profiles, id),
-          ),
-        )
-        .join('; ')
-      // Public degradations never name a candidate.
-      const candidate = degradations
-        .map((degradation) =>
-          'message' in degradation
+      for (const degradation of degradations) {
+        const phase = localizeDegradationPhase(degradation.phase)
+        const candidate =
+          bridge === 'tauri' && 'message' in degradation
             ? degradationCandidateId(degradation.reason)
-            : undefined,
+            : undefined
+        const detail = formatDegradationItem(degradation, (id) =>
+          profileDialogLabel(profiles, id),
         )
-        .find((id) => id !== undefined)
-      message(m.mutation_degraded_summary({ items }), {
-        title: m.mutation_degraded_title(),
-        kind: 'warning',
-        candidate,
-      }).catch((error) => {
-        console.error('[mutation-degradation] failed to show warning', error)
-      })
+        publish({
+          type: 'upsert',
+          increment: true,
+          notice: {
+            key: 'degradation:' + degradation.phase,
+            source: 'config',
+            severity: 'warning',
+            title: {
+              key: 'mutation_degraded_summary',
+              params: { items: phase },
+            },
+            detail,
+            candidate,
+            actions: candidate
+              ? [{ kind: 'details' }, { kind: 'candidate', id: candidate }]
+              : [{ kind: 'details' }],
+          },
+        })
+      }
     }
     handler.current = notify
     return () => {
       if (handler.current === notify) handler.current = null
     }
-  }, [handler, profiles])
+  }, [handler, profiles, publish, bridge])
   return null
 }
 

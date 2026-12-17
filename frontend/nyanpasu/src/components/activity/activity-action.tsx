@@ -3,6 +3,7 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
 import { message } from '@/utils/notification'
+import { useProfileMutations } from '@nyanpasu/query'
 import { Button } from '@nyanpasu/ui'
 import { Link } from '@tanstack/react-router'
 import { useBlockTask } from '../providers/block-task-provider'
@@ -42,6 +43,25 @@ function UpdateAction({
       }
     >
       {label()}
+    </Button>
+  )
+}
+function Activate({ uid }: { uid: string }) {
+  const { activate } = useProfileMutations()
+  return (
+    <Button
+      size="xs"
+      variant="tonal"
+      loading={activate.isPending}
+      onClick={() =>
+        activate
+          .mutateAsync(uid)
+          .catch((error) =>
+            message(m.activity_failed(), { kind: 'error', error }),
+          )
+      }
+    >
+      {m.profile_active_title()}
     </Button>
   )
 }
@@ -124,6 +144,20 @@ export function ActivityAction({
           <Link onClick={close} to="/main/settings/system/proxy">
             {m.header_settings_action_title()}
           </Link>
+        </Button>
+      ) : null
+    case 'activate':
+      return hasPermission('profile:write') ? (
+        <Activate uid={action.id} />
+      ) : null
+    case 'candidate':
+      return canCall('open_candidate_config_window') ? (
+        <Button
+          size="xs"
+          variant="tonal"
+          onClick={() => commands.openCandidateConfigWindow(action.id)}
+        >
+          {m.inspect_candidate_view()}
         </Button>
       ) : null
     case 'tasks':

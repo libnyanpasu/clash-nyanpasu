@@ -735,6 +735,7 @@ mod tests {
                     },
                 },
                 runtime: ScriptRuntime::Lua,
+                options: Default::default(),
             }),
         }
     }
@@ -2438,6 +2439,7 @@ mod tests {
             transform: TransformDefinition::Script(ScriptTransform {
                 source: overlay_item("p").definition.source().unwrap().clone(),
                 runtime: ScriptRuntime::Lua,
+                options: Default::default(),
             }),
         };
         let report = client

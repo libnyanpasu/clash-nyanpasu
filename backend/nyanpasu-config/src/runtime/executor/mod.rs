@@ -334,7 +334,8 @@ pub(crate) fn apply_transform(
             let context = ScriptExecutionContext::transform_readonly(
                 transform_id.clone(),
                 target_profile_id.cloned(),
-            );
+            )
+            .with_options(script.options.clone());
             match runner.run(script.runtime, &text, current, &context, &mut entries) {
                 Ok(next) => (Arc::new(next), kind, entries, false),
                 Err(error) => {

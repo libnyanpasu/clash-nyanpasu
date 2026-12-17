@@ -1,9 +1,9 @@
 //! Composition seed + extend_proxies_from (clean-design §7.3–7.5, 11 rules).
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
-    profile::{CompositionConfig, ProfileId, Profiles},
+    profile::{CompositionConfig, DuplicateNamePolicy, ProfileId, Profiles},
     runtime::{
         snapshot::{ConfigExecutionRole, ConfigSnapshotsBuilder, OperatorTag},
         value::ConfigValue,
@@ -68,7 +68,8 @@ pub(super) fn run_composition(
     };
 
     // 规则 5/6：按声明序；成员先完成 scoped 解析与自身 transforms。
-    for (index, member_id) in composition.extend_proxies_from.iter().enumerate() {
+    for (index, composition_member) in composition.extend_proxies_from.iter().enumerate() {
+        let member_id = &composition_member.profile;
         let contributor_index = index as u32;
         let member = match build_scoped_file(
             profiles,
@@ -116,6 +117,8 @@ pub(super) fn run_composition(
             &working,
             &member.value,
             member_id,
+            composition_member.effective_prefix(),
+            composition.duplicate_names,
             &mut entries,
         ));
         logs.extend(tag.node_key(), entries);
@@ -157,10 +160,17 @@ pub(super) fn run_composition(
 
 /// 规则 3/4/7/8/9/10 + D11 宽容化（缺 proxies → WARN + 空；工作配置缺键 →
 /// 建列表；非序列 → WARN + 跳过，保留用户数据）。
+///
+/// Each contributed proxy gets `prefix` in front of its name, then a name that
+/// is already a proxy or a proxy group in the working config (or was added
+/// earlier in this call) is resolved by `policy`. Proxies without a string
+/// `name` are appended unchanged.
 pub(super) fn append_proxies(
     working: &ConfigValue,
     member: &ConfigValue,
     member_id: &ProfileId,
+    prefix: Option<&str>,
+    policy: DuplicateNamePolicy,
     logs: &mut Vec<StepLogEntry>,
 ) -> ConfigValue {
     let extracted: Vec<ConfigValue> = match obj_get(member, "proxies") {
@@ -181,20 +191,115 @@ pub(super) fn append_proxies(
         }
     };
 
-    match obj_get(working, "proxies") {
+    let mut next = match obj_get(working, "proxies") {
         Some(value) => match value.as_array_arc() {
-            Some(items) => {
-                let mut next = items.to_vec();
-                next.extend(extracted);
-                obj_insert(working, "proxies", ConfigValue::Array(Arc::from(next)))
-            }
+            Some(items) => items.to_vec(),
             None => {
                 logs.push(StepLogEntry::warn(
                     "working config `proxies` is not a sequence, append skipped",
                 ));
-                working.clone()
+                return working.clone();
             }
         },
-        None => obj_insert(working, "proxies", ConfigValue::Array(Arc::from(extracted))),
+        None => Vec::new(),
+    };
+    let mut taken = taken_names(working, &next);
+    let mut dropped = 0usize;
+    let mut renamed = 0usize;
+    for proxy in extracted {
+        let proxy = prefix_name(proxy, prefix);
+        match resolve_name(proxy, policy, &mut taken) {
+            Resolved::Keep(proxy) => next.push(proxy),
+            Resolved::Renamed(proxy) => {
+                renamed += 1;
+                next.push(proxy);
+            }
+            Resolved::Dropped => dropped += 1,
+        }
     }
+    let mut parts = Vec::new();
+    if dropped > 0 {
+        parts.push(format!("dropped {dropped} duplicate proxies"));
+    }
+    if renamed > 0 {
+        parts.push(format!("renamed {renamed} colliding proxies"));
+    }
+    if !parts.is_empty() {
+        logs.push(StepLogEntry::warn(format!(
+            "member {member_id}: {}",
+            parts.join(", ")
+        )));
+    }
+    obj_insert(working, "proxies", ConfigValue::Array(Arc::from(next)))
+}
+
+/// Name -> the proxy that owns it. A proxy group owns its name without a
+/// proxy value, so nothing is ever "identical" to it.
+type TakenNames = HashMap<String, Option<ConfigValue>>;
+
+fn taken_names(working: &ConfigValue, proxies: &[ConfigValue]) -> TakenNames {
+    let mut taken = TakenNames::new();
+    for proxy in proxies {
+        if let Some(name) = proxy_name(proxy) {
+            taken.insert(name.to_owned(), Some(proxy.clone()));
+        }
+    }
+    let groups = obj_get(working, "proxy-groups").and_then(ConfigValue::as_array_arc);
+    for group in groups.into_iter().flat_map(|groups| groups.iter()) {
+        if let Some(name) = proxy_name(group) {
+            taken.insert(name.to_owned(), None);
+        }
+    }
+    taken
+}
+
+fn proxy_name(proxy: &ConfigValue) -> Option<&str> {
+    match obj_get(proxy, "name")? {
+        ConfigValue::String(name) => Some(name),
+        _ => None,
+    }
+}
+
+fn prefix_name(proxy: ConfigValue, prefix: Option<&str>) -> ConfigValue {
+    match (prefix, proxy_name(&proxy)) {
+        (Some(prefix), Some(name)) => {
+            let prefixed = ConfigValue::String(Arc::from(format!("{prefix}{name}")));
+            obj_insert(&proxy, "name", prefixed)
+        }
+        _ => proxy,
+    }
+}
+
+enum Resolved {
+    Keep(ConfigValue),
+    Renamed(ConfigValue),
+    Dropped,
+}
+
+fn resolve_name(
+    proxy: ConfigValue,
+    policy: DuplicateNamePolicy,
+    taken: &mut TakenNames,
+) -> Resolved {
+    let Some(name) = proxy_name(&proxy).map(str::to_owned) else {
+        return Resolved::Keep(proxy);
+    };
+    let Some(owner) = taken.get(&name) else {
+        taken.insert(name, Some(proxy.clone()));
+        return Resolved::Keep(proxy);
+    };
+    if policy == DuplicateNamePolicy::Drop || owner.as_ref() == Some(&proxy) {
+        return Resolved::Dropped;
+    }
+    let free = (2..)
+        .map(|n| format!("{name} {n}"))
+        .find(|candidate| !taken.contains_key(candidate))
+        .expect("an unbounded range always yields a free name");
+    let renamed = obj_insert(
+        &proxy,
+        "name",
+        ConfigValue::String(Arc::from(free.as_str())),
+    );
+    taken.insert(free, Some(renamed.clone()));
+    Resolved::Renamed(renamed)
 }

@@ -1,4 +1,5 @@
 import type {
+  CompositionMember_Serialize,
   FolderId,
   NewProfileRequest_Deserialize,
   ProfileDefinition_Deserialize,
@@ -81,6 +82,28 @@ export const scopedTransformsOf = (item: ProfileAnyItem): ProfileId[] => {
   if (!isConfigItem(item)) return []
   return item.config.transforms ?? []
 }
+
+/** A composition contributor with its prefix; `null` when it has none. */
+export type NormalizedCompositionMember = {
+  profile: ProfileId
+  prefix: string | null
+}
+
+/** Reads either wire form of a composition member: a bare id or an object. */
+export const normalizeCompositionMember = (
+  member: CompositionMember_Serialize,
+): NormalizedCompositionMember =>
+  typeof member === 'string'
+    ? { profile: member, prefix: null }
+    : { profile: member.profile, prefix: member.prefix || null }
+
+/** The contributors of a composition, in order; empty for any other item. */
+export const compositionMembersOf = (
+  item: ProfileAnyItem,
+): NormalizedCompositionMember[] =>
+  isConfigItem(item) && item.config.type === 'composition'
+    ? (item.config.extend_proxies_from ?? []).map(normalizeCompositionMember)
+    : []
 
 export type ProfileQueryResult = NonNullable<
   ReturnType<typeof useProfile>['query']['data']

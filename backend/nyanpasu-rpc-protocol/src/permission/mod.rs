@@ -137,6 +137,7 @@ mod tests {
             [
                 "check_storage_relocation",
                 "clash_api_get_configs",
+                "clash_api_get_rule_provider_content",
                 "get_all_storage_items",
                 "get_app_config",
                 "get_app_update_state",
@@ -169,12 +170,14 @@ mod tests {
                 "inspect_applied_runtime",
                 "inspect_candidate_node",
                 "inspect_candidate_runtime",
+                "inspect_proxy_node",
                 "inspect_runtime",
                 "inspect_runtime_node",
                 "inspect_updater",
                 "list_config_backups",
                 "list_script_storage_items",
                 "list_sync_conflicts",
+                "list_sync_devices",
                 "measure_storage_usage",
                 "probe_profile_url",
                 "query_core_logs",
@@ -313,7 +316,7 @@ mod tests {
 
     #[test]
     fn dedicated_settings_commands_are_desktop_only() {
-        for name in ["set_hotkeys", "set_service_mode"] {
+        for name in ["accept_usage_notice", "set_hotkeys", "set_service_mode"] {
             let command = RESOURCES
                 .iter()
                 .find(|command| command.name == name)
@@ -338,7 +341,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 47);
+        assert_eq!(local.len(), 49);
         assert_eq!(
             local,
             [
@@ -358,6 +361,7 @@ mod tests {
                 "get_configuration_status_summary",
                 "get_core_status",
                 "get_core_status_summary",
+                "get_first_run_status",
                 "get_http_server_status",
                 "get_local_socket_status",
                 "get_profiles",
@@ -366,6 +370,7 @@ mod tests {
                 "get_storage_item",
                 "get_sys_proxy",
                 "get_traffic_summary",
+                "get_usage_notice_required",
                 "import_profile",
                 "list_log_files",
                 "list_remote_access_tokens",

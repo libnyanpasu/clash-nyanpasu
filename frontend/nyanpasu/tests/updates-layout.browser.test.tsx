@@ -122,7 +122,7 @@ const router = createRouter({
   }),
 })
 
-test('Update cards expose expected sections and navigate cleanly without opening an error dialog', async ({
+test('Updates page exposes the two-column sections and navigates cleanly without opening an error dialog', async ({
   onTestFinished,
 }) => {
   const view = await render(
@@ -140,34 +140,57 @@ test('Update cards expose expected sections and navigate cleanly without opening
 
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
 
-  const cards = view.container.querySelectorAll(
-    '[data-slot^="about-"][data-slot$="-card"]',
+  const layout = view.container.querySelector<HTMLElement>(
+    '[data-slot="updates-layout"]',
   )
-  expect(cards).toHaveLength(3)
+  expect(layout).not.toBeNull()
   expect(
-    view.container.querySelector('[data-slot="about-release-channel-card"]'),
-  ).toBeNull()
-  expect(
-    view.container.querySelector('[data-slot="about-update-endpoints-card"]'),
-  ).toBeNull()
-  const masonry = view.container.querySelector<HTMLElement>(
-    '[data-slot="updates-masonry"]',
-  )
-  expect(masonry).not.toBeNull()
-  const update = view.container.querySelector<HTMLElement>(
-    '[data-slot="about-update-card"]',
-  )!
-  expect(
-    update.querySelector('[data-slot="about-update-controls"]'),
-  ).not.toBeNull()
-  const preferences = view.container.querySelector<HTMLElement>(
-    '[data-slot="about-update-preferences-card"]',
-  )
-  expect(preferences).not.toBeNull()
-  expect(
-    preferences!.querySelector(
-      '[data-slot="about-release-channel-preference"]',
+    view.container.querySelectorAll(
+      '[data-slot^="about-"][data-slot$="-card"]',
     ),
+  ).toHaveLength(0)
+  for (const oldSlot of [
+    'about-update-card',
+    'about-update-controls',
+    'about-update-preferences-card',
+    'about-package-source-card',
+    'about-release-channel-card',
+    'about-update-endpoints-card',
+    'updates-masonry',
+  ]) {
+    expect(view.container.querySelector(`[data-slot="${oldSlot}"]`)).toBeNull()
+  }
+
+  const statusColumn = view.container.querySelector<HTMLElement>(
+    '[data-slot="updates-status-column"]',
+  )
+  const settingsColumn = view.container.querySelector<HTMLElement>(
+    '[data-slot="updates-settings-column"]',
+  )
+  expect(statusColumn).not.toBeNull()
+  expect(settingsColumn).not.toBeNull()
+  expect(
+    [...statusColumn!.children].map((child) => child.getAttribute('data-slot')),
+  ).toEqual(['about-update-hero', 'about-update-changelog-section'])
+  expect(
+    [...settingsColumn!.children].map((child) =>
+      child.getAttribute('data-slot'),
+    ),
+  ).toEqual([
+    'about-release-channel-preference',
+    'about-update-preferences-section',
+    'about-package-source-section',
+  ])
+
+  const hero = statusColumn!.querySelector<HTMLElement>(
+    '[data-slot="about-update-hero"]',
+  )
+  expect(hero?.getAttribute('data-phase')).toBe('downloading')
+  expect(
+    hero?.querySelector('[data-slot="about-update-status"]'),
+  ).not.toBeNull()
+  expect(
+    hero?.querySelector('[data-slot="about-update-progress"]'),
   ).not.toBeNull()
 
   backend.phase = 'ready'
@@ -186,8 +209,18 @@ test('Update cards expose expected sections and navigate cleanly without opening
     </TooltipProvider>,
   )
   expect(
-    view.container.querySelector('[data-slot="updates-masonry"]'),
+    view.container.querySelector('[data-slot="updates-layout"]'),
   ).not.toBeNull()
+  expect(
+    view.container.querySelector(
+      '[data-slot="about-update-changelog-section"]',
+    ),
+  ).not.toBeNull()
+  expect(
+    view.container
+      .querySelector('[data-slot="about-update-hero"]')
+      ?.getAttribute('data-phase'),
+  ).toBe('ready')
 
   await router.navigate({ to: '/main/settings' })
   await view

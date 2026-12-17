@@ -126,7 +126,7 @@ export default memo(function ProxyNodeButton({
         {...props}
       >
         <div className="flex w-full items-center justify-between gap-2 px-2">
-          <div className="truncate text-sm font-medium">
+          <div className="min-w-0 flex-1 truncate text-sm font-medium">
             <HighlightText searchText={searchText}>{proxy.name}</HighlightText>
           </div>
 

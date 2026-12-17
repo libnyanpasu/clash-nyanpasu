@@ -18,7 +18,9 @@ use nyanpasu_contracts::sync::{
     test_support::{ConditionalCreate, MemoryRemoteStore},
 };
 use nyanpasu_paths::{LogicalPath, PathResolver};
-use nyanpasu_runtime_values::sync::{SyncBlockedReason, SyncOutcome, SyncPhase, SyncStatus};
+use nyanpasu_runtime_values::sync::{
+    SyncBlockedReason, SyncChanges, SyncOutcome, SyncPhase, SyncStatus,
+};
 use nyanpasu_state_engine::Version;
 
 use super::{
@@ -374,12 +376,10 @@ impl Device {
     }
 
     async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let meta = self.state.load().unwrap().meta;
         let mut status = SyncStatus::default();
         run_cycle(CycleInput {
             ports: &self.ports,
             store: Arc::new(store.connect()),
-            meta: &meta,
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
@@ -468,12 +468,10 @@ async fn sync_with(
     vault: &MemoryRemoteStore,
     retry_blocked: bool,
 ) -> super::engine::CycleReport {
-    let meta = device.state.load().unwrap().meta;
     let mut status = SyncStatus::default();
     run_cycle(CycleInput {
         ports: &device.ports,
         store: Arc::new(vault.connect()),
-        meta: &meta,
         settings: &device.settings,
         status: &mut status,
         retry_blocked,
@@ -762,12 +760,10 @@ impl MismatchedDevice {
     }
 
     async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let meta = self.state.load().unwrap().meta;
         let mut status = SyncStatus::default();
         run_cycle(CycleInput {
             ports: &self.ports,
             store: Arc::new(store.connect()),
-            meta: &meta,
             settings: &self.settings,
             status: &mut status,
             retry_blocked: false,
@@ -1037,11 +1033,291 @@ async fn a_broken_state_store_stops_the_cycle() {
     let result = run_cycle(CycleInput {
         ports: &ports,
         store: Arc::new(vault.connect()),
-        meta: &SyncMeta::default(),
         settings: &SyncSettings::default(),
         status: &mut status,
         retry_blocked: false,
     })
     .await;
     assert!(result.is_err(), "a broken baseline stops the cycle");
+}
+
+/// Runs one cycle and returns the status it left, to read what it recorded.
+async fn status_after(device: &Device, vault: &MemoryRemoteStore) -> SyncStatus {
+    let mut status = SyncStatus::default();
+    run_cycle(CycleInput {
+        ports: &device.ports,
+        store: Arc::new(vault.connect()),
+        settings: &device.settings,
+        status: &mut status,
+        retry_blocked: false,
+    })
+    .await
+    .unwrap();
+    status
+}
+
+#[tokio::test]
+async fn a_synced_cycle_reports_what_it_moved() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.put_file("a.yaml", b"proxies: []\n");
+    device.add_local_profile("a.yaml");
+    let status = status_after(&device, &vault).await;
+    let changes = status
+        .last_changes
+        .expect("a completed cycle reports changes");
+    assert!(changes.pushed > 0, "{changes:?}");
+    assert_eq!(changes.pulled, 0);
+    assert_eq!(changes.merged, 0);
+
+    let other = Device::new(&vault, "other");
+    let status = status_after(&other, &vault).await;
+    let changes = status
+        .last_changes
+        .expect("a completed cycle reports changes");
+    assert!(changes.pulled > 0, "{changes:?}");
+    assert_eq!(changes.pushed, 0);
+}
+
+#[tokio::test]
+async fn an_up_to_date_cycle_reports_zero_changes() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.sync(&vault).await;
+    let status = status_after(&device, &vault).await;
+    assert_eq!(status.last_result, Some(SyncOutcome::UpToDate));
+    assert_eq!(status.last_changes, Some(SyncChanges::default()));
+}
+
+impl Device {
+    /// Ports for an actor over this device's state and documents.
+    fn actor_ports(&self, vault: &MemoryRemoteStore) -> SyncPorts {
+        SyncPorts {
+            state: self.state.clone(),
+            settings: Arc::new(NoSettings),
+            secrets: Arc::new(NoSecrets),
+            remote: Arc::new(FixedFactory(Arc::new(vault.connect()))),
+            portable: self.portable.clone(),
+            files: self.files.clone(),
+            snapshots: Arc::new(NoSnapshots),
+            status: Arc::new(NoStatus),
+            paths: self.ports.paths.clone(),
+            shutdown: tokio_util::sync::CancellationToken::new(),
+        }
+    }
+
+    /// Starts the owner over this device, configured for the vault.
+    async fn client(&self, vault: &MemoryRemoteStore) -> super::SyncClient {
+        let settings = vault_settings(self);
+        let (settings_tx, _settings_rx) = tokio::sync::watch::channel(settings.clone());
+        let adapters: Arc<dyn RemoteStoreFactory> =
+            Arc::new(FixedFactory(Arc::new(vault.connect())));
+        super::SyncClient::spawn(
+            self.actor_ports(vault),
+            settings,
+            Some(adapters),
+            settings_tx,
+            tokio_util::sync::CancellationToken::new(),
+            &tokio_util::task::TaskTracker::new(),
+        )
+        .await
+        .unwrap()
+    }
+}
+
+/// Leaves `second` with open theme and language conflicts against `first`.
+async fn two_open_conflicts(vault: &MemoryRemoteStore) -> (Device, Device) {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let first = Device::new(vault, "first");
+    let second = Device::new(vault, "second");
+    // Pin the baseline language so host locale defaults cannot match either side.
+    first.set_language(I18nLanguage::English);
+    second.set_language(I18nLanguage::English);
+    first.sync(vault).await;
+    second.sync(vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.set_language(I18nLanguage::Japanese);
+    second.set_theme(ThemeMode::Light);
+    second.set_language(I18nLanguage::Korean);
+    first.sync(vault).await;
+    let report = second.sync(vault).await;
+    assert_eq!(report.conflicts.len(), 2, "{:?}", report.conflicts);
+    (first, second)
+}
+
+fn resolution(
+    conflict: &nyanpasu_runtime_values::sync::SyncConflict,
+    choice: nyanpasu_runtime_values::sync::ConflictChoice,
+) -> nyanpasu_runtime_values::sync::SyncResolution {
+    nyanpasu_runtime_values::sync::SyncResolution {
+        conflict_id: conflict.id.clone(),
+        choice,
+    }
+}
+
+#[tokio::test]
+async fn a_batch_of_resolutions_is_consumed_by_one_cycle() {
+    use nyanpasu_runtime_values::sync::ConflictChoice;
+    let vault = store();
+    let (_first, second) = two_open_conflicts(&vault).await;
+    let client = second.client(&vault).await;
+    let conflicts = client.conflicts().await.unwrap();
+    let resolutions = conflicts
+        .iter()
+        .map(|conflict| {
+            let choice = if conflict.unit.contains("theme") {
+                ConflictChoice::Local
+            } else {
+                ConflictChoice::Remote
+            };
+            resolution(conflict, choice)
+        })
+        .collect();
+
+    let report = client.resolve_conflicts(resolutions).await.unwrap();
+
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert!(client.conflicts().await.unwrap().is_empty());
+    assert_eq!(client.status().await.unwrap().open_conflicts, 0);
+}
+
+#[tokio::test]
+async fn a_batch_with_an_unknown_conflict_records_nothing() {
+    use nyanpasu_runtime_values::sync::{ConflictChoice, SyncResolution};
+    let vault = store();
+    let (_first, second) = two_open_conflicts(&vault).await;
+    let client = second.client(&vault).await;
+    let conflicts = client.conflicts().await.unwrap();
+    let mut resolutions = vec![resolution(&conflicts[0], ConflictChoice::Local)];
+    resolutions.push(SyncResolution {
+        conflict_id: "missing".to_owned(),
+        choice: ConflictChoice::Remote,
+    });
+
+    let result = client.resolve_conflicts(resolutions).await;
+
+    assert!(result.is_err(), "{result:?}");
+    let after = client.conflicts().await.unwrap();
+    assert!(
+        after.iter().all(|conflict| conflict.resolution.is_none()),
+        "{after:?}"
+    );
+}
+
+/// Settings that point the owner at the test vault.
+fn vault_settings(device: &Device) -> SyncSettings {
+    SyncSettings {
+        provider: Some(ProviderConfig::Fs {
+            root: "vault".to_owned(),
+        }),
+        ..device.settings.clone()
+    }
+}
+
+#[tokio::test]
+async fn a_connection_test_reports_an_empty_endpoint() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let client = device.client(&vault).await;
+
+    let report = client
+        .test_connection(vault_settings(&device), None)
+        .await
+        .unwrap();
+
+    assert_eq!(report.head, None);
+}
+
+#[tokio::test]
+async fn a_connection_test_reports_the_head_of_an_existing_vault() {
+    let vault = store();
+    let publisher = Device::new(&vault, "publisher");
+    publisher.put_file("a.yaml", b"proxies: []\n");
+    publisher.add_local_profile("a.yaml");
+    let published = publisher.sync(&vault).await;
+    let joiner = Device::new(&vault, "joiner");
+    let client = joiner.client(&vault).await;
+
+    let report = client
+        .test_connection(vault_settings(&joiner), None)
+        .await
+        .unwrap();
+
+    let head = report.head.expect("the vault has a commit");
+    assert_eq!(head.device_name, "publisher");
+    assert_eq!(Some(head), published.head);
+}
+
+#[tokio::test]
+async fn each_device_commits_under_its_own_stable_id() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.put_file("a.yaml", b"proxies: []\n");
+    second.add_local_profile("a.yaml");
+    second.sync(&vault).await;
+    first.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+
+    let store = vault.connect();
+    let commits = super::engine::list_commits(&store).await.unwrap();
+    let id_of = |name: &str| -> Vec<String> {
+        let mut ids: Vec<String> = commits
+            .iter()
+            .filter(|commit| commit.device.name == name)
+            .map(|commit| commit.device.id.as_str().to_owned())
+            .collect();
+        ids.dedup();
+        ids
+    };
+    let first_ids = id_of("first");
+    let second_ids = id_of("second");
+    assert_eq!(first_ids.len(), 1, "{commits:?}");
+    assert_eq!(second_ids.len(), 1, "{commits:?}");
+    assert_ne!(first_ids, second_ids);
+    assert_eq!(
+        first.state.load().unwrap().meta.device_id.unwrap().as_str(),
+        first_ids[0]
+    );
+}
+
+#[tokio::test]
+async fn devices_are_listed_once_each_newest_first() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.put_file("a.yaml", b"proxies: []\n");
+    second.add_local_profile("a.yaml");
+    second.sync(&vault).await;
+    first.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    let head = first.sync(&vault).await.head.expect("first committed");
+    let client = second.client(&vault).await;
+
+    let devices = client.devices().await.unwrap();
+
+    let names: Vec<&str> = devices.iter().map(|device| device.name.as_str()).collect();
+    assert_eq!(names, ["first", "second"]);
+    assert_eq!(devices[0].generation, head.generation);
+    assert_eq!(devices[0].last_commit_at, head.created_at);
+    assert!(!devices[0].this_device);
+    assert!(devices[1].this_device);
+}
+
+#[tokio::test]
+async fn devices_are_not_listed_while_sync_is_off() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let client = device.client(&vault).await;
+    client.disable().await.unwrap();
+
+    assert_eq!(
+        client.devices().await,
+        Err(super::SyncFailure::NotConfigured)
+    );
 }

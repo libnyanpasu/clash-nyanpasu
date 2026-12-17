@@ -1,22 +1,62 @@
-import { type ReactNode } from 'react'
+import CloudOffRounded from '~icons/material-symbols/cloud-off-rounded'
+import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
+import { PlatformDesktop } from '@nyanpasu/platform/react'
+import { useSync } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
-import SyncConflictsCard from './_modules/sync-conflicts-card'
-import SyncProviderCard from './_modules/sync-provider-card'
-import SyncSnapshotsCard from './_modules/sync-snapshots-card'
-import SyncStatusCard from './_modules/sync-status-card'
+import SyncDevicesSection from './_modules/sync-devices-section'
+import SyncOptionsSection from './_modules/sync-options-section'
+import SyncSetupSection from './_modules/sync-setup-section'
+import SyncSnapshotsSection from './_modules/sync-snapshots-section'
+import SyncStatusSection from './_modules/sync-status-section'
+import SyncStorageSection from './_modules/sync-storage-section'
 
 export const Route = createFileRoute('/(main)/main/settings/sync/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_sync() } },
 })
 
-function SyncMasonryItem({ children }: { children: ReactNode }) {
+/** The status, then either the first-run setup or the running sync's settings. */
+function SyncSettings() {
+  const sync = useSync()
+
+  const view = sync.settings.data
+  const status = sync.status.data
+
+  if (status?.availability === 'unsupported') {
+    return (
+      <EmptyState
+        className="flex-1"
+        tone="normal"
+        icon={CloudOffRounded}
+        message={m.settings_sync_unavailable()}
+        data-slot="sync-unsupported"
+      />
+    )
+  }
+
+  if (!view) {
+    return null
+  }
+
   return (
-    <div className="break-inside-avoid pb-4" data-slot="sync-masonry-item">
-      {children}
+    <div className="flex flex-col gap-4" data-slot="sync-settings">
+      <SyncStatusSection />
+
+      {view.settings.enabled ? (
+        <>
+          <SyncOptionsSection settings={view.settings} />
+
+          <SyncDevicesSection />
+
+          <SyncStorageSection view={view} />
+
+          <SyncSnapshotsSection />
+        </>
+      ) : (
+        <SyncSetupSection view={view} />
+      )}
     </div>
   )
 }
@@ -26,30 +66,26 @@ function RouteComponent() {
     <>
       <PageTitle />
 
-      <ReadOnlyScope permissions={['settings:write']}>
-        <div className="space-y-4 px-4 pb-4">
-          <div
-            className="-mb-4 columns-1 gap-x-4 md:columns-2"
-            data-slot="sync-masonry"
-          >
-            <SyncMasonryItem>
-              <SyncStatusCard />
-            </SyncMasonryItem>
-
-            <SyncMasonryItem>
-              <SyncProviderCard />
-            </SyncMasonryItem>
-
-            <SyncMasonryItem>
-              <SyncConflictsCard />
-            </SyncMasonryItem>
-
-            <SyncMasonryItem>
-              <SyncSnapshotsCard />
-            </SyncMasonryItem>
-          </div>
-        </div>
-      </ReadOnlyScope>
+      <div
+        className="flex flex-1 flex-col px-4 pb-4"
+        data-slot="sync-container"
+      >
+        <PlatformDesktop
+          fallback={
+            <EmptyState
+              className="flex-1"
+              tone="normal"
+              icon={CloudOffRounded}
+              message={m.settings_sync_desktop_only()}
+              data-slot="sync-desktop-only"
+            />
+          }
+        >
+          <ReadOnlyScope permissions={['settings:write']}>
+            <SyncSettings />
+          </ReadOnlyScope>
+        </PlatformDesktop>
+      </div>
     </>
   )
 }

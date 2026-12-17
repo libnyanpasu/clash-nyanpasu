@@ -36,6 +36,7 @@ pub mod core_lifecycle;
 pub mod effects;
 mod error;
 mod event_sink;
+pub mod first_run;
 pub mod frontend_events;
 mod geo_mode;
 #[cfg(test)]
@@ -49,11 +50,13 @@ pub mod logs;
 pub mod network_automation;
 #[cfg(test)]
 mod network_tests;
+pub mod node_probe;
 pub(crate) mod ports;
 pub mod profiles;
 pub mod reconciler;
 mod refused_changes;
 mod remote_access;
+pub mod rule_provider_content;
 pub mod runtime;
 pub mod runtime_build;
 pub mod runtime_error;
@@ -160,6 +163,7 @@ pub struct ClientSetupArgs {
     pub service: ServiceClient,
     pub system_dns: Arc<dyn SystemDnsCache>,
     pub direct_egress: Arc<dyn DirectEgressProbe>,
+    pub node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
     pub geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
     pub os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
     pub binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
@@ -217,6 +221,8 @@ pub enum SetupError {
     StartAppUpdater { source: app_update::Error },
     #[snafu(display("failed to start proxies"))]
     StartProxies { source: crate::proxies::Error },
+    #[snafu(display("failed to start node probe"))]
+    StartNodeProbe { source: node_probe::NodeProbeError },
     #[snafu(display("failed to start geo index"))]
     StartGeoIndex {
         source: nyanpasu_observers::geo::SpawnError,
@@ -339,6 +345,8 @@ struct NyanpasuClientInner {
     clash_config: ClashConfigClient,
     profiles: profiles::ProfilesClient,
     fs: Arc<dyn ProfileFsPort>,
+    rule_provider_files: Arc<dyn nyanpasu_contracts::rule_providers::RuleProviderFilePort>,
+    rule_provider_cache: Arc<rule_provider_content::RuleProviderContentCache>,
     ports: Arc<SessionPortResolver>,
     profiles_dir: PathBuf,
     paths: PathResolver,
@@ -351,6 +359,7 @@ struct NyanpasuClientInner {
     refused_changes: refused_changes::RefusedChanges,
     core_api: CoreClientV2,
     proxies: crate::proxies::ProxiesClient,
+    node_probe: node_probe::NodeProbeClient,
     streams: crate::clash::ws::StreamsClient,
     traffic: Option<TrafficClient>,
     updater: nyanpasu_updater::UpdaterClient,
@@ -402,6 +411,7 @@ impl NyanpasuClient {
             service,
             system_dns,
             direct_egress,
+            node_entry_resolver,
             geo_index,
             os_proxy,
             binary_installer,
@@ -475,6 +485,7 @@ impl NyanpasuClient {
             service,
             system_dns,
             direct_egress,
+            node_entry_resolver,
             geo_index,
             os_proxy,
             binary_installer,
@@ -517,6 +528,7 @@ impl NyanpasuClient {
         service: ServiceClient,
         system_dns: Arc<dyn SystemDnsCache>,
         direct_egress: Arc<dyn DirectEgressProbe>,
+        node_entry_resolver: Arc<dyn nyanpasu_contracts::node_probe::NodeEntryResolver>,
         geo_index: Arc<dyn nyanpasu_observers::geo::CountryIndexSource>,
         os_proxy: Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>,
         binary_installer: Arc<dyn nyanpasu_contracts::core_install::BinaryInstaller>,
@@ -759,6 +771,15 @@ impl NyanpasuClient {
         )
         .await
         .context(StartGeoIndexSnafu)?;
+        let node_probe = node_probe::NodeProbeClient::spawn(
+            core_v2.clone(),
+            node_entry_resolver,
+            geo_index.subscribe(),
+            shutdown.child_token(),
+            &tasks,
+        )
+        .await
+        .context(StartNodeProbeSnafu)?;
         let local_source = Arc::new(traffic::LocalSourceCache::new(
             application.snapshot_handle(),
             clash_config.snapshot_handle(),
@@ -842,6 +863,10 @@ impl NyanpasuClient {
                 clash_config,
                 profiles,
                 fs,
+                rule_provider_files: host_adapters.rule_provider_files,
+                rule_provider_cache: Arc::new(
+                    rule_provider_content::RuleProviderContentCache::default(),
+                ),
                 ports,
                 profiles_dir,
                 paths,
@@ -852,6 +877,7 @@ impl NyanpasuClient {
                 refused_changes,
                 core_api: core_v2,
                 proxies,
+                node_probe,
                 streams,
                 traffic,
                 updater,
@@ -1225,7 +1251,8 @@ impl NyanpasuClient {
         Ok(self.inner.app_updater.discard().await?)
     }
 
-    /// Release notes of the versions in `(from, to]`, newest first.
+    /// Release notes of the versions in `(from, to]`, newest first; `from == to`
+    /// gives that version's own notes.
     pub async fn get_app_update_changelog(
         &self,
         from: &str,
@@ -1510,6 +1537,9 @@ impl NyanpasuClient {
         patch: NyanpasuAppConfigPatch,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        if patch.first_run.is_some() {
+            return Err(ClientError::FirstRunRequiresDedicatedCommand);
+        }
         if let Some(hotkeys) = patch.hotkeys.as_deref() {
             hotkey::validate_bindings(hotkeys, self.inner.accelerators.as_deref())?;
         }
@@ -1542,8 +1572,15 @@ impl NyanpasuClient {
         {
             return Err(ConfigError::TransparentProxyRequiresServiceMode.into());
         }
-        let client = self.inner.application.clone();
-        let committed = client.patch_for(patch, attribution).await?;
+        self.persist_app_config_patch_for(patch, attribution).await
+    }
+
+    async fn persist_app_config_patch_for(
+        &self,
+        patch: NyanpasuAppConfigPatch,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let committed = self.inner.application.patch_for(patch, attribution).await?;
         let settled = if committed.reaches_runtime {
             Some(
                 self.inner
@@ -3497,6 +3534,9 @@ pub(crate) mod tests {
             service,
             system_dns: Arc::new(NoopSystemDnsCache),
             direct_egress: Arc::new(MockDirectEgressProbe::new()),
+            node_entry_resolver: Arc::new(
+                nyanpasu_contracts::node_probe::MockNodeEntryResolver::new(),
+            ),
             geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
             os_proxy: Arc::new(MockOsProxyPort::new()),
             binary_installer: Arc::new(Installer::succeeding()),

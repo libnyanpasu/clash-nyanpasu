@@ -2,6 +2,7 @@ on:
   pull_request:
   pull_request_target:
     types: [closed]
+  merge_group:
   push:
     branches:
       - main
@@ -13,7 +14,9 @@ name: '[CI] Lint, Build, and Test'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Keep main/release branch push runs running to completion so every push gets a
+  # full verdict and saves its caches instead of cancelling mid-flight.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 permissions:
   contents: read
@@ -37,10 +40,14 @@ jobs:
     name: Changes
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       frontend: ${{ steps.classify.outputs.frontend }}
       backend: ${{ steps.classify.outputs.backend }}
       scripts: ${{ steps.classify.outputs.scripts }}
+      credits: ${{ steps.classify.outputs.credits }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -48,26 +55,112 @@ jobs:
           # The pull request merge commit and its first parent, the base tip.
           fetch-depth: 2
 
-      - name: Install Node.js
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-
       - name: Install pnpm
         uses: pnpm/action-setup@v6.1.1
         with:
           run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+
+      # Resolve and fetch the diff base commit for non-PR events:
+      # - merge_group: compare against the target branch base SHA.
+      # - push: compare against the latest successful push run on this branch so
+      #   commits whose push runs failed or were dropped by concurrency are not
+      #   skipped. Missing, unreachable, or API-failed bases fall back to a full
+      #   check in `check:changed-parts`.
+      - name: Resolve diff base commit
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          BASE=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="HEAD^1"
+          elif [ "$EVENT_NAME" = "merge_group" ]; then
+            BASE="$MERGE_GROUP_BASE"
+            if [ -n "$BASE" ]; then
+              git fetch --no-tags --depth=1 origin "$BASE" || true
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            BASE=$(gh api --method GET \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
+              -f branch="$BRANCH_NAME" \
+              -f event=push \
+              -f status=success \
+              -f per_page=5 \
+              | jq -r --arg sha "$CURRENT_SHA" '[.workflow_runs[] | select(.head_sha != $sha) | .head_sha][0] // ""') || BASE=""
+            if [ -n "$BASE" ]; then
+              git fetch --no-tags --depth=1 origin "$BASE" || true
+            fi
+          fi
+          echo "sha=$BASE" >> "$GITHUB_OUTPUT"
 
       # The rules live in scripts/src/ci/changed-parts.ts.
       - name: Classify changed paths
         id: classify
         run: pnpm run check:changed-parts "$BASE"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          BASE: ${{ steps.base.outputs.sha }}
+
+  # Builds frontend assets once and uploads dist + generated paraglide sources
+  # for downstream jobs. Uses step-level `if` (never job-level) so required
+  # downstream matrix checks are never skipped by rulesets.
+  build_frontend:
+    name: Build Frontend
+    needs: changes
+    runs-on: ubuntu-latest
+    env:
+      RUN: ${{ needs.changes.outputs.frontend == 'true' || needs.changes.outputs.backend == 'true' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        if: env.RUN == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        if: env.RUN == 'true'
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install Node.js
+        if: env.RUN == 'true'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        if: env.RUN == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        if: env.RUN == 'true'
+        run: pnpm -r build
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+
+      - name: Upload frontend build outputs
+        if: env.RUN == 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frontend-dist
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            backend/tauri/tmp/dist
+            frontend/nyanpasu/src/paraglide
 
   lint:
     name: Lint
-    needs: changes
+    needs: [changes, build_frontend]
     strategy:
       matrix:
         targets:
@@ -80,6 +173,7 @@ jobs:
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       BACKEND: ${{ needs.changes.outputs.backend }}
       SCRIPTS: ${{ needs.changes.outputs.scripts }}
+      CREDITS: ${{ needs.changes.outputs.credits }}
       # Ubuntu runs Prettier for every change; macOS and Windows only lint Rust.
       RUN: ${{ startsWith(matrix.targets.os, 'ubuntu-') || needs.changes.outputs.backend == 'true' }}
     steps:
@@ -103,10 +197,9 @@ jobs:
           submodules: recursive
 
       - name: Rust
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         run: |
-          rustup toolchain install nightly --profile minimal --no-self-update
-          rustup default nightly
+          rustup toolchain install --profile minimal --no-self-update
           rustup component add clippy rustfmt
           rustc --version
           cargo --version
@@ -131,17 +224,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         with:
           workspaces: 'backend'
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: false
 
       # Git dependencies are cloned from GitHub, which sometimes resets the
       # connection mid-clone; cargo does not retry that, so retry it here
       # instead of failing the lint. Backend-boundary checks also run for
       # scripts-only changes and need these sources for offline metadata.
       - name: Fetch Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true')
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -151,29 +244,29 @@ jobs:
           done
           exit 1
 
-      - name: Install Node.js
-        if: env.RUN == 'true'
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-
       - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         if: env.RUN == 'true'
         with:
           run_install: false
 
+      - name: Install Node.js
+        if: env.RUN == 'true'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
+
       - name: Install dependencies
         if: env.RUN == 'true'
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      # Generates the sources the type check reads and the dist tauri-build
-      # validates.
-      - name: Prepare fronend
+      - name: Download frontend build outputs
         if: env.RUN == 'true' && (env.FRONTEND == 'true' || env.BACKEND == 'true')
-        run: pnpm -r build # Build frontend
-        env:
-          NODE_OPTIONS: '--max_old_space_size=4096'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: frontend-dist
+          path: .
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
@@ -200,7 +293,7 @@ jobs:
         run: pnpm run-s lint:architecture-ledger lint:backend-boundaries
 
       - name: Install cargo-about
-        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.CREDITS == 'true'
         uses: taiki-e/install-action@v2.90.8
         with:
           tool: cargo-about@0.9.2
@@ -213,7 +306,7 @@ jobs:
 
       # Any dependency change can bring in a license the credits do not accept.
       - name: Lint open source credits
-        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true' || env.SCRIPTS == 'true')
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.CREDITS == 'true'
         run: pnpm run lint:credits
 
       # The tray icons are rendered from the logos, and the renderer must give
@@ -239,7 +332,7 @@ jobs:
           - os: windows-latest
       fail-fast: false
     runs-on: ${{ matrix.targets.os }}
-    needs: [changes, lint]
+    needs: [changes, build_frontend]
     env:
       FRONTEND: ${{ needs.changes.outputs.frontend }}
       BACKEND: ${{ needs.changes.outputs.backend }}
@@ -276,11 +369,25 @@ jobs:
         with:
           xcode-version: 'latest-stable'
 
+      - name: Install Rust toolchain
+        if: env.BACKEND == 'true'
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustc --version
+          cargo --version
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        if: env.RUN == 'true'
+        with:
+          run_install: false
+
       - name: Install Node.js
         if: env.RUN == 'true'
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: latest
+          node-version-file: package.json
+          cache: 'pnpm'
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
@@ -289,33 +396,38 @@ jobs:
           workspaces: 'backend'
           save-if: ${{ github.event_name == 'push' }}
 
-      - uses: pnpm/action-setup@v6.1.1
-        name: Install pnpm
-        if: env.RUN == 'true'
-        with:
-          run_install: false
-
       - name: Install dependencies
         if: env.RUN == 'true'
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
-        run: pnpm run prepare:check
+        run: pnpm run prepare:check --cli-profile dev
 
-      - name: Prepare frontend
+      - name: Download frontend build outputs
         if: env.RUN == 'true'
-        run: pnpm -r build
-        env:
-          NODE_OPTIONS: '--max_old_space_size=4096'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: frontend-dist
+          path: .
+
+      - name: Free up disk space
+        if: startsWith(matrix.targets.os, 'ubuntu-') && env.BACKEND == 'true'
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h
 
       - name: Build Backend
         if: env.BACKEND == 'true'
-        run: cargo build --release --manifest-path backend/Cargo.toml
+        run: cargo build --profile ci-release --manifest-path backend/Cargo.toml
 
   test_unit:
     name: Unit Test
-    needs: [changes, lint]
+    needs: [changes, build_frontend]
 
     # we want to run on the latest linux environment
     strategy:
@@ -369,11 +481,25 @@ jobs:
         with:
           xcode-version: 'latest-stable'
 
+      - name: Install Rust toolchain
+        if: env.BACKEND == 'true' || env.SCRIPTS == 'true'
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustc --version
+          cargo --version
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        if: env.RUN == 'true'
+        with:
+          run_install: false
+
       - name: Install Node.js
         if: env.RUN == 'true'
         uses: actions/setup-node@v7.2.0
         with:
-          node-version: latest
+          node-version-file: package.json
+          cache: 'pnpm'
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
@@ -382,25 +508,20 @@ jobs:
           workspaces: 'backend'
           save-if: ${{ github.event_name == 'push' }}
 
-      - uses: pnpm/action-setup@v6.1.1
-        name: Install pnpm
-        if: env.RUN == 'true'
-        with:
-          run_install: false
-
       - name: Install dependencies
         if: env.RUN == 'true'
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
         run: pnpm run prepare:check --cli-profile dev
 
-      - name: Prepare frontend
+      - name: Download frontend build outputs
         if: env.RUN == 'true' && (env.FRONTEND == 'true' || env.BACKEND == 'true')
-        run: pnpm -r build
-        env:
-          NODE_OPTIONS: '--max_old_space_size=4096'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: frontend-dist
+          path: .
 
       - name: Free up disk space
         if: startsWith(matrix.os, 'ubuntu-') && env.BACKEND == 'true'
@@ -410,7 +531,6 @@ jobs:
           sudo rm -rf /usr/local/lib/android
           sudo rm -rf /opt/ghc
           sudo rm -rf /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force
           df -h
 
       - name: Install test browser

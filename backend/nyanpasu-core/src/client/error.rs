@@ -26,6 +26,8 @@ pub enum ClientError {
     Runtime(#[from] nyanpasu_runtime_values::runtime_error::RuntimeError),
     #[error(transparent)]
     Window(#[from] super::hotkey::ports::WindowError),
+    #[error("first-run progress must be written by accept_usage_notice")]
+    FirstRunRequiresDedicatedCommand,
     #[error("{0}")]
     Custom(String),
 }
@@ -44,6 +46,8 @@ pub enum ClashReadError {
     ProxiesUnavailable,
     #[error("the proxy group does not exist")]
     UnknownGroup,
+    #[error("the proxy node does not exist")]
+    UnknownProxy,
     #[error("the delay test could not be completed")]
     DelayTestFailed,
     #[error("the Clash core version is unavailable")]

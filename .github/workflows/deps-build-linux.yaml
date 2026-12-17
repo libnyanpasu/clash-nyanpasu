@@ -64,10 +64,9 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      - name: Install Rust nightly
+      - name: Install Rust toolchain
         run: |
-          rustup install nightly --profile minimal --no-self-update
-          rustup default nightly
+          rustup toolchain install --profile minimal --no-self-update
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about
@@ -97,24 +96,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libappindicator3-dev librsvg2-dev patchelf openssl
 
-      - name: Install Node latest
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-
       - uses: pnpm/action-setup@v6.1.1
         name: Install pnpm
         with:
           run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
+
+      - name: Free up disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          df -h
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
         with:
           workspaces: 'backend'
           key: ${{ inputs.arch }}
+          save-if: ${{ inputs.nightly == false }}
 
       - name: Install Node.js dependencies
-        run: pnpm i
+        run: pnpm install --frozen-lockfile
 
       - name: Prepare sidecars and resources
         shell: bash

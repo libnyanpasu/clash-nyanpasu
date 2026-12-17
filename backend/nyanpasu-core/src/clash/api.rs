@@ -131,6 +131,94 @@ pub struct ProvidersRulesRes {
     pub providers: IndexMap<String, RuleProviderItem>,
 }
 
+/// Request parameters for reading a paginated slice of a rule provider's contents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleProviderContentQuery {
+    /// Registered rule-provider key.
+    pub name: String,
+    /// Zero-based offset into the matched rules list.
+    #[serde(default)]
+    pub offset: Option<u32>,
+    /// Maximum number of rules to return in this page (clamped to `1..=500`).
+    #[serde(default)]
+    pub limit: Option<u32>,
+    /// Case-insensitive substring filter applied across rule type, payload, and parameters.
+    #[serde(default)]
+    pub search: Option<String>,
+}
+
+/// Resolution outcome of loading a rule provider's underlying rule set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleProviderContentStatus {
+    /// Rules were loaded and parsed successfully.
+    Ready,
+    /// No rule provider with `name` exists in the active core configuration.
+    NotFound,
+    /// The provider's local or cached remote file has not been fetched yet.
+    MissingFile,
+    /// The rule format or binary version is not supported for inspection.
+    UnsupportedFormat,
+    /// The rule file exists but failed UTF-8, YAML, text, or MRS decoding.
+    InvalidFormat,
+    /// The rule file or decompressed binary payload exceeds safety size bounds.
+    FileTooLarge,
+}
+
+/// Where a rule provider's entries came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleProviderContentSource {
+    /// Read from a contained rule-provider file on disk.
+    File,
+    /// Read from inline `payload` / `inline-rules` in the runtime configuration.
+    Inline,
+}
+
+/// One parsed rule inside a rule provider.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleProviderRuleEntry {
+    /// One-based index of this rule in the full (unfiltered) rule set.
+    pub index: u32,
+    /// Classical rule type (e.g. `DOMAIN-SUFFIX`, `IP-CIDR`, `AND`), when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_type: Option<String>,
+    /// Rule target payload (domain pattern, CIDR, port, or compound expression).
+    pub payload: String,
+    /// Optional trailing rule modifiers (e.g. `no-resolve`, `src`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<String>,
+    /// Whether any field in this entry was truncated at the 4 KiB UTF-8 safety bound.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+/// Paginated slice of a rule provider's parsed contents.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleProviderContentPage {
+    /// Outcome status of loading the rule set.
+    pub status: RuleProviderContentStatus,
+    /// Whether rules came from a file or an inline configuration payload.
+    pub source: RuleProviderContentSource,
+    /// Canonical rule behavior (`Domain`, `IPCIDR`, `Classical`, or raw value).
+    pub behavior: String,
+    /// Canonical rule format (`YamlRule`, `TextRule`, `MrsRule`, `Inline`, or raw value).
+    pub format: String,
+    /// Total number of rules in the provider before search filtering.
+    pub total_rules: u32,
+    /// Number of rules matching `search` (equals `total_rules` when `search` is empty).
+    pub matched_rules: u32,
+    /// Echoed zero-based offset applied to this page.
+    pub offset: u32,
+    /// Effective page size limit (`1..=500`).
+    pub limit: u32,
+    /// Matched rule entries in `[offset .. offset + limit)`.
+    pub entries: Vec<RuleProviderRuleEntry>,
+}
+
 /// 缩短clash的日志
 #[instrument]
 pub fn parse_log(log: String) -> String {

@@ -27,8 +27,9 @@ export async function downloadFile(
   })
 
   if (!response.ok) {
+    const statusText = response.statusText ? `${response.statusText} ` : ''
     throw new Error(
-      `download failed: ${response.statusText} (${response.status})`,
+      `download failed: ${statusText}(${response.status}) — ${url}`,
     )
   }
 

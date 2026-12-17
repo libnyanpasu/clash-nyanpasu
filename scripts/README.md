@@ -42,6 +42,7 @@ pnpm run test:scripts
 | `telegram:publish`                 | Upload finalized six-target artifacts to the Telegram channel using MTProto                                           |
 | `telegram-notify`                  | Send a Telegram notification for releases or nightly builds                                                           |
 | `build-cache`                      | Save or restore the build cache through the file server                                                               |
+| `clean:target-stale`               | Remove stale Cargo artifacts via `cargo-sweep` (`cargo binstall cargo-sweep` or `cargo install cargo-sweep`)          |
 | `upload-build-artifacts`           | Upload build artifacts to the file server                                                                             |
 | `verify:archive-uploads`           | Verify all release or nightly archive upload reports                                                                  |
 | `prepare:publication-manifest`     | Hash finalized target artifacts into an archive and mirror manifest                                                   |
@@ -189,8 +190,9 @@ required by release/nightly publication. Historical IA tools remain available
 for already published data. The retained item prefix only preserves old manifest
 identities during recovery; it does not enable IA publication.
 
-SourceForge uploads six targets concurrently and public verification checks four
-files concurrently. Normal publication hashes the mirror once in its independent
+SourceForge uploads two targets concurrently with jittered retries for
+transient SFTP connection failures, and public verification checks four files
+concurrently. Normal publication hashes the mirror once in its independent
 verification job. Nightly cleanup requires archived copies of all six targets
 (Telegram, or legacy ready IA entries) before deleting an old SF folder. Missing
 credentials or archives retain the folder. Releases are never pruned.

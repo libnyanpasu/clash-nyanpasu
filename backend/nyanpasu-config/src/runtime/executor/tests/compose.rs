@@ -1,9 +1,12 @@
 use serde_json::json;
 
 use super::support::pid;
-use crate::runtime::{
-    executor::{StepLogLevel, compose::append_proxies},
-    value::ConfigValue,
+use crate::{
+    profile::DuplicateNamePolicy,
+    runtime::{
+        executor::{StepLogLevel, compose::append_proxies},
+        value::ConfigValue,
+    },
 };
 
 fn value(json: serde_json::Value) -> ConfigValue {
@@ -11,15 +14,156 @@ fn value(json: serde_json::Value) -> ConfigValue {
 }
 
 #[test]
-fn append_extracts_only_proxies_in_order_without_dedup() {
-    // 规则 5/7/8/9/10：按序追加、只取 proxies、不并其他字段、不去重。
+fn append_extracts_only_proxies_in_order_and_drops_identical_duplicates() {
+    // 规则 5/7/8/9/10：按序追加、只取 proxies、不并其他字段；完全相同的重名被丢弃。
     let mut logs = Vec::new();
     let working = value(json!({ "proxies": [{ "name": "a" }], "rules": ["r1"] }));
     let member = value(json!({ "proxies": [{ "name": "a" }, { "name": "b" }], "rules": ["r2"] }));
-    let result = append_proxies(&working, &member, &pid("m"), &mut logs).to_json();
+    let result = append_proxies(
+        &working,
+        &member,
+        &pid("m"),
+        None,
+        DuplicateNamePolicy::Rename,
+        &mut logs,
+    )
+    .to_json();
     assert_eq!(
         result,
-        json!({ "proxies": [{ "name": "a" }, { "name": "a" }, { "name": "b" }], "rules": ["r1"] })
+        json!({ "proxies": [{ "name": "a" }, { "name": "b" }], "rules": ["r1"] })
+    );
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].level, StepLogLevel::Warn);
+    assert!(
+        logs[0]
+            .message
+            .contains("member m: dropped 1 duplicate proxies")
+    );
+}
+
+fn append(
+    working: serde_json::Value,
+    member: serde_json::Value,
+    prefix: Option<&str>,
+    policy: DuplicateNamePolicy,
+) -> (
+    serde_json::Value,
+    Vec<crate::runtime::executor::StepLogEntry>,
+) {
+    let mut logs = Vec::new();
+    let result = append_proxies(
+        &value(working),
+        &value(member),
+        &pid("m"),
+        prefix,
+        policy,
+        &mut logs,
+    );
+    (result.to_json(), logs)
+}
+
+#[test]
+fn prefix_applies_to_contributed_proxies_only() {
+    let (result, logs) = append(
+        json!({ "proxies": [{ "name": "base-node" }] }),
+        json!({ "proxies": [{ "name": "x", "type": "ss" }, { "type": "no-name" }] }),
+        Some("HK "),
+        DuplicateNamePolicy::Rename,
+    );
+    assert_eq!(
+        result["proxies"],
+        json!([{ "name": "base-node" }, { "name": "HK x", "type": "ss" }, { "type": "no-name" }])
+    );
+    assert!(logs.is_empty());
+}
+
+#[test]
+fn prefix_applies_when_working_has_no_proxies_key() {
+    let (result, _) = append(
+        json!({}),
+        json!({ "proxies": [{ "name": "x" }] }),
+        Some("P-"),
+        DuplicateNamePolicy::Rename,
+    );
+    assert_eq!(result["proxies"], json!([{ "name": "P-x" }]));
+}
+
+#[test]
+fn different_proxies_with_the_same_name_are_numbered() {
+    let (result, logs) = append(
+        json!({ "proxies": [{ "name": "a", "server": "1" }] }),
+        json!({ "proxies": [
+            { "name": "a", "server": "2" },
+            { "name": "a", "server": "3" },
+            { "name": "a 2", "server": "4" }
+        ] }),
+        None,
+        DuplicateNamePolicy::Rename,
+    );
+    assert_eq!(
+        result["proxies"],
+        json!([
+            { "name": "a", "server": "1" },
+            { "name": "a 2", "server": "2" },
+            { "name": "a 3", "server": "3" },
+            { "name": "a 2 2", "server": "4" }
+        ])
+    );
+    assert_eq!(logs.len(), 1);
+    assert!(logs[0].message.contains("renamed 3"));
+    assert!(!logs[0].message.contains("dropped"));
+}
+
+#[test]
+fn drop_policy_drops_every_collision() {
+    let (result, logs) = append(
+        json!({ "proxies": [{ "name": "a", "server": "1" }] }),
+        json!({ "proxies": [{ "name": "a", "server": "2" }, { "name": "b" }, { "name": "b" }] }),
+        None,
+        DuplicateNamePolicy::Drop,
+    );
+    assert_eq!(
+        result["proxies"],
+        json!([{ "name": "a", "server": "1" }, { "name": "b" }])
+    );
+    assert_eq!(logs.len(), 1);
+    assert!(logs[0].message.contains("dropped 2 duplicate proxies"));
+}
+
+#[test]
+fn a_proxy_group_name_is_taken_even_for_an_identical_looking_proxy() {
+    let (result, logs) = append(
+        json!({ "proxies": [], "proxy-groups": [{ "name": "Auto", "type": "select" }] }),
+        json!({ "proxies": [{ "name": "Auto", "type": "select" }] }),
+        None,
+        DuplicateNamePolicy::Rename,
+    );
+    assert_eq!(
+        result["proxies"],
+        json!([{ "name": "Auto 2", "type": "select" }])
+    );
+    assert!(logs[0].message.contains("renamed 1"));
+}
+
+#[test]
+fn a_prefixed_collision_is_judged_after_prefixing() {
+    let (result, logs) = append(
+        json!({ "proxies": [{ "name": "HK a" }] }),
+        json!({ "proxies": [{ "name": "a" }] }),
+        Some("HK "),
+        DuplicateNamePolicy::Rename,
+    );
+    assert_eq!(result["proxies"], json!([{ "name": "HK a" }]));
+    assert!(logs[0].message.contains("dropped 1"));
+}
+
+#[test]
+fn a_clean_merge_logs_nothing() {
+    let (_, logs) = append(
+        json!({ "proxies": [{ "name": "a" }] }),
+        json!({ "proxies": [{ "name": "b" }] }),
+        None,
+        DuplicateNamePolicy::Drop,
     );
     assert!(logs.is_empty());
 }
@@ -30,7 +174,15 @@ fn member_without_proxies_warns_and_contributes_nothing() {
     let mut logs = Vec::new();
     let working = value(json!({ "proxies": [] }));
     let member = value(json!({ "rules": [] }));
-    let result = append_proxies(&working, &member, &pid("m"), &mut logs).to_json();
+    let result = append_proxies(
+        &working,
+        &member,
+        &pid("m"),
+        None,
+        DuplicateNamePolicy::Rename,
+        &mut logs,
+    )
+    .to_json();
     assert_eq!(result, json!({ "proxies": [] }));
     assert_eq!(logs.len(), 1);
     assert_eq!(logs[0].level, StepLogLevel::Warn);
@@ -41,7 +193,15 @@ fn working_without_proxies_creates_list_then_appends() {
     let mut logs = Vec::new();
     let working = value(json!({ "rules": [] }));
     let member = value(json!({ "proxies": [{ "name": "m" }] }));
-    let result = append_proxies(&working, &member, &pid("m"), &mut logs).to_json();
+    let result = append_proxies(
+        &working,
+        &member,
+        &pid("m"),
+        None,
+        DuplicateNamePolicy::Rename,
+        &mut logs,
+    )
+    .to_json();
     assert_eq!(result, json!({ "rules": [], "proxies": [{ "name": "m" }] }));
 }
 
@@ -50,7 +210,15 @@ fn non_sequence_working_proxies_warns_and_skips() {
     let mut logs = Vec::new();
     let working = value(json!({ "proxies": 3 }));
     let member = value(json!({ "proxies": [{ "name": "m" }] }));
-    let result = append_proxies(&working, &member, &pid("m"), &mut logs).to_json();
+    let result = append_proxies(
+        &working,
+        &member,
+        &pid("m"),
+        None,
+        DuplicateNamePolicy::Rename,
+        &mut logs,
+    )
+    .to_json();
     assert_eq!(result, json!({ "proxies": 3 }));
     assert_eq!(logs.len(), 1);
 }

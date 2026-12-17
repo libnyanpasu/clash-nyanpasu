@@ -278,3 +278,65 @@ test('Sidecar reports the pinned download error when refresh fails', async () =>
     await rm(root, { recursive: true })
   }
 })
+
+test('Sidecar uses fallback only when allowFallback is enabled and rolling release fails', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nyanpasu-scripts-'))
+  const warnings: string[] = []
+  const context: ResourceResolverOptions = {
+    ...resolverContext(root, foreignExecutableTarget()),
+    warnLog: (msg) => warnings.push(msg),
+  }
+  const originalFetch = globalThis.fetch
+  let fallbackCalls = 0
+  globalThis.fetch = (input) => {
+    const url = String(input)
+    if (url === 'https://example.test/stable-fallback') {
+      return Promise.resolve(new Response(new Uint8Array([0x09, 0x08])))
+    }
+    return Promise.resolve(new Response('not found', { status: 404 }))
+  }
+
+  const targetFile = 'mihomo-alpha-fixture'
+  const pinned: BinInfo = {
+    name: 'mihomo-alpha',
+    version: 'alpha-gone',
+    targetFile,
+    tmpFile: 'mihomo-alpha-gone',
+    exeFile: 'mihomo-alpha-gone',
+    downloadURL: 'https://example.test/alpha-gone',
+    refresh: () =>
+      Promise.resolve({
+        ...pinned,
+        downloadURL: 'https://example.test/alpha-still-gone',
+      }),
+    fallback: () => {
+      fallbackCalls++
+      return {
+        ...pinned,
+        version: 'v1.19.35',
+        tmpFile: 'mihomo-stable',
+        exeFile: 'mihomo-stable',
+        downloadURL: 'https://example.test/stable-fallback',
+      }
+    },
+  }
+
+  try {
+    await assert.rejects(() => resolveSidecar(context, pinned), {
+      message: /download failed: \(404\) — https:\/\/example\.test\/alpha-gone/,
+    })
+    assert.strictEqual(fallbackCalls, 0)
+
+    const result = await resolveSidecar(context, pinned, {
+      allowFallback: true,
+    })
+    assert.strictEqual(fallbackCalls, 1)
+    assert.strictEqual(result.version, 'v1.19.35')
+    assert.strictEqual(result.cached, false)
+    assert.strictEqual(warnings.length, 1)
+    assert.match(warnings[0], /falling back to stable v1\.19\.35/)
+  } finally {
+    globalThis.fetch = originalFetch
+    await rm(root, { recursive: true })
+  }
+})

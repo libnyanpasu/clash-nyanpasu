@@ -65,8 +65,8 @@ pub(super) enum Declared {
     Namespace(NamespaceDeclaration),
 }
 
-/// The one resource `meta` holds: capability discovery, which every resolved caller may call.
-const META_COMMAND: &str = "rpc_describe";
+/// The reviewed, non-sensitive queries every resolved caller may call.
+const META_COMMANDS: &[&str] = &["get_usage_notice_required", "rpc_describe"];
 
 /// The overrides an exposure may name; the desktop is always exposed.
 const EXPOSABLE: [&str; 2] = ["http", "local"];
@@ -800,6 +800,13 @@ fn command_row(
     let derived = derive_command(function, &declaration.namespace, inherited)
         .map_err(|reason| invalid(&reason))?;
     let options = derived.options;
+    if derived.resource == "meta"
+        && (native || !options.query || derived.access != "read" || derived.sensitive)
+    {
+        return Err(invalid(
+            "`meta` commands must be shared non-sensitive queries",
+        ));
+    }
     let permission = permission_tokens(
         &format_ident!("{}", derived.resource),
         &format_ident!("{}", derived.access),
@@ -940,10 +947,15 @@ fn render(declarations: &[Declaration]) -> Result<String, Vec<Invalid>> {
             Declared::Resource(resource) => Some(resource.name.value()),
             Declared::Namespace(_) => None,
         };
-        if let Some(name) = name.filter(|name| in_meta && name != META_COMMAND) {
+        if let Some(name) = name.filter(|name| {
+            in_meta
+                && (!matches!(declaration.item, Declared::Command(_))
+                    || !META_COMMANDS.contains(&name.as_str()))
+        }) {
             errors.push(Invalid {
                 name,
-                reason: format!("`meta` holds only capability discovery, `{META_COMMAND}`"),
+                reason: "`meta` holds only capability discovery and the GUI entry-gate query"
+                    .into(),
             });
             continue;
         }
@@ -1333,6 +1345,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "clash_api_get_providers_proxies",
         "clash_api_get_providers_rules",
         "clash_api_get_proxy_delay",
+        "clash_api_get_rule_provider_content",
         "clash_api_get_rules",
         "clash_api_get_settings",
         "clash_api_get_version",
@@ -1370,6 +1383,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_core_log_status_summary",
         "get_core_status",
         "get_core_status_summary",
+        "get_first_run_status",
         "get_hotkey_functions",
         "get_hotkeys",
         "get_http_server_status",
@@ -1384,6 +1398,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_profiles_listing",
         "get_proxies",
         "get_proxy_group_icons",
+        "get_proxy_node_probes",
         "get_runtime_config",
         "get_runtime_exists",
         "get_runtime_yaml",
@@ -1393,8 +1408,10 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_sys_proxy",
         "get_system_accent_color",
         "get_traffic_summary",
+        "get_usage_notice_required",
         "import_profile",
         "inspect_applied_runtime",
+        "inspect_proxy_node",
         "inspect_runtime",
         "inspect_runtime_node",
         "inspect_updater",
@@ -1435,6 +1452,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "retry_configuration_effect",
         "retry_configuration_runtime",
         "rpc_describe",
+        "run_proxy_node_probe",
         "save_profile_file",
         "select_proxy",
         "set_clash_ws_recording",
@@ -1834,28 +1852,35 @@ fn the_sensitive_marking_comes_from_the_tree_or_the_command() {
 }
 
 #[test]
-fn meta_holds_only_capability_discovery() {
+fn meta_holds_only_reviewed_public_queries() {
     assert_eq!(
         derived_rejection(
             r#"
             mod meta {
                 nyanpasu_rpc::namespace!(expose = [http, local]);
                 #[nyanpasu_rpc::rpc(query)] fn rpc_describe() -> bool { true }
+                #[nyanpasu_rpc::rpc(query)] fn get_usage_notice_required() -> bool { true }
                 #[nyanpasu_rpc::rpc(query)] fn get_status() -> bool { true }
                 nyanpasu_rpc::resource!(event "status-changed", targets = [desktop]);
             }
             "#
         ),
         [
-            "get_status: `meta` holds only capability discovery, `rpc_describe`",
-            "status-changed: `meta` holds only capability discovery, `rpc_describe`",
+            "get_status: `meta` holds only capability discovery and the GUI entry-gate query",
+            "status-changed: `meta` holds only capability discovery and the GUI entry-gate query",
         ]
     );
     assert_eq!(
         derived_rejection(
             r#"mod meta { nyanpasu_rpc::namespace!(expose = [http]); #[nyanpasu_rpc::rpc(query)] fn get_status() -> bool { true } }"#
         ),
-        ["get_status: `meta` holds only capability discovery, `rpc_describe`"]
+        ["get_status: `meta` holds only capability discovery and the GUI entry-gate query"]
+    );
+    assert_eq!(
+        derived_rejection(
+            r#"mod meta { nyanpasu_rpc::namespace!(expose = [http]); #[nyanpasu_rpc::rpc()] fn get_usage_notice_required() -> bool { true } }"#
+        ),
+        ["get_usage_notice_required: `meta` commands must be shared non-sensitive queries"]
     );
 }
 

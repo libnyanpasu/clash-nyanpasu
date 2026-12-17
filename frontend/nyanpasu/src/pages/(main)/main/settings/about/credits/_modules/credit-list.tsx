@@ -1,4 +1,4 @@
-import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
+import { cva } from 'class-variance-authority'
 import {
   useLayoutEffect,
   useMemo,
@@ -6,23 +6,60 @@ import {
   useState,
   type CSSProperties,
 } from 'react'
-import { Badge } from '@nyanpasu/ui/badge'
-import { ModalTrigger } from '@nyanpasu/ui/modal'
+import {
+  ItemAction,
+  ItemSectionHeader,
+  ItemSectionTitle,
+} from '@nyanpasu/ui/item-group'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
-import { cn } from '@nyanpasu/utils'
+import { Link } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import CreditCountBadge from './credit-count-badge'
+import { creditKey } from './credit-key'
 import { creditSourceLabel } from './credit-labels'
 import type { CreditPackage, CreditSource } from './use-open-source-credits'
 
-const CREDIT_ROW_HEIGHT = 56
+// Two text lines and the item's padding.
+const CREDIT_ROW_HEIGHT = 84
+
+// The gap `ItemGroup` leaves between its items.
+const CREDIT_ROW_GAP = 2
 
 const CREDIT_SECTION_HEIGHT = 48
 
 type CreditListItem =
   | { type: 'section'; source: CreditSource; count: number }
   | { type: 'package'; pkg: CreditPackage }
+
+type CreditRowPosition = 'first' | 'middle' | 'last' | 'only'
+
+// The virtual rows are not `ItemGroup` children, so they take the corners the
+// group gives its first, inner and last items.
+const creditRowVariants = cva(['absolute inset-x-0 top-0'], {
+  variants: {
+    position: {
+      first: 'rounded-b-extra-small',
+      middle: 'rounded-extra-small',
+      last: 'rounded-t-extra-small',
+      only: '',
+    },
+  },
+})
+
+function creditRowPosition(
+  items: CreditListItem[],
+  index: number,
+): CreditRowPosition {
+  const hasPrevious = items[index - 1]?.type === 'package'
+  const hasNext = items[index + 1]?.type === 'package'
+
+  if (hasPrevious) {
+    return hasNext ? 'middle' : 'last'
+  }
+
+  return hasNext ? 'first' : 'only'
+}
 
 function CreditSection({
   source,
@@ -34,68 +71,44 @@ function CreditSection({
   style: CSSProperties
 }) {
   return (
-    <div
-      className="absolute inset-x-0 top-0 flex items-center gap-2 px-4 pt-3"
+    <ItemSectionHeader
+      className="absolute inset-x-0 top-0 justify-start"
       style={{ ...style, height: CREDIT_SECTION_HEIGHT }}
       data-slot="credits-section"
       data-source={source}
     >
-      <h3 className="text-primary text-sm font-medium">
-        {creditSourceLabel[source]()}
-      </h3>
+      <ItemSectionTitle>{creditSourceLabel[source]()}</ItemSectionTitle>
 
       <CreditCountBadge count={count} />
-    </div>
+    </ItemSectionHeader>
   )
 }
 
 function CreditRow({
   pkg,
-  onSelect,
+  position,
   style,
 }: {
   pkg: CreditPackage
-  onSelect: (pkg: CreditPackage) => void
+  position: CreditRowPosition
   style: CSSProperties
 }) {
   return (
-    <ModalTrigger asChild>
-      <button
-        type="button"
-        className={cn(
-          'rounded-large absolute inset-x-0 top-0 flex items-center gap-3 px-4 text-left',
-          'hover:bg-on-surface/8 focus-visible:outline-primary outline-none focus-visible:outline-2',
-          'cursor-pointer transition-colors',
-        )}
-        style={{ ...style, height: CREDIT_ROW_HEIGHT }}
-        onClick={() => onSelect(pkg)}
-        data-slot="credits-row"
-        data-source={pkg.source}
-      >
-        <div className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="truncate text-sm font-medium">{pkg.name}</span>
-
-          {pkg.version && (
-            <span className="text-on-surface-variant shrink-0 text-xs tabular-nums">
-              {pkg.version}
-            </span>
-          )}
-        </div>
-
-        <Badge
-          variant="neutral"
-          className={cn(
-            'h-auto max-w-[45%] truncate px-2.5 py-0.5 text-xs font-normal',
-            pkg.license ? 'text-on-surface' : 'text-on-surface-variant',
-          )}
-          data-slot="credits-row-license"
-        >
-          {pkg.license ?? m.settings_about_credits_no_license()}
-        </Badge>
-
-        <ChevronRightRounded className="text-on-surface-variant size-5 shrink-0" />
-      </button>
-    </ModalTrigger>
+    <ItemAction
+      asChild
+      title={pkg.name}
+      description={pkg.version}
+      value={pkg.license ?? m.settings_about_credits_no_license()}
+      className={creditRowVariants({ position })}
+      style={{ ...style, height: CREDIT_ROW_HEIGHT }}
+      data-slot="credits-row"
+      data-source={pkg.source}
+    >
+      <Link
+        to="/main/settings/about/credits/$source/$package"
+        params={{ source: pkg.source, package: creditKey(pkg) }}
+      />
+    </ItemAction>
   )
 }
 
@@ -107,10 +120,8 @@ function CreditRow({
  */
 export default function CreditList({
   packages,
-  onSelect,
 }: {
   packages: CreditPackage[]
-  onSelect: (pkg: CreditPackage) => void
 }) {
   const viewportElement = useScrollAreaViewportElement()
 
@@ -143,6 +154,7 @@ export default function CreditList({
         ? CREDIT_SECTION_HEIGHT
         : CREDIT_ROW_HEIGHT,
     overscan: 8,
+    gap: CREDIT_ROW_GAP,
     scrollMargin,
   })
 
@@ -193,7 +205,7 @@ export default function CreditList({
           <CreditRow
             key={virtualItem.key}
             pkg={item.pkg}
-            onSelect={onSelect}
+            position={creditRowPosition(items, virtualItem.index)}
             style={style}
           />
         )

@@ -135,7 +135,7 @@ test('composition counts distinct config sources and hides empty transforms', as
     config: {
       type: 'composition',
       base: 'base',
-      extend_proxies_from: ['first', 'second'],
+      extend_proxies_from: ['first', { profile: 'second', prefix: 'HK ' }],
     },
   }
   const view = await render(
@@ -157,7 +157,7 @@ test('composition counts distinct config sources and hides empty transforms', as
         ...profile,
         config: {
           type: 'composition',
-          extend_proxies_from: ['first', 'first'],
+          extend_proxies_from: ['first', { profile: 'first', prefix: 'US ' }],
         },
       }}
       profiles={[]}

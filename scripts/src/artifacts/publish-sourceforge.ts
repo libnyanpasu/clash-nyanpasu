@@ -7,6 +7,7 @@ import {
   guardReleaseMirrorUpload,
   hashFile,
   reserveSourceforgeArtifact,
+  retrySourceforgeSftp,
   sftpQuote,
   sourceforgeDownloadUrl,
   sourceforgeReservationBatch,
@@ -76,6 +77,8 @@ async function runSftp(
       'StrictHostKeyChecking=yes',
       '-o',
       'ServerAliveInterval=30',
+      '-o',
+      'ServerAliveCountMax=2',
       '-o',
       'ConnectTimeout=30',
       '-b',
@@ -265,22 +268,9 @@ async function main(): Promise<void> {
           manifest.artifacts,
           process.platform === 'win32',
         )
-        let lastError: unknown
-        for (let attempt = 1; attempt <= 4; attempt++) {
-          try {
-            await runSftp(keyPath, knownHostsPath, batch)
-            lastError = undefined
-            break
-          } catch (error) {
-            lastError = error
-            if (attempt < 4) {
-              await new Promise((resolve) =>
-                setTimeout(resolve, attempt * 5_000),
-              )
-            }
-          }
-        }
-        if (lastError) throw lastError
+        await retrySourceforgeSftp(() =>
+          runSftp(keyPath, knownHostsPath, batch),
+        )
       }
       if (channel === 'release') {
         await guardReleaseMirrorUpload(

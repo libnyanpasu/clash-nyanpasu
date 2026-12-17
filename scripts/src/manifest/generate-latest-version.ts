@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { colorize, consola } from '../shared/logger.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
+import { retry } from '../shared/retry.ts'
 import {
   createVersionManifest,
   resolveClashRs,
@@ -31,7 +32,9 @@ const resolvers = [
 
 consola.start(colorize`{cyan Resolving} latest versions`)
 
-const results = await Promise.all(resolvers.map((r) => r()))
+const results = await Promise.all(
+  resolvers.map((r) => retry(r, { maxAttempts: 5 })),
+)
 
 consola.success('Resolved latest versions')
 consola.start('Generating manifest')

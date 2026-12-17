@@ -11,7 +11,7 @@ build = 'build.rs'
 
 [lib]
 name = 'clash_nyanpasu_lib'
-crate-type = ['staticlib', 'cdylib', 'rlib']
+crate-type = ['rlib']
 doctest = false
 
 [build-dependencies]
@@ -89,7 +89,7 @@ nyanpasu-traffic = { path = '../nyanpasu-traffic', features = ['specta'] }
 nyanpasu-panics = { path = '../nyanpasu-panics' }
 
 # Common Utilities
-tokio = { workspace = true, features = ['test-util'] }
+tokio = { workspace = true }
 tokio-util = { version = '0.7', features = ['full'] }
 oneshot = '0.2'
 futures = '0.3'
@@ -108,7 +108,7 @@ thiserror = { workspace = true }
 snafu = { workspace = true }
 parking_lot = { version = '0.13.0' }
 fs-err = { workspace = true }  # for more detailed io error
-itertools = '0.15'  # sweet iterator utilities
+itertools = '0.16'  # sweet iterator utilities
 rayon = '1.10'  # for iterator parallel processing
 ambassador = '0.5.0'  # for trait delegation
 strum = { version = '0.28', features = ['derive'] }  # for enum string conversion
@@ -205,7 +205,12 @@ test-log = { workspace = true }
 tracing-test = { workspace = true }
 
 # Image & Graphics
-image = '0.25.5'
+image = { version = '0.25.5', default-features = false, features = [
+  'png',
+  'jpeg',
+  'bmp',
+  'ico'
+] }
 fast_image_resize = '6'
 display-info = '0.5.0'  # should be removed after upgrading to tauri v2
 
@@ -270,11 +275,11 @@ block2 = '0.6'
 nix = { version = '0.32.0', features = ['user', 'fs', 'process'] }
 
 [target.'cfg(windows)'.dependencies]
-deelevate = '0.2.0'
 winreg = { version = '0.56', features = ['transactions'] }
 windows-registry = '0.6.0'
 windows-sys = { version = '0.61', features = [
   'Win32_Foundation',
+  'Win32_Security',
   'Win32_Security_Cryptography_UI',
   'Win32_System_LibraryLoader',
   'Win32_System_Console',
@@ -293,6 +298,7 @@ windows-core = '0.62'
 webview2-com = '0.39'
 
 [dev-dependencies]
+tokio = { workspace = true, features = ['test-util'] }
 nyanpasu-os = { path = '../nyanpasu-os', default-features = false, features = [
   'test-support'
 ] }

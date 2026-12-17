@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   Item,
   ItemAction,
@@ -12,10 +11,10 @@ import {
 } from '@nyanpasu/ui/item-group'
 import { rpc } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
+import { useWindowLabel } from '@nyanpasu/platform/react'
 
 export default function WindowDebug() {
-  const [currentWindow] = useState(createWindowAdapter)
+  const currentWindow = useWindowLabel()
 
   const handleCreateEditorWindow = useLockFn(async () => {
     await rpc.createEditorWindow('profile', 'test')
@@ -38,7 +37,7 @@ export default function WindowDebug() {
           </ItemContent>
 
           <ItemValue className="font-mono">
-            {currentWindow?.label() ?? 'browser'}
+            {currentWindow ?? 'browser'}
           </ItemValue>
         </Item>
 

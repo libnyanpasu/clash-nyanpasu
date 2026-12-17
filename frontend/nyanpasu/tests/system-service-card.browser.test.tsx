@@ -85,6 +85,7 @@ const renderCard = async (options?: {
     <PlatformProvider
       platform={platform}
       bridge={platform.surface === 'desktop' ? 'tauri' : 'none'}
+      window={null}
     >
       <PermissionWrapper>
         <ServiceOperationProvider>

@@ -1,12 +1,191 @@
-import { expect, onTestFinished, test } from 'vitest'
+import { useRef } from 'react'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
+import type { WindowAdapter } from '../src/index'
 import {
   Platform,
   PlatformLinux,
   PlatformProvider,
   PlatformWindows,
+  useWindowAdapter,
+  useWindowLabel,
 } from '../src/react'
+
+const mocks = vi.hoisted(() => ({
+  isTauri: vi.fn(),
+  getCurrentWebviewWindow: vi.fn(),
+}))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: mocks.isTauri }))
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+  getCurrentWebviewWindow: mocks.getCurrentWebviewWindow,
+}))
+
+const platform = { surface: 'desktop', clientOs: 'linux' } as const
+
+beforeEach(() => {
+  mocks.isTauri.mockReset()
+  mocks.getCurrentWebviewWindow.mockReset()
+})
+
+const createWindow = (label: string): WindowAdapter => ({
+  label: () => label,
+  close: vi.fn().mockResolvedValue(undefined),
+  show: vi.fn().mockResolvedValue(undefined),
+  minimize: vi.fn().mockResolvedValue(undefined),
+  maximize: vi.fn().mockResolvedValue(undefined),
+  setAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
+  isMaximized: vi.fn().mockResolvedValue(false),
+  isFullscreen: vi.fn().mockResolvedValue(false),
+  toggleMaximize: vi.fn().mockResolvedValue(undefined),
+  isMinimized: vi.fn().mockResolvedValue(false),
+  theme: vi.fn().mockResolvedValue(null),
+  setTheme: vi.fn().mockResolvedValue(undefined),
+  onThemeChanged: vi.fn().mockResolvedValue(() => {}),
+})
+
+test('PlatformProvider injects an explicit window adapter and stable context values', async ({
+  onTestFinished,
+}) => {
+  const adapter = createWindow('main')
+  const seen: WindowAdapter[] = []
+  let firstWindow: WindowAdapter | null = null
+  const Probe = () => {
+    const window = useWindowAdapter()
+    const first = useRef<WindowAdapter | null | undefined>(undefined)
+    if (first.current === undefined) first.current = window
+    if (window) seen.push(window)
+    return (
+      <>
+        <span>{useWindowLabel() ?? 'none'}</span>
+        <span data-testid="stable">{String(first.current === window)}</span>
+      </>
+    )
+  }
+
+  const tree = (value: WindowAdapter | null) => (
+    <PlatformProvider platform={platform} bridge="tauri" window={value}>
+      <Probe />
+    </PlatformProvider>
+  )
+  const view = await render(tree(adapter))
+  onTestFinished(() => view.unmount())
+
+  await expect.element(page.getByText('main')).toBeInTheDocument()
+  firstWindow = seen[0]
+  await view.rerender(tree(adapter))
+  expect(seen.length).toBeGreaterThan(1)
+  expect(seen.every((window) => window === adapter)).toBe(true)
+  expect(firstWindow).toBe(adapter)
+  await expect.element(page.getByTestId('stable')).toHaveTextContent('true')
+})
+
+test('an explicit null window stays unavailable instead of resolving the bridge', async ({
+  onTestFinished,
+}) => {
+  const Probe = () => (
+    <>
+      <span>
+        {useWindowAdapter() === null ? 'window:null' : 'window:adapter'}
+      </span>
+      <span>{useWindowLabel() ?? 'label:null'}</span>
+    </>
+  )
+  const view = await render(
+    <PlatformProvider platform={platform} bridge="tauri" window={null}>
+      <Probe />
+    </PlatformProvider>,
+  )
+  onTestFinished(() => view.unmount())
+
+  await expect.element(page.getByText('window:null')).toBeInTheDocument()
+  await expect.element(page.getByText('label:null')).toBeInTheDocument()
+  expect(mocks.getCurrentWebviewWindow).not.toHaveBeenCalled()
+})
+
+test('omitting the window prop falls back to the platform runtime bridge', async ({
+  onTestFinished,
+}) => {
+  const Probe = () => (
+    <>
+      <span>
+        {useWindowAdapter() === null ? 'window:null' : 'window:adapter'}
+      </span>
+      <span>{useWindowLabel() ?? 'label:null'}</span>
+    </>
+  )
+  const view = await render(
+    <PlatformProvider platform={platform} bridge="none">
+      <Probe />
+    </PlatformProvider>,
+  )
+  onTestFinished(() => view.unmount())
+
+  await expect.element(page.getByText('window:null')).toBeInTheDocument()
+  await expect.element(page.getByText('label:null')).toBeInTheDocument()
+})
+
+test('PlatformProvider resolves a missing window adapter once for the bridge', async ({
+  onTestFinished,
+}) => {
+  mocks.getCurrentWebviewWindow.mockReturnValue({
+    label: 'main',
+    close: vi.fn(),
+    show: vi.fn(),
+    minimize: vi.fn(),
+    maximize: vi.fn(),
+    setAlwaysOnTop: vi.fn(),
+    isMaximized: vi.fn(),
+    isFullscreen: vi.fn(),
+    toggleMaximize: vi.fn(),
+    isMinimized: vi.fn(),
+    theme: vi.fn(),
+    setTheme: vi.fn(),
+    onThemeChanged: vi.fn(),
+  })
+  mocks.isTauri.mockReturnValue(true)
+  const Probe = () => <span>{useWindowLabel() ?? 'label:null'}</span>
+  const tree = () => (
+    <PlatformProvider platform={platform} bridge="tauri">
+      <Probe />
+    </PlatformProvider>
+  )
+  const view = await render(tree())
+  onTestFinished(() => view.unmount())
+
+  await expect.element(page.getByText('main')).toBeInTheDocument()
+  expect(mocks.getCurrentWebviewWindow).toHaveBeenCalledOnce()
+
+  await view.rerender(tree())
+  expect(mocks.getCurrentWebviewWindow).toHaveBeenCalledOnce()
+})
+
+test('window hooks resolve once outside a provider and can be overridden', async ({
+  onTestFinished,
+}) => {
+  const adapter = createWindow('tray-menu')
+  const Probe = () => (
+    <>
+      <span>
+        {useWindowAdapter() === null ? 'window:null' : 'window:adapter'}
+      </span>
+      <span>{useWindowLabel() ?? 'label:null'}</span>
+    </>
+  )
+
+  const inside = await render(
+    <PlatformProvider platform={platform} bridge="none" window={adapter}>
+      <Probe />
+    </PlatformProvider>,
+  )
+  onTestFinished(() => inside.unmount())
+  await expect.element(page.getByText('tray-menu')).toBeInTheDocument()
+  await inside.unmount()
+
+  const outside = await render(<Probe />)
+  onTestFinished(() => outside.unmount())
+  await expect.element(page.getByText('window:null')).toBeInTheDocument()
+})
 
 test('platform gates use injected facts and do not mount excluded children', async ({
   onTestFinished,

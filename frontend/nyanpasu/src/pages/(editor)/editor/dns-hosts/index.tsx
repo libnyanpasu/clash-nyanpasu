@@ -10,8 +10,7 @@ import { dnsDraftFromYaml, dnsDraftToYaml } from '@/utils/dns-yaml'
 import { ask, message } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { createWindowAdapter } from '@nyanpasu/platform'
-import { usePlatform } from '@nyanpasu/platform/react'
+import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useClashSystemSettings } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
@@ -45,7 +44,7 @@ function GuardedRouteComponent() {
 
 function RouteComponent() {
   const { clientOs } = usePlatform()
-  const [currentWindow] = useState(createWindowAdapter)
+  const currentWindow = useWindowAdapter()
   const monacoTheme = useMonacoTheme()
 
   const [editorInstance, setEditorInstance] =

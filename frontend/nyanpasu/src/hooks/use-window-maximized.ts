@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
-import { createWindowAdapter } from '@nyanpasu/platform'
-import { useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useCallback, useEffect } from 'react'
+import { useMatchesPlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSuspenseQuery } from '@tanstack/react-query'
 
 const IS_MAXIMIZED_QUERY_KEY = 'isMaximized'
 
 export default function useWindowMaximized() {
   const isMacOS = useMatchesPlatform({ surface: 'desktop', clientOs: 'macos' })
-  const [appWindow] = useState(createWindowAdapter)
+  const appWindow = useWindowAdapter()
 
   // Only `data` is read, so the tracked query re-renders callers when the
   // state changes, not on every fetch.
@@ -27,7 +26,7 @@ export default function useWindowMaximized() {
   const handleToggleMaximize = useCallback(async () => {
     await appWindow?.toggleMaximize()
     await refetch()
-  }, [refetch])
+  }, [appWindow, refetch])
 
   useEffect(() => {
     // Resizing fires an event every frame; ask over IPC once it settles, and

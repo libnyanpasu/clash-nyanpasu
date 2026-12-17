@@ -7,29 +7,40 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  createWindowAdapter,
   detectRuntime,
   matchesPlatform,
   type Bridge,
   type PlatformCondition,
   type PlatformInfo,
   type RuntimeInfo,
+  type WindowAdapter,
 } from './index'
 
 const PlatformContext = createContext<RuntimeInfo | null>(null)
+const WindowContext = createContext<WindowAdapter | null | undefined>(undefined)
 
 export function PlatformProvider({
   platform,
   bridge = 'none',
+  window,
   children,
 }: {
   platform: PlatformInfo
   bridge?: Bridge
+  window?: WindowAdapter | null
   children: ReactNode
 }) {
+  const runtime = useMemo(() => ({ platform, bridge }), [platform, bridge])
+  const resolvedWindow = useMemo(
+    () => (window === undefined ? createWindowAdapter(bridge) : window),
+    [bridge, window],
+  )
+
   return createElement(
     PlatformContext.Provider,
-    { value: { platform, bridge } },
-    children,
+    { value: runtime },
+    createElement(WindowContext.Provider, { value: resolvedWindow }, children),
   )
 }
 
@@ -43,6 +54,24 @@ export function useRuntime(): RuntimeInfo {
 
 export function usePlatform(): PlatformInfo {
   return useRuntime().platform
+}
+
+export function useWindowAdapter(): WindowAdapter | null {
+  const providedWindow = useContext(WindowContext)
+  const runtime = useRuntime()
+  const fallbackWindow = useMemo(
+    () =>
+      providedWindow === undefined
+        ? createWindowAdapter(runtime.bridge)
+        : providedWindow,
+    [providedWindow, runtime.bridge],
+  )
+  return fallbackWindow
+}
+
+export function useWindowLabel(): string | null {
+  const window = useWindowAdapter()
+  return window ? window.label() : null
 }
 
 export function useMatchesPlatform(when: PlatformCondition): boolean {

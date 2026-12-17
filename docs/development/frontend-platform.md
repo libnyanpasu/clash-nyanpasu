@@ -18,9 +18,35 @@ When a feature needs to know the backend host, use a backend query or add an exp
 
 Use the pure `matchesPlatform(info, condition)` for non-React code and `matchPlatform(info, implementations)` to select a callback. String OS keys (`windows`, `macos`, `linux`) mean a desktop app on that OS; use an object such as `{ surface: 'browser', clientOs: 'windows' }` when the client OS matters in a browser. Condition arrays are OR; object fields are AND. `matchPlatform` checks the matching desktop OS before the `desktop` fallback, then invokes the first matching case. It preserves the selected callback's result and does not retry a fallback after a callback throws.
 
-Use the `@nyanpasu/platform/react` subpath for `PlatformProvider`, `usePlatform`, `useMatchesPlatform`, and the `Platform*` render gates. The app creates one runtime snapshot in `main.tsx` and provides it above the router. Tests and embedded component harnesses can wrap the subject in `<PlatformProvider platform={...}>` to make their environment explicit. The hook uses the shared runtime probe when rendered outside a provider; production app routes use the provided snapshot.
+Use the `@nyanpasu/platform/react` subpath for `PlatformProvider`, `usePlatform`, `useMatchesPlatform`, `useWindowAdapter`, `useWindowLabel`, and the `Platform*` render gates. The app creates one runtime snapshot in `main.tsx` and provides it above the router. `PlatformProvider` also accepts an optional `window` prop (`WindowAdapter | null`) and otherwise lazily resolves `createWindowAdapter(bridge)` once for its subtree. Tests and embedded component harnesses can wrap the subject in `<PlatformProvider platform={...} bridge={...} window={...}>` to make both runtime facts and the native window explicit without mocking `@tauri-apps/api/webviewWindow`. The hooks fall back to the shared runtime probe when rendered outside a provider; production app routes use the provided snapshot.
 
-A render gate does not protect module-scope expressions or parent render work. Keep native resource access inside `createWindowAdapter()` or another lazy adapter, and call it only where that capability is used. A missing adapter is an unavailable capability, not an OS guess.
+A render gate does not protect module-scope expressions or parent render work. Keep native resource access inside `useWindowAdapter()` (or `createWindowAdapter()` outside React) and call it only where that capability is used. A missing adapter is an unavailable capability, not an OS guess.
+
+## Application windows
+
+Keep window classification and render gates in the application layer rather than `@nyanpasu/platform`: `@nyanpasu/platform/react` exposes the generic `WindowAdapter` and raw `label` (`string | null`), while `@nyanpasu/nyanpasu` interprets Nyanpasu's window labels.
+
+Pure helpers live in `frontend/nyanpasu/src/utils/app-window.ts` (`@/utils/app-window`):
+
+- `EditorWindowKind` is `'editor-profile' | 'editor-css' | 'editor-dns-hosts'`.
+- `AppWindowKind` is `'main' | 'first-run' | 'tray-menu' | 'editor' | EditorWindowKind | 'unknown'`.
+- `resolveAppWindowKind(label)` maps backend window labels (from `backend/tauri/src/consts.rs` and `backend/tauri/src/window/kinds.rs`) to `AppWindowKind | null`:
+  - `null` (browser or non-native runtime) stays `null`, orthogonal to `PlatformInfo.surface`. Use `PlatformBrowser` or `usePlatform()` for browser checks.
+  - `'main'`, `'first-run'`, and `'tray-menu'` map directly.
+  - `'editor-profile'` or `'editor-profile-*'` maps to `'editor-profile'`; `'editor-css'` or `'editor-css-*'` maps to `'editor-css'`; `'editor-dns-hosts'` maps to `'editor-dns-hosts'`.
+  - `'editor'` or any other `'editor-*'` label maps to `'editor'`.
+  - Any other non-null label maps to `'unknown'`.
+- `isEditorWindowKind(kind)` returns `true` for `'editor'` and all `EditorWindowKind` subtypes.
+- `matchesAppWindow(kind, condition)` accepts a single `AppWindowKind` or a non-empty OR array. `null` never matches. Matching `'editor'` matches `'editor'` as well as `'editor-profile'`, `'editor-css'`, and `'editor-dns-hosts'`.
+- `matchAppWindow(kind, options)` supports both `{ cases, default }` and a handler map keyed by `AppWindowKind`. In the map form, a specific `EditorWindowKind` handler takes precedence over the `'editor'` fallback, which takes precedence over `default`. Like `matchPlatform`, it preserves the selected callback's result and does not retry a fallback after a callback throws.
+
+React bindings live in `frontend/nyanpasu/src/components/window/app-window.tsx` (`@/components/window/app-window`):
+
+- Hooks: `useAppWindowKind()` (`AppWindowKind | null`) and `useMatchesAppWindow(when)`.
+- Generic render gate: `<AppWindow when={...} fallback={...}>`.
+- Short-named render gates: `<MainWindow>`, `<FirstRunWindow>`, `<TrayMenuWindow>`, `<EditorWindow>`, `<ProfileEditorWindow>`, `<CssEditorWindow>`, and `<DnsHostsEditorWindow>`.
+
+Do not compare `appWindow?.label() === '...'` directly in components or repeat `useState(createWindowAdapter)` across React hooks and components; read `useWindowAdapter()`, `useWindowLabel()`, `useAppWindowKind()`, or the window render gates instead.
 
 ## Transport and local adapters
 
@@ -30,8 +56,8 @@ Use `createWindowAdapter()` for Tauri window operations and `createBrowserAdapte
 
 ## Review checklist
 
-- Search frontend source for raw Tauri detection and imports of `getCurrentWebviewWindow` outside `@nyanpasu/platform`.
-- Confirm every gate uses the required dimension: surface, client OS, bridge, backend capability, or viewport.
+- Search frontend source for raw Tauri detection, imports of `getCurrentWebviewWindow` outside `@nyanpasu/platform`, ad-hoc `appWindow?.label() === ...` checks, and repeated `useState(createWindowAdapter)` in React components.
+- Confirm every gate uses the required dimension: surface, client OS, bridge, application window kind, backend capability, or viewport.
 - Check that browser actions remain available where intended and native commands, writes, and subscriptions are not issued from the browser.
 - Exercise desktop and browser snapshots with matching and mismatching OS hints, plus an unknown snapshot. Test that excluded children do not mount.
 - Keep `OS_PLATFORM` and client OS globals out of build config. Use backend queries for package behavior and host-specific capability data.

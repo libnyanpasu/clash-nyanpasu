@@ -9,12 +9,9 @@ import { ComponentProps, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, ButtonProps } from '@nyanpasu/ui/button'
 import useWindowMaximized from '@/hooks/use-window-maximized'
-import { createWindowAdapter } from '@nyanpasu/platform'
-import { PlatformDesktop } from '@nyanpasu/platform/react'
+import { PlatformDesktop, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
-
-const getAppWindow = () => createWindowAdapter()
 
 const CtrlButton = ({ className, ...props }: ButtonProps) => {
   return (
@@ -32,11 +29,12 @@ const CtrlButton = ({ className, ...props }: ButtonProps) => {
 const AlwaysOnTopButton = () => {
   const { value: alwaysOnTop, upsert: upsertAlwaysOnTop } =
     useSetting('always_on_top')
+  const appWindow = useWindowAdapter()
 
   const handleToggleAlwaysOnTop = useCallback(async () => {
     await upsertAlwaysOnTop(!alwaysOnTop)
-    await getAppWindow()?.setAlwaysOnTop(!alwaysOnTop)
-  }, [alwaysOnTop, upsertAlwaysOnTop])
+    await appWindow?.setAlwaysOnTop(!alwaysOnTop)
+  }, [alwaysOnTop, appWindow, upsertAlwaysOnTop])
 
   return (
     <CtrlButton
@@ -64,9 +62,11 @@ const AlwaysOnTopButton = () => {
 }
 
 const MinimizeButton = () => {
+  const appWindow = useWindowAdapter()
+
   const handleMinimize = useCallback(async () => {
-    await getAppWindow()?.minimize()
-  }, [])
+    await appWindow?.minimize()
+  }, [appWindow])
 
   return (
     <CtrlButton
@@ -100,6 +100,8 @@ const CloseButton = ({
 }: {
   beforeClose?: () => Promise<boolean>
 }) => {
+  const appWindow = useWindowAdapter()
+
   const handleClose = useCallback(async () => {
     if (beforeClose) {
       const result = await beforeClose()
@@ -109,8 +111,8 @@ const CloseButton = ({
       }
     }
 
-    await getAppWindow()?.close()
-  }, [beforeClose])
+    await appWindow?.close()
+  }, [appWindow, beforeClose])
 
   return (
     <CtrlButton onClick={handleClose} data-slot="window-control-close-button">

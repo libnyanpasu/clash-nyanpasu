@@ -80,6 +80,7 @@ test('service detail opens from the actions menu and fits the window', async ({
     <PlatformProvider
       platform={{ surface: 'desktop', clientOs: 'linux' }}
       bridge="tauri"
+      window={null}
     >
       <AllPermissions>
         <ServiceOperationProvider>

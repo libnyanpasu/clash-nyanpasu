@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import { SharedTooltipTrigger } from '@nyanpasu/ui/shared-tooltip'
+import { usePublish } from '@/components/activity/activity-provider'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import {
   calculateSubscriptionQuota,
@@ -14,7 +15,6 @@ import { getLocale } from '@/paraglide/runtime'
 import { formatError } from '@/utils'
 import { formatDate, formatRelativeTime } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
-import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
   compositionMembersOf,
@@ -36,21 +36,32 @@ export function ProfileCardUpdate({
   disabled: boolean
 }) {
   const { update } = useProfileMutations()
-  const task = useBlockTask(
-    `update-remote-profile-${profile.uid}`,
-    async () => {
-      try {
-        await update.mutateAsync({ uid: profile.uid, option: null })
-      } catch (error) {
-        message(formatError(error), {
-          title: m.profile_card_update_failed(),
-          kind: 'error',
-          error,
-        })
-      }
-    },
+  const publish = usePublish()
+  const key = 'profile.manual:' + profile.uid
+  const task = useBlockTask('update-remote-profile-' + profile.uid, () =>
+    update.mutateAsync({ uid: profile.uid, option: null }),
   )
-  const refresh = useLockFn(() => task.execute())
+  const refresh = useLockFn(async () => {
+    try {
+      await task.execute()
+      publish({ type: 'remove', key })
+    } catch (error) {
+      publish({
+        type: 'upsert',
+        notice: {
+          key,
+          source: 'profile',
+          severity: 'error',
+          title: {
+            key: 'activity_manual_refresh',
+            params: { name: profile.name },
+          },
+          detail: formatError(error),
+          actions: [{ kind: 'details' }, { kind: 'profile', id: profile.uid }],
+        },
+      })
+    }
+  })
 
   return (
     <ProfileCardAction label={m.profile_subscription_update()}>

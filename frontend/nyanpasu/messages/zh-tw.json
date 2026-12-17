@@ -2339,6 +2339,7 @@
   "activity_core_download": "正在下載 {name}",
   "activity_core_updated": "已將 {name} 更新至 {version}",
   "activity_save_failed": "儲存設定失敗",
+  "activity_manual_refresh": "訂閱「{name}」更新失敗",
   "common_copy_error_details": "複製錯誤詳細資訊",
   "common_open": "開啟",
   "common_cut": "剪下",

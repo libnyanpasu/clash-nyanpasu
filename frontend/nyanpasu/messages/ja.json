@@ -2339,6 +2339,7 @@
   "activity_core_download": "{name} をダウンロード中",
   "activity_core_updated": "{name} を {version} に更新しました",
   "activity_save_failed": "設定を保存できませんでした",
+  "activity_manual_refresh": "「{name}」を更新できませんでした",
   "common_copy_error_details": "エラーの詳細をコピー",
   "common_open": "開く",
   "common_cut": "切り取り",

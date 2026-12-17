@@ -181,6 +181,7 @@ async function open(
       <PlatformProvider
         platform={{ surface: 'desktop', clientOs: 'windows' }}
         bridge="tauri"
+        window={null}
       >
         <TestQueryProvider client={client}>
           <LanguageProvider>

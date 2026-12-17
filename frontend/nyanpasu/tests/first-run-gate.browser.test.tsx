@@ -98,6 +98,7 @@ async function open(surface: 'desktop' | 'browser', onMount = vi.fn()) {
     <PlatformProvider
       platform={{ surface, clientOs: 'windows' }}
       bridge={surface === 'desktop' ? 'tauri' : 'none'}
+      window={null}
     >
       <TestQueryProvider client={client} rpc={rpc}>
         <FirstRunGate>

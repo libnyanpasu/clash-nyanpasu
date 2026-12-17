@@ -51,6 +51,7 @@ test('chooses a preset and a native-dialog custom path through the dedicated com
     <PlatformProvider
       platform={{ surface: 'desktop', clientOs }}
       bridge="tauri"
+      window={null}
     >
       <TestQueryProvider client={client}>
         <ProfileFileOpenerSelector />

@@ -8,9 +8,15 @@ import { useBreakpoint } from '@nyanpasu/hooks'
 import { Button, LinearProgress, NoticeCard, NoticeStack } from '@nyanpasu/ui'
 import { ActivityAction } from './activity-action'
 import { useRunningTasks } from './activity-entry'
-import { translate } from './activity-messages'
+import {
+  activityTime,
+  groupNames,
+  sourceName,
+  translate,
+} from './activity-messages'
 import { useActivity, usePublish } from './activity-provider'
 import { attention, selectOverlay } from './activity-reducer'
+import { SubscriptionRetry } from './subscription-retry'
 import type { Notice } from './types'
 
 const icons = { error: ErrorIcon, warning: Warning, success: Check, info: Info }
@@ -58,8 +64,9 @@ function FloatingNotice({
       clock.left -= performance.now() - start
     }
   }, [clock, n, paused, publish])
-  const actions =
-    group.length > 1 ? [{ kind: 'tasks' } as const] : (n.actions ?? [])
+  const actions = n.actions ?? []
+  const grouped = group.length > 1
+  const subscription = !!n.subscription
   const action = (index: number) =>
     actions[index] && <ActivityAction action={actions[index]} notice={n} />
   return (
@@ -74,19 +81,37 @@ function FloatingNotice({
     >
       <NoticeCard
         tone={n.severity}
+        contentKey={group
+          .map((item) => item.key + ':' + item.revision)
+          .join('|')}
+        meta={sourceName(n.source) + ' · ' + activityTime(n.updatedAt)}
         icon={<Icon className="size-5" />}
         title={
           group.length > 1
             ? m.activity_group({ count: group.length })
             : translate(n.title)
         }
-        count={group.length === 1 && !n.busy ? n.count : undefined}
-        body={n.body && translate(n.body)}
+        count={
+          !grouped && !n.busy && n.state !== 'resolved' ? n.count : undefined
+        }
+        body={grouped ? groupNames(group) : n.body && translate(n.body)}
         progress={n.busy && <LinearProgress indeterminate />}
         closeLabel={m.common_close()}
         onClose={dismiss}
-        secondaryAction={actions.length === 2 && action(0)}
-        primaryAction={action(actions.length - 1)}
+        secondaryAction={
+          grouped ? (
+            <ActivityAction action={{ kind: 'tasks' }} notice={n} />
+          ) : (
+            (subscription || actions.length === 2) && action(0)
+          )
+        }
+        primaryAction={
+          subscription ? (
+            <SubscriptionRetry group={group} />
+          ) : (
+            action(actions.length - 1)
+          )
+        }
       />
     </div>
   )
@@ -106,13 +131,21 @@ export function NoticeOverlay() {
   if (!cards.length) return null
   const summary = overflow > 0 && (
     <Button
-      className="pointer-events-auto self-center"
+      className="pointer-events-auto w-full justify-between px-4 text-xs whitespace-normal"
       variant="tonal"
       onClick={() => publish({ type: 'panel', open: true })}
     >
-      {narrow
-        ? m.activity_more_compact({ count: overflow, running: running.length })
-        : m.activity_more({ count: overflow })}
+      <span>
+        {narrow
+          ? m.activity_more_compact({
+              count: overflow,
+              running: running.length,
+            })
+          : m.activity_more({ count: overflow })}
+      </span>
+      <span className="text-primary">
+        {narrow ? m.activity_expand() : m.activity_open()}
+      </span>
     </Button>
   )
   return (

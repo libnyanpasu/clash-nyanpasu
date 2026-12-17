@@ -45,6 +45,7 @@ export interface EventData {
   actions?: Action[]
   severity: Severity
   groupKey?: string
+  subscription?: { uid: string; name: string }
   count?: number
   persistent?: boolean
   busy?: boolean

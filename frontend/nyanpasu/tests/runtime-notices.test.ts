@@ -25,7 +25,12 @@ test('auto restart revises one notice and preserves count', () => {
     prev = next
   }
   expect(state.notices).toMatchObject([
-    { count: 2, state: 'resolved', revision: 3 },
+    {
+      count: 2,
+      state: 'resolved',
+      revision: 3,
+      body: { key: 'activity_recovery_detail', params: { count: 2 } },
+    },
   ])
   expect(coreNotices(undefined, attempt)).toMatchObject([
     { notice: { silent: true } },

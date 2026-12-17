@@ -34,7 +34,18 @@ export function coreNotices(prev: Core | undefined, next: Core): Change[] {
   if (prev?.kind === 'host_unreachable')
     changes.push({ type: 'remove', key: 'service.connection' })
   if (kind === 'running' || kind === 'fallback')
-    changes.push({ type: 'resolve', key, title: { key: 'activity_recovered' } })
+    changes.push({
+      type: 'resolve',
+      key,
+      title: { key: 'activity_recovered' },
+      body:
+        prev?.kind === 'restarting' && prev.restartAttempt
+          ? {
+              key: 'activity_recovery_detail',
+              params: { count: prev.restartAttempt },
+            }
+          : undefined,
+    })
   if (kind === 'stopped' || kind === 'switching' || kind === 'stopping')
     changes.push({ type: 'remove', key })
   if (kind === 'stopped_error') {

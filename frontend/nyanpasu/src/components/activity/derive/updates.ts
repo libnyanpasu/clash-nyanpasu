@@ -58,6 +58,7 @@ export function updates(prev: Update | undefined, s: Update): Change[] {
     notice = {
       ...base,
       title: { key: 'activity_ready', params: { version } },
+      body: { key: 'activity_install_hint' },
       persistent: true,
       actions: [{ kind: 'update' }, { kind: 'install' }],
     }

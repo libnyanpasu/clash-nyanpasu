@@ -30,10 +30,14 @@ export function ActivityEntryButton({
       size="sm"
       aria-label={label}
       aria-expanded={expanded}
-      className={cn('relative overflow-visible', className)}
+      className={cn(
+        'relative overflow-visible',
+        expanded && 'bg-secondary-container text-on-secondary-container',
+        className,
+      )}
       {...props}
     >
-      <Bell className="size-5" />
+      <Bell className={running ? 'size-4' : 'size-5'} />
       {running && (
         <CircularProgress
           aria-hidden

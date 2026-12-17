@@ -81,9 +81,7 @@ export async function updateProviders(
   if (!names.length) return
   const id = 'provider.update_all:' + kind
   const title =
-    kind === 'retryProvider'
-      ? 'providers_proxies_title'
-      : 'providers_rules_title'
+    kind === 'retryProvider' ? 'activity_batch_proxy' : 'activity_batch_rule'
   publish({
     type: 'task',
     task: {

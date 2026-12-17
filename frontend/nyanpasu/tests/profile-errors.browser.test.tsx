@@ -401,7 +401,7 @@ test.for([true, false])(
       expect(method).toBe('open_candidate_config_window')
       opened.push(params)
     })
-    await message(formatError(keptError), { kind: 'error', error: keptError })
+    await message(formatError(keptError), { error: keptError })
     await page.getByRole('button', { name: m.common_details() }).click()
     const candidateButton = page.getByRole('button', {
       name: m.inspect_candidate_view(),

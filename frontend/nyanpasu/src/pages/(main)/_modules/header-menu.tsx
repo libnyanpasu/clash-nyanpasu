@@ -47,12 +47,12 @@ const UpdateButton = () => {
           : m.header_new_version()}
       </Link>
 
-      <span className="bg-on-error-container absolute top-1 right-0.5 size-1.5 rounded-full" />
+      <span className="bg-primary absolute top-1 right-0.5 size-1.5 rounded-full" />
 
       <span
         className={cn(
           'absolute top-1 right-0.5 size-1.5 animate-ping rounded-full',
-          'bg-on-error-container',
+          'bg-primary',
         )}
       />
     </div>
@@ -90,7 +90,7 @@ export function HeaderTitleMenu({ className }: { className?: string }) {
 
           {hasNewVersion && (
             <span
-              className="bg-on-error-container size-1.5 shrink-0 rounded-full"
+              className="bg-primary size-1.5 shrink-0 rounded-full"
               aria-hidden="true"
             />
           )}

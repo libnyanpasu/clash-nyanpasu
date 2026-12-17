@@ -819,7 +819,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "regex",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "shlex 2.0.1",
  "syn 2.0.119",
 ]
@@ -970,7 +970,7 @@ dependencies = [
  "boa_string",
  "indexmap 2.15.0",
  "num-bigint 0.5.1",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "strum",
 ]
 
@@ -1014,7 +1014,7 @@ dependencies = [
  "portable-atomic",
  "rand 0.10.5",
  "regress",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "ryu-js",
  "serde",
  "serde_json",
@@ -1055,7 +1055,7 @@ dependencies = [
  "indexmap 2.15.0",
  "once_cell",
  "phf 0.14.0",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "static_assertions",
 ]
 
@@ -1088,7 +1088,7 @@ dependencies = [
  "num-bigint 0.5.1",
  "num-traits",
  "regress",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
@@ -1103,7 +1103,7 @@ dependencies = [
  "bytemuck",
  "futures",
  "futures-lite",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "url",
 ]
 
@@ -1116,7 +1116,7 @@ dependencies = [
  "fast-float2",
  "itoa",
  "pastey",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "ryu-js",
  "static_assertions",
 ]
@@ -1156,7 +1156,7 @@ dependencies = [
  "boa_engine",
  "boa_gc",
  "comfy-table",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
@@ -1871,7 +1871,7 @@ dependencies = [
  "rfd",
  "runas",
  "rust-i18n",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustc_version",
  "semver",
  "serde",
@@ -6201,7 +6201,7 @@ dependencies = [
  "mlua-sys",
  "num-traits",
  "parking_lot 0.12.5",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "serde-value",
 ]
@@ -7684,7 +7684,7 @@ dependencies = [
  "postcard",
  "proptest",
  "redb",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "serde",
  "snafu 0.9.2",
  "strum",
@@ -8623,7 +8623,7 @@ dependencies = [
  "allocator-api2",
  "hashbrown 0.17.1",
  "oxc_data_structures",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
 ]
 
 [[package]]
@@ -8747,7 +8747,7 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "oxc_syntax",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "seq-macro",
  "simdutf8",
 ]
@@ -8766,7 +8766,7 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "phf 0.14.0",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "unicode-id-start",
 ]
 
@@ -9489,7 +9489,7 @@ dependencies = [
  "pin-project-lite",
  "quinn-proto",
  "quinn-udp",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustls",
  "socket2",
  "thiserror 2.0.21",
@@ -9511,7 +9511,7 @@ dependencies = [
  "rand 0.10.5",
  "rand_pcg",
  "ring",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "rustls",
  "rustls-pki-types",
  "slab",
@@ -10236,9 +10236,9 @@ checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.4"
+version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
+checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustc_version"
@@ -10552,7 +10552,7 @@ dependencies = [
  "log",
  "new_debug_unreachable",
  "precomputed-hash",
- "rustc-hash 2.1.4",
+ "rustc-hash 2.1.5",
  "servo_arc",
  "smallvec",
 ]

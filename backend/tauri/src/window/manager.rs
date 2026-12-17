@@ -260,6 +260,10 @@ impl WindowManager {
             }
         };
 
+        if let Some(icon) = crate::desktop::logo_easter_egg::window_icon(app_handle) {
+            builder = builder.icon(icon)?;
+        }
+
         let builder = engine::configure_builder(builder);
 
         #[cfg(windows)]

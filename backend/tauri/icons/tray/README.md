@@ -55,3 +55,26 @@ across, the size of the hand-exported icons it replaces. Any margin would only
 shrink the cat in the tray, which scales the whole square to its slot; on
 macOS the tray loader adds the menu bar's padding itself. The tray loader reads
 the PNGs; application and installer icons remain at `icons/`.
+
+## Easter egg window icons
+
+The same command renders `icons/easter-eggs/<look>.png`, the window icons of
+the logo's holiday looks, from `logo.svg` and the accessory art in
+`frontend/nyanpasu/src/assets/image/easter-eggs/`. Each is 512 × 512 on the
+canvas of the original Christmas icon (`logo-christmas.png`): the cat keeps the
+app icon's size, and the accessories must stay inside that canvas, which
+`lint:tray-icons` and its tests check. The tray does not wear the looks yet.
+
+Each look also has a 1024 × 1024 macOS Dock icon,
+`icons/easter-eggs/macos/<look>.png`. macOS neither rounds nor pads an icon it is
+given, so the canvas above is scaled onto a white tile with the shape of Apple's
+icon template (the iOS 27 Icon Templates), inside the same margin as the bundled
+`icon.icns`, so the Dock icon is as large as that one. The cat keeps the size it
+has there, and is centered optically on the tile, where the template's grid
+crosses: down by the extent of the cat with its accessory, across by the cat's
+body, which the accessory pulls half of the way towards the middle of the body and
+the accessory together, and the tail does not count. The generator reads the tile from
+`scripts/src/generate/tray-icons/macos-icon-tile.png`: the alpha of an Icon
+Composer export of the template, so the corners are Apple's own. The app sets the
+icon as its application icon, and the bundled icon returns when the logo wears no
+look.

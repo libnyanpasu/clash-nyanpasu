@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 490">
+  <defs>
+    <clipPath id="party-hat-cone">
+      <path d="M108 104 C126 50 146 0 168 -14 C196 26 228 70 256 100 C204 116 156 116 108 104 Z"/>
+    </clipPath>
+  </defs>
+  <path fill="#ff7eb6" d="M108 104 C126 50 146 0 168 -14 C196 26 228 70 256 100 C204 116 156 116 108 104 Z"/>
+  <g clip-path="url(#party-hat-cone)" fill="none" stroke="#ffd54f" stroke-width="22" stroke-linecap="round">
+    <path d="M96 40 L240 -40 M96 104 L270 8"/>
+  </g>
+  <path fill="none" stroke="currentColor" stroke-width="14" stroke-linejoin="round" d="M108 104 C126 50 146 0 168 -14 C196 26 228 70 256 100 C204 116 156 116 108 104 Z"/>
+  <circle fill="#4fc3f7" stroke="currentColor" stroke-width="12" cx="168" cy="-24" r="20"/>
+</svg>

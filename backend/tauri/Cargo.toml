@@ -252,6 +252,7 @@ specta = { version = '^2.0.0-rc.28', features = [
 tauri-plugin-global-shortcut = '2.2.0'
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2 = '0.6'
 objc2-app-kit = { version = '0.3.1', features = [
   'NSAppearance',
   'NSApplication',
@@ -259,6 +260,7 @@ objc2-app-kit = { version = '0.3.1', features = [
   'NSColor',
   'NSColorSpace',
   'NSControl',
+  'NSImage',
   'NSResponder',
   'NSRunningApplication',
   'NSStatusBarButton',

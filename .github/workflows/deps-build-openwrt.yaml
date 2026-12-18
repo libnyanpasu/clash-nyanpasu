@@ -30,15 +30,17 @@ on:
 jobs:
   build-musl-binaries:
     name: Build No-AES Musl Binaries (${{ matrix.arch }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        arch:
-          - x86_64
-          - aarch64
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
 
     steps:
       - name: Checkout repository
@@ -50,13 +52,8 @@ jobs:
       - name: Install Rust toolchain and musl target
         shell: bash
         run: |
-          if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            rustup target add x86_64-unknown-linux-musl
-            sudo apt-get update && sudo apt-get install -y musl-tools binutils
-          else
-            rustup target add aarch64-unknown-linux-musl
-            sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu musl-tools binutils-aarch64-linux-gnu
-          fi
+          rustup target add "${{ matrix.arch }}-unknown-linux-musl"
+          sudo apt-get update && sudo apt-get install -y musl-tools binutils
 
       - name: Install Node.js
         uses: actions/setup-node@v7.2.0
@@ -77,9 +74,12 @@ jobs:
       - name: Install repository dependencies
         run: pnpm install --frozen-lockfile
 
+      # cc-rs falls back to musl-gcc for x86_64-unknown-linux-musl, but only
+      # looks for aarch64-linux-musl-gcc on aarch64; point it at musl-gcc so C
+      # dependencies compile against musl headers instead of host glibc.
       - name: Build zero-AES musl binaries
         env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-gnu-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
         run: pnpm run openwrt:build:binaries -- --arch ${{ matrix.arch }} --out-dir dist/openwrt-prebuilt
 
       - name: Upload prebuilt musl binaries

@@ -73,3 +73,40 @@
 - **权限与安全硬隔离**：`Authority::offers()` 统一强制全 HTTP 凭证上限；`External` 依赖图、最终产物嵌套字段与 Provider、全链路出站 SSRF（含 Mihomo 延迟测试）、Lua/Boa 硬沙箱与可终止内存隔离、原生 `rpcd` exec 异步降权与跨服务 ACL 拒绝、零 `stdout` 凭证泄漏全部通过自动化对抗测试。
 - **生命周期与存储保护**：`kill -9` 不留孤儿核心、重启遵循持久意图；24 小时压测 + 100 次切节点 + 10 次订阅更新实际 Flash 写入量 ≤ 2 MiB。
 - **网络数据面与分包验收（M4–M5）**：QEMU VM 真实 `fw4` 环境下 TProxy/Mode B DNS/TUN/IPv6、重载保活与崩溃 `≤ 10s` fail-safe 恢复实证通过；多子架构 × 双包管理器安装、保留配置升级与卸载归零验证通过并记录体积/RSS。
+
+---
+
+## 5. 路由器运维选项与诊断包
+
+### 5.1 开机可靠性（UCI `nyanpasu.main.*`，LuCI **System** 页可编辑）
+
+| 选项           | 默认 | 说明                                                                                                                                                                                                                   |
+| -------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_delay`  | `0`  | 开机后延迟 N 秒（0–600）再启动。仅对开机生效，手动 `start`/`restart` 不延迟。                                                                                                                                          |
+| `wait_for_wan` | `0`  | 开机时等到内核出现默认路由（IPv4，或经真实接口的 IPv6）再启动；超时（默认 60 秒，高级选项 `wait_for_wan_timeout`，上限 600）后记录 `daemon.warn` 并照常启动。                                                          |
+| `restart_cron` | 空   | 五段 cron 表达式（仅数字与 `* / , -`，拒绝 `@reboot` 等宏与任何 shell 元字符）。非空且服务启用时，在 `/etc/crontabs/root` 维护**唯一一条**带 `# nyanpasu-managed:restart` 标记的 `/etc/init.d/nyanpasu restart` 记录。 |
+
+- **procd 模式**：覆盖 `boot()`。未设置延迟/等待时与默认行为完全一致（内联 `start`）；设置后在后台子 shell 中等待再调用 `start`，因此不会阻塞 rcS 与其他服务，`start_service` 仍由 procd 正常托管，崩溃重启（`respawn`）不会重复延迟。不使用 `procd_add_interface_trigger`，因为默认路由所在接口名事先未知，且该触发器每次接口 up 都会触发。后台等待以 `/var/run/nyanpasu-boot.pending` 标记取消：`start`/`stop` 删除标记，等待循环每秒检查。
+- **cron 记录**：仅重写带标记的行，其余行（含其他用户的 crontab 文件）逐字保留；内容无变化时不写文件、不重载 cron，重复执行幂等。服务 `stop`、禁用、`restart_cron` 置空/非法、以及软件包 `prerm`（`/etc/init.d/nyanpasu cron_remove`）都会移除该记录；`restart` 与 `reload` 保留它，避免 cron 触发的重启在执行中改写 crontab。写入后在 cron 已启用/运行时执行 `/etc/init.d/cron reload`。
+
+### 5.2 诊断包（LuCI **Overview** → Download Diagnostics）
+
+`diagnostics_bundle` rpcd 方法（仅 `write` ACL，已纳入 ACL 一致性测试）返回单个脱敏纯文本文件（上限 256 KiB，单节 48 KiB，超出会截断并标注）。`nyanpasu-rpcd` 先以 root 读取仅 root 可得的事实，再降权到 `650:650` 才访问 `nyanpasu-server` 与核心二进制；`nyanpasu-server` 本身始终非特权。
+
+| 内容                                                                                                                 | 来源与权限                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/etc/openwrt_release`、`uname -srm`、`nyanpasu*`/`mihomo` 包版本（`apk list -I` 或 `opkg list-installed`）          | rpcd（root）                                                                                     |
+| 服务运行/自启状态、Socket/核心/Geodata 就绪                                                                          | rpcd `service_status`（root，`init.d running/enabled`）                                          |
+| `uci show nyanpasu`                                                                                                  | rpcd（root）                                                                                     |
+| 透明代理冲突报告、`nft list table inet nyanpasu`、`ip rule`、`ip -6 rule`、`ip [-6] route show table <本程序路由表>` | `nyanpasu-netd diagnostics`（root；`nyanpasu-tproxy` 未安装时标注 `not installed`）              |
+| 相关 `logread` 行（含 `nyanpasu`/`mihomo`/`fw4`/`firewall`，最近 200 行）                                            | rpcd（root）                                                                                     |
+| `nyanpasu-server --version`、核心 `-v`（读取 UCI `core_bin`）                                                        | 降权后（650）执行                                                                                |
+| 核心状态摘要、核心日志状态与最近 200 条核心日志                                                                      | 降权后经本地 Socket：`get_core_status_summary`、`get_core_log_status_summary`、`query_core_logs` |
+
+应用日志经 procd `stderr` 进入 syslog，故由 `logread` 覆盖；核心日志存于 redb，只能经 RPC 读取。任何一项失败只在该节内标注 `(unavailable: …)`，不影响其余内容。
+
+**脱敏规则**（每一节在写入前经 `diagnostics::redact_text`，幂等）：
+
+1. 所有非回环 URL（订阅链接、`ss://`、`vless://` 等，含用户信息、路径、查询与片段）替换为 `scheme://<redacted-url>`；`127.0.0.1`/`localhost`/`[::1]` 的 URL 保留，但其中的敏感参数仍会被规则 2 处理。
+2. 键名含 `secret`、`token`、`password`、`passwd`、`passphrase`、`private_key`（及 `private-key`/`privatekey`）、`preshared`、`psk`、`authorization`、`cookie`、`api_key`、`access_key`、`credential`、`uuid`（不区分大小写）的值替换为 `<redacted>`，支持 `k=v`、`k: v`、`"k":"v"`（含单行紧凑 JSON）与 UCI `option k 'v'` / `uci show` 形式；`authorization`/`cookie` 的值取整行；空值保留以便判断“未设置”。
+3. 局限：核心日志中的目标域名等非凭证信息不会被移除，LuCI 在下载时提示用户分享前自行检查。

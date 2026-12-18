@@ -147,10 +147,10 @@ jobs:
           $condition = '${{ inputs.arch }}'
           switch ($condition) {
             'x86_64' {
-              pnpm run prepare:check
+              pnpm run prepare:check --nsis
             }
             'aarch64' {
-              pnpm run prepare:check --arch arm64 --sidecar-host aarch64-pc-windows-msvc
+              pnpm run prepare:check --nsis --arch arm64 --sidecar-host aarch64-pc-windows-msvc
             }
           }
 

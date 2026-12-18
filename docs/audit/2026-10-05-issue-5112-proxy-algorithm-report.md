@@ -65,7 +65,7 @@ Mihomo 默认 main 不含内核实现，实际核查使用 Meta。Meow 从干净
 
 这里的“已注册”只表示服务端存在该路由，不是通过 clash-api 的兼容性结论。当前 `groups()` 的 `/group/` + Vec 契约与 Mihomo 相符；Meow 首先会在该路径返回 404，改为 `/group` 后仍有 map/Vec 的解码差异；Clash-rs 则没有组列表。不能将这三种情况统称为“group API 不支持”，也不能把 Mihomo 的正确客户端定义说成需要修复的服务端接口。
 
-组测速也不能只按 URL 归为同一能力。现有 `group_delay` 返回 `IndexMap<ProxyName, u16>`；Mihomo 汇总成功成员的延迟，Meow 按成员名返回详细探测结果，而 Clash-rs 的处理函数只返回**请求的组名对应的单个延迟**，取测试前活跃成员的结果，无法定位时退回组结果。相同 JSON map 外形不代表相同键语义。[Clash-rs 组处理](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L78)、[测速辅助函数](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/utils.rs#L22)
+组测速也不能只按 URL 归为同一能力。现有 `group_delay` 返回 `IndexMap<ProxyName, u16>`；Mihomo 汇总成功成员的延迟，Meow 按成员名返回详细探测结果，而 Clash-rs 的处理函数只返回**请求的组名对应的单个延迟**，取测试前活跃成员的结果，无法定位时退回组结果。相同 JSON map 外形不代表相同键语义。[Clash-rs 组处理](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L78)、[测速辅助函数](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/utils.rs#L22)
 
 参数也有差异：crate 的 DelayQuery 按 Mihomo 组接口允许 `1..=i32::MAX` 毫秒，Meow 与 Clash-rs 处理函数解析为 u16；Clash-rs 的 DelayRequest 只有 url/timeout，不消费 expected。Meow 与 Mihomo 的失败结果汇总也并非完全一致。详细源码对照见 [接口调查中的组测速一节](2026-10-05-proxy-core-api-report.md)。本轮没有执行测速，不把这部分计作已通过的二进制功能测试；本 issue 的发现算法不依赖它。
 

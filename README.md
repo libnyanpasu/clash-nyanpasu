@@ -187,7 +187,7 @@ Clash Nyanpasu builds on the work of the open-source community, including:
   project's foundations, inspiration, and fixes.
 - [Clash](https://github.com/Dreamacro/clash),
   [Mihomo](https://github.com/MetaCubeX/mihomo),
-  [Clash Rust](https://github.com/ibigbug/clash-rs), and
+  [Clash Rust](https://github.com/oxi-proxy/clash-rs), and
   [Meow](https://github.com/meow-rs/meow-rs), for their proxy cores.
 - [Clash for Windows](https://github.com/Fndroid/clash_for_windows_pkg), for
   inspiration.

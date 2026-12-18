@@ -12,11 +12,11 @@
 
 按主要实现语言存放，已有 Meow 工作树更新前是干净状态，使用 fetch 与 fast-forward 更新，没有覆盖本地修改。
 
-| 内核     | 上游                                                    | 本地目录                    | 本次操作与最终提交                                                                                     |
-| -------- | ------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Clash-rs | [ibigbug/clash-rs](https://github.com/ibigbug/clash-rs) | `G:\Programs\Rust\clash-rs` | 新克隆，`master`，`0cf7ed5f6a99a6ea6d62afd9188963657f796d4c`                                           |
-| Meow     | [madeye/meow-rs](https://github.com/madeye/meow-rs)     | `G:\Programs\Rust\meow-rs`  | `main` 从 `7b20befaf6fe578ddc55ea774071c423ea18ba80` 快进至 `3c27aca92d64c7194c6b590e529da46465fbb7eb` |
-| Mihomo   | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) | `G:\Programs\Go\mihomo`     | 新克隆，切换至跟踪 `origin/Meta` 的 `Meta`，`88dcbf7f1614a67c3b36b848ee3592dfa92ada36`                 |
+| 内核     | 上游                                                        | 本地目录                    | 本次操作与最终提交                                                                                     |
+| -------- | ----------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Clash-rs | [oxi-proxy/clash-rs](https://github.com/oxi-proxy/clash-rs) | `G:\Programs\Rust\clash-rs` | 新克隆，`master`，`0cf7ed5f6a99a6ea6d62afd9188963657f796d4c`                                           |
+| Meow     | [madeye/meow-rs](https://github.com/madeye/meow-rs)         | `G:\Programs\Rust\meow-rs`  | `main` 从 `7b20befaf6fe578ddc55ea774071c423ea18ba80` 快进至 `3c27aca92d64c7194c6b590e529da46465fbb7eb` |
+| Mihomo   | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo)     | `G:\Programs\Go\mihomo`     | 新克隆，切换至跟踪 `origin/Meta` 的 `Meta`，`88dcbf7f1614a67c3b36b848ee3592dfa92ada36`                 |
 
 Mihomo 默认 `main` 当前只含仓库说明等文件，不能将它误认为内核源码分支。`origin/Alpha` 为 `9f053c49075de076d83d3e5918241e410f7e9adf`，已另外核查其组和代理路由与 Meta 的差异；这两个路由文件没有差异。最终三个工作树均干净。
 
@@ -92,9 +92,9 @@ Mihomo 默认 `main` 当前只含仓库说明等文件，不能将它误认为�
 
 ### Clash-rs 的组信息来源
 
-[`group::routes`](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L42) 只挂载 `/{name}/delay`。stable、manifest Alpha 与当前 master 的该结论相同。
+[`group::routes`](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L42) 只挂载 `/{name}/delay`。stable、manifest Alpha 与当前 master 的该结论相同。
 
-组全集应从 [`get_proxies`](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/outbound/manager.rs#L183) 的运行时注册表识别。[组序列化 trait](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/proxy/group/mod.rs#L28) 为组填充 `all`；该注册表不包含 provider 节点全集，需另读 provider 响应。
+组全集应从 [`get_proxies`](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/outbound/manager.rs#L183) 的运行时注册表识别。[组序列化 trait](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/proxy/group/mod.rs#L28) 为组填充 `all`；该注册表不包含 provider 节点全集，需另读 provider 响应。
 
 这里还有一个跨内核差异：当前构建逻辑在加载组之后重新插入 GLOBAL。本轮 0.10.8 对显式 GLOBAL 配置返回了重新合成的 GLOBAL，成员甚至包含 `GLOBAL` 自身。将捕获响应代入现有纯转换条件，会把 GLOBAL 再放进普通 `groups`；这是转换模型结果，不代表应用已越过前述 404 成功取得快照。不能把 Mihomo 的自定义 GLOBAL 行为推广到所有内核，也不能依赖任何一种 GLOBAL 合成策略发现组。
 
@@ -109,7 +109,7 @@ Mihomo 默认 `main` 当前只含仓库说明等文件，不能将它误认为�
 | 成功响应键       | 成功测得的成员名                          | 成员名                                         | 请求的组名，只有一个结果                                                                 |
 | 结果与失败处理   | 组 URLTest 汇总成功成员；无成功结果时错误 | 汇总详细结果；超时返回 504，非超时失败项可为 0 | 测试组及成员，返回当前活跃成员的延迟，无法定位活跃成员时使用组结果；选中结果失败返回 400 |
 
-依据：[Mihomo 组处理](https://github.com/MetaCubeX/mihomo/blob/88dcbf7f1614a67c3b36b848ee3592dfa92ada36/hub/route/groups.go#L53) 与 [GroupBase.URLTest](https://github.com/MetaCubeX/mihomo/blob/88dcbf7f1614a67c3b36b848ee3592dfa92ada36/adapter/outboundgroup/groupbase.go#L237)、[Meow get_group_delay](https://github.com/madeye/meow-rs/blob/3c27aca92d64c7194c6b590e529da46465fbb7eb/crates/meow-api/src/routes.rs#L2313)、[Clash-rs 组响应](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L78) 与 [group_url_test](https://github.com/ibigbug/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/utils.rs#L22)。这些是源码结论，不是本轮测速结果。
+依据：[Mihomo 组处理](https://github.com/MetaCubeX/mihomo/blob/88dcbf7f1614a67c3b36b848ee3592dfa92ada36/hub/route/groups.go#L53) 与 [GroupBase.URLTest](https://github.com/MetaCubeX/mihomo/blob/88dcbf7f1614a67c3b36b848ee3592dfa92ada36/adapter/outboundgroup/groupbase.go#L237)、[Meow get_group_delay](https://github.com/madeye/meow-rs/blob/3c27aca92d64c7194c6b590e529da46465fbb7eb/crates/meow-api/src/routes.rs#L2313)、[Clash-rs 组响应](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/group.rs#L78) 与 [group_url_test](https://github.com/oxi-proxy/clash-rs/blob/0cf7ed5f6a99a6ea6d62afd9188963657f796d4c/clash-lib/src/app/api/handlers/utils.rs#L22)。这些是源码结论，不是本轮测速结果。
 
 因此，先前表格的“已注册”仅能说明路由存在，不能说明可按相同成员测速语义复用。组发现算法无需调用这条接口，其兼容性应与列表发现分开处理。
 

@@ -65,7 +65,10 @@ fn vault_root(root: &str) -> String {
     format!("{}/{VAULT_DIRECTORY}/", root.trim_end_matches('/'))
 }
 
-fn build(config: &ProviderConfig, secrets: &ProviderSecrets) -> Result<Operator, RemoteError> {
+pub(crate) fn build(
+    config: &ProviderConfig,
+    secrets: &ProviderSecrets,
+) -> Result<Operator, RemoteError> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     let mut set = |key: &str, value: &str| pairs.push((key.to_owned(), value.to_owned()));
     let secret = |name: &str| secrets.get(name).map(|secret| secret.expose_secret());
@@ -76,7 +79,10 @@ fn build(config: &ProviderConfig, secrets: &ProviderSecrets) -> Result<Operator,
             root,
             username,
         } => {
-            set("endpoint", endpoint.as_str());
+            // OpenDAL appends `/{root}` to the endpoint as written. `Url` gives a
+            // bare origin a trailing slash and users type one after a path, and the
+            // resulting `//` addresses a different resource on a strict server.
+            set("endpoint", endpoint.as_str().trim_end_matches('/'));
             set("root", &vault_root(root));
             if let Some(username) = username {
                 set("username", username);

@@ -87,6 +87,7 @@ impl HttpServerControl for FakeListener {
             port: Some(port),
             tls: None,
             fault: None,
+            listener_generation: 0,
         })
     }
 
@@ -206,6 +207,7 @@ async fn fixture_with_adapters(with_http: bool, with_local_socket: bool) -> Fixt
             http: with_http.then(|| listener.clone() as Arc<dyn HttpServerControl>),
             local_socket: with_local_socket
                 .then(|| local_socket.clone() as Arc<dyn LocalSocketControl>),
+            remote_auth: None,
             shutdown: shutdown.child_token(),
         },
         &tasks,
@@ -405,6 +407,7 @@ async fn the_first_start_persists_the_port_and_later_starts_reuse_it() {
             application: reloaded,
             http: Some(listener.clone() as Arc<dyn HttpServerControl>),
             local_socket: None,
+            remote_auth: None,
             shutdown: shutdown.child_token(),
         },
         &tasks,
@@ -455,6 +458,7 @@ async fn invalid_persisted_settings_never_reach_the_listener() {
             application,
             http: Some(listener.clone() as Arc<dyn HttpServerControl>),
             local_socket: None,
+            remote_auth: None,
             shutdown: shutdown.child_token(),
         },
         &tasks,

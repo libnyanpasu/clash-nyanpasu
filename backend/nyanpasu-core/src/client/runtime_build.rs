@@ -75,11 +75,14 @@ impl RuntimeBuildPort for RuntimeBuildService {
     ) -> inputs::FrozenProfileContent {
         let mut content = inputs::FrozenProfileContent::default();
         for uid in crate::state::profiles::ProfilesActor::current_closure(profiles) {
-            if let Some(source_path) = profiles
-                .items
-                .get(&uid)
-                .and_then(|item| item.definition.source())
+            if let Some(item) = profiles.items.get(&uid)
+                && let Some(source_path) = item.definition.source()
             {
+                if self.final_artifact_policy.forbid_external_profiles
+                    && nyanpasu_config::profile::Profiles::is_external_item(item)
+                {
+                    continue;
+                }
                 let path = &source_path.materialized().file;
                 let text = self.content.read(path).map_err(|error| error.to_string());
                 content.0.insert(path.to_string(), text);

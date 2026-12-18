@@ -10,8 +10,8 @@ import { Button } from '@nyanpasu/ui/button'
 import { cardVariants } from '@nyanpasu/ui/card'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import { m } from '@/paraglide/messages'
-import { rpc } from '@/services/rpc'
 import { WHOLE_ITEM_DRAG_SENSORS } from '@/utils/dnd-sensors'
+import { openEditorWindow } from '@/utils/open-editor'
 import { move } from '@dnd-kit/helpers'
 import { DragDropProvider } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
@@ -121,7 +121,7 @@ function ItemContent({
           label={m.profile_chain_editor_open_editor()}
           data-slot="profile-chain-editor-open-editor"
           onClick={async () => {
-            await rpc.createEditorWindow('profile', profile.uid)
+            await openEditorWindow('profile', profile.uid)
           }}
         >
           <EditSquareOutlineRounded className="size-5" aria-hidden />

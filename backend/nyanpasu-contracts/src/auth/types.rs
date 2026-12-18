@@ -342,9 +342,16 @@ pub struct RemoteAuthPolicy {
     pub session_idle_ms: u64,
     /// Maximum open browser sessions.
     pub max_sessions: usize,
+    /// Optional minimum wall-clock Unix epoch (ms) required before generating/issuing TLS
+    /// certificates. Prevents no-RTC devices (e.g. routers booted before NTP sync) from minting
+    /// backdated certificates while keeping local-socket management functional.
+    pub min_tls_clock_unix_ms: Option<i64>,
 }
 
 impl RemoteAuthPolicy {
+    /// Default clock floor for no-RTC router devices (`2024-01-01T00:00:00Z`).
+    pub const DEFAULT_MIN_TLS_CLOCK_UNIX_MS: i64 = 1_704_067_200_000;
+
     /// Whether every bound and lifetime is at least 1.
     #[must_use]
     pub const fn is_valid(&self) -> bool {
@@ -362,6 +369,7 @@ impl Default for RemoteAuthPolicy {
             launch_code_ttl_ms: 60_000,
             session_idle_ms: 30 * 60 * 1000,
             max_sessions: 64,
+            min_tls_clock_unix_ms: None,
         }
     }
 }

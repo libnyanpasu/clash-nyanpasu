@@ -297,6 +297,7 @@ async fn the_local_principal_holds_remote_admin_for_its_reviewed_commands_only()
             "get_local_socket_status",
             "get_remote_access_authority_pem",
             "get_remote_access_certificate",
+            "issue_http_launch_code",
             "list_local_networks",
             "list_remote_access_tokens",
             "list_remote_browser_sessions",
@@ -305,7 +306,7 @@ async fn the_local_principal_holds_remote_admin_for_its_reviewed_commands_only()
             "revoke_remote_browser_session",
             "set_remote_access",
         ],
-        "the launch URL is a browser credential and stays with the desktop"
+        "the desktop owner launch URL stays with the desktop; local socket only exposes reviewed remote admin commands"
     );
     shell.stop().await;
 }

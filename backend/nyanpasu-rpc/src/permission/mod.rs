@@ -13,7 +13,7 @@
 use nyanpasu_contracts::auth::Permissions;
 use nyanpasu_rpc_protocol::{
     AuthContext, DescribedCommand, RpcError, RpcTarget, ShellCapability,
-    permission::{self, ResourceKind, ResourceMetadata},
+    permission::{self, HostTransportPolicy, ResourceKind, ResourceMetadata},
 };
 
 use crate::registry::CommandHandlers;
@@ -31,15 +31,24 @@ pub(crate) fn declared((kind, name): (ResourceKind, &str)) -> &'static ResourceM
     permission::find(kind, name).unwrap_or_else(|| panic!("`{name}` has no resource row"))
 }
 
-/// Admission against the resource table for the capabilities this host provides.
+/// Admission against the resource table for the capabilities and host policy this shell provides.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Authority<'a> {
     provided: &'a [ShellCapability],
+    policy: HostTransportPolicy,
 }
 
 impl<'a> Authority<'a> {
+    #[cfg(test)]
     pub(crate) fn new(provided: &'a [ShellCapability]) -> Self {
-        Self { provided }
+        Self::with_policy(provided, HostTransportPolicy::AllowAll)
+    }
+
+    pub(crate) fn with_policy(
+        provided: &'a [ShellCapability],
+        policy: HostTransportPolicy,
+    ) -> Self {
+        Self { provided, policy }
     }
 
     /// Admit `caller` to `resource` on `target`. The order is fixed: an unresolved caller is
@@ -76,6 +85,7 @@ impl<'a> Authority<'a> {
 
     fn offers(&self, resource: &ResourceMetadata, target: RpcTarget) -> bool {
         resource.targets.contains(&target)
+            && self.policy.allows(resource, target)
             && resource
                 .capabilities
                 .iter()

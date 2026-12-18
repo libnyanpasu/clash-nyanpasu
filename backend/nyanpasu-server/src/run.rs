@@ -173,6 +173,21 @@ async fn serve(
             .await;
             Some(bound.context(HttpSnafu)?)
         } else {
+            // Reconcile the managed HTTP server actor against committed `remote_access.http`
+            // settings. Listener faults degrade remote access without failing server startup.
+            match client.reconcile_http_server().await {
+                Ok(outcome) => {
+                    for degradation in outcome.degradations() {
+                        tracing::warn!(
+                            message = %degradation.message,
+                            "managed HTTP listener startup degraded"
+                        );
+                    }
+                }
+                Err(error) => {
+                    tracing::debug!(%error, "managed HTTP listener reconcile skipped or failed");
+                }
+            }
             None
         };
         let http_url = match http.as_ref() {

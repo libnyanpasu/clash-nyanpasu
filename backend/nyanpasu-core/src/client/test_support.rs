@@ -1050,6 +1050,7 @@ pub fn test_adapters(
             source
         }),
         outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
+        allow_external_profiles: true,
         runtime_build,
         profile_files,
         rule_provider_files: Arc::new(UnconfiguredRuleProviderFiles),

@@ -36,6 +36,21 @@ export function permits(held: HeldPermissions, required: PermissionName) {
   return level === 'write' || level === access
 }
 
+/** Whether `snapshot` allows invoking the named RPC command. */
+export function canCallCommand(
+  snapshot: RpcDescribeResponse,
+  name: string,
+): boolean {
+  const command = snapshot.commands.find((item) => item.name === name)
+  if (!command || !command.allowed) return false
+  const isDesktop = snapshot.principal.kind === 'desktop'
+  const permission: PermissionName = `${command.permission.resource}:${command.permission.access}`
+  return (
+    permits(snapshot.permissions, permission) &&
+    (!permission.startsWith('remote:') || isDesktop)
+  )
+}
+
 export const CapabilitiesContext = createContext<RpcDescribeResponse | null>(
   null,
 )
@@ -59,9 +74,11 @@ export function useCapabilities() {
   }
 
   return useMemo(() => {
-    const { principal, role, permissions, transport, commands } = snapshot
+    const { principal, role, permissions, transport, commands, server } =
+      snapshot
     // `remote` controls exist only in the desktop app.
     const isDesktop = principal.kind === 'desktop'
+    const isHeadless = server.kind === 'headless'
     const hasPermission = (permission: PermissionName) =>
       permits(permissions, permission) &&
       (!permission.startsWith('remote:') || isDesktop)
@@ -73,7 +90,9 @@ export function useCapabilities() {
       permissions,
       transport,
       commands,
+      server,
       isDesktop,
+      isHeadless,
       hasPermission,
       /** Whether every permission in `required` is held. */
       hasPermissions: (required: readonly PermissionName[]) =>
@@ -98,21 +117,39 @@ export type Capabilities = ReturnType<typeof useCapabilities>
 
 type RequireCapabilityProps = PropsWithChildren<
   { fallback?: ReactNode } & (
-    | { permission: PermissionName; permissions?: never; command?: never }
+    | {
+        permission: PermissionName
+        permissions?: never
+        command?: never
+        commands?: never
+      }
     | {
         permissions: readonly PermissionName[]
         permission?: never
         command?: never
+        commands?: never
       }
-    | { command: string; permission?: never; permissions?: never }
+    | {
+        command: string
+        commands?: never
+        permission?: never
+        permissions?: never
+      }
+    | {
+        commands: readonly string[]
+        command?: never
+        permission?: never
+        permissions?: never
+      }
   )
 >
 
-/** Renders `children` only when the caller holds the permissions or may call the command. */
+/** Renders `children` only when the caller holds the permissions or may call the command(s). */
 export function RequireCapability({
   permission,
   permissions,
   command,
+  commands,
   fallback = null,
   children,
 }: RequireCapabilityProps) {
@@ -122,7 +159,9 @@ export function RequireCapability({
       ? capabilities.hasPermission(permission)
       : permissions !== undefined
         ? capabilities.hasPermissions(permissions)
-        : capabilities.canCall(command)
+        : command !== undefined
+          ? capabilities.canCall(command)
+          : commands.every(capabilities.canCall)
 
   return <>{allowed ? children : fallback}</>
 }

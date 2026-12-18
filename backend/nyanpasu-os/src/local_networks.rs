@@ -1,9 +1,9 @@
-//! The host's IPv4 networks for the remote-access LAN allow list, read through `if-addrs`.
+//! The host's IPv4 and IPv6 networks for the remote-access LAN allow list, read through `if-addrs`.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use if_addrs::{IfAddr, IfOperStatus};
-use ipnet::Ipv4Net;
+use ipnet::{IpNet, Ipv4Net, Ipv6Net};
 use nyanpasu_config::application::LocalNetwork;
 use nyanpasu_contracts::local_networks::LocalNetworkSource;
 
@@ -12,6 +12,10 @@ const SHARED_ADDRESS_SPACE: Ipv4Net = Ipv4Net::new_assert(Ipv4Addr::new(100, 64,
 
 /// The benchmarking range (RFC 2544), where the Clash cores put their TUN interface.
 const BENCHMARKING: Ipv4Net = Ipv4Net::new_assert(Ipv4Addr::new(198, 18, 0, 0), 15);
+
+/// IPv6 documentation range (RFC 3849).
+const V6_DOCUMENTATION: Ipv6Net =
+    Ipv6Net::new_assert(Ipv6Addr::new(0x2001, 0x0db8, 0, 0, 0, 0, 0, 0), 32);
 
 /// Reads the interface table on every call; it holds no state.
 #[derive(Debug, Clone, Copy, Default)]
@@ -28,9 +32,6 @@ impl LocalNetworkSource for IfAddrsLocalNetworks {
         };
         let mut networks: Vec<LocalNetwork> = Vec::new();
         for interface in interfaces {
-            let IfAddr::V4(address) = &interface.addr else {
-                continue;
-            };
             // Linux reports a tunnel such as `tailscale0` as unknown rather than up.
             if !matches!(
                 interface.oper_status,
@@ -38,8 +39,15 @@ impl LocalNetworkSource for IfAddrsLocalNetworks {
             ) {
                 continue;
             }
-            let Some(network) = local_network(&interface.name, address.ip, address.prefixlen)
-            else {
+            let network = match &interface.addr {
+                IfAddr::V4(address) => {
+                    local_network_v4(&interface.name, address.ip, address.prefixlen)
+                }
+                IfAddr::V6(address) => {
+                    local_network_v6(&interface.name, address.ip, address.prefixlen)
+                }
+            };
+            let Some(network) = network else {
                 continue;
             };
             if !networks
@@ -53,11 +61,11 @@ impl LocalNetworkSource for IfAddrsLocalNetworks {
     }
 }
 
-/// The network of one interface address, or `None` for an address no LAN peer reaches.
+/// The network of one IPv4 interface address, or `None` for an address no LAN peer reaches.
 ///
 /// A point-to-point address in the shared address space (Tailscale gives each device a `/32`) has
 /// its peers elsewhere in that space, so it stands for the whole space.
-fn local_network(interface: &str, address: Ipv4Addr, prefix: u8) -> Option<LocalNetwork> {
+fn local_network_v4(interface: &str, address: Ipv4Addr, prefix: u8) -> Option<LocalNetwork> {
     if address.is_loopback()
         || address.is_link_local()
         || address.is_unspecified()
@@ -75,8 +83,28 @@ fn local_network(interface: &str, address: Ipv4Addr, prefix: u8) -> Option<Local
     };
     Some(LocalNetwork {
         interface: interface.to_owned(),
-        address,
-        network,
+        address: IpAddr::V4(address),
+        network: IpNet::V4(network),
+    })
+}
+
+/// The network of one IPv6 interface address, excluding loopback, link-local (`fe80::/10`),
+/// multicast, documentation, and IPv4-mapped ranges.
+fn local_network_v6(interface: &str, address: Ipv6Addr, prefix: u8) -> Option<LocalNetwork> {
+    if address.is_loopback()
+        || address.is_unicast_link_local()
+        || address.is_unspecified()
+        || address.is_multicast()
+        || address.to_ipv4_mapped().is_some()
+        || V6_DOCUMENTATION.contains(&address)
+    {
+        return None;
+    }
+    let network = Ipv6Net::new(address, prefix).ok()?.trunc();
+    Some(LocalNetwork {
+        interface: interface.to_owned(),
+        address: IpAddr::V6(address),
+        network: IpNet::V6(network),
     })
 }
 
@@ -85,7 +113,11 @@ mod tests {
     use super::*;
 
     fn network(address: &str, prefix: u8) -> Option<String> {
-        local_network("eth0", address.parse().unwrap(), prefix).map(|n| n.network.to_string())
+        local_network_v4("eth0", address.parse().unwrap(), prefix).map(|n| n.network.to_string())
+    }
+
+    fn network_v6(address: &str, prefix: u8) -> Option<String> {
+        local_network_v6("br-lan", address.parse().unwrap(), prefix).map(|n| n.network.to_string())
     }
 
     #[test]
@@ -95,6 +127,7 @@ mod tests {
             Some("192.168.1.0/24")
         );
         assert_eq!(network("10.147.17.5", 16).as_deref(), Some("10.147.0.0/16"));
+        assert_eq!(network_v6("fd00:1::1", 64).as_deref(), Some("fd00:1::/64"));
     }
 
     #[test]
@@ -118,12 +151,19 @@ mod tests {
         ] {
             assert_eq!(network(address, 24), None, "{address}");
         }
+        for address in ["::1", "fe80::1", "::", "ff02::1", "2001:db8::1"] {
+            assert_eq!(network_v6(address, 64), None, "{address}");
+        }
     }
 
     #[test]
     fn the_result_keeps_the_interface_and_address() {
-        let network = local_network("Tailscale", "100.101.102.103".parse().unwrap(), 32).unwrap();
+        let network =
+            local_network_v4("Tailscale", "100.101.102.103".parse().unwrap(), 32).unwrap();
         assert_eq!(network.interface, "Tailscale");
-        assert_eq!(network.address, Ipv4Addr::new(100, 101, 102, 103));
+        assert_eq!(
+            network.address,
+            IpAddr::V4(Ipv4Addr::new(100, 101, 102, 103))
+        );
     }
 }

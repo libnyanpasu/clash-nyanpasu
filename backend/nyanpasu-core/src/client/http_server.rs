@@ -51,6 +51,10 @@ pub struct HttpServerStatus {
     /// client pins; it is public to every TLS client, so it is not a secret.
     pub tls: Option<TlsCertificateSummary>,
     pub fault: Option<HttpServerFault>,
+    /// Monotonically incremented by the HTTP server actor every time the listener is rebuilt.
+    /// Internal lifecycle correlation only; never serialized on the wire.
+    #[serde(skip)]
+    pub listener_generation: u64,
 }
 
 #[async_trait::async_trait]

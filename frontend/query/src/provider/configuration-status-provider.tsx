@@ -32,6 +32,8 @@ type ConfigurationStatusContextValue = {
   isError: boolean
   error: unknown
   refetch: () => Promise<unknown>
+  canRetryRuntime: boolean
+  canRetryEffect: boolean
   retryRuntime: () => Promise<void>
   retryEffect: (kind: EffectKind) => Promise<void>
   isRetrying: boolean
@@ -71,8 +73,14 @@ const ConfigurationStatusContext =
  */
 export function ConfigurationStatusProvider({
   enabled = true,
+  canRetryRuntime = true,
+  canRetryEffect = true,
   children,
-}: PropsWithChildren<{ enabled?: boolean }>) {
+}: PropsWithChildren<{
+  enabled?: boolean
+  canRetryRuntime?: boolean
+  canRetryEffect?: boolean
+}>) {
   const api = useQueryApi()
   const queryClient = useQueryClient()
 
@@ -167,10 +175,14 @@ export function ConfigurationStatusProvider({
       if (!result.isError) retry.reset()
       return result
     },
+    canRetryRuntime,
+    canRetryEffect,
     retryRuntime: async () => {
+      if (!canRetryRuntime) return
       await retry.mutateAsync(undefined)
     },
     retryEffect: async (kind) => {
+      if (!canRetryEffect) return
       await retry.mutateAsync(kind)
     },
     isRetrying: retry.isPending,

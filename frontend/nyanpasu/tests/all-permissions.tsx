@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react'
 import {
   CapabilitiesProvider,
+  permits,
   type HeldPermissions,
 } from '@/components/auth/capabilities'
 import type { Principal, Role, RpcDescribeResponse } from '@nyanpasu/rpc/types'
@@ -24,6 +25,7 @@ export function withPermissions(
   principal: Principal = { kind: 'token', id: 'a1b2', name: 'laptop' },
   role: Role | null = null,
 ) {
+  const isDesktop = principal.kind === 'desktop'
   const snapshot: RpcDescribeResponse = {
     ...DEFAULT_TEST_CAPABILITIES,
     server: { kind: 'desktop', version: '0.0.0-test' },
@@ -31,6 +33,17 @@ export function withPermissions(
     principal,
     role,
     permissions,
+    commands: DEFAULT_TEST_CAPABILITIES.commands
+      .filter((command) => isDesktop || command.name !== 'open_that')
+      .map((command) => ({
+        ...command,
+        allowed:
+          permits(
+            permissions,
+            `${command.permission.resource}:${command.permission.access}`,
+          ) &&
+          (command.permission.resource !== 'remote' || isDesktop),
+      })),
   }
 
   return function PermittedCaller({ children }: PropsWithChildren) {

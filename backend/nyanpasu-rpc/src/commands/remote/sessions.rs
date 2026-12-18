@@ -1,9 +1,18 @@
 //! Browser sessions: opening one from the desktop, listing and closing them.
 
-use nyanpasu_contracts::auth::{BrowserSessionSummary, SessionId};
+use nyanpasu_contracts::auth::{BrowserSessionSummary, Grant, SessionId};
 use nyanpasu_core::client::NyanpasuClient;
+use serde::Serialize;
 
 use crate::{error::Result, registry::RpcState};
+
+/// Single-use HTTP launch code returned once when minted over desktop or local socket.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct IssuedHttpLaunchCode {
+    pub code: String,
+    pub issued_at_ms: i64,
+    pub expires_at_ms: i64,
+}
 
 #[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
@@ -31,4 +40,24 @@ pub async fn create_http_launch_url(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Option<String>> {
     Ok(client.http_launch_url().await?)
+}
+
+/// Mint a single-use launch code bound to `grant` and the current HTTP listener generation.
+///
+/// Exposed on the desktop and local socket only; never over HTTP. Rejects `owner`, `anonymous`,
+/// `meta`, and `remote` grants. Returns `None` while the HTTP server is off.
+#[nyanpasu_rpc::rpc(capabilities(http_server), expose = [local])]
+#[specta::specta]
+pub async fn issue_http_launch_code(
+    client: RpcState<'_, NyanpasuClient>,
+    grant: Grant,
+) -> Result<Option<IssuedHttpLaunchCode>> {
+    let Some(issued) = client.issue_http_launch_code(grant).await? else {
+        return Ok(None);
+    };
+    Ok(Some(IssuedHttpLaunchCode {
+        code: issued.code.expose_secret().to_owned(),
+        issued_at_ms: issued.issued_at_ms,
+        expires_at_ms: issued.expires_at_ms,
+    }))
 }

@@ -4,7 +4,7 @@ import {
   ItemSectionHeader,
   ItemSectionTitle,
 } from '@nyanpasu/ui/item-group'
-import { RequireCapability } from '@/components/auth/capabilities'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { PageTitle } from '@/components/page-title'
@@ -54,24 +54,33 @@ const WebUISettings = () => {
 }
 
 function RouteComponent() {
+  const { canCall } = useCapabilities()
+  const canReadClashConfig = canCall('get_clash_config')
+  const canReadClashInfo = canCall('get_clash_info')
+  const canReadAny = canReadClashConfig || canReadClashInfo
+
   return (
     <>
       <PageTitle />
 
-      <RequireCapability
-        permission="settings:read"
-        fallback={<RestrictedContent />}
-      >
-        <ReadOnlyScope permissions={['system:write']}>
+      {canReadAny ? (
+        <ReadOnlyScope
+          permissions={['system:write']}
+          commands={['patch_clash_system_config']}
+        >
           <div className="space-y-4 px-4 pb-4">
-            <ControlChannelSettings />
+            {canReadClashConfig && <ControlChannelSettings />}
 
-            <ExternalControllerSettings />
+            {canReadClashConfig && canReadClashInfo && (
+              <ExternalControllerSettings />
+            )}
 
-            <WebUISettings />
+            {canReadClashConfig && canReadClashInfo && <WebUISettings />}
           </div>
         </ReadOnlyScope>
-      </RequireCapability>
+      ) : (
+        <RestrictedContent />
+      )}
     </>
   )
 }

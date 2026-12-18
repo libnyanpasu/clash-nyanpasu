@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
 import LatencyTestConfig from '../src/pages/(main)/main/settings/clash/core/_modules/latency-test-config'
+import { AllPermissions } from './all-permissions'
 
 const backend = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
@@ -31,7 +32,9 @@ async function setup(onTestFinished: (fn: () => Promise<void>) => void) {
     default_latency_timeout_ms: 5000,
   }
   backend.upsert.mockResolvedValue(undefined)
-  const view = await render(<LatencyTestConfig />)
+  const view = await render(<LatencyTestConfig />, {
+    wrapper: AllPermissions,
+  })
   onTestFinished(async () => {
     await view.unmount()
     vi.clearAllMocks()
@@ -217,7 +220,9 @@ test('the row summarizes the saved URL and timeout', async ({
     default_latency_test: 'https://cp.cloudflare.com/generate_204',
     default_latency_timeout_ms: 8000,
   }
-  const view = await render(<LatencyTestConfig />)
+  const view = await render(<LatencyTestConfig />, {
+    wrapper: AllPermissions,
+  })
   onTestFinished(async () => {
     await view.unmount()
     vi.clearAllMocks()

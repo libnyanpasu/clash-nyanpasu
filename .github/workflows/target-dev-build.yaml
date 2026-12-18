@@ -289,6 +289,39 @@ jobs:
     secrets:
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
 
+  publish_homebrew_tap_nightly:
+    name: Update Homebrew Tap Nightly Cask
+    if: startsWith(github.repository, 'libnyanpasu')
+    needs: [upload_release_assets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Publish nightly cask to Homebrew tap
+        run: pnpm run homebrew:tap --channel nightly --tag pre-release --publish --skip-if-unconfigured
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
   telegram:
     name: Publish Files to Telegram
     permissions:

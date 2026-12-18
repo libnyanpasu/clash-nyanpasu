@@ -629,7 +629,7 @@ test('single-node and group delay test failures show an error snackbar without c
     },
   }
 
-  const { windowMock } = await renderTrayRoute({
+  const { calls, windowMock } = await renderTrayRoute({
     path: '/tray-menu/proxies/group/Main',
     proxies,
     onProxyDelay: async () => {
@@ -648,6 +648,7 @@ test('single-node and group delay test failures show an error snackbar without c
   await expect
     .element(page.getByText(`node-a: ${m.proxies_delay_history_failed()}`))
     .toBeInTheDocument()
+  expect(calls.filter((call) => call.method === 'select_proxy')).toHaveLength(0)
   expect(windowMock.close).not.toHaveBeenCalled()
 
   await page

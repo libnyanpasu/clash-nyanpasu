@@ -3,7 +3,14 @@ import CheckRounded from '~icons/material-symbols/check-rounded'
 import FlashOnRounded from '~icons/material-symbols/flash-on-rounded'
 import KeepOffRounded from '~icons/material-symbols/keep-off-rounded'
 import KeepRounded from '~icons/material-symbols/keep-rounded'
-import { useCallback, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react'
+import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { useSnackbar } from '@nyanpasu/ui/snackbar'
@@ -194,7 +201,7 @@ const ProxyButton = ({
     }
   })
 
-  const handleDelayClick = useLockFn(async () => {
+  const runDelayTest = useLockFn(async () => {
     if (!canProxy) {
       return
     }
@@ -210,78 +217,100 @@ const ProxyButton = ({
     }
   })
 
+  const handleDelayClick = (e: MouseEvent<HTMLSpanElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    runDelayTest()
+  }
+
+  const handleDelayKeyDown = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      e.stopPropagation()
+      runDelayTest()
+    }
+  }
+
   return (
-    <div className="flex w-full min-w-0 items-center gap-1.5">
-      <ActionButton
-        className={cn(
-          'min-w-0 flex-1',
-          state.leaf ? 'h-auto min-h-11 py-1.5' : 'h-10',
-          'data-[selectable=false]:cursor-default',
-        )}
-        checked={active}
-        aria-pressed={active}
-        // Keep non-selectable auto groups readable and focusable instead of
-        // dimming active highlight, pin, and delay with native `disabled`.
-        aria-disabled={!selectable || !canProxy}
-        aria-busy={isSelecting || undefined}
-        data-selectable={String(selectable && canProxy)}
-        loading={isSelecting}
-        disableClose
-        onClick={handleSelect}
-      >
-        {active && (
-          <CheckRounded
-            className="text-primary size-4 shrink-0"
-            aria-hidden="true"
-          />
-        )}
+    <ActionButton
+      className={cn(
+        'w-full min-w-0 pr-2 pl-3',
+        state.leaf ? 'h-auto min-h-11 py-1.5' : 'h-10',
+        'data-[selectable=false]:cursor-default',
+      )}
+      checked={active}
+      aria-label={proxy.name}
+      aria-pressed={active}
+      // Keep non-selectable auto groups readable and focusable instead of
+      // dimming active highlight, pin, and delay with native `disabled`.
+      aria-disabled={!selectable || !canProxy}
+      aria-busy={isSelecting || undefined}
+      data-selectable={String(selectable && canProxy)}
+      loading={isSelecting}
+      disableClose
+      onClick={handleSelect}
+    >
+      {active && (
+        <CheckRounded
+          className="text-primary size-4 shrink-0"
+          aria-hidden="true"
+        />
+      )}
 
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <TextMarquee className="min-w-0 leading-tight">
-            {proxy.name}
-          </TextMarquee>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <TextMarquee className="min-w-0 leading-tight">
+          {proxy.name}
+        </TextMarquee>
 
-          {state.leaf && (
-            <span
-              className="text-on-surface-variant truncate text-[10px] leading-tight font-normal"
-              title={state.leaf}
-              data-slot="proxy-node-leaf"
-            >
-              → {state.leaf}
-            </span>
-          )}
-        </div>
-
-        {fixed && (
+        {state.leaf && (
           <span
-            className="text-primary shrink-0"
-            title={m.proxies_group_fixed_label()}
-            data-slot="tray-menu-proxy-fixed-icon"
+            className="text-on-surface-variant truncate text-[10px] leading-tight font-normal"
+            title={state.leaf}
+            data-slot="proxy-node-leaf"
           >
-            <KeepRounded className="size-4" aria-hidden="true" />
+            → {state.leaf}
           </span>
         )}
-      </ActionButton>
+      </div>
 
-      <ActionButton
+      {fixed && (
+        <span
+          className="text-primary shrink-0"
+          title={m.proxies_group_fixed_label()}
+          data-slot="tray-menu-proxy-fixed-icon"
+        >
+          <KeepRounded className="size-4" aria-hidden="true" />
+        </span>
+      )}
+
+      <Button
+        variant="basic"
         className={cn(
-          'w-12 min-w-0 shrink-0 justify-center px-1',
-          state.leaf ? 'h-auto min-h-11 py-1.5' : 'h-10',
+          'h-6 min-w-6 shrink-0 rounded-full px-1.5',
+          'hover:bg-on-surface/10 active:bg-on-surface/15 bg-transparent',
+          !canProxy && 'cursor-default opacity-38 hover:bg-transparent',
         )}
-        disableClose
-        disabled={!canProxy}
         loading={delayTask.isPending}
+        aria-disabled={!canProxy}
         aria-busy={delayTask.isPending || undefined}
         aria-label={`${m.proxies_node_action_test_delay()}: ${proxy.name}`}
         title={m.proxies_node_action_test_delay()}
+        disableRipple
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={handleDelayClick}
+        onKeyDown={handleDelayKeyDown}
+        asChild
       >
-        <DelayValue
-          delay={state.delay}
-          fallback={<FlashOnRounded className="size-4" aria-hidden="true" />}
-        />
-      </ActionButton>
-    </div>
+        <span role="button" tabIndex={canProxy ? 0 : -1}>
+          <DelayValue
+            delay={state.delay}
+            fallback={
+              <FlashOnRounded className="size-3.5" aria-hidden="true" />
+            }
+          />
+        </span>
+      </Button>
+    </ActionButton>
   )
 }
 

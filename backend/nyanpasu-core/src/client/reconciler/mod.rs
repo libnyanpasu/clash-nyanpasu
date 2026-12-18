@@ -138,6 +138,8 @@ pub(super) struct RuntimeReconcilerArgs {
     /// Read-only committed state. The workflow reads the three source domains
     /// and writes none of them.
     pub application: StateSnapshot<nyanpasu_config::application::NyanpasuAppConfig>,
+    /// Serial durable intent persistence invoked only by explicit `Start`/`StopCore` transitions.
+    pub intent_store: Arc<dyn ports::CoreRunIntentStore>,
     pub clash: StateSnapshot<nyanpasu_config::clash::config::ClashConfig>,
     pub profile_content: crate::state::mutation::ProfileContentReader,
     pub script_storage_revision: ScriptStorageRevisionReader,
@@ -458,18 +460,24 @@ impl RuntimeReconcilerClient {
             RuntimePreparation::new(args.profile_content, args.builder, args.ports.clone())
                 .with_revisions(args.revisions)
                 .with_script_storage_revision(args.script_storage_revision);
+        let initial_app = args.application.load();
+        let initial_run = match initial_app.state.core_run_intent {
+            nyanpasu_config::application::CoreRunIntent::Running => plan::RunIntent::Running,
+            nyanpasu_config::application::CoreRunIntent::Stopped => plan::RunIntent::Stopped,
+        };
         let workflow = RuntimeReconciler {
             notifications: args.notifications,
             clash: args.clash,
             preparation,
+            intent_store: args.intent_store,
             attempt: None,
-            run: plan::RunIntent::Running,
+            run: initial_run,
             pending_product: None,
             pending_release: None,
             round_degradations: Vec::new(),
             checked: None,
             applied_selection: None,
-            service_preferred: args.application.load().state.enable_service_mode,
+            service_preferred: initial_app.state.enable_service_mode,
             release_owed: false,
             startup: None,
             candidates: args.candidates,

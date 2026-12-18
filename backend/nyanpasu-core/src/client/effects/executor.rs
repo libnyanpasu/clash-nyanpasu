@@ -25,15 +25,15 @@ use crate::{clash::ws::StreamsClient, client::system_proxy::SystemProxyClient};
 
 /// Applies shared effects and delegates presentation items in the supplied plan order.
 pub struct ApplicationEffectExecutor {
-    system_proxy: SystemProxyClient,
+    system_proxy: Option<SystemProxyClient>,
     logger: Arc<dyn LoggerRefresher>,
     presentation: Option<Arc<dyn PresentationEffectsPort>>,
 }
 
 impl ApplicationEffectExecutor {
-    /// Wires the shared owners and an optional presentation executor.
+    /// Wires the shared owners and optional system-proxy / presentation executors.
     pub fn new(
-        system_proxy: SystemProxyClient,
+        system_proxy: Option<SystemProxyClient>,
         logger: Arc<dyn LoggerRefresher>,
         presentation: Option<Arc<dyn PresentationEffectsPort>>,
     ) -> Self {
@@ -120,28 +120,47 @@ impl ApplicationEffectsPort for ApplicationEffectExecutor {
                 ApplicationEffect::AutoLaunch(_)
                 | ApplicationEffect::SystemProxy(_)
                 | ApplicationEffect::ProxyGuard(_) => {
-                    let owned = match system_proxy_statuses {
-                        Some(ref owned) => owned,
-                        None => system_proxy_statuses.insert(
-                            self.system_proxy
-                                .reconcile(revision, proxy.clone(), guard, auto_launch)
-                                .await,
-                        ),
-                    };
-                    let kind = effect.kind();
-                    owned
-                        .iter()
-                        .find(|status| status.kind == kind)
-                        .cloned()
-                        .unwrap_or_else(|| {
-                            status::degraded(
-                                kind,
-                                revision,
-                                EffectFailureCode::EffectOwnerSilent,
-                                format!("the owner of {kind:?} reported no status"),
-                                true,
-                            )
-                        })
+                    if let Some(system_proxy) = &self.system_proxy {
+                        let owned = match system_proxy_statuses {
+                            Some(ref owned) => owned,
+                            None => system_proxy_statuses.insert(
+                                system_proxy
+                                    .reconcile(revision, proxy.clone(), guard, auto_launch)
+                                    .await,
+                            ),
+                        };
+                        let kind = effect.kind();
+                        owned
+                            .iter()
+                            .find(|status| status.kind == kind)
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                status::degraded(
+                                    kind,
+                                    revision,
+                                    EffectFailureCode::EffectOwnerSilent,
+                                    format!("the owner of {kind:?} reported no status"),
+                                    true,
+                                )
+                            })
+                    } else {
+                        let code = match effect {
+                            ApplicationEffect::AutoLaunch(_) => {
+                                EffectFailureCode::AutoLaunchUnsupported
+                            }
+                            ApplicationEffect::SystemProxy(_)
+                            | ApplicationEffect::ProxyGuard(_) => {
+                                EffectFailureCode::SystemProxyUnsupported
+                            }
+                            _ => unreachable!("matched system proxy or auto-launch effect"),
+                        };
+                        EffectStatus {
+                            kind: effect.kind(),
+                            desired_revision: revision,
+                            applied_revision: EffectRevision::default(),
+                            health: EffectHealth::Unsupported { code },
+                        }
+                    }
                 }
             };
             statuses.push(status);
@@ -268,4 +287,64 @@ fn system_proxy_desires(
         }
     }
     (proxy, guard, auto_launch)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::client::effects::ports::MockLoggerRefresher;
+    use nyanpasu_config::application::LoggingLevel;
+
+    #[tokio::test]
+    async fn absent_system_proxy_reports_unsupported_for_proxy_and_auto_launch_effects() {
+        let mut logger = MockLoggerRefresher::new();
+        logger.expect_refresh().times(1).returning(|_, _| Ok(()));
+
+        let executor = ApplicationEffectExecutor::new(None, Arc::new(logger), None);
+        let plan = ApplicationEffectPlan::from_effects(vec![
+            ApplicationEffect::Logger(LoggerDesired {
+                level: LoggingLevel::Info,
+                max_files: 8,
+                max_file_size: 1024 * 1024,
+            }),
+            ApplicationEffect::AutoLaunch(true),
+            ApplicationEffect::SystemProxy(SystemProxyDesired {
+                enabled: true,
+                bypass: String::new(),
+                port: Some(7890),
+                pac_url: None,
+            }),
+            ApplicationEffect::ProxyGuard(ProxyGuardDesired {
+                enabled: true,
+                interval: Duration::from_secs(30),
+            }),
+        ]);
+
+        let statuses = executor.apply(EffectRevision::new(1), plan).await;
+        assert_eq!(statuses.len(), 4);
+        assert!(matches!(statuses[0].health, EffectHealth::Healthy));
+        assert_eq!(statuses[1].kind, EffectKind::AutoLaunch);
+        assert!(matches!(
+            statuses[1].health,
+            EffectHealth::Unsupported {
+                code: EffectFailureCode::AutoLaunchUnsupported
+            }
+        ));
+        assert_eq!(statuses[2].kind, EffectKind::SystemProxy);
+        assert!(matches!(
+            statuses[2].health,
+            EffectHealth::Unsupported {
+                code: EffectFailureCode::SystemProxyUnsupported
+            }
+        ));
+        assert_eq!(statuses[3].kind, EffectKind::ProxyGuard);
+        assert!(matches!(
+            statuses[3].health,
+            EffectHealth::Unsupported {
+                code: EffectFailureCode::SystemProxyUnsupported
+            }
+        ));
+    }
 }

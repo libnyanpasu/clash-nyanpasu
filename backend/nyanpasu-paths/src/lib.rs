@@ -73,6 +73,34 @@ pub struct HostInputs {
     pub environment: StorageEnvironment,
 }
 
+/// Optional volatile and host-provided path overrides layered over the base config/data roots.
+///
+/// Leaving every field `None` / empty preserves the default desktop layout unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PathOverrides {
+    /// Root for [`PathClass::Derived`] entries (`runtime/`, `clash.pid`).
+    pub runtime_dir: Option<Utf8PathBuf>,
+    /// Root for [`PathClass::Logs`] entries (`logs/`, `logs/core`, `migration.log`).
+    pub logs_dir: Option<Utf8PathBuf>,
+    /// Root for [`PathClass::Cache`] entries (`cache/`, `scripts/`, `sync/staging`).
+    pub cache_dir: Option<Utf8PathBuf>,
+    /// Explicit override for `jobs.redb` (high-churn [`PathClass::State`]).
+    pub jobs_path: Option<Utf8PathBuf>,
+    /// Explicit override for `traffic/` (high-churn [`PathClass::State`]).
+    pub traffic_dir: Option<Utf8PathBuf>,
+    /// Explicit override for the core working directory (`-d`, where core caches live).
+    /// Defaults to `<runtime_dir>/core` when `runtime_dir` is set, otherwise `data_dir`.
+    pub core_working_dir: Option<Utf8PathBuf>,
+    /// Explicit read-only geodata directory override (e.g. `/usr/share/nyanpasu/geodata`).
+    /// Defaults to `data_dir`.
+    pub geodata_dir: Option<Utf8PathBuf>,
+    /// Explicit per-executable core binary overrides (e.g. `"mihomo" -> "/usr/bin/mihomo"`),
+    /// checked before `data_dir`, `install_dir`, and `development_binaries`.
+    pub core_binaries: BTreeMap<String, Utf8PathBuf>,
+    /// Fallback explicit core binary path override when no per-executable entry matches.
+    pub default_core_binary: Option<Utf8PathBuf>,
+}
+
 #[derive(Debug)]
 struct Context {
     config: ResolvedDir,
@@ -80,6 +108,7 @@ struct Context {
     location_file: Utf8PathBuf,
     install_dir: Result<Utf8PathBuf, InstallDirError>,
     development_binaries: BTreeMap<String, Utf8PathBuf>,
+    overrides: PathOverrides,
 }
 
 /// The resolved directories of one application instance. Cloning shares them.
@@ -130,6 +159,7 @@ impl PathResolver {
             location_file: sources.location_file.clone(),
             install_dir,
             development_binaries,
+            overrides: PathOverrides::default(),
         })))
     }
 
@@ -142,6 +172,20 @@ impl PathResolver {
             data: ResolvedDir::explicit(data_dir),
             install_dir: Err(InstallDirError::Unknown),
             development_binaries: BTreeMap::new(),
+            overrides: PathOverrides::default(),
+        }))
+    }
+
+    /// Return a new resolver with volatile and host-provided path overrides applied.
+    #[must_use]
+    pub fn with_overrides(&self, overrides: PathOverrides) -> Self {
+        Self(Arc::new(Context {
+            config: self.0.config.clone(),
+            data: self.0.data.clone(),
+            location_file: self.0.location_file.clone(),
+            install_dir: self.0.install_dir.clone(),
+            development_binaries: self.0.development_binaries.clone(),
+            overrides,
         }))
     }
 
@@ -220,8 +264,51 @@ impl PathResolver {
         self.app_data_dir().join(SCRIPT_STORAGE_DB)
     }
 
+    pub fn runtime_dir(&self) -> Utf8PathBuf {
+        self.0
+            .overrides
+            .runtime_dir
+            .clone()
+            .unwrap_or_else(|| self.app_config_dir().join("runtime"))
+    }
+
+    pub fn core_working_dir(&self) -> Utf8PathBuf {
+        self.0
+            .overrides
+            .core_working_dir
+            .clone()
+            .or_else(|| {
+                self.0
+                    .overrides
+                    .runtime_dir
+                    .as_ref()
+                    .map(|dir| dir.join("core"))
+            })
+            .unwrap_or_else(|| self.app_data_dir().to_owned())
+    }
+
+    pub fn geodata_dir(&self) -> Utf8PathBuf {
+        self.0
+            .overrides
+            .geodata_dir
+            .clone()
+            .unwrap_or_else(|| self.app_data_dir().to_owned())
+    }
+
     pub fn jobs_path(&self) -> Utf8PathBuf {
-        self.app_data_dir().join("jobs.redb")
+        self.0
+            .overrides
+            .jobs_path
+            .clone()
+            .unwrap_or_else(|| self.app_data_dir().join("jobs.redb"))
+    }
+
+    pub fn traffic_dir(&self) -> Utf8PathBuf {
+        self.0
+            .overrides
+            .traffic_dir
+            .clone()
+            .unwrap_or_else(|| self.app_data_dir().join("traffic"))
     }
 
     pub fn backups_dir(&self) -> Utf8PathBuf {
@@ -229,19 +316,47 @@ impl PathResolver {
     }
 
     pub fn clash_pid_path(&self) -> Utf8PathBuf {
-        self.app_data_dir().join("clash.pid")
+        self.0.overrides.runtime_dir.as_ref().map_or_else(
+            || self.app_data_dir().join("clash.pid"),
+            |dir| dir.join("clash.pid"),
+        )
     }
 
     pub fn app_logs_dir(&self) -> Utf8PathBuf {
-        self.app_data_dir().join("logs")
+        self.0
+            .overrides
+            .logs_dir
+            .clone()
+            .unwrap_or_else(|| self.app_data_dir().join("logs"))
+    }
+
+    pub fn migration_log_path(&self) -> Utf8PathBuf {
+        self.0.overrides.logs_dir.as_ref().map_or_else(
+            || self.app_data_dir().join("migration.log"),
+            |dir| dir.join("migration.log"),
+        )
     }
 
     pub fn cache_dir(&self) -> Utf8PathBuf {
-        self.app_data_dir().join("cache")
+        self.0
+            .overrides
+            .cache_dir
+            .clone()
+            .unwrap_or_else(|| self.app_data_dir().join("cache"))
     }
 
     pub fn scripts_dir(&self) -> Utf8PathBuf {
-        self.app_data_dir().join("scripts")
+        self.0.overrides.cache_dir.as_ref().map_or_else(
+            || self.app_data_dir().join("scripts"),
+            |dir| dir.join("scripts"),
+        )
+    }
+
+    pub fn sync_staging_dir(&self) -> Utf8PathBuf {
+        self.0.overrides.cache_dir.as_ref().map_or_else(
+            || self.app_data_dir().join("sync/staging"),
+            |dir| dir.join("sync/staging"),
+        )
     }
 
     pub fn remote_access_dir(&self) -> Utf8PathBuf {
@@ -260,16 +375,24 @@ impl PathResolver {
         self.app_data_dir().join("cores").join(core_binary_name)
     }
 
-    /// Create the config dir, then the data dir, failing on either. The profiles, logs and
-    /// cache dirs are created best-effort: they are recreated by whoever uses them.
+    /// Create the config dir, then the data dir, failing on either. The profiles, logs,
+    /// cache, and any overridden volatile runtime directories are created best-effort:
+    /// they are recreated by whoever uses them.
     pub fn create_base_dirs(&self) -> Result<(), CreateDirError> {
         create_dir_all(self.app_config_dir())?;
         create_dir_all(self.app_data_dir())?;
-        for leaf in [
+        let mut leaves = vec![
             self.app_profiles_dir(),
             self.app_logs_dir(),
             self.cache_dir(),
-        ] {
+        ];
+        if self.0.overrides.runtime_dir.is_some() {
+            leaves.push(self.runtime_dir());
+        }
+        if self.0.overrides.core_working_dir.is_some() || self.0.overrides.runtime_dir.is_some() {
+            leaves.push(self.core_working_dir());
+        }
+        for leaf in leaves {
             if let Err(error) = create_dir_all(&leaf) {
                 log::error!(target: "app", "{error:#?}");
             }
@@ -277,11 +400,18 @@ impl PathResolver {
         Ok(())
     }
 
-    /// Search for a core binary: data dir, install dir, then the development candidate.
-    /// Checked on every call, because a binary may be downloaded after startup.
+    /// Search for a core binary: explicit override, data dir, install dir, then the
+    /// development candidate. Checked on every call, because a binary may be downloaded
+    /// after startup.
     pub fn find_binary_path(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
         let context = &*self.0;
         [
+            context
+                .overrides
+                .core_binaries
+                .get(executable_name)
+                .cloned(),
+            context.overrides.default_core_binary.clone(),
             Some(context.data.path.join(executable_name)),
             context
                 .install_dir
@@ -421,6 +551,7 @@ mod tests {
             location_file: utf8(&root.path().join("config")).join(LOCATION_FILE),
             install_dir: Ok(install.clone()),
             development_binaries: BTreeMap::from([("core".into(), development.join("core"))]),
+            overrides: PathOverrides::default(),
         }));
 
         assert_eq!(
@@ -458,6 +589,7 @@ mod tests {
             location_file: utf8(&root.path().join("config")).join(LOCATION_FILE),
             install_dir: Ok(install.clone()),
             development_binaries: BTreeMap::new(),
+            overrides: PathOverrides::default(),
         }));
         let name = platform::executable_name("core");
 
@@ -527,5 +659,60 @@ mod tests {
             installation_dir(&executable),
             Err(InstallDirError::NotUtf8 { .. })
         ));
+    }
+
+    #[test]
+    fn explicit_core_binary_overrides_take_precedence_over_default_search() {
+        let root = tempfile::tempdir().unwrap();
+        let data = utf8(&root.path().join("data"));
+        let usr_bin = utf8(&root.path().join("usr/bin"));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&usr_bin).unwrap();
+        let data_mihomo = data.join("mihomo");
+        let system_mihomo = usr_bin.join("mihomo");
+        let fallback_bin = usr_bin.join("custom-core");
+        std::fs::write(&data_mihomo, "").unwrap();
+        std::fs::write(&system_mihomo, "").unwrap();
+        std::fs::write(&fallback_bin, "").unwrap();
+
+        let resolver = PathResolver::with_base_dirs(utf8(&root.path().join("cfg")), data)
+            .with_overrides(PathOverrides {
+                core_binaries: BTreeMap::from([("mihomo".into(), system_mihomo.clone())]),
+                default_core_binary: Some(fallback_bin.clone()),
+                ..PathOverrides::default()
+            });
+
+        assert_eq!(resolver.find_binary_path("mihomo").unwrap(), system_mihomo);
+        assert_eq!(
+            resolver.find_binary_path("mihomo-alpha").unwrap(),
+            fallback_bin
+        );
+    }
+
+    #[test]
+    fn volatile_overrides_keep_base_dirs_free_of_volatile_subdirs() {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = utf8(&root.path().join("etc/config"));
+        let data = utf8(&root.path().join("etc/data"));
+        let run = utf8(&root.path().join("tmp/run"));
+        let logs = utf8(&root.path().join("tmp/logs"));
+        let cache = utf8(&root.path().join("tmp/cache"));
+
+        let resolver =
+            PathResolver::with_base_dirs(cfg.clone(), data.clone()).with_overrides(PathOverrides {
+                runtime_dir: Some(run.clone()),
+                logs_dir: Some(logs.clone()),
+                cache_dir: Some(cache.clone()),
+                ..PathOverrides::default()
+            });
+        resolver.create_base_dirs().unwrap();
+
+        assert!(run.is_dir());
+        assert!(run.join("core").is_dir());
+        assert!(logs.is_dir());
+        assert!(cache.is_dir());
+        assert!(!cfg.join("runtime").exists());
+        assert!(!data.join("logs").exists());
+        assert!(!data.join("cache").exists());
     }
 }

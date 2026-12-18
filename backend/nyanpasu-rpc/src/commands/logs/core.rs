@@ -16,7 +16,7 @@ nyanpasu_rpc::resource!(event "core-logs-summary-changed", targets = [desktop, h
 
 nyanpasu_rpc::resource!(event "core-logs-changed", targets = [desktop, http, local], sensitive);
 
-#[nyanpasu_rpc::rpc(result, expose = [http])]
+#[nyanpasu_rpc::rpc(result)]
 #[specta::specta]
 pub async fn clear_core_logs(
     client: RpcState<'_, NyanpasuClient>,

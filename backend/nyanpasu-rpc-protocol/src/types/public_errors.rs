@@ -166,6 +166,7 @@ pub enum PublicRuntimeBuildKind {
     SerializeFinalConfig,
     ConfigNotMapping,
     UnsupportedConfigValues,
+    PolicyViolation,
 }
 
 /// Safe public port resolution discriminant.
@@ -382,6 +383,7 @@ pub enum PublicSystemDnsError {
 pub enum PublicOsProxyError {
     ReadOsProxy,
     WriteOsProxy { enable: bool, port: u16 },
+    Unsupported,
 }
 
 /// Safe public side-effects error discriminant.

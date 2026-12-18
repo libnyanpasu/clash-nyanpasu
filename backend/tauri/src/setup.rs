@@ -291,10 +291,14 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     );
     let span = tracing::info_span!("spawn_core_actors").entered();
     let (core_v2, service, jobs) = tauri::async_runtime::block_on(async {
-        let control =
-            nyanpasu_core::actor_v2::local_host::build(&paths, &service_binary, stop_strategy)
-                .await
-                .context(BuildCoreHostSnafu)?;
+        let control = nyanpasu_core::actor_v2::local_host::build(
+            &paths,
+            &service_binary,
+            stop_strategy,
+            nyanpasu_core::actor_v2::local_host::CoreLifetime::Independent,
+        )
+        .await
+        .context(BuildCoreHostSnafu)?;
         let local: nyanpasu_core::actor_v2::endpoint::EndpointHandle = Arc::new(
             nyanpasu_core::actor_v2::endpoint::LocalEndpoint::new(control),
         );
@@ -357,7 +361,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     );
     // The core runs with the app data dir as its home, where its geo databases live.
     let geo_index = Arc::new(nyanpasu_core::geo::FsCountryIndexSource::new(
-        paths.app_data_dir().as_std_path().to_owned(),
+        paths.geodata_dir().into_std_path_buf(),
         paths.cache_dir().join("geodata").into_std_path_buf(),
     ));
     let network = Arc::new(nyanpasu_net::net_adapters::ReqwestNetworkAdapter::new(
@@ -394,6 +398,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                 nyanpasu_os::network_environment::NetdevNetworkEnvironment::new(),
             )),
             local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
+            outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
             http_server: Some({
                 let frontend = Some(http_server_frontend(&app_handle));
                 Arc::new(move || {
@@ -575,7 +580,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         direct_egress: Arc::new(NetworkDirectEgressProbe::default()),
         node_entry_resolver: Arc::new(NetworkNodeEntryResolver::default()),
         geo_index,
-        os_proxy: os_proxy.clone(),
+        os_proxy: Some(os_proxy.clone()),
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(
             elevation_consent,
         )),
@@ -856,7 +861,7 @@ fn build_sync_adapters(
 }
 
 fn open_traffic_store(paths: &PathResolver) -> Option<Arc<dyn TrafficOwnerFactory>> {
-    let dir = paths.app_data_dir().join("traffic").into_std_path_buf();
+    let dir = paths.traffic_dir().into_std_path_buf();
     let open = || -> Result<TrafficFileStorage, TrafficStoreError> {
         std::fs::create_dir_all(&dir).context(CreateTrafficDirectorySnafu { path: &dir })?;
         #[cfg(unix)]
@@ -967,7 +972,7 @@ fn build_application_effects(
         Arc::new(TauriTrayRefresher::<tauri::Wry>::new(app_handle.clone())),
     ));
     let executor = Arc::new(ApplicationEffectExecutor::new(
-        system_proxy,
+        Some(system_proxy),
         Arc::new(TracingLoggerRefresher::new(logger_reload)),
         Some(presentation),
     ));

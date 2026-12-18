@@ -8,7 +8,7 @@ pub use adapter::EnhanceScriptRunner;
 #[cfg(all(test, feature = "javascript"))]
 mod define_transform_tests;
 #[cfg(feature = "javascript")]
-mod js;
+pub mod js;
 #[cfg(feature = "javascript")]
 mod js_manifest;
 #[cfg(feature = "javascript")]

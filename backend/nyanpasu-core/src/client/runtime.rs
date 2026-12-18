@@ -354,7 +354,7 @@ pub struct RuntimePaths {
 
 impl RuntimePaths {
     pub fn from_resolver(paths: &PathResolver) -> Self {
-        let runtime_dir = paths.app_config_dir().join(RUNTIME_CONFIG_DIR);
+        let runtime_dir = paths.runtime_dir();
         Self {
             product: runtime_dir.join(RUNTIME_CONFIG),
             candidate_dir: runtime_dir.join(".candidates"),
@@ -752,6 +752,23 @@ pub(crate) mod tests {
             )
             .unwrap()
         );
+    }
+
+    #[test]
+    fn runtime_paths_follow_volatile_runtime_dir_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = Utf8PathBuf::from_path_buf(dir.path().join("tmp/run")).unwrap();
+        let resolver = crate::utils::test_support::test_paths(
+            dir.path().join("config"),
+            dir.path().join("data"),
+        )
+        .with_overrides(nyanpasu_paths::PathOverrides {
+            runtime_dir: Some(run.clone()),
+            ..nyanpasu_paths::PathOverrides::default()
+        });
+        let paths = RuntimePaths::from_resolver(&resolver);
+        assert_eq!(paths.product(), run.join(RUNTIME_CONFIG));
+        assert_eq!(paths.candidate_dir(), run.join(".candidates"));
     }
 
     #[tokio::test]

@@ -22,6 +22,7 @@ pub(super) struct RuntimeReconciler {
     pub notifications: Arc<dyn crate::client::effects::ports::CommitNotifications>,
     pub clash: StateSnapshot<ClashConfig>,
     pub preparation: RuntimePreparation,
+    pub intent_store: Arc<dyn super::ports::CoreRunIntentStore>,
     pub lifecycle: CoreLifecycleWorkflow,
     pub attempt: Option<Attempt>,
     pub run: RunIntent,
@@ -265,7 +266,23 @@ impl RuntimeReconciler {
             && (trigger == Trigger::Start || trigger == (Trigger::BinaryReplaced { restart: true }))
         {
             result = match round.applied.as_ref() {
-                Some(report) if trigger == Trigger::Start => Ok(Output::Reconcile(report.clone())),
+                Some(report) if trigger == Trigger::Start => {
+                    if let Err(error) = self
+                        .intent_store
+                        .persist(nyanpasu_config::application::CoreRunIntent::Running)
+                        .await
+                    {
+                        Err(
+                            nyanpasu_runtime_values::runtime_error::ConfigurationNotInEffectSnafu {
+                                reason: format!("failed to persist running core intent: {error}"),
+                                candidate_snapshot_id: None,
+                            }
+                            .build(),
+                        )
+                    } else {
+                        Ok(Output::Reconcile(report.clone()))
+                    }
+                }
                 Some(_) => Ok(Output::Unit),
                 None if trigger == (Trigger::BinaryReplaced { restart: true })
                     && matches!(round.conclusion, Conclusion::Waiting { .. }) =>
@@ -275,7 +292,7 @@ impl RuntimeReconciler {
                 None => Err(self.command_error(&mut round)),
             };
         } else if trigger == Trigger::Stop && result.is_ok() {
-            result = if let Some(report) = round.stopped.take() {
+            let stop_output = if let Some(report) = round.stopped.take() {
                 Ok(Output::Stop(report))
             } else if matches!(round.conclusion, Conclusion::Inactive) {
                 Ok(Output::Stop(crate::actor_v2::facade::StopReport {
@@ -284,6 +301,26 @@ impl RuntimeReconciler {
                 }))
             } else {
                 Err(self.command_error(&mut round))
+            };
+            result = match stop_output {
+                Ok(output) => {
+                    if let Err(error) = self
+                        .intent_store
+                        .persist(nyanpasu_config::application::CoreRunIntent::Stopped)
+                        .await
+                    {
+                        Err(
+                            nyanpasu_runtime_values::runtime_error::ConfigurationNotInEffectSnafu {
+                                reason: format!("failed to persist stopped core intent: {error}"),
+                                candidate_snapshot_id: None,
+                            }
+                            .build(),
+                        )
+                    } else {
+                        Ok(output)
+                    }
+                }
+                Err(error) => Err(error),
             };
         } else if result.is_ok() && matches!(round.conclusion, Conclusion::Unknown { .. }) {
             result = Err(self.command_error(&mut round));

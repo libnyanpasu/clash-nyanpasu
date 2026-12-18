@@ -333,8 +333,9 @@ const MIHOMO_ALPHA_VERSION_URL: &str =
 const MEOW_ALPHA_RELEASE_API: &str =
     "https://api.github.com/repos/meow-rs/meow-rs/releases/tags/Prerelease-Alpha";
 const CLASH_RS_ALPHA_TAG_API: &str =
-    "https://api.github.com/repos/ibigbug/clash-rs/git/ref/tags/latest";
-const CLASH_RS_RELEASE_API: &str = "https://api.github.com/repos/ibigbug/clash-rs/releases/latest";
+    "https://api.github.com/repos/oxi-proxy/clash-rs/git/ref/tags/latest";
+const CLASH_RS_RELEASE_API: &str =
+    "https://api.github.com/repos/oxi-proxy/clash-rs/releases/latest";
 /// A rolling release that does not answer by then leaves its core at the
 /// manifest's version instead of holding up the whole check.
 const ROLLING_VERSION_TIMEOUT: Duration = Duration::from_secs(15);

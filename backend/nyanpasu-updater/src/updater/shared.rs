@@ -42,10 +42,10 @@ pub(super) fn get_download_path(core_type: CoreTypeMeta, artifact: &str) -> Stri
             format!("MetaCubeX/mihomo/releases/download/Prerelease-Alpha/{artifact}")
         }
         CoreTypeMeta::ClashRs(tag) => {
-            format!("ibigbug/clash-rs/releases/download/{tag}/{artifact}")
+            format!("oxi-proxy/clash-rs/releases/download/{tag}/{artifact}")
         }
         CoreTypeMeta::ClashRsAlpha => {
-            format!("ibigbug/clash-rs/releases/download/latest/{artifact}")
+            format!("oxi-proxy/clash-rs/releases/download/latest/{artifact}")
         }
         CoreTypeMeta::Meow(tag) => {
             format!("meow-rs/meow-rs/releases/download/{tag}/{artifact}")

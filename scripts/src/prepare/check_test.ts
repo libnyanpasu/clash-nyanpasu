@@ -58,11 +58,12 @@ test('computeRetryDelayMs grows exponentially with jitter and caps at 30s', () =
   )
 })
 
-test('filterTasks handles platform, --skip-alpha, and --only', () => {
+test('filterTasks handles platform, --skip-alpha, --nsis, and --only', () => {
   const tasks = [
     stubTask('mihomo'),
     stubTask('mihomo-alpha', { alpha: true }),
     stubTask('wintun', { winOnly: true }),
+    stubTask('vc-redist', { winOnly: true, nsisOnly: true }),
   ]
 
   assert.deepStrictEqual(
@@ -70,10 +71,28 @@ test('filterTasks handles platform, --skip-alpha, and --only', () => {
     ['mihomo', 'mihomo-alpha'],
   )
   assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'linux', nsis: true }).map((t) => t.name),
+    ['mihomo', 'mihomo-alpha'],
+  )
+  assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'linux', skipAlpha: true }).map(
       (t) => t.name,
     ),
     ['mihomo'],
+  )
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'win32' }).map((t) => t.name),
+    ['mihomo', 'mihomo-alpha', 'wintun'],
+  )
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'win32', nsis: true }).map((t) => t.name),
+    ['mihomo', 'mihomo-alpha', 'wintun', 'vc-redist'],
+  )
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'win32', only: 'vc-redist' }).map(
+      (t) => t.name,
+    ),
+    ['vc-redist'],
   )
   assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'win32', only: 'wintun, mihomo' }).map(

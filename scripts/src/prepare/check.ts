@@ -33,6 +33,7 @@ interface CheckArgs {
   'sidecar-host'?: string
   'cli-profile'?: string
   'skip-alpha'?: boolean
+  nsis?: boolean
   only?: string
 }
 
@@ -48,6 +49,7 @@ export interface Task {
   retry: number
   winOnly?: boolean
   alpha?: boolean
+  nsisOnly?: boolean
 }
 
 export interface RunTaskOptions {
@@ -69,7 +71,12 @@ export function computeRetryDelayMs(
 
 export function filterTasks(
   tasks: readonly Task[],
-  options: { platform: string; skipAlpha?: boolean; only?: string },
+  options: {
+    platform: string
+    skipAlpha?: boolean
+    nsis?: boolean
+    only?: string
+  },
 ): Task[] {
   let active = tasks.filter(
     (task) => !task.winOnly || options.platform === 'win32',
@@ -92,6 +99,8 @@ export function filterTasks(
       )
     }
     active = active.filter((task) => requested.has(task.name))
+  } else if (!options.nsis) {
+    active = active.filter((task) => !task.nsisOnly)
   }
   return active
 }
@@ -165,6 +174,7 @@ async function main(
       'sidecar-host': { type: 'string' },
       'cli-profile': { type: 'string' },
       'skip-alpha': { type: 'boolean' },
+      nsis: { type: 'boolean' },
       only: { type: 'string' },
     },
     strict: false,
@@ -290,6 +300,7 @@ async function main(
         ),
       retry: 5,
       winOnly: true,
+      nsisOnly: true,
     },
     {
       name: 'nyanpasu-service',
@@ -389,6 +400,7 @@ async function main(
   const activeTasks = filterTasks(tasks, {
     platform,
     skipAlpha: args['skip-alpha'],
+    nsis: args.nsis,
     only: args.only,
   })
   const progress = new ProgressRenderer(

@@ -93,7 +93,7 @@ ${StrLoc}
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
-; Clash Nyanpasu: Visual C++ Redistributable downloaded by `pnpm prepare:check`
+; Clash Nyanpasu: Visual C++ Redistributable downloaded by `pnpm run prepare:check --nsis`
 ; (scripts/src/prepare/vc-redist.ts). Only 64-bit packages are built.
 !if "${ARCH}" == "x64"
 !else if "${ARCH}" == "arm64"
@@ -103,7 +103,7 @@ ${StrLoc}
 !define VCREDISTPATH "{{tauri_dir}}\tmp\vc-redist\vc_redist.${ARCH}.exe"
 !if /FileExists "${VCREDISTPATH}"
 !else
-  !error "Clash Nyanpasu: ${VCREDISTPATH} is missing, run `pnpm prepare:check` first"
+  !error "Clash Nyanpasu: ${VCREDISTPATH} is missing, run `pnpm run prepare:check --nsis` first"
 !endif
 !getdllversion "${VCREDISTPATH}" VCREDISTVER_
 !define VCREDISTVERSION "${VCREDISTVER_1}.${VCREDISTVER_2}.${VCREDISTVER_3}.${VCREDISTVER_4}"
@@ -1053,19 +1053,27 @@ Section VCRedist
   InitPluginsDir
   File "/oname=$PLUGINSDIR\vc_redist.exe" "${VCREDISTPATH}"
   DetailPrint "$(vcRedistInstalling)"
+  ClearErrors
+  StrCpy $1 ""
   ExecWait '"$PLUGINSDIR\vc_redist.exe" /install /quiet /norestart' $1
+  ${If} ${Errors}
+    StrCpy $1 "launch failed"
+    Delete "$PLUGINSDIR\vc_redist.exe"
+    Goto vc_redist_failed
+  ${EndIf}
   Delete "$PLUGINSDIR\vc_redist.exe"
   ; 1638: a newer version is already installed, 3010: success, reboot required
-  ${If} $1 = 0
-  ${OrIf} $1 = 1638
-  ${OrIf} $1 = 3010
+  ${If} $1 == "0"
+  ${OrIf} $1 == "1638"
+  ${OrIf} $1 == "3010"
     DetailPrint "Visual C++ Redistributable ${VCREDISTVERSION} installed (code $1)"
-  ${Else}
-    DetailPrint "$(vcRedistFailed)"
-    ${IfNot} ${Silent}
-    ${AndIf} $PassiveMode <> 1
-      MessageBox MB_ICONEXCLAMATION|MB_OK "$(vcRedistFailed)"
-    ${EndIf}
+    Goto vc_redist_done
+  ${EndIf}
+  vc_redist_failed:
+  DetailPrint "$(vcRedistFailed)"
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(vcRedistFailed)"
   ${EndIf}
   vc_redist_done:
 SectionEnd

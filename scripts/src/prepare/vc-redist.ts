@@ -11,7 +11,8 @@ import type { ResolveInfo, ResolveOptions } from './types.ts'
  * MSVCP140.dll). A clean Windows install does not ship it, so without the
  * runtime every service probe pops a modal "system error" dialog and the
  * service never starts. The installer runs it only when the runtime is missing
- * or older than this build (see backend/tauri/templates/vc-redist.nsh).
+ * or older than this build (see the VCRedist section in
+ * backend/tauri/templates/installer.nsi).
  *
  * Pinned to an exact build: the `aka.ms/vc14` links move with every release.
  * To update, download the latest `https://aka.ms/vc14/vc_redist.<arch>.exe`,

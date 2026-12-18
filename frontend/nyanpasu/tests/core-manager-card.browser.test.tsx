@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
@@ -10,10 +10,39 @@ import {
   CoreDownloads,
   useCoreUpdateTask,
 } from '@/components/activity/bridges/core-download'
+import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { ClashCores } from '@nyanpasu/query'
 import CoreManagerCard from '../src/pages/(main)/main/settings/clash/core-manager/_modules/core-manager-card'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
+
+// The desktop owner also holds the commands the HTTP table leaves out.
+const DESKTOP_CAPABILITIES = {
+  ...DEFAULT_TEST_CAPABILITIES,
+  commands: [
+    ...DEFAULT_TEST_CAPABILITIES.commands,
+    {
+      name: 'update_core',
+      effect: 'mutation' as const,
+      permission: { resource: 'system' as const, access: 'write' as const },
+      sensitive: false,
+      allowed: true,
+    },
+  ],
+}
+
+function withCapabilities(snapshot: typeof DESKTOP_CAPABILITIES) {
+  return function Capabilities({ children }: { children: ReactNode }) {
+    return (
+      <CapabilitiesProvider snapshot={snapshot}>
+        {children}
+      </CapabilitiesProvider>
+    )
+  }
+}
+
+const AllPermissions = withCapabilities(DESKTOP_CAPABILITIES)
 
 const state = vi.hoisted(() => ({
   queryPending: false,
@@ -88,6 +117,7 @@ test('the current core panel and unselected cores expose a reinstall action afte
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -139,6 +169,7 @@ test('equal versions do not add update actions to any core', async ({
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -184,6 +215,7 @@ test('a pending core operation disables every core action until it settles', asy
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -224,6 +256,7 @@ test.for(['pending', 'fetching'])(
           </ActivityProvider>
         </BlockTaskProvider>
       </TooltipProvider>,
+      { wrapper: AllPermissions },
     )
     onTestFinished(async () => {
       state.queryPending = false
@@ -265,6 +298,7 @@ test('the remaining cores can be selected', async ({ onTestFinished }) => {
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -292,6 +326,7 @@ test('the current core cannot be selected again', async ({
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -322,6 +357,7 @@ test.for([
           </ActivityProvider>
         </BlockTaskProvider>
       </TooltipProvider>,
+      { wrapper: AllPermissions },
     )
     onTestFinished(async () => {
       state.coreKind = 'running'
@@ -376,6 +412,7 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
         </ActivityProvider>
       </BlockTaskProvider>
     </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => view.unmount())
 
@@ -435,4 +472,60 @@ test('download survives leaving core manager', async ({ onTestFinished }) => {
   await expect.element(view.getByText('running')).toBeVisible()
   finish()
   await expect.element(view.getByText('succeeded')).toBeVisible()
+})
+
+test('a host without remote versions or updates still switches cores', async ({
+  onTestFinished,
+}) => {
+  state.currentCore = 'mihomo'
+  state.cores = {
+    mihomo: {
+      name: 'Mihomo',
+      currentVersion: 'N/A',
+      latestVersion: 'v1.19.32',
+      versionReadError: true,
+    },
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      currentVersion: 'N/A',
+      latestVersion: 'alpha-3c27aca',
+      versionReadError: true,
+    },
+  }
+  state.switchCore.mockClear()
+  const unavailable = ['fetch_latest_core_versions', 'update_core']
+  const luci = {
+    ...DESKTOP_CAPABILITIES,
+    commands: DESKTOP_CAPABILITIES.commands.map((command) => ({
+      ...command,
+      allowed: command.allowed && !unavailable.includes(command.name),
+    })),
+  }
+  const view = await render(
+    <TooltipProvider>
+      <BlockTaskProvider>
+        <ActivityProvider>
+          <CoreDownloads>
+            <CoreManagerCard />
+          </CoreDownloads>
+        </ActivityProvider>
+      </BlockTaskProvider>
+    </TooltipProvider>,
+    { wrapper: withCapabilities(luci) },
+  )
+  onTestFinished(async () => view.unmount())
+
+  expect(
+    view.container.querySelectorAll(
+      `[aria-label="${m.settings_clash_core_manager_card_reinstall_core()}"]`,
+    ),
+  ).toHaveLength(0)
+  expect(view.container.textContent).not.toContain(
+    m.settings_clash_core_manager_card_fetch_remote(),
+  )
+
+  view.container.querySelector<HTMLElement>('[data-core="meow-alpha"]')!.click()
+  await expect
+    .poll(() => state.switchCore.mock.lastCall?.[0])
+    .toBe('meow-alpha')
 })

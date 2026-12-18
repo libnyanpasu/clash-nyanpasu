@@ -1,7 +1,5 @@
 //! Profile synchronization: its status and run history.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_config::profile::ProfileId;
 use nyanpasu_core::client::NyanpasuClient;
 

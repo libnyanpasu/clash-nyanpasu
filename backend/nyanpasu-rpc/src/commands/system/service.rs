@@ -24,7 +24,7 @@ pub async fn get_service_install_prompt(
 }
 
 /// The service daemon's version, install state and phase, without its server details.
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub fn get_service_status_summary(client: RpcState<'_, NyanpasuClient>) -> ServiceStatusSummary {
     ServiceStatusSummary::from(&client.service_status())
@@ -40,7 +40,7 @@ pub async fn set_service_mode(
     Ok(client.set_service_mode(enabled).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive)]
 #[specta::specta]
 pub async fn status_service(client: RpcState<'_, NyanpasuClient>) -> Result<ServiceStatusInfo> {
     let info = client.service_status();

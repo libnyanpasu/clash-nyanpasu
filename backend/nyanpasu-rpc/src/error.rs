@@ -117,7 +117,9 @@ impl From<SetRemoteAccessError> for IpcErrorKind {
             SetRemoteAccessError::LocalSocket { source } => source.into(),
             SetRemoteAccessError::Client { source } => (*source).into(),
             SetRemoteAccessError::Tls { source } => source.into(),
-            SetRemoteAccessError::OwnerStopped => Self::Unknown,
+            SetRemoteAccessError::PolicyDenied { .. } | SetRemoteAccessError::OwnerStopped => {
+                Self::Unknown
+            }
         }
     }
 }

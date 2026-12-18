@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+use nyanpasu_config::application::{
+    HttpAuthentication, HttpListen, HttpTls, RemoteAccessConfig, Role,
+};
 use serde::{Deserialize, Serialize};
 use snafu::Snafu;
 use specta::Type;
@@ -331,7 +334,119 @@ pub struct AuthenticatedCaller {
     pub expires_at_ms: Option<i64>,
 }
 
-/// Bounds and lifetimes of the authentication owner.
+/// Host-level restriction on grants that may be issued to access tokens and launch codes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoteGrantPolicy {
+    /// Whether `Role::Admin` may be granted (permitted on desktop, forbidden on OpenWrt).
+    pub allow_admin_role: bool,
+    /// Whether custom permission maps (`Grant::Custom`) may be granted.
+    pub allow_custom_grants: bool,
+}
+
+impl RemoteGrantPolicy {
+    /// Strict OpenWrt host grant policy: only `viewer` and `operator` roles may be issued.
+    #[must_use]
+    pub const fn openwrt() -> Self {
+        Self {
+            allow_admin_role: false,
+            allow_custom_grants: false,
+        }
+    }
+
+    /// Checks whether this host policy permits issuing `grant`.
+    ///
+    /// # Errors
+    /// Returns a static diagnostic reason when the grant exceeds the host policy.
+    pub fn validate_grant(&self, grant: &Grant) -> Result<(), &'static str> {
+        match grant {
+            Grant::Role(Role::Viewer | Role::Operator) => Ok(()),
+            Grant::Role(Role::Admin) => {
+                if self.allow_admin_role {
+                    Ok(())
+                } else {
+                    Err("host policy only permits viewer or operator roles")
+                }
+            }
+            Grant::Role(_) => Err("a grant can only hold an assignable role"),
+            Grant::Custom(_) => {
+                if self.allow_custom_grants {
+                    Ok(())
+                } else {
+                    Err("host policy forbids custom permission grants")
+                }
+            }
+        }
+    }
+}
+
+impl Default for RemoteGrantPolicy {
+    fn default() -> Self {
+        Self {
+            allow_admin_role: true,
+            allow_custom_grants: true,
+        }
+    }
+}
+
+/// Host-level restriction on persisted [`RemoteAccessConfig`] enforced by `set_remote_access`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoteAccessConfigPolicy {
+    /// Whether [`HttpListen::Any`] (unrestricted wildcard listener) is permitted.
+    pub allow_listen_any: bool,
+    /// Whether plain HTTP ([`HttpTls::Http`]) is permitted.
+    pub allow_plain_http: bool,
+    /// Whether unauthenticated HTTP access ([`HttpAuthentication::Optional`]) is permitted.
+    pub allow_optional_auth: bool,
+    /// Whether `local_socket.enabled` must remain `true` (prevents host/LuCI lockout).
+    pub require_local_socket: bool,
+}
+
+impl RemoteAccessConfigPolicy {
+    /// Strict OpenWrt host policy: forbids `listen: any`, plain HTTP, optional auth, and
+    /// disabling the local Unix socket.
+    #[must_use]
+    pub const fn openwrt() -> Self {
+        Self {
+            allow_listen_any: false,
+            allow_plain_http: false,
+            allow_optional_auth: false,
+            require_local_socket: true,
+        }
+    }
+
+    /// Checks whether `config` satisfies this host's remote-access invariants.
+    ///
+    /// # Errors
+    /// Returns a static diagnostic reason for the first violated host policy rule.
+    pub fn validate_config(&self, config: &RemoteAccessConfig) -> Result<(), &'static str> {
+        if !self.allow_listen_any && config.http.listen == HttpListen::Any {
+            return Err("host policy forbids listen: any");
+        }
+        if !self.allow_plain_http && config.http.tls != HttpTls::SelfSigned {
+            return Err("host policy requires tls: self_signed");
+        }
+        if !self.allow_optional_auth && config.http.auth == HttpAuthentication::Optional {
+            return Err("host policy requires auth: required");
+        }
+        if self.require_local_socket && !config.local_socket.enabled {
+            return Err("host policy requires local_socket.enabled = true");
+        }
+        Ok(())
+    }
+}
+
+impl Default for RemoteAccessConfigPolicy {
+    fn default() -> Self {
+        Self {
+            allow_listen_any: true,
+            allow_plain_http: true,
+            allow_optional_auth: true,
+            require_local_socket: false,
+        }
+    }
+}
+
+/// Bounds, lifetimes, and host security policies of the remote-access owners.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteAuthPolicy {
     /// Maximum persisted named access tokens.
@@ -346,11 +461,26 @@ pub struct RemoteAuthPolicy {
     /// certificates. Prevents no-RTC devices (e.g. routers booted before NTP sync) from minting
     /// backdated certificates while keeping local-socket management functional.
     pub min_tls_clock_unix_ms: Option<i64>,
+    /// Host restriction on grants issued to access tokens and launch codes.
+    pub grant_policy: RemoteGrantPolicy,
+    /// Host restriction on persisted [`RemoteAccessConfig`].
+    pub config_policy: RemoteAccessConfigPolicy,
 }
 
 impl RemoteAuthPolicy {
     /// Default clock floor for no-RTC router devices (`2024-01-01T00:00:00Z`).
     pub const DEFAULT_MIN_TLS_CLOCK_UNIX_MS: i64 = 1_704_067_200_000;
+
+    /// Strict OpenWrt policy combining grant limits, config invariants, and optional TLS clock floor.
+    #[must_use]
+    pub fn openwrt(min_tls_clock_unix_ms: Option<i64>) -> Self {
+        Self {
+            min_tls_clock_unix_ms,
+            grant_policy: RemoteGrantPolicy::openwrt(),
+            config_policy: RemoteAccessConfigPolicy::openwrt(),
+            ..Self::default()
+        }
+    }
 
     /// Whether every bound and lifetime is at least 1.
     #[must_use]
@@ -370,6 +500,8 @@ impl Default for RemoteAuthPolicy {
             session_idle_ms: 30 * 60 * 1000,
             max_sessions: 64,
             min_tls_clock_unix_ms: None,
+            grant_policy: RemoteGrantPolicy::default(),
+            config_policy: RemoteAccessConfigPolicy::default(),
         }
     }
 }
@@ -533,5 +665,76 @@ mod tests {
             }
             .is_valid()
         );
+    }
+
+    #[test]
+    fn openwrt_policy_enforces_config_and_grant_invariants() {
+        use nyanpasu_config::application::{
+            Access, HttpAccessConfig, HttpAuthentication, HttpListen, HttpTls,
+            LocalSocketAccessConfig, Permissions, RemoteAccessConfig, Resource, Role,
+        };
+
+        use super::{Grant, RemoteAccessConfigPolicy, RemoteGrantPolicy};
+
+        let grant_policy = RemoteGrantPolicy::openwrt();
+        assert!(
+            grant_policy
+                .validate_grant(&Grant::Role(Role::Viewer))
+                .is_ok()
+        );
+        assert!(
+            grant_policy
+                .validate_grant(&Grant::Role(Role::Operator))
+                .is_ok()
+        );
+        assert!(
+            grant_policy
+                .validate_grant(&Grant::Role(Role::Admin))
+                .is_err()
+        );
+        assert!(
+            grant_policy
+                .validate_grant(&Grant::Role(Role::Owner))
+                .is_err()
+        );
+        assert!(
+            grant_policy
+                .validate_grant(&Grant::Custom(
+                    Permissions::NONE.with(Resource::Proxy, Access::Read)
+                ))
+                .is_err()
+        );
+
+        let config_policy = RemoteAccessConfigPolicy::openwrt();
+        let valid = RemoteAccessConfig {
+            http: HttpAccessConfig {
+                enabled: false,
+                listen: HttpListen::Lan,
+                tls: HttpTls::SelfSigned,
+                auth: HttpAuthentication::Required,
+                lan_allow: vec!["192.168.1.0/24".parse().unwrap()],
+                ..HttpAccessConfig::default()
+            },
+            local_socket: LocalSocketAccessConfig { enabled: true },
+        };
+        assert_eq!(config_policy.validate_config(&valid), Ok(()));
+
+        let mut listen_any = valid.clone();
+        listen_any.http.listen = HttpListen::Any;
+        assert!(config_policy.validate_config(&listen_any).is_err());
+
+        let mut plain_http = valid.clone();
+        plain_http.http.listen = HttpListen::Local;
+        plain_http.http.tls = HttpTls::Http;
+        assert!(config_policy.validate_config(&plain_http).is_err());
+
+        let mut optional_auth = valid.clone();
+        optional_auth.http.listen = HttpListen::Local;
+        optional_auth.http.auth = HttpAuthentication::Optional;
+        assert!(config_policy.validate_config(&optional_auth).is_err());
+
+        let mut no_local_socket = valid;
+        no_local_socket.local_socket.enabled = false;
+        assert!(config_policy.validate_config(&no_local_socket).is_err());
     }
 }

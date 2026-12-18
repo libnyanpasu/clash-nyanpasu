@@ -11,17 +11,19 @@ import {
   PRINCIPAL_MARKER_KEY,
   reconcilePrincipalMarker,
 } from './principal-marker'
-
-const LOGIN_PATH = '/login'
+import {
+  navigateToLogin as defaultNavigateToLogin,
+  reloadPage,
+} from './session-exit'
 
 export interface AuthBootstrapGateProps {
   /** Resolves this page runtime's `rpc_describe` snapshot. */
   describe: () => Promise<RpcDescribeSnapshot>
   /** The page's query client, cleared when the principal changed. */
   queryClient: QueryClient
-  /** Leaves for the login page; defaults to a document navigation. */
+  /** Leaves for the login page; defaults to a document navigation, or the LuCI host's sign-in. */
   navigateToLogin?: () => void
-  /** Reloads the page to bind a new principal; defaults to `location.reload`. */
+  /** Reloads the page to bind a new principal; defaults to `location.reload`, or the LuCI host's sign-in. */
   reload?: () => void
   /** Shown while `describe` is pending. */
   pending?: ReactNode
@@ -48,8 +50,8 @@ function isUnauthorized(error: unknown) {
 export function AuthBootstrapGate({
   describe,
   queryClient,
-  navigateToLogin = () => window.location.replace(LOGIN_PATH),
-  reload = () => window.location.reload(),
+  navigateToLogin = defaultNavigateToLogin,
+  reload = reloadPage,
   pending = null,
   renderError,
   children,

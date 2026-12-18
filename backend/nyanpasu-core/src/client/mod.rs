@@ -576,6 +576,7 @@ impl NyanpasuClient {
             Some(factory) => Some(factory().await.context(StartLocalSocketSnafu)?),
             None => None,
         };
+        let config_policy = remote_auth.policy.config_policy;
         let remote_auth =
             RemoteAccessAuthClient::spawn(remote_auth, shutdown.child_token(), &tasks)
                 .await
@@ -586,6 +587,7 @@ impl NyanpasuClient {
                 http: http_server,
                 local_socket,
                 remote_auth: Some(remote_auth.clone()),
+                config_policy,
                 shutdown: shutdown.child_token(),
             },
             &tasks,
@@ -1037,6 +1039,11 @@ impl NyanpasuClient {
                 },
             })
         })?;
+        self.inner
+            .remote_auth
+            .grant_policy()
+            .validate_grant(&grant)
+            .map_err(|reason| LaunchUrlError::from(RemoteAuthError::InvalidInput { reason }))?;
         if !self.http_server_status().await?.enabled {
             return Ok(None);
         }

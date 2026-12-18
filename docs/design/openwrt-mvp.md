@@ -1,26 +1,27 @@
 # OpenWrt / ImmortalWrt 产品定义
 
-**状态：** `Approved`（M0 已于 2026-11-26 冻结；完成两轮交叉对抗审查且 Q1–Q6 全部拍板，进入 M1 实施）。排期与量化验收门禁见 [OpenWrt 适配路线图](openwrt-roadmap.md)，完整技术架构与安全契约见 [OpenWrt 适配技术设计方案](../spec/2026-11-25-openwrt-adaptation/design.md)。
+**状态：** `Approved`（M0–M5 基础适配已完成；2026-11-26 在 `feat/openwrt-luci-embedded` 补充交付 **OpenWrt 26** 与 **LuCI 内嵌全屏应用模式**）。排期与量化验收门禁见 [OpenWrt 适配路线图](openwrt-roadmap.md)，基础适配技术方案见 [OpenWrt 适配技术设计方案](../spec/2026-11-25-openwrt-adaptation/design.md)，LuCI 内嵌与 OpenWrt 26 设计方案见 [OpenWrt 26 与 LuCI 内嵌全屏应用设计方案](../spec/2026-11-26-openwrt-luci-embedded/design.md)。
 
 ---
 
-## 1. 产品形态：单核心守护进程 + WebUI / LuCI 双轨协同
+## 1. 产品形态：单核心守护进程 + LuCI 内嵌全屏应用（主入口）+ 可选独立 LAN HTTPS WebUI
 
-在 OpenWrt / ImmortalWrt 路由器上，Clash Nyanpasu 与桌面端共享同一套 `nyanpasu-core` 与 `nyanpasu-rpc`，不在路由器运行 Tauri 二进制，也不在 LuCI 中用 `<iframe>` 嵌套前端：
+在 OpenWrt / ImmortalWrt 路由器上，Clash Nyanpasu 与桌面端共享同一套 `nyanpasu-core` 与 `nyanpasu-rpc`，不在路由器运行 Tauri 二进制；LuCI 作为认证、会话与 `acl.d` 安全边界，提供**全屏同源弹窗内嵌 React 前端**作为默认主操作面：
 
-- **守护进程（`nyanpasu-server`）**：由 `procd` 托管，以固定数值 UID 的专用非 root 用户 `nyanpasu` 运行（MVP 阶段零 Linux capabilities），独占 `NyanpasuClient`、Profile/变换链、核心生命周期与事件总线；依据 `layout.rs::MANIFEST` 的 `PathClass` 将高频运行态、日志、缓存与 Mihomo `working_dir` 严格隔离至 tmpfs（保护路由器 Flash）。
-- **日常操作面（Nyanpasu React WebUI）**：管理员从 HTTPS LuCI 一键打开（独立标签页/弹窗，LAN HTTPS + 两步 CA 信任 + 一次性 `operator` Launch Code），完成高频代理运维——策略组/节点切换、受控延迟测试、Managed Profile 与受控订阅管理、实时连接与日志查看。**服务端在 `Authority::offers()` 内对所有 HTTP 凭证统一执行 OpenWrt 允许白名单上限，高危操作、敏感配置读与危险字段在服务端强制拦截，前端自动降级只读并引导至 LuCI。**
-- **特权/危险操作面（原生 `luci-app-nyanpasu`）**：通过 OpenWrt 原生异步 `rpcd` exec 插件 `/usr/libexec/rpcd/nyanpasu`（内置固定服务名 `nyanpasu` 启停 + 原位降权至 `nyanpasu` 经管道 `--params-stdin` 调 `nyanpasu-cli` 连同 UID `/tmp/nyanpasu/run/rpc.sock`）+ 逐方法 ACL（零通用 `rc.init`），独占全部宿主与高危管控——服务启停与开机自启、核心启停与内核切换、远程访问与 TLS CA 指纹/PEM 导出/重置、`viewer`/`operator` Token 与会话管理、脚本引擎总开关、透明代理与 DNS 接管、实时内核诊断与一键紧急清理。
+- **守护进程（`nyanpasu-server`）**：由 `procd` 托管，以固定数值 UID 的专用非 root 用户 `nyanpasu`（`650:650`）运行（MVP 阶段零 Linux capabilities），独占 `NyanpasuClient`、Profile/变换链、核心生命周期与事件总线；依据 `layout.rs::MANIFEST` 的 `PathClass` 将高频运行态、日志、缓存与 Mihomo `working_dir` 严格隔离至 tmpfs（保护路由器 Flash）；冷启动默认关闭独立 `:7899` HTTP/HTTPS 监听（`http.enabled = false`），仅开放同 UID 本地管理 Socket `/tmp/nyanpasu/run/rpc.sock`。
+- **主操作面（LuCI 内嵌全屏应用模式，默认）**：管理员在 HTTPS LuCI Overview 页点击 **「Open Clash Nyanpasu」**，在当前页面打开全屏同源 Overlay Dialog（`<iframe>` 仅加载经 `write` ACL + HTTPS + 严格 CSP 保护的 `/cgi-bin/luci/admin/services/nyanpasu/app`，静态 `.gz` 资源由零 `ubus` CGI `/cgi-bin/nyanpasu-ui/*` 直出，右上角提供桌面风关闭按钮）。前端 `@nyanpasu/rpc` 的 `LuciRpcTransport` 在 iframe 自有 Realm 内通过 `/ubus` 调用 `nyanpasu` 对象的 `rpc_call` / 双向分片方法，由无 Tokio 运行时的同步 `/usr/libexec/rpcd/nyanpasu`（原位降权 `650:650`）直连 `rpc.sock`，在 `OPENWRT_LUCI_RPC_COMMANDS`（108 条封闭白名单 + `rpc_describe` 后置过滤）下安全开放完整代理/订阅/`system:*`/`settings:*`/`logs:write` 能力，零额外端口暴露、零 CA 手动信任门槛。
+  - _注：静态 `.gz` CGI 依赖标准 `uhttpd` CGI 支持；使用 `luci-ssl-nginx` 等无 CGI 后端时可按需开启下方独立 LAN HTTPS WebUI。_
+- **极简宿主与远程访问面（原生 `luci-app-nyanpasu` + 可选独立 LAN HTTPS WebUI）**：LuCI 原生页保留 Daemon/UCI `enabled` 启停、应急 `net_cleanup`、宿主引导参数（`System`）、透明代理配置（`Network`）以及独立 `:7899` LAN HTTPS WebUI 的按需开关、CA 证书与 `viewer`/`operator` Token 管理（`Access`）。`remote:*` 命令仍由服务端 `OpenWrtRemoteAccessPolicy` + 专用 `rpcd` 校验包装方法双层守护，独立 `:7899` 端口维持原有 `OPENWRT_HTTP_ALLOWLIST` 最小权限上限。
 
 ```text
-日常操作（代理 / 受控订阅 / 流量 / 日志读）:
-  浏览器 ──LAN HTTPS (Session Cookie, operator + Authority::offers 白名单)──▶ nyanpasu-server (uid=nyanpasu)
+默认主入口（LuCI 内嵌全屏应用，零额外开放端口、零 CA 手动信任）:
+  浏览器 ──HTTPS LuCI (write ACL + 严格 CSP + postMessage nonce)──▶ /cgi-bin/luci/admin/services/nyanpasu/app
+         ──静态 .gz (immutable 缓存)─────────────────────────────▶ /cgi-bin/nyanpasu-ui/* (零 ubus CGI)
+         ──POST /ubus (2 并发槽 + 36 KiB/512 KiB 双向分片)────────▶ /usr/libexec/rpcd/nyanpasu (同步降权 650)
+                                                                     ──(/tmp/nyanpasu/run/rpc.sock)──▶ nyanpasu-server
 
-特权与危险操作（服务 / 远程访问与凭证 / 核心管理 / 透明代理与 DNS / 脚本开关）:
-  浏览器 ──HTTPS LuCI (rpcd 逐方法 ACL)──▶ /usr/libexec/rpcd/nyanpasu (原生异步 exec)
-                                             ├──▶ 固定服务 /etc/init.d/nyanpasu (procd)
-                                             └──▶ 降权(nyanpasu) + nyanpasu-cli --params-stdin
-                                                  ──(/tmp/nyanpasu/run/rpc.sock, 同 UID owner)──▶ nyanpasu-server
+可选独立入口（按需开启 :7899，适合外部桌面/移动端直连或非 uhttpd 环境）:
+  浏览器 ──LAN HTTPS (Session Cookie, operator + Authority::offers 白名单)──▶ nyanpasu-server (uid=nyanpasu)
 ```
 
 ---
@@ -45,7 +46,7 @@
 
 ## 3. 目标设备与交付边界
 
-- **目标发行版**：OpenWrt ≥ 24.10 / ImmortalWrt ≥ 24.10（`opkg`）与 OpenWrt ≥ 25.12（`apk`），均要求 `firewall4` (`nftables`)。
+- **目标发行版**：OpenWrt ≥ 24.10 / ImmortalWrt ≥ 24.10（`opkg`）、OpenWrt ≥ 25.12（`apk`）以及 OpenWrt 26 / `snapshots`（`apk`），均要求 `firewall4` (`nftables`)。
 - **首批目标架构**：`x86_64`、`aarch64_generic`、`aarch64_cortex-a53`、`aarch64_cortex-a72`（Linux/musl，**零硬件 AES 依赖**）。
 - **推荐硬件门槛**：软路由及中高端路由器（≥ 128 MiB Flash / ≥ 256 MiB RAM，或外置存储/extroot）。不承诺 16/32 MiB 极小闪存机型。
 - **验收声明**：M3–M5 以容器与 QEMU VM 实测建立工程验收证据；物理路由器认证待真实硬件实测记录补齐后再行声明。

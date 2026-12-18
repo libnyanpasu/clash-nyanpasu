@@ -36,7 +36,12 @@
           "export_ca_pem",
           "clear_core_logs",
           "net_reconcile",
-          "net_cleanup"
+          "net_cleanup",
+          "rpc_call",
+          "rpc_chunk_begin",
+          "rpc_chunk_append",
+          "rpc_chunk_commit",
+          "rpc_response_read"
         ]
       },
       "uci": ["nyanpasu"]

@@ -1,7 +1,5 @@
 //! The rules and rule providers of the running configuration.
 
-nyanpasu_rpc::namespace!(expose = [http]);
-
 use nyanpasu_core::client::NyanpasuClient;
 
 use crate::{error::Result, registry::RpcState};
@@ -49,6 +47,9 @@ mod tests {
             Permission::new(Resource::Proxy, Access::Read)
         );
         assert!(resource.sensitive);
-        assert_eq!(resource.targets, &[RpcTarget::Desktop, RpcTarget::Http]);
+        assert_eq!(
+            resource.targets,
+            &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Local]
+        );
     }
 }

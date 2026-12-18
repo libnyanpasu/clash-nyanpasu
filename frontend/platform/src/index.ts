@@ -3,7 +3,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 export type Surface = 'desktop' | 'browser' | 'unknown'
 export type ClientOs = 'windows' | 'macos' | 'linux' | 'unknown'
-export type Bridge = 'tauri' | 'none'
+export type Bridge = 'tauri' | 'luci' | 'none'
 export type PlatformInfo = Readonly<{ surface: Surface; clientOs: ClientOs }>
 export type RuntimeInfo = Readonly<{ platform: PlatformInfo; bridge: Bridge }>
 export type PlatformKey = 'desktop' | 'browser' | Exclude<ClientOs, 'unknown'>
@@ -65,6 +65,55 @@ export function getClientOs(userAgent: string): ClientOs {
   return 'unknown'
 }
 
+/** The LuCI page that hosts the embedded app; a directly opened document returns here. */
+export const LUCI_OVERVIEW_PATH =
+  '/cgi-bin/luci/admin/services/nyanpasu/overview'
+
+/** Query parameters the LuCI host puts on the embedded document URL. */
+export const LUCI_HOST_QUERY = {
+  host: 'host',
+  hostValue: 'luci',
+  nonce: 'nonce',
+} as const
+
+function luciHostParams(): URLSearchParams | null {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    return params.get(LUCI_HOST_QUERY.host) === LUCI_HOST_QUERY.hostValue
+      ? params
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether this document is the top-level window, or `null` when that cannot be read. */
+function isTopLevelWindow(): boolean | null {
+  try {
+    return window.parent === window
+  } catch {
+    // Reading a cross-origin ancestor can throw a `SecurityError`.
+    return null
+  }
+}
+
+/** The app was framed by the LuCI host page, which owns its session and dialog. */
+function isEmbeddedInLuci(): boolean {
+  return luciHostParams() !== null && isTopLevelWindow() === false
+}
+
+/**
+ * The LuCI document URL was opened as a top-level page, where no host answers
+ * the handshake; the app sends the visitor back to the LuCI overview instead.
+ */
+export function isStandaloneLuciDirectOpen(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    luciHostParams() !== null &&
+    isTopLevelWindow() === true
+  )
+}
+
 export function detectRuntime(): RuntimeInfo {
   if (typeof window === 'undefined') {
     return {
@@ -72,7 +121,11 @@ export function detectRuntime(): RuntimeInfo {
       bridge: 'none',
     }
   }
-  const bridge: Bridge = isTauri() ? 'tauri' : 'none'
+  const bridge: Bridge = isTauri()
+    ? 'tauri'
+    : isEmbeddedInLuci()
+      ? 'luci'
+      : 'none'
   return {
     platform: {
       surface: bridge === 'tauri' ? 'desktop' : 'browser',
@@ -146,6 +199,130 @@ export function createWindowAdapter(
     setTheme: (theme) => appWindow.setTheme(theme),
     onThemeChanged: async (listener) =>
       appWindow.onThemeChanged((event) => listener(event.payload)),
+  }
+}
+
+/** The version of the `postMessage` contract between the LuCI host and the app. */
+export const LUCI_HOST_PROTOCOL_VERSION = 1
+
+/** Message `type` values of the LuCI host contract, shared with the host script. */
+export const LUCI_HOST_MESSAGE_TYPES = {
+  /** App to host: asks for the LuCI session. */
+  hello: 'nyanpasu:hello',
+  /** Host to app: answers `hello` with the session id. */
+  init: 'nyanpasu:init',
+  /** App to host: React rendered, so the host stops its escape timer. */
+  mounted: 'nyanpasu:mounted',
+  /** App to host: close the dialog. */
+  close: 'nyanpasu:close',
+  /** App to host: the session is gone; close the dialog and sign in again. */
+  sessionExpired: 'nyanpasu:sessionExpired',
+} as const
+
+export type LuciHostMessageType =
+  (typeof LUCI_HOST_MESSAGE_TYPES)[keyof typeof LUCI_HOST_MESSAGE_TYPES]
+
+/** How long the host may take to answer `hello` before the handshake fails. */
+const LUCI_HANDSHAKE_TIMEOUT_MS = 10_000
+
+export type EmbedHostCapabilities = Readonly<{
+  close: boolean
+  minimize: boolean
+  maximize: boolean
+  alwaysOnTop: boolean
+}>
+
+/** The page that frames this app; it owns the session and the dialog chrome. */
+export interface EmbedHostAdapter {
+  readonly capabilities: EmbedHostCapabilities
+  /** Resolves the host's LuCI session id; concurrent callers share one handshake. */
+  waitForSession: () => Promise<{ sid: string }>
+  notifyMounted: () => void
+  close: () => void
+  notifySessionExpired: () => void
+}
+
+/**
+ * Talks to the LuCI host through `postMessage` only: no object or function
+ * crosses the frame boundary. Every message carries the dialog's `nonce`, and an
+ * answer counts only from the same origin, the parent window and that nonce.
+ */
+export function createEmbedHostAdapter(
+  bridge: Bridge = detectRuntime().bridge,
+): EmbedHostAdapter | null {
+  if (bridge !== 'luci' || typeof window === 'undefined') return null
+
+  const nonce = luciHostParams()?.get(LUCI_HOST_QUERY.nonce) ?? ''
+  let session: Promise<{ sid: string }> | null = null
+
+  const post = (type: LuciHostMessageType) => {
+    window.parent.postMessage(
+      { type, version: LUCI_HOST_PROTOCOL_VERSION, nonce },
+      window.location.origin,
+    )
+  }
+
+  const handshake = () =>
+    new Promise<{ sid: string }>((resolve, reject) => {
+      if (!nonce) {
+        reject(new Error('The LuCI host did not provide a nonce'))
+        return
+      }
+
+      const finish = () => {
+        window.removeEventListener('message', onMessage)
+        clearTimeout(timer)
+      }
+      const onMessage = (event: MessageEvent) => {
+        const data: unknown = event.data
+        if (
+          event.origin !== window.location.origin ||
+          event.source !== window.parent ||
+          typeof data !== 'object' ||
+          data === null
+        ) {
+          return
+        }
+        const message = data as Record<string, unknown>
+        if (
+          message.type !== LUCI_HOST_MESSAGE_TYPES.init ||
+          message.version !== LUCI_HOST_PROTOCOL_VERSION ||
+          message.nonce !== nonce ||
+          typeof message.sid !== 'string' ||
+          !message.sid
+        ) {
+          return
+        }
+        finish()
+        resolve({ sid: message.sid })
+      }
+      const timer = setTimeout(() => {
+        finish()
+        reject(new Error('The LuCI host did not answer the handshake'))
+      }, LUCI_HANDSHAKE_TIMEOUT_MS)
+
+      window.addEventListener('message', onMessage)
+      post(LUCI_HOST_MESSAGE_TYPES.hello)
+    })
+
+  return {
+    capabilities: {
+      close: true,
+      minimize: false,
+      maximize: false,
+      alwaysOnTop: false,
+    },
+    waitForSession: () => {
+      session ??= handshake().catch((error: unknown) => {
+        // A later caller may retry a failed handshake.
+        session = null
+        throw error
+      })
+      return session
+    },
+    notifyMounted: () => post(LUCI_HOST_MESSAGE_TYPES.mounted),
+    close: () => post(LUCI_HOST_MESSAGE_TYPES.close),
+    notifySessionExpired: () => post(LUCI_HOST_MESSAGE_TYPES.sessionExpired),
   }
 }
 

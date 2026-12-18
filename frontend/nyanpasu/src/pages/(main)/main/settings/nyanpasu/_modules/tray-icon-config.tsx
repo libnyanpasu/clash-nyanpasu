@@ -114,7 +114,8 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
     queries: store.modes.map((mode) => store.isSetQuery(mode)),
   })
 
-  const icons: Record<TrayIconStateMode, string> = {
+  // A runtime that serves no icons (a LuCI dialog) has no URL to match.
+  const icons: Record<TrayIconStateMode, string | undefined> = {
     normal: store.useIcon('normal', revisions.normal),
     tun: store.useIcon('tun', revisions.tun),
     system_proxy: store.useIcon('system_proxy', revisions.system_proxy),
@@ -138,7 +139,9 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
       )
       if (tonePreset && !stored.some(Boolean)) return tonePreset.id
 
-      const current = await Promise.all(urls.map((url) => imagePixels(url)))
+      const current = await Promise.all(
+        urls.filter((url) => url !== undefined).map((url) => imagePixels(url)),
+      )
 
       for (const preset of store.presets) {
         if (preset.kind !== 'upload') continue

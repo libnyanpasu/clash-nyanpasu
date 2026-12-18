@@ -608,9 +608,11 @@ async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
     .await
     .unwrap();
 
-    // Cold-boot seeder materialized rev-4 `application.yaml` with local socket always enabled.
+    // Cold-boot seeder materialized rev-4 `application.yaml` with `http.enabled = false`
+    // and local socket always enabled.
     assert!(paths.application_config_path().as_std_path().is_file());
     let app = server.client().get_app_config().await.unwrap();
+    assert!(!app.remote_access.http.enabled);
     assert!(app.remote_access.local_socket.enabled);
     assert_eq!(app.remote_access.http.port, Some(7899));
     assert_eq!(
@@ -620,6 +622,87 @@ async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
     assert_eq!(
         app.remote_access.http.auth,
         nyanpasu_config::application::HttpAuthentication::Required
+    );
+
+    // Server-side OpenWrtRemoteAccessPolicy rejects unsafe configs and elevated/custom grants.
+    let mut listen_any = app.remote_access.clone();
+    listen_any.http.listen = nyanpasu_config::application::HttpListen::Any;
+    assert!(matches!(
+        server.client().set_remote_access(listen_any).await,
+        Err(nyanpasu_core::client::SetRemoteAccessError::PolicyDenied { .. })
+    ));
+
+    let mut plain_http = app.remote_access.clone();
+    plain_http.http.listen = nyanpasu_config::application::HttpListen::Local;
+    plain_http.http.tls = nyanpasu_config::application::HttpTls::Http;
+    assert!(matches!(
+        server.client().set_remote_access(plain_http).await,
+        Err(nyanpasu_core::client::SetRemoteAccessError::PolicyDenied { .. })
+    ));
+
+    let mut optional_auth = app.remote_access.clone();
+    optional_auth.http.listen = nyanpasu_config::application::HttpListen::Local;
+    optional_auth.http.auth = nyanpasu_config::application::HttpAuthentication::Optional;
+    assert!(matches!(
+        server.client().set_remote_access(optional_auth).await,
+        Err(nyanpasu_core::client::SetRemoteAccessError::PolicyDenied { .. })
+    ));
+
+    let mut no_local_socket = app.remote_access.clone();
+    no_local_socket.local_socket.enabled = false;
+    assert!(matches!(
+        server.client().set_remote_access(no_local_socket).await,
+        Err(nyanpasu_core::client::SetRemoteAccessError::PolicyDenied { .. })
+    ));
+
+    // Only Viewer and Operator roles are accepted for tokens and launch codes.
+    let admin_token = server
+        .client()
+        .create_remote_access_token(nyanpasu_contracts::auth::CreateAccessTokenRequest {
+            name: nyanpasu_contracts::auth::TokenName::parse("admin-denied").unwrap(),
+            grant: nyanpasu_contracts::auth::Grant::Role(nyanpasu_contracts::auth::Role::Admin),
+            expires_at_ms: None,
+        })
+        .await;
+    assert!(matches!(
+        admin_token,
+        Err(nyanpasu_core::client::RemoteAuthError::InvalidInput { .. })
+    ));
+    let custom_launch = server
+        .client()
+        .issue_http_launch_code(nyanpasu_contracts::auth::Grant::Custom(
+            nyanpasu_config::application::Permissions::NONE.with(
+                nyanpasu_config::application::Resource::Proxy,
+                nyanpasu_config::application::Access::Read,
+            ),
+        ))
+        .await;
+    assert!(matches!(
+        custom_launch,
+        Err(nyanpasu_core::client::LaunchUrlError::Auth {
+            source: nyanpasu_core::client::RemoteAuthError::InvalidInput { .. }
+        })
+    ));
+    let admin_launch = server
+        .client()
+        .issue_http_launch_code(nyanpasu_contracts::auth::Grant::Role(
+            nyanpasu_contracts::auth::Role::Admin,
+        ))
+        .await;
+    assert!(matches!(
+        admin_launch,
+        Err(nyanpasu_core::client::LaunchUrlError::Auth {
+            source: nyanpasu_core::client::RemoteAuthError::InvalidInput { .. }
+        })
+    ));
+    assert!(
+        server
+            .client()
+            .issue_http_launch_code(nyanpasu_contracts::auth::Grant::Role(
+                nyanpasu_contracts::auth::Role::Operator,
+            ))
+            .await
+            .is_ok()
     );
 
     // HTTP transport allowlist denies sensitive reads and host/system mutations even for Owner.

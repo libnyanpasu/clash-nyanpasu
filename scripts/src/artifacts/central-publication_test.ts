@@ -208,7 +208,9 @@ async function fixture(
         directory,
         `Clash.Nyanpasu_${
           directory.includes('fixed-webview') ? 'fixed-webview_' : ''
-        }${targetName}_portable.zip`,
+        }${targetName}_portable.${
+          directory.includes('fixed-webview') ? '7z' : 'zip'
+        }`,
       )
     } else if (directory.includes('linux') && directory.endsWith('appimage')) {
       await writeArtifact(root, directory, 'Clash.Nyanpasu.AppImage')
@@ -302,7 +304,7 @@ test('central preparation validates all targets, normalizes Windows names and sh
         'Clash.Nyanpasu_fixed-webview_x64-updater.exe',
         'Clash.Nyanpasu_fixed-webview_x64.nsis.zip',
         'Clash.Nyanpasu_fixed-webview_x64.nsis.zip.sig',
-        'Clash.Nyanpasu_fixed-webview_x64_portable.zip',
+        'Clash.Nyanpasu_fixed-webview_x64_portable.7z',
       ].sort(),
     )
     assert.deepStrictEqual(windows.folderPath, `nightly/77-2-${commit}`)
@@ -491,6 +493,10 @@ test('central preparation requires the package file from every artifact category
     [
       'Clash.Nyanpasu-windows-aarch64-portable',
       'Clash.Nyanpasu_arm64_portable.zip',
+    ],
+    [
+      'Clash.Nyanpasu-windows-aarch64-fixed-webview-portable',
+      'Clash.Nyanpasu_fixed-webview_arm64_portable.7z',
     ],
     ['Clash.Nyanpasu-linux-x86_64-appimage', 'Clash.Nyanpasu.AppImage'],
     ['Clash.Nyanpasu-linux-x86_64-deb', 'Clash.Nyanpasu_amd64.deb'],

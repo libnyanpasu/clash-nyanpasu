@@ -357,7 +357,7 @@ jobs:
         with:
           name: Clash.Nyanpasu-windows-${{ inputs.arch }}-fixed-webview-portable
           path: |
-            ./*_portable.zip
+            ./*_portable.7z
 
       - name: Upload to file server with fixed WebView
         if: ${{ env.ARCHIVE_UPLOAD_ENABLED == 'true' && inputs.bundle-type != 'standard' }}
@@ -366,7 +366,7 @@ jobs:
         run: |
           pnpm run upload-build-artifacts \
             "backend/target/**/bundle/nsis/*.exe" \
-            "*_portable.zip"
+            "*_portable.7z"
         env:
           FILE_SERVER_TOKEN: ${{ secrets.FILE_SERVER_TOKEN }}
           FOLDER_PATH: ${{ env.FOLDER_PATH }}

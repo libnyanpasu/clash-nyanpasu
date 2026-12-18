@@ -575,8 +575,8 @@ importers:
         specifier: 3.51.0
         version: 3.51.0
       filesize:
-        specifier: 11.0.36
-        version: 11.0.36
+        specifier: 11.0.37
+        version: 11.0.37
       meta-json-schema:
         specifier: 1.19.34
         version: 1.19.34
@@ -5365,8 +5365,8 @@ packages:
   filelist@1.0.4:
     resolution: {integrity: sha512-w1cEuf3S+DrLCQL7ET6kz+gmlJdbq9J7yXCSjK/OZCPA+qEN1WyF4ZAf0YYJa4/shHJra2t/d/r8SV4Ji+x+8Q==}
 
-  filesize@11.0.36:
-    resolution: {integrity: sha512-Vz9v7EIcWoGpx2DSSeioLAuoh55BcjJ1LuP/LcfcskVyTUpMew3jRxtqWk55zdCoqvReh3hKWHH6FLjtlzoO0g==}
+  filesize@11.0.37:
+    resolution: {integrity: sha512-LlPL6iV6cl6E238oBqem5CDB93K/aG+uGEbDnlxzWQxkyonJeZ2Dc+cwQh8WK0Pu4uok2PjWaPlMinh/CQjmUA==}
     engines: {node: '>= 10.8.0'}
 
   fill-range@7.1.1:
@@ -11771,7 +11771,7 @@ snapshots:
     dependencies:
       minimatch: 5.1.6
 
-  filesize@11.0.36: {}
+  filesize@11.0.37: {}
 
   fill-range@7.1.1:
     dependencies:

@@ -44,6 +44,10 @@ pub struct Cli {
     #[arg(long, global = true, env = "NYANPASU_CLI_CONFIG", value_name = "FILE")]
     pub config: Option<PathBuf>,
 
+    /// Connect directly to this local Unix socket or named pipe endpoint.
+    #[arg(long, global = true, conflicts_with = "context", value_name = "PATH")]
+    pub endpoint: Option<PathBuf>,
+
     #[command(subcommand)]
     pub command: Command,
 }

@@ -13,4 +13,4 @@ mod tests;
 
 pub use clock_entropy::{OsAuthClock, OsEntropySource};
 pub use secret_store::FsSecretStore;
-pub use tls::RcgenCertificateGenerator;
+pub use tls::{DynamicDnsCertificateGenerator, RcgenCertificateGenerator};

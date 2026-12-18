@@ -1,7 +1,7 @@
 //! The local certificate authority of the HTTPS listener and the short-lived certificates it
 //! issues.
 
-use std::net::IpAddr;
+use std::{net::IpAddr, sync::Arc};
 
 use async_trait::async_trait;
 use nyanpasu_contracts::auth::{
@@ -37,7 +37,49 @@ impl TlsCertificateGenerator for RcgenCertificateGenerator {
         request: TlsCertificateRequest,
     ) -> Result<TlsIdentity, TlsGenerateError> {
         let authority = authority.clone();
-        tokio::task::spawn_blocking(move || issue(&authority, request))
+        tokio::task::spawn_blocking(move || issue(&authority, request, Vec::new()))
+            .await
+            .map_err(|error| failure(error.to_string()))?
+    }
+
+    fn addresses(&self) -> Vec<IpAddr> {
+        addresses()
+    }
+}
+
+/// [`RcgenCertificateGenerator`] extended with a dynamic host-provided DNS SAN callback
+/// (for example OpenWrt UCI `<hostname>` and `<hostname>.<dhcp_domain>`).
+#[derive(Clone)]
+pub struct DynamicDnsCertificateGenerator {
+    extra_dns_names: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+}
+
+impl DynamicDnsCertificateGenerator {
+    #[must_use]
+    pub fn new(extra_dns_names: Arc<dyn Fn() -> Vec<String> + Send + Sync>) -> Self {
+        Self { extra_dns_names }
+    }
+}
+
+#[async_trait]
+impl TlsCertificateGenerator for DynamicDnsCertificateGenerator {
+    async fn generate_authority(
+        &self,
+        request: TlsCertificateRequest,
+    ) -> Result<TlsAuthority, TlsGenerateError> {
+        tokio::task::spawn_blocking(move || generate_authority(request))
+            .await
+            .map_err(|error| failure(error.to_string()))?
+    }
+
+    async fn issue(
+        &self,
+        authority: &TlsAuthority,
+        request: TlsCertificateRequest,
+    ) -> Result<TlsIdentity, TlsGenerateError> {
+        let authority = authority.clone();
+        let provider = self.extra_dns_names.clone();
+        tokio::task::spawn_blocking(move || issue(&authority, request, provider()))
             .await
             .map_err(|error| failure(error.to_string()))?
     }
@@ -81,6 +123,7 @@ fn generate_authority(request: TlsCertificateRequest) -> Result<TlsAuthority, Tl
 fn issue(
     authority: &TlsAuthority,
     request: TlsCertificateRequest,
+    extra_dns_names: Vec<String>,
 ) -> Result<TlsIdentity, TlsGenerateError> {
     let authority_key = KeyPair::try_from(authority.private_key_der()).map_err(failure)?;
     let issuer = Issuer::from_ca_cert_der(
@@ -89,7 +132,13 @@ fn issue(
     )
     .map_err(failure)?;
 
-    let dns_names = dns_names();
+    let mut dns_names = dns_names();
+    for extra in extra_dns_names {
+        let extra = extra.trim().to_ascii_lowercase();
+        if !extra.is_empty() && !dns_names.contains(&extra) {
+            dns_names.push(extra);
+        }
+    }
     let addresses = addresses();
     let mut params = CertificateParams::default();
     params.subject_alt_names = dns_names

@@ -145,6 +145,16 @@ return view.extend({
 
     const trustStatusEl = E('span', { class: 'cbi-value-description' }, '')
 
+    const formatCoreState = function (state) {
+      if (!state) return _('Unknown')
+      if (typeof state === 'string') return state
+      if (typeof state === 'object') {
+        const keys = Object.keys(state)
+        if (keys.length) return keys[0]
+      }
+      return String(state)
+    }
+
     const serviceRows = [
       [_('Daemon Status'), svc.running ? _('Running') : _('Stopped')],
       [_('Boot Autostart'), svc.enabled ? _('Enabled') : _('Disabled')],
@@ -157,7 +167,7 @@ return view.extend({
       [
         _('Core State'),
         core
-          ? String(core.state || core.status || _('Unknown'))
+          ? formatCoreState(core.state || core.status)
           : _('Unavailable (daemon stopped)'),
       ],
       [
@@ -293,9 +303,11 @@ return view.extend({
     )
 
     const fingerprint =
-      tls && tls.authority && tls.authority.fingerprint
-        ? tls.authority.fingerprint
-        : _('Not generated yet')
+      (tls &&
+        tls.authority &&
+        (tls.authority.sha256 || tls.authority.fingerprint)) ||
+      (remote && remote.tls && remote.tls.fingerprint) ||
+      _('Not generated yet')
 
     sections.push(
       E('div', { class: 'cbi-section' }, [

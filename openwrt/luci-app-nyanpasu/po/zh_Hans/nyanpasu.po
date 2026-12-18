@@ -9,6 +9,9 @@ msgstr "Nyanpasu"
 msgid "Overview"
 msgstr "概览"
 
+msgid "Network"
+msgstr "透明代理与 DNS"
+
 msgid "Access"
 msgstr "远程访问"
 

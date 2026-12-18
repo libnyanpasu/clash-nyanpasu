@@ -685,7 +685,16 @@ pub fn dispatch_call(
                 &json!({ "payload": patch }),
             )
         }
-        "net_cleanup" => invoke_local_rpc(config, dropper, runner, "stop_core", &json!({})),
+        "net_cleanup" => {
+            let netd = Path::new("/usr/bin/nyanpasu-netd");
+            if netd.is_file() {
+                let code = runner.run_init(netd, "cleanup")?;
+                return Ok(
+                    json!({ "ok": code == 0, "exit_code": code, "cleaned_by": "nyanpasu-netd" }),
+                );
+            }
+            invoke_local_rpc(config, dropper, runner, "stop_core", &json!({}))
+        }
 
         other => Err(RpcdError::UnknownMethod {
             method: other.to_owned(),

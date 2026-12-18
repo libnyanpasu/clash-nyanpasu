@@ -77,9 +77,11 @@ return view.extend({
             'p',
             {},
             _('CA Fingerprint: %s').format(
-              tls && tls.authority && tls.authority.fingerprint
-                ? tls.authority.fingerprint
-                : _('Not generated'),
+              (tls &&
+                tls.authority &&
+                (tls.authority.sha256 || tls.authority.fingerprint)) ||
+                (remote && remote.tls && remote.tls.fingerprint) ||
+                _('Not generated'),
             ),
           ),
         ]),
@@ -239,7 +241,11 @@ return view.extend({
 
     // --- TLS Authority ---
     const caFp =
-      (tls && tls.authority && tls.authority.fingerprint) || _('Not generated')
+      (tls &&
+        tls.authority &&
+        (tls.authority.sha256 || tls.authority.fingerprint)) ||
+      (remote && remote.tls && remote.tls.fingerprint) ||
+      _('Not generated')
     sections.push(
       E('div', { class: 'cbi-section' }, [
         E('h3', {}, _('Self-Signed TLS Certificate Authority')),

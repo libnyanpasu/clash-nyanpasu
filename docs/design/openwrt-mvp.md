@@ -40,6 +40,19 @@
 
 1. **M4a**：在 LuCI **Network** 页（直接读写 `nyanpasu-core` 单一事实源，无 UCI 双写分裂）启用基于独立 `table inet nyanpasu` 的 **TProxy（IPv4 TCP+UDP）+ Mode B（nftables 53 端口 DNS 劫持，零 `dnsmasq` 改写，`.lan`/PTR 经 Mihomo 回落本地 `dnsmasq`）**，支持入站接口与绕过、LAN `conntrack` 定向清理、fwmark/同类插件冲突探测、实时内核对象诊断与一键紧急清理；`fw4 reload` 与 WAN 重拨自动保活；核心停止/崩溃在 `≤ 10s` SLA 内恢复直连与原生 DNS，且管理端口永不失联。
 2. **M4b**：扩展 **TUN 模式**（含硬件 flow offload 冲突检测）、**Redirect 模式**、**IPv6 捕获**、设备 MAC/IP/端口 ACL 与可选的 `dnsmasq` 多实例 RAM 配置转发（Mode A）。
+
+   透明代理访问控制与过滤选项（LuCI **Network** 页，经 `net_reconcile` 写入 `nyanpasu-core`；规则只由 `nyanpasu-netd` 渲染）：
+
+   | 选项                                              | 默认 | 说明                                                                                                                            |
+   | ------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------- |
+   | `acl.bypass_macs` / `bypass_ipv4` / `bypass_ipv6` | 空   | 这些客户端不被代理，优先于允许名单                                                                                              |
+   | `acl.allow_macs` / `allow_ipv4` / `allow_ipv6`    | 空   | 任一非空即进入允许名单模式：仅命中的客户端被代理（同族 CIDR 或 MAC）；未匹配的 IP 族 fail-closed                                |
+   | `acl.bypass_dst_ports`                            | 空   | 这些目的端口不被代理                                                                                                            |
+   | `acl.proxy_dst_ports`                             | 空   | 仅代理这些目的端口/范围（如 `80 443 1000-2000`）；优先级：管理端口 > `bypass_dst_ports` > `proxy_dst_ports`；Fake-IP 目的不受限 |
+   | `block_quic`                                      | 关   | 对被代理流量 `reject` UDP/443（ICMP port-unreachable），浏览器立即回落 TCP；IPv6 仅在启用 IPv6 捕获时生效                       |
+
+   选项全部缺省时 `table inet nyanpasu` 渲染结果不变；管理端口（22/80/443/7899）永不被拦截。
+
 3. **M5**：CI 预编译无 AES 的 `x86_64`/`aarch64` musl 二进制，由 OpenWrt 24.10 SDK（`opkg` `.ipk` + `usign`）与 25.12 SDK（`apk` 语义化版本）按 `{x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72}` 分别封装为 `nyanpasu`、`nyanpasu-webui`（预压缩可选）、`luci-app-nyanpasu`、`nyanpasu-tproxy`（可选）4 个标准包（M3 容器验收先用测试二进制/测试包验证运行态，正式 SDK 软件包由 M5 统一交付）。
 
 ---

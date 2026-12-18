@@ -1,0 +1,70 @@
+table inet nyanpasu
+delete table inet nyanpasu
+
+table inet nyanpasu {
+  set lan_ifs {
+    type ifname
+    elements = { "br-lan" }
+  }
+  set mgmt_ports {
+    type inet_service
+    elements = { 22, 80, 443, 7899 }
+  }
+  set reserved_v4 {
+    type ipv4_addr
+    flags interval
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4, 240.0.0.0/4 }
+  }
+  set reserved_v6 {
+    type ipv6_addr
+    flags interval
+    elements = { ::/128, ::1/128, ::ffff:0:0/96, fe80::/10, fc00::/7, ff00::/8 }
+  }
+  set bypass_ipv4 {
+    type ipv4_addr
+    flags interval
+    elements = { 192.168.1.50/32 }
+  }
+  set allow_ipv4 {
+    type ipv4_addr
+    flags interval
+    elements = { 192.168.1.0/24 }
+  }
+  set allow_ipv6 {
+    type ipv6_addr
+    flags interval
+    elements = { fd00:1::/64 }
+  }
+  set allow_macs {
+    type ether_addr
+    elements = { aa:bb:cc:dd:ee:01 }
+  }
+
+  chain dns_prerouting {
+    type nat hook prerouting priority dstnat - 10; policy accept;
+    iifname != @lan_ifs return
+    ip saddr @bypass_ipv4 return
+    meta nfproto ipv4 ip saddr != @allow_ipv4 ether saddr != @allow_macs return
+    meta nfproto ipv6 ip6 saddr != @allow_ipv6 ether saddr != @allow_macs return
+    meta nfproto ipv4 meta l4proto { udp, tcp } th dport 53 redirect to :1053
+    meta nfproto ipv6 meta l4proto { udp, tcp } th dport 53 redirect to :1053
+  }
+
+  chain prerouting {
+    type filter hook prerouting priority mangle; policy accept;
+    iifname != @lan_ifs return
+    fib daddr type local tcp dport @mgmt_ports return
+    meta mark 0x42 return
+    meta l4proto { udp, tcp } th dport 53 return
+    ip saddr @bypass_ipv4 return
+    meta nfproto ipv4 ip saddr != @allow_ipv4 ether saddr != @allow_macs return
+    meta nfproto ipv6 ip6 saddr != @allow_ipv6 ether saddr != @allow_macs return
+    ip daddr 198.18.0.0/15 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+    ip6 daddr fc00::/18 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+    fib daddr type { local, broadcast, multicast, anycast } return
+    ip daddr @reserved_v4 return
+    ip6 daddr @reserved_v6 return
+    meta nfproto ipv4 meta l4proto { tcp, udp } tproxy ip to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+    meta nfproto ipv6 meta l4proto { tcp, udp } tproxy ip6 to :7894 meta mark set (meta mark & 0xffffff00) | 0x40 accept
+  }
+}

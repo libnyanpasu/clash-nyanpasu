@@ -374,10 +374,18 @@ fn load_config(path: &Path) -> Result<OpenWrtTransparentConfig, NetdError> {
         path: path.to_path_buf(),
         reason: e.to_string(),
     })?;
-    serde_json::from_str(&raw).map_err(|e| NetdError::InvalidConfig {
-        path: path.to_path_buf(),
-        reason: e.to_string(),
-    })
+    let config: OpenWrtTransparentConfig =
+        serde_json::from_str(&raw).map_err(|e| NetdError::InvalidConfig {
+            path: path.to_path_buf(),
+            reason: e.to_string(),
+        })?;
+    config
+        .validate()
+        .map_err(|reason| NetdError::InvalidConfig {
+            path: path.to_path_buf(),
+            reason,
+        })?;
+    Ok(config)
 }
 
 #[cfg(target_os = "linux")]

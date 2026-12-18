@@ -23,6 +23,8 @@ use nyanpasu_runtime_values::sync::{
 };
 use nyanpasu_state_engine::Version;
 
+mod webdav;
+
 use super::{
     engine::{CycleInput, run_cycle},
     ports::{

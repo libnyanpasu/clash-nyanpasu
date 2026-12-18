@@ -132,19 +132,14 @@ describe('renderCask', () => {
 })
 
 describe('renderTapReadme', () => {
-  it('documents both stable and nightly install commands', () => {
+  it('documents tap-then-install commands for stable and nightly', () => {
     const readme = renderTapReadme({
       tapRepo: 'libnyanpasu/homebrew-tap',
       sourceRepo: 'libnyanpasu/clash-nyanpasu',
       homepage: 'https://nyanpasu.org',
     })
-    assert.match(
-      readme,
-      /brew install --cask libnyanpasu\/tap\/clash-nyanpasu\n/,
-    )
-    assert.match(
-      readme,
-      /brew install --cask libnyanpasu\/tap\/clash-nyanpasu@nightly\n/,
-    )
+    assert.match(readme, /brew tap libnyanpasu\/tap\n/)
+    assert.match(readme, /brew install --cask clash-nyanpasu\n/)
+    assert.match(readme, /brew install --cask clash-nyanpasu@nightly\n/)
   })
 })

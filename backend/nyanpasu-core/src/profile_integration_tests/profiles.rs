@@ -128,9 +128,11 @@ impl SelfProxyPortSource for NoProxyPort {
     }
 }
 
-/// A Mirror profile over a real file service. The watcher is live once
-/// the producers start, so a test writes the target only while the
-/// outcome of every event is the same.
+/// A Mirror profile over a real file service. Its managed copy already
+/// matches the target, as after a first sync, so starting the producers
+/// finds nothing to catch up. The watcher is live once the producers
+/// start, so a test writes the target only while the outcome of every
+/// event is the same.
 struct ExternalFixture {
     client: ProfilesClient,
     target: std::path::PathBuf,
@@ -166,10 +168,13 @@ impl ExternalFixture {
             external_path(&target),
         ));
         client.replace(profiles).await.unwrap();
+        let mirrored = config_dir.path().join("profiles").join("ext1.yaml");
+        std::fs::create_dir_all(mirrored.parent().unwrap()).unwrap();
+        std::fs::write(&mirrored, "proxies: []\n").unwrap();
         Self {
             client,
             target,
-            mirrored: config_dir.path().join("profiles").join("ext1.yaml"),
+            mirrored,
             _dirs: [config_dir, data_dir, target_dir],
         }
     }
@@ -680,7 +685,10 @@ async fn external_file_events_wait_for_start() {
     );
     round_trip(&fixture.client).await;
     assert_eq!(yaml(&fixture.client.snapshot()), before);
-    assert!(!fixture.mirrored.exists());
+    assert_eq!(
+        std::fs::read_to_string(&fixture.mirrored).unwrap(),
+        "proxies: []\n"
+    );
     assert!(fixture.client.sources().entries.is_empty());
 
     fixture.client.start_producers().unwrap();
@@ -700,6 +708,73 @@ async fn external_file_events_wait_for_start() {
             .unwrap()
             .contains("# edited")
     );
+}
+
+/// An edit made while the application was closed reaches no watcher, so the
+/// producers compare the target with the managed copy when they start.
+#[tokio::test]
+async fn mirror_edited_while_closed_is_synced_on_start() {
+    let fixture = ExternalFixture::new(None).await;
+    std::fs::write(&fixture.target, "proxies: []\n# edited while closed\n").unwrap();
+
+    fixture.client.start_producers().unwrap();
+
+    let status = wait_for_source(&fixture.client, "ext1", |status| {
+        matches!(status.outcome, SourceOutcome::Committed { .. })
+    })
+    .await;
+    assert_eq!(status.origin, SourceOrigin::ExternalFile);
+    assert!(
+        std::fs::read_to_string(&fixture.mirrored)
+            .unwrap()
+            .contains("# edited while closed")
+    );
+}
+
+#[tokio::test]
+async fn mirror_without_a_managed_copy_is_synced_on_start() {
+    let fixture = ExternalFixture::new(None).await;
+    std::fs::remove_file(&fixture.mirrored).unwrap();
+
+    fixture.client.start_producers().unwrap();
+
+    wait_for_source(&fixture.client, "ext1", |status| {
+        matches!(status.outcome, SourceOutcome::Committed { .. })
+    })
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(&fixture.mirrored).unwrap(),
+        "proxies: []\n"
+    );
+}
+
+#[tokio::test]
+async fn mirror_matching_its_managed_copy_is_left_alone_on_start() {
+    let fixture = ExternalFixture::new(None).await;
+    let before = yaml(&fixture.client.snapshot());
+
+    fixture.client.start_producers().unwrap();
+    // The start handler queues any catch-up event behind the first
+    // round trip, so the second one returns only after it was handled.
+    round_trip(&fixture.client).await;
+    round_trip(&fixture.client).await;
+
+    assert!(fixture.client.sources().entries.is_empty());
+    assert_eq!(yaml(&fixture.client.snapshot()), before);
+}
+
+#[tokio::test]
+async fn unreadable_mirror_target_is_reported_on_start() {
+    let fixture = ExternalFixture::new(None).await;
+    std::fs::remove_file(&fixture.target).unwrap();
+
+    fixture.client.start_producers().unwrap();
+
+    let status = wait_for_source(&fixture.client, "ext1", |status| {
+        matches!(status.outcome, SourceOutcome::Failed { .. })
+    })
+    .await;
+    assert_eq!(status.origin, SourceOrigin::ExternalFile);
 }
 
 /// R4 (V33): Mirror content that fails validation is Rejected before it

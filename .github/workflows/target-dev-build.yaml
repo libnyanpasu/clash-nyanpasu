@@ -148,6 +148,17 @@ jobs:
       TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
       FILE_SERVER_TOKEN: ${{ secrets.FILE_SERVER_TOKEN }}
 
+  # OpenWrt packages are kept as run artifacts only; publication does not wait for them.
+  openwrt_build:
+    name: OpenWrt Packages Build
+    needs: [check_changes]
+    if: ${{ needs.check_changes.outputs.should_build == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deps-build-openwrt.yaml
+    with:
+      pkg_release: ${{ format('{0}', github.run_number) }}
+
   publish_storage:
     name: Prepare Complete Storage Inventory
     permissions:

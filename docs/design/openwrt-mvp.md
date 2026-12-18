@@ -1,6 +1,6 @@
 # OpenWrt / ImmortalWrt 产品定义
 
-**状态：** `Approved`（M0–M5 基础适配已完成；2026-11-26 在 `feat/openwrt-luci-embedded` 补充交付 **OpenWrt 26** 与 **LuCI 内嵌全屏应用模式**）。排期与量化验收门禁见 [OpenWrt 适配路线图](openwrt-roadmap.md)，基础适配技术方案见 [OpenWrt 适配技术设计方案](../spec/2026-11-25-openwrt-adaptation/design.md)，LuCI 内嵌与 OpenWrt 26 设计方案见 [OpenWrt 26 与 LuCI 内嵌全屏应用设计方案](../spec/2026-11-26-openwrt-luci-embedded/design.md)。
+**状态：** `Approved`（M0–M5 基础适配已完成；2026-11-26 在 `feat/openwrt-luci-embedded` 补充交付 **OpenWrt 26** 与 **LuCI 内嵌全屏应用模式**；2026-12-11 合入主线时的容器实测发现透明代理控制面尚未贯通，见路线图 [M7 已知缺口](openwrt-roadmap.md#m7主线合入nightly-构件与功能补齐2026-12-11)）。排期与量化验收门禁见 [OpenWrt 适配路线图](openwrt-roadmap.md)，基础适配技术方案见 [OpenWrt 适配技术设计方案](../spec/2026-11-25-openwrt-adaptation/design.md)，LuCI 内嵌与 OpenWrt 26 设计方案见 [OpenWrt 26 与 LuCI 内嵌全屏应用设计方案](../spec/2026-11-26-openwrt-luci-embedded/design.md)。
 
 ---
 
@@ -52,6 +52,8 @@
    | `block_quic`                                      | 关   | 对被代理流量 `reject` UDP/443（ICMP port-unreachable），浏览器立即回落 TCP；IPv6 仅在启用 IPv6 捕获时生效                       |
 
    选项全部缺省时 `table inet nyanpasu` 渲染结果不变；管理端口（22/80/443/7899）永不被拦截。
+
+   **现状（2026-12-11）**：`nyanpasu-netd` 已能按上述选项渲染并加载规则，但 `net_reconcile` 尚未把设置写入 `nyanpasu-core` 并下发给 `netd`，`nyanpasu-server` 也尚未为 Mihomo 配置 TProxy/Redirect 监听、DNS 监听与 routing-mark，因此 Network 页保存暂不生效。
 
 3. **M5**：CI 预编译无 AES 的 `x86_64`/`aarch64` musl 二进制，由 OpenWrt 24.10 SDK（`opkg` `.ipk` + `usign`）与 25.12 SDK（`apk` 语义化版本）按 `{x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72}` 分别封装为 `nyanpasu`、`nyanpasu-webui`（预压缩可选）、`luci-app-nyanpasu`、`nyanpasu-tproxy`（可选）4 个标准包（M3 容器验收先用测试二进制/测试包验证运行态，正式 SDK 软件包由 M5 统一交付）。
 

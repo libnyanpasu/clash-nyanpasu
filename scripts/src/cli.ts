@@ -176,7 +176,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
       ),
       script(
         'portable',
-        'Create a Windows portable ZIP and upload it to the release',
+        'Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime',
         'release/portable.ts',
       ),
       script(

@@ -121,7 +121,9 @@ export async function prepareCentralPublication(
     const requiredPackageExtensions = entry.name.includes('windows')
       ? entry.name.includes('nsis-installer')
         ? ['-setup.exe', '-updater.exe']
-        : ['_portable.zip']
+        : entry.name.includes('fixed-webview')
+          ? ['_portable.7z']
+          : ['_portable.zip']
       : entry.name.endsWith('-appimage')
         ? ['.AppImage']
         : entry.name.endsWith('-deb')

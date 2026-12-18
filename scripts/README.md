@@ -77,7 +77,7 @@ pnpm run test:scripts
 | `prepare:preview`                  | Prepare the Tauri configuration for a preview build                                                                   |
 | `prepare:worktree`                 | Initialize submodules from a local checkout and install dependencies from the pnpm store                              |
 | `prepare:check`                    | Check and download sidecars and resources; build `nyanpasu-cli` and its completions                                   |
-| `portable`                         | Create a Windows portable ZIP and upload it to the release                                                            |
+| `portable`                         | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
 | `sign-nightly-updater`             | Sign updater artifacts for a nightly build                                                                            |
 | `finalize-linux-release`           | Finalize Linux release package metadata                                                                               |
 | `test:http-ui`                     | Run the browser HTTP UI integration test                                                                              |

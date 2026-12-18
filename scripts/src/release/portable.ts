@@ -1,17 +1,46 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import AdmZip from 'adm-zip'
+import { execInherit } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
 import { pathExists } from '../shared/path-exists.ts'
 
 const FIXED_WEBVIEW_DIR = 'WebView2'
 type WindowsBundleVariant = 'standard' | 'fixed-webview'
 
-export async function createPortableArchive(
+/**
+ * Top-level items of a portable package. Every item is stored under its own
+ * base name, whichever archive format packs it.
+ */
+export interface PortableContents {
+  files: string[]
+  directories: string[]
+}
+
+// The bundled WebView2 runtime dominates a fixed-webview package, and LZMA2
+// packs it far smaller than deflate. The standard package stays ZIP so it opens
+// without extra tools.
+export function portableArchiveFormat(
+  variant: WindowsBundleVariant,
+): 'zip' | '7z' {
+  return variant === 'fixed-webview' ? '7z' : 'zip'
+}
+
+export function portableArchiveName(
+  version: string,
+  rustArch: string,
+  variant: WindowsBundleVariant,
+): string {
+  return `Clash.Nyanpasu_${version}_${rustArch}${
+    variant === 'fixed-webview' ? '_fixed-webview' : ''
+  }_portable.${portableArchiveFormat(variant)}`
+}
+
+export async function collectPortableContents(
   buildDir: string,
   tauriDir: string,
   variant: WindowsBundleVariant,
-): Promise<AdmZip> {
+): Promise<PortableContents> {
   const configDir = path.join(buildDir, '.config')
 
   if (!(await pathExists(buildDir))) {
@@ -21,32 +50,65 @@ export async function createPortableArchive(
   await mkdir(configDir, { recursive: true })
   await writeFile(path.join(configDir, 'PORTABLE'), '')
 
-  const zip = new AdmZip()
   let mainEntryPath = path.join(buildDir, 'Clash Nyanpasu.exe')
   if (!(await pathExists(mainEntryPath))) {
     mainEntryPath = path.join(buildDir, 'clash-nyanpasu.exe')
   }
-  zip.addLocalFile(mainEntryPath)
-  zip.addLocalFile(path.join(buildDir, 'mihomo.exe'))
-  zip.addLocalFile(path.join(buildDir, 'mihomo-alpha.exe'))
-  zip.addLocalFile(path.join(buildDir, 'nyanpasu-service.exe'))
-  zip.addLocalFile(path.join(buildDir, 'nyanpasu-cli.exe'))
-  zip.addLocalFile(path.join(buildDir, 'clash-rs.exe'))
-  zip.addLocalFile(path.join(buildDir, 'clash-rs-alpha.exe'))
-  zip.addLocalFolder(path.join(buildDir, 'resources'), 'resources')
-  zip.addLocalFolder(path.join(buildDir, 'skills'), 'skills')
-  zip.addLocalFolder(path.join(buildDir, 'completions'), 'completions')
+  const files = [
+    mainEntryPath,
+    ...[
+      'mihomo.exe',
+      'mihomo-alpha.exe',
+      'nyanpasu-service.exe',
+      'nyanpasu-cli.exe',
+      'clash-rs.exe',
+      'clash-rs-alpha.exe',
+    ].map((name) => path.join(buildDir, name)),
+  ]
+  const directories = ['resources', 'skills', 'completions'].map((name) =>
+    path.join(buildDir, name),
+  )
 
   if (variant === 'fixed-webview') {
     const webviewPath = path.join(tauriDir, FIXED_WEBVIEW_DIR)
     if (!(await pathExists(path.join(webviewPath, 'msedgewebview2.exe')))) {
       throw new Error('WebView2 runtime not found')
     }
-    zip.addLocalFolder(webviewPath, FIXED_WEBVIEW_DIR)
+    directories.push(webviewPath)
   }
 
-  zip.addLocalFolder(configDir, '.config')
+  directories.push(configDir)
+  return { files, directories }
+}
+
+export function createPortableZip(contents: PortableContents): AdmZip {
+  const zip = new AdmZip()
+  for (const file of contents.files) zip.addLocalFile(file)
+  for (const directory of contents.directories) {
+    zip.addLocalFolder(directory, path.basename(directory))
+  }
   return zip
+}
+
+// `7z` is on the PATH of the GitHub-hosted Windows runners. Given absolute
+// paths it stores each item under its base name, as the ZIP writer does.
+export async function createPortable7z(
+  contents: PortableContents,
+  archiveFile: string,
+): Promise<void> {
+  // `7z a` updates an existing archive instead of replacing it.
+  await rm(archiveFile, { force: true })
+  await execInherit('7z', {
+    args: [
+      'a',
+      '-t7z',
+      '-mx9',
+      '-bd',
+      archiveFile,
+      ...contents.files,
+      ...contents.directories,
+    ],
+  })
 }
 
 async function resolvePortable() {
@@ -61,7 +123,7 @@ async function resolvePortable() {
     rustArch === 'x86_64'
       ? 'backend/target/release'
       : `backend/target/${rustArch}-pc-windows-msvc/release`
-  const zip = await createPortableArchive(
+  const contents = await collectPortableContents(
     path.join(cwd, buildDir),
     path.join(cwd, 'backend/tauri'),
     variant,
@@ -70,14 +132,19 @@ async function resolvePortable() {
   const packageJson = JSON.parse(
     await readFile(path.join(cwd, 'package.json'), 'utf8'),
   )
-  const version = packageJson.version
+  const archiveFile = path.join(
+    cwd,
+    portableArchiveName(packageJson.version, rustArch, variant),
+  )
+  if (portableArchiveFormat(variant) === '7z') {
+    await createPortable7z(contents, archiveFile)
+  } else {
+    createPortableZip(contents).writeZip(archiveFile)
+  }
 
-  const zipFile = `Clash.Nyanpasu_${version}_${rustArch}${
-    variant === 'fixed-webview' ? '_fixed-webview' : ''
-  }_portable.zip`
-  zip.writeZip(zipFile)
-
-  consola.success('create portable zip successfully')
+  consola.success(
+    `create portable ${portableArchiveFormat(variant)} successfully`,
+  )
 }
 
 if (import.meta.main) {

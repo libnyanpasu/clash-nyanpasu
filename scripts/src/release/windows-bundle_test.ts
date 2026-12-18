@@ -14,7 +14,13 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import AdmZip from 'adm-zip'
 import { runCommand } from '../shared/command.ts'
-import { createPortableArchive } from './portable.ts'
+import {
+  collectPortableContents,
+  createPortable7z,
+  createPortableZip,
+  portableArchiveFormat,
+  portableArchiveName,
+} from './portable.ts'
 
 const FIXED_WEBVIEW_DIR = 'WebView2'
 
@@ -140,64 +146,69 @@ test('shared release preparation preserves Linux and macOS config without Window
   })
 })
 
+const binaryNames = [
+  'Clash Nyanpasu.exe',
+  'mihomo.exe',
+  'mihomo-alpha.exe',
+  'nyanpasu-service.exe',
+  'nyanpasu-cli.exe',
+  'clash-rs.exe',
+  'clash-rs-alpha.exe',
+]
+
+async function addBuild(directory: string) {
+  await addRuntime(directory)
+  const buildDir = path.join(directory, 'target/release')
+  await mkdir(path.join(buildDir, 'resources'), { recursive: true })
+  await mkdir(path.join(buildDir, 'skills/nyanpasu-cli'), { recursive: true })
+  await mkdir(path.join(buildDir, 'completions'), { recursive: true })
+  for (const name of binaryNames) {
+    await writeFile(path.join(buildDir, name), `binary:${name}`)
+  }
+  await writeFile(path.join(buildDir, 'resources/geoip.dat'), 'geoip')
+  await writeFile(path.join(buildDir, 'skills/nyanpasu-cli/SKILL.md'), 'skill')
+  await writeFile(
+    path.join(buildDir, 'completions/_nyanpasu-cli.ps1'),
+    'ps-completion',
+  )
+  return buildDir
+}
+
+function expectedPortableFiles(variant: 'standard' | 'fixed-webview') {
+  return [
+    ...binaryNames,
+    '.config/PORTABLE',
+    'completions/_nyanpasu-cli.ps1',
+    'resources/geoip.dat',
+    'skills/nyanpasu-cli/SKILL.md',
+    ...(variant === 'fixed-webview'
+      ? ['WebView2/msedgewebview2.exe', 'WebView2/locales/en-US.pak']
+      : []),
+  ].sort()
+}
+
 test('portable archives reuse the application and differ only by bundled runtime', async () => {
   await withFixture(async (directory) => {
-    await addRuntime(directory)
-    const buildDir = path.join(directory, 'target/release')
-    await mkdir(path.join(buildDir, 'resources'), { recursive: true })
-    await mkdir(path.join(buildDir, 'skills/nyanpasu-cli'), {
-      recursive: true,
-    })
-    await mkdir(path.join(buildDir, 'completions'), { recursive: true })
-    const binaryNames = [
-      'Clash Nyanpasu.exe',
-      'mihomo.exe',
-      'mihomo-alpha.exe',
-      'nyanpasu-service.exe',
-      'nyanpasu-cli.exe',
-      'clash-rs.exe',
-      'clash-rs-alpha.exe',
-    ]
-    for (const name of binaryNames) {
-      await writeFile(path.join(buildDir, name), `binary:${name}`)
-    }
-    await writeFile(path.join(buildDir, 'resources/geoip.dat'), 'geoip')
-    await writeFile(
-      path.join(buildDir, 'skills/nyanpasu-cli/SKILL.md'),
-      'skill',
-    )
-    await writeFile(
-      path.join(buildDir, 'completions/_nyanpasu-cli.ps1'),
-      'ps-completion',
-    )
+    const buildDir = await addBuild(directory)
     for (const variant of [
       'fixed-webview',
       'standard',
       'fixed-webview',
     ] as const) {
-      const archive = await createPortableArchive(buildDir, directory, variant)
+      const contents = await collectPortableContents(
+        buildDir,
+        directory,
+        variant,
+      )
       // Round-trip the actual ZIP bytes, not just the in-memory entry list.
-      const zip = new AdmZip(archive.toBuffer())
-      const expectedFiles = [
-        ...binaryNames,
-        '.config/PORTABLE',
-        'completions/_nyanpasu-cli.ps1',
-        'resources/geoip.dat',
-        'skills/nyanpasu-cli/SKILL.md',
-      ]
-      if (variant === 'fixed-webview') {
-        expectedFiles.push(
-          'WebView2/msedgewebview2.exe',
-          'WebView2/locales/en-US.pak',
-        )
-      }
+      const zip = new AdmZip(createPortableZip(contents).toBuffer())
       assert.deepStrictEqual(
         zip
           .getEntries()
           .filter((entry) => !entry.isDirectory)
           .map((entry) => entry.entryName)
           .sort(),
-        expectedFiles.sort(),
+        expectedPortableFiles(variant),
       )
       assert(zip.getEntry('.config/PORTABLE'))
       assert.deepStrictEqual(zip.readAsText('resources/geoip.dat'), 'geoip')
@@ -232,13 +243,79 @@ test('portable archives reuse the application and differ only by bundled runtime
       recursive: true,
     })
     await assert.rejects(
-      () => createPortableArchive(buildDir, directory, 'fixed-webview'),
+      () => collectPortableContents(buildDir, directory, 'fixed-webview'),
       { message: /WebView2 runtime not found/ },
     )
-    await createPortableArchive(buildDir, directory, 'standard')
+    await collectPortableContents(buildDir, directory, 'standard')
     assert.deepStrictEqual(
       await readFile(path.join(buildDir, 'Clash Nyanpasu.exe'), 'utf8'),
       'binary:Clash Nyanpasu.exe',
     )
   })
 })
+
+test('only the fixed-webview portable package is a 7z archive', () => {
+  assert.deepStrictEqual(
+    (['standard', 'fixed-webview'] as const).map((variant) => [
+      portableArchiveFormat(variant),
+      portableArchiveName('2.0.1', 'x86_64', variant),
+    ]),
+    [
+      ['zip', 'Clash.Nyanpasu_2.0.1_x86_64_portable.zip'],
+      ['7z', 'Clash.Nyanpasu_2.0.1_x86_64_fixed-webview_portable.7z'],
+    ],
+  )
+})
+
+const sevenZipAvailable = await runCommand('7z').then(
+  () => true,
+  () => false,
+)
+
+test(
+  'the fixed-webview 7z archive unpacks to the portable layout',
+  { skip: !sevenZipAvailable && '7z is not installed' },
+  async () => {
+    await withFixture(async (directory) => {
+      const buildDir = await addBuild(directory)
+      const contents = await collectPortableContents(
+        buildDir,
+        directory,
+        'fixed-webview',
+      )
+      const archive = path.join(directory, 'portable.7z')
+      // A stale archive must be replaced, not updated in place.
+      await writeFile(archive, 'stale')
+      await createPortable7z(contents, archive)
+
+      const unpacked = path.join(directory, 'unpacked')
+      const result = await runCommand('7z', {
+        args: ['x', '-y', `-o${unpacked}`, archive],
+      })
+      assert(result.success, result.stderr.toString('utf8'))
+      const files = (
+        await readdir(unpacked, { recursive: true, withFileTypes: true })
+      )
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+          path
+            .relative(unpacked, path.join(entry.parentPath, entry.name))
+            .split(path.sep)
+            .join('/'),
+        )
+        .sort()
+      assert.deepStrictEqual(files, expectedPortableFiles('fixed-webview'))
+      assert.deepStrictEqual(
+        await readFile(
+          path.join(unpacked, 'WebView2/locales/en-US.pak'),
+          'utf8',
+        ),
+        'locale',
+      )
+      assert.deepStrictEqual(
+        await readFile(path.join(unpacked, 'Clash Nyanpasu.exe'), 'utf8'),
+        'binary:Clash Nyanpasu.exe',
+      )
+    })
+  },
+)

@@ -134,7 +134,9 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // A document merge needs both projections, including the remote one. A
     // device joining a vault has no baseline document, so it must fetch the
     // head's documents here rather than treat them as opaque files.
-    let remote_documents = fetch_remote_documents(store.as_ref(), head.as_ref()).await?;
+    let mut remote_blocked = Vec::new();
+    let remote_documents =
+        fetch_remote_documents(store.as_ref(), head.as_ref(), &mut remote_blocked).await?;
     for (logical, document) in &remote_documents {
         if let Some(side) = remote.get_mut(logical) {
             side.document = Some(document.clone());
@@ -156,14 +158,14 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // Using this device's own baseline when the head belongs to another branch
     // would read the sibling's lack of this device's changes as a revert.
     let (base_documents, diverged) =
-        resolve_base_documents(store.as_ref(), &loaded, head.as_ref()).await?;
+        resolve_base_documents(store.as_ref(), &loaded, head.as_ref(), &mut remote_blocked).await?;
     report.diverged = diverged;
     status.diverged = diverged;
 
     status.phase = SyncPhase::Planning;
     let baseline_state = baseline_state(&loaded.baseline);
     let pinned = pinned(&documents);
-    let plan = plan(super::plan::PlanInput {
+    let mut plan = plan(super::plan::PlanInput {
         baseline: &baseline_state,
         local: &scan.local,
         remote: &remote,
@@ -174,6 +176,21 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         resolutions: &resolutions,
     })
     .context(PlanSnafu)?;
+    // A failed local observation is not evidence of absence. A document
+    // already projected through its owner does not depend on a disk read.
+    let mut unavailable = scan
+        .blocked
+        .iter()
+        .filter_map(|item| LogicalPath::parse(&item.item).ok())
+        .filter(|logical| !scan.local.contains_key(logical))
+        .collect::<BTreeSet<_>>();
+    unavailable.extend(
+        remote_blocked
+            .iter()
+            .filter_map(|item| LogicalPath::parse(&item.item).ok()),
+    );
+    report.blocked.append(&mut remote_blocked);
+    exclude_unavailable(&mut plan, &unavailable);
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
     if plan.items.is_empty() && report.blocked.is_empty() {
@@ -203,9 +220,20 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         &plan,
         &remote_head,
         &scan.local,
-        &mut report,
+        &mut remote_blocked,
     )
     .await?;
+    // Downloads may fail integrity checks after planning. An unavailable
+    // item must take no part in apply, upload, commit or baseline advancement.
+    unavailable.extend(
+        remote_blocked
+            .iter()
+            .filter_map(|item| LogicalPath::parse(&item.item).ok()),
+    );
+    report.blocked.append(&mut remote_blocked);
+    exclude_unavailable(&mut plan, &unavailable);
+    report.conflicts = conflicts_from(&plan);
+    status.open_conflicts = report.conflicts.len() as u32;
 
     // A merge result is new content on both sides: it is applied locally and
     // uploaded as a new object. Computing it once keeps the two in step.
@@ -299,6 +327,18 @@ fn count(plan: &Plan, action: ItemAction) -> u32 {
         .count() as u32
 }
 
+fn exclude_unavailable(plan: &mut Plan, unavailable: &BTreeSet<LogicalPath>) {
+    plan.items
+        .retain(|item| !unavailable.contains(&item.logical));
+    plan.conflicts.retain(|conflict| {
+        !conflict
+            .unit
+            .split_once('#')
+            .and_then(|(logical, _)| LogicalPath::parse(logical).ok())
+            .is_some_and(|logical| unavailable.contains(&logical))
+    });
+}
+
 struct Scan {
     local: PortableState,
     /// The full on-disk catalog bytes captured under the same guard as the
@@ -360,6 +400,20 @@ async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
         documents.insert(logical, document);
     }
     let mut blocked = blocked_from(&enumeration);
+    // The guarded capture enumerates files from the committed catalog. A
+    // referenced file missing from the capture could not be read; only an
+    // item no longer named by the catalog is evidence of removal.
+    for name in nyanpasu_config::sync::portable_profile_files(&profiles.state) {
+        if profiles.files.contains_key(&name) {
+            continue;
+        }
+        blocked.push(BlockedItem {
+            item: format!("profiles/{name}"),
+            reason: SyncBlockedReason::RuntimeUnavailable {
+                reason: "the managed profile file could not be read".to_owned(),
+            },
+        });
+    }
     // The captured profile bytes are canonicalized and validated exactly as an
     // enumerated file would be, but they cannot change under us.
     for (name, bytes) in &profiles.files {
@@ -396,7 +450,12 @@ async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
                 codecs.insert(item.logical.clone(), item.codec);
                 objects.insert(item.logical.clone(), bytes);
             }
-            Ok(None) => {}
+            Ok(None) => blocked.push(BlockedItem {
+                item: item.logical.to_string(),
+                reason: SyncBlockedReason::RuntimeUnavailable {
+                    reason: "the enumerated file could not be read".to_owned(),
+                },
+            }),
             Err(reason) => blocked.push(BlockedItem {
                 item: item.logical.to_string(),
                 reason,
@@ -498,6 +557,7 @@ async fn resolve_base_documents(
     store: &dyn RemoteStore,
     loaded: &super::state::LoadedState,
     head: Option<&CommitManifest>,
+    blocked: &mut Vec<BlockedItem>,
 ) -> Result<(BTreeMap<LogicalPath, PortableDocument>, bool), CycleError> {
     let Some(head) = head else {
         return Ok((loaded.baseline_documents.clone(), false));
@@ -527,13 +587,17 @@ async fn resolve_base_documents(
         Err(RemoteError::NotFound { .. }) => return Ok((BTreeMap::new(), true)),
         Err(source) => return Err(CycleError::Remote { source }),
     };
-    Ok((fetch_remote_documents(store, Some(&manifest)).await?, true))
+    Ok((
+        fetch_remote_documents(store, Some(&manifest), blocked).await?,
+        true,
+    ))
 }
 
 /// The documents a head commit references, decoded.
 async fn fetch_remote_documents(
     store: &dyn RemoteStore,
     head: Option<&CommitManifest>,
+    blocked: &mut Vec<BlockedItem>,
 ) -> Result<BTreeMap<LogicalPath, PortableDocument>, CycleError> {
     let mut documents = BTreeMap::new();
     let Some(head) = head else {
@@ -550,6 +614,10 @@ async fn fetch_remote_documents(
             .get(&object_key(item.sha256.as_str()))
             .await
             .map_err(|source| CycleError::Remote { source })?;
+        if ObjectId::of(&bytes) != item.sha256 {
+            blocked.push(integrity_failure(&logical));
+            continue;
+        }
         if let Ok(document) = PortableDocument::from_bytes(&bytes) {
             documents.insert(logical, document);
         }
@@ -589,7 +657,7 @@ async fn download(
     plan: &Plan,
     remote_head: &PortableState,
     local: &PortableState,
-    report: &mut CycleReport,
+    blocked: &mut Vec<BlockedItem>,
 ) -> Result<BTreeMap<LogicalPath, Vec<u8>>, CycleError> {
     let mut downloaded: BTreeMap<LogicalPath, Vec<u8>> = BTreeMap::new();
     for item in &plan.items {
@@ -616,15 +684,21 @@ async fn download(
             .await
             .map_err(|source| CycleError::Remote { source })?;
         if ObjectId::of(&bytes).as_str() != sha {
-            report.blocked.push(BlockedItem {
-                item: item.logical.to_string(),
-                reason: SyncBlockedReason::NotUtf8,
-            });
+            blocked.push(integrity_failure(&item.logical));
             continue;
         }
         downloaded.insert(item.logical.clone(), bytes.to_vec());
     }
     Ok(downloaded)
+}
+
+fn integrity_failure(logical: &LogicalPath) -> BlockedItem {
+    BlockedItem {
+        item: logical.to_string(),
+        reason: SyncBlockedReason::RuntimeUnavailable {
+            reason: "the downloaded object does not match its content hash".to_owned(),
+        },
+    }
 }
 
 /// The bytes of each merged item: the local value wins for an open conflict,

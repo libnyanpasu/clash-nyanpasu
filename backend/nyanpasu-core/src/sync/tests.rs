@@ -462,6 +462,15 @@ fn store() -> MemoryRemoteStore {
     MemoryRemoteStore::new(ConditionalCreate::Honored)
 }
 
+async fn fixture_head(vault: &MemoryRemoteStore) -> super::commit::CommitManifest {
+    let mut commits = Vec::new();
+    for entry in vault.list("commits/").await.unwrap() {
+        let bytes = vault.get(&entry.key).await.unwrap();
+        commits.push(super::commit::CommitManifest::parse(&bytes).unwrap());
+    }
+    super::commit::head_of(commits).unwrap()
+}
+
 /// Runs one cycle for the device with an explicit retry flag.
 async fn sync_with(
     device: &Device,
@@ -955,6 +964,179 @@ async fn a_profile_file_travels_between_devices() {
         second.read_file("local.yaml"),
         Some(b"proxies: []\n".to_vec()),
         "{report:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_non_utf8_profile_is_not_a_remote_deletion() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    let original = b"proxies: []\n";
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", original);
+        device.sync(&vault).await;
+    }
+    let baseline = first.state.load().unwrap().baseline[&logical].clone();
+
+    // The catalog still names the file, but its contents cannot be decoded.
+    first.put_file("local.yaml", &[0xff]);
+    let report = first.sync(&vault).await;
+    assert!(report.blocked.iter().any(|item| {
+        item.item == logical.as_str() && item.reason == SyncBlockedReason::NotUtf8
+    }));
+    assert_eq!(
+        first.state.load().unwrap().baseline.get(&logical),
+        Some(&baseline)
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&baseline.sha256)
+    );
+
+    second.sync(&vault).await;
+    assert_eq!(second.read_file("local.yaml"), Some(original.to_vec()));
+}
+
+#[tokio::test]
+async fn a_failed_guarded_profile_read_is_not_a_remote_deletion() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    let original = b"proxies: []\n";
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", original);
+        device.sync(&vault).await;
+    }
+    let baseline = first.state.load().unwrap().baseline[&logical].clone();
+
+    // The adapter could not read the managed file in the guarded capture.
+    first.portable.captured.lock().unwrap().remove(&logical);
+    let report = first.sync(&vault).await;
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|item| item.item == logical.as_str())
+    );
+    assert_eq!(
+        first.state.load().unwrap().baseline.get(&logical),
+        Some(&baseline)
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&baseline.sha256)
+    );
+
+    second.sync(&vault).await;
+    assert_eq!(second.read_file("local.yaml"), Some(original.to_vec()));
+}
+
+#[tokio::test]
+async fn a_corrupt_remote_profile_does_not_advance_the_baseline() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("profiles/local.yaml").unwrap();
+    let original = b"proxies: []\n";
+    for device in [&first, &second] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", original);
+        device.sync(&vault).await;
+    }
+    let baseline = second.state.load().unwrap().baseline[&logical].clone();
+
+    first.put_file("local.yaml", b"proxies: []\nmode: rule\n");
+    first.sync(&vault).await;
+    let hash = first.state.load().unwrap().baseline[&logical]
+        .sha256
+        .clone();
+    let key = vault
+        .keys()
+        .into_iter()
+        .find(|key| key.ends_with(hash.as_str()))
+        .unwrap();
+    // Model storage corruption using the in-memory test adapter only.
+    vault
+        .put(
+            &key,
+            b"corrupt".to_vec().into(),
+            nyanpasu_contracts::sync::PutCondition::Any,
+        )
+        .await
+        .unwrap();
+
+    let report = second.sync(&vault).await;
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|item| item.item == logical.as_str())
+    );
+    assert_eq!(second.read_file("local.yaml"), Some(original.to_vec()));
+    assert_eq!(
+        second.state.load().unwrap().baseline.get(&logical),
+        Some(&baseline)
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&hash)
+    );
+}
+
+#[tokio::test]
+async fn a_corrupt_remote_document_does_not_advance_the_baseline() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    let logical = LogicalPath::parse("app/application").unwrap();
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    let before = second.state.load().unwrap();
+
+    first.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    first.sync(&vault).await;
+    let hash = first.state.load().unwrap().baseline[&logical]
+        .sha256
+        .clone();
+    let key = vault
+        .keys()
+        .into_iter()
+        .find(|key| key.ends_with(hash.as_str()))
+        .unwrap();
+    vault
+        .put(
+            &key,
+            b"corrupt".to_vec().into(),
+            nyanpasu_contracts::sync::PutCondition::Any,
+        )
+        .await
+        .unwrap();
+
+    let report = second.sync(&vault).await;
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|item| item.item == logical.as_str())
+    );
+    assert_eq!(
+        second.theme(),
+        nyanpasu_config::application::ThemeMode::System
+    );
+    let after = second.state.load().unwrap();
+    assert_eq!(after.baseline.get(&logical), before.baseline.get(&logical));
+    assert_eq!(
+        after.baseline_documents.get(&logical),
+        before.baseline_documents.get(&logical)
+    );
+    assert_eq!(
+        fixture_head(&vault).await.items[&logical].sha256(),
+        Some(&hash)
     );
 }
 

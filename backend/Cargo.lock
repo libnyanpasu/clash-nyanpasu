@@ -6893,6 +6893,7 @@ dependencies = [
  "nyanpasu-profile-transform",
  "nyanpasu-runtime-values",
  "nyanpasu-state-engine",
+ "nyanpasu-sync-opendal",
  "nyanpasu-traffic",
  "nyanpasu-tsdb",
  "nyanpasu-updater",
@@ -7650,6 +7651,7 @@ name = "nyanpasu-sync-opendal"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "bytes",
  "nyanpasu-contracts",
  "opendal",

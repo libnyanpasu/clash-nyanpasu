@@ -96,9 +96,34 @@ impl RemoteStore for OpendalRemoteStore {
     }
 }
 
+/// The HTTP status of the response an OpenDAL error was made from.
+///
+/// OpenDAL records it only as the debug text of the response, in the error's
+/// context. Its WebDAV service files 401 and 429 under `Unexpected` and a
+/// server error that outlasted the retries as persistent, so the kind alone
+/// cannot tell a rejected password or an overloaded server from a failure.
+fn http_status(error: &opendal::Error) -> Option<u16> {
+    let text = format!("{error:?}");
+    let (_, rest) = text.split_once("response: Parts { status: ")?;
+    rest.get(..3)?.parse().ok()
+}
+
 /// The one place an OpenDAL error becomes a port error.
 pub(crate) fn map_error(error: opendal::Error, key: &str) -> RemoteError {
     let key = key.to_owned();
+    match http_status(&error) {
+        Some(401) => {
+            return RemoteError::Unauthorized {
+                source: error.into(),
+            };
+        }
+        Some(408 | 429 | 500 | 502 | 503 | 504) => {
+            return RemoteError::Unavailable {
+                source: error.into(),
+            };
+        }
+        _ => {}
+    }
     match error.kind() {
         ErrorKind::NotFound => RemoteError::NotFound { key },
         ErrorKind::ConditionNotMatch | ErrorKind::AlreadyExists => {

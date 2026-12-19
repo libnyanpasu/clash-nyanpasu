@@ -199,6 +199,11 @@ jobs:
           name: openwrt-prebuilt-${{ matrix.musl_arch }}
           path: dist/openwrt-prebuilt/${{ matrix.musl_arch }}
 
+      # Artifact archives drop Unix file modes, and the package Makefiles
+      # reject prebuilt binaries that are not executable (`test -x`).
+      - name: Restore prebuilt binary execute permissions
+        run: chmod +x dist/openwrt-prebuilt/${{ matrix.musl_arch }}/nyanpasu-*
+
       - name: Download gzipped WebUI assets
         uses: actions/download-artifact@v8.0.2
         with:

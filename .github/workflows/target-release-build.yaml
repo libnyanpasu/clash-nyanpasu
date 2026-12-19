@@ -267,6 +267,40 @@ jobs:
           WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
           WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
 
+  publish_homebrew_tap:
+    name: Update Homebrew Tap Cask
+    needs: [upload_release_assets]
+    if: github.repository == 'libnyanpasu/clash-nyanpasu' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Publish stable cask to Homebrew tap
+        run: pnpm run homebrew:tap --channel stable --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
   updater:
     name: Create Updater
     permissions:

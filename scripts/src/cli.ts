@@ -219,6 +219,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Generate WinGet 1.10.0 manifests and optionally open a winget-pkgs PR',
         'release/winget.ts',
       ),
+      script(
+        'homebrew-tap',
+        'Generate and publish stable or nightly Homebrew Casks to the tap repository',
+        'release/homebrew-tap.ts',
+      ),
     ],
   },
   {

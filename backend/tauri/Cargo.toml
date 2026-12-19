@@ -182,7 +182,7 @@ camino = { version = '1.1.9', features = ['serde1'] }
 # IO Utilities
 dirs = '7'
 tempfile = '3.9.0'
-notify-debouncer-full = '0.7.0'
+notify-debouncer-full = '0.8.0'
 notify = '9.0.0'
 
 # Logging & Tracing

@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { useCoreView, type CoreView } from '@nyanpasu/query'
 import { usePublish } from '../activity-provider'
-import { coreNotices, delayedCore, serviceNotices } from '../derive/runtime'
+import {
+  coreNotices,
+  delayedCore,
+  serviceNotices,
+  tunNotices,
+} from '../derive/runtime'
 
 export function RuntimeBridge() {
   const { view } = useCoreView()
@@ -12,7 +17,11 @@ export function RuntimeBridge() {
     coreNotices(previous.current, view).forEach(publish)
     previous.current = view
   }, [publish, view])
-  const { kind, controller, service: s } = view
+  const { kind, controller, service: s, tunInactive } = view
+  useEffect(() => {
+    if (kind === 'loading') return
+    tunNotices(tunInactive).forEach(publish)
+  }, [kind, tunInactive, publish])
   useEffect(() => {
     const notice = delayedCore({
       kind,

@@ -7,6 +7,7 @@ import {
   coreNotices,
   delayedCore,
   serviceNotices,
+  tunNotices,
 } from '@/components/activity/derive/runtime'
 
 const base = {
@@ -60,3 +61,22 @@ test.each(['ready', 'exhausted', 'busy', 'incompatible'] as const)(
     ).toBe(kind === 'ready' ? 'resolve' : 'upsert')
   },
 )
+test('a TUN listener the core could not start keeps one notice until it runs', () => {
+  let state = initialActivity
+  for (const action of tunNotices(true))
+    state = activityReducer(state, action, 1)
+  for (const action of tunNotices(true))
+    state = activityReducer(state, action, 2)
+  expect(state.notices).toMatchObject([
+    {
+      key: 'core.tun',
+      severity: 'error',
+      state: 'active',
+      title: { key: 'activity_tun_inactive' },
+      actions: [{ kind: 'service' }, { kind: 'logs' }],
+    },
+  ])
+  for (const action of tunNotices(false))
+    state = activityReducer(state, action, 3)
+  expect(state.notices.filter((n) => n.state === 'active')).toEqual([])
+})

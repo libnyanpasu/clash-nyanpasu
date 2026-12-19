@@ -43,6 +43,7 @@ describe('deriveCoreView', () => {
     service?: ServiceView
     systemProxyOn?: boolean
     tunOn?: boolean
+    tunListening?: boolean | null
     expectedKind: CoreViewKind
     expectedHost?: 'local' | 'service' | null
     expectedHandingOffTo?: 'local' | 'service' | null
@@ -51,6 +52,7 @@ describe('deriveCoreView', () => {
     expectedHasStopReason?: boolean
     expectedRunningSince?: number | null
     expectedNetworkAtRisk?: CoreNetworkAtRisk | null
+    expectedTunInactive?: boolean
   }[] = [
     {
       name: 'undefined summary without error -> loading',
@@ -274,6 +276,46 @@ describe('deriveCoreView', () => {
       expectedNetworkAtRisk: null,
     },
     {
+      name: 'Running + TUN on + core reports the listener off -> tunInactive',
+      summary: makeSummary(),
+      tunOn: true,
+      tunListening: false,
+      expectedKind: 'running',
+      expectedTunInactive: true,
+    },
+    {
+      name: 'Running + TUN on + listener running -> not tunInactive',
+      summary: makeSummary(),
+      tunOn: true,
+      tunListening: true,
+      expectedKind: 'running',
+      expectedTunInactive: false,
+    },
+    {
+      name: 'Running + TUN on + listener state unknown -> not tunInactive',
+      summary: makeSummary(),
+      tunOn: true,
+      tunListening: null,
+      expectedKind: 'running',
+      expectedTunInactive: false,
+    },
+    {
+      name: 'Running + TUN off + listener off -> not tunInactive',
+      summary: makeSummary(),
+      tunOn: false,
+      tunListening: false,
+      expectedKind: 'running',
+      expectedTunInactive: false,
+    },
+    {
+      name: 'Starting + TUN on + listener off -> not tunInactive',
+      summary: makeSummary({ state: { Starting: { epoch: 1 } } }),
+      tunOn: true,
+      tunListening: false,
+      expectedKind: 'starting',
+      expectedTunInactive: false,
+    },
+    {
       name: 'Running with state_changed_at=0 omits runningSince',
       summary: makeSummary({ state_changed_at: 0 }),
       expectedKind: 'running',
@@ -295,6 +337,7 @@ describe('deriveCoreView', () => {
       service = makeService(),
       systemProxyOn = false,
       tunOn = false,
+      tunListening = null,
       expectedKind,
       expectedHost,
       expectedHandingOffTo,
@@ -303,6 +346,7 @@ describe('deriveCoreView', () => {
       expectedHasStopReason,
       expectedRunningSince,
       expectedNetworkAtRisk,
+      expectedTunInactive,
     }) => {
       const view = deriveCoreView({
         summary,
@@ -310,6 +354,7 @@ describe('deriveCoreView', () => {
         service,
         systemProxyOn,
         tunOn,
+        tunListening,
       })
 
       expect(view.kind).toBe(expectedKind)
@@ -333,6 +378,9 @@ describe('deriveCoreView', () => {
       }
       if (expectedNetworkAtRisk !== undefined) {
         expect(view.networkAtRisk).toBe(expectedNetworkAtRisk)
+      }
+      if (expectedTunInactive !== undefined) {
+        expect(view.tunInactive).toBe(expectedTunInactive)
       }
     },
   )

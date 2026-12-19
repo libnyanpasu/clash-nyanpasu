@@ -39,6 +39,11 @@ export interface CoreView {
   runningSince: number | null
   service: ServiceView
   networkAtRisk: CoreNetworkAtRisk | null
+  /**
+   * TUN mode is on and the core runs, but the core reports its TUN listener
+   * off: it could not create the interface, so traffic is not captured.
+   */
+  tunInactive: boolean
 }
 
 export interface DeriveCoreViewInput {
@@ -47,6 +52,8 @@ export interface DeriveCoreViewInput {
   service: ServiceView
   systemProxyOn: boolean
   tunOn: boolean
+  /** `tun-enabled` of the live core config; `null` when unknown or not reported. */
+  tunListening: boolean | null
 }
 
 const resolveNetworkAtRisk = (
@@ -64,11 +71,14 @@ const resolveNetworkAtRisk = (
   return null
 }
 
+const TUN_LISTENER_POLL_INTERVAL = 5000
+
 const resolveRunningSince = (stateChangedAt: number): number | null =>
   stateChangedAt > 0 ? stateChangedAt : null
 
 export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
-  const { summary, summaryError, service, systemProxyOn, tunOn } = input
+  const { summary, summaryError, service, systemProxyOn, tunOn, tunListening } =
+    input
 
   const base: Omit<CoreView, 'kind'> = {
     host: summary?.host ?? null,
@@ -79,6 +89,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
     runningSince: null,
     service,
     networkAtRisk: null,
+    tunInactive: false,
   }
 
   if (summaryError != null) {
@@ -162,6 +173,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
     }
 
     const runningSince = resolveRunningSince(summary.state_changed_at)
+    const tunInactive = tunOn && tunListening === false
 
     if (
       service.fallback &&
@@ -173,6 +185,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
         kind: 'fallback',
         controller: connectedController,
         runningSince,
+        tunInactive,
       }
     }
 
@@ -181,6 +194,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
       kind: 'running',
       controller: connectedController,
       runningSince,
+      tunInactive,
     }
   }
 
@@ -204,6 +218,19 @@ export function useCoreView() {
 
   const { value: enableTunMode } = useClashSetting('enable_tun_mode')
 
+  // The core reports a failed TUN listener only in its live config. It is
+  // polled while TUN is on and the listener is not confirmed, because a
+  // listener that fails after the start leaves no state event behind.
+  const liveSettingsQuery = useQuery({
+    ...api.queries.clashApiGetSettings(),
+    refetchInterval: (query) =>
+      enableTunMode && query.state.data?.['tun-enabled'] !== true
+        ? TUN_LISTENER_POLL_INTERVAL
+        : false,
+  })
+
+  const tunListening = liveSettingsQuery.data?.['tun-enabled'] ?? null
+
   const service = useMemo(
     () =>
       deriveServiceView({
@@ -222,6 +249,7 @@ export function useCoreView() {
         service,
         systemProxyOn: Boolean(enableSystemProxy),
         tunOn: Boolean(enableTunMode),
+        tunListening,
       }),
     [
       summaryQuery.data,
@@ -229,6 +257,7 @@ export function useCoreView() {
       service,
       enableSystemProxy,
       enableTunMode,
+      tunListening,
     ],
   )
 

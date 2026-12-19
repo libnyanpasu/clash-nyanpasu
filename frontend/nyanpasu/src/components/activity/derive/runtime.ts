@@ -126,6 +126,28 @@ export function delayedCore(next: Core): EventData | undefined {
       actions: [service],
     }
 }
+/**
+ * TUN mode is on but the core could not start its TUN listener: the toggle
+ * reads as on while traffic bypasses the proxy. The usual cause is missing
+ * privileges, which service mode provides; the core log has the exact error.
+ */
+export function tunNotices(inactive: boolean): Change[] {
+  if (!inactive) return [{ type: 'remove', key: 'core.tun' }]
+  return [
+    {
+      type: 'upsert',
+      notice: {
+        key: 'core.tun',
+        source: 'core',
+        severity: 'error',
+        persistent: true,
+        title: { key: 'activity_tun_inactive' },
+        body: { key: 'activity_tun_inactive_detail' },
+        actions: [service, logs],
+      },
+    },
+  ]
+}
 export function serviceNotices(s: Service): Change[] {
   const base = {
     source: 'service',

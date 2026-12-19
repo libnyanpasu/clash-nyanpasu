@@ -28,6 +28,11 @@ pub struct ClashConfig {
     #[serde(rename = "external-controller")]
     pub external_controller: Option<String>,
     pub secret: Option<String>,
+    /// Whether the core's TUN listener is running, as `tun.enable` reports it. The core turns it
+    /// off when it cannot create the interface, so it can differ from the requested TUN mode.
+    /// Absent when the core does not report TUN.
+    #[serde(rename = "tun-enabled")]
+    pub tun_enabled: Option<bool>,
 }
 
 /// The live core configuration without the controller secret, for callers that only hold `read`.
@@ -58,6 +63,9 @@ pub struct ClashApiSettings {
     #[serde(rename = "external-controller")]
     #[specta(type = Option<String>)]
     pub external_controller: Option<std::net::SocketAddr>,
+    /// See [`ClashConfig::tun_enabled`].
+    #[serde(rename = "tun-enabled")]
+    pub tun_enabled: Option<bool>,
 }
 
 impl From<ClashConfig> for ClashApiSettings {
@@ -76,6 +84,7 @@ impl From<ClashConfig> for ClashApiSettings {
             external_controller,
             // The controller secret is only in the full config.
             secret: _,
+            tun_enabled,
         } = config;
         Self {
             port,
@@ -90,6 +99,7 @@ impl From<ClashConfig> for ClashApiSettings {
             tproxy_port,
             external_controller: external_controller
                 .and_then(|address| address.parse::<std::net::SocketAddr>().ok()),
+            tun_enabled,
         }
     }
 }
@@ -295,6 +305,17 @@ mod tests {
         assert!(!json.contains("secret"), "{json}");
         assert_eq!(settings.mode.as_deref(), Some("rule"));
         assert_eq!(settings.allow_lan, Some(true));
+    }
+
+    #[test]
+    fn live_settings_keep_the_tun_listener_state() {
+        let settings: ClashApiSettings = ClashConfig {
+            tun_enabled: Some(false),
+            ..Default::default()
+        }
+        .into();
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["tun-enabled"], serde_json::json!(false));
     }
 
     #[test]

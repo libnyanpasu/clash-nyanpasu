@@ -46,6 +46,7 @@ const PREVIEW_CORE_VIEW: CoreView = {
     canUninstall: false,
   },
   networkAtRisk: null,
+  tunInactive: false,
 }
 
 function useUptimeNow(active: boolean) {

@@ -1928,7 +1928,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winreg 0.56.0",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
- "zip 9.9.0",
+ "zip 9.10.0",
  "zip-extensions",
 ]
 
@@ -2428,7 +2428,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e3856ec917bc75acd6f710368fe26b352b5d274c20642d2c0a3ee620e27f818"
 dependencies = [
  "dispatch2",
- "nix 0.32.0",
+ "nix 0.31.3",
  "windows-sys 0.61.2",
 ]
 
@@ -6020,9 +6020,9 @@ dependencies = [
 
 [[package]]
 name = "lzma-rust2"
-version = "0.25.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef1d73c59a56771343712b22ea5615092c612c16ba291c0979e3105dfeec4890"
+checksum = "77b1ef24c57b441d91c7f70c72848ba55b1cf17838843d0a4ea75a9115284221"
 dependencies = [
  "sha2 0.11.3",
 ]
@@ -7003,7 +7003,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "windows-registry 0.6.1",
- "zip 9.9.0",
+ "zip 9.10.0",
 ]
 
 [[package]]
@@ -7454,7 +7454,7 @@ dependencies = [
  "uuid",
  "whoami",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
- "zip 9.9.0",
+ "zip 9.10.0",
 ]
 
 [[package]]
@@ -7758,7 +7758,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
- "zip 9.9.0",
+ "zip 9.10.0",
 ]
 
 [[package]]
@@ -12152,7 +12152,7 @@ dependencies = [
  "tokio",
  "url",
  "windows-sys 0.61.2",
- "zip 9.9.0",
+ "zip 9.10.0",
 ]
 
 [[package]]
@@ -15475,9 +15475,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.9.0"
+version = "9.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
 dependencies = [
  "aes",
  "bzip2",
@@ -15489,9 +15489,9 @@ dependencies = [
  "hmac",
  "indexmap 2.15.0",
  "libc",
- "lzma-rust2 0.25.0",
+ "lzma-rust2 0.26.1",
  "memchr",
- "nix 0.32.0",
+ "nix 0.31.3",
  "pbkdf2",
  "ppmd-rust",
  "sha1 0.11.0",

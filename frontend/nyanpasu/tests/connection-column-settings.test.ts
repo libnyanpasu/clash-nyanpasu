@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest'
-import { resolveColumnOrder } from '../src/pages/(main)/main/connections/list/_modules/column-settings.ts'
+import {
+  resolveColumnOrder,
+  resolveSorting,
+} from '../src/pages/(main)/main/connections/list/_modules/column-settings.ts'
 
 const ids = ['Host', 'Chains', 'Process', 'Time']
 
@@ -28,5 +31,28 @@ test('saved ids of columns that are gone, or repeated, are dropped', () => {
     'Host',
     'Chains',
     'Process',
+  ])
+})
+
+test('a saved sorting is kept for known columns', () => {
+  expect(resolveSorting([{ id: 'Time', desc: true }], ids)).toEqual([
+    { id: 'Time', desc: true },
+  ])
+})
+
+test('saved sorting drops columns that are gone, or repeated', () => {
+  expect(
+    resolveSorting(
+      [
+        { id: 'Removed', desc: true },
+        { id: 'Time', desc: false },
+        { id: 'Time', desc: true },
+        { id: 'Host', desc: true },
+      ],
+      ids,
+    ),
+  ).toEqual([
+    { id: 'Time', desc: false },
+    { id: 'Host', desc: true },
   ])
 })

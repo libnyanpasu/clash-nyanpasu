@@ -20,6 +20,9 @@ use super::{deep_link, first_run::EntryTrigger};
 /// whose old process may still own the endpoint while the new one starts.
 const HAND_OFF_BUDGET: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_millis(250);
+/// How long a launch the primary yielded to waits for it to exit. The primary stops its
+/// core and restores the system proxy first, which can take several seconds.
+const YIELD_BUDGET: Duration = Duration::from_secs(30);
 
 /// What this process does after [`acquire`].
 #[derive(Debug)]
@@ -60,6 +63,19 @@ pub async fn acquire(namespace: Namespace, root: &Path) -> Result<Acquired, Hand
             Err(error) => return Ok(Acquired::Unchecked(error)),
         };
         match peer.notify(&launch).await {
+            Ok(acknowledged) if acknowledged.yielding => {
+                // The primary exits for this launch; take its place once it has.
+                return match wait_for_release(namespace, root, Some(YIELD_BUDGET)).await {
+                    Ok(Some(primary)) => Ok(Acquired::Primary(primary.into_launches())),
+                    Ok(None) => Err(HandOffError {
+                        root: root.to_owned(),
+                        source: NotifyError::Timeout {
+                            timeout: YIELD_BUDGET,
+                        },
+                    }),
+                    Err(error) => Ok(Acquired::Unchecked(error)),
+                };
+            }
             Ok(_) => return Ok(Acquired::HandedOff),
             Err(source) if Instant::now() >= deadline => {
                 return Err(HandOffError {
@@ -98,7 +114,8 @@ pub async fn wait_for_release(
 }
 
 /// Shows the app entry window for every later launch and delivers the deep link
-/// it carries.
+/// it carries. A launch this process yields to (see [`Launch::replaces_primary`]) quits
+/// the app instead, and that launch then starts as the primary.
 pub fn serve(app_handle: AppHandle, mut launches: Launches) {
     // Detached rather than tracked with the owners: the task holds the instance
     // endpoint until the process ends. Releasing it when shutdown starts would
@@ -106,6 +123,14 @@ pub fn serve(app_handle: AppHandle, mut launches: Launches) {
     // and the restart bridge waits for exactly that release.
     tauri::async_runtime::spawn(async move {
         while let Some(launch) = launches.recv().await {
+            if launch.replaces_primary() {
+                tracing::info!("an elevated launch replaces this instance; quitting");
+                crate::utils::help::quit_application(&app_handle);
+                // Keep the endpoint until the process ends, as above: the replacing
+                // launch claims it only once this process has stopped its owners.
+                while launches.recv().await.is_some() {}
+                break;
+            }
             match deep_link::from_args(&launch.args) {
                 Some(url) => deep_link::deliver(&app_handle, &url),
                 None => deep_link::show_app_entry(&app_handle, EntryTrigger::User),

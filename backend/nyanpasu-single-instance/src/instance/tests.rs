@@ -14,6 +14,7 @@ fn launch(url: &str) -> Launch {
     Launch {
         args: vec!["clash-nyanpasu".into(), url.into()],
         cwd: Some("work".into()),
+        elevated: false,
     }
 }
 
@@ -136,7 +137,15 @@ async fn an_unresponsive_primary_times_out() {
 #[tokio::test]
 async fn frames_round_trip_and_refuse_other_versions_and_oversized_bodies() {
     let mut bytes = Vec::new();
-    write_frame(&mut bytes, &Ack { pid: 42 }).await.unwrap();
+    write_frame(
+        &mut bytes,
+        &Ack {
+            pid: 42,
+            yielding: false,
+        },
+    )
+    .await
+    .unwrap();
     assert_eq!(bytes[0], VERSION);
     let ack: Ack = read_frame(&mut bytes.as_slice()).await.unwrap();
     assert_eq!(ack.pid, 42);
@@ -156,7 +165,59 @@ async fn frames_round_trip_and_refuse_other_versions_and_oversized_bodies() {
     let huge = Launch {
         args: vec!["x".repeat(MAX_FRAME_LEN as usize)],
         cwd: None,
+        elevated: false,
     };
     let error = write_frame(&mut Vec::new(), &huge).await.unwrap_err();
     assert!(matches!(error, FrameError::TooLarge { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_ordinary_launch_is_handed_over_without_yielding() {
+    let root = tempfile::tempdir().unwrap();
+    let mut launches = primary(root.path()).await.into_launches();
+    let acknowledged = peer(root.path())
+        .await
+        .notify(&launch("clash://x"))
+        .await
+        .unwrap();
+    assert!(!acknowledged.yielding);
+    assert!(!launches.recv().await.unwrap().replaces_primary());
+}
+
+/// The test process is not elevated, so it stands for a non-elevated primary.
+#[cfg_attr(
+    windows,
+    ignore = "the result depends on how the test process was started"
+)]
+#[tokio::test]
+async fn a_non_elevated_primary_yields_to_an_elevated_launch() {
+    let root = tempfile::tempdir().unwrap();
+    let mut launches = primary(root.path()).await.into_launches();
+    let elevated = Launch {
+        elevated: true,
+        ..launch("clash://x")
+    };
+    let acknowledged = peer(root.path()).await.notify(&elevated).await.unwrap();
+    assert!(acknowledged.yielding);
+    assert!(launches.recv().await.unwrap().replaces_primary());
+}
+
+#[tokio::test]
+async fn frames_from_an_older_version_still_decode() {
+    let mut bytes = Vec::new();
+    write_frame(&mut bytes, &serde_json::json!({ "pid": 7 }))
+        .await
+        .unwrap();
+    let ack: Ack = read_frame(&mut bytes.as_slice()).await.unwrap();
+    assert!(!ack.yielding);
+
+    let mut bytes = Vec::new();
+    write_frame(
+        &mut bytes,
+        &serde_json::json!({ "args": ["a"], "cwd": null }),
+    )
+    .await
+    .unwrap();
+    let launch: Launch = read_frame(&mut bytes.as_slice()).await.unwrap();
+    assert!(!launch.elevated);
 }

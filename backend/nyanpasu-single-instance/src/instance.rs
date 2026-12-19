@@ -86,10 +86,13 @@ pub struct Launch {
     pub args: Vec<String>,
     /// The working directory of the launching process, converted lossily.
     pub cwd: Option<String>,
+    /// The launching process runs elevated (Windows). Absent from older peers.
+    #[serde(default)]
+    pub elevated: bool,
 }
 
 impl Launch {
-    /// The arguments and working directory of this process.
+    /// The arguments, working directory and elevation of this process.
     pub fn current() -> Self {
         Self {
             args: std::env::args_os()
@@ -98,13 +101,29 @@ impl Launch {
             cwd: std::env::current_dir()
                 .ok()
                 .map(|cwd| cwd.to_string_lossy().into_owned()),
+            elevated: process_elevated(),
         }
+    }
+
+    /// Whether this launch replaces the primary instance instead of being handed to it,
+    /// judged in the primary.
+    ///
+    /// An elevated launch has rights a non-elevated primary lacks, such as creating a TUN
+    /// interface. Handing it to that primary would drop exactly what the user asked for,
+    /// so the primary yields: it acknowledges with [`Acknowledged::yielding`] and exits,
+    /// and the launching process takes the endpoint over.
+    pub fn replaces_primary(&self) -> bool {
+        self.elevated && !process_elevated()
     }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Ack {
     pid: u32,
+    /// The primary exits so the launching process can take its place. Absent from older
+    /// primaries.
+    #[serde(default)]
+    yielding: bool,
 }
 
 /// The outcome of a [`claim`].
@@ -258,6 +277,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let launch: Launch = read_frame(&mut stream).await?;
+    let yielding = launch.replaces_primary();
     // A closed receiver means the primary no longer takes launches; the peer is
     // still acknowledged, as the primary is alive and owns the endpoint.
     let _ = sender.send(launch);
@@ -265,6 +285,7 @@ where
         &mut stream,
         &Ack {
             pid: std::process::id(),
+            yielding,
         },
     )
     .await
@@ -281,6 +302,10 @@ pub struct Peer {
 pub struct Acknowledged {
     /// The process ID of the primary instance.
     pub primary_pid: u32,
+    /// The primary exits to let this launch take its place; see
+    /// [`Launch::replaces_primary`]. The launching process then waits for the endpoint
+    /// instead of exiting.
+    pub yielding: bool,
 }
 
 impl Peer {
@@ -312,10 +337,53 @@ async fn notify_within(
         let ack: Ack = read_frame(&mut stream).await.context(ReceiveSnafu)?;
         Ok(Acknowledged {
             primary_pid: ack.pid,
+            yielding: ack.yielding,
         })
     })
     .await
     .map_err(|_| NotifyError::Timeout { timeout })?
+}
+
+/// Whether this process runs with an elevated token. Unknown counts as not elevated, so a
+/// launch is then handed over as before.
+#[cfg(windows)]
+fn process_elevated() -> bool {
+    use std::os::windows::io::{FromRawHandle as _, OwnedHandle};
+
+    use windows_sys::Win32::{
+        Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+
+    let mut raw_token = std::ptr::null_mut();
+    // SAFETY: GetCurrentProcess returns a pseudo-handle and `raw_token` is a valid
+    // out-pointer; the token handle is owned and closed below.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw_token) } == 0 {
+        return false;
+    }
+    // SAFETY: OpenProcessToken succeeded, so `raw_token` is an owned handle.
+    let token = unsafe { OwnedHandle::from_raw_handle(raw_token) };
+    let mut elevation = TOKEN_ELEVATION { TokenIsElevated: 0 };
+    let mut len = 0;
+    // SAFETY: the token was opened with TOKEN_QUERY and `elevation` has the size
+    // TokenElevation writes.
+    let queried = unsafe {
+        GetTokenInformation(
+            std::os::windows::io::AsRawHandle::as_raw_handle(&token),
+            TokenElevation,
+            (&raw mut elevation).cast(),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        )
+    };
+    queried != 0 && elevation.TokenIsElevated != 0
+}
+
+/// An elevated process of another user reaches another endpoint, so elevation never
+/// changes who is primary here.
+#[cfg(not(windows))]
+fn process_elevated() -> bool {
+    false
 }
 
 #[cfg(windows)]

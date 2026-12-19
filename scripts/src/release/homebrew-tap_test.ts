@@ -92,9 +92,10 @@ describe('renderCask', () => {
     assert.match(cask, /^cask "clash-nyanpasu" do\n/)
     assert.match(cask, /conflicts_with cask: "clash-nyanpasu@nightly"/)
     assert.match(cask, /depends_on macos: :monterey/)
-    assert.match(
-      cask,
-      /preflight_steps do\n    run "xattr", args: \["-cr", "\{\{staged_path\}\}\/Clash Nyanpasu\.app"\]/,
+    assert.ok(
+      cask.includes(
+        'preflight_steps do\n    run "xattr", args: ["-cr", "{{staged_path}}/Clash Nyanpasu.app"]',
+      ),
     )
     assert.doesNotMatch(cask, /postflight do/)
     assert.match(cask, /strategy :github_latest/)

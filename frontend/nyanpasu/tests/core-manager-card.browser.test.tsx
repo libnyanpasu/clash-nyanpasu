@@ -271,7 +271,7 @@ test.for(['pending', 'fetching'])(
     expect(
       view.container.querySelectorAll('[data-slot="core-manager-core"]'),
     ).toHaveLength(Object.keys(ClashCores).length)
-    for (const name of ['Mihomo', 'Clash Rust', 'Meow']) {
+    for (const name of ['Mihomo', 'ClashRS', 'Meow']) {
       await expect
         .element(view.getByRole('group', { name, exact: true }))
         .toBeVisible()

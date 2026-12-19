@@ -106,8 +106,8 @@ traffic goes through a customizable Material You interface.
 
 ## Features
 
-- **Multiple proxy cores.** Manage Mihomo, Clash Rust, and Meow,
-  with separate stable and Alpha choices for Mihomo, Clash Rust, and Meow.
+- **Multiple proxy cores.** Manage Mihomo, ClashRS, and Meow,
+  with separate stable and Alpha choices for Mihomo, ClashRS, and Meow.
 - **Profile management.** Organize local profiles and subscriptions.
 - **Configuration enhancement.** Merge and transform profiles with YAML,
   JavaScript, and Lua.
@@ -187,7 +187,7 @@ Clash Nyanpasu builds on the work of the open-source community, including:
   project's foundations, inspiration, and fixes.
 - [Clash](https://github.com/Dreamacro/clash),
   [Mihomo](https://github.com/MetaCubeX/mihomo),
-  [Clash Rust](https://github.com/oxi-proxy/clash-rs), and
+  [ClashRS](https://github.com/oxi-proxy/clash-rs), and
   [Meow](https://github.com/meow-rs/meow-rs), for their proxy cores.
 - [Clash for Windows](https://github.com/Fndroid/clash_for_windows_pkg), for
   inspiration.

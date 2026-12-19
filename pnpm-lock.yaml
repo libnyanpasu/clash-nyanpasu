@@ -357,8 +357,8 @@ importers:
         specifier: 12.1.1
         version: 12.1.1
       '@iconify/json':
-        specifier: 2.2.571
-        version: 2.2.571
+        specifier: 2.2.572
+        version: 2.2.572
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
@@ -527,8 +527,8 @@ importers:
         specifier: 12.1.1
         version: 12.1.1
       '@iconify/json':
-        specifier: 2.2.571
-        version: 2.2.571
+        specifier: 2.2.572
+        version: 2.2.572
       '@monaco-editor/react':
         specifier: 4.7.0
         version: 4.7.0(monaco-editor@0.58.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -736,8 +736,8 @@ importers:
         version: 4.6.1
     devDependencies:
       '@iconify/json':
-        specifier: 2.2.571
-        version: 2.2.571
+        specifier: 2.2.572
+        version: 2.2.572
       '@types/d3':
         specifier: 7.4.3
         version: 7.4.3
@@ -1899,8 +1899,8 @@ packages:
       prettier-plugin-ember-template-tag:
         optional: true
 
-  '@iconify/json@2.2.571':
-    resolution: {integrity: sha512-7ONTwHPBjquYdIXMExEHaJx/D/1bvca3RKVmmkcG7V7NrPAjDAFg9nXLqo37qVLzsTB1VSnn1HS/4UHgIC4gpA==}
+  '@iconify/json@2.2.572':
+    resolution: {integrity: sha512-7AR72bTO+oTww6Zjjx3+AhGNMUWSfC7a3BhWCKFKb+Ib3YRPP/TTadfDeqpbKklt32jcbVZu+jVz108UuP7/pg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -8696,7 +8696,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@iconify/json@2.2.571':
+  '@iconify/json@2.2.572':
     dependencies:
       '@iconify/types': 2.0.0
       pathe: 2.0.3

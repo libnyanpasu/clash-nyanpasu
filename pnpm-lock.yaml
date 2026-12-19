@@ -572,8 +572,8 @@ importers:
         specifier: 2.1.1
         version: 2.1.1
       core-js:
-        specifier: 3.51.0
-        version: 3.51.0
+        specifier: 3.52.0
+        version: 3.52.0
       filesize:
         specifier: 11.0.37
         version: 11.0.37
@@ -4870,8 +4870,8 @@ packages:
   core-js-compat@3.49.0:
     resolution: {integrity: sha512-VQXt1jr9cBz03b331DFDCCP90b3fanciLkgiOoy8SBHy06gNf+vQ1A3WFLqG7I8TipYIKeYK9wxd0tUrvHcOZA==}
 
-  core-js@3.51.0:
-    resolution: {integrity: sha512-7bDKx/5jm5MxzsXxc93g6Z2+4ZsuT/MddrfRmTDJNAkWsYWHU8EVNEsBiIEWnMAMCHMmRfUEjkuo3jeNBOIHRw==}
+  core-js@3.52.0:
+    resolution: {integrity: sha512-mlIMGqd1XxzbdIJzEYnhj5V/z4ciyZ4V4xsw13z2ZINqviuET66XPGcqsUIWd4pcu7DIc9Ar/p9iwZV6PNDviA==}
 
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
@@ -10884,7 +10884,7 @@ snapshots:
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.17(supports-color@7.2.0))(supports-color@7.2.0)
       browserslist: 4.29.6
       browserslist-to-esbuild: 2.1.1(browserslist@4.29.6)
-      core-js: 3.51.0
+      core-js: 3.52.0
       magic-string: 1.4.5
       regenerator-runtime: 0.14.1
       systemjs: 6.15.1
@@ -11262,7 +11262,7 @@ snapshots:
     dependencies:
       browserslist: 4.29.6
 
-  core-js@3.51.0: {}
+  core-js@3.52.0: {}
 
   core-util-is@1.0.3: {}
 

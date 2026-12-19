@@ -43,7 +43,7 @@ i-slint-backend-winit = { version = '=1.19.0', default-features = false, feature
 ] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = '0.61', features = ['Win32_UI_Input_Ime'] }
+windows-sys = { version = '0.101', features = ['Win32_UI_Input_Ime'] }
 
 [dev-dependencies]
 # The version Slint renders SVGs with, to rasterize reference images.

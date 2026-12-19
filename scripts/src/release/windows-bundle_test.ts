@@ -154,6 +154,8 @@ const binaryNames = [
   'nyanpasu-cli.exe',
   'clash-rs.exe',
   'clash-rs-alpha.exe',
+  'meow.exe',
+  'meow-alpha.exe',
 ]
 
 async function addBuild(directory: string) {

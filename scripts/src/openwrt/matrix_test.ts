@@ -203,6 +203,20 @@ test('workflow matrix matches the canonical SDK matrix without duplicated URLs',
   assert.match(workflow, /sha256sum -c -/)
 })
 
+test('musl binary workflow builds aarch64 natively against musl headers', async () => {
+  const workflow = await readFile(WORKFLOW_PATH, 'utf8')
+  const muslJobStart = workflow.indexOf('  build-musl-binaries:')
+  const webuiJobStart = workflow.indexOf('  build-webui-gzip:')
+  assert.ok(muslJobStart >= 0 && webuiJobStart > muslJobStart)
+  const muslJob = workflow.slice(muslJobStart, webuiJobStart)
+
+  assert.match(muslJob, /runs-on: \${{ matrix\.runner }}/)
+  assert.match(muslJob, /- arch: x86_64\s+runner: ubuntu-24\.04/)
+  assert.match(muslJob, /- arch: aarch64\s+runner: ubuntu-24\.04-arm/)
+  assert.match(muslJob, /CC_aarch64_unknown_linux_musl: musl-gcc/)
+  assert.doesNotMatch(muslJob, /aarch64-linux-gnu-gcc/)
+})
+
 test('tproxy Makefile re-registers firewall on postinst and cleans it on prerm', async () => {
   const makefile = await readFile(
     path.join(WORKSPACE_ROOT, 'openwrt', 'nyanpasu-tproxy', 'Makefile'),

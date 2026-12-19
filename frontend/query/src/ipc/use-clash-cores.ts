@@ -11,8 +11,8 @@ import { invokeMutation, invokeQuery } from './query-options'
 export const ClashCores = {
   mihomo: 'Mihomo',
   'mihomo-alpha': 'Mihomo Alpha',
-  'clash-rs': 'Clash Rust',
-  'clash-rs-alpha': 'Clash Rust Alpha',
+  'clash-rs': 'ClashRS',
+  'clash-rs-alpha': 'ClashRS Alpha',
   meow: 'Meow',
   'meow-alpha': 'Meow Alpha',
 } as Record<ClashCore_Serialize, string>

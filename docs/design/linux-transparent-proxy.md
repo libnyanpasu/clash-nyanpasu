@@ -30,7 +30,7 @@ Do not infer compatibility from a shared YAML key. Meow's top-level
 kernel TPROXY contract. No automatic key substitution is performed.
 
 Sources: [Mihomo ports](https://wiki.metacubex.one/config/inbound/port/),
-[Clash-rs support](https://github.com/Watfaq/clash-rs#-protocol-support),
+[Clash-rs support](https://github.com/oxi-proxy/clash-rs#-protocol-support),
 [Meow gateway](https://github.com/meow-rs/meow-rs/blob/main/docs/openwrt.md).
 
 ## Ownership and application

@@ -176,7 +176,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
       ),
       script(
         'portable',
-        'Create a Windows portable ZIP and upload it to the release',
+        'Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime',
         'release/portable.ts',
       ),
       script(
@@ -213,6 +213,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'telegram-notify',
         'Send a Telegram notification for releases or nightly builds',
         'notifications/telegram-notify.ts',
+      ),
+      script(
+        'winget-publish',
+        'Generate WinGet 1.10.0 manifests and optionally open a winget-pkgs PR',
+        'release/winget.ts',
       ),
       script(
         'homebrew-tap',

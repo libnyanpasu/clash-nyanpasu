@@ -11,6 +11,8 @@
 ;   - StopAndRemoveServiceDirectory: uninstall nyanpasu-service and wipe its data dir
 ;   - RemoveRegs: clean autostart entries and clash / clash-nyanpasu protocol handlers
 ;   - PageCliOptions / UpdateCliPath: optional user/machine PATH toggle for nyanpasu-cli
+;   - VCRedist: install the bundled Microsoft Visual C++ Redistributable when it is missing
+;     or older, because nyanpasu-service, clash-rs and meow link the dynamic CRT
 ;
 ; The nyanpasu-service, autostart entry and protocol handlers are system integration /
 ; persistence points: they are cleaned up on every real (non-update) uninstall so a
@@ -90,6 +92,21 @@ ${StrLoc}
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
+
+; Clash Nyanpasu: Visual C++ Redistributable downloaded by `pnpm run prepare:check --nsis`
+; (scripts/src/prepare/vc-redist.ts). Only 64-bit packages are built.
+!if "${ARCH}" == "x64"
+!else if "${ARCH}" == "arm64"
+!else
+  !error "Clash Nyanpasu: no VC++ redistributable for arch ${ARCH}"
+!endif
+!define VCREDISTPATH "{{tauri_dir}}\tmp\vc-redist\vc_redist.${ARCH}.exe"
+!if /FileExists "${VCREDISTPATH}"
+!else
+  !error "Clash Nyanpasu: ${VCREDISTPATH} is missing, run `pnpm run prepare:check --nsis` first"
+!endif
+!getdllversion "${VCREDISTPATH}" VCREDISTVER_
+!define VCREDISTVERSION "${VCREDISTVER_1}.${VCREDISTVER_2}.${VCREDISTVER_3}.${VCREDISTVER_4}"
 
 Var PassiveMode
 Var UpdateMode
@@ -565,6 +582,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_ENGLISH} "Add Clash Nyanpasu's installation folder to PATH so you and AI agents can invoke nyanpasu-cli directly from PowerShell, Command Prompt, and Windows Terminal."
   LangString addToPathCheckbox ${LANG_ENGLISH} "Add nyanpasu-cli to PATH (recommended)"
   LangString deleteAppDataMovedNote ${LANG_ENGLISH} "Directories you moved to another location in Storage settings are not deleted."
+  LangString vcRedistInstalling ${LANG_ENGLISH} "Installing Microsoft Visual C++ Redistributable..."
+  LangString vcRedistFailed ${LANG_ENGLISH} "Microsoft Visual C++ Redistributable was not installed (code $1). The service and the clash-rs and Meow cores will not start until you install it from https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 !ifdef LANG_JAPANESE
   LangString cliOptionsTitle ${LANG_JAPANESE} "コマンドラインツール"
@@ -572,6 +591,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_JAPANESE} "Clash Nyanpasu のインストールフォルダーを PATH に追加し、PowerShell やコマンドプロンプトから nyanpasu-cli を直接呼び出せるようにします。"
   LangString addToPathCheckbox ${LANG_JAPANESE} "nyanpasu-cli を PATH に追加する（推奨）"
   LangString deleteAppDataMovedNote ${LANG_JAPANESE} "ストレージ設定で別の場所へ移動したディレクトリは削除されません。"
+  LangString vcRedistInstalling ${LANG_JAPANESE} "Microsoft Visual C++ 再頒布可能パッケージをインストールしています..."
+  LangString vcRedistFailed ${LANG_JAPANESE} "Microsoft Visual C++ 再頒布可能パッケージをインストールできませんでした (コード $1)。インストールするまでサービスと clash-rs / Meow コアは起動しません: https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 !ifdef LANG_KOREAN
   LangString cliOptionsTitle ${LANG_KOREAN} "명령줄 도구"
@@ -579,6 +600,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_KOREAN} "PowerShell 및 명령 프롬프트에서 nyanpasu-cli를 바로 실행할 수 있도록 Clash Nyanpasu 설치 폴더를 PATH에 추가합니다."
   LangString addToPathCheckbox ${LANG_KOREAN} "nyanpasu-cli를 PATH에 추가 (권장)"
   LangString deleteAppDataMovedNote ${LANG_KOREAN} "저장소 설정에서 다른 위치로 옮긴 디렉터리는 삭제되지 않습니다."
+  LangString vcRedistInstalling ${LANG_KOREAN} "Microsoft Visual C++ 재배포 가능 패키지를 설치하는 중..."
+  LangString vcRedistFailed ${LANG_KOREAN} "Microsoft Visual C++ 재배포 가능 패키지를 설치하지 못했습니다 (코드 $1). 설치하기 전까지 서비스와 clash-rs / Meow 코어가 시작되지 않습니다: https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 !ifdef LANG_RUSSIAN
   LangString cliOptionsTitle ${LANG_RUSSIAN} "Инструмент командной строки"
@@ -586,6 +609,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_RUSSIAN} "Добавить каталог установки Clash Nyanpasu в PATH для прямого вызова nyanpasu-cli из PowerShell и командной строки."
   LangString addToPathCheckbox ${LANG_RUSSIAN} "Добавить nyanpasu-cli в PATH (рекомендуется)"
   LangString deleteAppDataMovedNote ${LANG_RUSSIAN} "Каталоги, перемещённые в другое место в настройках хранилища, не удаляются."
+  LangString vcRedistInstalling ${LANG_RUSSIAN} "Установка Microsoft Visual C++ Redistributable..."
+  LangString vcRedistFailed ${LANG_RUSSIAN} "Microsoft Visual C++ Redistributable не установлен (код $1). Служба и ядра clash-rs и Meow не запустятся, пока вы не установите его: https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 !ifdef LANG_SIMPCHINESE
   LangString cliOptionsTitle ${LANG_SIMPCHINESE} "命令行工具"
@@ -593,6 +618,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_SIMPCHINESE} "将 Clash Nyanpasu 安装目录添加到系统 PATH，以便在 PowerShell、命令提示符等终端中直接运行 nyanpasu-cli。"
   LangString addToPathCheckbox ${LANG_SIMPCHINESE} "将 nyanpasu-cli 添加到 PATH（推荐）"
   LangString deleteAppDataMovedNote ${LANG_SIMPCHINESE} "在存储设置中移动到其他位置的目录不会被删除。"
+  LangString vcRedistInstalling ${LANG_SIMPCHINESE} "正在安装 Microsoft Visual C++ 可再发行组件..."
+  LangString vcRedistFailed ${LANG_SIMPCHINESE} "未能安装 Microsoft Visual C++ 可再发行组件（代码 $1）。在安装之前，服务以及 clash-rs 和 Meow 核心将无法启动：https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 !ifdef LANG_TRADCHINESE
   LangString cliOptionsTitle ${LANG_TRADCHINESE} "命令列工具"
@@ -600,6 +627,8 @@ FunctionEnd
   LangString cliOptionsDescription ${LANG_TRADCHINESE} "將 Clash Nyanpasu 安裝目錄新增至系統 PATH，以便在 PowerShell 與命令提示字元中直接執行 nyanpasu-cli。"
   LangString addToPathCheckbox ${LANG_TRADCHINESE} "將 nyanpasu-cli 新增至 PATH（建議）"
   LangString deleteAppDataMovedNote ${LANG_TRADCHINESE} "在儲存設定中移動到其他位置的目錄不會被刪除。"
+  LangString vcRedistInstalling ${LANG_TRADCHINESE} "正在安裝 Microsoft Visual C++ 可轉散發套件..."
+  LangString vcRedistFailed ${LANG_TRADCHINESE} "未能安裝 Microsoft Visual C++ 可轉散發套件（代碼 $1）。在安裝之前，服務以及 clash-rs 和 Meow 核心將無法啟動：https://aka.ms/vc14/vc_redist.${ARCH}.exe"
 !endif
 
 ; ===== Clash Nyanpasu customizations: macros =====
@@ -1000,6 +1029,53 @@ Section WebView2
       ${EndIf}
     !endif
   ${EndIf}
+SectionEnd
+
+; Clash Nyanpasu: nyanpasu-service, clash-rs and meow need VCRUNTIME140.dll / MSVCP140.dll.
+; Without them every service probe raises a modal "system error" dialog on a clean Windows.
+; Install the bundled redistributable when the runtime is missing or older. It is per-machine,
+; so a per-user install shows one UAC prompt; a refusal is reported but does not abort,
+; since the app and the mihomo core do not need the runtime.
+Section VCRedist
+  ReadRegDWORD $0 HKLM64 "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\${ARCH}" "Installed"
+  ReadRegDWORD $1 HKLM64 "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\${ARCH}" "Major"
+  ReadRegDWORD $2 HKLM64 "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\${ARCH}" "Minor"
+  ReadRegDWORD $3 HKLM64 "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\${ARCH}" "Bld"
+  ReadRegDWORD $4 HKLM64 "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\${ARCH}" "Rbld"
+  ${If} $0 = 1
+    ${VersionCompare} "${VCREDISTVERSION}" "$1.$2.$3.$4" $R0
+    ${If} $R0 <> 1
+      DetailPrint "Visual C++ Redistributable $1.$2.$3.$4 is already installed"
+      Goto vc_redist_done
+    ${EndIf}
+  ${EndIf}
+
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\vc_redist.exe" "${VCREDISTPATH}"
+  DetailPrint "$(vcRedistInstalling)"
+  ClearErrors
+  StrCpy $1 ""
+  ExecWait '"$PLUGINSDIR\vc_redist.exe" /install /quiet /norestart' $1
+  ${If} ${Errors}
+    StrCpy $1 "launch failed"
+    Delete "$PLUGINSDIR\vc_redist.exe"
+    Goto vc_redist_failed
+  ${EndIf}
+  Delete "$PLUGINSDIR\vc_redist.exe"
+  ; 1638: a newer version is already installed, 3010: success, reboot required
+  ${If} $1 == "0"
+  ${OrIf} $1 == "1638"
+  ${OrIf} $1 == "3010"
+    DetailPrint "Visual C++ Redistributable ${VCREDISTVERSION} installed (code $1)"
+    Goto vc_redist_done
+  ${EndIf}
+  vc_redist_failed:
+  DetailPrint "$(vcRedistFailed)"
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(vcRedistFailed)"
+  ${EndIf}
+  vc_redist_done:
 SectionEnd
 
 Section Install

@@ -740,6 +740,9 @@ impl ProfilesActor {
         let snapshot = Self::current_state(state);
         Self::reconcile_committed(myself, state, &snapshot).await;
         state.jobs.catch_up(&snapshot).await;
+        if state.allow_external_profiles {
+            Self::catch_up_mirrors(myself, state, &snapshot).await;
+        }
         let actor = myself.clone();
         state.reconcile_task = Some(tokio::spawn(async move {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5 * 60));
@@ -755,6 +758,54 @@ impl ProfilesActor {
                 }
             }
         }));
+    }
+
+    /// Queues the change event a watcher would have sent for every Mirror
+    /// whose target differs from its managed copy. The watchers only see
+    /// edits made while they run, so this covers edits made while the
+    /// application was closed. A target that cannot be read is queued too,
+    /// so the failure is reported as it would be for a watcher event.
+    async fn catch_up_mirrors(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &ProfilesActorState,
+        snapshot: &Profiles,
+    ) {
+        for (uid, item) in &snapshot.items {
+            let Some(ProfileSource::Local {
+                binding:
+                    LocalBinding::External {
+                        materialized,
+                        target,
+                        mode: ExternalMode::Mirror,
+                    },
+            }) = item.definition.source()
+            else {
+                continue;
+            };
+            if Self::mirror_is_current(state, target, &materialized.file).await {
+                continue;
+            }
+            if myself
+                .cast(ProfilesActorMessage::ExternalFileChanged { uid: uid.clone() })
+                .is_err()
+            {
+                break;
+            }
+        }
+    }
+
+    async fn mirror_is_current(
+        state: &ProfilesActorState,
+        target: &ExternalProfilePath,
+        managed: &ManagedProfilePath,
+    ) -> bool {
+        let Ok(external) = Self::read_external(&state.fs, target).await else {
+            return false;
+        };
+        let fs = Arc::clone(&state.fs);
+        let managed = managed.clone();
+        let copy = Self::blocking(tokio::task::spawn_blocking(move || fs.read(&managed))).await;
+        matches!(copy, Ok(Ok(content)) if content == external)
     }
 
     /// Downloads and validates on a task the pending entry owns; the file is

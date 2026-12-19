@@ -9,6 +9,8 @@ inputs select subsequent `tauri bundle` calls. Fixed packaging uses the static
 bundle selection adds no commands to `package.json` and no generated package
 marker or descriptor. Installed and portable fixed packages both place their
 runtime in `WebView2/` next to the application EXE.
+The fixed portable package is a 7z archive, because LZMA2 packs the bundled runtime
+far smaller than deflate; the standard portable package stays a ZIP.
 
 ## Startup selection
 
@@ -64,8 +66,8 @@ cargo test --manifest-path backend/Cargo.toml -p clash-nyanpasu --lib startup:: 
 
 Rust tests cover directory detection, incomplete runtimes, source failures,
 unchanged endpoints for both channels, native startup, and Tauri's selection of
-standard/fixed artifacts from one manifest. Script tests cover portable ZIP
-contents, platform-neutral release preparation, shared packaging endpoints,
+standard/fixed artifacts from one manifest. Script tests cover portable ZIP and
+7z contents, platform-neutral release preparation, shared packaging endpoints,
 all manifest targets, and archive/signature pairing.
 
 ## Windows artifact acceptance

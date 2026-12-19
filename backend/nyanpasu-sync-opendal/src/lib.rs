@@ -10,7 +10,12 @@
 mod factory;
 mod secrets;
 mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use factory::OpendalStoreFactory;
 pub use secrets::FileSecretStore;
 pub use store::OpendalRemoteStore;
+
+#[cfg(test)]
+mod webdav_tests;

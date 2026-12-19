@@ -68,6 +68,7 @@ pnpm run test:scripts
 | `generate:tray-icons`              | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
 | `lint:tray-icons`                  | Check that the bundled cat tray icons match their logo SVGs                                                           |
 | `publish`                          | Bump monorepo versions for a release                                                                                  |
+| `winget:publish`                   | Generate WinGet 1.10.0 manifests for a stable or versioned prerelease tag and optionally open a `winget-pkgs` PR      |
 | `homebrew:tap`                     | Generate and optionally publish stable or nightly Homebrew Casks to `libnyanpasu/homebrew-tap`                        |
 | `updater`                          | Generate and upload stable or beta updater metadata                                                                   |
 | `updater:nightly`                  | Generate and upload nightly updater metadata                                                                          |
@@ -78,7 +79,7 @@ pnpm run test:scripts
 | `prepare:preview`                  | Prepare the Tauri configuration for a preview build                                                                   |
 | `prepare:worktree`                 | Initialize submodules from a local checkout and install dependencies from the pnpm store                              |
 | `prepare:check`                    | Check and download sidecars and resources; build `nyanpasu-cli` and its completions                                   |
-| `portable`                         | Create a Windows portable ZIP and upload it to the release                                                            |
+| `portable`                         | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
 | `sign-nightly-updater`             | Sign updater artifacts for a nightly build                                                                            |
 | `finalize-linux-release`           | Finalize Linux release package metadata                                                                               |
 | `test:http-ui`                     | Run the browser HTTP UI integration test                                                                              |

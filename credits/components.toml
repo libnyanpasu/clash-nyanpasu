@@ -29,7 +29,7 @@ notes = 'License of the Meta and Alpha release branches.'
 [[component]]
 name = 'clash-rs'
 kind = 'sidecar'
-homepage = 'https://github.com/ibigbug/clash-rs'
+homepage = 'https://github.com/oxi-proxy/clash-rs'
 license = 'Apache-2.0'
 license-files = [
   'licenses/clash-rs-LICENSE.txt',

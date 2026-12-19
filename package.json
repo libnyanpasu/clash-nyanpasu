@@ -44,7 +44,7 @@
     "knip": "knip",
     "test": "run-p --continue-on-error test:scripts test:backend test:frontend",
     "test:architecture-ledger": "node --test scripts/src/architecture-ledger/architecture-ledger_test.ts",
-    "test:release": "node --test scripts/src/release/check-nightly-changes_test.ts scripts/src/release/publish_test.ts scripts/src/release/prepare-release_test.ts scripts/src/release/finalize-linux-release_test.ts scripts/src/release/finalize-macos-dmg_test.ts scripts/src/release/homebrew-tap_test.ts scripts/src/updater/release-channel_test.ts",
+    "test:release": "node --test scripts/src/release/check-nightly-changes_test.ts scripts/src/release/publish_test.ts scripts/src/release/prepare-release_test.ts scripts/src/release/finalize-linux-release_test.ts scripts/src/release/finalize-macos-dmg_test.ts scripts/src/release/winget_test.ts scripts/src/release/homebrew-tap_test.ts scripts/src/updater/release-channel_test.ts",
     "test:updater": "node --test scripts/src/updater/updater-platforms_test.ts scripts/src/updater/sourceforge-mirrors_test.ts scripts/src/updater/release-channel_test.ts",
     "test:windows-bundle": "node --test scripts/src/release/windows-bundle_test.ts",
     "test:linux-release": "node --test scripts/src/release/finalize-linux-release_test.ts",
@@ -58,6 +58,7 @@
     "updater": "node scripts/src/updater/updater.ts",
     "updater:nightly": "node scripts/src/updater/updater-nightly.ts",
     "publish": "node scripts/src/release/publish.ts",
+    "winget:publish": "node scripts/src/release/winget.ts",
     "homebrew:tap": "node scripts/src/release/homebrew-tap.ts",
     "portable": "node scripts/src/release/portable.ts",
     "generate:git-info": "node scripts/src/generate/generate-git-info.ts",
@@ -129,11 +130,11 @@
     "@types/node": "26.6.11",
     "@vitejs/plugin-react": "6.3.1",
     "@vitest/browser-playwright": "5.1.2",
-    "knip": "6.56.2",
+    "knip": "6.57.0",
     "lint-staged": "17.7.0",
     "npm-run-all2": "9.1.0",
     "oxlint": "1.98.0",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "postcss": "8.5.35",
     "postcss-html": "2.0.1",
     "prettier": "3.10.3",
@@ -155,14 +156,14 @@
     "@types/react-dom": "19.3.0",
     "vite-plugin-svgr": "5.2.0",
     "vitest-browser-react": "2.3.0",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "5.108.9",
     "@tauri-apps/api": "2.13.0",
     "clsx": "2.1.1",
     "tailwind-merge": "3.7.3",
     "react-use": "17.6.1"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": "26.15.0"
+    "node": "26.15.1"
   }
 }

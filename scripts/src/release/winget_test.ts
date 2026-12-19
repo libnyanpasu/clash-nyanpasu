@@ -191,9 +191,10 @@ describe('buildWingetManifests', () => {
       manifests.localeFile.content,
       /PackageUrl: https:\/\/nyanpasu\.org\n/,
     )
-    assert.match(
-      manifests.localeFile.content,
-      /ReleaseNotes: \|-\n  Fix bug\n  Add arm64\n/,
+    assert.ok(
+      manifests.localeFile.content.includes(
+        'ReleaseNotes: |-\n  Fix bug\n  Add arm64\n',
+      ),
     )
     assert.doesNotMatch(manifests.localeFile.content, /\u200B/)
     assert.match(

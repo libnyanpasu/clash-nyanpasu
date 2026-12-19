@@ -201,6 +201,21 @@ export function manifestDirectory(
   return ['manifests', firstLetter, ...parts, version].join('/')
 }
 
+function stripDisallowedCharacters(text: string): string {
+  let result = ''
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0
+    if (
+      code === 0x09 ||
+      code === 0x0a ||
+      (code >= 0x20 && code !== 0x7f && code !== 0x200b)
+    ) {
+      result += ch
+    }
+  }
+  return result
+}
+
 /**
  * Strips disallowed ASCII control characters and normalizes line endings for
  * WinGet `ReleaseNotes`.
@@ -210,10 +225,7 @@ export function sanitizeReleaseNotes(
 ): string | undefined {
   if (!body) return undefined
   // Strip C0 control chars except \n and \t, plus zero-width spaces.
-  const cleaned = body
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B]/g, '')
-    .trim()
+  const cleaned = stripDisallowedCharacters(body.replace(/\r\n?/g, '\n')).trim()
   if (!cleaned) return undefined
   if (cleaned.length <= RELEASE_NOTES_MAX_LENGTH) return cleaned
   return `${cleaned.slice(0, RELEASE_NOTES_MAX_LENGTH - 3).trimEnd()}...`

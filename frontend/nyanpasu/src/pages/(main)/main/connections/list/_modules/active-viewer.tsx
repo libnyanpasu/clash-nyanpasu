@@ -285,6 +285,7 @@ const ActiveViewer = memo(function ActiveViewer({
     <>
       {isCompact ? (
         <ConnectionsCardList
+          settingsKey="connections-columns-active"
           columns={columns}
           data={rows}
           getRowId={connectionId}

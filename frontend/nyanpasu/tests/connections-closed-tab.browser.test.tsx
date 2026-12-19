@@ -259,6 +259,52 @@ test('column settings reorder a column by dragging its whole row', async ({
   ).toHaveLength(before.length)
 })
 
+test('column sorting persists across remounts', async ({ onTestFinished }) => {
+  mockIPC(() => ({
+    connections: [
+      closed('b', 'beta.example', 2_000),
+      closed('a', 'alpha.example', 1_000),
+    ],
+    next: null,
+  }))
+
+  const hostCells = (container: HTMLElement) =>
+    [...container.querySelectorAll('tbody tr:not([aria-hidden])')].map(
+      (row) => row.querySelector('td')?.textContent,
+    )
+
+  const first = render(
+    <ClosedViewer search="" selection={UNFILTERED} />,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(() => hostCells(first))
+    .toEqual(['beta.example', 'alpha.example'])
+
+  const hostHeader = [...first.querySelectorAll('th')].find(
+    (th) => th.textContent === m.connections_column_host(),
+  )
+  hostHeader!.querySelector<HTMLDivElement>('div')!.click()
+
+  await expect
+    .poll(() => hostCells(first))
+    .toEqual(['alpha.example', 'beta.example'])
+  expect(
+    JSON.parse(localStorage.getItem('connections-columns-closed')!).sorting,
+  ).toEqual([{ id: 'Host', desc: false }])
+
+  // Remounting the viewer (as switching tabs does) restores the saved sort.
+  const second = render(
+    <ClosedViewer search="" selection={UNFILTERED} />,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(() => hostCells(second))
+    .toEqual(['alpha.example', 'beta.example'])
+})
+
 test('an unavailable traffic history explains the empty table', async ({
   onTestFinished,
 }) => {

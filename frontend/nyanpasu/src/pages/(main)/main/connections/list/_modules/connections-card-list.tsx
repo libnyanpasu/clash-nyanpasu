@@ -1,6 +1,6 @@
 import ArrowUpwardRounded from '~icons/material-symbols/arrow-upward-rounded'
 import SortRounded from '~icons/material-symbols/sort-rounded'
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -20,6 +20,7 @@ import { useFocusHighlight } from '../../../_modules/focus-highlight'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { useCardSortSlot } from './card-sort-slot'
 import { RowsTickContext } from './cells'
+import { useColumnSettings } from './column-settings'
 import {
   connectionTableFeatures,
   type ConnectionColumn,
@@ -60,6 +61,7 @@ const CardRow = memo(
  * table's columns, so the cards sort by the same values as the table's header.
  */
 function ConnectionsCardList<TRow extends RowData>({
+  settingsKey,
   columns,
   data,
   getRowId,
@@ -69,6 +71,7 @@ function ConnectionsCardList<TRow extends RowData>({
   onEndReached,
   focusRowId,
 }: {
+  settingsKey: string
   columns: Array<ConnectionColumn<TRow>>
   data: TRow[]
   getRowId: (row: TRow) => string
@@ -80,6 +83,10 @@ function ConnectionsCardList<TRow extends RowData>({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
+  const columnIds = useMemo(() => columns.map((column) => column.id), [columns])
+
+  const { sorting, setSorting } = useColumnSettings(settingsKey, columnIds)
+
   const viewportElement = useScrollAreaViewportElement()
 
   const table = useTable({
@@ -89,6 +96,10 @@ function ConnectionsCardList<TRow extends RowData>({
     // Row identity must follow the connection, not its position in the
     // current sample, or cards and their menus are reused for other ones.
     getRowId,
+    state: {
+      sorting,
+    },
+    onSortingChange: setSorting,
   })
 
   const { rows } = table.getRowModel()

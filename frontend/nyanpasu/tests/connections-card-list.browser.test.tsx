@@ -62,6 +62,7 @@ function mountList({
 
         <ScrollArea className="h-[40rem]">
           <ConnectionsCardList
+            settingsKey="connections-columns-test"
             columns={columns}
             data={data}
             getRowId={rowId}
@@ -97,6 +98,7 @@ function mountList({
     cleanup() {
       root.unmount()
       container.remove()
+      localStorage.clear()
     },
   }
 }

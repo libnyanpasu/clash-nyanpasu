@@ -175,10 +175,8 @@ function ConnectionsTable<TRow extends RowData>({
     [columns],
   )
 
-  const { order, visibility, setOrder, setVisibility } = useColumnSettings(
-    settingsKey,
-    columnIds,
-  )
+  const { order, visibility, sorting, setOrder, setVisibility, setSorting } =
+    useColumnSettings(settingsKey, columnIds)
 
   const { viewportRef } = useScrollAreaViewport()
   const viewportElement = useScrollAreaViewportElement()
@@ -194,11 +192,13 @@ function ConnectionsTable<TRow extends RowData>({
       columnSizing,
       columnOrder: order,
       columnVisibility: visibility,
+      sorting,
     },
     onColumnSizingChange: (updater: Updater<ColumnSizingState>) =>
       setColumnSizing(functionalUpdate(updater, columnSizing)),
     onColumnOrderChange: setOrder,
     onColumnVisibilityChange: setVisibility,
+    onSortingChange: setSorting,
     enableColumnResizing: true,
     columnResizeMode: 'onChange',
   })

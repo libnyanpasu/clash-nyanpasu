@@ -486,6 +486,7 @@ const AllViewer = memo(function AllViewer({
     <>
       {isCompact ? (
         <ConnectionsCardList
+          settingsKey="connections-columns-all"
           columns={columns}
           data={rows}
           getRowId={rowKey}

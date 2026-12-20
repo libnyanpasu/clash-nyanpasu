@@ -1,5 +1,6 @@
 import { Badge } from '@nyanpasu/ui/badge'
 import { InlineCode } from '@nyanpasu/ui/code-block'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { permits, type HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { HTTP_COMMANDS } from '@nyanpasu/rpc'
@@ -46,8 +47,11 @@ export default function GrantReach({ held }: { held: HeldPermissions }) {
         {m.settings_remote_access_reach_description()}
       </p>
 
-      <div
-        className="mt-1 max-h-72 overflow-y-auto"
+      <ScrollArea
+        fade="vertical"
+        fadeSize={20}
+        className="mt-1 max-h-72"
+        viewportClassName="overscroll-none"
         data-slot="grant-reach-list"
       >
         {[...groups].map(([resource, commands]) => (
@@ -92,7 +96,7 @@ export default function GrantReach({ held }: { held: HeldPermissions }) {
             </ul>
           </section>
         ))}
-      </div>
+      </ScrollArea>
     </details>
   )
 }

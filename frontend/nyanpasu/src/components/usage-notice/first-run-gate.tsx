@@ -3,6 +3,7 @@ import { PropsWithChildren, useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { LoadingIndicator } from '@nyanpasu/ui/loading-indicator'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { DefaultHeader, MacOSHeader } from '@/components/window/system-titlebar'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -24,8 +25,17 @@ function GateFrame({ children }: PropsWithChildren) {
           </span>
         </Header>
       )}
-      <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4">
-        {children}
+      <main className="flex min-h-0 flex-1 flex-col">
+        <ScrollArea
+          fade="vertical"
+          fadeSize={24}
+          className="min-h-0 flex-1"
+          viewportClassName="overscroll-none"
+        >
+          <div className="flex min-h-full items-center justify-center p-4">
+            {children}
+          </div>
+        </ScrollArea>
       </main>
     </div>
   )

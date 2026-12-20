@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@nyanpasu/ui/alert-dialog'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -56,8 +57,11 @@ function PrivacyNoticeDialog({
         </AlertDialogHeader>
 
         {provider && (
-          <div
-            className="min-h-0 flex-1 overflow-auto text-sm"
+          <ScrollArea
+            fade="vertical"
+            fadeSize={20}
+            className="min-h-0 flex-1 text-sm"
+            viewportClassName="overscroll-none"
             data-slot="ip-lookup-privacy-notice-endpoints"
           >
             <p className="text-on-surface-variant">
@@ -68,7 +72,7 @@ function PrivacyNoticeDialog({
               <li>{provider.ipv4_url}</li>
               <li>{provider.ipv6_url}</li>
             </ul>
-          </div>
+          </ScrollArea>
         )}
 
         <AlertDialogFooter>

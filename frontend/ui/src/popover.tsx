@@ -9,18 +9,11 @@ import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
 } from './glass-surface'
-import { M3E_MOTION } from './m3e-motion'
+import { getPopupRevealMotion, M3E_MOTION } from './m3e-motion'
 
 export type PopoverShape = 'medium' | 'large' | 'largeIncreased' | 'extraLarge'
 
 export type PopoverSurfaceVariant = FloatingSurfaceVariant
-
-const POPOVER_CLIP_RADIUS: Record<PopoverShape, string> = {
-  medium: '12px',
-  large: '16px',
-  largeIncreased: '20px',
-  extraLarge: '28px',
-}
 
 export const popoverSurfaceVariants = cva(
   'z-50 flex w-72 flex-col overflow-hidden',
@@ -84,24 +77,27 @@ function PopoverSurface({
   surface = 'solid',
   shape = 'extraLarge',
   'data-side': side,
+  'data-align': align,
   ...props
 }: ComponentProps<typeof motion.div> & {
   'data-side'?: string
+  'data-align'?: string
   surface?: PopoverSurfaceVariant
   shape?: PopoverShape
 }) {
   const open = useContext(PopoverOpenContext)
-  const reducedMotion = useReducedMotion()
-  const clipRadius = POPOVER_CLIP_RADIUS[shape]
-  const collapsed =
-    side === 'top'
-      ? 'inset(92% 44% 0% 44% round 12px)'
-      : 'inset(0% 44% 92% 44% round 12px)'
+  const reducedMotion = Boolean(useReducedMotion())
+  const reveal = getPopupRevealMotion({
+    side,
+    speed: 'default',
+    reducedMotion,
+  })
 
   return (
     <motion.div
       {...props}
       data-side={side}
+      data-align={align}
       data-slot="popover-content"
       inert={!open}
       aria-hidden={!open || undefined}
@@ -116,32 +112,7 @@ function PopoverSurface({
         maxHeight: 'var(--radix-popover-content-available-height)',
         transformOrigin: 'var(--radix-popover-content-transform-origin)',
       }}
-      initial={
-        reducedMotion ? false : { opacity: 0, clipPath: collapsed, scale: 0.96 }
-      }
-      animate={
-        reducedMotion
-          ? { opacity: 1 }
-          : {
-              opacity: 1,
-              clipPath: `inset(0% 0% 0% 0% round ${clipRadius})`,
-              scale: 1,
-            }
-      }
-      exit={
-        reducedMotion
-          ? { opacity: 0 }
-          : { opacity: 0, clipPath: collapsed, scale: 0.96 }
-      }
-      transition={
-        reducedMotion
-          ? M3E_MOTION.instant
-          : {
-              clipPath: M3E_MOTION.expressive.defaultSpatial,
-              scale: M3E_MOTION.expressive.defaultSpatial,
-              opacity: M3E_MOTION.expressive.defaultEffects,
-            }
-      }
+      {...reveal}
     >
       <motion.div
         className="flex min-h-0 flex-auto flex-col"

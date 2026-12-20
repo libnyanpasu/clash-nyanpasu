@@ -85,3 +85,62 @@ export const M3E_MOTION = {
     duration: 0,
   },
 } as const
+
+export type PopupRevealSpeed = 'fast' | 'default'
+
+export interface PopupRevealOptions {
+  side?: string
+  speed?: PopupRevealSpeed
+  reducedMotion?: boolean
+}
+
+/**
+ * Shared anchor-origin transform + opacity pop animation for floating overlays
+ * (`Popover`, `DropdownMenu`, `ContextMenu`, `Menubar`, `SplitButton`, `Select`,
+ * `HoverCard`).
+ *
+ * Intentionally avoids CSS `clip-path: inset(... round ...)`, which cuts a
+ * circular arc and clips `corner-shape: superellipse(1.25)` borders and outer
+ * box shadows. Uses GPU-composited `scaleX`/`scaleY`/`x`/`y` anchored at the
+ * Radix popper transform-origin instead.
+ */
+export function getPopupRevealMotion({
+  side = 'bottom',
+  speed = 'fast',
+  reducedMotion = false,
+}: PopupRevealOptions = {}) {
+  const closed =
+    side === 'top'
+      ? { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: 6, x: 0 }
+      : side === 'left'
+        ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: 6, y: 0 }
+        : side === 'right'
+          ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: -6, y: 0 }
+          : { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: -6, x: 0 }
+
+  const open = { opacity: 1, scaleX: 1, scaleY: 1, x: 0, y: 0 }
+
+  const spatial =
+    speed === 'default'
+      ? M3E_MOTION.expressive.defaultSpatial
+      : M3E_MOTION.expressive.fastSpatial
+  const effects =
+    speed === 'default'
+      ? M3E_MOTION.expressive.defaultEffects
+      : M3E_MOTION.expressive.fastEffects
+
+  return {
+    initial: reducedMotion ? (false as const) : closed,
+    animate: reducedMotion ? { opacity: 1 } : open,
+    exit: reducedMotion ? { opacity: 0 } : closed,
+    transition: reducedMotion
+      ? M3E_MOTION.instant
+      : {
+          scaleX: spatial,
+          scaleY: spatial,
+          x: spatial,
+          y: spatial,
+          opacity: effects,
+        },
+  }
+}

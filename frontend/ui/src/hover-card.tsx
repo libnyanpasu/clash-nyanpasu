@@ -9,7 +9,7 @@ import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
 } from './glass-surface'
-import { M3E_MOTION } from './m3e-motion'
+import { getPopupRevealMotion } from './m3e-motion'
 
 export type HoverCardSurfaceVariant = FloatingSurfaceVariant
 
@@ -80,21 +80,27 @@ function HoverCardSurface({
   surface = 'solid',
   shape = 'large',
   'data-side': side,
+  'data-align': align,
   ...props
 }: ComponentProps<typeof motion.div> & {
   'data-side'?: string
+  'data-align'?: string
   surface?: HoverCardSurfaceVariant
   shape?: HoverCardShape
 }) {
   const open = useContext(HoverCardOpenContext)
   const reducedMotion = Boolean(useReducedMotion())
-  const offsetY = side === 'top' ? 6 : side === 'bottom' ? -6 : 0
-  const offsetX = side === 'left' ? 6 : side === 'right' ? -6 : 0
+  const reveal = getPopupRevealMotion({
+    side,
+    speed: 'fast',
+    reducedMotion,
+  })
 
   return (
     <motion.div
       {...props}
       data-side={side}
+      data-align={align}
       data-slot="hover-card-content"
       data-surface={surface}
       inert={!open}
@@ -110,29 +116,7 @@ function HoverCardSurface({
         maxHeight: 'var(--radix-hover-card-content-available-height)',
         transformOrigin: 'var(--radix-hover-card-content-transform-origin)',
       }}
-      initial={
-        reducedMotion
-          ? { opacity: 0 }
-          : { opacity: 0, scale: 0.96, x: offsetX, y: offsetY }
-      }
-      animate={
-        reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, x: 0, y: 0 }
-      }
-      exit={
-        reducedMotion
-          ? { opacity: 0 }
-          : { opacity: 0, scale: 0.96, x: offsetX, y: offsetY }
-      }
-      transition={
-        reducedMotion
-          ? M3E_MOTION.instant
-          : {
-              scale: M3E_MOTION.expressive.fastSpatial,
-              x: M3E_MOTION.expressive.fastSpatial,
-              y: M3E_MOTION.expressive.fastSpatial,
-              opacity: M3E_MOTION.expressive.fastEffects,
-            }
-      }
+      {...reveal}
     >
       {children}
     </motion.div>

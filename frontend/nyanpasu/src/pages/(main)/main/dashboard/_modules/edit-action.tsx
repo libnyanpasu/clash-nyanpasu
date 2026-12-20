@@ -1,7 +1,9 @@
 import AddRounded from '~icons/material-symbols/add-rounded'
 import DoneRounded from '~icons/material-symbols/done-rounded'
 import { AnimatePresence, motion } from 'motion/react'
+import { useRef } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { useDashboardContext } from '@/components/widgets/provider'
 import { WidgetConfigSaveStatus } from '@/components/widgets/widget-config-menu'
 import { m } from '@/paraglide/messages'
@@ -17,10 +19,19 @@ export default function EditAction() {
     configReadError,
   } = useDashboardContext()
 
+  const dockRef = useRef<HTMLDivElement>(null)
+
+  useFloatingObstacle('dashboard-edit-dock', dockRef, {
+    active: isEditing,
+    tier: 'dock',
+    gap: 12,
+  })
+
   return (
     <AnimatePresence>
       {isEditing && (
         <motion.div
+          ref={dockRef}
           className={cn(
             'absolute bottom-8 left-1/2 z-10 -translate-x-1/2',
             'flex h-14 min-w-0 items-center justify-between gap-6 px-3',

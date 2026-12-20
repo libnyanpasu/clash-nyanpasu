@@ -1,9 +1,11 @@
 import CheckRounded from '~icons/material-symbols/check-rounded'
 import UndoRounded from '~icons/material-symbols/undo-rounded'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@nyanpasu/ui/button'
 import { useFloatingBoundary } from '@nyanpasu/ui/floating-boundary'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
 import { cn } from '@nyanpasu/utils'
 
@@ -41,11 +43,19 @@ export function FloatingSaveDock({
   const reduceMotion = useReducedMotion()
   const boundary = useFloatingBoundary()
   const container = boundary instanceof Element ? boundary : null
+  const dockRef = useRef<HTMLDivElement>(null)
+
+  useFloatingObstacle(slot, dockRef, {
+    active: visible,
+    tier: 'dock',
+    gap: 12,
+  })
 
   return createPortal(
     <AnimatePresence>
       {visible && (
         <motion.div
+          ref={dockRef}
           data-slot={slot}
           className={cn(
             'left-1/2 z-40 -translate-x-1/2',

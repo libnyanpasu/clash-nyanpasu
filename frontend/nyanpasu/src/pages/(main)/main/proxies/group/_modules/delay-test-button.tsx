@@ -1,6 +1,7 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
@@ -20,6 +21,12 @@ export default function DelayTestButton({
   const { updateGroupDelay } = useClashProxies()
 
   const [isSuccess, setIsSuccess] = useState(false)
+  const fabRef = useRef<HTMLDivElement>(null)
+
+  useFloatingObstacle('delay-test-fab', fabRef, {
+    tier: 'fab',
+    gap: 12,
+  })
 
   const blockTask = useBlockTask(`delay-group-test-${name}`, async () => {
     await updateGroupDelay.mutateAsync([name, delayOptions])
@@ -36,6 +43,7 @@ export default function DelayTestButton({
 
   return (
     <div
+      ref={fabRef}
       data-slot="delay-test-button"
       data-success={String(isSuccess)}
       data-loading={String(blockTask.isPending)}

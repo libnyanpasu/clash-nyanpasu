@@ -7,7 +7,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
+import { FloatingInsetProvider } from '@nyanpasu/ui/floating-inset'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import {
   ActivityProvider,
@@ -354,30 +355,32 @@ function AuthenticatedApp() {
 
   const appTree = (
     <TooltipProvider>
-      <SnackbarProvider>
-        <ActivityProvider>
-          <ConfigurationStatusProvider enabled={canReadProfiles}>
-            {canReadProfiles && <ConfigurationBridge />}
-          </ConfigurationStatusProvider>
-          <FeedbackProvider>
-            <ImportUrlProvider>
-              <WindowReadyReporter canRead={canReadSettings} />
-              <SystemFontSync />
-              <MutationDegradationNotifier
-                handler={degradationHandler}
-                canRead={canReadProfiles}
-              />
-              {surface === 'browser' ? (
-                <FirstRunGate>
+      <FloatingInsetProvider>
+        <ToastProvider>
+          <ActivityProvider>
+            <ConfigurationStatusProvider enabled={canReadProfiles}>
+              {canReadProfiles && <ConfigurationBridge />}
+            </ConfigurationStatusProvider>
+            <FeedbackProvider>
+              <ImportUrlProvider>
+                <WindowReadyReporter canRead={canReadSettings} />
+                <SystemFontSync />
+                <MutationDegradationNotifier
+                  handler={degradationHandler}
+                  canRead={canReadProfiles}
+                />
+                {surface === 'browser' ? (
+                  <FirstRunGate>
+                    <Outlet />
+                  </FirstRunGate>
+                ) : (
                   <Outlet />
-                </FirstRunGate>
-              ) : (
-                <Outlet />
-              )}
-            </ImportUrlProvider>
-          </FeedbackProvider>
-        </ActivityProvider>
-      </SnackbarProvider>
+                )}
+              </ImportUrlProvider>
+            </FeedbackProvider>
+          </ActivityProvider>
+        </ToastProvider>
+      </FloatingInsetProvider>
     </TooltipProvider>
   )
 

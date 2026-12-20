@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { cn } from '@nyanpasu/utils'
 
 export const dataPageLayoutVariants = cva(
@@ -57,6 +58,12 @@ export function DataPage({
 
   // A layout keeps its page across views with and without a dock.
   const hasToolbar = Boolean(toolbar)
+
+  useFloatingObstacle('data-page-dock', toolbarRef, {
+    active: hasToolbar,
+    tier: 'dock',
+    gap: 12,
+  })
 
   useLayoutEffect(() => {
     const section = sectionRef.current

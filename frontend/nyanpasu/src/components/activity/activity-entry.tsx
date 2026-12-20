@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ctrlButtonVariants } from '@/components/window/window-control'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import {
@@ -11,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@nyanpasu/ui'
+import { cn } from '@nyanpasu/utils'
 import { ActivityPanel } from './activity-panel'
 import { useActivity, usePublish } from './activity-provider'
 import {
@@ -59,6 +61,11 @@ export function ActivityEntry() {
       value={
         progress?.total ? (100 * progress.done) / progress.total : undefined
       }
+      className={cn(
+        ctrlButtonVariants(),
+        state.open &&
+          'bg-on-primary-container/20 text-on-primary-container hover:bg-on-primary-container/20',
+      )}
       onClick={mobile ? () => setOpen(true) : undefined}
     />
   )

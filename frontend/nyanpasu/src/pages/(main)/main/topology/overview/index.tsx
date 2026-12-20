@@ -1,3 +1,4 @@
+import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
@@ -12,7 +13,8 @@ export const Route = createFileRoute('/(main)/main/topology/overview/')({
 })
 
 function TrafficOverviewPage() {
-  const { report, empty } = useTrafficPage()
+  const { report, empty, search, onSearchChange } = useTrafficPage()
+  const hasFilters = search.filters.length > 0
 
   const rankings = RANKINGS.flatMap(({ dimension, icon, title }) => {
     const ranking = report?.rankings.find(
@@ -29,10 +31,22 @@ function TrafficOverviewPage() {
 
       {report &&
         (empty ? (
-          <EmptyState className="min-h-40 flex-1" message={m.traffic_empty()} />
+          <div className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large">
+            <EmptyState className="min-h-56" message={m.traffic_empty()}>
+              {hasFilters && (
+                <Button
+                  size="xs"
+                  variant="tonal"
+                  onClick={() => onSearchChange({ filters: [] })}
+                >
+                  {m.traffic_filter_clear_all()}
+                </Button>
+              )}
+            </EmptyState>
+          </div>
         ) : (
           <div
-            className="-mb-3 columns-1 gap-x-3 @2xl:columns-2 @5xl:columns-3"
+            className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-12"
             data-slot="traffic-overview-masonry"
           >
             {rankings.map(
@@ -40,7 +54,7 @@ function TrafficOverviewPage() {
                 ranking.distinct !== 1 && (
                   <div
                     key={dimension}
-                    className="break-inside-avoid pb-3"
+                    className="@5xl:col-span-4"
                     data-slot="traffic-overview-masonry-item"
                   >
                     <RankingCard
@@ -55,7 +69,7 @@ function TrafficOverviewPage() {
 
             {single.length > 0 && (
               <div
-                className="break-inside-avoid pb-3"
+                className="@5xl:col-span-4"
                 data-slot="traffic-overview-masonry-item"
               >
                 <SingleValueCard items={single} />

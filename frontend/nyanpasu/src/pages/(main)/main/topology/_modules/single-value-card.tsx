@@ -26,10 +26,10 @@ export default function SingleValueCard({
 
   return (
     <Card
-      className="flex flex-col gap-1.5 p-3"
+      className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large flex h-full flex-col gap-3 p-5"
       data-slot="traffic-single-values"
     >
-      <h2 className="truncate px-1 text-sm font-medium">
+      <h2 className="truncate px-1 text-sm leading-tight font-bold">
         {m.traffic_rank_single()}
       </h2>
 

@@ -12,7 +12,7 @@ import {
   NavigationSidebarToggle,
 } from '@nyanpasu/ui/navigation-sidebar'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
-import { SidebarProvider } from '@nyanpasu/ui/slider-sidebar'
+import { SidebarProvider, useSidebar } from '@nyanpasu/ui/slider-sidebar'
 import { BackButton, PageTitle } from '@/components/page-title'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
@@ -41,6 +41,7 @@ import {
 } from './search'
 import {
   RANKINGS,
+  TRAFFIC_PAGE_GROUPS,
   TRAFFIC_PAGES,
   TrafficPageContext,
   useMeowTrafficCore,
@@ -66,7 +67,13 @@ function TrafficSurface({
     <DataPageSurface>
       {/* Radix inserts a content wrapper: carry the viewport height through it
           so short routes fill the surface throughout the outlet transition. */}
-      <ScrollArea className="min-h-0 flex-1 overflow-clip [&>[data-slot=scroll-area-viewport]>div]:flex! [&>[data-slot=scroll-area-viewport]>div]:min-h-full! [&>[data-slot=scroll-area-viewport]>div]:flex-col">
+      <ScrollArea
+        fade="bottom"
+        fadeSize={64}
+        fadeBottomOffset={12}
+        viewportClassName="overscroll-none"
+        className="min-h-0 flex-1 overflow-clip [&>[data-slot=scroll-area-viewport]>div]:flex! [&>[data-slot=scroll-area-viewport]>div]:min-h-full! [&>[data-slot=scroll-area-viewport]>div]:flex-col"
+      >
         {header}
 
         <div
@@ -112,6 +119,43 @@ const TrafficSidebarItem = memo(function TrafficSidebarItem({
   )
 })
 
+function TrafficSidebarGroup({
+  title,
+  isFirst,
+  items,
+  view,
+}: {
+  title: string
+  isFirst: boolean
+  items: readonly (typeof TRAFFIC_PAGES)[number][]
+  view: TrafficView
+}) {
+  const { open } = useSidebar()
+
+  if (items.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      {!isFirst &&
+        (open ? (
+          <div className="text-on-surface-variant px-3 pt-3 pb-1 text-[10px] font-semibold tracking-wider uppercase">
+            {title}
+          </div>
+        ) : (
+          <div aria-hidden className="bg-outline-variant/45 mx-4 my-1.5 h-px" />
+        ))}
+
+      {items.map((page) => (
+        <TrafficSidebarItem
+          key={page.view}
+          page={page}
+          active={view === page.view}
+        />
+      ))}
+    </div>
+  )
+}
+
 /** The traffic pages' navigation, which only changes with the page shown. */
 const TrafficSidebar = memo(function TrafficSidebar({
   view,
@@ -122,18 +166,24 @@ const TrafficSidebar = memo(function TrafficSidebar({
 }) {
   return (
     <NavigationSidebar aria-label={m.traffic_sidebar()}>
-      <ScrollArea className="min-h-0 w-full flex-1 [&>div>div]:block!">
+      <ScrollArea
+        hideScrollbar
+        viewportClassName="overscroll-none"
+        className="min-h-0 w-full flex-1 [&>div>div]:block!"
+      >
         <NavigationSidebarContent className="pb-16">
-          {TRAFFIC_PAGES.map(
-            (page) =>
-              (page.view !== 'meow' || showMeow) && (
-                <TrafficSidebarItem
-                  key={page.view}
-                  page={page}
-                  active={view === page.view}
-                />
-              ),
-          )}
+          {TRAFFIC_PAGE_GROUPS.map(({ group, title }, index) => (
+            <TrafficSidebarGroup
+              key={group}
+              title={title()}
+              isFirst={index === 0}
+              items={TRAFFIC_PAGES.filter(
+                (page) =>
+                  page.group === group && (page.view !== 'meow' || showMeow),
+              )}
+              view={view}
+            />
+          ))}
         </NavigationSidebarContent>
       </ScrollArea>
       <NavigationSidebarToggle aria-label={m.traffic_sidebar()}>

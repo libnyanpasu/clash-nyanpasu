@@ -60,6 +60,11 @@ function useRankingSelection(ranking: Ranking) {
   }
 }
 
+const metricValue = (usage: Usage, metric: 'bytes' | 'connections') =>
+  metric === 'bytes'
+    ? usage.bytes.upload + usage.bytes.download
+    : usage.connections
+
 export default function RankingCard({
   dimension,
   icon: Icon,
@@ -85,15 +90,23 @@ export default function RankingCard({
   const toggle = (key: string) =>
     onSearchChange({ filters: toggleFilter(filters, dimension, key) })
 
+  const maxValue = ranking.groups.reduce(
+    (max, group) => Math.max(max, metricValue(group.usage, metric)),
+    pinned ? metricValue(pinned.usage, metric) : 0,
+  )
+
   return (
-    <Card className="flex flex-col gap-1.5 p-3" data-slot="traffic-ranking">
-      <div className="flex min-w-0 items-center gap-1.5 px-1">
-        <Icon className="text-on-surface-variant size-4 shrink-0" />
+    <Card
+      className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large flex h-full flex-col gap-3 p-5"
+      data-slot="traffic-ranking"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <Icon className="text-on-surface size-4.5 shrink-0" aria-hidden />
 
         {/* The title group takes the free space: the global unlayered
             `:where(button) { margin: 0 }` beats a `ml-auto` utility here. */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="truncate text-sm font-medium">{title}</h2>
+          <h2 className="truncate text-sm leading-tight font-bold">{title}</h2>
 
           <CountBadge count={ranking.distinct} />
         </div>
@@ -101,7 +114,7 @@ export default function RankingCard({
         {/* A link centers its text itself; a button gets it from the native element. */}
         <Button
           asChild
-          className="inline-flex h-7 shrink-0 items-center px-2 text-xs whitespace-nowrap"
+          className="text-primary hover:bg-primary/10 inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap"
         >
           <Link
             from="/main/topology"
@@ -115,13 +128,13 @@ export default function RankingCard({
         </Button>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-col gap-1">
         {!rowsShown && rows > 0 && (
           <div
             aria-hidden
             data-slot="traffic-ranking-rows-placeholder"
             style={{
-              height: `calc(${rows} * ${CARD_ROW_HEIGHT} + ${rows - 1} * 0.125rem)`,
+              height: `calc(${rows} * ${CARD_ROW_HEIGHT} + ${rows - 1} * 0.25rem)`,
             }}
           />
         )}
@@ -139,6 +152,11 @@ export default function RankingCard({
                   usage={group.usage}
                   metric={metric}
                   rank={index}
+                  share={
+                    maxValue > 0
+                      ? (metricValue(group.usage, metric) / maxValue) * 100
+                      : 0
+                  }
                   active={group.key === selected}
                   onSelect={() => toggle(group.key)}
                 />
@@ -151,6 +169,11 @@ export default function RankingCard({
                   usage={pinned.usage}
                   metric={metric}
                   rank={null}
+                  share={
+                    maxValue > 0
+                      ? (metricValue(pinned.usage, metric) / maxValue) * 100
+                      : 0
+                  }
                   active
                   onSelect={() => toggle(pinned.key)}
                 />

@@ -203,3 +203,390 @@ msgstr "可选的五段 cron 表达式（分 时 日 月 周），例如 0 4 * *
 
 msgid "Expected five fields of digits, *, /, , and - separated by spaces."
 msgstr "需要以空格分隔的五个字段，仅允许数字、*、/、, 与 -。"
+
+msgid "Unknown rpcd error"
+msgstr "未知的 rpcd 错误"
+
+msgid "Read-only LuCI session: remote access summary only. Token and session administration require write access."
+msgstr "只读 LuCI 会话：仅显示远程访问概要。令牌与会话管理需要写入权限。"
+
+msgid "LAN HTTPS: %s (Port %s)"
+msgstr "局域网 HTTPS：%s（端口 %s）"
+
+msgid "CA Fingerprint: %s"
+msgstr "CA 指纹：%s"
+
+msgid "Not generated"
+msgstr "未生成"
+
+msgid "LAN (self-signed HTTPS + CIDR allowlist)"
+msgstr "局域网（自签名 HTTPS + CIDR 白名单）"
+
+msgid "Loopback only (127.0.0.1 / ::1)"
+msgstr "仅本机回环（127.0.0.1 / ::1）"
+
+msgid "Detected local subnets: %s"
+msgstr "检测到的本地子网：%s"
+
+msgid "No active non-link-local LAN subnet detected."
+msgstr "未检测到可用的非链路本地局域网子网。"
+
+msgid "HTTP / WebUI Listener Policy"
+msgstr "HTTP / WebUI 监听策略"
+
+msgid "OpenWrt enforces self-signed TLS, mandatory authentication, and an always-on local management socket. Changes apply directly to nyanpasu-core."
+msgstr "OpenWrt 强制使用自签名 TLS 与身份验证，并始终启用本地管理套接字。更改将直接应用到 nyanpasu-core。"
+
+msgid "Enable LAN HTTPS Listener"
+msgstr "启用局域网 HTTPS 监听"
+
+msgid "Listen Scope"
+msgstr "监听范围"
+
+msgid "HTTPS Port"
+msgstr "HTTPS 端口"
+
+msgid "Serve React WebUI"
+msgstr "提供 React WebUI"
+
+msgid "Allowed LAN CIDRs (one per line)"
+msgstr "允许的局域网 CIDR（每行一个）"
+
+msgid "Remote access settings saved."
+msgstr "远程访问设置已保存。"
+
+msgid "Apply Remote Access Policy"
+msgstr "应用远程访问策略"
+
+msgid "Self-Signed TLS Certificate Authority"
+msgstr "自签名 TLS 证书颁发机构"
+
+msgid "CA SHA-256: "
+msgstr "CA SHA-256："
+
+msgid "CA certificate is not available yet."
+msgstr "CA 证书尚不可用。"
+
+msgid "Download CA PEM (.crt)"
+msgstr "下载 CA PEM (.crt)"
+
+msgid "Reset TLS certificate? Existing browsers and pinned clients will need to trust the new CA."
+msgstr "确定重置 TLS 证书？现有浏览器和已固定证书的客户端需要重新信任新的 CA。"
+
+msgid "TLS certificate rotated."
+msgstr "TLS 证书已轮换。"
+
+msgid "Rotate / Reset TLS CA"
+msgstr "轮换 / 重置 TLS CA"
+
+msgid "operator (proxy/profile operations, no host/system/remote admin)"
+msgstr "operator（代理/配置文件操作，无主机/系统/远程管理权限）"
+
+msgid "viewer (read-only proxy/profile/log observations)"
+msgstr "viewer（只读查看代理/配置文件/日志）"
+
+msgid "Revoke"
+msgstr "吊销"
+
+msgid "Access Tokens (Viewer / Operator Only)"
+msgstr "访问令牌（仅限 Viewer / Operator）"
+
+msgid "OpenWrt restricts HTTP tokens to viewer or operator roles. All HTTP tokens remain capped by the server OpenWrt allowlist."
+msgstr "OpenWrt 仅允许为 HTTP 令牌授予 viewer 或 operator 角色，且所有 HTTP 令牌始终受服务端 OpenWrt 白名单限制。"
+
+msgid "Token Name"
+msgstr "令牌名称"
+
+msgid "Role"
+msgstr "角色"
+
+msgid "Reachable sensitive commands:"
+msgstr "可访问的敏感命令："
+
+msgid "Enter a token name first."
+msgstr "请先输入令牌名称。"
+
+msgid "Copy this token now; it will not be shown again:"
+msgstr "请立即复制此令牌，之后将不再显示："
+
+msgid "Create Token"
+msgstr "创建令牌"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Action"
+msgstr "操作"
+
+msgid "No access tokens issued."
+msgstr "尚未签发访问令牌。"
+
+msgid "Active Browser Sessions"
+msgstr "活动的浏览器会话"
+
+msgid "Session ID"
+msgstr "会话 ID"
+
+msgid "No active WebUI browser sessions."
+msgstr "没有活动的 WebUI 浏览器会话。"
+
+msgid "Clash Nyanpasu — Transparent Proxy & DNS (Network)"
+msgstr "Clash Nyanpasu — 透明代理与 DNS（网络）"
+
+msgid "Kernel & Conflict Diagnostics"
+msgstr "内核与冲突诊断"
+
+msgid "Transparent proxy settings are stored in nyanpasu-core (single source of truth) and executed by the isolated nyanpasu-netd helper in table inet nyanpasu. Management ports (SSH/LuCI/WebUI) are hardcoded exempt."
+msgstr "透明代理设置保存在 nyanpasu-core（唯一可信来源）中，由独立的 nyanpasu-netd 辅助进程在 inet nyanpasu 表中执行。管理端口（SSH/LuCI/WebUI）固定豁免。"
+
+msgid "Diagnostics unavailable (ensure nyanpasu-server and nyanpasu-tproxy are running)."
+msgstr "诊断信息不可用（请确认 nyanpasu-server 与 nyanpasu-tproxy 正在运行）。"
+
+msgid "Read-only LuCI session: diagnostics summary only. Sign in with write permissions to configure transparent proxy or trigger emergency cleanup."
+msgstr "只读 LuCI 会话：仅显示诊断概要。请使用具有写入权限的账户登录，以配置透明代理或执行紧急清理。"
+
+msgid "TProxy (IPv4 TCP+UDP — recommended default)"
+msgstr "TProxy（IPv4 TCP+UDP — 推荐默认）"
+
+msgid "Redirect (TCP NAT redirect)"
+msgstr "Redirect（TCP NAT 重定向）"
+
+msgid "TUN (requires hardware flow offloading disabled)"
+msgstr "TUN（需要关闭硬件流量卸载）"
+
+msgid "Mode B: nftables port 53 hijack (zero dnsmasq edits, .lan/PTR via 127.0.0.1:53)"
+msgstr "模式 B：nftables 劫持 53 端口（不修改 dnsmasq，.lan/PTR 经 127.0.0.1:53 解析）"
+
+msgid "Mode A: dnsmasq RAM fragment (/tmp/dnsmasq.*.d, zero Flash writes)"
+msgstr "模式 A：dnsmasq 内存配置片段（/tmp/dnsmasq.*.d，不写入 Flash）"
+
+msgid "Transparent Proxy Policy"
+msgstr "透明代理策略"
+
+msgid "Enable Transparent Capture"
+msgstr "启用透明捕获"
+
+msgid "Capture Mode"
+msgstr "捕获模式"
+
+msgid "DNS Capture Mode"
+msgstr "DNS 捕获模式"
+
+msgid "Capture IPv6 Traffic & DNS ([::]:1053)"
+msgstr "捕获 IPv6 流量与 DNS（[::]:1053）"
+
+msgid "Block LAN DNS-over-TLS (TCP 853)"
+msgstr "拦截局域网 DNS-over-TLS（TCP 853）"
+
+msgid "Block QUIC (UDP 443) so browsers fall back to TCP"
+msgstr "拦截 QUIC（UDP 443），使浏览器回退到 TCP"
+
+msgid "LAN Interfaces (comma-separated)"
+msgstr "局域网接口（以逗号分隔）"
+
+msgid "Default: br-lan"
+msgstr "默认：br-lan"
+
+msgid "Bypass Client MACs (one per line)"
+msgstr "绕过的客户端 MAC（每行一个）"
+
+msgid "Bypass Client CIDRs (one per line)"
+msgstr "绕过的客户端 CIDR（每行一个）"
+
+msgid "Bypass Destination Ports (comma-separated)"
+msgstr "绕过的目标端口（以逗号分隔）"
+
+msgid "Allow-only Client MACs (one per line)"
+msgstr "仅允许的客户端 MAC（每行一个）"
+
+msgid "When any Allow-only list is set, only matching clients are proxied. Bypass lists still win."
+msgstr "设置任一“仅允许”列表后，只有匹配的客户端会被代理。绕过列表仍然优先。"
+
+msgid "Allow-only Client IPv4 CIDRs (one per line)"
+msgstr "仅允许的客户端 IPv4 CIDR（每行一个）"
+
+msgid "Allow-only Client IPv6 CIDRs (one per line)"
+msgstr "仅允许的客户端 IPv6 CIDR（每行一个）"
+
+msgid "Proxy Only Destination Ports (comma-separated)"
+msgstr "仅代理的目标端口（以逗号分隔）"
+
+msgid "Ports or ranges such as 1000-2000. Empty proxies every port. Bypass Destination Ports win; management ports are never intercepted."
+msgstr "端口或端口范围，例如 1000-2000。留空表示代理所有端口。“绕过的目标端口”优先，管理端口始终不会被拦截。"
+
+msgid "Invalid entries: "
+msgstr "无效条目："
+
+msgid "Transparent proxy configuration reconciled."
+msgstr "透明代理配置已协调。"
+
+msgid "Apply Transparent Proxy Policy"
+msgstr "应用透明代理策略"
+
+msgid "Immediately remove table inet nyanpasu, policy routing, and RAM dnsmasq fragments to restore direct LAN connectivity?"
+msgstr "确定立即移除 inet nyanpasu 表、策略路由和内存中的 dnsmasq 片段，以恢复局域网直连？"
+
+msgid "Emergency cleanup complete. Direct LAN routing and native DNS restored."
+msgstr "紧急清理完成，已恢复局域网直连路由和原生 DNS。"
+
+msgid "Emergency Cleanup (Restore Direct LAN)"
+msgstr "紧急清理（恢复局域网直连）"
+
+msgid "CA certificate has not been generated yet. Ensure HTTPS remote access is enabled and system clock is synced."
+msgstr "CA 证书尚未生成。请确认已启用 HTTPS 远程访问，且系统时钟已同步。"
+
+msgid "Downloaded public CA certificate (nyanpasu-ca.crt). Install and trust it in your OS/browser before opening WebUI."
+msgstr "已下载公共 CA 证书（nyanpasu-ca.crt）。打开 WebUI 前，请在系统或浏览器中安装并信任它。"
+
+msgid "Checking HTTPS trust for %s..."
+msgstr "正在检查 %s 的 HTTPS 信任状态..."
+
+msgid "TLS handshake succeeded for %s. You may now open WebUI."
+msgstr "%s 的 TLS 握手成功，现在可以打开 WebUI。"
+
+msgid "TLS check failed for %s. Download and trust the CA certificate first, and verify LAN allowlist."
+msgstr "%s 的 TLS 检查失败。请先下载并信任 CA 证书，并确认局域网白名单设置。"
+
+msgid "Opening WebUI requires accessing LuCI over HTTPS so the single-use launch code is never exposed in plaintext."
+msgstr "打开 WebUI 需要通过 HTTPS 访问 LuCI，以免一次性启动码以明文暴露。"
+
+msgid "Popup blocked by browser. Allow popups for LuCI and try again."
+msgstr "弹出窗口被浏览器拦截。请允许 LuCI 的弹出窗口后重试。"
+
+msgid "HTTP listener is disabled or unavailable; unable to mint launch code."
+msgstr "HTTP 监听已禁用或不可用，无法生成启动码。"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Local Management Socket"
+msgstr "本地管理套接字"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Core State"
+msgstr "核心状态"
+
+msgid "Unavailable (daemon stopped)"
+msgstr "不可用（守护进程已停止）"
+
+msgid "LAN HTTPS WebUI"
+msgstr "局域网 HTTPS WebUI"
+
+msgid "Read-only LuCI session: status summary only. Sign in with write permissions to manage the service or open WebUI."
+msgstr "只读 LuCI 会话：仅显示状态概要。请使用具有写入权限的账户登录，以管理服务或打开 WebUI。"
+
+msgid "Nyanpasu service started."
+msgstr "Nyanpasu 服务已启动。"
+
+msgid "Service & Core Controls"
+msgstr "服务与核心控制"
+
+msgid "Nyanpasu service stopped."
+msgstr "Nyanpasu 服务已停止。"
+
+msgid "Nyanpasu service restarted."
+msgstr "Nyanpasu 服务已重启。"
+
+msgid "Boot autostart disabled."
+msgstr "开机自启已禁用。"
+
+msgid "Boot autostart enabled."
+msgstr "开机自启已启用。"
+
+msgid "Proxy core reconciled / started."
+msgstr "代理核心已协调 / 启动。"
+
+msgid "Proxy core stopped (intent persisted)."
+msgstr "代理核心已停止（停止意图已保存）。"
+
+msgid "Not generated yet"
+msgstr "尚未生成"
+
+msgid "CA SHA-256 Fingerprint: "
+msgstr "CA SHA-256 指纹："
+
+msgid "LuCI is currently open over plain HTTP. Switch to HTTPS LuCI before launching WebUI so single-use launch codes stay encrypted in transit."
+msgstr "当前通过明文 HTTP 访问 LuCI。请先切换到 HTTPS LuCI 再启动 WebUI，以确保一次性启动码在传输中保持加密。"
+
+msgid "Bootstrap paths, core binary, geodata readiness, and security policies. Runtime, logs, cache, jobs, and Mihomo working_dir reside on tmpfs to protect router Flash."
+msgstr "引导路径、核心二进制文件、地理数据就绪状态与安全策略。运行时、日志、缓存、任务以及 Mihomo 的 working_dir 位于 tmpfs，以保护路由器 Flash。"
+
+msgid "Host Bootstrap Settings (UCI)"
+msgstr "主机引导设置（UCI）"
+
+msgid "Enable Service"
+msgstr "启用服务"
+
+msgid "Start nyanpasu-server automatically via procd."
+msgstr "通过 procd 自动启动 nyanpasu-server。"
+
+msgid "Core Binary Path"
+msgstr "核心二进制文件路径"
+
+msgid "Explicit path to the proxy core binary (default /usr/bin/mihomo)."
+msgstr "代理核心二进制文件的明确路径（默认 /usr/bin/mihomo）。"
+
+msgid "Geodata Directory"
+msgstr "地理数据目录"
+
+msgid "Read-only directory containing geoip.dat, geosite.dat, and country.mmdb."
+msgstr "包含 geoip.dat、geosite.dat 和 country.mmdb 的只读目录。"
+
+msgid "Announced Hostname (Optional)"
+msgstr "对外主机名（可选）"
+
+msgid "Extra router hostname or FQDN included in dynamic TLS certificate SANs."
+msgstr "额外的路由器主机名或 FQDN，将写入动态 TLS 证书的 SAN。"
+
+msgid "Traffic TSDB Persistence"
+msgstr "流量时序数据库持久化"
+
+msgid "Keep off or memory on internal Flash routers to prevent write wear."
+msgstr "使用内置 Flash 的路由器请保持关闭或仅用内存，以避免写入磨损。"
+
+msgid "Off (real-time stream only — recommended for Flash)"
+msgstr "关闭（仅实时流 — Flash 设备推荐）"
+
+msgid "Memory (volatile RAM, lost on restart)"
+msgstr "内存（易失性 RAM，重启后丢失）"
+
+msgid "Enable Profile Transform Scripts (JS/Lua)"
+msgstr "启用配置文件转换脚本（JS/Lua）"
+
+msgid "Disabled by default on OpenWrt for defense-in-depth. When enabled, Lua/JS run inside hardened sandboxes with memory/instruction caps."
+msgstr "OpenWrt 上默认禁用，以实现纵深防御。启用后，Lua/JS 将在带有内存与指令数限制的加固沙箱中运行。"
+
+msgid "Present"
+msgstr "存在"
+
+msgid "Missing"
+msgstr "缺失"
+
+msgid "Core & Geodata Readiness"
+msgstr "核心与地理数据就绪状态"
+
+msgid "Core Binary: "
+msgstr "核心二进制文件："
+
+msgid "Found"
+msgstr "已找到"
+
+msgid "Missing (install mihomo package or set core_bin)"
+msgstr "缺失（请安装 mihomo 软件包或设置 core_bin）"
+
+msgid "Geodata File"
+msgstr "地理数据文件"
+
+msgid "Size"
+msgstr "大小"
+
+msgid "Maintenance"
+msgstr "维护"
+
+msgid "Core logs cleared."
+msgstr "核心日志已清空。"

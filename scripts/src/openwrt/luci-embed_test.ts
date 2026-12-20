@@ -133,6 +133,41 @@ test('LuCI scripts keep their semicolons so the package-time jsmin pass cannot m
   }
 })
 
+test('every translatable LuCI string has a Simplified Chinese translation', async () => {
+  const resources = path.join(APP_ROOT, 'htdocs', 'luci-static', 'resources')
+  const files = [
+    'nyanpasu/embed.js',
+    'nyanpasu/rpc.js',
+    'view/nyanpasu/access.js',
+    'view/nyanpasu/network.js',
+    'view/nyanpasu/overview.js',
+    'view/nyanpasu/system.js',
+  ]
+  const unescape = (text: string) => text.replace(/\\(.)/g, '$1')
+
+  const po = await readFile(
+    path.join(APP_ROOT, 'po', 'zh_Hans', 'nyanpasu.po'),
+    'utf8',
+  )
+  const translated = new Set(
+    [...po.matchAll(/^msgid "(.+)"\nmsgstr "(.+)"$/gm)].map(([, id]) =>
+      unescape(id),
+    ),
+  )
+
+  const missing: string[] = []
+  for (const file of files) {
+    const source = await readFile(path.join(resources, file), 'utf8')
+    for (const [, single, double] of source.matchAll(
+      /(?<![\w.])_\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g,
+    )) {
+      const id = unescape(single ?? double)
+      if (!translated.has(id)) missing.push(`${file}: ${id}`)
+    }
+  }
+  assert.deepEqual(missing, [])
+})
+
 test('the LuCI app registers one ACL-gated function node and the write-only RPC methods', async () => {
   const menu = (await readJson(
     path.join(APP_ROOT, 'root/usr/share/luci/menu.d/luci-app-nyanpasu.json'),

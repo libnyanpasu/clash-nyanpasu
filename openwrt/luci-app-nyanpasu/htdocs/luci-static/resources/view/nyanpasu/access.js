@@ -1,57 +1,57 @@
-'use strict'
-'require view'
-'require ui'
-'require nyanpasu.rpc as nrpc'
+'use strict';
+'require view';
+'require ui';
+'require nyanpasu.rpc as nrpc';
 
 return view.extend({
   load: function () {
-    const canWrite = L.hasViewPermission()
+    const canWrite = L.hasViewPermission();
     const tasks = [
       nrpc.remoteStatus().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
       nrpc.tlsInfo().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
       nrpc.listLocalNetworks().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
-    ]
+    ];
     if (canWrite) {
       tasks.push(
         nrpc.listTokens().catch(function (err) {
-          return { ok: false, error: err.message }
+          return { ok: false, error: err.message };
         }),
-      )
+      );
       tasks.push(
         nrpc.listSessions().catch(function (err) {
-          return { ok: false, error: err.message }
+          return { ok: false, error: err.message };
         }),
-      )
+      );
     }
-    return Promise.all(tasks)
+    return Promise.all(tasks);
   },
 
   render: function (data) {
-    const canWrite = L.hasViewPermission()
-    const remote = data[0] && data[0].ok ? data[0].result : null
-    const tls = data[1] && data[1].ok ? data[1].result : null
+    const canWrite = L.hasViewPermission();
+    const remote = data[0] && data[0].ok ? data[0].result : null;
+    const tls = data[1] && data[1].ok ? data[1].result : null;
     const networks =
       data[2] && data[2].ok && Array.isArray(data[2].result)
         ? data[2].result
-        : []
+        : [];
     const tokens =
       canWrite && data[3] && data[3].ok && Array.isArray(data[3].result)
         ? data[3].result
-        : []
+        : [];
     const sessions =
       canWrite && data[4] && data[4].ok && Array.isArray(data[4].result)
         ? data[4].result
-        : []
+        : [];
 
     const sections = [
       E('h2', {}, _('Clash Nyanpasu — Remote Access & Credentials')),
-    ]
+    ];
 
     if (!canWrite) {
       sections.push(
@@ -62,7 +62,7 @@ return view.extend({
             'Read-only LuCI session: remote access summary only. Token and session administration require write access.',
           ),
         ),
-      )
+      );
       sections.push(
         E('div', { class: 'cbi-section' }, [
           E(
@@ -85,15 +85,15 @@ return view.extend({
             ),
           ),
         ]),
-      )
-      return E('div', { class: 'cbi-map' }, sections)
+      );
+      return E('div', { class: 'cbi-map' }, sections);
     }
 
     // --- Remote Access Listener Form (direct rpcd -> nyanpasu-core single source of truth) ---
     const enabledInput = E('input', {
       type: 'checkbox',
       checked: remote && remote.enabled ? 'checked' : null,
-    })
+    });
     const listenSelect = E('select', { class: 'cbi-input-select' }, [
       E(
         'option',
@@ -111,26 +111,26 @@ return view.extend({
         },
         _('Loopback only (127.0.0.1 / ::1)'),
       ),
-    ])
+    ]);
     const portInput = E('input', {
       type: 'number',
       min: '1',
       max: '65535',
       class: 'cbi-input-text',
       value: String((remote && remote.port) || 7899),
-    })
+    });
     const webuiInput = E('input', {
       type: 'checkbox',
       checked: !remote || remote.serve_webui !== false ? 'checked' : null,
-    })
+    });
     const initialAllow =
       remote && Array.isArray(remote.lan_allow) && remote.lan_allow.length
         ? remote.lan_allow
         : networks
             .map(function (n) {
-              return n.network
+              return n.network;
             })
-            .filter(Boolean)
+            .filter(Boolean);
     const lanAllowInput = E(
       'textarea',
       {
@@ -139,17 +139,17 @@ return view.extend({
         placeholder: '192.168.1.0/24\nfd00::/64',
       },
       initialAllow.join('\n'),
-    )
+    );
 
     const detectedHint = networks.length
       ? _('Detected local subnets: %s').format(
           networks
             .map(function (n) {
-              return n.interface + ' (' + n.network + ')'
+              return n.interface + ' (' + n.network + ')';
             })
             .join(', '),
         )
-      : _('No active non-link-local LAN subnet detected.')
+      : _('No active non-link-local LAN subnet detected.');
 
     sections.push(
       E('div', { class: 'cbi-section' }, [
@@ -203,9 +203,9 @@ return view.extend({
                   const cidrs = lanAllowInput.value
                     .split(/[\s,;]+/)
                     .map(function (s) {
-                      return s.trim()
+                      return s.trim();
                     })
-                    .filter(Boolean)
+                    .filter(Boolean);
                   return nrpc
                     .setRemoteAccess(
                       Boolean(enabledInput.checked),
@@ -215,21 +215,21 @@ return view.extend({
                       cidrs,
                     )
                     .then(function (res) {
-                      nrpc.unwrap(res)
+                      nrpc.unwrap(res);
                       ui.addNotification(
                         null,
                         E('p', _('Remote access settings saved.')),
                         'info',
-                      )
-                      window.location.reload()
+                      );
+                      window.location.reload();
                     })
                     .catch(function (err) {
                       ui.addNotification(
                         null,
                         E('p', String(err.message || err)),
                         'error',
-                      )
-                    })
+                      );
+                    });
                 }),
               },
               _('Apply Remote Access Policy'),
@@ -237,7 +237,7 @@ return view.extend({
           ]),
         ]),
       ]),
-    )
+    );
 
     // --- TLS Authority ---
     const caFp =
@@ -245,7 +245,7 @@ return view.extend({
         tls.authority &&
         (tls.authority.sha256 || tls.authority.fingerprint)) ||
       (remote && remote.tls && remote.tls.fingerprint) ||
-      _('Not generated')
+      _('Not generated');
     sections.push(
       E('div', { class: 'cbi-section' }, [
         E('h3', {}, _('Self-Signed TLS Certificate Authority')),
@@ -259,22 +259,24 @@ return view.extend({
                 return nrpc
                   .exportCaPem()
                   .then(function (res) {
-                    const pem = nrpc.unwrap(res)
+                    const pem = nrpc.unwrap(res);
                     if (!pem)
-                      throw new Error(_('CA certificate is not available yet.'))
+                      throw new Error(
+                        _('CA certificate is not available yet.'),
+                      );
                     nrpc.downloadTextFile(
                       'nyanpasu-ca.crt',
                       pem,
                       'application/x-x509-ca-cert',
-                    )
+                    );
                   })
                   .catch(function (err) {
                     ui.addNotification(
                       null,
                       E('p', String(err.message || err)),
                       'error',
-                    )
-                  })
+                    );
+                  });
               }),
             },
             _('Download CA PEM (.crt)'),
@@ -291,40 +293,40 @@ return view.extend({
                     ),
                   )
                 ) {
-                  return
+                  return;
                 }
                 return nrpc
                   .resetTls()
                   .then(function (res) {
-                    nrpc.unwrap(res)
+                    nrpc.unwrap(res);
                     ui.addNotification(
                       null,
                       E('p', _('TLS certificate rotated.')),
                       'info',
-                    )
-                    window.location.reload()
+                    );
+                    window.location.reload();
                   })
                   .catch(function (err) {
                     ui.addNotification(
                       null,
                       E('p', String(err.message || err)),
                       'error',
-                    )
-                  })
+                    );
+                  });
               }),
             },
             _('Rotate / Reset TLS CA'),
           ),
         ]),
       ]),
-    )
+    );
 
     // --- Access Tokens (viewer / operator ONLY per Q5, with sensitive command disclosure) ---
     const tokenNameInput = E('input', {
       type: 'text',
       class: 'cbi-input-text',
       placeholder: 'my-laptop',
-    })
+    });
     const tokenRoleSelect = E('select', { class: 'cbi-input-select' }, [
       E(
         'option',
@@ -336,21 +338,21 @@ return view.extend({
         { value: 'viewer' },
         _('viewer (read-only proxy/profile/log observations)'),
       ),
-    ])
-    const sensitiveListEl = E('ul', { style: 'margin:4px 0 0 18px;' })
+    ]);
+    const sensitiveListEl = E('ul', { style: 'margin:4px 0 0 18px;' });
     const renderSensitivePreview = function (role) {
       while (sensitiveListEl.firstChild)
-        sensitiveListEl.removeChild(sensitiveListEl.firstChild)
-      ;(nrpc.roleSensitiveCommands[role] || []).forEach(function (item) {
-        sensitiveListEl.appendChild(E('li', {}, item))
-      })
-    }
-    renderSensitivePreview(tokenRoleSelect.value)
+        sensitiveListEl.removeChild(sensitiveListEl.firstChild);
+      (nrpc.roleSensitiveCommands[role] || []).forEach(function (item) {
+        sensitiveListEl.appendChild(E('li', {}, item));
+      });
+    };
+    renderSensitivePreview(tokenRoleSelect.value);
     tokenRoleSelect.addEventListener('change', function () {
-      renderSensitivePreview(tokenRoleSelect.value)
-    })
+      renderSensitivePreview(tokenRoleSelect.value);
+    });
 
-    const mintedBox = E('div', { style: 'margin-top:8px;' })
+    const mintedBox = E('div', { style: 'margin-top:8px;' });
     const tokenRows = tokens.map(function (tok) {
       return E('tr', { class: 'tr' }, [
         E('td', { class: 'td' }, tok.name || tok.id),
@@ -365,23 +367,23 @@ return view.extend({
                 return nrpc
                   .revokeToken(tok.id)
                   .then(function (res) {
-                    nrpc.unwrap(res)
-                    window.location.reload()
+                    nrpc.unwrap(res);
+                    window.location.reload();
                   })
                   .catch(function (err) {
                     ui.addNotification(
                       null,
                       E('p', String(err.message || err)),
                       'error',
-                    )
-                  })
+                    );
+                  });
               }),
             },
             _('Revoke'),
           ),
         ]),
-      ])
-    }, this)
+      ]);
+    }, this);
 
     sections.push(
       E('div', { class: 'cbi-section' }, [
@@ -415,20 +417,20 @@ return view.extend({
               {
                 class: 'btn cbi-button-positive',
                 click: ui.createHandlerFn(this, function () {
-                  const name = tokenNameInput.value.trim()
+                  const name = tokenNameInput.value.trim();
                   if (!name) {
                     ui.addNotification(
                       null,
                       E('p', _('Enter a token name first.')),
                       'error',
-                    )
-                    return
+                    );
+                    return;
                   }
                   return nrpc
                     .createToken(name, tokenRoleSelect.value, null)
                     .then(function (res) {
-                      const created = nrpc.unwrap(res)
-                      mintedBox.innerHTML = ''
+                      const created = nrpc.unwrap(res);
+                      mintedBox.innerHTML = '';
                       mintedBox.appendChild(
                         E('div', { class: 'alert-message warning' }, [
                           E(
@@ -444,15 +446,15 @@ return view.extend({
                             String(created.token || ''),
                           ),
                         ]),
-                      )
+                      );
                     })
                     .catch(function (err) {
                       ui.addNotification(
                         null,
                         E('p', String(err.message || err)),
                         'error',
-                      )
-                    })
+                      );
+                    });
                 }),
               },
               _('Create Token'),
@@ -485,7 +487,7 @@ return view.extend({
           ),
         ),
       ]),
-    )
+    );
 
     // --- Active Browser Sessions ---
     const sessionRows = sessions.map(function (sess) {
@@ -501,23 +503,23 @@ return view.extend({
                 return nrpc
                   .revokeSession(sess.id)
                   .then(function (res) {
-                    nrpc.unwrap(res)
-                    window.location.reload()
+                    nrpc.unwrap(res);
+                    window.location.reload();
                   })
                   .catch(function (err) {
                     ui.addNotification(
                       null,
                       E('p', String(err.message || err)),
                       'error',
-                    )
-                  })
+                    );
+                  });
               }),
             },
             _('Revoke'),
           ),
         ]),
-      ])
-    }, this)
+      ]);
+    }, this);
 
     sections.push(
       E('div', { class: 'cbi-section' }, [
@@ -546,12 +548,12 @@ return view.extend({
           ),
         ),
       ]),
-    )
+    );
 
-    return E('div', { class: 'cbi-map' }, sections)
+    return E('div', { class: 'cbi-map' }, sections);
   },
 
   handleSaveApply: null,
   handleSave: null,
   handleReset: null,
-})
+});

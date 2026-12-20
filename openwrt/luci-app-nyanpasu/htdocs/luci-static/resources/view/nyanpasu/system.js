@@ -1,24 +1,24 @@
-'use strict'
-'require view'
-'require form'
-'require uci'
-'require ui'
-'require nyanpasu.rpc as nrpc'
+'use strict';
+'require view';
+'require form';
+'require uci';
+'require ui';
+'require nyanpasu.rpc as nrpc';
 
 return view.extend({
   load: function () {
     return Promise.all([
       uci.load('nyanpasu'),
       nrpc.serviceStatus().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
-    ])
+    ]);
   },
 
   render: function (data) {
-    const canWrite = L.hasViewPermission()
-    const svc = data[1] || {}
-    const geodata = svc.geodata || {}
+    const canWrite = L.hasViewPermission();
+    const svc = data[1] || {};
+    const geodata = svc.geodata || {};
 
     const m = new form.Map(
       'nyanpasu',
@@ -26,32 +26,32 @@ return view.extend({
       _(
         'Bootstrap paths, core binary, geodata readiness, and security policies. Runtime, logs, cache, jobs, and Mihomo working_dir reside on tmpfs to protect router Flash.',
       ),
-    )
+    );
 
     const s = m.section(
       form.NamedSection,
       'main',
       'nyanpasu',
       _('Host Bootstrap Settings (UCI)'),
-    )
-    s.addremove = false
+    );
+    s.addremove = false;
 
-    let o
+    let o;
     o = s.option(
       form.Flag,
       'enabled',
       _('Enable Service'),
       _('Start nyanpasu-server automatically via procd.'),
-    )
-    o.rmempty = false
+    );
+    o.rmempty = false;
 
     o = s.option(
       form.Value,
       'core_bin',
       _('Core Binary Path'),
       _('Explicit path to the proxy core binary (default /usr/bin/mihomo).'),
-    )
-    o.default = '/usr/bin/mihomo'
+    );
+    o.default = '/usr/bin/mihomo';
 
     o = s.option(
       form.Value,
@@ -60,8 +60,8 @@ return view.extend({
       _(
         'Read-only directory containing geoip.dat, geosite.dat, and country.mmdb.',
       ),
-    )
-    o.default = '/usr/share/nyanpasu/geodata'
+    );
+    o.default = '/usr/share/nyanpasu/geodata';
 
     o = s.option(
       form.Value,
@@ -70,18 +70,18 @@ return view.extend({
       _(
         'Extra router hostname or FQDN included in dynamic TLS certificate SANs.',
       ),
-    )
-    o.optional = true
+    );
+    o.optional = true;
 
     o = s.option(
       form.ListValue,
       'traffic_db',
       _('Traffic TSDB Persistence'),
       _('Keep off or memory on internal Flash routers to prevent write wear.'),
-    )
-    o.value('off', _('Off (real-time stream only — recommended for Flash)'))
-    o.value('memory', _('Memory (volatile RAM, lost on restart)'))
-    o.default = 'off'
+    );
+    o.value('off', _('Off (real-time stream only — recommended for Flash)'));
+    o.value('memory', _('Memory (volatile RAM, lost on restart)'));
+    o.default = 'off';
 
     o = s.option(
       form.Value,
@@ -90,10 +90,10 @@ return view.extend({
       _(
         'Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately.',
       ),
-    )
-    o.datatype = 'range(0,600)'
-    o.placeholder = '0'
-    o.optional = true
+    );
+    o.datatype = 'range(0,600)';
+    o.placeholder = '0';
+    o.optional = true;
 
     o = s.option(
       form.Flag,
@@ -102,9 +102,9 @@ return view.extend({
       _(
         'At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away.',
       ),
-    )
-    o.default = '0'
-    o.rmempty = false
+    );
+    o.default = '0';
+    o.rmempty = false;
 
     o = s.option(
       form.Value,
@@ -113,18 +113,18 @@ return view.extend({
       _(
         "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped.",
       ),
-    )
-    o.placeholder = '0 4 * * *'
-    o.optional = true
+    );
+    o.placeholder = '0 4 * * *';
+    o.optional = true;
     o.validate = function (section_id, value) {
-      if (value == null || value === '') return true
+      if (value == null || value === '') return true;
       if (!/^[0-9*/,-]+( +[0-9*/,-]+){4}$/.test(value.trim())) {
         return _(
           'Expected five fields of digits, *, /, , and - separated by spaces.',
-        )
+        );
       }
-      return true
-    }
+      return true;
+    };
 
     o = s.option(
       form.Flag,
@@ -133,9 +133,9 @@ return view.extend({
       _(
         'Disabled by default on OpenWrt for defense-in-depth. When enabled, Lua/JS run inside hardened sandboxes with memory/instruction caps.',
       ),
-    )
-    o.default = '0'
-    o.rmempty = false
+    );
+    o.default = '0';
+    o.rmempty = false;
 
     o = s.option(
       form.Flag,
@@ -144,14 +144,14 @@ return view.extend({
       _(
         'Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS.',
       ),
-    )
-    o.default = '0'
-    o.rmempty = false
+    );
+    o.default = '0';
+    o.rmempty = false;
 
     return m.render().then(function (mapEl) {
       const geoRows = ['geoip.dat', 'geosite.dat', 'country.mmdb'].map(
         function (name) {
-          const info = geodata[name] || { present: false, size_bytes: 0 }
+          const info = geodata[name] || { present: false, size_bytes: 0 };
           return E('tr', { class: 'tr' }, [
             E('td', { class: 'td' }, name),
             E(
@@ -164,9 +164,9 @@ return view.extend({
               { class: 'td' },
               info.present ? String(info.size_bytes) + ' B' : '-',
             ),
-          ])
+          ]);
         },
-      )
+      );
 
       const diagSection = E('div', { class: 'cbi-section' }, [
         E('h3', {}, _('Core & Geodata Readiness')),
@@ -189,9 +189,9 @@ return view.extend({
             ]),
           ].concat(geoRows),
         ),
-      ])
+      ]);
 
-      mapEl.appendChild(diagSection)
+      mapEl.appendChild(diagSection);
 
       if (canWrite) {
         mapEl.appendChild(
@@ -206,29 +206,29 @@ return view.extend({
                   return nrpc
                     .clearCoreLogs()
                     .then(function (res) {
-                      nrpc.unwrap(res)
+                      nrpc.unwrap(res);
                       ui.addNotification(
                         null,
                         E('p', _('Core logs cleared.')),
                         'info',
-                      )
+                      );
                     })
                     .catch(function (err) {
                       ui.addNotification(
                         null,
                         E('p', String(err.message || err)),
                         'error',
-                      )
-                    })
+                      );
+                    });
                 }),
               },
               _('Clear Core Logs'),
             ),
           ]),
-        )
+        );
       }
 
-      return mapEl
-    })
+      return mapEl;
+    });
   },
-})
+});

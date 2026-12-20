@@ -1,5 +1,5 @@
-'use strict'
-'require baseclass'
+'use strict';
+'require baseclass';
 
 // Host side of the embedded Clash Nyanpasu app: a fullscreen same-origin dialog
 // around an <iframe>, and the versioned `postMessage` contract it speaks with
@@ -7,7 +7,7 @@
 // keep PROTOCOL_VERSION and MESSAGE_TYPES identical to its
 // `LUCI_HOST_PROTOCOL_VERSION` and `LUCI_HOST_MESSAGE_TYPES`.
 
-const PROTOCOL_VERSION = 1
+const PROTOCOL_VERSION = 1;
 
 const MESSAGE_TYPES = {
   hello: 'nyanpasu:hello',
@@ -15,29 +15,29 @@ const MESSAGE_TYPES = {
   mounted: 'nyanpasu:mounted',
   close: 'nyanpasu:close',
   sessionExpired: 'nyanpasu:sessionExpired',
-}
+};
 
-const APP_PATH = '/cgi-bin/luci/admin/services/nyanpasu/app'
+const APP_PATH = '/cgi-bin/luci/admin/services/nyanpasu/app';
 
 // How long the app may take to report `mounted` before the dialog offers a way
 // out. The dialog never closes by itself.
-const ESCAPE_DELAY_MS = 8000
+const ESCAPE_DELAY_MS = 8000;
 
 function createNonce() {
-  const bytes = new Uint8Array(16)
-  const cryptoApi = window.crypto
+  const bytes = new Uint8Array(16);
+  const cryptoApi = window.crypto;
   if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
-    cryptoApi.getRandomValues(bytes)
+    cryptoApi.getRandomValues(bytes);
   } else {
     for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256)
+      bytes[i] = Math.floor(Math.random() * 256);
     }
   }
   return Array.prototype.map
     .call(bytes, function (byte) {
-      return (byte < 16 ? '0' : '') + byte.toString(16)
+      return (byte < 16 ? '0' : '') + byte.toString(16);
     })
-    .join('')
+    .join('');
 }
 
 /**
@@ -52,15 +52,15 @@ function createNonce() {
  * Returns { close }, which closes the dialog and calls `onClose`.
  */
 function open(options) {
-  const nonce = createNonce()
-  const previousOverflow = document.body.style.overflow
-  let finished = false
-  let escapeTimer = null
+  const nonce = createNonce();
+  const previousOverflow = document.body.style.overflow;
+  let finished = false;
+  let escapeTimer = null;
 
   const iframe = E('iframe', {
     title: 'Clash Nyanpasu',
     style: 'width:100%;height:100%;border:0;',
-  })
+  });
 
   const escapeButton = E(
     'button',
@@ -68,11 +68,11 @@ function open(options) {
       class: 'btn cbi-button cbi-button-negative',
       style: 'display:none;position:absolute;top:12px;right:12px;z-index:1;',
       click: function () {
-        finish(options.onClose)
+        finish(options.onClose);
       },
     },
     options.closeLabel,
-  )
+  );
 
   const overlay = E(
     'div',
@@ -81,11 +81,11 @@ function open(options) {
         'position:fixed;inset:0;z-index:99999;background:var(--background-color-high, #0f1115);',
     },
     [iframe, escapeButton],
-  )
+  );
 
   const revealEscape = function () {
-    escapeButton.style.display = 'block'
-  }
+    escapeButton.style.display = 'block';
+  };
 
   const onMessage = function (event) {
     if (
@@ -97,7 +97,7 @@ function open(options) {
       event.data.version !== PROTOCOL_VERSION ||
       event.data.nonce !== nonce
     ) {
-      return
+      return;
     }
 
     switch (event.data.type) {
@@ -110,47 +110,47 @@ function open(options) {
             sid: options.sessionId,
           },
           window.location.origin,
-        )
-        break
+        );
+        break;
       case MESSAGE_TYPES.mounted:
-        clearTimeout(escapeTimer)
-        escapeTimer = null
-        escapeButton.style.display = 'none'
-        break
+        clearTimeout(escapeTimer);
+        escapeTimer = null;
+        escapeButton.style.display = 'none';
+        break;
       case MESSAGE_TYPES.close:
-        finish(options.onClose)
-        break
+        finish(options.onClose);
+        break;
       case MESSAGE_TYPES.sessionExpired:
-        finish(options.onSessionExpired)
-        break
+        finish(options.onSessionExpired);
+        break;
     }
-  }
+  };
 
   function finish(callback) {
-    if (finished) return
-    finished = true
-    window.removeEventListener('message', onMessage)
-    clearTimeout(escapeTimer)
-    escapeTimer = null
+    if (finished) return;
+    finished = true;
+    window.removeEventListener('message', onMessage);
+    clearTimeout(escapeTimer);
+    escapeTimer = null;
     // Navigating away first lets the browser drop the app's JS realm now.
-    iframe.src = 'about:blank'
-    if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
-    document.body.style.overflow = previousOverflow
-    if (typeof callback === 'function') callback()
+    iframe.src = 'about:blank';
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    document.body.style.overflow = previousOverflow;
+    if (typeof callback === 'function') callback();
   }
 
-  window.addEventListener('message', onMessage)
-  iframe.addEventListener('error', revealEscape)
-  escapeTimer = setTimeout(revealEscape, ESCAPE_DELAY_MS)
-  document.body.style.overflow = 'hidden'
-  document.body.appendChild(overlay)
-  iframe.src = (options.appPath || APP_PATH) + '?host=luci&nonce=' + nonce
+  window.addEventListener('message', onMessage);
+  iframe.addEventListener('error', revealEscape);
+  escapeTimer = setTimeout(revealEscape, ESCAPE_DELAY_MS);
+  document.body.style.overflow = 'hidden';
+  document.body.appendChild(overlay);
+  iframe.src = (options.appPath || APP_PATH) + '?host=luci&nonce=' + nonce;
 
   return {
     close: function () {
-      finish(options.onClose)
+      finish(options.onClose);
     },
-  }
+  };
 }
 
 return baseclass.extend({
@@ -160,4 +160,4 @@ return baseclass.extend({
   ESCAPE_DELAY_MS: ESCAPE_DELAY_MS,
   createNonce: createNonce,
   open: open,
-})
+});

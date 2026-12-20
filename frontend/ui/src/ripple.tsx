@@ -37,9 +37,19 @@ export type RippleConfig = {
   releasedAt?: number
 }
 
+export type RippleTargetMode = 'center' | 'touch'
+
 export interface RippleProps {
   ripples: RippleConfig[]
   color?: string
+  /** Wave peak alpha (0..1). Defaults to AOSP `0.2`. */
+  opacity?: number
+  /** Multiplier applied to the sparkle particle alpha (0..1). Defaults to `1`. */
+  sparkleOpacity?: number
+  /** Multiplier applied to the max expansion radius. Defaults to `1`. */
+  radiusScale?: number
+  /** Whether the wave drifts to the host center or stays anchored at touch. */
+  target?: RippleTargetMode
   onClear: (key: Key) => void
 }
 
@@ -102,7 +112,15 @@ const rippleCanvasStyle: CSSProperties = {
   pointerEvents: 'none',
 }
 
-const ShaderRipple = ({ ripples, color, onClear }: RippleProps) => {
+const ShaderRipple = ({
+  ripples,
+  color,
+  opacity = RIPPLE_OPACITY,
+  sparkleOpacity = 1,
+  radiusScale = 1,
+  target = 'center',
+  onClear,
+}: RippleProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [fallback, setFallback] = useState(() => getRippleRenderer() == null)
 
@@ -124,13 +142,19 @@ const ShaderRipple = ({ ripples, color, onClear }: RippleProps) => {
     const [r, g, b, a] = resolveRippleColor(
       color ?? getComputedStyle(canvas).color,
     )
-    const rippleColor: RippleColor = [r, g, b, a * RIPPLE_OPACITY]
+    const rippleColor: RippleColor = [r, g, b, a * clamp(0, 1, opacity)]
     // The ripple takes the host's text color, so dark text means a light
     // surface, where dark sparkles stay visible.
     const onLightSurface = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5
-    const sparkleColor = onLightSurface
+    const baseSparkle = onLightSurface
       ? RIPPLE_SPARKLE_DARK
       : RIPPLE_SPARKLE_LIGHT
+    const sparkleColor: RippleColor = [
+      baseSparkle[0],
+      baseSparkle[1],
+      baseSparkle[2],
+      baseSparkle[3] * clamp(0, 1, sparkleOpacity),
+    ]
     // A dark tint on a light surface has about half the contrast of a light
     // tint on a dark one, so its tail would vanish early; ease it out instead.
     const easeFadeOut = onLightSurface
@@ -151,9 +175,15 @@ const ShaderRipple = ({ ripples, color, onClear }: RippleProps) => {
           continue
         }
 
+        const cx = ripple.x + ripple.size / 2
+        const cy = ripple.y + ripple.size / 2
+
         frames.push({
-          x: ripple.x + ripple.size / 2,
-          y: ripple.y + ripple.size / 2,
+          x: cx,
+          y: cy,
+          originX: target === 'touch' ? cx : undefined,
+          originY: target === 'touch' ? cy : undefined,
+          radiusScale,
           progress,
           startedAt: ripple.startedAt,
           elapsed: now - ripple.startedAt,
@@ -186,10 +216,18 @@ const ShaderRipple = ({ ripples, color, onClear }: RippleProps) => {
     draw(performance.now())
 
     return () => cancelAnimationFrame(frameId)
-  }, [ripples, color, fallback])
+  }, [ripples, color, opacity, sparkleOpacity, radiusScale, target, fallback])
 
   if (fallback) {
-    return <MotionRipple ripples={ripples} color={color} onClear={onClear} />
+    return (
+      <MotionRipple
+        ripples={ripples}
+        color={color}
+        opacity={opacity}
+        radiusScale={radiusScale}
+        onClear={onClear}
+      />
+    )
   }
 
   return (
@@ -204,7 +242,13 @@ const ShaderRipple = ({ ripples, color, onClear }: RippleProps) => {
   )
 }
 
-const MotionRipple = ({ ripples, color, onClear }: RippleProps) => {
+const MotionRipple = ({
+  ripples,
+  color,
+  opacity = RIPPLE_OPACITY,
+  radiusScale = 1,
+  onClear,
+}: RippleProps) => {
   return ripples.map((ripple) => {
     const duration = clamp(
       ripple.size > 100 ? 0.6 : 0.4,
@@ -218,8 +262,11 @@ const MotionRipple = ({ ripples, color, onClear }: RippleProps) => {
           <motion.span
             className="pointer-events-none absolute inset-0 z-0 origin-center overflow-hidden rounded-full"
             data-slot="ripple-item"
-            initial={{ transform: 'scale(0)', opacity: 0.4 }}
-            animate={{ transform: 'scale(2)', opacity: 0 }}
+            initial={{
+              transform: 'scale(0)',
+              opacity: clamp(0, 1, opacity * 2),
+            }}
+            animate={{ transform: `scale(${2 * radiusScale})`, opacity: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration }}
             style={{
@@ -334,6 +381,37 @@ export const useRipple = ({ getHost }: UseRippleOptions = {}) => {
     [spawn],
   )
 
+  const trigger = useCallback(
+    (point?: { x?: number; y?: number }) => {
+      const host = getHost?.()
+      if (!host) {
+        return
+      }
+
+      const rect = host.getBoundingClientRect()
+      const size = Math.max(rect.width, rect.height)
+      const x = point?.x ?? rect.width / 2
+      const y = point?.y ?? rect.height / 2
+      const key = ++nextKey.current
+      const now = performance.now()
+
+      setRipples((prev) => [
+        ...prev,
+        {
+          key,
+          size,
+          x: x - size / 2,
+          y: y - size / 2,
+          startedAt: now,
+          releasedAt: now,
+        },
+      ])
+
+      return key
+    },
+    [getHost],
+  )
+
   const onClear = useCallback((key: Key) => {
     setRipples((prev) => prev.filter((ripple) => ripple.key !== key))
   }, [])
@@ -343,5 +421,5 @@ export const useRipple = ({ getHost }: UseRippleOptions = {}) => {
     setRipples([])
   }, [])
 
-  return { ripples, onPointerDown, onClick, onClear, clearAll }
+  return { ripples, onPointerDown, onClick, trigger, onClear, clearAll }
 }

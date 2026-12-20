@@ -7,18 +7,34 @@ import Chevron from '~icons/material-symbols/expand-more-rounded'
 import Info from '~icons/material-symbols/info-outline-rounded'
 import Clock from '~icons/material-symbols/schedule-rounded'
 import Warning from '~icons/material-symbols/warning-outline-rounded'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { cva } from 'class-variance-authority'
+import { useReducedMotion } from 'motion/react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatBytes } from '@/utils/format-bytes'
 import {
+  Badge,
   BadgeDot,
   Button,
-  FilterChip,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuPillTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   LinearProgress,
   noticeIconVariants,
+  ScrollArea,
   useToast,
 } from '@nyanpasu/ui'
+import { cn } from '@nyanpasu/utils'
 import { ActivityAction } from './activity-action'
 import {
   activityTime,
@@ -37,6 +53,14 @@ import {
 import { SubscriptionRetry } from './subscription-retry'
 import type { Notice, Source, Task } from './types'
 
+/** Gap between the shelf capsule and the line where cards start tucking. */
+const SHELF_GAP = 8
+/** Width of one shelf icon slot: a 24px icon plus 4px spacing. */
+const SHELF_ICON_SLOT = 28
+
+const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value))
+const clamp01 = (value: number) => clamp(value, 1)
+
 const filters = {
   all: m.activity_all,
   core: m.activity_core,
@@ -44,7 +68,8 @@ const filters = {
   update: m.activity_update,
   sync: m.activity_sync,
   service: m.activity_service,
-}
+} as const
+
 const statuses = {
   running: m.activity_running,
   queued: m.activity_queued,
@@ -64,6 +89,7 @@ const icons = {
   failed: ErrorIcon,
   succeeded: Check,
 }
+
 const tones = {
   running: 'info',
   queued: 'info',
@@ -75,14 +101,66 @@ const tones = {
   info: 'info',
   success: 'success',
 } as const
-function StatusIcon({ status }: { status: keyof typeof icons }) {
+
+const floatingSurfaceItemVariants = cva('border-0', {
+  variants: {
+    surface: {
+      glass: [
+        'shadow-shadow/12 dark:shadow-shadow/40 shadow-md',
+        'bg-surface-container-lowest dark:bg-surface-container-high',
+        'supports-[backdrop-filter]:bg-surface-container-lowest/82 dark:supports-[backdrop-filter]:bg-surface-container-high/80',
+        'supports-[backdrop-filter]:backdrop-blur-2xl motion-reduce:backdrop-blur-none',
+        '[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-lowest',
+        'dark:[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-high',
+        'contrast-more:bg-surface-container-lowest dark:contrast-more:bg-surface-container-high',
+        'contrast-more:border-outline-variant contrast-more:border',
+      ],
+      solid: [
+        'bg-surface-container-lowest dark:bg-surface-container-high',
+        'shadow-shadow/15 dark:shadow-shadow/40 shadow-sm',
+        'contrast-more:border-outline-variant contrast-more:border',
+      ],
+    },
+  },
+  defaultVariants: {
+    surface: 'glass',
+  },
+})
+
+function stackedCardRadius(index: number, total: number): string {
+  if (total <= 1) return 'rounded-extra-large'
+  if (index === 0) return 'rounded-t-extra-large rounded-b-small'
+  if (index === total - 1) return 'rounded-t-small rounded-b-extra-large'
+  return 'rounded-small'
+}
+
+interface ShelfIconEntry {
+  id: string
+  status: keyof typeof icons
+  title: string
+}
+
+function StatusIcon({
+  status,
+  slot,
+  className,
+}: {
+  status: keyof typeof icons
+  slot?: string
+  className?: string
+}) {
   const Icon = icons[status]
   return (
     <span
       aria-hidden
-      className={noticeIconVariants({ tone: tones[status], size: 'row' })}
+      data-slot={slot}
+      className={cn(
+        noticeIconVariants({ tone: tones[status], size: 'row' }),
+        'mt-0.5 size-9 shrink-0 rounded-full',
+        className,
+      )}
     >
-      <Icon className="size-4" />
+      <Icon className="size-4.5" />
     </span>
   )
 }
@@ -117,7 +195,21 @@ function TargetDetails({
   )
 }
 
-function TaskRow({ task }: { task: Task }) {
+function TaskCard({
+  task,
+  index,
+  total,
+  surface,
+  clearable,
+  registerRef,
+}: {
+  task: Task
+  index: number
+  total: number
+  surface: 'solid' | 'glass'
+  clearable?: boolean
+  registerRef: (el: HTMLElement | null) => void
+}) {
   const { tasks } = useActivity()
   const children = tasks
     .filter((t) => t.parentId === task.id)
@@ -127,15 +219,16 @@ function TaskRow({ task }: { task: Task }) {
   let result: string = statuses[task.status]()
   if (p?.bytes) result = formatBytes(p.done) + ' / ' + formatBytes(p.total)
   else if (p) result = m.activity_completed({ done: p.done, total: p.total })
+
   const label = (
-    <div className="flex min-w-0 flex-1 items-start gap-2">
-      <StatusIcon status={task.status} />
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <StatusIcon status={task.status} slot="activity-event-icon" />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1 text-sm font-medium">
+        <div className="flex items-center gap-1.5 text-sm leading-5 font-semibold">
           {!task.seen && !pending(task) && <BadgeDot variant="primary" />}
-          {title}
+          <span className="min-w-0 flex-1">{title}</span>
         </div>
-        <div className="text-on-surface-variant flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
+        <div className="text-on-surface-variant flex flex-wrap items-center gap-x-2 text-xs leading-4 tabular-nums">
           <span>{result}</span>
           {!!p?.rate && pending(task) && <span>{formatBytes(p.rate)}/s</span>}
           {!!p?.failed && (
@@ -144,9 +237,11 @@ function TaskRow({ task }: { task: Task }) {
             </span>
           )}
         </div>
-        {task.detail && <p className="text-error text-xs">{task.detail}</p>}
+        {task.detail && (
+          <p className="text-error mt-0.5 text-xs leading-4">{task.detail}</p>
+        )}
         {(pending(task) || !!p?.failed) && (
-          <div className="mt-2">
+          <div className="mt-2.5">
             <LinearProgress
               aria-label={title}
               indeterminate={!p?.total}
@@ -157,14 +252,30 @@ function TaskRow({ task }: { task: Task }) {
       </div>
     </div>
   )
+
   return (
-    <div data-slot="activity-task" className="p-3">
+    <article
+      ref={registerRef}
+      data-slot="activity-task"
+      data-shade-item
+      data-shade-id={task.id}
+      data-clearable={clearable ? 'true' : undefined}
+      data-glass-surface={surface === 'glass' ? 'true' : undefined}
+      className={cn(
+        'flex origin-top flex-col gap-2 px-4 py-3.5 transition-colors',
+        stackedCardRadius(index, total),
+        floatingSurfaceItemVariants({ surface }),
+      )}
+    >
       {children.length > 0 ? (
         <TargetDetails id={task.id} label={label}>
-          <ul className="mt-2 space-y-1 ps-4">
+          <ul className="mt-2 space-y-1.5 ps-11">
             {children.map((t) => (
               <li key={t.id} className="flex items-center gap-2 text-xs">
-                <StatusIcon status={t.status} />
+                <StatusIcon
+                  status={t.status}
+                  className="mt-0 size-6 [&>svg]:size-3.5"
+                />
                 <div className="min-w-0 flex-1">
                   {translate(t.title)}
                   {t.detail && <p className="text-error">{t.detail}</p>}
@@ -181,20 +292,47 @@ function TaskRow({ task }: { task: Task }) {
         label
       )}
       {task.action && (
-        <div className="flex justify-end">
+        <div className="flex justify-end pt-0.5">
           <ActivityAction action={task.action} />
         </div>
       )}
-    </div>
+    </article>
   )
 }
 
-function EventRow({ group }: { group: Notice[] }) {
+function EventCard({
+  group,
+  index,
+  total,
+  surface,
+  clearable,
+  registerRef,
+}: {
+  group: Notice[]
+  index: number
+  total: number
+  surface: 'solid' | 'glass'
+  clearable?: boolean
+  registerRef: (el: HTMLElement | null) => void
+}) {
   const notice = group[0]
   const batch = useActivity().tasks.find(
     (t) => t.id === notice.key && !t.parentId,
   )
-  if (batch && attention(notice)) return <TaskRow task={batch} />
+  if (batch && attention(notice)) {
+    return (
+      <TaskCard
+        task={batch}
+        index={index}
+        total={total}
+        surface={surface}
+        clearable={clearable}
+        registerRef={registerRef}
+      />
+    )
+  }
+
+  const cardId = notice.groupKey ?? notice.key
   const grouped = group.length > 1
   const unread = group.some((n) => n.seenRevision < n.revision)
   const title = grouped
@@ -203,78 +341,167 @@ function EventRow({ group }: { group: Notice[] }) {
   const body = grouped
     ? groupNames(group)
     : notice.body && translate(notice.body)
+
   const label = (
-    <div className="flex min-w-0 flex-1 items-start gap-2">
-      <StatusIcon status={notice.severity} />
+    <div className="flex min-w-0 flex-1 items-start gap-3">
+      <StatusIcon status={notice.severity} slot="activity-event-icon" />
       <div className="min-w-0 flex-1">
-        <div className="flex items-start gap-1 text-sm">
-          {unread && <BadgeDot variant="primary" />}
-          <span className="min-w-0 flex-1 font-medium">{title}</span>
-          {!grouped && notice.count > 1 && notice.state !== 'resolved' && (
-            <span className="text-xs">×{notice.count}</span>
-          )}
-          <time className="text-on-surface-variant text-xs tabular-nums">
-            {activityTime(notice.updatedAt)}
-          </time>
+        <div className="text-on-surface-variant flex min-w-0 items-center justify-between gap-2 text-xs leading-4">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{sourceName(notice.source)}</span>
+            <span aria-hidden>·</span>
+            <time className="shrink-0 tabular-nums">
+              {activityTime(notice.updatedAt)}
+            </time>
+            {!grouped && notice.count > 1 && notice.state !== 'resolved' && (
+              <span className="shrink-0 tabular-nums">×{notice.count}</span>
+            )}
+            {unread && <BadgeDot variant="primary" />}
+          </div>
         </div>
-        <p className="text-on-surface-variant text-xs">
-          {body || sourceName(notice.source)}
-        </p>
-      </div>
-    </div>
-  )
-  return (
-    <div
-      data-slot="activity-event"
-      className={unread ? 'p-3' : 'text-on-surface-variant p-3'}
-    >
-      {grouped ? (
-        <TargetDetails id={notice.groupKey ?? notice.key} label={label}>
-          {group.map((n) => (
-            <div
-              key={n.key}
-              className="flex items-center justify-between gap-2 ps-9 text-xs"
-            >
-              <span>{n.subscription?.name ?? translate(n.title)}</span>
-              {n.actions?.map((action) => (
-                <ActivityAction key={action.kind} notice={n} action={action} />
-              ))}
-            </div>
-          ))}
-        </TargetDetails>
-      ) : (
-        label
-      )}
-      <div className="flex flex-wrap justify-end">
-        {!grouped &&
-          notice.actions?.map((action) => (
-            <ActivityAction key={action.kind} notice={notice} action={action} />
-          ))}
-        {notice.subscription && attention(notice) && (
-          <SubscriptionRetry group={group} />
+
+        <div
+          className={cn(
+            'mt-0.5 text-sm leading-5',
+            unread
+              ? 'text-on-surface font-semibold'
+              : 'text-on-surface font-medium',
+          )}
+        >
+          {title}
+        </div>
+
+        {body && (
+          <p className="text-on-surface-variant mt-0.5 text-xs leading-4">
+            {body}
+          </p>
         )}
       </div>
     </div>
   )
+
+  const hasActions =
+    (!grouped && Boolean(notice.actions?.length)) ||
+    (Boolean(notice.subscription) && attention(notice))
+
+  return (
+    <article
+      ref={registerRef}
+      data-slot="activity-event"
+      data-shade-item
+      data-shade-id={cardId}
+      data-clearable={clearable ? 'true' : undefined}
+      data-glass-surface={surface === 'glass' ? 'true' : undefined}
+      className={cn(
+        'flex origin-top flex-col gap-2 px-4 py-3.5 transition-colors',
+        stackedCardRadius(index, total),
+        floatingSurfaceItemVariants({ surface }),
+      )}
+    >
+      {grouped ? (
+        <TargetDetails id={cardId} label={label}>
+          <div className="mt-1.5 space-y-1">
+            {group.map((n) => (
+              <div
+                key={n.key}
+                className="flex items-center justify-between gap-2 ps-12 text-xs"
+              >
+                <span className="min-w-0 truncate">
+                  {n.subscription?.name ?? translate(n.title)}
+                </span>
+                {n.actions?.map((action) => (
+                  <ActivityAction
+                    key={action.kind}
+                    notice={n}
+                    action={action}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </TargetDetails>
+      ) : (
+        label
+      )}
+
+      {hasActions && (
+        <div className="flex flex-wrap justify-end gap-1.5 pt-0.5">
+          {!grouped &&
+            notice.actions?.map((action) => (
+              <ActivityAction
+                key={action.kind}
+                notice={notice}
+                action={action}
+              />
+            ))}
+          {notice.subscription && attention(notice) && (
+            <SubscriptionRetry group={group} />
+          )}
+        </div>
+      )}
+    </article>
+  )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  id,
+  title,
+  surface,
+  allClearable,
+  children,
+}: {
+  id: string
+  title: string
+  surface: 'solid' | 'glass'
+  allClearable?: boolean
+  children: ReactNode
+}) {
   return (
-    <section data-slot="activity-section" className="mb-4">
-      <h3 className="text-on-surface-variant mb-1.5 px-2 text-xs font-medium">
+    <section
+      data-slot="activity-section"
+      data-section={id}
+      className="mb-3 last:mb-0"
+    >
+      <h3
+        data-shade-item
+        data-clearable={allClearable ? 'true' : undefined}
+        data-glass-surface={surface === 'glass' ? 'true' : undefined}
+        className={cn(
+          'text-on-surface-variant mb-1.5 inline-flex w-fit origin-top items-center rounded-full px-3 py-1 text-[11px] font-medium',
+          floatingSurfaceItemVariants({ surface }),
+        )}
+      >
         {title}
       </h3>
-      <div className="divide-outline-variant/50 bg-surface-container-lowest dark:bg-surface-container-high rounded-large divide-y">
-        {children}
-      </div>
+      <div className="flex flex-col gap-0.5">{children}</div>
     </section>
   )
 }
-export function ActivityPanel({ running }: { running: Task[] }) {
+
+export function ActivityPanel({
+  running,
+  surface = 'glass',
+}: {
+  running: Task[]
+  surface?: 'solid' | 'glass'
+}) {
   const state = useActivity()
   const publish = usePublish()
   const { snackbar } = useToast()
-  const [filter, setFilter] = useState('all')
+  const reducedMotion = Boolean(useReducedMotion())
+  const [filter, setFilter] = useState<keyof typeof filters>('all')
+  const [clearing, setClearing] = useState(false)
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const shelfRef = useRef<HTMLElement>(null)
+  const historyLabelRef = useRef<HTMLSpanElement>(null)
+  const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const shelfIconRefs = useRef<Map<string, HTMLElement>>(new Map())
+  const clearTimerRef = useRef<number | null>(null)
+  const commitClearRef = useRef<(() => void) | null>(null)
+
   const match = ({ source }: { source: Source }) =>
     filter === 'all' || filter === source
   const needs = state.notices.filter(attention).filter(match)
@@ -289,98 +516,524 @@ export function ActivityPanel({ running }: { running: Task[] }) {
   const days = Object.groupBy(history.filter(match), (item) =>
     new Date(item.updatedAt).toLocaleDateString(getLocale()),
   )
-  const close = () => publish({ type: 'panel', open: false })
   const clearable = history.filter(canClear).length
-  const clear = () => {
+
+  const close = () => publish({ type: 'panel', open: false })
+
+  // Ordered icon metadata mirrored inside the pinned NotificationShelf.
+  const shelfEntries: ShelfIconEntry[] = [
+    ...groups.map((group) => {
+      const first = group[0]
+      const batch = state.tasks.find((t) => t.id === first.key && !t.parentId)
+      if (batch && attention(first)) {
+        return {
+          id: batch.id,
+          status: batch.status,
+          title: translate(batch.title),
+        }
+      }
+      return {
+        id: first.groupKey ?? first.key,
+        status: first.severity,
+        title:
+          group.length > 1
+            ? m.activity_group({ count: group.length })
+            : translate(first.title),
+      }
+    }),
+    ...active.map((task) => ({
+      id: task.id,
+      status: task.status,
+      title: translate(task.title),
+    })),
+    ...Object.values(days).flatMap((items) =>
+      (items ?? []).map((item) =>
+        'id' in item
+          ? {
+              id: item.id,
+              status: item.status,
+              title: translate(item.title),
+            }
+          : {
+              id: item.groupKey ?? item.key,
+              status: item.severity,
+              title: translate(item.title),
+            },
+      ),
+    ),
+  ]
+
+  // If the panel unmounts mid-sweep (e.g. the popover is dismissed), commit
+  // the clear the user already confirmed instead of silently dropping it.
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current === null) return
+      window.clearTimeout(clearTimerRef.current)
+      clearTimerRef.current = null
+      commitClearRef.current?.()
+    }
+  }, [])
+
+  // Scroll-driven shelf choreography (AOSP NotificationShelf). Runs once per
+  // frame and writes styles directly, so scrolling never re-renders React.
+  // Geometry comes from untransformed offsets so popover reveals and tuck
+  // scaling cannot feed back into the calculation.
+  const layoutShelf = useCallback(() => {
+    const viewport = scrollRef.current
+    const content = contentRef.current
+    const shelf = shelfRef.current
+    if (!viewport || !content || !shelf) return
+
+    const origin = viewport.scrollTop - viewport.offsetTop
+    const shelfLine = shelf.offsetTop - SHELF_GAP + origin
+    let shelfFill = 0
+
+    for (const item of content.querySelectorAll<HTMLElement>(
+      '[data-shade-item]',
+    )) {
+      const top = item.offsetTop
+      const height = item.offsetHeight
+      const hiddenBottom = clamp(top + height - shelfLine, height)
+      const tuck = height > 0 ? hiddenBottom / height : 0
+
+      if (hiddenBottom > 0 && !reducedMotion) {
+        item.style.opacity = String(1 - tuck * 0.5)
+        item.style.transform = `scale(${1 - tuck * 0.04})`
+        item.dataset.tucked = ''
+      } else if (item.dataset.tucked !== undefined) {
+        item.style.opacity = ''
+        item.style.transform = ''
+        delete item.dataset.tucked
+      }
+
+      const id = item.dataset.shadeId
+      const slot = id ? shelfIconRefs.current.get(id) : undefined
+      if (!slot) continue
+
+      const progress = reducedMotion
+        ? Number(tuck >= 0.5)
+        : clamp01((tuck - 0.25) / 0.5)
+      shelfFill = Math.max(shelfFill, progress)
+
+      slot.style.width = `${progress * SHELF_ICON_SLOT}px`
+      slot.style.opacity = String(progress)
+      slot.inert = progress < 0.5
+
+      const cardIcon = item.querySelector<HTMLElement>(
+        '[data-slot="activity-event-icon"]',
+      )
+      if (!reducedMotion) {
+        slot.style.transform = `translateY(${(1 - progress) * 10}px) scale(${0.5 + progress * 0.5})`
+        if (cardIcon) {
+          cardIcon.style.opacity = String(1 - progress)
+          cardIcon.style.transform = `scale(${1 - progress * 0.4})`
+        }
+      }
+    }
+
+    const historyLabel = historyLabelRef.current
+    if (historyLabel) {
+      historyLabel.style.opacity = String(1 - shelfFill)
+      historyLabel.style.transform = reducedMotion
+        ? ''
+        : `translateX(${shelfFill * -8}px)`
+    }
+  }, [reducedMotion])
+
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current
+    const content = contentRef.current
+    if (!viewport || !content) return
+
+    let rafId = 0
+    const schedule = () => {
+      if (rafId) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        layoutShelf()
+      })
+    }
+
+    // Header and shelf sit outside the scroller, so forward wheel input over
+    // them back into the viewport instead of scrolling anything behind.
+    const forwardWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      viewport.scrollBy({ top: event.deltaY })
+    }
+    const pinned = [headerRef.current, shelfRef.current]
+
+    layoutShelf()
+    viewport.addEventListener('scroll', schedule, { passive: true })
+    for (const element of pinned) {
+      element?.addEventListener('wheel', forwardWheel, { passive: false })
+    }
+    const observer = new ResizeObserver(schedule)
+    observer.observe(viewport)
+    observer.observe(content)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      viewport.removeEventListener('scroll', schedule)
+      for (const element of pinned) {
+        element?.removeEventListener('wheel', forwardWheel)
+      }
+      observer.disconnect()
+    }
+  }, [layoutShelf, state, filter, running])
+
+  const registerRef =
+    (refs: { current: Map<string, HTMLElement> }, id: string) =>
+    (el: HTMLElement | null) => {
+      if (el) {
+        refs.current.set(id, el)
+      } else {
+        refs.current.delete(id)
+      }
+    }
+
+  const scrollToCard = (id: string) => {
+    cardRefs.current.get(id)?.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      block: 'center',
+    })
+  }
+
+  const commitClear = (snapshot: typeof state, count: number) => {
     publish({ type: 'clear' })
     close()
     snackbar({
-      message: m.activity_cleared({
-        count: clearable,
-      }),
+      message: m.activity_cleared({ count }),
       actionLabel: m.activity_undo(),
-      onAction: () => publish({ type: 'restore', snapshot: state }),
+      onAction: () => publish({ type: 'restore', snapshot }),
     })
   }
+
+  const handleClearClick = () => {
+    if (clearing || clearTimerRef.current !== null || clearable === 0) return
+    const snapshot = state
+    const count = clearable
+    const runCommit = () => commitClear(snapshot, count)
+
+    if (reducedMotion) {
+      runCommit()
+      return
+    }
+
+    const sweep = Array.from(
+      contentRef.current?.querySelectorAll<HTMLElement>(
+        '[data-clearable="true"]',
+      ) ?? [],
+    ).reverse()
+
+    if (sweep.length === 0) {
+      runCommit()
+      return
+    }
+
+    setClearing(true)
+    const staggerMs = 45
+    const durationMs = 260
+    const easing = 'cubic-bezier(0.3, 0, 0.8, 0.15)'
+
+    // Sweep bottom-to-top using individual `translate` so it composes with
+    // `layoutShelf()`'s `transform: scale()` instead of overwriting it.
+    sweep.forEach((element, order) => {
+      const delay = order * staggerMs
+      element.animate(
+        [
+          { translate: '0 0', opacity: element.style.opacity || 1 },
+          { translate: '110% 0', opacity: 0 },
+        ],
+        { duration: durationMs, delay, easing, fill: 'forwards' },
+      )
+      const slot = element.dataset.shadeId
+        ? shelfIconRefs.current.get(element.dataset.shadeId)
+        : undefined
+      slot?.animate(
+        [
+          { translate: '0 0', opacity: slot.style.opacity || 1 },
+          { translate: '0 10px', opacity: 0 },
+        ],
+        { duration: 200, delay, easing, fill: 'forwards' },
+      )
+    })
+
+    const totalMs = Math.max(0, sweep.length - 1) * staggerMs + durationMs
+    shelfRef.current
+      ?.querySelector<HTMLElement>('[data-action="clear-history"]')
+      ?.animate(
+        [
+          { opacity: 1, scale: 1 },
+          { opacity: 0, scale: 0.85 },
+        ],
+        {
+          duration: 200,
+          delay: Math.max(0, totalMs - 200),
+          easing,
+          fill: 'forwards',
+        },
+      )
+
+    commitClearRef.current = runCommit
+    clearTimerRef.current = window.setTimeout(() => {
+      clearTimerRef.current = null
+      commitClearRef.current = null
+      setClearing(false)
+      runCommit()
+    }, totalMs)
+  }
+
+  const activeFilterLabel = filters[filter]()
+  const hasAnyItem =
+    needs.length > 0 || active.length > 0 || Object.keys(days).length > 0
+
   return (
     <div
       data-slot="activity-panel"
-      className="text-on-surface flex min-h-0 flex-1 flex-col gap-3 p-4"
+      className="text-on-surface relative flex min-h-0 flex-1 flex-col"
     >
-      <header className="flex items-center gap-2">
-        <h2 className="flex-1 text-lg font-medium">{m.activity_title()}</h2>
-        <Button
-          size="xs"
-          variant="basic"
-          icon
-          aria-label={m.activity_read()}
-          title={m.activity_read()}
-          onClick={() => publish({ type: 'read' })}
-        >
-          <DoneAll />
-        </Button>
-        <Button
-          size="xs"
-          icon
-          variant="basic"
-          aria-label={m.common_close()}
-          onClick={close}
-        >
-          <Close />
-        </Button>
+      {/* Fixed floating header pill — pinned outside the scroller so overscroll never moves it */}
+      <header
+        ref={headerRef}
+        data-glass-surface={surface === 'glass' ? 'true' : undefined}
+        className={cn(
+          'absolute inset-x-2 top-2 z-20 flex h-12 items-center justify-between gap-2 rounded-full pr-2 pl-4',
+          floatingSurfaceItemVariants({ surface }),
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="truncate text-base font-semibold tracking-tight">
+            {m.activity_title()}
+          </h2>
+          {groups.length > 0 && (
+            <Badge size="sm" variant="primary">
+              {groups.length}
+            </Badge>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <DropdownMenu align="end" surface={surface} density="compact">
+            <DropdownMenuPillTrigger
+              aria-label={m.traffic_filters_label()}
+              className="bg-surface-container-highest/65 text-on-surface hover:bg-surface-container-highest h-8 px-3 text-xs font-medium"
+            >
+              <span>{activeFilterLabel}</span>
+            </DropdownMenuPillTrigger>
+            <DropdownMenuContent className="min-w-36 border-0">
+              <DropdownMenuRadioGroup
+                value={filter}
+                onValueChange={(next) =>
+                  setFilter(next as keyof typeof filters)
+                }
+              >
+                {(Object.keys(filters) as (keyof typeof filters)[]).map(
+                  (id) => (
+                    <DropdownMenuRadioItem key={id} value={id}>
+                      {filters[id]()}
+                    </DropdownMenuRadioItem>
+                  ),
+                )}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <Button
+            size="xs"
+            variant="basic"
+            icon
+            aria-label={m.activity_read()}
+            title={m.activity_read()}
+            className="bg-surface-container-highest/65 text-on-surface hover:bg-surface-container-highest size-8 rounded-full"
+            onClick={() => publish({ type: 'read' })}
+          >
+            <DoneAll className="size-4" />
+          </Button>
+          <Button
+            size="xs"
+            variant="basic"
+            icon
+            aria-label={m.common_close()}
+            className="bg-surface-container-highest/65 text-on-surface hover:bg-surface-container-highest size-8 rounded-full"
+            onClick={close}
+          >
+            <Close className="size-4" />
+          </Button>
+        </div>
       </header>
-      <div className="flex shrink-0 flex-wrap gap-1">
-        {Object.entries(filters).map(([id, label]) => (
-          <FilterChip
-            className="h-7 px-2 text-xs"
-            key={id}
-            pressed={filter === id}
-            onPressedChange={() => setFilter(id)}
+
+      {/* Full-bleed ScrollArea — built-in viewport mask fades items smoothly under header & shelf */}
+      <ScrollArea
+        fade="vertical"
+        fadeSize={52}
+        fadeTopOffset={12}
+        fadeBottomOffset={14}
+        hideScrollbar
+        viewportRef={scrollRef}
+        viewportClassName="relative scroll-pt-16 scroll-pb-18 overflow-x-hidden overscroll-none wrap-anywhere"
+        className="min-h-0 flex-1"
+      >
+        <div ref={contentRef} className="px-2 pt-16 pb-18">
+          {needs.length > 0 && (
+            <Section
+              id="attention"
+              title={m.activity_attention() + ' · ' + groups.length}
+              surface={surface}
+            >
+              {groups.map((group, idx) => {
+                const key = group[0].groupKey ?? group[0].key
+                const batch = state.tasks.find(
+                  (t) => t.id === group[0].key && !t.parentId,
+                )
+                const refId = batch && attention(group[0]) ? batch.id : key
+                return (
+                  <EventCard
+                    key={key}
+                    group={group}
+                    index={idx}
+                    total={groups.length}
+                    surface={surface}
+                    registerRef={registerRef(cardRefs, refId)}
+                  />
+                )
+              })}
+            </Section>
+          )}
+
+          {active.length > 0 && (
+            <Section
+              id="running"
+              title={m.activity_running() + ' · ' + active.length}
+              surface={surface}
+            >
+              {active.map((task, idx) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  index={idx}
+                  total={active.length}
+                  surface={surface}
+                  registerRef={registerRef(cardRefs, task.id)}
+                />
+              ))}
+            </Section>
+          )}
+
+          {Object.entries(days).map(([date, items]) => {
+            const list = items ?? []
+            const allClearable = list.length > 0 && list.every(canClear)
+            return (
+              <Section
+                key={date}
+                id={`day-${date}`}
+                title={date === today ? m.activity_today() : date}
+                surface={surface}
+                allClearable={allClearable}
+              >
+                {list.map((item, idx) =>
+                  'id' in item ? (
+                    <TaskCard
+                      key={item.id}
+                      task={item}
+                      index={idx}
+                      total={list.length}
+                      surface={surface}
+                      clearable={canClear(item)}
+                      registerRef={registerRef(cardRefs, item.id)}
+                    />
+                  ) : (
+                    <EventCard
+                      key={item.key}
+                      group={[item]}
+                      index={idx}
+                      total={list.length}
+                      surface={surface}
+                      clearable={canClear(item)}
+                      registerRef={registerRef(cardRefs, item.key)}
+                    />
+                  ),
+                )}
+              </Section>
+            )
+          })}
+
+          {!hasAnyItem && (
+            <p
+              data-shade-item
+              data-glass-surface={surface === 'glass' ? 'true' : undefined}
+              className={cn(
+                'text-on-surface-variant rounded-extra-large py-12 text-center text-sm',
+                floatingSurfaceItemVariants({ surface }),
+              )}
+            >
+              {filter === 'all' ? m.activity_empty() : m.activity_filtered()}
+            </p>
+          )}
+        </div>
+      </ScrollArea>
+
+      {/* Scroll-driven AOSP NotificationShelf — pinned outside scroller like the header */}
+      <footer
+        ref={shelfRef}
+        data-slot="activity-notification-shelf"
+        data-glass-surface={surface === 'glass' ? 'true' : undefined}
+        className={cn(
+          'absolute inset-x-2 bottom-2 z-20 flex min-h-11 items-center justify-between gap-2 rounded-full px-3 py-1.5',
+          floatingSurfaceItemVariants({ surface }),
+        )}
+      >
+        <div
+          data-slot="notification-icon-container"
+          className="relative flex h-7 min-w-0 flex-1 items-center overflow-hidden"
+        >
+          <span
+            ref={historyLabelRef}
+            className="text-on-surface-variant pointer-events-none absolute inset-y-0 left-0 flex items-center truncate px-1.5 text-xs tabular-nums"
           >
-            {label()}
-          </FilterChip>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto wrap-anywhere">
-        {needs.length > 0 && (
-          <Section title={m.activity_attention() + ' · ' + groups.length}>
-            {groups.map((group) => (
-              <EventRow key={group[0].groupKey ?? group[0].key} group={group} />
-            ))}
-          </Section>
-        )}
-        {active.length > 0 && (
-          <Section title={m.activity_running() + ' · ' + active.length}>
-            {active.map((task) => (
-              <TaskRow key={task.id} task={task} />
-            ))}
-          </Section>
-        )}
-        {Object.entries(days).map(([date, items]) => (
-          <Section
-            key={date}
-            title={date === today ? m.activity_today() : date}
+            {clearable} · {m.activity_history()}
+          </span>
+          {shelfEntries.map((entry) => {
+            const Icon = icons[entry.status]
+            return (
+              <span
+                key={entry.id}
+                ref={registerRef(shelfIconRefs, entry.id)}
+                inert
+                className="flex w-0 shrink-0 justify-center opacity-0"
+              >
+                <button
+                  type="button"
+                  title={entry.title}
+                  aria-label={entry.title}
+                  onClick={() => scrollToCard(entry.id)}
+                  className={cn(
+                    noticeIconVariants({
+                      tone: tones[entry.status],
+                      size: 'row',
+                    }),
+                    'size-6 shrink-0 cursor-pointer rounded-full',
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                </button>
+              </span>
+            )
+          })}
+        </div>
+
+        {clearable > 0 && (
+          <Button
+            data-action="clear-history"
+            variant="basic"
+            size="xs"
+            aria-disabled={clearing || undefined}
+            onClick={handleClearClick}
+            className="bg-surface-container-highest/65 text-on-surface hover:bg-surface-container-highest rounded-large active:rounded-small h-8 shrink-0 px-3.5 text-xs font-medium"
           >
-            {items?.map((item) =>
-              'id' in item ? (
-                <TaskRow key={item.id} task={item} />
-              ) : (
-                <EventRow key={item.key} group={[item]} />
-              ),
-            )}
-          </Section>
-        ))}
-        {!needs.length && !active.length && !Object.keys(days).length && (
-          <p className="text-on-surface-variant py-12 text-center text-sm">
-            {filter === 'all' ? m.activity_empty() : m.activity_filtered()}
-          </p>
+            {m.activity_clear({ count: clearable })}
+          </Button>
         )}
-      </div>
-      {clearable > 0 && (
-        <Button variant="basic" size="sm" onClick={clear}>
-          {m.activity_clear({ count: clearable })}
-        </Button>
-      )}
+      </footer>
     </div>
   )
 }

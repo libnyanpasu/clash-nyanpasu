@@ -4,6 +4,7 @@ import FilterNoneRounded from '~icons/material-symbols/filter-none-outline-round
 import HorizontalRuleRounded from '~icons/material-symbols/horizontal-rule-rounded'
 import PushPin from '~icons/material-symbols/push-pin'
 import PushPinOutline from '~icons/material-symbols/push-pin-outline'
+import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion } from 'motion/react'
 import { ComponentProps, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,16 +15,14 @@ import { PlatformDesktop, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 
+export const ctrlButtonVariants = cva([
+  'text-on-primary-container/80 size-8',
+  'hover:bg-on-primary-container/10 hover:text-on-primary-container',
+])
+
 const CtrlButton = ({ className, ...props }: ButtonProps) => {
   return (
-    <Button
-      className={cn(
-        'text-on-primary-container/80 hover:bg-on-primary-container/10 hover:text-on-primary-container size-8',
-        className,
-      )}
-      icon
-      {...props}
-    />
+    <Button className={cn(ctrlButtonVariants(), className)} icon {...props} />
   )
 }
 

@@ -1,57 +1,57 @@
-'use strict'
-'require view'
-'require uci'
-'require ui'
-'require nyanpasu.rpc as nrpc'
-'require nyanpasu.embed as embed'
+'use strict';
+'require view';
+'require uci';
+'require ui';
+'require nyanpasu.rpc as nrpc';
+'require nyanpasu.embed as embed';
 
 return view.extend({
   load: function () {
     // A refresh must see the configuration the toggles just applied.
-    uci.unload('nyanpasu')
+    uci.unload('nyanpasu');
     return Promise.all([
       uci.load('nyanpasu'),
       nrpc.serviceStatus().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
       nrpc.coreStatus().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
       nrpc.remoteStatus().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
       nrpc.tlsInfo().catch(function (err) {
-        return { ok: false, error: err.message }
+        return { ok: false, error: err.message };
       }),
-    ])
+    ]);
   },
 
   handleAction: function (promise, successMessage) {
     return promise
       .then(function (res) {
-        nrpc.unwrap(res)
-        ui.addNotification(null, E('p', successMessage), 'info')
-        window.location.reload()
+        nrpc.unwrap(res);
+        ui.addNotification(null, E('p', successMessage), 'info');
+        window.location.reload();
       })
       .catch(function (err) {
-        ui.addNotification(null, E('p', String(err.message || err)), 'error')
-      })
+        ui.addNotification(null, E('p', String(err.message || err)), 'error');
+      });
   },
 
   // Persist `enabled` through UCI, the switch procd's `service_start` reads.
   handleSetUciEnabled: function (enable, startAfter) {
-    const self = this
-    uci.set('nyanpasu', 'main', 'enabled', enable ? '1' : '0')
+    const self = this;
+    uci.set('nyanpasu', 'main', 'enabled', enable ? '1' : '0');
     return uci
       .save()
       .then(function () {
-        return uci.apply()
+        return uci.apply();
       })
       .then(function () {
-        return startAfter ? nrpc.serviceStart() : { ok: true }
+        return startAfter ? nrpc.serviceStart() : { ok: true };
       })
       .then(function (res) {
-        nrpc.unwrap(res)
+        nrpc.unwrap(res);
         ui.addNotification(
           null,
           E(
@@ -63,16 +63,16 @@ return view.extend({
               : _('Nyanpasu service disabled.'),
           ),
           'info',
-        )
-        return self.refresh()
+        );
+        return self.refresh();
       })
       .catch(function (err) {
-        ui.addNotification(null, E('p', String(err.message || err)), 'error')
-      })
+        ui.addNotification(null, E('p', String(err.message || err)), 'error');
+      });
   },
 
   handleNetCleanup: function () {
-    const self = this
+    const self = this;
     ui.showModal(_('Emergency network cleanup'), [
       E(
         'p',
@@ -88,32 +88,34 @@ return view.extend({
           {
             class: 'btn cbi-button-negative important',
             click: ui.createHandlerFn(self, function () {
-              ui.hideModal()
+              ui.hideModal();
               return self.handleAction(
                 nrpc.netCleanup(),
                 _('Transparent proxy rules removed.'),
-              )
+              );
             }),
           },
           _('Remove rules'),
         ),
       ]),
-    ])
+    ]);
   },
 
   handleDownloadDiagnostics: function () {
     return nrpc
       .diagnosticsBundle()
       .then(function (res) {
-        const bundle = nrpc.unwrap(res)
+        const bundle = nrpc.unwrap(res);
         if (!bundle || typeof bundle.text !== 'string') {
-          throw new Error(_('The router returned an empty diagnostics bundle.'))
+          throw new Error(
+            _('The router returned an empty diagnostics bundle.'),
+          );
         }
         nrpc.downloadTextFile(
           bundle.filename || 'nyanpasu-diagnostics.txt',
           bundle.text,
           'text/plain',
-        )
+        );
         ui.addNotification(
           null,
           E(
@@ -123,60 +125,60 @@ return view.extend({
             ).format(bundle.filename || 'nyanpasu-diagnostics.txt'),
           ),
           'info',
-        )
+        );
       })
       .catch(function (err) {
-        ui.addNotification(null, E('p', String(err.message || err)), 'error')
-      })
+        ui.addNotification(null, E('p', String(err.message || err)), 'error');
+      });
   },
 
   // Re-reads the status and swaps the rendered page in place.
   refresh: function () {
-    const self = this
+    const self = this;
     return Promise.resolve(self.load()).then(function (data) {
-      const prev = self.rootEl
-      const next = self.render(data)
+      const prev = self.rootEl;
+      const next = self.render(data);
       if (prev && prev.parentNode) {
-        prev.parentNode.replaceChild(next, prev)
+        prev.parentNode.replaceChild(next, prev);
       }
-    })
+    });
   },
 
   handleOpenApp: function () {
-    const self = this
-    if (self.embedded) return
+    const self = this;
+    if (self.embedded) return;
     self.embedded = embed.open({
       appPath: L.url('admin/services/nyanpasu/app'),
       sessionId: L.env.sessionid,
       closeLabel: _('Close'),
       onClose: function () {
-        self.embedded = null
-        self.refresh()
+        self.embedded = null;
+        self.refresh();
       },
       onSessionExpired: function () {
-        self.embedded = null
-        window.location.reload()
+        self.embedded = null;
+        window.location.reload();
       },
-    })
+    });
   },
 
   handleDownloadCa: function () {
     return nrpc
       .exportCaPem()
       .then(function (res) {
-        const pem = nrpc.unwrap(res)
+        const pem = nrpc.unwrap(res);
         if (!pem || typeof pem !== 'string') {
           throw new Error(
             _(
               'CA certificate has not been generated yet. Ensure HTTPS remote access is enabled and system clock is synced.',
             ),
-          )
+          );
         }
         nrpc.downloadTextFile(
           'nyanpasu-ca.crt',
           pem,
           'application/x-x509-ca-cert',
-        )
+        );
         ui.addNotification(
           null,
           E(
@@ -186,26 +188,26 @@ return view.extend({
             ),
           ),
           'info',
-        )
+        );
       })
       .catch(function (err) {
-        ui.addNotification(null, E('p', String(err.message || err)), 'error')
-      })
+        ui.addNotification(null, E('p', String(err.message || err)), 'error');
+      });
   },
 
   handleTestTrust: function (origin, statusEl) {
-    statusEl.textContent = _('Checking HTTPS trust for %s...').format(origin)
+    statusEl.textContent = _('Checking HTTPS trust for %s...').format(origin);
     return fetch(origin + '/', { mode: 'no-cors', cache: 'no-store' })
       .then(function () {
         statusEl.textContent = _(
           'TLS handshake succeeded for %s. You may now open WebUI.',
-        ).format(origin)
+        ).format(origin);
       })
       .catch(function () {
         statusEl.textContent = _(
           'TLS check failed for %s. Download and trust the CA certificate first, and verify LAN allowlist.',
-        ).format(origin)
-      })
+        ).format(origin);
+      });
   },
 
   handleOpenWebui: function (origin) {
@@ -219,10 +221,10 @@ return view.extend({
           ),
         ),
         'error',
-      )
-      return
+      );
+      return;
     }
-    const popup = window.open('', '_blank')
+    const popup = window.open('', '_blank');
     if (!popup) {
       ui.addNotification(
         null,
@@ -231,57 +233,57 @@ return view.extend({
           _('Popup blocked by browser. Allow popups for LuCI and try again.'),
         ),
         'error',
-      )
-      return
+      );
+      return;
     }
-    popup.opener = null
+    popup.opener = null;
     nrpc
       .webuiLaunch('operator')
       .then(function (res) {
-        const issued = nrpc.unwrap(res)
+        const issued = nrpc.unwrap(res);
         if (!issued || !issued.code) {
           throw new Error(
             _(
               'HTTP listener is disabled or unavailable; unable to mint launch code.',
             ),
-          )
+          );
         }
         popup.location.replace(
           origin + '/?code=' + encodeURIComponent(issued.code),
-        )
+        );
       })
       .catch(function (err) {
         try {
-          popup.close()
+          popup.close();
         } catch (_e) {}
-        ui.addNotification(null, E('p', String(err.message || err)), 'error')
-      })
+        ui.addNotification(null, E('p', String(err.message || err)), 'error');
+      });
   },
 
   render: function (data) {
-    const canWrite = L.hasViewPermission()
-    const isHttpsLuci = window.location.protocol === 'https:'
-    const announcedHost = uci.get('nyanpasu', 'main', 'announced_host') || ''
-    const uciEnabled = uci.get('nyanpasu', 'main', 'enabled') === '1'
+    const canWrite = L.hasViewPermission();
+    const isHttpsLuci = window.location.protocol === 'https:';
+    const announcedHost = uci.get('nyanpasu', 'main', 'announced_host') || '';
+    const uciEnabled = uci.get('nyanpasu', 'main', 'enabled') === '1';
     const allowInsecureHttpEmbed =
-      uci.get('nyanpasu', 'main', 'allow_insecure_http_embed') === '1'
-    const svc = data[1] || {}
-    const core = data[2] && data[2].ok ? data[2].result : null
-    const remote = data[3] && data[3].ok ? data[3].result : null
-    const tls = data[4] && data[4].ok ? data[4].result : null
-    const origin = nrpc.resolveWebuiOrigin(remote, announcedHost)
+      uci.get('nyanpasu', 'main', 'allow_insecure_http_embed') === '1';
+    const svc = data[1] || {};
+    const core = data[2] && data[2].ok ? data[2].result : null;
+    const remote = data[3] && data[3].ok ? data[3].result : null;
+    const tls = data[4] && data[4].ok ? data[4].result : null;
+    const origin = nrpc.resolveWebuiOrigin(remote, announcedHost);
 
-    const trustStatusEl = E('span', { class: 'cbi-value-description' }, '')
+    const trustStatusEl = E('span', { class: 'cbi-value-description' }, '');
 
     const formatCoreState = function (state) {
-      if (!state) return _('Unknown')
-      if (typeof state === 'string') return state
+      if (!state) return _('Unknown');
+      if (typeof state === 'string') return state;
       if (typeof state === 'object') {
-        const keys = Object.keys(state)
-        if (keys.length) return keys[0]
+        const keys = Object.keys(state);
+        if (keys.length) return keys[0];
       }
-      return String(state)
-    }
+      return String(state);
+    };
 
     const serviceRows = [
       [_('Daemon Status'), svc.running ? _('Running') : _('Stopped')],
@@ -303,14 +305,14 @@ return view.extend({
         _('LAN HTTPS WebUI'),
         remote && remote.enabled && origin ? origin : _('Disabled'),
       ],
-    ]
+    ];
 
     const rows = serviceRows.map(function (row) {
       return E('tr', { class: 'tr' }, [
         E('td', { class: 'td left', width: '33%' }, row[0]),
         E('td', { class: 'td left' }, row[1]),
-      ])
-    })
+      ]);
+    });
 
     const sections = [
       E('h2', {}, _('Clash Nyanpasu — Overview')),
@@ -318,7 +320,7 @@ return view.extend({
         E('h3', {}, _('Service & Core Status')),
         E('table', { class: 'table' }, rows),
       ]),
-    ]
+    ];
 
     // Read-only ACL users see status summary only (Q2: no write controls, no WebUI launch).
     if (!canWrite) {
@@ -330,13 +332,13 @@ return view.extend({
             'Read-only LuCI session: status summary only. Sign in with write permissions to manage the service or open WebUI.',
           ),
         ),
-      )
-      this.rootEl = E('div', { class: 'cbi-map' }, sections)
-      return this.rootEl
+      );
+      this.rootEl = E('div', { class: 'cbi-map' }, sections);
+      return this.rootEl;
     }
 
     // Why the app cannot be opened right now, or null when it can.
-    let appBlocker = null
+    let appBlocker = null;
     if (!svc.running) {
       appBlocker = uciEnabled
         ? _(
@@ -344,15 +346,15 @@ return view.extend({
           )
         : _(
             'The Nyanpasu service is disabled. Enable and start it to open the app.',
-          )
+          );
     } else if (svc.webui_present === false) {
       appBlocker = _(
         'The web UI files are missing. Install the nyanpasu-webui package.',
-      )
+      );
     } else if (!isHttpsLuci && !allowInsecureHttpEmbed) {
       appBlocker = _(
         'LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing.',
-      )
+      );
     }
 
     sections.push(
@@ -378,7 +380,7 @@ return view.extend({
           ? E('div', { class: 'alert-message warning' }, appBlocker)
           : E('span'),
       ]),
-    )
+    );
 
     const startButtons = uciEnabled
       ? [
@@ -390,7 +392,7 @@ return view.extend({
                 return this.handleAction(
                   nrpc.serviceStart(),
                   _('Nyanpasu service started.'),
-                )
+                );
               }),
             },
             _('Start Service'),
@@ -402,12 +404,12 @@ return view.extend({
             {
               class: 'btn cbi-button-apply',
               click: ui.createHandlerFn(this, function () {
-                return this.handleSetUciEnabled(true, true)
+                return this.handleSetUciEnabled(true, true);
               }),
             },
             _('Enable & Start Service'),
           ),
-        ]
+        ];
 
     sections.push(
       E('div', { class: 'cbi-section' }, [
@@ -433,7 +435,7 @@ return view.extend({
                   return this.handleAction(
                     nrpc.serviceStop(),
                     _('Nyanpasu service stopped.'),
-                  )
+                  );
                 }),
               },
               _('Stop Service'),
@@ -446,7 +448,7 @@ return view.extend({
                   return this.handleAction(
                     nrpc.serviceRestart(),
                     _('Nyanpasu service restarted.'),
-                  )
+                  );
                 }),
               },
               _('Restart Service'),
@@ -464,7 +466,7 @@ return view.extend({
                     : this.handleAction(
                         nrpc.serviceEnable(),
                         _('Boot autostart enabled.'),
-                      )
+                      );
                 }),
               },
               svc.enabled ? _('Disable Autostart') : _('Enable Autostart'),
@@ -478,7 +480,7 @@ return view.extend({
                   return this.handleAction(
                     nrpc.coreStart(),
                     _('Proxy core reconciled / started.'),
-                  )
+                  );
                 }),
               },
               _('Start / Apply Core'),
@@ -492,7 +494,7 @@ return view.extend({
                   return this.handleAction(
                     nrpc.coreStop(),
                     _('Proxy core stopped (intent persisted).'),
-                  )
+                  );
                 }),
               },
               _('Stop Core'),
@@ -503,7 +505,7 @@ return view.extend({
                   {
                     class: 'btn cbi-button-negative',
                     click: ui.createHandlerFn(this, function () {
-                      return this.handleSetUciEnabled(false, false)
+                      return this.handleSetUciEnabled(false, false);
                     }),
                   },
                   _('Disable Service'),
@@ -530,7 +532,7 @@ return view.extend({
           _('Remove Transparent Proxy Rules'),
         ),
       ]),
-    )
+    );
 
     sections.push(
       E('div', { class: 'cbi-section' }, [
@@ -551,14 +553,14 @@ return view.extend({
           _('Download Diagnostics'),
         ),
       ]),
-    )
+    );
 
     const fingerprint =
       (tls &&
         tls.authority &&
         (tls.authority.sha256 || tls.authority.fingerprint)) ||
       (remote && remote.tls && remote.tls.fingerprint) ||
-      _('Not generated yet')
+      _('Not generated yet');
 
     const lanCard = E('div', { class: 'cbi-section' }, [
       E('h3', {}, _('LAN HTTPS Trust & WebUI')),
@@ -594,7 +596,7 @@ return view.extend({
               class: 'btn',
               disabled: !svc.running || !origin ? 'disabled' : null,
               click: ui.createHandlerFn(this, function () {
-                return this.handleTestTrust(origin, trustStatusEl)
+                return this.handleTestTrust(origin, trustStatusEl);
               }),
             },
             _('2. Verify Browser Trust'),
@@ -612,7 +614,7 @@ return view.extend({
                   ? 'disabled'
                   : null,
               click: ui.createHandlerFn(this, function () {
-                return this.handleOpenWebui(origin)
+                return this.handleOpenWebui(origin);
               }),
             },
             _('3. Open WebUI (Operator)'),
@@ -620,7 +622,7 @@ return view.extend({
         ],
       ),
       E('div', { style: 'margin-top:8px;' }, [trustStatusEl]),
-    ])
+    ]);
 
     // The embedded app above is the primary way in; the standalone LAN HTTPS
     // WebUI stays available, expanded only while its listener is on.
@@ -642,13 +644,13 @@ return view.extend({
           lanCard,
         ],
       ),
-    )
+    );
 
-    this.rootEl = E('div', { class: 'cbi-map' }, sections)
-    return this.rootEl
+    this.rootEl = E('div', { class: 'cbi-map' }, sections);
+    return this.rootEl;
   },
 
   handleSaveApply: null,
   handleSave: null,
   handleReset: null,
-})
+});

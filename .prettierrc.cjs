@@ -8,6 +8,14 @@ module.exports = {
   trailingComma: 'all',
   overrides: [
     {
+      // LuCI minifies these files with jsmin at package time, which joins
+      // statements that rely on automatic semicolon insertion.
+      files: ['openwrt/luci-app-nyanpasu/**/*.js'],
+      options: {
+        semi: true,
+      },
+    },
+    {
       files: ['tsconfig.json', 'jsconfig.json'],
       options: {
         parser: 'jsonc',

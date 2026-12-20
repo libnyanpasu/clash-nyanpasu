@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
+import { resolveConfig } from 'prettier'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 
 const APP_ROOT = path.join(WORKSPACE_ROOT, 'openwrt', 'luci-app-nyanpasu')
@@ -104,6 +105,33 @@ test(
     assert.match(html, /<script type="module" crossorigin src="\/assets\//)
   },
 )
+
+test('LuCI scripts keep their semicolons so the package-time jsmin pass cannot merge statements', async () => {
+  const resources = path.join(APP_ROOT, 'htdocs', 'luci-static', 'resources')
+  const files = [
+    'nyanpasu/embed.js',
+    'nyanpasu/rpc.js',
+    'view/nyanpasu/access.js',
+    'view/nyanpasu/network.js',
+    'view/nyanpasu/overview.js',
+    'view/nyanpasu/system.js',
+  ].map((file) => path.join(resources, file))
+
+  for (const file of files) {
+    // Prettier would otherwise strip them again (`semi: false` at the root).
+    assert.equal((await resolveConfig(file))?.semi, true, file)
+
+    // luci.mk's jsmin drops the newline between adjacent string literals, so a
+    // directive without `;` becomes `'use strict''require view'`.
+    const directives = (await readFile(file, 'utf8'))
+      .split('\n')
+      .filter((line) => /^'(?:use strict|require [^']+)'/.test(line))
+    assert.ok(directives.length > 0, file)
+    for (const line of directives) {
+      assert.match(line, /^'[^']+';$/, `${file}: ${line}`)
+    }
+  }
+})
 
 test('the LuCI app registers one ACL-gated function node and the write-only RPC methods', async () => {
   const menu = (await readJson(

@@ -1605,7 +1605,6 @@
   "error_profiles_profile_changed_during_refresh": "Профиль был изменён во время обновления, попробуйте ещё раз",
   "error_profiles_fingerprint_definition": "Не удалось обновить профиль",
   "error_profiles_read_profile_file": "Не удалось прочитать файл профиля",
-  "error_profiles_profile_file_not_yaml": "Файл профиля не является допустимым YAML",
   "error_profiles_profile_file_missing": "Файл профиля не существует",
   "error_profiles_read_external_profile": "Не удалось прочитать связанный файл {path}",
   "error_profiles_storage_failed": "Не удалось записать файлы профиля",

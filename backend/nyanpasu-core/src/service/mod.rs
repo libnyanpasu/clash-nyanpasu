@@ -4,4 +4,3 @@ pub mod compat;
 pub mod test_support;
 
 pub mod icon;
-pub mod profile_file;

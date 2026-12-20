@@ -159,6 +159,21 @@ async fn reconcile_product_matches_the_published_snapshot() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn read_profile_file_returns_config_content_verbatim() {
+    let dir = tempdir().unwrap();
+    let client = test_client_with_fetcher(&dir, Arc::new(MockSubscriptionFetcher::new())).await;
+    let content =
+        "# upstream nodes\nproxies: []\n\nbase: &base { type: select }\nmode: rule # keep\n";
+    let uid = client
+        .add_profile(minimal_file_profile_request(), Some(content.into()))
+        .await
+        .unwrap()
+        .into_value();
+
+    assert_eq!(client.read_profile_file(uid).await.unwrap(), content);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn facade_add_activate_rebuilds_via_control_endpoint() {
     let dir = tempdir().unwrap();
     let client = test_client_with_fetcher(&dir, Arc::new(MockSubscriptionFetcher::new())).await;

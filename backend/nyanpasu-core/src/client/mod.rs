@@ -123,8 +123,8 @@ use nyanpasu_runtime_values::{
     core_status::ServiceHostStatus,
     effects::EffectsError,
     profiles::{
-        ProfileFileNotYamlSnafu, ProfileHasNoFileSnafu, ProfileNotFoundSnafu, ProfilesError,
-        ReadProfileFileSnafu, RemoteProfileNeedsImportSnafu,
+        ProfileHasNoFileSnafu, ProfileNotFoundSnafu, ProfilesError, ReadProfileFileSnafu,
+        RemoteProfileNeedsImportSnafu,
     },
     runtime_error::RuntimeError,
 };
@@ -2722,17 +2722,10 @@ impl NyanpasuClient {
             .definition
             .source()
             .ok_or_else(|| ProfileHasNoFileSnafu { uid: uid.clone() }.build())?;
-        let raw = snafu::ResultExt::context(
+        Ok(snafu::ResultExt::context(
             self.inner.fs.read(&source.materialized().file),
-            ReadProfileFileSnafu { uid: uid.clone() },
-        )?;
-        match &item.definition {
-            ProfileDefinition::Config { .. } => Ok(snafu::ResultExt::context(
-                crate::service::profile_file::yaml::normalize_yaml_document(&raw),
-                ProfileFileNotYamlSnafu { uid },
-            )?),
-            ProfileDefinition::Transform { .. } => Ok(raw),
-        }
+            ReadProfileFileSnafu { uid },
+        )?)
     }
 
     pub async fn save_profile_file(

@@ -1617,7 +1617,6 @@
   "error_profiles_profile_changed_during_refresh": "The profile was changed while updating, please try again",
   "error_profiles_fingerprint_definition": "Could not update the profile",
   "error_profiles_read_profile_file": "Could not read the profile file",
-  "error_profiles_profile_file_not_yaml": "The profile file is not valid YAML",
   "error_profiles_profile_file_missing": "The profile file does not exist",
   "error_profiles_read_external_profile": "Could not read the linked file {path}",
   "error_profiles_storage_failed": "Could not write the profile files",

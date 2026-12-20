@@ -1536,7 +1536,6 @@
   "error_profiles_profile_changed_during_refresh": "更新期間該設定檔已被修改，請重試",
   "error_profiles_fingerprint_definition": "無法更新該設定檔",
   "error_profiles_read_profile_file": "無法讀取設定檔",
-  "error_profiles_profile_file_not_yaml": "設定檔不是有效的 YAML 檔",
   "error_profiles_profile_file_missing": "設定檔不存在",
   "error_profiles_read_external_profile": "無法讀取關聯檔案 {path}",
   "error_profiles_storage_failed": "無法寫入設定檔",

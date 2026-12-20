@@ -257,8 +257,6 @@ export function profilesErrorMessage(
     }
     case 'profile_content_rejected':
       return profileContentMessage(error.source)
-    case 'profile_file_not_yaml':
-      return m.error_profiles_profile_file_not_yaml()
     case 'profile_deleted_during_refresh':
       return m.error_profiles_profile_deleted_during_refresh()
     case 'profile_changed_during_refresh':
@@ -498,8 +496,6 @@ function publicProfilesErrorMessage(error: PublicProfilesError): string {
       return publicSubscriptionFetchMessage(error.reason)
     case 'profile_content_rejected':
       return publicProfileContentMessage(error.reason)
-    case 'profile_file_not_yaml':
-      return m.error_profiles_profile_file_not_yaml()
     case 'profile_deleted_during_refresh':
       return m.error_profiles_profile_deleted_during_refresh()
     case 'profile_changed_during_refresh':
@@ -551,7 +547,6 @@ function publicSubscriptionFetchMessage(
 function publicProfileContentMessage(reason: PublicProfileContentKind): string {
   switch (reason) {
     case 'not_yaml_mapping':
-    case 'reserialize_yaml':
       return m.error_profiles_content_not_yaml()
     case 'missing_proxies':
       return m.error_profiles_content_missing_proxies()
@@ -1042,7 +1037,6 @@ function systemDnsErrorMessage(error: SystemDnsError): string {
 function profileContentMessage(error: ProfileContentError): string {
   switch (error.kind) {
     case 'not_yaml_mapping':
-    case 'reserialize_yaml':
       return m.error_profiles_content_not_yaml()
     case 'missing_proxies':
       return m.error_profiles_content_missing_proxies()

@@ -1536,7 +1536,6 @@
   "error_profiles_profile_changed_during_refresh": "업데이트하는 동안 프로필이 변경되었습니다. 다시 시도하세요",
   "error_profiles_fingerprint_definition": "프로필을 업데이트할 수 없습니다",
   "error_profiles_read_profile_file": "프로필 파일을 읽을 수 없습니다",
-  "error_profiles_profile_file_not_yaml": "프로필 파일이 올바른 YAML이 아닙니다",
   "error_profiles_profile_file_missing": "프로필 파일이 없습니다",
   "error_profiles_read_external_profile": "연결된 파일 {path}을(를) 읽을 수 없습니다",
   "error_profiles_storage_failed": "프로필 파일을 쓸 수 없습니다",

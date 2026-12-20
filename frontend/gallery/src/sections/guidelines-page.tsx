@@ -1,8 +1,10 @@
+import ArrowDownwardRounded from '~icons/material-symbols/arrow-downward-rounded'
 import ArrowForwardRounded from '~icons/material-symbols/arrow-forward-rounded'
+import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CheckRounded from '~icons/material-symbols/check-rounded'
 import EditRounded from '~icons/material-symbols/edit-rounded'
 import ShareRounded from '~icons/material-symbols/share-rounded'
-import { Button } from '@nyanpasu/ui'
+import { Badge, Button } from '@nyanpasu/ui'
 import { GuidelineComparison, PageHeader } from '../studio/stage'
 
 export function GuidelinesPage() {
@@ -160,6 +162,145 @@ export function GuidelinesPage() {
               <span>Explore Color System</span>
               <ArrowForwardRounded className="size-4" />
             </Button>
+          </div>
+        }
+      />
+
+      <GuidelineComparison
+        title="6. Aligned Equal-Footprint FAB Stack vs. Off-Center Mismatched Buttons"
+        rule="Stack Scroll-to-Bottom and a Primary/Utility FAB inside ONE flex flex-col items-center gap-3 container at bottom-[calc(var(--app-bottom-inset,0px)+16px)]. Match the 56×56 footprint (size-14 rounded-full secondary-container over size-14 rounded-large primary-container) so hierarchy comes from shape and tone, never misaligned sizes."
+        doTitle="Single centered 56×56 stack"
+        doNote="Shared vertical centerline, matched footprint, shape/tone contrast, and semantic tokens."
+        doDemo={
+          <div className="flex justify-end pr-2">
+            <div className="flex flex-col items-center gap-3">
+              <div className="relative">
+                <Button
+                  variant="tonal"
+                  icon
+                  aria-label="Jump to latest"
+                  className="bg-secondary-container text-on-secondary-container size-14 rounded-full shadow-sm"
+                >
+                  <ArrowDownwardRounded className="size-6" />
+                </Button>
+                <Badge
+                  size="count"
+                  variant="primary"
+                  className="pointer-events-none absolute -top-1 -right-1 px-1.5"
+                >
+                  12
+                </Badge>
+              </div>
+              <Button variant="fab" icon aria-label="Test latency">
+                <BoltRounded className="size-6" />
+              </Button>
+            </div>
+          </div>
+        }
+        dontTitle="Right-aligned 48px over 56px + ad-hoc colors"
+        dontNote="Independent right-4 positioning drifts the 48px centerline 4px off the 56px FAB, and raw alpha/green hacks break dynamic palettes."
+        dontDemo={
+          <div className="flex justify-end pr-2">
+            <div className="flex flex-col items-end gap-3">
+              <Button
+                variant="tonal"
+                icon
+                aria-label="Off-center scroll button"
+                className="bg-secondary-container text-on-secondary-container size-12 rounded-full shadow-sm"
+              >
+                <ArrowDownwardRounded className="size-6" />
+              </Button>
+              <Button
+                variant="fab"
+                icon
+                aria-label="Ad-hoc delay test"
+                className="bg-primary-container/35 backdrop-blur"
+              >
+                <BoltRounded className="size-6" />
+              </Button>
+            </div>
+          </div>
+        }
+      />
+
+      <GuidelineComparison
+        title="7. Synced Anchor-Origin Pop Motion vs. Clipped Borders & Mismatched Curves"
+        rule="All floating popups (Popover, DropdownMenu, ContextMenu, Menubar, SplitButton, Select, HoverCard) share getPopupRevealMotion() from @nyanpasu/ui/m3e-motion — GPU-composited scaleX/scaleY/x/y + opacity from the resolved transform-origin so superellipse(1.25) borders and drop shadows are never clipped."
+        doTitle="One shared unclipped reveal curve"
+        doNote="Popover uses defaultSpatial/Effects; compact menus, Select, and HoverCard use fastSpatial/Effects with the same transform + opacity reveal and reduced-motion fade fallback."
+        doDemo={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-primary-container text-on-primary-container rounded-full px-3 py-1 font-medium">
+              Popover · default
+            </span>
+            <span className="bg-secondary-container text-on-secondary-container rounded-full px-3 py-1 font-medium">
+              DropdownMenu · fast
+            </span>
+            <span className="bg-secondary-container text-on-secondary-container rounded-full px-3 py-1 font-medium">
+              Select · fast
+            </span>
+            <span className="bg-secondary-container text-on-secondary-container rounded-full px-3 py-1 font-medium">
+              HoverCard · fast
+            </span>
+          </div>
+        }
+        dontTitle="Per-component scaleY or linear fades"
+        dontNote="Makes menus feel disconnected from the Activity Center popover and ignores collision-flipped data-side / data-align."
+        dontDemo={
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="bg-surface-container-highest text-on-surface-variant rounded-small px-3 py-1 font-mono">
+              Popover: clipPath
+            </span>
+            <span className="bg-surface-container-highest text-on-surface-variant rounded-small px-3 py-1 font-mono">
+              Menu: scaleY(0.92)
+            </span>
+            <span className="bg-surface-container-highest text-on-surface-variant rounded-small px-3 py-1 font-mono">
+              HoverCard: y-offset
+            </span>
+          </div>
+        }
+      />
+      <GuidelineComparison
+        title="8. Gesture- & Scroll-Driven Motion vs. Binary Threshold Pops"
+        rule="Continuous interactions (scroll, drag, swipe, resize) must follow the user's action 1:1 from 0 to 1 without per-frame React setState re-renders. Measure stable layout coordinates (offsetTop/offsetHeight), use mask-image instead of clip-path for soft shelf clipping, clear transient inline styles at rest, and respect prefers-reduced-motion."
+        doTitle="Continuous 1:1 interpolation (0..1)"
+        doNote="Card tuck, mask fade, shelf icon width/opacity, and history count all track scroll position directly — reversing mid-scroll reverses smoothly with zero jitter."
+        doDemo={
+          <div className="flex flex-col gap-2 text-xs">
+            <div className="flex items-center justify-between font-mono text-[11px]">
+              <span className="text-on-surface-variant">offsetTop + rAF</span>
+              <span className="text-ok">0 React renders/frame</span>
+            </div>
+            <div className="bg-surface-container-highest h-2 overflow-hidden rounded-full">
+              <div className="from-primary/40 to-primary h-full w-2/3 rounded-full bg-gradient-to-r" />
+            </div>
+            <div className="text-on-surface-variant flex justify-between font-mono text-[10px]">
+              <span>0.0 (free)</span>
+              <span>0.25 (enter)</span>
+              <span>0.75 (docked)</span>
+              <span>1.0</span>
+            </div>
+          </div>
+        }
+        dontTitle="Detached state threshold + getBoundingClientRect"
+        dontNote="Calling setState on every scroll frame while reading transformed rects causes feedback jitter, abrupt >0.08 pops, and stale mid-gesture states."
+        dontDemo={
+          <div className="flex flex-col gap-2 text-xs">
+            <div className="flex items-center justify-between font-mono text-[11px]">
+              <span className="text-on-surface-variant">
+                if (overlap &gt; 0.08) setState()
+              </span>
+              <span className="text-error">feedback loop</span>
+            </div>
+            <div className="bg-surface-container-highest flex h-2 overflow-hidden rounded-full">
+              <div className="bg-error/50 h-full w-1/3" />
+              <div className="bg-error h-full w-2/3" />
+            </div>
+            <div className="text-on-surface-variant flex justify-between font-mono text-[10px]">
+              <span>hidden</span>
+              <span>hard pop!</span>
+              <span>visible</span>
+            </div>
           </div>
         }
       />

@@ -400,11 +400,16 @@ export const Button = ({
         )}
       </AnimatePresence>
 
-      <Suspense>
-        {rippleEnabled && (
-          <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
-        )}
-      </Suspense>
+      {rippleEnabled && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] [corner-shape:inherit]"
+        >
+          <Suspense>
+            <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
+          </Suspense>
+        </span>
+      )}
     </Comp>
   )
 }

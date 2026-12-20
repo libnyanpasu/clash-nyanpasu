@@ -13,7 +13,7 @@ import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import ShareRounded from '~icons/material-symbols/share-rounded'
 import TuneRounded from '~icons/material-symbols/tune-rounded'
 import WarningRounded from '~icons/material-symbols/warning-rounded'
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   ActivityEntryButton,
   AdaptiveDialog,
@@ -101,18 +101,16 @@ import {
   SharedTooltip,
   SharedTooltipTrigger,
   Slider,
-  Snackbar,
-  SnackbarAction,
-  SnackbarClose,
-  SnackbarDescription,
-  SnackbarTitle,
+  ToastPill,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   useAlertDialog,
   useDialog,
+  useFloatingBottomInset,
+  useManualFloatingObstacle,
   useModal,
-  useSnackbar,
+  useToast,
   type AlertTone,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
@@ -418,14 +416,10 @@ function AnchorMenuTrigger() {
 }
 
 export function OverlaysFeedbackPage() {
-  const snackbar = useSnackbar()
+  const toast = useToast()
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [snackbarOpen, setSnackbarOpen] = useState(false)
   const [alertResult, setAlertResult] = useState(
     'No confirmation triggered yet',
-  )
-  const [lastSnackbarAction, setLastSnackbarAction] = useState<string | null>(
-    null,
   )
   const [progress, setProgress] = useState(62)
   const [sysProxy, setSysProxy] = useState(true)
@@ -438,7 +432,7 @@ export function OverlaysFeedbackPage() {
       <PageHeader
         eyebrow="Components · Overlays & Feedback"
         title="Modals, Drawers, Menus, Tooltips & Feedback"
-        description="Persistent modal lifecycle with shared-layout origin morphing, AdaptiveDialog, Android 17 surface-container-high overlays, HoverCard previews, and M3 progress/snackbar feedback."
+        description="Persistent modal lifecycle with shared-layout origin morphing, AdaptiveDialog, Android 17 surface-container-high overlays, HoverCard previews, M3 progress indicators, and unified Toast pill feedback."
         badges={[
           'Dialog',
           'AlertDialog',
@@ -455,7 +449,7 @@ export function OverlaysFeedbackPage() {
           'SharedTooltip',
           'LoadingIndicator',
           'Progress',
-          'Snackbar',
+          'Toast',
         ]}
       />
 
@@ -1062,9 +1056,9 @@ export function OverlaysFeedbackPage() {
       </SpecimenCard>
 
       <SpecimenCard
-        title="Progress Indicators, Tooltips & Snackbar"
-        description="Use Loading / Indeterminate feedback for 200ms–5s waits and Determinate Progress for longer tasks. Tooltips and Snackbars use inverse-surface high-contrast ink."
-        slots={['snackbar']}
+        title="Progress Indicators & Tooltips"
+        description="Use Loading / Indeterminate feedback for 200ms–5s waits and Determinate Progress for longer tasks. Tooltips use inverse-surface high-contrast ink."
+        slots={['tooltip-content']}
         controls={
           <div className="flex w-full max-w-sm flex-col gap-1">
             <div className="flex justify-between text-xs">
@@ -1198,65 +1192,6 @@ export function OverlaysFeedbackPage() {
               </div>
             </SharedTooltip>
 
-            <Button
-              variant="flat"
-              className="gap-1.5"
-              onClick={() => setSnackbarOpen(true)}
-            >
-              <NotificationsRounded className="size-4" />
-              <span>Controlled Snackbar</span>
-            </Button>
-
-            <Button
-              variant="stroked"
-              className="gap-1.5"
-              onClick={() =>
-                snackbar.enqueue({
-                  title: 'Profile Synchronized',
-                  message: 'Updated 182 proxy nodes from remote subscription.',
-                  actionLabel: 'Undo',
-                  onAction: () => setLastSnackbarAction('Undid profile sync'),
-                  closeLabel: 'Dismiss snackbar',
-                })
-              }
-            >
-              <NotificationsRounded className="size-4" />
-              <span>Show or replace Snackbar</span>
-            </Button>
-
-            <Button
-              variant="stroked"
-              className="gap-1.5"
-              onClick={() =>
-                snackbar.enqueue({
-                  message:
-                    'Failed to reach Clash controller on 127.0.0.1:9090.',
-                  actionLabel: 'Retry',
-                  tone: 'error',
-                  onAction: () => setLastSnackbarAction('Retried connection'),
-                })
-              }
-            >
-              <ErrorRounded className="size-4" />
-              <span>Enqueue Error Tone</span>
-            </Button>
-
-            <div className="flex gap-2">
-              {[
-                {},
-                { unread: true },
-                { running: true },
-                { count: 2 },
-                { count: 3, running: true, value: 62 },
-              ].map((state, index) => (
-                <ActivityEntryButton
-                  key={index}
-                  label="Activity"
-                  expanded={false}
-                  {...state}
-                />
-              ))}
-            </div>
             <NoticeStack>
               <NoticeCard
                 tone="warning"
@@ -1264,33 +1199,327 @@ export function OverlaysFeedbackPage() {
                 title="Restarting the proxy core"
                 body="Attempt 2"
                 closeLabel="Dismiss"
-                onClose={() => snackbar.show({ message: 'Dismissed' })}
+                onClose={() => toast.show('Dismissed notice')}
               />
             </NoticeStack>
-            {lastSnackbarAction && (
-              <span className="text-on-surface-variant text-xs">
-                Last action: {lastSnackbarAction}
-              </span>
-            )}
-
-            <Snackbar open={snackbarOpen} onOpenChange={setSnackbarOpen}>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <SnackbarTitle>Theme Applied</SnackbarTitle>
-                <SnackbarDescription>
-                  Profile synchronized with 2025 M3E theme tokens.
-                </SnackbarDescription>
-              </div>
-              <SnackbarAction
-                altText="Undo theme change"
-                onClick={() => setLastSnackbarAction('Undid controlled toast')}
-              >
-                Undo
-              </SnackbarAction>
-              <SnackbarClose aria-label="Close snackbar" />
-            </Snackbar>
           </div>
         </div>
       </SpecimenCard>
+
+      <ActivityEntryShowcase />
+
+      <ToastShowcase />
     </div>
+  )
+}
+
+type BellDemoMode = 'idle' | 'unread' | 'count' | 'indeterminate' | 'progress'
+
+function ActivityEntryShowcase() {
+  const [mode, setMode] = useState<BellDemoMode>('idle')
+  const [progress, setProgress] = useState(62)
+
+  const stateProps =
+    mode === 'unread'
+      ? { unread: true }
+      : mode === 'count'
+        ? { count: 3 }
+        : mode === 'indeterminate'
+          ? { running: true }
+          : mode === 'progress'
+            ? { running: true, value: progress, count: 2 }
+            : {}
+
+  const modes: { id: BellDemoMode; label: string }[] = [
+    { id: 'idle', label: 'Idle Bell' },
+    { id: 'unread', label: 'Unread (Ring)' },
+    { id: 'count', label: 'Count (3)' },
+    { id: 'indeterminate', label: 'Running (Unknown ETA)' },
+    { id: 'progress', label: 'Running (%)' },
+  ]
+
+  return (
+    <SpecimenCard
+      title="Activity Entry SVG Choreography (ActivityEntryButton)"
+      description="Replaces the outer CircularProgress ring with a pure Motion SVG state machine: calm outline bell when idle, pendulum-ringing bell with soundwave arcs when unread/counted, and an animated hourglass (continuous seamless 180° flip cycle for unknown-duration tasks, draining/filling sand for determinate tasks)."
+      slots={['activity-entry-button']}
+      defaultSurface="nested-well"
+      controls={
+        <div className="flex w-full flex-wrap items-center gap-2">
+          {modes.map((item) => (
+            <Button
+              key={item.id}
+              size="xs"
+              variant={mode === item.id ? 'tonal' : 'basic'}
+              onClick={() => setMode(item.id)}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+      }
+    >
+      <div className="flex flex-wrap items-center gap-6">
+        <div className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large flex items-center gap-4 px-5 py-4">
+          <ActivityEntryButton
+            label="Interactive activity entry"
+            expanded={false}
+            {...stateProps}
+          />
+          <div className="text-xs">
+            <div className="text-on-surface font-semibold">
+              {modes.find((item) => item.id === mode)?.label}
+            </div>
+            <div className="text-on-surface-variant">
+              Switch states above to inspect the Motion SVG transition.
+            </div>
+          </div>
+        </div>
+
+        {mode === 'progress' && (
+          <label className="flex min-w-48 flex-1 items-center gap-3 text-xs">
+            <span className="text-on-surface-variant shrink-0 font-medium">
+              Progress
+            </span>
+            <Slider
+              min={0}
+              max={100}
+              value={progress}
+              onValueChange={setProgress}
+              className="flex-1"
+            />
+            <span className="text-on-surface w-9 text-right font-mono tabular-nums">
+              {progress}%
+            </span>
+          </label>
+        )}
+      </div>
+    </SpecimenCard>
+  )
+}
+
+function ToastShowcase() {
+  const toast = useToast()
+  const { insetPx, obstacles } = useFloatingBottomInset('toast')
+  const [lastResult, setLastResult] = useState<string>('Idle')
+  const [simulateTallDock, setSimulateTallDock] = useState(false)
+  const burstRef = useRef(0)
+
+  useManualFloatingObstacle('demo-tall-dock', simulateTallDock ? 132 : 0, {
+    active: simulateTallDock,
+    tier: 'dock',
+    gap: 12,
+  })
+
+  const handleSpamBurst = () => {
+    burstRef.current += 1
+    const round = burstRef.current
+    const outcomes = [
+      toast.show({ message: `Saved item #${round}.1`, duration: 'short' }),
+      toast.show({ message: `Saved item #${round}.2`, duration: 'short' }),
+      toast.show({ message: `Saved item #${round}.3`, duration: 'short' }),
+      toast.show({ message: `Saved item #${round}.4`, duration: 'short' }),
+      toast.show({ message: `Saved item #${round}.5`, duration: 'short' }),
+    ]
+    const dropped = outcomes.filter((item) => item.status === 'dropped').length
+    const deduped = outcomes.filter((item) => item.status === 'deduped').length
+    setLastResult(
+      `Burst of 5 → queued serially (maxQueue=3), ${dropped} dropped, ${deduped} deduped`,
+    )
+  }
+
+  return (
+    <SpecimenCard
+      title="Unified Toast (Android Pill · Action Alias · Auto-Elevation)"
+      description="Single-slot, pill-shaped feedback host replacing the separate Snackbar surface. Passive confirmations, actionable Undo/Retry prompts (toast.snackbar alias), and error tones all share one morphing pill that automatically lifts above active bottom floating obstacles via FloatingInsetProvider."
+      slots={['toast', 'toast-viewport', 'toast-action']}
+      defaultSurface="nested-well"
+      controls={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
+            <span className="bg-surface-container-highest text-on-surface rounded-full px-2.5 py-0.5">
+              active: {toast.active ? '1' : '0'}
+            </span>
+            <span className="bg-surface-container-highest text-on-surface rounded-full px-2.5 py-0.5">
+              queued: {toast.queuedCount}/3
+            </span>
+            <span className="bg-surface-container-highest text-on-surface-variant rounded-full px-2.5 py-0.5">
+              dropped: {toast.droppedCount}
+            </span>
+            <span className="bg-secondary-container text-on-secondary-container rounded-full px-2.5 py-0.5">
+              bottom inset: {insetPx}px ({obstacles.length}{' '}
+              {obstacles.length === 1 ? 'obstacle' : 'obstacles'})
+            </span>
+          </div>
+          <span className="text-on-surface-variant">{lastResult}</span>
+        </div>
+      }
+      code={`const toast = useToast()
+
+// Passive Android pill (LENGTH_SHORT 2s / LENGTH_LONG 3.5s)
+toast.show('Copied to clipboard')
+
+// Duplicate key resets timer & nudges pill instead of stacking
+toast.show({ key: 'copy', message: 'Copied to clipboard' })
+
+// Actionable variant (replaces separate Snackbar styling & viewport)
+toast.snackbar({
+  message: 'Cleared 4 history items',
+  actionLabel: 'Undo',
+  onAction: restoreItems,
+})`}
+    >
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="tonal"
+            onClick={() => {
+              const res = toast.show({
+                key: 'copied',
+                message: 'Copied to clipboard',
+                duration: 'short',
+              })
+              setLastResult(`Short pill → ${res.status}`)
+            }}
+          >
+            Short (2s · Dedupe)
+          </Button>
+
+          <Button
+            size="sm"
+            variant="tonal"
+            onClick={() => {
+              const res = toast.show({
+                message: 'Paused live traffic stream',
+                duration: 'long',
+              })
+              setLastResult(`Long pill → ${res.status}`)
+            }}
+          >
+            Long (3.5s)
+          </Button>
+
+          <Button
+            size="sm"
+            variant="stroked"
+            className="gap-1.5"
+            onClick={() => {
+              toast.snackbar({
+                title: 'Synced',
+                message: 'Updated 182 nodes',
+                actionLabel: 'Undo',
+                onAction: () => setLastResult('Clicked Undo inside Toast pill'),
+              })
+              setLastResult('Actionable toast (snackbar alias)')
+            }}
+          >
+            <NotificationsRounded className="size-4" />
+            <span>Action Toast (Undo)</span>
+          </Button>
+
+          <Button
+            size="sm"
+            variant="stroked"
+            className="gap-1.5"
+            onClick={() => {
+              toast.snackbar({
+                message: 'Controller unreachable on 127.0.0.1:9090',
+                tone: 'error',
+                actionLabel: 'Retry',
+                onAction: () =>
+                  setLastResult('Clicked Retry inside error Toast pill'),
+              })
+              setLastResult('Error tone toast')
+            }}
+          >
+            <ErrorRounded className="size-4" />
+            <span>Error Toast (Retry)</span>
+          </Button>
+
+          <Button size="sm" variant="stroked" onClick={handleSpamBurst}>
+            Spam 5× (Test Cap)
+          </Button>
+
+          <Button
+            size="sm"
+            variant={simulateTallDock ? 'tonal' : 'basic'}
+            onClick={() => setSimulateTallDock((prev) => !prev)}
+          >
+            {simulateTallDock
+              ? 'Tall Dock Obstacle: ON (132px)'
+              : 'Simulate Tall Dock (+132px)'}
+          </Button>
+
+          <Button
+            size="sm"
+            variant="basic"
+            onClick={() => {
+              toast.dismiss(true)
+              setLastResult('Dismissed & cleared queue')
+            }}
+          >
+            Dismiss All
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-on-surface-variant text-xs font-medium">
+            Static anatomy:
+          </span>
+          <ToastPill message="Copied to clipboard" />
+          <ToastPill
+            title="Synced"
+            message="182 nodes updated"
+            actionLabel="Undo"
+          />
+          <ToastPill
+            tone="error"
+            message="Controller unreachable"
+            actionLabel="Retry"
+          />
+        </div>
+
+        <div className="border-outline-variant/40 bg-surface-container-lowest dark:bg-surface-container rounded-large overflow-hidden border text-xs">
+          <div className="text-on-surface-variant border-outline-variant/30 grid grid-cols-[120px_1fr_1fr] border-b px-3 py-2 font-semibold">
+            <span>Primitive</span>
+            <span>When to use</span>
+            <span>Avoid</span>
+          </div>
+          <div className="border-outline-variant/20 grid grid-cols-[120px_1fr_1fr] gap-2 border-b px-3 py-2">
+            <span className="text-on-surface font-semibold">Toast (pill)</span>
+            <span className="text-on-surface-variant">
+              Rare passive confirmations (e.g. &ldquo;Copied&rdquo;). Single
+              slot, auto-dismisses, auto-lifts above docks.
+            </span>
+            <span className="text-on-surface-variant">
+              Frequent background poll spam or long diagnostic dumps.
+            </span>
+          </div>
+          <div className="border-outline-variant/20 grid grid-cols-[120px_1fr_1fr] gap-2 border-b px-3 py-2">
+            <span className="text-on-surface font-semibold">
+              Toast (action)
+            </span>
+            <span className="text-on-surface-variant">
+              Same pill surface via <code>toast.snackbar()</code> alias for{' '}
+              <code>Undo</code> / <code>Retry</code>.
+            </span>
+            <span className="text-on-surface-variant">
+              Separate rectangular Snackbar bars or duplicate viewports.
+            </span>
+          </div>
+          <div className="grid grid-cols-[120px_1fr_1fr] gap-2 px-3 py-2">
+            <span className="text-on-surface font-semibold">NoticeCard</span>
+            <span className="text-on-surface-variant">
+              Errors, updates, and persistent events routed into Activity
+              Center.
+            </span>
+            <span className="text-on-surface-variant">
+              Trivial micro-confirmations like copying text.
+            </span>
+          </div>
+        </div>
+      </div>
+    </SpecimenCard>
   )
 }

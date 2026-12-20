@@ -217,9 +217,6 @@ cases!(
     NotYamlMapping {
         source: yaml_source(),
     },
-    ReserializeYaml {
-        source: yaml_source(),
-    },
     MissingProxies,
     EmptyScript,
 );
@@ -295,10 +292,6 @@ cases!(
     ReadProfileFile {
         uid: sample(json!("profile-1")),
         source: profile_file_error_cases(present).remove(0),
-    },
-    ProfileFileNotYaml {
-        uid: sample(json!("profile-1")),
-        source: profile_content_error_cases(present).remove(0),
     },
     ProfileFileMissing {
         uid: sample(json!("profile-1")),

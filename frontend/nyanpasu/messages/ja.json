@@ -1536,7 +1536,6 @@
   "error_profiles_profile_changed_during_refresh": "更新中にファイルが変更されました。もう一度お試しください",
   "error_profiles_fingerprint_definition": "ファイルを更新できませんでした",
   "error_profiles_read_profile_file": "ファイルを読み取れませんでした",
-  "error_profiles_profile_file_not_yaml": "ファイルは有効な YAML ではありません",
   "error_profiles_profile_file_missing": "ファイルが存在しません",
   "error_profiles_read_external_profile": "リンクされたファイル {path} を読み取れませんでした",
   "error_profiles_storage_failed": "ファイルを書き込めませんでした",

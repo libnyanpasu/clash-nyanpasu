@@ -9414,7 +9414,6 @@ export type Principal =
 /**  Downloaded or read content that is not a valid profile document. */
 export type ProfileContentError =
   | { kind: 'not_yaml_mapping' }
-  | { kind: 'reserialize_yaml' }
   | { kind: 'missing_proxies' }
   | { kind: 'empty_script' }
 
@@ -10953,11 +10952,6 @@ export type ProfilesError_Deserialize =
   | { kind: 'profile_changed_during_refresh'; uid: ProfileId }
   | { kind: 'fingerprint_definition'; uid: ProfileId }
   | { kind: 'read_profile_file'; uid: ProfileId; source: ProfileFileError }
-  | {
-      kind: 'profile_file_not_yaml'
-      uid: ProfileId
-      source: ProfileContentError
-    }
   | { kind: 'profile_file_missing'; uid: ProfileId; path: ErrorPath }
   | {
       kind: 'read_external_profile'
@@ -11027,11 +11021,6 @@ export type ProfilesError_Serialize =
   | { kind: 'profile_changed_during_refresh'; uid: ProfileId }
   | { kind: 'fingerprint_definition'; uid: ProfileId }
   | { kind: 'read_profile_file'; uid: ProfileId; source: ProfileFileError }
-  | {
-      kind: 'profile_file_not_yaml'
-      uid: ProfileId
-      source: ProfileContentError
-    }
   | { kind: 'profile_file_missing'; uid: ProfileId; path: ErrorPath }
   | {
       kind: 'read_external_profile'
@@ -11935,7 +11924,7 @@ export type PublicPortResolveKind =
 
 /**  Safe public profile content validation failure reason. */
 export type PublicProfileContentKind =
-  'not_yaml_mapping' | 'reserialize_yaml' | 'missing_proxies' | 'empty_script'
+  'not_yaml_mapping' | 'missing_proxies' | 'empty_script'
 
 /**  Safe public profile sync read error discriminant. */
 export type PublicProfileSyncReadError =
@@ -11965,7 +11954,6 @@ export type PublicProfilesError_Deserialize =
   | { kind: 'refresh_in_progress' }
   | { kind: 'fetch_subscription'; reason: PublicSubscriptionFetchKind }
   | { kind: 'profile_content_rejected'; reason: PublicProfileContentKind }
-  | { kind: 'profile_file_not_yaml' }
   | { kind: 'profile_deleted_during_refresh' }
   | { kind: 'profile_changed_during_refresh' }
   | { kind: 'fingerprint_definition' }
@@ -11996,7 +11984,6 @@ export type PublicProfilesError_Serialize =
   | { kind: 'refresh_in_progress' }
   | { kind: 'fetch_subscription'; reason: PublicSubscriptionFetchKind }
   | { kind: 'profile_content_rejected'; reason: PublicProfileContentKind }
-  | { kind: 'profile_file_not_yaml' }
   | { kind: 'profile_deleted_during_refresh' }
   | { kind: 'profile_changed_during_refresh' }
   | { kind: 'fingerprint_definition' }

@@ -551,7 +551,6 @@ fn is_unsafe_profile_file_path(error: &ProfileFileError) -> bool {
 fn project_profile_content_error(error: &ProfileContentError) -> PublicProfileContentKind {
     match error {
         ProfileContentError::NotYamlMapping { .. } => PublicProfileContentKind::NotYamlMapping,
-        ProfileContentError::ReserializeYaml { .. } => PublicProfileContentKind::ReserializeYaml,
         ProfileContentError::MissingProxies => PublicProfileContentKind::MissingProxies,
         ProfileContentError::EmptyScript => PublicProfileContentKind::EmptyScript,
     }
@@ -601,7 +600,6 @@ fn project_profiles_error(error: &ProfilesError) -> PublicProfilesError {
                 reason: project_profile_content_error(source),
             }
         }
-        ProfilesError::ProfileFileNotYaml { .. } => PublicProfilesError::ProfileFileNotYaml,
         ProfilesError::ProfileDeletedDuringRefresh { .. } => {
             PublicProfilesError::ProfileDeletedDuringRefresh
         }

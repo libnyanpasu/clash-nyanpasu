@@ -23,11 +23,6 @@ pub enum ProfileContentError {
         #[serde(skip)]
         source: yaml_serde::Error,
     },
-    #[snafu(display("could not reserialize the YAML mapping"))]
-    ReserializeYaml {
-        #[serde(skip)]
-        source: yaml_serde::Error,
-    },
     #[snafu(display("the subscription contains neither `proxies` nor `proxy-providers`"))]
     MissingProxies,
     #[snafu(display("the script is empty"))]
@@ -120,11 +115,6 @@ pub enum ProfilesError {
     ReadProfileFile {
         uid: ProfileId,
         source: ProfileFileError,
-    },
-    #[snafu(display("the file of profile {uid} is not a YAML mapping"))]
-    ProfileFileNotYaml {
-        uid: ProfileId,
-        source: ProfileContentError,
     },
     #[snafu(display("the file {path} of profile {uid} does not exist"))]
     ProfileFileMissing { uid: ProfileId, path: ErrorPath },

@@ -45,7 +45,6 @@ pub enum PublicFailure {
 #[serde(rename_all = "snake_case")]
 pub enum PublicProfileContentKind {
     NotYamlMapping,
-    ReserializeYaml,
     MissingProxies,
     EmptyScript,
 }
@@ -79,7 +78,6 @@ pub enum PublicProfilesError {
     RefreshInProgress,
     FetchSubscription { reason: PublicSubscriptionFetchKind },
     ProfileContentRejected { reason: PublicProfileContentKind },
-    ProfileFileNotYaml,
     ProfileDeletedDuringRefresh,
     ProfileChangedDuringRefresh,
     FingerprintDefinition,

@@ -155,7 +155,6 @@ pub enum RuntimeError {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProfileContentError {
     NotYamlMapping {},
-    ReserializeYaml {},
     MissingProxies,
     EmptyScript,
 }
@@ -224,10 +223,6 @@ pub enum ProfilesError {
     ReadProfileFile {
         uid: ProfileId,
         source: ProfileFileError,
-    },
-    ProfileFileNotYaml {
-        uid: ProfileId,
-        source: ProfileContentError,
     },
     ProfileFileMissing {
         uid: ProfileId,

@@ -30,7 +30,7 @@ import {
   ItemValue,
 } from '@nyanpasu/ui/item-group'
 import { Modal, ModalAnchor, useModal } from '@nyanpasu/ui/modal'
-import { Snackbar } from '@nyanpasu/ui/snackbar'
+import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
@@ -312,8 +312,8 @@ function StorageMoveBothAction({
 export default function StorageLocationsSection() {
   const api = useQueryApi()
   const { locations, usage } = useAppDirs()
+  const toast = useToast()
   const relocation = useStorageRelocation().query.data
-  const [copied, setCopied] = useState(false)
   // Kept after the dialog closes so its content stays during the exit.
   const [form, setForm] = useState<RelocationForm | null>(null)
 
@@ -324,7 +324,12 @@ export default function StorageLocationsSection() {
       root,
     }
 
-  const handleCopied = () => setCopied(true)
+  const handleCopied = () =>
+    toast.show({
+      key: 'storage-location-copied',
+      message: m.settings_storage_location_path_copied(),
+      duration: 'short',
+    })
 
   // Sizes wait for the final figures; the usage section shows the running totals.
   const measuring = usage.data ? !usage.data.done : usage.isPending
@@ -426,10 +431,6 @@ export default function StorageLocationsSection() {
           <StorageRelocationDialog form={form} />
         </Modal>
       )}
-
-      <Snackbar open={copied} onOpenChange={setCopied} duration={3000}>
-        {m.settings_storage_location_path_copied()}
-      </Snackbar>
     </ItemSection>
   )
 }

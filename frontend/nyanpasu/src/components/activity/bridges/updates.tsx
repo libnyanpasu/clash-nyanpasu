@@ -1,5 +1,5 @@
 import { createContext, useEffect, useRef, type PropsWithChildren } from 'react'
-import { useSnackbar } from '@nyanpasu/ui/snackbar'
+import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
 import { useSync } from '@nyanpasu/query'
 import { useCapabilities } from '../../auth/capabilities'
@@ -19,7 +19,7 @@ export function UpdatesBridge({ children }: PropsWithChildren) {
     status: { data },
   } = useSync({ enabled: canCall('get_sync_status') })
   const cancellation = useRef(false)
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
   const manual = useRef(false)
   const previous = useRef<typeof snapshot>(undefined)
   const sync = useRef<typeof data>(undefined)
@@ -38,10 +38,10 @@ export function UpdatesBridge({ children }: PropsWithChildren) {
     ) {
       cancellation.current = false
       if (snapshot.phase === 'cancelled')
-        enqueue({ message: m.settings_about_update_cancelled() })
+        snackbar({ message: m.settings_about_update_cancelled() })
     }
     previous.current = snapshot
-  }, [snapshot, publish, enqueue])
+  }, [snapshot, publish, snackbar])
   useEffect(() => {
     if (!data || (sync.current && data.revision <= sync.current.revision))
       return

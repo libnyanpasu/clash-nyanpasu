@@ -13,8 +13,8 @@ import {
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
-import { useSnackbar } from '@nyanpasu/ui/snackbar'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
+import { useToast } from '@nyanpasu/ui/toast'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
@@ -53,7 +53,7 @@ const DelayTestButton = ({
   disabled: boolean
 }) => {
   const { updateGroupDelay } = useClashProxies()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
 
   const blockTask = useBlockTask(
     `tray-delay-group-test-${group ?? ''}`,
@@ -75,7 +75,7 @@ const DelayTestButton = ({
       await blockTask.execute()
     } catch (error) {
       console.error('[tray-menu] failed to test group delay', error)
-      enqueue({
+      snackbar({
         tone: 'error',
         message: m.proxies_group_delay_test_title(),
       })
@@ -110,7 +110,7 @@ const ClearFixedButton = ({
   disabled: boolean
 }) => {
   const { clearProxyFixed } = useClashProxies()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
 
   const [isPending, setIsPending] = useState(false)
 
@@ -125,9 +125,9 @@ const ClearFixedButton = ({
       await clearProxyFixed(group)
     } catch (error) {
       // A dialog would take focus and dismiss the tray menu; keep feedback
-      // in-window via the snackbar and log the failure.
+      // in-window via toast and log the failure.
       console.error('[tray-menu] failed to restore automatic selection', error)
-      enqueue({
+      snackbar({
         tone: 'error',
         message: m.proxies_clear_fixed_failed_message({ group }),
       })
@@ -175,7 +175,7 @@ const ProxyButton = ({
   onSelect: (proxy: ClashProxiesQueryProxyItem) => Promise<boolean>
   onDelayTest: (proxy: ClashProxiesQueryProxyItem) => Promise<void>
 }) => {
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
 
   const [isSelecting, setIsSelecting] = useState(false)
 
@@ -210,7 +210,7 @@ const ProxyButton = ({
       await delayTask.execute()
     } catch (error) {
       console.error('[tray-menu] failed to test proxy delay', error)
-      enqueue({
+      snackbar({
         tone: 'error',
         message: `${proxy.name}: ${m.proxies_delay_history_failed()}`,
       })
@@ -325,7 +325,7 @@ function RouteComponent() {
 
   const { hasPermission } = useCapabilities()
   const { value: proxyMode } = useProxyMode()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
   const appWindow = useWindowAdapter()
 
   const canProxy = hasPermission('proxy:write')
@@ -373,9 +373,9 @@ function RouteComponent() {
         return true
       } catch (error) {
         // A dialog would take focus and dismiss the tray menu; keep feedback
-        // in-window via the snackbar and log the failure.
+        // in-window via toast and log the failure.
         console.error('[tray-menu] failed to select proxy', error)
-        enqueue({
+        snackbar({
           tone: 'error',
           message: m.proxies_select_failed_message({
             group: groupName,
@@ -386,7 +386,7 @@ function RouteComponent() {
         return false
       }
     },
-    [groupName, selectProxy, appWindow, enqueue],
+    [groupName, selectProxy, appWindow, snackbar],
   )
 
   const handleDelayTest = useCallback(

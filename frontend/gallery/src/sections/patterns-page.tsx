@@ -784,30 +784,26 @@ export function PatternsPage() {
           </Card>
 
           <Card
-            className="flex min-h-0 flex-col overflow-hidden"
+            className="relative flex min-h-0 flex-col overflow-hidden"
             style={{
               width: `${Math.min(widgetWidth, 320)}px`,
               height: `${widgetHeight}px`,
             }}
           >
-            <CardContent className="flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-hidden p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <SettingsRounded className="text-primary size-4" />
-                  <span className="text-on-surface text-xs font-semibold">
-                    Throughput
-                  </span>
+            <Sparkline
+              data={SAMPLE_THROUGHPUT}
+              className="pointer-events-none absolute inset-0 z-0"
+            />
+
+            <CardContent className="relative z-10 flex min-h-0 flex-1 flex-col justify-between gap-2 overflow-hidden p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-on-surface flex min-w-0 items-center gap-2 text-sm leading-tight font-bold">
+                  <SettingsRounded aria-hidden className="size-5 shrink-0" />
+                  <span className="truncate">Throughput</span>
                 </div>
-                <span className="text-primary font-mono text-sm font-semibold tabular-nums">
+                <span className="text-on-surface shrink-0 font-mono text-sm font-bold tabular-nums text-shadow-xs">
                   68.4 MB/s
                 </span>
-              </div>
-
-              <div className="rounded-medium min-h-0 flex-1 overflow-hidden">
-                <Sparkline
-                  data={SAMPLE_THROUGHPUT}
-                  className="text-primary size-full"
-                />
               </div>
 
               <div className="flex h-10 shrink-0 gap-2">

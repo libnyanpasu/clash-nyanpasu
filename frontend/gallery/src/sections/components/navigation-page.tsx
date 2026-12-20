@@ -10,7 +10,8 @@ import SearchRounded from '~icons/material-symbols/search-rounded'
 import SettingsOutlineRounded from '~icons/material-symbols/settings-outline-rounded'
 import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
-import { useState } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FIXED_ICON_HUES } from '@nyanpasu/theme/spec'
 import {
   Accordion,
@@ -40,6 +41,12 @@ import {
   DndGrid,
   DndGridItem,
   DndGridRoot,
+  ItemAction,
+  ItemGroup,
+  ItemSection,
+  ItemSectionHeader,
+  ItemSectionTitle,
+  ItemSwitch,
   LauncherMenu,
   LauncherMenuChipButton,
   LauncherMenuGroup,
@@ -80,6 +87,272 @@ const INITIAL_GRID_ITEMS: DndGridItemType[] = [
   { id: 'rules', x: 0, y: 1, w: 1, h: 1 },
   { id: 'proxies', x: 1, y: 1, w: 2, h: 1 },
 ]
+
+const HEADER_COLLAPSE_DISTANCE = 88
+
+function ScrollDrivenSettingsHeaderShowcase() {
+  const reducedMotion = Boolean(useReducedMotion())
+  const [surface, setSurface] = useState<AppBarSurface>('glass')
+  const [showBack, setShowBack] = useState(true)
+  const [sysProxy, setSysProxy] = useState(true)
+  const [tun, setTun] = useState(false)
+  const [guard, setGuard] = useState(true)
+  const [ipv6, setIpv6] = useState(false)
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const barBgRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const subtitleRef = useRef<HTMLParagraphElement>(null)
+  const progressRef = useRef<HTMLSpanElement>(null)
+
+  const applyScroll = (scrollTop: number) => {
+    const raw = Math.min(1, Math.max(0, scrollTop / HEADER_COLLAPSE_DISTANCE))
+    const inv = 1 - raw
+    const barBg = barBgRef.current
+    const title = titleRef.current
+    const subtitle = subtitleRef.current
+    const readout = progressRef.current
+
+    if (readout) {
+      readout.textContent = `${Math.round(raw * 100)}%`
+    }
+
+    if (barBg) {
+      const bgAlpha = Math.min(1, Math.max(0, (raw - 0.3) / 0.7))
+      barBg.style.opacity = String(
+        reducedMotion ? (raw >= 0.5 ? 1 : 0) : bgAlpha,
+      )
+    }
+
+    if (title) {
+      if (reducedMotion) {
+        const collapsed = raw >= 0.5
+        title.style.transform = collapsed
+          ? 'translate3d(0px, 0px, 0) scale(0.6667)'
+          : `translate3d(${showBack ? -40 : 0}px, 64px, 0) scale(1)`
+      } else {
+        const scale = 0.6667 + inv * 0.3333
+        const y = inv * 64
+        const x = showBack ? inv * -40 : 0
+        title.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
+      }
+    }
+
+    if (subtitle) {
+      if (reducedMotion) {
+        subtitle.style.opacity = raw >= 0.5 ? '0' : '1'
+      } else {
+        const subAlpha = Math.max(0, 1 - raw / 0.45)
+        subtitle.style.opacity = String(subAlpha)
+        subtitle.style.transform = `translate3d(0px, ${raw * -12}px, 0)`
+      }
+    }
+  }
+
+  useLayoutEffect(() => {
+    applyScroll(scrollRef.current?.scrollTop ?? 0)
+  })
+
+  useEffect(() => {
+    const viewport = scrollRef.current
+    const header = headerRef.current
+    if (!viewport || !header) return
+    let rafId = 0
+    const onScroll = () => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => applyScroll(viewport.scrollTop))
+    }
+    // The bar sits outside the scroller, so route wheel input over it back in.
+    const forwardWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      viewport.scrollBy({ top: event.deltaY })
+    }
+
+    viewport.addEventListener('scroll', onScroll, { passive: true })
+    header.addEventListener('wheel', forwardWheel, { passive: false })
+    return () => {
+      cancelAnimationFrame(rafId)
+      viewport.removeEventListener('scroll', onScroll)
+      header.removeEventListener('wheel', forwardWheel)
+    }
+  })
+
+  return (
+    <SpecimenCard
+      title="Scroll-Driven Settings Header (Collapsing Large Title)"
+      description="Live reference for Settings & PageTitle headers: follows scrollTop 1:1 with zero per-frame React re-renders. As you scroll 0→88px, one title smoothly scales (30px→20px) and shifts into the sticky bar while the frosted bar surface fades in — reversing immediately when you scroll back up."
+      defaultSurface="canvas"
+      slots={['settings-scroll-header', 'settings-header-title']}
+      controls={
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedButton
+              value={surface}
+              onValueChange={(next) => setSurface(next as AppBarSurface)}
+            >
+              <SegmentedButtonItem value="glass">Glass</SegmentedButtonItem>
+              <SegmentedButtonItem value="solid">Solid</SegmentedButtonItem>
+            </SegmentedButton>
+
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <Switch checked={showBack} onCheckedChange={setShowBack} />
+              <span>Sub-page Back Button</span>
+            </label>
+          </div>
+
+          <span className="bg-surface-container-highest text-on-surface-variant rounded-full px-2.5 py-0.5 font-mono text-[11px] tabular-nums">
+            collapse:{' '}
+            <span ref={progressRef} className="text-on-surface font-semibold">
+              0%
+            </span>
+          </span>
+        </div>
+      }
+      code={`// Direct DOM updates in rAF — zero React setState on scroll
+const progress = clamp(scrollTop / 88, 0, 1)
+const inv = 1 - progress
+titleEl.style.transform =
+  \`translate3d(\${showBack ? inv * -40 : 0}px, \${inv * 64}px, 0) scale(\${0.6667 + inv * 0.3333})\`
+barBgEl.style.opacity = String(clamp((progress - 0.3) / 0.7, 0, 1))`}
+    >
+      <div
+        data-slot="settings-scroll-header"
+        className="bg-surface-container-low dark:bg-surface rounded-extra-large relative h-[380px] overflow-hidden"
+      >
+        {/* Pinned top bar: lives outside the `overscroll-none` scroller so
+            trackpad rubber-band overscroll never displaces it; its background
+            fades in continuously as you scroll. */}
+        <header
+          ref={headerRef}
+          className="absolute inset-x-0 top-0 z-20 flex h-16 items-center gap-2 px-4"
+        >
+          <div
+            ref={barBgRef}
+            aria-hidden
+            data-glass-surface={surface === 'glass' ? 'true' : undefined}
+            className={
+              surface === 'glass'
+                ? 'bg-surface-container/76 [@media(prefers-reduced-transparency:reduce)]:bg-surface-container pointer-events-none absolute inset-0 -z-10 opacity-0 supports-[backdrop-filter]:backdrop-blur-xl motion-reduce:backdrop-blur-none'
+                : 'bg-surface-container pointer-events-none absolute inset-0 -z-10 opacity-0'
+            }
+          />
+
+          {showBack && (
+            <Button
+              icon
+              variant="basic"
+              aria-label="Go back"
+              className="size-10 shrink-0"
+            >
+              <ArrowBackRounded className="size-5" />
+            </Button>
+          )}
+
+          {/* Single continuous collapsing title */}
+          <h3
+            ref={titleRef}
+            data-slot="settings-header-title"
+            className="text-on-surface pointer-events-none origin-left text-3xl leading-9 font-semibold tracking-tight whitespace-nowrap"
+            style={{
+              transform: `translate3d(${showBack ? -40 : 0}px, 64px, 0) scale(1)`,
+            }}
+          >
+            System Proxy
+          </h3>
+
+          <Button
+            icon
+            variant="basic"
+            aria-label="Search settings"
+            className="ml-auto size-10 shrink-0"
+          >
+            <SearchRounded className="size-5" />
+          </Button>
+        </header>
+
+        <div ref={scrollRef} className="h-full overflow-y-auto overscroll-none">
+          {/* Bar height + expanded title breathing room + fading description */}
+          <div className="px-4 pt-28 pb-4">
+            <p
+              ref={subtitleRef}
+              className="text-on-surface-variant text-sm leading-5"
+            >
+              Routing mode, system guard, and bypass behavior
+            </p>
+          </div>
+
+          {/* Scrollable settings content */}
+          <div className="flex flex-col gap-5 px-4 pb-8">
+            <ItemSection>
+              <ItemSectionHeader>
+                <ItemSectionTitle>Core Switches</ItemSectionTitle>
+              </ItemSectionHeader>
+              <ItemGroup>
+                <ItemSwitch
+                  title="System Proxy"
+                  description="Route desktop applications through local proxy port"
+                  checked={sysProxy}
+                  onCheckedChange={setSysProxy}
+                />
+                <ItemSwitch
+                  title="TUN Mode"
+                  description="Capture all TCP/UDP packets via virtual interface"
+                  checked={tun}
+                  onCheckedChange={setTun}
+                />
+              </ItemGroup>
+            </ItemSection>
+
+            <ItemSection>
+              <ItemSectionHeader>
+                <ItemSectionTitle>Guard &amp; Network</ItemSectionTitle>
+              </ItemSectionHeader>
+              <ItemGroup>
+                <ItemSwitch
+                  title="System Proxy Guard"
+                  description="Re-apply system proxy every 10 seconds if modified"
+                  checked={guard}
+                  onCheckedChange={setGuard}
+                />
+                <ItemSwitch
+                  title="IPv6 Stack"
+                  description="Allow dual-stack connections through active core"
+                  checked={ipv6}
+                  onCheckedChange={setIpv6}
+                />
+                <ItemAction
+                  title="Bypass Domains"
+                  description="localhost, 127.0.0.1, *.local"
+                />
+                <ItemAction
+                  title="Mixed Port"
+                  description="7890 · HTTP &amp; SOCKS5"
+                />
+              </ItemGroup>
+            </ItemSection>
+
+            <ItemSection>
+              <ItemSectionHeader>
+                <ItemSectionTitle>Diagnostics</ItemSectionTitle>
+              </ItemSectionHeader>
+              <ItemGroup>
+                <ItemAction
+                  title="Verify Connectivity"
+                  description="Run probe against configured delay test URL"
+                />
+                <ItemAction
+                  title="Export Network Snapshot"
+                  description="Save redacted proxy and DNS configuration"
+                />
+              </ItemGroup>
+            </ItemSection>
+          </div>
+        </div>
+      </div>
+    </SpecimenCard>
+  )
+}
 
 export function NavigationPage() {
   const [activeTab, setActiveTab] = useState('dashboard')
@@ -180,6 +453,8 @@ export function NavigationPage() {
             </BottomNavigationBar>
           </div>
         </SpecimenCard>
+
+        <ScrollDrivenSettingsHeaderShowcase />
 
         <SpecimenCard
           title="Top AppBar & Breadcrumb"

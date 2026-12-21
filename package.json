@@ -134,7 +134,7 @@
     "knip": "6.57.0",
     "lint-staged": "17.7.1",
     "npm-run-all2": "9.1.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.99.0",
     "playwright": "1.66.1",
     "postcss": "8.5.35",
     "postcss-html": "2.0.1",

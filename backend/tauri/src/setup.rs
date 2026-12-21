@@ -162,6 +162,8 @@ pub(crate) enum Error {
     BuildCoreHost {
         source: nyanpasu_core::actor_v2::local_host::Error,
     },
+    #[snafu(display("failed to spawn activity log"))]
+    SpawnActivity { source: ractor::SpawnErr },
     #[snafu(display("failed to spawn core actor"))]
     SpawnCoreActor { source: ractor::SpawnErr },
     #[snafu(display("failed to spawn service actor"))]
@@ -233,6 +235,17 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // system proxy, hotkey and widget owners are built outside it.
     let shutdown = owners.shutdown.clone();
     let tasks = owners.tasks.clone();
+    let activity =
+        tauri::async_runtime::block_on(nyanpasu_core::client::activity::ActivityLogClient::spawn(
+            nyanpasu_core::client::activity::ActivityArgs {
+                shutdown: shutdown.child_token(),
+                events: None,
+                notifications: None,
+                notifications_enabled: true,
+            },
+            &tasks,
+        ))
+        .context(SpawnActivitySnafu)?;
     let stop_strategy = Arc::new(nyanpasu_utils::process::AtomicStopStrategy::new(
         nyanpasu_utils::process::StopStrategy::default(),
     ));
@@ -373,6 +386,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         rpc_events.clone(),
     ));
     let client = tauri::async_runtime::block_on(NyanpasuClient::try_new(ClientSetupArgs {
+        activity,
         bundle_metadata,
         updater_backend_factory: {
             let paths = paths.clone();

@@ -22,6 +22,7 @@ use nyanpasu_observers::{
     traffic::{TrafficClient, TrafficFeed, TrafficOwnerFactory, TrafficStartArgs},
 };
 use nyanpasu_paths::PathResolver;
+pub mod activity;
 pub mod agent_skills;
 mod app_lifecycle;
 pub mod app_update;
@@ -145,6 +146,8 @@ use nyanpasu_contracts::system_dns::{SystemDnsCache, SystemDnsError};
 pub use ports::SessionPortResolver;
 pub use runtime::RuntimePaths;
 pub struct ClientSetupArgs {
+    /// Created by the host before spawning the first reporting owner.
+    pub activity: activity::ActivityLogClient,
     pub host_adapters: ClientHostAdapters,
     pub jobs: nyanpasu_jobs::JobsClient,
     pub bundle_metadata: BundleMetadata,
@@ -353,6 +356,7 @@ fn url_derived_name(url: &url::Url) -> String {
 }
 
 struct NyanpasuClientInner {
+    activity: activity::ActivityLogClient,
     remote_access: RemoteAccessClient,
     remote_auth: RemoteAccessAuthClient,
     bundle_metadata: BundleMetadata,
@@ -418,6 +422,7 @@ struct NyanpasuClientInner {
 impl NyanpasuClient {
     pub async fn try_new(args: ClientSetupArgs) -> std::result::Result<Self, SetupError> {
         let ClientSetupArgs {
+            activity,
             host_adapters,
             jobs,
             bundle_metadata,
@@ -485,6 +490,7 @@ impl NyanpasuClient {
         .await
         .context(LoadProfilesSnafu)?;
         Self::with_parts(
+            activity,
             Some(mutations),
             bundle_metadata,
             logging,
@@ -528,6 +534,7 @@ impl NyanpasuClient {
 
     #[allow(clippy::too_many_arguments)]
     async fn with_parts(
+        activity: activity::ActivityLogClient,
         mutations: Option<MutationCoordinators>,
         bundle_metadata: BundleMetadata,
         logging: logs::LoggingSetup,
@@ -881,6 +888,7 @@ impl NyanpasuClient {
         };
         Ok(Self {
             inner: Arc::new(NyanpasuClientInner {
+                activity,
                 remote_access,
                 remote_auth,
                 bundle_metadata,
@@ -3850,6 +3858,7 @@ pub(crate) mod tests {
         );
         let (core_v2, service) = test_v2_clients().await;
         let client = NyanpasuClient::try_new(ClientSetupArgs {
+            activity: crate::client::test_support::test_activity(&shutdown, &tasks).await,
             jobs: jobs::test_client_with_owner(shutdown.clone(), &tasks).await,
             bundle_metadata: BundleMetadata {
                 is_portable: true,

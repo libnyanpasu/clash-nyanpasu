@@ -1,5 +1,6 @@
 //! Definition-only public runtime results and error values.
 
+pub mod activity;
 pub mod app_update;
 pub mod candidate;
 pub mod check;

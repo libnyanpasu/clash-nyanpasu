@@ -490,7 +490,7 @@ test('the settings hub collapses and pins its header while it scrolls', async ({
   expect(top).toBe(0)
   expect(covered).toBe(false)
   expect(collapsed).toBe(true)
-  expect(headingTransform).toContain('translate3d(0px, 0px, 0)')
+  expect(headingTransform).toBe('translate3d(0px, 0px, 0px) scale(0.6667)')
   expect(backdropOpacity).toBe('1')
 })
 

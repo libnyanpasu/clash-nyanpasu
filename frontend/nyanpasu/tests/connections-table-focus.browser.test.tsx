@@ -6,10 +6,12 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { QueryClient } from '@tanstack/react-query'
 import ConnectionsTable, {
   type ConnectionColumn,
 } from '../src/pages/(main)/main/connections/list/_modules/connections-table'
 import { useTabFocus } from '../src/pages/(main)/main/connections/list/_modules/use-connection-rows'
+import { TestQueryProvider } from './query-provider'
 
 type Row = { id: string }
 
@@ -31,27 +33,31 @@ const rowId = (row: Row) => row.id
 test('the focused row scrolls into view and is highlighted', async ({
   onTestFinished,
 }) => {
+  const queries = new QueryClient()
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   onTestFinished(() => {
     root.unmount()
     container.remove()
+    queries.clear()
     localStorage.clear()
   })
 
   root.render(
     <Modal>
-      <ScrollArea className="h-96">
-        <ConnectionsTable
-          settingsKey="connections-columns-focus-test"
-          columns={columns}
-          data={rows}
-          getRowId={rowId}
-          emptyMessage=""
-          focusRowId="row-150"
-        />
-      </ScrollArea>
+      <TestQueryProvider client={queries} kvPersistence="local">
+        <ScrollArea className="h-96">
+          <ConnectionsTable
+            settingsKey="connections-columns-focus-test"
+            columns={columns}
+            data={rows}
+            getRowId={rowId}
+            emptyMessage=""
+            focusRowId="row-150"
+          />
+        </ScrollArea>
+      </TestQueryProvider>
     </Modal>,
   )
 
@@ -95,12 +101,14 @@ function Tabs({
 test('switching tabs and back does not focus the row again', async ({
   onTestFinished,
 }) => {
+  const queries = new QueryClient()
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   onTestFinished(() => {
     root.unmount()
     container.remove()
+    queries.clear()
     localStorage.clear()
   })
 
@@ -108,12 +116,14 @@ test('switching tabs and back does not focus the row again', async ({
 
   root.render(
     <Modal>
-      <Tabs
-        focus="row-150"
-        onScopeChange={(next) => {
-          setScope = next
-        }}
-      />
+      <TestQueryProvider client={queries} kvPersistence="local">
+        <Tabs
+          focus="row-150"
+          onScopeChange={(next) => {
+            setScope = next
+          }}
+        />
+      </TestQueryProvider>
     </Modal>,
   )
 

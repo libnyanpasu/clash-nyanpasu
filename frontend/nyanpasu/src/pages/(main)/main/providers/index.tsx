@@ -162,7 +162,7 @@ const Proxies = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
 
           <ProviderCardCount>
             {m.providers_proxies_proxy_count_label({
-              count: data.proxyCount,
+              count: data.proxyCount.toLocaleString(getLocale()),
             })}
           </ProviderCardCount>
 
@@ -215,7 +215,7 @@ const Rules = ({ data }: { data: ClashRulesProviderQueryItem }) => {
 
           <ProviderCardCount>
             {m.providers_rules_rule_count_label({
-              count: data.ruleCount ?? 0,
+              count: (data.ruleCount ?? 0).toLocaleString(getLocale()),
             })}
           </ProviderCardCount>
         </Link>

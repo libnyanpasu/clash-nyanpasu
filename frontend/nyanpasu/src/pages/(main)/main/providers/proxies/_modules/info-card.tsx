@@ -38,7 +38,7 @@ export const InfoCard = ({ data }: { data: ClashProxiesProviderQueryItem }) => {
       <CardContent>
         <div className="text-4xl font-bold tracking-tight">
           {m.providers_proxies_proxy_count_label({
-            count: data.proxyCount,
+            count: data.proxyCount.toLocaleString(getLocale()),
           })}
         </div>
 

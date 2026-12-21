@@ -138,17 +138,16 @@ test('retesting a measured node shows loading until the test finishes', async ()
     await screen.getByText('189 ms').click()
     await expect.poll(() => onDelayTest).toHaveBeenCalledWith(proxy)
     await expect
-      .poll(() =>
-        screen.container.querySelector('[data-slot="button-loading"]'),
-      )
+      .poll(() => screen.container.querySelector('[aria-busy="true"]'))
       .not.toBeNull()
+    expect(
+      screen.container.querySelector('[data-slot="proxy-node-watermark"]'),
+    ).not.toBeNull()
     expect(onSelect).not.toHaveBeenCalled()
 
     measurement.resolve()
     await expect
-      .poll(() =>
-        screen.container.querySelector('[data-slot="button-loading"]'),
-      )
+      .poll(() => screen.container.querySelector('[aria-busy="true"]'))
       .toBeNull()
     await expect.element(screen.getByText('189 ms')).toBeVisible()
   } finally {

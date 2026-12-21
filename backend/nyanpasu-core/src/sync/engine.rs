@@ -114,6 +114,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     }
     let policy = settings.conflict_policy;
     status.phase = SyncPhase::Scanning;
+    ports.status.progress(status);
     let mut report = CycleReport::default();
     let mut loaded = ports.state.load().context(StateSnafu)?;
     // A device names itself on its first cycle; the id is saved with the
@@ -128,6 +129,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.blocked_items.clone_from(&report.blocked);
 
     status.phase = SyncPhase::Fetching;
+    ports.status.progress(status);
     let head = fetch_head(store.as_ref(), &loaded.meta).await?;
     let remote_head = remote_state(head.as_ref());
     let mut remote = remote_head.clone();
@@ -161,6 +163,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.diverged = diverged;
 
     status.phase = SyncPhase::Planning;
+    ports.status.progress(status);
     let baseline_state = baseline_state(&loaded.baseline);
     let pinned = pinned(&documents);
     let plan = plan(super::plan::PlanInput {
@@ -189,6 +192,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     });
 
     status.phase = SyncPhase::Snapshotting;
+    ports.status.progress(status);
     // A pre-image must be a pair that actually existed: file bytes come from
     // the guarded capture, and the documents are read now. Profiles keeps the
     // catalog bytes captured under the same guard as its files.
@@ -198,6 +202,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     }
 
     status.phase = SyncPhase::Downloading;
+    ports.status.progress(status);
     let downloaded = download(
         store.as_ref(),
         &plan,
@@ -212,6 +217,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let merged = merged_objects(&plan, &downloaded, &scan);
 
     status.phase = SyncPhase::Applying;
+    ports.status.progress(status);
     let outcomes = apply_local(
         ports,
         ApplyInput {
@@ -227,9 +233,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     .await?;
 
     status.phase = SyncPhase::Uploading;
+    ports.status.progress(status);
     upload(store.as_ref(), &plan, &scan.objects, &merged).await?;
 
     status.phase = SyncPhase::Committing;
+    ports.status.progress(status);
     let committed = commit(
         store.as_ref(),
         &loaded.meta,
@@ -249,6 +257,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.head = report.head.clone();
 
     status.phase = SyncPhase::Confirming;
+    ports.status.progress(status);
     let confirmed = list_commits(store.as_ref()).await?;
     // A contended exclusive commit was not recorded by this device, so the
     // baseline still adopts it: the head is the winner's commit and the next
@@ -256,6 +265,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let settled =
         committed.contended || confirmed.iter().any(|candidate| candidate.id == commit.id);
     status.phase = SyncPhase::Finalizing;
+    ports.status.progress(status);
     advance_baseline(
         ports,
         &plan,

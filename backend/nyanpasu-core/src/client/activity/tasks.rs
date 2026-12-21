@@ -40,6 +40,23 @@ fn terminal(status: TaskStatus) -> bool {
     )
 }
 
+pub(super) fn bytes(downloaded: u64, total: u64, speed: f64) -> Progress {
+    use nyanpasu_runtime_values::activity::ByteCount;
+    if total == 0
+        || downloaded > total
+        || !speed.is_finite()
+        || speed < 0.
+        || speed >= u64::MAX as f64
+    {
+        return Progress::Indeterminate;
+    }
+    Progress::Bytes {
+        done: ByteCount(downloaded),
+        total: ByteCount(total),
+        per_second: (speed > 0.).then(|| ByteCount(speed.round() as u64)),
+    }
+}
+
 fn progress(value: Progress) -> Progress {
     match value {
         Progress::Bytes { done, total, .. } if total.0 == 0 || done.0 > total.0 => {

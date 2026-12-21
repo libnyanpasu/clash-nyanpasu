@@ -6,9 +6,11 @@ mod configuration;
 mod model;
 mod runtime;
 mod summary;
+mod synchronization;
 mod tasks;
 #[cfg(test)]
 mod tests;
+mod updates;
 
 use std::sync::{
     Arc,
@@ -23,6 +25,8 @@ use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use self::actor::{ActivityActor, Message};
+pub(crate) use self::synchronization::Cycle;
+pub(super) use self::updates::UpdateRun;
 pub use self::{
     model::{Fact, NoticeFact, Producer},
     tasks::{TaskFact, TaskUpdate},

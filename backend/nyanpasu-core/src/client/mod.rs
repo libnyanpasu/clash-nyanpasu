@@ -758,6 +758,7 @@ impl NyanpasuClient {
             app_update::AppUpdateArgs {
                 backend: app_update_backend,
                 events: app_update_events,
+                activity: Some(activity.reporter(activity::Producer::AppUpdate)),
                 settings: app_update_settings,
                 supported: app_update_supported,
                 endpoints: app_update::endpoints::update_endpoints(
@@ -862,7 +863,9 @@ impl NyanpasuClient {
             }
             None => None,
         };
-        let sync_status = Arc::new(crate::client::sync::SyncStatusHub::default());
+        let sync_status = Arc::new(crate::client::sync::SyncStatusHub::observed(
+            activity.reporter(activity::Producer::Sync),
+        ));
         let sync = crate::client::sync::SyncSetup {
             paths: &paths,
             jobs: jobs.clone(),

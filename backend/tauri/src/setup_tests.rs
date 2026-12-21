@@ -169,7 +169,20 @@ fn jobs_failure_after_core_and_service_start_returns_ok_then_drains_owners() {
                     endpoint: endpoint.clone(),
                     cleanup: cleanup.clone(),
                 });
+                use nyanpasu_core::client::activity::{ActivityArgs, ActivityLogClient};
+                let activity = ActivityLogClient::spawn(
+                    ActivityArgs {
+                        shutdown: owners.shutdown.child_token(),
+                        events: None,
+                        notifications: None,
+                        notifications_enabled: false,
+                    },
+                    &owners.tasks,
+                )
+                .await
+                .unwrap();
                 let error = super::start_runtime_owners(
+                    &activity,
                     owners,
                     endpoint,
                     service.clone(),

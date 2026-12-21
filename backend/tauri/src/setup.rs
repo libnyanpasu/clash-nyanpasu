@@ -323,6 +323,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             elevation_consent.clone(),
         ));
         start_runtime_owners(
+            &activity,
             owners,
             local,
             adapter,
@@ -676,6 +677,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
 }
 
 async fn start_runtime_owners(
+    activity: &nyanpasu_core::client::activity::ActivityLogClient,
     owners: &mut StartupOwners,
     local: nyanpasu_core::actor_v2::endpoint::EndpointHandle,
     process_control: Arc<dyn nyanpasu_contracts::service::ServiceProcessControl>,
@@ -690,14 +692,20 @@ async fn start_runtime_owners(
     ),
     Error,
 > {
-    let core = nyanpasu_core::actor_v2::CoreClient::spawn(local)
-        .await
-        .context(SpawnCoreActorSnafu)?;
+    use nyanpasu_core::client::activity::Producer;
+    let core = nyanpasu_core::actor_v2::CoreClient::spawn_observed(
+        local,
+        Arc::new(activity.reporter(Producer::Core)),
+    )
+    .await
+    .context(SpawnCoreActorSnafu)?;
     owners.core = Some(core.clone());
-    let service = nyanpasu_core::actor_v2::service_actor::ServiceClient::spawn(
+    let service = nyanpasu_core::actor_v2::service_actor::ServiceClient::spawn_observed(
         process_control,
         endpoint_factory,
         RESTART_BUDGET,
+        nyanpasu_contracts::service::ServiceHostManagement::Installable,
+        Arc::new(activity.reporter(Producer::Service)),
     )
     .await
     .context(SpawnServiceActorSnafu)?;

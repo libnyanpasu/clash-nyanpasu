@@ -74,7 +74,7 @@ fn dismissal_survives_counts_but_not_escalation_or_recurrence() {
     assert!(log.commit().unwrap().summary.is_none());
     log.apply(Fact::Active(restart(2)), UnixMs(8));
     log.commit().unwrap();
-    assert_eq!(log.full.dismissed, [request.clone()]);
+    assert_eq!(log.full.dismissed, std::slice::from_ref(&request));
     assert_eq!(log.dismiss(request), Err(ActivityError::StaleTarget));
     log.apply(
         Fact::Active(NoticeFact {

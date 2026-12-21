@@ -22,6 +22,7 @@ pub(super) enum Observation {
 }
 
 pub(super) enum Message {
+    Notifications(bool),
     Deadline(u64),
     Register {
         source: Producer,
@@ -158,6 +159,17 @@ impl Actor for ActivityActor {
             Message::Validate(request, command, reply) => {
                 let result = log.validate(&request, command);
                 state.reply(reply, result);
+            }
+            Message::Notifications(enabled) => {
+                if log.full.notifications_enabled != enabled {
+                    log.full.notifications_enabled = enabled;
+                    log.changes.push(
+                        nyanpasu_runtime_values::activity::ActivityChange::Settings {
+                            notifications_enabled: enabled,
+                        },
+                    );
+                    state.publish();
+                }
             }
             Message::Snapshot(reply) => {
                 let _ = reply.send(Ok(log.full.clone()));

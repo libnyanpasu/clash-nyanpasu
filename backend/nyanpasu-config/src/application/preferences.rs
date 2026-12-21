@@ -108,6 +108,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             enable_memory_usage,
             lighten_animation_effects,
             enable_service_mode,
+            enable_activity_notifications,
             profile_file_opener,
             first_run,
             enable_auto_launch,
@@ -158,6 +159,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             "preferences";
             hotkeys,
             enable_service_mode,
+            enable_activity_notifications,
             profile_file_opener,
             first_run,
             remote_access,
@@ -303,6 +305,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             enable_macos_colored_icons,
             // Other classes are never written from here.
             enable_service_mode: None,
+            enable_activity_notifications: None,
             profile_file_opener: None,
             first_run: None,
             enable_auto_launch: None,
@@ -350,6 +353,10 @@ mod tests {
                 vec![json!([]), json!(["open_or_close_dashboard,Ctrl+Q"])],
             ),
             ("enable_service_mode", vec![json!(false), json!(true)]),
+            (
+                "enable_activity_notifications",
+                vec![json!(false), json!(true)],
+            ),
             (
                 "first_run",
                 vec![

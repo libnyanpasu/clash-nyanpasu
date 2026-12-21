@@ -1200,6 +1200,13 @@ export function createQueryBindings(rpc: RpcClient) {
           request: Parameters<typeof commands.restoreActivityHistory>[0]
         }) => commands.restoreActivityHistory(input.request),
       }),
+    setActivityNotifications: () =>
+      mutationOptions({
+        mutationKey: ['setActivityNotifications'],
+        mutationFn: (input: {
+          enabled: Parameters<typeof commands.setActivityNotifications>[0]
+        }) => commands.setActivityNotifications(input.enabled),
+      }),
     cancelTask: () =>
       mutationOptions({
         mutationKey: ['cancelTask'],
@@ -2123,6 +2130,7 @@ export function createQueryBindings(rpc: RpcClient) {
     dismissNotice: () => ['dismissNotice'],
     clearActivityHistory: () => ['clearActivityHistory'],
     restoreActivityHistory: () => ['restoreActivityHistory'],
+    setActivityNotifications: () => ['setActivityNotifications'],
     cancelTask: () => ['cancelTask'],
     retryTask: () => ['retryTask'],
     retryConfigurationRuntime: () => ['retryConfigurationRuntime'],

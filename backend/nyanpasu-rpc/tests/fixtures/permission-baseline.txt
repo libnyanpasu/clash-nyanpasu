@@ -221,6 +221,7 @@ command | save_profile_file | profile:write |  | mutation | desktop,http,local |
 command | save_window_size_state | system:write |  | mutation | desktop | window |
 command | schedule_storage_relocation | system:write |  | mutation | desktop | lifecycle |
 command | select_proxy | proxy:write |  | mutation | desktop,http,local |  | presentation
+command | set_activity_notifications | system:write |  | mutation | desktop | notification |
 command | set_clash_ws_recording | traffic:write |  | mutation | desktop,http,local |  |
 command | set_global_transforms | profile:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | set_hotkeys | system:write |  | mutation | desktop |  | hotkey

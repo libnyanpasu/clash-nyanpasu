@@ -34,6 +34,7 @@ command | clear_activity_history | system:write | | mutation | desktop | |
 command | restore_activity_history | system:write | | mutation | desktop | |
 command | cancel_task | system:write | | mutation | desktop | app_update |
 command | retry_task | system:write | | mutation | desktop | app_update |
+command | set_activity_notifications | system:write | | mutation | desktop | notification |
 event | activity-changed | system:read | sensitive | read | desktop | |
 event | activity-summary-changed | system:read | | read | desktop,http | |",
     )

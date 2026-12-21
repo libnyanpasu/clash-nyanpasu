@@ -223,6 +223,7 @@ save_profile_file | desktop,http,local | - | elevation,os_integration,presentati
 save_window_size_state | desktop | window | - | mutation | system:write
 schedule_storage_relocation | desktop | lifecycle | - | mutation | system:write
 select_proxy | desktop,http,local | - | presentation | mutation | proxy:write
+set_activity_notifications | desktop | notification | - | mutation | system:write
 set_clash_ws_recording | desktop,http,local | - | - | mutation | traffic:write
 set_global_transforms | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
 set_hotkeys | desktop | - | hotkey | mutation | system:write

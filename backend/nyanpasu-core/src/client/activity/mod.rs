@@ -127,6 +127,11 @@ impl ActivityReporter {
 }
 
 impl ActivityLogClient {
+    pub(super) fn notifications(&self, enabled: bool) {
+        if self.actor.cast(Message::Notifications(enabled)).is_err() {
+            tracing::warn!(target:"nyanpasu::activity",outcome="unavailable");
+        }
+    }
     /// Spawn one journal and register its drain with the host.
     pub async fn spawn(args: ActivityArgs, tasks: &TaskTracker) -> Result<Self, ractor::SpawnErr> {
         let shutdown = args.shutdown.clone();

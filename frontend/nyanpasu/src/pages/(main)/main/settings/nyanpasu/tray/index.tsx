@@ -1,3 +1,4 @@
+import { RequireCapability } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { TrayImage } from '@/components/ui/image'
@@ -7,6 +8,7 @@ import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
+import ActivityNotificationSwitch from './_modules/activity-notification-switch'
 import TrayLeftClickActionSelector from './_modules/tray-left-click-action'
 import TrayMenuModeSelector from './_modules/tray-menu-mode'
 import TrayProxiesSelector from './_modules/tray-proxies-selector'
@@ -61,6 +63,15 @@ function RouteComponent() {
           </div>
         </div>
       </ReadOnlyScope>
+
+      <RequireCapability command="set_activity_notifications">
+        <div className="px-4 pb-4">
+          <SettingsLabel>{m.activity_title()}</SettingsLabel>
+          <SettingsGroup>
+            <ActivityNotificationSwitch />
+          </SettingsGroup>
+        </div>
+      </RequireCapability>
     </>
   )
 }

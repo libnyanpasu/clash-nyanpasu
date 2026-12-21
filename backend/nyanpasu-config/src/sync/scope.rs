@@ -41,6 +41,7 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("enable_memory_usage", Portable),
     ("lighten_animation_effects", Portable),
     ("enable_service_mode", Device),
+    ("enable_activity_notifications", Device),
     ("profile_file_opener", Device),
     ("first_run", Device),
     ("enable_auto_launch", Device),

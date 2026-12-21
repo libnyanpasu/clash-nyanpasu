@@ -27,6 +27,12 @@ impl TauriOsNotification {
         if shutdown.is_cancelled() || app.try_state::<WindowManager>().is_none() {
             return Availability::Unknown;
         }
+        if !app
+            .try_state::<nyanpasu_core::client::NyanpasuClient>()
+            .is_some_and(|client| client.app_config_snapshot().enable_activity_notifications)
+        {
+            return Availability::Denied;
+        }
         match app.notification().permission_state() {
             Ok(PermissionState::Granted) => {}
             Ok(_) => return Availability::Denied,

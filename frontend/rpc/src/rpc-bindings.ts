@@ -917,6 +917,13 @@ export function createRpcClient(
         { request },
         options,
       ),
+    /**  Commit the host preference through its dedicated desktop command. */
+    setActivityNotifications: (enabled: boolean, options?: InvokeOptions) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'set_activity_notifications',
+        { enabled },
+        options,
+      ),
     /**  Cancel only a matching active application download. */
     cancelTask: (request: ActionRequest_Deserialize, options?: InvokeOptions) =>
       __RPC_INVOKE<ActionReceipt_Serialize>(
@@ -3502,6 +3509,7 @@ export type ApplicationSettings_Deserialize = {
   enable_memory_usage: boolean
   lighten_animation_effects: boolean
   enable_service_mode: boolean
+  enable_activity_notifications: boolean
   enable_auto_launch: boolean
   enable_silent_start: boolean
   enable_system_proxy: boolean
@@ -3571,6 +3579,7 @@ export type ApplicationSettings_Serialize = {
   enable_memory_usage: boolean
   lighten_animation_effects: boolean
   enable_service_mode: boolean
+  enable_activity_notifications: boolean
   enable_auto_launch: boolean
   enable_silent_start: boolean
   enable_system_proxy: boolean
@@ -9255,6 +9264,8 @@ export type NyanpasuAppConfig_Deserialize = {
    *  supported.
    */
   enable_service_mode: boolean
+  /**  Allow desktop activity reminders while the main window is hidden. */
+  enable_activity_notifications?: boolean
   /**  Device-local program selection; RPC writes require the desktop-only command. */
   profile_file_opener?: ProfileFileOpener
   /**  can the app auto startup */
@@ -9416,6 +9427,8 @@ export type NyanpasuAppConfig_Serialize = {
    *  supported.
    */
   enable_service_mode: boolean
+  /**  Allow desktop activity reminders while the main window is hidden. */
+  enable_activity_notifications: boolean
   /**  Device-local program selection; RPC writes require the desktop-only command. */
   profile_file_opener: ProfileFileOpener
   /**  can the app auto startup */

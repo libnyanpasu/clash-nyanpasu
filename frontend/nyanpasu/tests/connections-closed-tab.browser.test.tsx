@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -273,35 +273,46 @@ test('column sorting persists across remounts', async ({ onTestFinished }) => {
       (row) => row.querySelector('td')?.textContent,
     )
 
-  const first = render(
-    <ClosedViewer search="" selection={UNFILTERED} />,
-    onTestFinished,
-  )
+  function Viewer() {
+    const [mount, setMount] = useState(0)
+    return (
+      <>
+        <button
+          type="button"
+          data-mount={mount}
+          onClick={() => setMount((n) => n + 1)}
+        />
+        <ClosedViewer key={mount} search="" selection={UNFILTERED} />
+      </>
+    )
+  }
+
+  const container = render(<Viewer />, onTestFinished)
 
   await expect
-    .poll(() => hostCells(first))
+    .poll(() => hostCells(container))
     .toEqual(['beta.example', 'alpha.example'])
 
-  const hostHeader = [...first.querySelectorAll('th')].find(
+  const hostHeader = [...container.querySelectorAll('th')].find(
     (th) => th.textContent === m.connections_column_host(),
   )
   hostHeader!.querySelector<HTMLDivElement>('div')!.click()
 
   await expect
-    .poll(() => hostCells(first))
+    .poll(() => hostCells(container))
     .toEqual(['alpha.example', 'beta.example'])
   expect(
     JSON.parse(localStorage.getItem('connections-columns-closed')!).sorting,
   ).toEqual([{ id: 'Host', desc: false }])
 
   // Remounting the viewer (as switching tabs does) restores the saved sort.
-  const second = render(
-    <ClosedViewer search="" selection={UNFILTERED} />,
-    onTestFinished,
-  )
+  container.querySelector<HTMLButtonElement>('[data-mount="0"]')!.click()
 
   await expect
-    .poll(() => hostCells(second))
+    .poll(() => container.querySelector('[data-mount="1"]'))
+    .not.toBeNull()
+  await expect
+    .poll(() => hostCells(container))
     .toEqual(['alpha.example', 'beta.example'])
 })
 

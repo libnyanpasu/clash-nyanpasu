@@ -34,7 +34,7 @@
     "@nyanpasu/ui": "workspace:^",
     "@nyanpasu/utils": "workspace:^",
     "@tailwindcss/postcss": "4.3.5",
-    "@tanstack/react-table": "9.3.3",
+    "@tanstack/react-table": "9.3.4",
     "@tanstack/react-virtual": "3.15.4",
     "@tanstack/router-zod-adapter": "1.81.5",
     "@tauri-apps/api": "2.13.0",

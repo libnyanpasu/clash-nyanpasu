@@ -10,12 +10,14 @@ import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
+import { GridViewProfile } from '@/pages/(main)/main/profiles/_modules/profile-card'
 import ProfilesDndProvider from '@/pages/(main)/main/profiles/_modules/profiles-dnd-provider'
 import ProfilesLayoutProvider from '@/pages/(main)/main/profiles/_modules/profiles-layout-provider'
 import ProfilesHeader from '@/pages/(main)/main/profiles/$type/_modules/profiles-header'
 import ProfilesList from '@/pages/(main)/main/profiles/$type/_modules/profiles-list'
 import { m } from '@/paraglide/messages'
 import { getLocale, overwriteGetLocale } from '@/paraglide/runtime'
+import { DragDropProvider } from '@dnd-kit/react'
 import type { ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
 import {
@@ -417,3 +419,131 @@ test('reorders profiles by dragging the whole card', async ({
     .poll(() => layouts)
     .toEqual([{ folders: [], ungrouped: ['third', 'first', 'second'] }])
 })
+
+test.for(['javascript', 'lua'] as const)(
+  'right-clicking a %s transform card opens its context menu and script storage dialog',
+  async (runtime, { onTestFinished }) => {
+    await page.viewport(1200, 900)
+    vi.stubGlobal('isTauri', true)
+
+    const ext = runtime === 'javascript' ? 'js' : 'lua'
+    const scriptProfile: ProfileItem_Serialize = {
+      uid: `script_${runtime}`,
+      name: `Empty ${runtime} script`,
+      type: 'transform',
+      transform: {
+        type: 'script',
+        runtime,
+        source: {
+          type: 'local',
+          binding: { type: 'managed', file: `script_${runtime}.${ext}` },
+        },
+      },
+    }
+
+    mockIPC(
+      (command, args) => {
+        const wire = args as { method: string }
+        const method = command === 'call_rpc' ? wire.method : command
+        if (method === 'get_storage_item') return { value: null, revision: 0 }
+        if (method === 'list_script_storage_items') {
+          return {
+            items: [],
+            usage: {
+              key_count: 0,
+              max_keys: 256,
+              used_bytes: 0,
+              max_bytes: 1024 * 1024,
+              global_used_bytes: 0,
+              max_global_bytes: 16 * 1024 * 1024,
+            },
+          }
+        }
+        throw new Error(`Unexpected RPC ${method}`)
+      },
+      { shouldMockEvents: true },
+    )
+
+    const queries = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    const container = document.createElement('div')
+    container.style.width = '480px'
+    document.body.append(container)
+    const root = createRoot(container)
+    const route = createRootRoute({
+      component: () => (
+        <TestQueryProvider client={queries}>
+          <BlockTaskProvider>
+            <TooltipProvider>
+              <SharedTooltip>
+                <SnackbarProvider>
+                  <ContextMenuProvider>
+                    <div>
+                      <ProfilesLayoutProvider>
+                        <DragDropProvider>
+                          <GridViewProfile
+                            profile={scriptProfile}
+                            profiles={[scriptProfile]}
+                            index={0}
+                            isGlobal={false}
+                          />
+                        </DragDropProvider>
+                      </ProfilesLayoutProvider>
+                    </div>
+                  </ContextMenuProvider>
+                </SnackbarProvider>
+              </SharedTooltip>
+            </TooltipProvider>
+          </BlockTaskProvider>
+        </TestQueryProvider>
+      ),
+    })
+    const router = createRouter({
+      routeTree: route,
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    })
+    root.render(<RouterProvider router={router} />)
+    onTestFinished(() => {
+      root.unmount()
+      container.remove()
+      queries.clear()
+      vi.unstubAllGlobals()
+    })
+
+    await expect
+      .poll(() =>
+        container.querySelector(`[data-profile-uid="${scriptProfile.uid}"]`),
+      )
+      .not.toBeNull()
+
+    const cardEl = container.querySelector<HTMLElement>(
+      `[data-profile-uid="${scriptProfile.uid}"]`,
+    )!
+    await userEvent.click(cardEl, { button: 'right', force: true })
+
+    const storageMenuItem = page.getByRole('menuitem', {
+      name: m.profile_script_storage_title(),
+    })
+    await expect.element(storageMenuItem).toBeVisible()
+
+    if (runtime === 'javascript') {
+      await expect
+        .element(
+          page.getByRole('menuitem', {
+            name: m.profile_script_options_title(),
+          }),
+        )
+        .toBeVisible()
+    }
+
+    await storageMenuItem.click()
+    await expect.element(page.getByRole('dialog')).toBeVisible()
+    await expect
+      .element(page.getByText(m.profile_script_storage_empty()))
+      .toBeVisible()
+  },
+)

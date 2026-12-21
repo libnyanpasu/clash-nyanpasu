@@ -74,6 +74,7 @@ export const GridViewProfile = memo(function GridViewProfile({
   const deleteProfile = useDeleteProfile(profile)
   const move = useProfileMove(profile.uid)
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const [storageOpen, setStorageOpen] = useState(false)
 
   const remote = getRemoteSource(profile)
   const memberQuotas = compositionMemberQuotasOf(profile, profiles)
@@ -100,7 +101,12 @@ export const GridViewProfile = memo(function GridViewProfile({
   })
 
   return (
-    <ScriptStorageCardRoot profile={profile} profiles={profiles}>
+    <ScriptStorageCardRoot
+      profile={profile}
+      profiles={profiles}
+      open={storageOpen}
+      onOpenChange={setStorageOpen}
+    >
       <RegisterContextMenu>
         <RegisterContextMenuTrigger asChild>
           <Card
@@ -310,7 +316,10 @@ export const GridViewProfile = memo(function GridViewProfile({
           )}
 
           {isScriptTransform && (
-            <ScriptStorageContextMenuItem disabled={isPending} />
+            <ScriptStorageContextMenuItem
+              disabled={isPending}
+              onSelect={() => setStorageOpen(true)}
+            />
           )}
 
           <ContextMenuItem

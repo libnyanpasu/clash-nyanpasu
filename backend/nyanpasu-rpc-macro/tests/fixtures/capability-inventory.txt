@@ -7,6 +7,7 @@ activate_profile | desktop,http,local | - | elevation,os_integration,presentatio
 apply_network_automation | desktop | - | os_integration,presentation,elevation | mutation | system:write
 ask_native_dialog | desktop | dialog | - | mutation | system:write
 cancel_app_update_download | desktop | app_update | - | mutation | system:write
+cancel_task | desktop | app_update | - | mutation | system:write
 change_clash_core | desktop,http,local | - | elevation,os_integration,presentation | mutation | system:write
 check_app_update | desktop | app_update | - | mutation | system:write
 check_storage_relocation | desktop | - | - | query | system:read
@@ -213,6 +214,7 @@ restore_sync_snapshot | desktop | - | - | mutation | settings:write
 retry_configuration_effect | desktop,http,local | - | hotkey,os_integration,presentation | mutation | system:write
 retry_configuration_runtime | desktop,http,local | - | elevation,os_integration,presentation | mutation | system:write
 retry_storage_cleanup | desktop | - | - | mutation | system:write
+retry_task | desktop | app_update | - | mutation | system:write
 revoke_remote_access_token | desktop,local | - | - | mutation | remote:write
 revoke_remote_browser_session | desktop,local | - | - | mutation | remote:write
 rpc_describe | desktop,http,local | - | - | query | meta:read

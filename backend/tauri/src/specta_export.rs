@@ -184,6 +184,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::system::activity::dismiss_notice,
             commands::system::activity::clear_activity_history,
             commands::system::activity::restore_activity_history,
+            commands::system::activity::cancel_task,
+            commands::system::activity::retry_task,
             commands::system::status::retry_configuration_runtime,
             commands::system::status::retry_configuration_effect,
             ipc::settings::app::set_release_channel,

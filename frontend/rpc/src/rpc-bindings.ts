@@ -917,6 +917,16 @@ export function createRpcClient(
         { request },
         options,
       ),
+    /**  Cancel only a matching active application download. */
+    cancelTask: (request: ActionRequest_Deserialize, options?: InvokeOptions) =>
+      __RPC_INVOKE<ActionReceipt_Serialize>(
+        'cancel_task',
+        { request },
+        options,
+      ),
+    /**  Retry the selected download without installing it. */
+    retryTask: (request: ActionRequest_Deserialize, options?: InvokeOptions) =>
+      __RPC_INVOKE<ActionReceipt_Serialize>('retry_task', { request }, options),
     retryConfigurationRuntime: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('retry_configuration_runtime', undefined, options),
     retryConfigurationEffect: (kind: EffectKind, options?: InvokeOptions) =>
@@ -2908,6 +2918,40 @@ export type AccessTokenSummary_Serialize = {
   last_used_at_ms: number | null
   /**  Current status at inspection time. */
   status: AccessTokenStatus
+}
+
+/**  Owner acceptance does not imply completion. */
+export type ActionReceipt = ActionReceipt_Serialize | ActionReceipt_Deserialize
+
+/**  Owner acceptance does not imply completion. */
+export type ActionReceipt_Deserialize = {
+  epoch: Epoch
+  task_id: TaskId
+  accepted_run: RunRef_Deserialize
+}
+
+/**  Owner acceptance does not imply completion. */
+export type ActionReceipt_Serialize = {
+  epoch: Epoch
+  task_id: TaskId
+  accepted_run: RunRef_Serialize
+}
+
+/**  Progress may change during a click but the targeted run must still match. */
+export type ActionRequest = ActionRequest_Serialize | ActionRequest_Deserialize
+
+/**  Progress may change during a click but the targeted run must still match. */
+export type ActionRequest_Deserialize = {
+  epoch: Epoch
+  task_id: TaskId
+  expected_run: RunRef_Deserialize
+}
+
+/**  Progress may change during a click but the targeted run must still match. */
+export type ActionRequest_Serialize = {
+  epoch: Epoch
+  task_id: TaskId
+  expected_run: RunRef_Serialize
 }
 
 /**  Suggested actions still require authorization at invocation. */

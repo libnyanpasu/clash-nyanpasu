@@ -32,6 +32,8 @@ command | mark_activity_read | system:write | | mutation | desktop | |
 command | dismiss_notice | system:write | | mutation | desktop | |
 command | clear_activity_history | system:write | | mutation | desktop | |
 command | restore_activity_history | system:write | | mutation | desktop | |
+command | cancel_task | system:write | | mutation | desktop | app_update |
+command | retry_task | system:write | | mutation | desktop | app_update |
 event | activity-changed | system:read | sensitive | read | desktop | |
 event | activity-summary-changed | system:read | | read | desktop,http | |",
     )

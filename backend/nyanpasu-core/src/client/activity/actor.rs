@@ -33,6 +33,11 @@ pub(super) enum Message {
         sequence: u64,
         observation: Observation,
     },
+    Validate(
+        nyanpasu_runtime_values::activity::ActionRequest,
+        super::TaskCommand,
+        Reply<u64>,
+    ),
     Snapshot(Reply<ActivitySnapshot>),
     Summary(Reply<ActivitySummary>),
     Read(ReadThrough, Reply<ActivityReceipt>),
@@ -149,6 +154,10 @@ impl Actor for ActivityActor {
                     log.trim();
                     state.publish();
                 }
+            }
+            Message::Validate(request, command, reply) => {
+                let result = log.validate(&request, command);
+                state.reply(reply, result);
             }
             Message::Snapshot(reply) => {
                 let _ = reply.send(Ok(log.full.clone()));

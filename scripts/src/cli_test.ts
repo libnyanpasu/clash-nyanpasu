@@ -23,15 +23,27 @@ test('opsRouter renders root and group help cleanly', async () => {
   const rootText = root.join('\n')
   for (const group of [
     'dev',
+    'test',
     'check',
     'gen',
     'release',
     'storage',
     'bench',
+    'openwrt',
     'legacy',
   ]) {
     assert.match(rootText, new RegExp(`\\b${group}\\b`))
   }
+
+  const testHelp: string[] = []
+  await opsRouter.execute({
+    argv: ['test', '--help'],
+    stdout: (l) => testHelp.push(l),
+  })
+  const testText = testHelp.join('\n')
+  assert.match(testText, /\ball\b/)
+  assert.match(testText, /\brelease\b/)
+  assert.match(testText, /release\/windows-bundle/)
 
   const storage: string[] = []
   await opsRouter.execute({

@@ -318,6 +318,10 @@ export interface RouterGroup {
   readonly name: string
   readonly summary: string
   readonly commands: readonly RouterCommandEntry[]
+  /** Handles argv when the subcommand token is not a registered command name. */
+  readonly defaultCommand?: ScriptCommand
+  /** Optional usage note appended to the group help output. */
+  readonly helpFooter?: string
 }
 
 export interface CliRouter {
@@ -370,6 +374,9 @@ export function createCliRouter(config: {
         entry.kind === 'command' ? entry.command.summary : entry.summary
       lines.push(`  ${entry.name.padEnd(26)} ${summary}`)
     }
+    if (group.helpFooter) {
+      lines.push('', group.helpFooter)
+    }
     return lines.join('\n')
   }
 
@@ -400,6 +407,13 @@ export function createCliRouter(config: {
 
       const entry = group.commands.find((c) => c.name === commandName)
       if (!entry) {
+        if (group.defaultCommand) {
+          await group.defaultCommand.execute({
+            ...io,
+            argv: [commandName, ...rest],
+          })
+          return
+        }
         throw new CliUsageError(
           `Unknown command "${groupName} ${commandName}".\n\n${formatGroupHelp(groupName)}`,
         )

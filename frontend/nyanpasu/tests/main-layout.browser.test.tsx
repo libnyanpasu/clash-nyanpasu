@@ -2,6 +2,7 @@ import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { ActivityProvider } from '@/components/activity/activity-provider'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { PlatformProvider } from '@nyanpasu/platform/react'
@@ -66,9 +67,11 @@ test('main layout mounts without slotting errors when DeepLinkImport is absent',
       bridge="none"
     >
       <BlockTaskProvider>
-        <ActivityProvider>
-          <MainRouteComponent />
-        </ActivityProvider>
+        <ToastProvider>
+          <ActivityProvider>
+            <MainRouteComponent />
+          </ActivityProvider>
+        </ToastProvider>
       </BlockTaskProvider>
     </PlatformProvider>,
   )
@@ -86,9 +89,11 @@ test('main layout mounts without slotting errors and enables DeepLinkImport in t
       bridge="none"
     >
       <BlockTaskProvider>
-        <ActivityProvider>
-          <MainRouteComponent />
-        </ActivityProvider>
+        <ToastProvider>
+          <ActivityProvider>
+            <MainRouteComponent />
+          </ActivityProvider>
+        </ToastProvider>
       </BlockTaskProvider>
     </PlatformProvider>,
   )

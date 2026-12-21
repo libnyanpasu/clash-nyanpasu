@@ -81,6 +81,7 @@ function FloatingNotice({
     >
       <NoticeCard
         tone={n.severity}
+        surface="glass"
         contentKey={group
           .map((item) => item.key + ':' + item.revision)
           .join('|')}

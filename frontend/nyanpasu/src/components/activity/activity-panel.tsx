@@ -8,7 +8,7 @@ import Info from '~icons/material-symbols/info-outline-rounded'
 import Clock from '~icons/material-symbols/schedule-rounded'
 import Warning from '~icons/material-symbols/warning-outline-rounded'
 import { cva } from 'class-variance-authority'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion, useIsPresent, useReducedMotion } from 'motion/react'
 import {
   useCallback,
   useEffect,
@@ -59,30 +59,45 @@ const SHELF_GAP = 8
 /** Width of one shelf icon slot: a 24px icon plus 4px spacing. */
 const SHELF_ICON_SLOT = 28
 
-function getShadeItemReveal(animate: boolean, delay = 0) {
+/**
+ * Shared enter/exit motion for floating shade surfaces. Only the always-mounted
+ * header sets `trackExit` so dynamic items (cards, section pills, empty state)
+ * can never leave `AnimatePresence` waiting if content changes mid-close (e.g.
+ * clearing history swaps the list to the empty state while closing).
+ */
+function getShadeItemReveal(
+  animate: boolean,
+  isPresent: boolean,
+  delay = 0,
+  trackExit = false,
+) {
   if (!animate) return {}
   return {
-    initial: { opacity: 0, y: -12, scale: 0.94 },
-    animate: {
-      opacity: 1,
-      y: 0,
-      scale: 1,
-      transition: {
-        y: { ...M3E_MOTION.expressive.defaultSpatial, delay },
-        scale: { ...M3E_MOTION.expressive.defaultSpatial, delay },
-        opacity: { ...M3E_MOTION.expressive.defaultEffects, delay },
+    variants: {
+      closed: {
+        opacity: 0,
+        y: -12,
+        scale: 0.94,
+        transition: {
+          y: M3E_MOTION.expressive.fastSpatial,
+          scale: M3E_MOTION.expressive.fastSpatial,
+          opacity: M3E_MOTION.expressive.fastEffects,
+        },
+      },
+      open: {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        transition: {
+          y: { ...M3E_MOTION.expressive.defaultSpatial, delay },
+          scale: { ...M3E_MOTION.expressive.defaultSpatial, delay },
+          opacity: { ...M3E_MOTION.expressive.defaultEffects, delay },
+        },
       },
     },
-    exit: {
-      opacity: 0,
-      y: -8,
-      scale: 0.95,
-      transition: {
-        y: M3E_MOTION.expressive.fastSpatial,
-        scale: M3E_MOTION.expressive.fastSpatial,
-        opacity: M3E_MOTION.expressive.fastEffects,
-      },
-    },
+    initial: 'closed' as const,
+    animate: trackExit || isPresent ? ('open' as const) : ('closed' as const),
+    ...(trackExit ? { exit: 'closed' as const } : {}),
   }
 }
 
@@ -231,6 +246,7 @@ function TaskCard({
   total,
   surface,
   animate,
+  isPresent,
   revealOrder,
   clearable,
   registerRef,
@@ -240,6 +256,7 @@ function TaskCard({
   total: number
   surface: 'solid' | 'glass'
   animate: boolean
+  isPresent: boolean
   revealOrder: number
   clearable?: boolean
   registerRef: (el: HTMLElement | null) => void
@@ -290,7 +307,7 @@ function TaskCard({
   return (
     <motion.article
       ref={registerRef}
-      {...getShadeItemReveal(animate, staggerDelay(revealOrder))}
+      {...getShadeItemReveal(animate, isPresent, staggerDelay(revealOrder))}
       data-slot="activity-task"
       data-shade-item
       data-shade-id={task.id}
@@ -341,6 +358,7 @@ function EventCard({
   total,
   surface,
   animate,
+  isPresent,
   revealOrder,
   clearable,
   registerRef,
@@ -350,6 +368,7 @@ function EventCard({
   total: number
   surface: 'solid' | 'glass'
   animate: boolean
+  isPresent: boolean
   revealOrder: number
   clearable?: boolean
   registerRef: (el: HTMLElement | null) => void
@@ -366,6 +385,7 @@ function EventCard({
         total={total}
         surface={surface}
         animate={animate}
+        isPresent={isPresent}
         revealOrder={revealOrder}
         clearable={clearable}
         registerRef={registerRef}
@@ -428,7 +448,7 @@ function EventCard({
   return (
     <motion.article
       ref={registerRef}
-      {...getShadeItemReveal(animate, staggerDelay(revealOrder))}
+      {...getShadeItemReveal(animate, isPresent, staggerDelay(revealOrder))}
       data-slot="activity-event"
       data-shade-item
       data-shade-id={cardId}
@@ -490,6 +510,7 @@ function Section({
   title,
   surface,
   animate,
+  isPresent,
   revealOrder,
   allClearable,
   children,
@@ -498,6 +519,7 @@ function Section({
   title: string
   surface: 'solid' | 'glass'
   animate: boolean
+  isPresent: boolean
   revealOrder: number
   allClearable?: boolean
   children: ReactNode
@@ -509,7 +531,7 @@ function Section({
       className="mb-3 last:mb-0"
     >
       <motion.h3
-        {...getShadeItemReveal(animate, staggerDelay(revealOrder))}
+        {...getShadeItemReveal(animate, isPresent, staggerDelay(revealOrder))}
         data-shade-item
         data-clearable={allClearable ? 'true' : undefined}
         data-glass-surface={surface === 'glass' ? 'true' : undefined}
@@ -536,6 +558,7 @@ export function ActivityPanel({
   const publish = usePublish()
   const { snackbar } = useToast()
   const reducedMotion = Boolean(useReducedMotion())
+  const isPresent = useIsPresent()
   const animateItems = surface === 'glass' && !reducedMotion
   const [filter, setFilter] = useState<keyof typeof filters>('all')
   const [clearing, setClearing] = useState(false)
@@ -858,7 +881,7 @@ export function ActivityPanel({
       {/* Fixed floating header pill — pinned outside the scroller so overscroll never moves it */}
       <motion.header
         ref={headerRef}
-        {...getShadeItemReveal(animateItems, 0)}
+        {...getShadeItemReveal(animateItems, isPresent, 0, true)}
         data-glass-surface={surface === 'glass' ? 'true' : undefined}
         className={cn(
           'absolute inset-x-2 top-2 z-20 flex h-12 items-center justify-between gap-2 rounded-full pr-2 pl-4',
@@ -944,6 +967,7 @@ export function ActivityPanel({
               title={m.activity_attention() + ' · ' + groups.length}
               surface={surface}
               animate={animateItems}
+              isPresent={isPresent}
               revealOrder={revealCursor++}
             >
               {groups.map((group, idx) => {
@@ -960,6 +984,7 @@ export function ActivityPanel({
                     total={groups.length}
                     surface={surface}
                     animate={animateItems}
+                    isPresent={isPresent}
                     revealOrder={revealCursor++}
                     registerRef={registerRef(cardRefs, refId)}
                   />
@@ -974,6 +999,7 @@ export function ActivityPanel({
               title={m.activity_running() + ' · ' + active.length}
               surface={surface}
               animate={animateItems}
+              isPresent={isPresent}
               revealOrder={revealCursor++}
             >
               {active.map((task, idx) => (
@@ -984,6 +1010,7 @@ export function ActivityPanel({
                   total={active.length}
                   surface={surface}
                   animate={animateItems}
+                  isPresent={isPresent}
                   revealOrder={revealCursor++}
                   registerRef={registerRef(cardRefs, task.id)}
                 />
@@ -1001,6 +1028,7 @@ export function ActivityPanel({
                 title={date === today ? m.activity_today() : date}
                 surface={surface}
                 animate={animateItems}
+                isPresent={isPresent}
                 revealOrder={revealCursor++}
                 allClearable={allClearable}
               >
@@ -1013,6 +1041,7 @@ export function ActivityPanel({
                       total={list.length}
                       surface={surface}
                       animate={animateItems}
+                      isPresent={isPresent}
                       revealOrder={revealCursor++}
                       clearable={canClear(item)}
                       registerRef={registerRef(cardRefs, item.id)}
@@ -1025,6 +1054,7 @@ export function ActivityPanel({
                       total={list.length}
                       surface={surface}
                       animate={animateItems}
+                      isPresent={isPresent}
                       revealOrder={revealCursor++}
                       clearable={canClear(item)}
                       registerRef={registerRef(cardRefs, item.key)}
@@ -1035,9 +1065,13 @@ export function ActivityPanel({
             )
           })}
 
-          {!hasAnyItem && (
+          {!hasAnyItem && isPresent && (
             <motion.p
-              {...getShadeItemReveal(animateItems, staggerDelay(revealCursor))}
+              {...getShadeItemReveal(
+                animateItems,
+                isPresent,
+                staggerDelay(revealCursor),
+              )}
               data-shade-item
               data-glass-surface={surface === 'glass' ? 'true' : undefined}
               className={cn(
@@ -1054,7 +1088,11 @@ export function ActivityPanel({
       {/* Scroll-driven AOSP NotificationShelf — pinned outside scroller like the header */}
       <motion.footer
         ref={shelfRef}
-        {...getShadeItemReveal(animateItems, staggerDelay(revealCursor + 1))}
+        {...getShadeItemReveal(
+          animateItems,
+          isPresent,
+          staggerDelay(revealCursor + 1),
+        )}
         data-slot="activity-notification-shelf"
         data-glass-surface={surface === 'glass' ? 'true' : undefined}
         className={cn(

@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { Route } from '../src/pages/(main)/main/settings/about/index'
@@ -43,9 +44,11 @@ const AboutPage = Route.options.component ?? (() => null)
 
 test('About shows the version and opens the help links', async () => {
   const view = await render(
-    <CapabilitiesProvider snapshot={DEFAULT_TEST_CAPABILITIES}>
-      <AboutPage />
-    </CapabilitiesProvider>,
+    <ToastProvider>
+      <CapabilitiesProvider snapshot={DEFAULT_TEST_CAPABILITIES}>
+        <AboutPage />
+      </CapabilitiesProvider>
+    </ToastProvider>,
   )
 
   await expect

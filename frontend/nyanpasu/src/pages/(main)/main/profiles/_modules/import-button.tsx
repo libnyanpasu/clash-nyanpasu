@@ -3,13 +3,14 @@ import LinkRounded from '~icons/material-symbols/link-rounded'
 import NoteStackAddRounded from '~icons/material-symbols/note-stack-add-rounded'
 import StacksRounded from '~icons/material-symbols/stacks-rounded'
 import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import {
   FabMenu,
   FabMenuContent,
   FabMenuItem,
   FabMenuTrigger,
 } from '@nyanpasu/ui/fab-menu'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { Modal, ModalAnchor, useModal } from '@nyanpasu/ui/modal'
 import { m } from '@/paraglide/messages'
 import { type FolderId } from '@nyanpasu/rpc/types'
@@ -75,6 +76,12 @@ function ImportButtonContent({
 
   const [source, setSource] = useState<CreateSource>('remote')
   const [composition, setComposition] = useState(false)
+  const fabRef = useRef<HTMLDivElement>(null)
+
+  useFloatingObstacle('profiles-import-fab', fabRef, {
+    tier: 'fab',
+    gap: 12,
+  })
 
   const isConfig = (CONFIG_KINDS as readonly CreateKind[]).includes(kind)
 
@@ -97,6 +104,7 @@ function ImportButtonContent({
 
   return (
     <div
+      ref={fabRef}
       className={cn(
         'absolute right-4 ml-auto w-fit',
         // The top position is calculated based on the viewport height and the heights of other components (header, tabs, etc.)

@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@nyanpasu/ui/alert-dialog'
-import { useSnackbar } from '@nyanpasu/ui/snackbar'
+import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
 import { createBrowserAdapter } from '@nyanpasu/platform'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
@@ -48,7 +48,7 @@ export function requestFeedback(detail: Feedback) {
 
 export function FeedbackProvider({ children }: PropsWithChildren) {
   const publish = usePublish()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
   const [details, setDetails] = useState<Feedback>()
   const [modalRequest, setModalRequest] = useState<
     Confirmation & { id: number }
@@ -74,7 +74,7 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
     const show = (event: Event) => {
       const request = (event as CustomEvent<Feedback>).detail
       if (request.kind === 'info') {
-        enqueue({ message: request.message })
+        snackbar({ message: request.message })
         return
       }
       publish({
@@ -90,7 +90,7 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
           silent: true,
         },
       })
-      enqueue({
+      snackbar({
         message: request.message,
         tone: 'error',
         actionLabel: m.common_details(),
@@ -104,7 +104,7 @@ export function FeedbackProvider({ children }: PropsWithChildren) {
       window.removeEventListener(FEEDBACK, show)
       for (const item of pending.splice(0)) item.resolve(false)
     }
-  }, [enqueue, publish])
+  }, [snackbar, publish])
   return (
     <>
       {children}

@@ -3,7 +3,7 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { useProfileLookup } from '@/components/profile-label'
 import { m } from '@/paraglide/messages'
 import { isRemoteItem, useProfileMutations } from '@nyanpasu/query'
-import { Button, useSnackbar } from '@nyanpasu/ui'
+import { Button, useToast } from '@nyanpasu/ui'
 import { usePublish } from './activity-provider'
 import type { Notice } from './types'
 
@@ -17,7 +17,7 @@ function RetryButton({ group }: { group: Notice[] }) {
   const profiles = useProfileLookup()
   const { update } = useProfileMutations()
   const publish = usePublish()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
   const [busy, setBusy] = useState(false)
   const members = group.flatMap(({ key, subscription }) => {
     if (!subscription) return []
@@ -38,7 +38,7 @@ function RetryButton({ group }: { group: Notice[] }) {
       result.status === 'rejected' ? [members[index].name] : [],
     )
     if (failures.length)
-      enqueue({
+      snackbar({
         tone: 'error',
         message: m.activity_manual_refresh({ name: failures.join(', ') }),
       })

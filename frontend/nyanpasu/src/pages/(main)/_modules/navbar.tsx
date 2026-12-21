@@ -8,8 +8,9 @@ import SchemaRounded from '~icons/material-symbols/schema-rounded'
 import SettingsEthernetRounded from '~icons/material-symbols/settings-ethernet-rounded'
 import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
-import { ComponentProps, ReactElement, useMemo } from 'react'
+import { ComponentProps, ReactElement, useMemo, useRef } from 'react'
 import AnimatedTabs, { AnimatedTabsItem } from '@nyanpasu/ui/animated-tabs'
+import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { useCrumbParent } from '@/components/router/route-crumbs'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
@@ -247,9 +248,17 @@ export const MobileNavbar = () => {
  */
 export const MobileNavbarDock = () => {
   const isSubpage = useCrumbParent() !== undefined
+  const dockRef = useRef<HTMLDivElement>(null)
+
+  useFloatingObstacle('mobile-navbar-dock', dockRef, {
+    active: !isSubpage,
+    tier: 'bar',
+    gap: 12,
+  })
 
   return (
     <div
+      ref={dockRef}
       className={cn(
         'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
         'h-16 p-2',

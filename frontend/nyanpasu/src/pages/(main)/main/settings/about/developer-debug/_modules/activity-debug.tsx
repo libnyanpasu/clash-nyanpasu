@@ -7,7 +7,7 @@ import {
   ItemSectionHeader,
   ItemSectionTitle,
 } from '@nyanpasu/ui/item-group'
-import { useSnackbar, type SnackbarEnqueueOptions } from '@nyanpasu/ui/snackbar'
+import { useToast, type ToastOptions } from '@nyanpasu/ui/toast'
 import { translate } from '@/components/activity/activity-messages'
 import { usePublish } from '@/components/activity/activity-provider'
 import { SIMULATION_PREFIX } from '@/components/activity/activity-reducer'
@@ -23,15 +23,15 @@ const batchId = SIMULATION_PREFIX + 'batch'
 
 export default function ActivityDebug() {
   const publish = usePublish()
-  const { enqueue, dismiss } = useSnackbar()
+  const { snackbar: enqueue, dismiss } = useToast()
   const [details, setDetails] = useState<Feedback>()
-  const snackbar = useRef<string | undefined>(undefined)
+  const toastId = useRef<string | null>(undefined)
   const timers = useRef(new Map<string, number>())
 
   const reset = useCallback(() => {
     for (const timer of timers.current.values()) window.clearInterval(timer)
     timers.current.clear()
-    if (snackbar.current) dismiss(snackbar.current)
+    if (toastId.current) dismiss(toastId.current)
     publish({ type: 'resetSimulation' })
   }, [dismiss, publish])
   useEffect(() => reset, [reset])
@@ -56,10 +56,10 @@ export default function ActivityDebug() {
     active.set(name, timer)
   }
 
-  function show(options: SnackbarEnqueueOptions) {
+  function show(options: ToastOptions) {
     window.clearInterval(timers.current.get('burst'))
     timers.current.delete('burst')
-    snackbar.current = enqueue(options)
+    toastId.current = enqueue(options).id
   }
 
   function error() {
@@ -189,9 +189,9 @@ export default function ActivityDebug() {
 
   function burst() {
     sequence('burst', 2, 450, (index) => {
-      snackbar.current = enqueue({
+      toastId.current = enqueue({
         message: sample(String(index + 1) + ' / 3'),
-      })
+      }).id
     })
   }
 

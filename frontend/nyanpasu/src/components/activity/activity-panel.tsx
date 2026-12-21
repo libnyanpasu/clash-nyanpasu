@@ -17,7 +17,7 @@ import {
   FilterChip,
   LinearProgress,
   noticeIconVariants,
-  useSnackbar,
+  useToast,
 } from '@nyanpasu/ui'
 import { ActivityAction } from './activity-action'
 import {
@@ -273,7 +273,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function ActivityPanel({ running }: { running: Task[] }) {
   const state = useActivity()
   const publish = usePublish()
-  const { enqueue } = useSnackbar()
+  const { snackbar } = useToast()
   const [filter, setFilter] = useState('all')
   const match = ({ source }: { source: Source }) =>
     filter === 'all' || filter === source
@@ -294,7 +294,7 @@ export function ActivityPanel({ running }: { running: Task[] }) {
   const clear = () => {
     publish({ type: 'clear' })
     close()
-    enqueue({
+    snackbar({
       message: m.activity_cleared({
         count: clearable,
       }),

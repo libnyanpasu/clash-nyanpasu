@@ -16,7 +16,7 @@ import {
   useScrollAreaViewport,
   useScrollAreaViewportElement,
 } from '@nyanpasu/ui/scroll-area'
-import { Snackbar } from '@nyanpasu/ui/snackbar'
+import { useToast } from '@nyanpasu/ui/toast'
 import { useCapabilities } from '@/components/auth/capabilities'
 import {
   RegisterContextMenu,
@@ -251,11 +251,11 @@ function RouteComponent() {
 
   // One shared controlled inspector dialog for the virtualized node grid;
   // `inspectedNodeName` stays populated until the exit animation finishes.
+  const toast = useToast()
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectedNodeName, setInspectedNodeName] = useState<string | null>(
     null,
   )
-  const [copiedToastOpen, setCopiedToastOpen] = useState(false)
 
   const handleInspectProxy = useCallback(
     (proxy: ClashProxiesQueryProxyItem) => {
@@ -265,14 +265,21 @@ function RouteComponent() {
     [],
   )
 
-  const handleCopyNodeName = useCallback(async (name: string) => {
-    try {
-      await writeClipboardText(name)
-      setCopiedToastOpen(true)
-    } catch (error) {
-      message(m.proxies_node_action_copy_name(), { kind: 'error', error })
-    }
-  }, [])
+  const handleCopyNodeName = useCallback(
+    async (name: string) => {
+      try {
+        await writeClipboardText(name)
+        toast.show({
+          key: 'proxy-node-copied',
+          message: m.proxies_node_action_copied(),
+          duration: 'short',
+        })
+      } catch (error) {
+        message(m.proxies_node_action_copy_name(), { kind: 'error', error })
+      }
+    },
+    [toast],
+  )
 
   const inspectedProxy = inspectedNodeName
     ? proxies?.nodes[inspectedNodeName]
@@ -600,14 +607,6 @@ function RouteComponent() {
         leaf={inspectedState?.leaf}
         onDelayTest={handleDelayTest}
       />
-
-      <Snackbar
-        open={copiedToastOpen}
-        onOpenChange={setCopiedToastOpen}
-        duration={2500}
-      >
-        {m.proxies_node_action_copied()}
-      </Snackbar>
     </>
   )
 }

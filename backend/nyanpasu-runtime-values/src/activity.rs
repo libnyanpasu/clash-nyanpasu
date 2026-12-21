@@ -185,9 +185,13 @@ pub enum NoticeKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityMessage {
-    Restarting { attempt: u32 },
+    Restarting {
+        attempt: u32,
+    },
     RestartRequested,
-    Recovered { attempts: u32 },
+    Recovered {
+        attempts: u32,
+    },
     Crashed,
     Exhausted,
     Unresponsive,
@@ -198,13 +202,19 @@ pub enum ActivityMessage {
     ServiceBusy,
     ServiceReady,
     RefreshFailed,
-    Refreshed { count: u32 },
-    EffectBlocked { effect: EffectKind },
+    Refreshed {
+        count: u32,
+    },
+    EffectBlocked {
+        effect: EffectKind,
+    },
     EffectApplied,
     GuardWriteFailed,
     GuardRecovered,
     Syncing,
-    SyncConflicts { count: u32 },
+    SyncConflicts {
+        count: u32,
+    },
     SyncFailed,
     Synced,
     UpdateAvailable,
@@ -216,7 +226,10 @@ pub enum ActivityMessage {
     CoreDownloading,
     CoreUpdated,
     CoreDownloadFailed,
-    NetworkSwitched,
+    NetworkSwitched {
+        explicit: bool,
+        outcomes: crate::network_automation::MechanismOutcomeKinds,
+    },
 }
 
 /// Correlates an operation with its original owner across progress frames.

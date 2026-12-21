@@ -395,6 +395,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 auto_launch: Arc::new(auto_launch),
                 pac: Arc::new(pac),
                 schedule_guard_ticks: true,
+                activity: Some(activity.reporter(nyanpasu_core::client::activity::Producer::Guard)),
                 shutdown: owners.shutdown.child_token(),
             },
             &owners.tasks,

@@ -49,6 +49,7 @@ async fn headless_args(dir: &TempDir) -> ClientSetupArgs {
             auto_launch: Arc::new(auto_launch),
             pac: Arc::new(MockPacPort::new()),
             schedule_guard_ticks: false,
+            activity: None,
             shutdown: args.shutdown.child_token(),
         },
         &args.tasks,

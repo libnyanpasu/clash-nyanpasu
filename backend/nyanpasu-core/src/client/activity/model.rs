@@ -62,7 +62,7 @@ pub(super) struct Undo {
     pub id: UndoId,
     pub deadline: Instant,
     owner: String,
-    rows: Vec<HistoryEntry>,
+    pub rows: Vec<HistoryEntry>,
 }
 
 pub(super) struct Log {

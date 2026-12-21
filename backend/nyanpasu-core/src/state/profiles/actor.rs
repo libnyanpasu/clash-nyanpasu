@@ -86,6 +86,7 @@ pub struct ProfilesActorArgs {
     pub fetcher: Arc<dyn SubscriptionFetcher>,
     pub(crate) materialization: Arc<dyn ProfileMaterializationPort>,
     pub(crate) sources: watch::Sender<SourcesSnapshot>,
+    pub(crate) source_observer: Option<Arc<dyn super::sources::SourceObserver>>,
     pub(crate) jobs: ProfileJobs,
     /// Whether `LocalBinding::External` filesystem-path profiles are permitted on this host.
     pub(crate) allow_external_profiles: bool,
@@ -1787,7 +1788,7 @@ impl Actor for ProfilesActor {
             allow_external_profiles: args.allow_external_profiles,
             external_watchers: ExternalWatchers::default(),
             reconcile_task: None,
-            sources: SourceLedger::new(args.sources),
+            sources: SourceLedger::new(args.sources, args.source_observer),
             shutdown: args.shutdown,
         })
     }

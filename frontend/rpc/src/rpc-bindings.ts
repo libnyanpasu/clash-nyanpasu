@@ -3024,7 +3024,11 @@ export type ActivityMessage =
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
   | { kind: 'core_download_failed' }
-  | { kind: 'network_switched' }
+  | {
+      kind: 'network_switched'
+      explicit: boolean
+      outcomes: MechanismOutcomeKinds
+    }
 
 /**  Acknowledges the committed cursor without replacing stream state. */
 export type ActivityReceipt = {

@@ -76,6 +76,7 @@ pub struct EffectsClient {
 }
 
 pub struct EffectsArgs {
+    pub activity: Option<crate::client::activity::ActivityReporter>,
     pub port: Arc<dyn ApplicationEffectsPort>,
     pub initial: ApplicationEffectInputs,
     /// Once cancelled, nothing new is queued, retried or started; the groups
@@ -91,6 +92,7 @@ struct Args {
 type WakeUp = tokio::task::JoinHandle<Result<(), ractor::MessagingErr<Message>>>;
 
 struct State {
+    activity: Option<crate::client::activity::ActivityReporter>,
     port: Arc<dyn ApplicationEffectsPort>,
     /// The latest slice of each owner, side by side.
     desired: ApplicationEffectInputs,
@@ -189,6 +191,9 @@ impl State {
                 })
                 .collect(),
         });
+        if let Some(activity) = &self.activity {
+            activity.effects(&self.status.borrow())
+        }
     }
 
     fn enqueue(&mut self, inputs: ApplicationEffectInputs, refresh: bool, full: bool) {
@@ -362,6 +367,7 @@ impl Actor for EffectsActor {
     ) -> Result<State, ActorProcessingErr> {
         Ok(State {
             port: args.dependencies.port,
+            activity: args.dependencies.activity,
             desired: args.dependencies.initial,
             revision: 0,
             pending: BTreeMap::new(),

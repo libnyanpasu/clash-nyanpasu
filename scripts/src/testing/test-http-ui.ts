@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 const entry = process.argv[2]
 assert.ok(
   entry,
-  'Usage: pnpm run test:http-ui <launch URL of a running HTTP server>',
+  'Usage: pnpm run ops test http-ui <launch URL of a running HTTP server>',
 )
 const url = new URL(entry).origin
 assert.ok(url, 'Pass the launch URL of a running HTTP server')

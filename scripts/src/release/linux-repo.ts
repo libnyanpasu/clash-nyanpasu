@@ -1236,7 +1236,7 @@ const envSchema = z.object({
 })
 
 export const linuxRepoCommand = defineCommand({
-  name: 'pnpm run linux:repo',
+  name: 'pnpm run ops release linux-repo',
   summary:
     'Build, GPG-sign, and optionally publish APT and RPM repository metadata to repo.nyanpasu.org',
   options: {

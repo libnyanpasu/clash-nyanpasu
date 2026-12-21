@@ -105,7 +105,7 @@ jobs:
       # The rules live in scripts/src/ci/changed-parts.ts.
       - name: Classify changed paths
         id: classify
-        run: pnpm run check:changed-parts "$BASE"
+        run: pnpm run ops check changed-parts "$BASE"
         env:
           BASE: ${{ steps.base.outputs.sha }}
 

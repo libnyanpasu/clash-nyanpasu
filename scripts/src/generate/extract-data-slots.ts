@@ -1,5 +1,5 @@
 // Extract all data-slot attribute values from frontend TSX files.
-// Run: pnpm run generate:data-slots
+// Run: pnpm run ops gen data-slots
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { globby } from 'globby'
@@ -27,7 +27,7 @@ const sorted = [...slots].sort()
 await mkdir(dirname(outputPath), { recursive: true })
 await writeFile(
   outputPath,
-  `// AUTO-GENERATED — do not edit manually. Run: pnpm run generate:data-slots\n` +
+  `// AUTO-GENERATED — do not edit manually. Run: pnpm run ops gen data-slots\n` +
     `export const DATA_SLOTS = ${JSON.stringify(
       sorted,
       null,

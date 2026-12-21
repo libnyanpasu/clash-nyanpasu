@@ -46,7 +46,7 @@ export interface E2eOptions {
   only: string[]
 }
 
-export const E2E_USAGE = `Usage: pnpm run openwrt:e2e:podman --packages-dir <dir> --core <mihomo> [options]
+export const E2E_USAGE = `Usage: pnpm run ops openwrt e2e-podman --packages-dir <dir> --core <mihomo> [options]
 
   --release <24.10|25.12|26|all>  Release line to test (default: all)
   --packages-dir <dir>            Holds <release>-${E2E_ARCH}/ package directories

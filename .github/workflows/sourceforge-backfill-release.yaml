@@ -72,7 +72,7 @@ jobs:
             echo "SOURCEFORGE_PROJECT must be configured with the registered project slug" >&2
             exit 1
           fi
-          pnpm run prepare:publication-manifest \
+          pnpm run ops storage prepare-manifest \
             --channel release \
             --target release-backfill \
             --build-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA}-release-backfill" \
@@ -84,7 +84,7 @@ jobs:
             --pattern 'release-assets/*'
 
       - name: Upload the complete release inventory to SourceForge
-        run: pnpm run sourceforge:upload publication-manifest.json publication-reports/sourceforge-report.json
+        run: pnpm run ops storage sourceforge-upload publication-manifest.json publication-reports/sourceforge-report.json
         env:
           SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}
@@ -96,7 +96,7 @@ jobs:
           SOURCEFORGE_KNOWN_HOSTS: ${{ secrets.SOURCEFORGE_KNOWN_HOSTS }}
 
       - name: Verify every public release asset by SHA-256
-        run: pnpm run sourceforge:verify publication-reports verified-sourceforge-mirrors.json release release-backfill
+        run: pnpm run ops storage sourceforge-verify publication-reports verified-sourceforge-mirrors.json release release-backfill
         env:
           SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
 

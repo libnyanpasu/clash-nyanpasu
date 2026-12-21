@@ -99,7 +99,7 @@ jobs:
             echo 'SOURCEFORGE_PROJECT must be configured for SourceForge recovery' >&2
             exit 1
           fi
-          pnpm run storage:preflight
+          pnpm run ops storage preflight
 
       - name: Read source run provenance
         if: ${{ inputs.mode != 'preflight' }}
@@ -131,7 +131,7 @@ jobs:
       - name: Recover original identity and compare every retained file hash
         if: ${{ inputs.mode != 'preflight' }}
         run: |
-          pnpm run recover:central-publication \
+          pnpm run ops storage recover-central \
             --source-run source-run.json \
             --artifacts-dir downloaded-build-artifacts \
             --previous-dir previous-publication/central-publication \
@@ -163,7 +163,7 @@ jobs:
       - name: Run selected recovery operation
         if: ${{ inputs.mode != 'preflight' }}
         run: |
-          pnpm run storage:recover --mode "$RECOVERY_MODE" \
+          pnpm run ops storage recover --mode "$RECOVERY_MODE" \
             --backend "$RECOVERY_BACKEND" --target "$RECOVERY_TARGET" \
             --publication-dir central-publication --reports-dir recovery-reports
 

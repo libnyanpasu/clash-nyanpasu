@@ -75,18 +75,18 @@ jobs:
           run_install: false
 
       - name: Test unified updater manifest
-        run: pnpm run test:updater
+        run: pnpm run ops test updater
 
       - name: Update Nightly Updater
         if: ${{ inputs.nightly == true }}
-        run: pnpm run updater:nightly
+        run: pnpm run ops release updater-nightly
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCEFORGE_MIRRORS_JSON: ${{ inputs.sourceforge_mirrors_json }}
 
       - name: Update Stable and Beta Updaters
         if: ${{ inputs.nightly == false }}
-        run: pnpm run updater
+        run: pnpm run ops release updater
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCEFORGE_MIRRORS_JSON: ${{ inputs.sourceforge_mirrors_json }}
@@ -111,7 +111,7 @@ jobs:
 
       - name: Publish updater manifests to SourceForge Project Web
         if: ${{ vars.SOURCEFORGE_PROJECT != '' && inputs.sourceforge_mirrors_json != '' }}
-        run: pnpm run sourceforge:web-publish manifest/site/updater ${{ inputs.nightly == true && 'nightly' || 'release' }} sourceforge-web-report.json
+        run: pnpm run ops storage sourceforge-web manifest/site/updater ${{ inputs.nightly == true && 'nightly' || 'release' }} sourceforge-web-report.json
         env:
           SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}

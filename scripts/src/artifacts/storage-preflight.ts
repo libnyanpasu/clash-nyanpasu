@@ -140,7 +140,7 @@ async function probeSourceforge(project: string) {
 }
 
 export const storagePreflightCommand = defineCommand({
-  name: 'pnpm run storage:preflight',
+  name: 'pnpm run ops storage preflight',
   summary:
     'Verify mirror config, archive auth, and SourceForge SFTP connectivity without uploading',
   envDocs: [

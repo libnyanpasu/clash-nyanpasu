@@ -59,8 +59,8 @@ custom target. This change does not publish new updates to those old fixed feeds
 ## Automated checks
 
 ```sh
-pnpm run test:windows-bundle
-pnpm run test:updater
+pnpm run ops test release/windows-bundle
+pnpm run ops test updater
 cargo test --manifest-path backend/Cargo.toml -p clash-nyanpasu --lib startup:: --locked
 ```
 

@@ -163,7 +163,7 @@ export async function main(args: string[]): Promise<void> {
     count < 1
   ) {
     throw new Error(
-      'Usage: pnpm run bench:profile [--actions 1] [--top 25] ' +
+      'Usage: pnpm run ops bench profile [--actions 1] [--top 25] ' +
         '[--callers <function>] <file.cpuprofile>',
     )
   }

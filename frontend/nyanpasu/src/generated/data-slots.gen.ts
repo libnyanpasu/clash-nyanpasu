@@ -1,4 +1,4 @@
-// AUTO-GENERATED — do not edit manually. Run: pnpm run generate:data-slots
+// AUTO-GENERATED — do not edit manually. Run: pnpm run ops gen data-slots
 export const DATA_SLOTS = [
   'about-help-link',
   'about-help-links',

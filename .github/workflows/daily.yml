@@ -42,7 +42,7 @@ jobs:
         run: pnpm install
 
       - name: Generate Manifest
-        run: pnpm run generate:manifest
+        run: pnpm run ops gen manifest
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -91,7 +91,7 @@ jobs:
         run: pnpm install
 
       - name: Generate Manifest
-        run: pnpm run generate:manifest
+        run: pnpm run ops gen manifest
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

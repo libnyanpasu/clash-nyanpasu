@@ -17,7 +17,7 @@ export type CreditPackage = {
 }
 
 /**
- * Written by `pnpm run generate:credits`
+ * Written by `pnpm run ops gen credits`
  * (scripts/src/generate/credits/document.ts) before every app build.
  */
 export type OpenSourceCredits = {

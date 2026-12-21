@@ -91,6 +91,6 @@ export function printGateResult(
     'To accept intentional residual changes after review, regenerate the committed snapshot:',
   )
   console.log(
-    `  pnpm run architecture-ledger --write-snapshot --snapshot ${snapshotPath}`,
+    `  pnpm run ops check architecture-report --write-snapshot --snapshot ${snapshotPath}`,
   )
 }

@@ -54,7 +54,7 @@ The CI steps can be reproduced locally. All commands run from the repository roo
    without one, run the command inside a `rust:alpine` container.
 
    ```sh
-   pnpm run openwrt:build:binaries -- --arch x86_64 --out-dir dist/openwrt-prebuilt
+   pnpm run ops openwrt build-binaries --arch x86_64 --out-dir dist/openwrt-prebuilt
    ```
 
    The helper builds with `-C target-feature=-aes,-vaes` and checks that
@@ -72,11 +72,11 @@ The CI steps can be reproduced locally. All commands run from the repository roo
    `--resolve-sdk` mode prints the SDK URL and SHA-256 that CI pins.
 
    ```sh
-   pnpm run openwrt:package:sdk -- --resolve-sdk --release 25.12 --subarch x86_64
+   pnpm run ops openwrt package-sdk --resolve-sdk --release 25.12 --subarch x86_64
    # download, verify and extract to /path/to/sdk, then:
    /path/to/sdk/scripts/feeds update luci
    /path/to/sdk/scripts/feeds install luci-base
-   pnpm run openwrt:package:sdk -- \
+   pnpm run ops openwrt package-sdk \
      --sdk-dir /path/to/sdk \
      --prebuilt-dir dist/openwrt-prebuilt \
      --webui-dist backend/tauri/tmp/dist \
@@ -125,7 +125,7 @@ Mihomo. It needs podman, the packages laid out as `<release>-x86_64/` directorie
 `--out-dir` layout of `openwrt:package:sdk`) and a static Mihomo binary.
 
 ```sh
-pnpm run openwrt:e2e:podman -- \
+pnpm run ops openwrt e2e-podman \
   --packages-dir dist/openwrt-packages \
   --core /path/to/mihomo \
   --release all

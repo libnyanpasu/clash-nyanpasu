@@ -2,9 +2,12 @@
 
 Source is grouped under `src/`; tests live beside their modules. This directory
 is the `@nyanpasu/scripts` pnpm workspace package: it owns the script
-dependencies and its `tsconfig.json`, while the root `package.json` defines all
-public commands. Run them as `pnpm run <task>` from the repository root. Always
-use `pnpm run`, because names such as `publish` collide with pnpm built-ins.
+dependencies and its `tsconfig.json`. Most repository operations are exposed
+through the unified CLI `pnpm run ops <group> <command>` (defined in
+`src/cli.ts`). Only high-frequency local development, lint, and test entrypoints
+remain as top-level tasks in the root `package.json` (`prepare:check`,
+`prepare:worktree`, `lint:*`, `test:scripts`). Run them from the repository
+root.
 
 Scripts run on Node.js directly, which strips TypeScript types at load time, so
 there is no build step. See the
@@ -12,88 +15,105 @@ there is no build step. See the
 conventions, dependency handling and verification.
 
 ```sh
+pnpm run ops --help
 pnpm run prepare:check
-pnpm run generate:git-info
+pnpm run ops gen git-info
 pnpm run lint:ts:scripts
 pnpm run lint:frontend-boundaries
 pnpm run test:scripts
+pnpm run ops test release
+pnpm run ops test release/windows-bundle
 ```
 
-## Tasks
+## Root tasks (high-frequency)
 
-| Task                               | What it does                                                                                                          |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `test:scripts`                     | Run all script tests                                                                                                  |
-| `test:release`                     | Test release preparation, publishing, finalization, and channel selection                                             |
-| `test:manifest`                    | Test core version manifest resolution and Meow asset integrity metadata                                               |
-| `test:updater`                     | Test updater platform manifests, SourceForge mirrors, and release channels                                            |
-| `test:windows-bundle`              | Test Windows portable bundle generation                                                                               |
-| `test:linux-release`               | Test Linux release package finalization                                                                               |
-| `finalize:macos-dmg`               | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
-| `test:architecture-ledger`         | Test architecture ledger analysis and reporting                                                                       |
-| `architecture-ledger`              | Print the architecture migration report                                                                               |
-| `lint:architecture-ledger`         | Check the architecture migration gate against its snapshot                                                            |
-| `lint:backend-boundaries`          | Reject GUI, Tauri and reverse platform dependencies in neutral backend crates                                         |
-| `test:backend-musl`                | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
-| `openwrt:e2e:podman`               | Install built OpenWrt packages into podman OpenWrt containers and run the end-to-end checks (`--help` for options)    |
-| `bench:ab`                         | Run a frontend page benchmark alternately without and with the working tree's frontend changes and compare the rounds |
-| `bench:profile`                    | Summarize a frontend page benchmark's CPU profile by category, source and function, or one function's callers         |
-| `bench:trace`                      | Break the longest main-thread tasks of frontend page benchmark traces into their steps                                |
-| `upload-macos-updater`             | Upload the macOS updater to GitHub Releases                                                                           |
-| `telegram:publish`                 | Upload finalized six-target artifacts to the Telegram channel using MTProto                                           |
-| `telegram-notify`                  | Send a Telegram notification for releases or nightly builds                                                           |
-| `build-cache`                      | Save or restore the build cache through the file server                                                               |
-| `clean:target-stale`               | Remove stale Cargo artifacts via `cargo-sweep` (`cargo binstall cargo-sweep` or `cargo install cargo-sweep`)          |
-| `upload-build-artifacts`           | Upload build artifacts to the file server                                                                             |
-| `verify:archive-uploads`           | Verify all release or nightly archive upload reports                                                                  |
-| `prepare:publication-manifest`     | Hash finalized target artifacts into an archive and mirror manifest                                                   |
-| `prepare:central-publication`      | Validate all six downloaded build targets and hash centralized publication inventories                                |
-| `archive:publish`                  | Register and upload a target build directly to Internet Archive                                                       |
-| `archive:verify`                   | Reconcile delayed Internet Archive ingest through the archive API                                                     |
-| `sourceforge:upload`               | Upload a target's finalized artifacts to SourceForge FRS                                                              |
-| `sourceforge:web-publish`          | Publish and verify SourceForge Project Web updater manifests                                                          |
-| `sourceforge:cleanup`              | Retain the promoted nightly SourceForge build and remove older managed builds                                         |
-| `sourceforge:verify`               | Verify all SourceForge target reports and public asset hashes                                                         |
-| `archive:verify-reports`           | Verify Internet Archive target upload and ingest reports                                                              |
-| `generate:manifest:latest-version` | Resolve and write the latest core versions to the manifest                                                            |
-| `generate:manifest`                | Generate the core version manifest                                                                                    |
-| `generate:git-info`                | Generate Git summary information for the Tauri build                                                                  |
-| `generate:completions`             | Generate the `nyanpasu-cli` shell completion scripts                                                                  |
-| `generate:data-slots`              | Generate the frontend data-slot registry                                                                              |
-| `generate:topology-map`            | Generate the frontend topology map data                                                                               |
-| `generate:script-types`            | Generate the script editor's `ClashConfig` types, `nyan:` module declarations and Lua docs                            |
-| `lint:script-types`                | Check that the generated script editor types are current and match the builtin module versions the engine embeds      |
-| `generate:credits`                 | Generate the open source credits the about page lists                                                                 |
-| `lint:credits`                     | Check that every shipped dependency and component is credited under an accepted license                               |
-| `generate:tray-icons`              | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
-| `lint:tray-icons`                  | Check that the bundled cat tray icons match their logo SVGs                                                           |
-| `publish`                          | Bump monorepo versions for a release                                                                                  |
-| `winget:publish`                   | Generate WinGet 1.10.0 manifests for a stable or versioned prerelease tag and optionally open a `winget-pkgs` PR      |
-| `homebrew:tap`                     | Generate and optionally publish stable or nightly Homebrew Casks to `libnyanpasu/homebrew-tap`                        |
-| `linux:repo`                       | Build, GPG-sign, and optionally publish APT and RPM repositories for `stable`, `beta`, or `nightly` releases          |
-| `updater`                          | Generate and upload stable or beta updater metadata                                                                   |
-| `updater:nightly`                  | Generate and upload nightly updater metadata                                                                          |
-| `check:nightly-changes`            | Check whether build inputs changed since the previous nightly tag                                                     |
-| `check:changed-parts`              | Report which of frontend, backend and scripts changed since the given base; every part without one                    |
-| `prepare:nightly`                  | Prepare the Tauri configuration for a nightly build                                                                   |
-| `prepare:release`                  | Prepare the Tauri configuration for a release build                                                                   |
-| `prepare:preview`                  | Prepare the Tauri configuration for a preview build                                                                   |
-| `prepare:worktree`                 | Initialize submodules from a local checkout and install dependencies from the pnpm store                              |
-| `prepare:check`                    | Check and download sidecars and resources; build `nyanpasu-cli` and its completions                                   |
-| `portable`                         | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
-| `sign-nightly-updater`             | Sign updater artifacts for a nightly build                                                                            |
-| `finalize-linux-release`           | Finalize Linux release package metadata                                                                               |
-| `test:http-ui`                     | Run the browser HTTP UI integration test                                                                              |
-| `lint:frontend-boundaries`         | Check frontend workspace package exports and dependency boundaries                                                    |
-| `storage:preflight`                | Check mirror configuration, archive authentication/database and SFTP connectivity without uploading                   |
-| `recover:central-publication`      | Restore original publication identity and validate retained build bytes                                               |
-| `storage:recover`                  | Register, upload or verify selected retained storage targets without rebuilding                                       |
-| `archive:register`                 | Register a retained IA manifest without uploading bytes                                                               |
+| Task                       | What it does                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ops`                      | Unified repository operations CLI (`pnpm run ops --help` lists all groups and commands)                          |
+| `prepare:check`            | Check and download sidecars and resources; build `nyanpasu-cli` and its completions                              |
+| `prepare:worktree`         | Initialize submodules from a local checkout and install dependencies from the pnpm store                         |
+| `test:scripts`             | Run all script tests (delegates to `pnpm run ops test all`)                                                      |
+| `lint:architecture-ledger` | Check the architecture migration gate against its snapshot                                                       |
+| `lint:backend-boundaries`  | Reject GUI, Tauri and reverse platform dependencies in neutral backend crates                                    |
+| `lint:frontend-boundaries` | Check frontend workspace package exports and dependency boundaries                                               |
+| `lint:script-types`        | Check that the generated script editor types are current and match the builtin module versions the engine embeds |
+| `lint:credits`             | Check that every shipped dependency and component is credited under an accepted license                          |
+| `lint:tray-icons`          | Check that the bundled cat tray icons match their logo SVGs                                                      |
+
+## `ops` commands
+
+| Command                                    | What it does                                                                                                          |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `ops dev prepare-check`                    | Check and download sidecars and resources; build `nyanpasu-cli` and its completions                                   |
+| `ops dev worktree`                         | Initialize submodules from a local checkout and install dependencies from the pnpm store                              |
+| `ops dev clean-target`                     | Remove stale Cargo artifacts via `cargo-sweep` (`cargo binstall cargo-sweep` or `cargo install cargo-sweep`)          |
+| `ops test all`                             | Run all repository script tests                                                                                       |
+| `ops test release`                         | Test release preparation, versioning, packaging, and channel selection (`release/*_test.ts` + `release-channel`)      |
+| `ops test updater`                         | Test updater platform manifests, SourceForge mirrors, and release channels                                            |
+| `ops test manifest`                        | Test core version manifest resolution and Meow asset integrity metadata                                               |
+| `ops test <dir>` / `ops test <dir>/<name>` | Shorthand to run a directory or single `*_test.ts` file under `scripts/src/`                                          |
+| `ops test backend-musl`                    | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
+| `ops test http-ui`                         | Run the browser HTTP UI integration test                                                                              |
+| `ops check changed-parts`                  | Report which of frontend, backend and scripts changed since the given base; every part without one                    |
+| `ops check nightly-changes`                | Check whether build inputs changed since the previous nightly tag                                                     |
+| `ops check architecture-ledger`            | Check the architecture migration gate against its snapshot                                                            |
+| `ops check architecture-report`            | Print the architecture migration report                                                                               |
+| `ops check backend-boundaries`             | Reject GUI, Tauri and reverse platform dependencies in neutral backend crates                                         |
+| `ops check frontend-boundaries`            | Check frontend workspace package exports and dependency boundaries                                                    |
+| `ops check credits`                        | Check that every shipped dependency and component is credited under an accepted license                               |
+| `ops check script-types`                   | Check that the generated script editor types are current and match the builtin module versions the engine embeds      |
+| `ops check tray-icons`                     | Check that the bundled cat tray icons match their logo SVGs                                                           |
+| `ops gen git-info`                         | Generate Git summary information for the Tauri build                                                                  |
+| `ops gen completions`                      | Generate the `nyanpasu-cli` shell completion scripts                                                                  |
+| `ops gen data-slots`                       | Generate the frontend data-slot registry                                                                              |
+| `ops gen topology-map`                     | Generate the frontend topology map data                                                                               |
+| `ops gen script-types`                     | Generate the script editor's `ClashConfig` types, `nyan:` module declarations and Lua docs                            |
+| `ops gen credits`                          | Generate the open source credits the about page lists                                                                 |
+| `ops gen tray-icons`                       | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
+| `ops gen manifest`                         | Resolve and write the latest core versions to the version manifest                                                    |
+| `ops release prepare`                      | Prepare the Tauri configuration for a release build                                                                   |
+| `ops release prepare-nightly`              | Prepare the Tauri configuration for a nightly build                                                                   |
+| `ops release prepare-preview`              | Prepare the Tauri configuration for a preview build                                                                   |
+| `ops release publish`                      | Bump monorepo versions for a release                                                                                  |
+| `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
+| `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
+| `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
+| `ops release sign-nightly-updater`         | Sign updater artifacts for a nightly build                                                                            |
+| `ops release updater`                      | Generate and upload stable or beta updater metadata                                                                   |
+| `ops release updater-nightly`              | Generate and upload nightly updater metadata                                                                          |
+| `ops release upload-macos-updater`         | Upload the macOS updater to GitHub Releases                                                                           |
+| `ops release telegram-notify`              | Send a Telegram notification for releases or nightly builds                                                           |
+| `ops release winget-publish`               | Generate WinGet 1.10.0 manifests for a stable or versioned prerelease tag and optionally open a `winget-pkgs` PR      |
+| `ops release homebrew-tap`                 | Generate and optionally publish stable or nightly Homebrew Casks to `libnyanpasu/homebrew-tap`                        |
+| `ops release linux-repo`                   | Build, GPG-sign, and optionally publish APT and RPM repositories for `stable`, `beta`, or `nightly` releases          |
+| `ops storage preflight`                    | Check mirror configuration, archive authentication/database and SFTP connectivity without uploading                   |
+| `ops storage prepare-manifest`             | Hash finalized target artifacts into an archive and mirror manifest                                                   |
+| `ops storage prepare-central`              | Validate all six downloaded build targets and hash centralized publication inventories                                |
+| `ops storage recover-central`              | Restore original publication identity and validate retained build bytes                                               |
+| `ops storage recover`                      | Register, upload or verify selected retained storage targets without rebuilding                                       |
+| `ops storage sourceforge-upload`           | Upload a target's finalized artifacts to SourceForge FRS                                                              |
+| `ops storage sourceforge-web`              | Publish and verify SourceForge Project Web updater manifests                                                          |
+| `ops storage sourceforge-verify`           | Verify all SourceForge target reports and public asset hashes                                                         |
+| `ops storage sourceforge-cleanup`          | Retain the promoted nightly SourceForge build and remove older managed builds                                         |
+| `ops storage telegram-publish`             | Upload finalized six-target artifacts to the Telegram channel using MTProto                                           |
+| `ops storage upload-artifacts`             | Upload build artifacts to the file server                                                                             |
+| `ops bench ab`                             | Run a frontend page benchmark alternately without and with the working tree's frontend changes and compare the rounds |
+| `ops bench profile`                        | Summarize a frontend page benchmark's CPU profile by category, source and function, or one function's callers         |
+| `ops bench trace`                          | Break the longest main-thread tasks of frontend page benchmark traces into their steps                                |
+| `ops openwrt build-binaries`               | Build stripped zero-AES musl binaries for OpenWrt/ImmortalWrt                                                         |
+| `ops openwrt package-sdk`                  | Stage and build OpenWrt SDK packages for a target release/subarch                                                     |
+| `ops openwrt e2e-podman`                   | Install built OpenWrt packages into podman OpenWrt containers and run the end-to-end checks (`--help` for options)    |
+| `ops legacy ia-publish`                    | [LEGACY] Register and upload a target build directly to Internet Archive                                              |
+| `ops legacy ia-register`                   | [LEGACY] Register a retained IA manifest without uploading bytes                                                      |
+| `ops legacy ia-verify`                     | [LEGACY] Reconcile delayed Internet Archive ingest through the archive API                                            |
+| `ops legacy ia-verify-reports`             | [LEGACY] Verify Internet Archive target upload and ingest reports                                                     |
+| `ops legacy verify-archive-uploads`        | [LEGACY] Verify all release or nightly archive upload reports                                                         |
+| `ops legacy build-cache`                   | [LEGACY] Save or restore the build cache through the file server                                                      |
 
 ## Nightly build eligibility
 
 Scheduled and manual nightly runs first execute
-`pnpm run check:nightly-changes`. The check compares the `pre-release` tag's
+`pnpm run ops check nightly-changes`. The check compares the `pre-release` tag's
 tree with the run's checkout, excluding `docs/`, Markdown/reStructuredText
 files, `tests/` and `__tests__/` directories, and files named `*_test.*`,
 `*.test.*` or `*.spec.*`. Other changes, including core version manifests,
@@ -109,8 +129,8 @@ later publication steps fail, rerun those failed jobs to complete publication.
 
 ## Updater distribution
 
-`pnpm run updater` publishes the latest stable and beta feeds. The nightly feed
-is published by `pnpm run updater:nightly`. The release workflow copies these
+`pnpm run ops release updater` publishes the latest stable and beta feeds. The nightly feed
+is published by `pnpm run ops release updater-nightly`. The release workflow copies these
 manifests to `nyanpasu.surge.sh`. Surge currently hosts manifests only; package
 downloads use the sources selected in the app's About settings: Nyanpasu, GitHub
 Releases, GHFast, or SourceForge. GHFast and SourceForge are optional and do not
@@ -230,7 +250,7 @@ recovery succeeds. Re-running an old release job uses its original SHA, not
 these new scripts.
 
 Locally, use
-`pnpm run telegram:publish --publication-dir <dir> --report
+`pnpm run ops storage telegram-publish --publication-dir <dir> --report
 <report.json>`; an
 existing report is reused and must belong to the same inventory. Add
 `--target <target>`, `--register-only` or `--verify-only` for scoped recovery.

@@ -80,7 +80,7 @@ jobs:
       - name: Build zero-AES musl binaries
         env:
           CC_aarch64_unknown_linux_musl: musl-gcc
-        run: pnpm run openwrt:build:binaries -- --arch ${{ matrix.arch }} --out-dir dist/openwrt-prebuilt
+        run: pnpm run ops openwrt build-binaries --arch ${{ matrix.arch }} --out-dir dist/openwrt-prebuilt
 
       - name: Upload prebuilt musl binaries
         uses: actions/upload-artifact@v7.0.2
@@ -214,7 +214,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p /tmp/openwrt-sdk
-          SDK_RESOLUTION="$(pnpm run openwrt:package:sdk -- --resolve-sdk --release "${{ matrix.release }}" --subarch "${{ matrix.subarch }}")"
+          SDK_RESOLUTION="$(pnpm run ops openwrt package-sdk --resolve-sdk --release "${{ matrix.release }}" --subarch "${{ matrix.subarch }}")"
           SDK_URL="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^url=//p')"
           SDK_SHA256="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^sha256=//p')"
           test -n "$SDK_URL"
@@ -230,7 +230,7 @@ jobs:
           PKG_VERSION: ${{ inputs.version }}
           PKG_RELEASE: ${{ inputs.pkg_release }}
         run: >-
-          pnpm run openwrt:package:sdk --
+          pnpm run ops openwrt package-sdk
           --sdk-dir /tmp/openwrt-sdk
           --prebuilt-dir dist/openwrt-prebuilt
           --webui-dist dist/openwrt-webui

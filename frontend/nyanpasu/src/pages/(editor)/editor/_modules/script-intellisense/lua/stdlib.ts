@@ -1,6 +1,6 @@
 /**
  * The Lua 5.4 standard library as completion and hover documentation. The
- * text is generated from `lua-types` (see `pnpm run generate:script-types`),
+ * text is generated from `lua-types` (see `pnpm run ops gen script-types`),
  * so it follows the Lua reference manual rather than a copy kept here.
  */
 

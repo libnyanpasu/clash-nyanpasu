@@ -324,7 +324,7 @@ const envSchema = z.object({
 })
 
 export const homebrewTapCommand = defineCommand({
-  name: 'pnpm run homebrew:tap',
+  name: 'pnpm run ops release homebrew-tap',
   summary:
     'Generate Homebrew Casks for stable or nightly releases and optionally publish them to the tap repository',
   options: {

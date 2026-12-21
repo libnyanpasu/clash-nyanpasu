@@ -668,16 +668,23 @@ export function ScriptStorageDialogContent({
 }
 
 /**
- * Wraps a script transform card in an uncontrolled `Dialog` so both the card's
- * footer trigger and its context menu item share one mounted modal lifecycle.
+ * Wraps a script transform card in a `Dialog` so both the card's footer
+ * trigger and its context menu item share one mounted modal lifecycle.
+ *
+ * Controlled state is required because `RegisterContextMenuContent` renders
+ * outside the card's React tree inside `ContextMenuProvider`.
  */
 export function ScriptStorageCardRoot({
   profile,
   profiles,
+  open,
+  onOpenChange,
   children,
 }: {
   profile: ProfileItem_Serialize
   profiles: ProfileItem_Serialize[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
   if (!isScriptTransformProfile(profile)) {
@@ -685,7 +692,7 @@ export function ScriptStorageCardRoot({
   }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       {children}
 
       <ScriptStorageDialogContent profile={profile} profiles={profiles} />
@@ -695,15 +702,15 @@ export function ScriptStorageCardRoot({
 
 export function ScriptStorageContextMenuItem({
   disabled,
+  onSelect,
 }: {
   disabled?: boolean
+  onSelect: () => void
 }) {
-  const { setOpen } = useDialog()
-
   return (
     <ContextMenuItem
       disabled={disabled}
-      onClick={() => setOpen(true)}
+      onClick={onSelect}
       data-slot="profile-context-script-storage"
     >
       <StorageRounded className="size-4" aria-hidden />

@@ -1,13 +1,24 @@
 import ArrowBackIosNewRounded from '~icons/material-symbols/arrow-back-ios-new-rounded'
-import { AnimatePresence, motion } from 'motion/react'
-import { ComponentProps, ReactNode, useId } from 'react'
+import { useReducedMotion } from 'motion/react'
+import {
+  ComponentProps,
+  ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { useScrollArea } from '@nyanpasu/ui/scroll-area'
+import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { Link, LinkProps } from '@tanstack/react-router'
 import { useCrumbParent, useLeafCrumb } from './router/route-crumbs'
+
+const HEADER_COLLAPSE_DISTANCE = 88
+const EXPANDED_TITLE_LEFT_PX = 24
+const EXPANDED_TITLE_OFFSET_Y_PX = 64
+const COLLAPSED_TITLE_SCALE = 0.6667
 
 export const BackButton = ({
   to,
@@ -84,25 +95,6 @@ export const BackButton = ({
   )
 }
 
-const Title = (props: ComponentProps<typeof motion.p>) => {
-  return (
-    <motion.p
-      layout
-      layoutCrossfade={false}
-      transition={{
-        layout: {
-          duration: 0.5,
-          ease: [0.32, 0.72, 0, 1],
-        },
-        opacity: {
-          duration: 0.16,
-        },
-      }}
-      {...props}
-    />
-  )
-}
-
 export function PageTitle({
   title,
   start,
@@ -129,33 +121,126 @@ export function PageTitle({
   /** Custom back handler when returning through history instead of a static parent link. */
   onBack?: () => void
 }) {
-  const { isPastHeader } = useScrollArea()
+  const viewport = useScrollAreaViewportElement()
+  const reducedMotion = Boolean(useReducedMotion())
   const leaf = useLeafCrumb()
 
-  const id = useId()
+  const headerRef = useRef<HTMLDivElement>(null)
+  const barBgRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
-  const showTopTitle = isPastHeader
   const shownTitle =
     title ??
     (leaf
       ? leaf.crumb.title({ params: leaf.params, search: leaf.search })
       : null)
 
+  // Drives the collapsing large title and bar backdrop directly in rAF using
+  // untransformed layout coordinates (`offsetLeft`, `scrollTop`) so scrolling
+  // never triggers React re-renders.
+  const applyScroll = useCallback(
+    (scrollTop: number) => {
+      const header = headerRef.current
+      const barBg = barBgRef.current
+      const titleEl = titleRef.current
+      const raw = Math.min(1, Math.max(0, scrollTop / HEADER_COLLAPSE_DISTANCE))
+      const inv = 1 - raw
+      const collapsed = raw >= 0.5
+
+      if (header) {
+        header.dataset.showTitle = String(collapsed)
+      }
+
+      if (barBg) {
+        const bgAlpha = Math.min(1, Math.max(0, (raw - 0.3) / 0.7))
+        barBg.style.opacity = String(
+          reducedMotion ? Number(collapsed) : bgAlpha,
+        )
+      }
+
+      if (titleEl) {
+        const restOffsetX = EXPANDED_TITLE_LEFT_PX - titleEl.offsetLeft
+        if (reducedMotion) {
+          titleEl.style.transform = collapsed
+            ? `translate3d(0px, 0px, 0) scale(${COLLAPSED_TITLE_SCALE})`
+            : `translate3d(${restOffsetX}px, ${EXPANDED_TITLE_OFFSET_Y_PX}px, 0) scale(1)`
+        } else {
+          const scale =
+            COLLAPSED_TITLE_SCALE + inv * (1 - COLLAPSED_TITLE_SCALE)
+          const y = inv * EXPANDED_TITLE_OFFSET_Y_PX
+          const x = inv * restOffsetX
+          titleEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
+        }
+      }
+    },
+    [reducedMotion],
+  )
+
+  useLayoutEffect(() => {
+    const header = headerRef.current
+    if (!viewport || !header) {
+      applyScroll(0)
+      return
+    }
+
+    let rafId = 0
+    const schedule = () => {
+      if (rafId) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        applyScroll(viewport.scrollTop)
+      })
+    }
+
+    const forwardWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      viewport.scrollBy({ top: event.deltaY })
+    }
+
+    applyScroll(viewport.scrollTop)
+    viewport.addEventListener('scroll', schedule, { passive: true })
+    header.addEventListener('wheel', forwardWheel, { passive: false })
+
+    const observer = new ResizeObserver(schedule)
+    observer.observe(viewport)
+    observer.observe(header)
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      viewport.removeEventListener('scroll', schedule)
+      header.removeEventListener('wheel', forwardWheel)
+      observer.disconnect()
+    }
+  }, [applyScroll, viewport, shownTitle])
+
   return (
     <>
       <div
+        ref={headerRef}
         className={cn(
           // A flex column parent must not squeeze the title below its height.
           'group sticky top-0 z-50 shrink-0',
-          'bg-surface-container-low dark:bg-surface',
           'flex items-center gap-4',
           'h-16 px-4 md:px-6',
           className,
         )}
-        data-show-title={showTopTitle}
+        data-show-title="false"
         data-slot="page-title"
         {...props}
       >
+        <div
+          ref={barBgRef}
+          aria-hidden
+          data-glass-surface="true"
+          className={cn(
+            'pointer-events-none absolute inset-0 -z-10 opacity-0',
+            'bg-surface-container-low/82 dark:bg-surface/82',
+            'supports-[backdrop-filter]:backdrop-blur-xl motion-reduce:backdrop-blur-none',
+            '[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-low',
+            'dark:[@media(prefers-reduced-transparency:reduce)]:bg-surface',
+          )}
+        />
+
         <BackButton
           to={backTo}
           search={backSearch}
@@ -165,17 +250,13 @@ export function PageTitle({
 
         {start}
 
-        <AnimatePresence initial={false}>
-          {showTopTitle && (
-            <Title
-              key="page-title-top"
-              layoutId={id}
-              className="min-w-0 truncate text-xl font-bold"
-            >
-              {shownTitle}
-            </Title>
-          )}
-        </AnimatePresence>
+        <h1
+          ref={titleRef}
+          data-slot="page-title-heading"
+          className="text-on-surface pointer-events-none min-w-0 origin-left truncate text-3xl leading-9 font-bold tracking-tight whitespace-nowrap"
+        >
+          {shownTitle}
+        </h1>
 
         {actions && (
           <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -184,23 +265,8 @@ export function PageTitle({
         )}
       </div>
 
-      <div
-        className="group relative z-20 flex h-24 shrink-0 px-6 pt-10 pb-4"
-        data-slot="page-title"
-        data-show-title={!showTopTitle}
-      >
-        <AnimatePresence initial={false}>
-          {!showTopTitle && (
-            <Title
-              key="page-title-main"
-              layoutId={id}
-              className="min-w-0 truncate text-3xl font-bold"
-            >
-              {shownTitle}
-            </Title>
-          )}
-        </AnimatePresence>
-      </div>
+      {/* Preserves the resting breathing room under the expanded large title */}
+      <div aria-hidden className="h-24 shrink-0" />
     </>
   )
 }

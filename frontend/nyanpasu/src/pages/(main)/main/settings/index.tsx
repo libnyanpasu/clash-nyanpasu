@@ -28,6 +28,7 @@ function RouteComponent() {
         'z-50 w-full flex-1 [&>div>div]:block!',
       )}
       data-slot="settings-sidebar-scroll-area"
+      viewportClassName="overscroll-none"
     >
       <PageTitle />
 

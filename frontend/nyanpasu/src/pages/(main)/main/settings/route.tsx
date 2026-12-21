@@ -67,6 +67,7 @@ function RouteComponent() {
         )}
         data-layout={layout}
         data-slot="settings-content-scroll-area"
+        viewportClassName="overscroll-none"
       >
         <div
           className={settingsContentVariants({ layout })}

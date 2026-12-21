@@ -356,10 +356,17 @@ async function scrollToEnd(selector: string) {
     rect.top + rect.height / 2,
   )
 
+  const heading = bar!.querySelector<HTMLElement>(
+    '[data-slot="page-title-heading"]',
+  )
+  const backdrop = bar!.querySelector<HTMLElement>('[data-glass-surface]')
+
   return {
     top: rect.top,
     covered: !bar!.contains(centre),
     collapsed: bar!.getAttribute('data-show-title') === 'true',
+    headingTransform: heading?.style.transform ?? '',
+    backdropOpacity: backdrop?.style.opacity ?? '',
   }
 }
 
@@ -477,13 +484,14 @@ test('the settings hub collapses and pins its header while it scrolls', async ({
     )
     .not.toBeNull()
 
-  const { top, covered, collapsed } = await scrollToEnd(
-    '[data-slot="settings-sidebar-scroll-area"]',
-  )
+  const { top, covered, collapsed, headingTransform, backdropOpacity } =
+    await scrollToEnd('[data-slot="settings-sidebar-scroll-area"]')
 
   expect(top).toBe(0)
   expect(covered).toBe(false)
   expect(collapsed).toBe(true)
+  expect(headingTransform).toBe('translate3d(0px, 0px, 0px) scale(0.6667)')
+  expect(backdropOpacity).toBe('1')
 })
 
 test('the proxies hub collapses and pins its header while it scrolls', async ({

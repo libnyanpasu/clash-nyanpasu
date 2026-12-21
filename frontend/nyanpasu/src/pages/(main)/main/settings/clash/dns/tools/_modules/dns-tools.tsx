@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@nyanpasu/ui/select'
+import { useToast } from '@nyanpasu/ui/toast'
 import { RequireCapability } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
@@ -144,10 +145,14 @@ function FlushButton({
   description: string
   flush: () => ReturnType<typeof rpc.clashApiFlushDnsCache>
 }) {
+  const toast = useToast()
   const handleFlush = useLockFn(async () => {
     try {
       await flush()
-      message(m.settings_clash_dns_flush_succeeded(), { kind: 'info' })
+      toast.show({
+        message: m.settings_clash_dns_flush_succeeded(),
+        duration: 'short',
+      })
     } catch (error) {
       message(`${m.settings_clash_dns_flush_failed()}\n${formatError(error)}`, {
         kind: 'error',

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@nyanpasu/ui/button'
+import { useToast } from '@nyanpasu/ui/toast'
 import { useImportUrl } from '@/components/profile-import/import-url-provider'
 import { m } from '@/paraglide/messages'
 import { message } from '@/utils/notification'
@@ -24,6 +25,7 @@ export default function ProfileQuickImport({
   folder?: FolderId | null
 }) {
   const importUrl = useImportUrl()
+  const toast = useToast()
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -57,9 +59,9 @@ export default function ProfileQuickImport({
 
         handleClear()
 
-        message(m.profile_quick_import_success_message(), {
-          title: 'Import profile',
-          kind: 'info',
+        toast.show({
+          message: m.profile_quick_import_success_message(),
+          duration: 'short',
         })
       } catch (error) {
         console.error(error)

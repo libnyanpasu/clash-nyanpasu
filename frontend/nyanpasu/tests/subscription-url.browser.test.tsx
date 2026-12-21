@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import CreateProfileModal from '@/pages/(main)/main/profiles/_modules/create-profile-modal'
@@ -98,9 +99,11 @@ async function mount(
   })
   const view = await render(
     <QueryClientProvider client={queryClient}>
-      <BlockTaskProvider>
-        <ImportUrlProvider>{element}</ImportUrlProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ImportUrlProvider>{element}</ImportUrlProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   )
 

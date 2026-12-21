@@ -29,16 +29,8 @@ const buildEnv = vi.hoisted(() => ({
   isNightly: false,
 }))
 
-const notification = vi.hoisted(() => ({
-  message: vi.fn().mockResolvedValue(undefined),
-}))
-
 vi.mock('../src/pages/(main)/main/settings/_modules/debug-build-env', () => ({
   getDebugBuildEnv: () => ({ ...buildEnv }),
-}))
-
-vi.mock('@/utils/notification', () => ({
-  message: notification.message,
 }))
 
 vi.mock('@/assets/image/logo.svg?react', () => ({
@@ -123,7 +115,6 @@ const mountSettingsShell = async (initialPath: string) => {
 beforeEach(() => {
   buildEnv.isDev = false
   buildEnv.isNightly = false
-  notification.message.mockClear()
   window.localStorage.removeItem(DEBUG_PAGE_UNLOCKED_STORAGE_KEY)
   hideDebugPage()
 })
@@ -186,10 +177,12 @@ test('slow taps beyond the 1.5s gap reset the unlock sequence', async () => {
       })
       .query(),
   ).toBeNull()
-  expect(notification.message).not.toHaveBeenCalled()
+  expect(
+    view.getByText(m.settings_developer_mode_enabled_message()).query(),
+  ).toBeNull()
 })
 
-test('5 rapid taps unlock developer options with a system dialog, persist across remount, and disabling turns the page inert while hiding the entry', async () => {
+test('5 rapid taps unlock developer options with a toast, persist across remount, and disabling turns the page inert while hiding the entry', async () => {
   let now = 20_000
   vi.spyOn(Date, 'now').mockImplementation(() => now)
 
@@ -210,13 +203,12 @@ test('5 rapid taps unlock developer options with a system dialog, persist across
     now += 250
   }
 
-  expect(notification.message).toHaveBeenCalledWith(
-    m.settings_developer_mode_enabled_message(),
-    {
-      title: m.settings_developer_mode_enabled_title(),
-      kind: 'info',
-    },
-  )
+  await expect
+    .element(view.getByText(m.settings_developer_mode_enabled_title()))
+    .toBeInTheDocument()
+  await expect
+    .element(view.getByText(m.settings_developer_mode_enabled_message()))
+    .toBeInTheDocument()
   await expect
     .element(
       view.getByRole('link', {
@@ -295,7 +287,9 @@ test('nightly builds show Developer Options by default without the unlock dialog
     await logo.click({ force: true })
   }
 
-  expect(notification.message).not.toHaveBeenCalled()
+  expect(
+    view.getByText(m.settings_developer_mode_enabled_message()).query(),
+  ).toBeNull()
   await view.unmount()
 
   const debugView = await mountSettingsShell(

@@ -3,62 +3,16 @@ import {
   requestFeedback,
 } from '@/components/providers/feedback-provider'
 import { commands } from '@/services/rpc'
-import { detectRuntime, showWebNotification } from '@nyanpasu/platform'
+import { detectRuntime } from '@nyanpasu/platform'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
 import { candidateSnapshotId } from './ipc-error'
 import { profileDialogLabel, profileMessageParts } from './profile-label'
 
-export type NotificationOptions = {
-  title: string
-  body?: string
-  type?: NotificationType
-}
-
-export enum NotificationType {
-  Success = 'success',
-  Info = 'info',
-  Error = 'error',
-}
-
-export const notification = async ({ title, body }: NotificationOptions) => {
-  if (!title) {
-    throw new Error('missing message argument!')
-  }
-  const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
-    await showWebNotification({ title, body })
-    return
-  }
-  if (
-    runtime.platform.surface === 'desktop' &&
-    runtime.platform.clientOs === 'windows' &&
-    (await commands.isPortable())
-  ) {
-    await message(body ? `${title}: ${body}` : title, {
-      title: 'Clash Nyanpasu',
-    })
-    return
-  }
-
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Notifications are unavailable in this runtime')
-  await commands.showNativeNotification(title, body ?? null)
-}
-
-type MessageButtons =
-  | 'Ok'
-  | 'OkCancel'
-  | 'YesNo'
-  | 'YesNoCancel'
-  | { ok?: string; cancel?: string; yes?: string; no?: string }
-
 export type MessageOptions = {
   title?: string
   kind?: NativeDialogKind
-  buttons?: MessageButtons
-  okLabel?: string
   /**
    * The caught error; a failed command adds a copy-details button, and one
    * that kept a candidate adds a button that opens it on the desktop.

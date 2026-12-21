@@ -1,3 +1,4 @@
+import { useToast } from '@nyanpasu/ui/toast'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -12,6 +13,7 @@ import { type ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 
 export const useActiveProfile = (profile: ProfileItem_Serialize) => {
   const { activate } = useProfileMutations()
+  const toast = useToast()
 
   const isActive = useCurrentProfileUid() === profile.uid
 
@@ -49,9 +51,10 @@ export const useActiveProfile = (profile: ProfileItem_Serialize) => {
 
   const handleClick = useLockFn(async () => {
     if (isActive) {
-      message(m.profile_is_active_description(), {
+      toast.show({
         title: m.profile_active_title(),
-        kind: 'info',
+        message: m.profile_is_active_description(),
+        duration: 'long',
       })
 
       return

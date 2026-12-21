@@ -9,6 +9,7 @@ import { Button } from '@nyanpasu/ui/button'
 import { Card } from '@nyanpasu/ui/card'
 import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
+import { useToast } from '@nyanpasu/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
 import { useCapabilities } from '@/components/auth/capabilities'
@@ -336,6 +337,8 @@ export default function CoreManagerCard() {
 
   const currentCoreIcon = useCoreIcon(currentCoreKey)
 
+  const toast = useToast()
+
   const { view: coreView } = useCoreView()
 
   const panelTone = CORE_PRESENTATION[coreView.kind].pillTone
@@ -350,8 +353,9 @@ export default function CoreManagerCard() {
 
         await switchCore.mutateAsync(core)
 
-        message(m.settings_clash_core_manager_card_loading_success(), {
-          kind: 'info',
+        toast.show({
+          message: m.settings_clash_core_manager_card_loading_success(),
+          duration: 'short',
         })
       } catch (e) {
         console.error(e)
@@ -372,8 +376,9 @@ export default function CoreManagerCard() {
       try {
         await restartSidecar()
 
-        message(m.settings_clash_core_manager_card_restart_sidecar_success(), {
-          kind: 'info',
+        toast.show({
+          message: m.settings_clash_core_manager_card_restart_sidecar_success(),
+          duration: 'short',
         })
       } catch (e) {
         console.error(e)

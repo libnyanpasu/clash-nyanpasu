@@ -8,7 +8,7 @@ import {
   useRef,
 } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import { useScrollAreaViewport } from '@nyanpasu/ui/scroll-area'
+import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
@@ -121,7 +121,7 @@ export function PageTitle({
   /** Custom back handler when returning through history instead of a static parent link. */
   onBack?: () => void
 }) {
-  const { viewportRef } = useScrollAreaViewport()
+  const viewport = useScrollAreaViewportElement()
   const reducedMotion = Boolean(useReducedMotion())
   const leaf = useLeafCrumb()
 
@@ -177,7 +177,6 @@ export function PageTitle({
   )
 
   useLayoutEffect(() => {
-    const viewport = viewportRef.current
     const header = headerRef.current
     if (!viewport || !header) {
       applyScroll(0)
@@ -212,7 +211,7 @@ export function PageTitle({
       header.removeEventListener('wheel', forwardWheel)
       observer.disconnect()
     }
-  }, [applyScroll, viewportRef, shownTitle])
+  }, [applyScroll, viewport, shownTitle])
 
   return (
     <>

@@ -1,10 +1,12 @@
 // Tailwind sizes the scroll area, so the list has cards out of view.
 import '@/assets/styles/tailwind.css'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
+import { QueryClient } from '@tanstack/react-query'
 import {
   CardSortMenuSlot,
   CardSortSlotProvider,
@@ -12,6 +14,7 @@ import {
 import { ConnectionCard } from '../src/pages/(main)/main/connections/list/_modules/connection-card'
 import ConnectionsCardList from '../src/pages/(main)/main/connections/list/_modules/connections-card-list'
 import type { ConnectionColumn } from '../src/pages/(main)/main/connections/list/_modules/connections-table'
+import { TestQueryProvider } from './query-provider'
 
 type Row = { id: string; host: string; download: number }
 
@@ -50,53 +53,70 @@ function mountList({
   onViewDetails?: (row: Row) => void
   onCloseConnection?: (row: Row) => void
 }) {
+  const queries = new QueryClient()
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
 
-  root.render(
-    <Modal>
-      <CardSortSlotProvider>
-        {/* The page title the sort menu shows in. */}
-        <CardSortMenuSlot />
+  function List() {
+    const [mount, setMount] = useState(0)
 
-        <ScrollArea className="h-[40rem]">
-          <ConnectionsCardList
-            columns={columns}
-            data={data}
-            getRowId={rowId}
-            renderCard={(row, focused) => (
-              <ConnectionCard
-                host={row.host}
-                chains={['node', 'group']}
-                rule={{ kind: 'MATCH', payload: '' }}
-                process="curl"
-                startMs={Date.now()}
-                download={row.download}
-                upload={0}
-                downloadSpeed={0}
-                uploadSpeed={0}
-                search=""
-                focused={focused}
-                onViewDetails={() => onViewDetails(row)}
-                onCloseConnection={
-                  onCloseConnection && (() => onCloseConnection(row))
-                }
+    return (
+      <Modal>
+        <TestQueryProvider client={queries} kvPersistence="local">
+          <CardSortSlotProvider>
+            <button
+              type="button"
+              data-remount={mount}
+              onClick={() => setMount((n) => n + 1)}
+            />
+            {/* The page title the sort menu shows in. */}
+            <CardSortMenuSlot />
+
+            <ScrollArea key={mount} className="h-[40rem]">
+              <ConnectionsCardList
+                settingsKey="connections-columns-test"
+                columns={columns}
+                data={data}
+                getRowId={rowId}
+                renderCard={(row, focused) => (
+                  <ConnectionCard
+                    host={row.host}
+                    chains={['node', 'group']}
+                    rule={{ kind: 'MATCH', payload: '' }}
+                    process="curl"
+                    startMs={Date.now()}
+                    download={row.download}
+                    upload={0}
+                    downloadSpeed={0}
+                    uploadSpeed={0}
+                    search=""
+                    focused={focused}
+                    onViewDetails={() => onViewDetails(row)}
+                    onCloseConnection={
+                      onCloseConnection && (() => onCloseConnection(row))
+                    }
+                  />
+                )}
+                emptyMessage="No connections"
+                focusRowId={focusRowId}
               />
-            )}
-            emptyMessage="No connections"
-            focusRowId={focusRowId}
-          />
-        </ScrollArea>
-      </CardSortSlotProvider>
-    </Modal>,
-  )
+            </ScrollArea>
+          </CardSortSlotProvider>
+        </TestQueryProvider>
+      </Modal>
+    )
+  }
+
+  root.render(<List />)
 
   return {
     container,
     cleanup() {
       root.unmount()
       container.remove()
+      queries.clear()
+      localStorage.clear()
     },
   }
 }
@@ -116,7 +136,7 @@ test('renders only the cards near the viewport', async ({ onTestFinished }) => {
   expect(hosts(container)[0]).toBe('host-1.example.com')
 })
 
-test('sorts by the column chosen in the sort menu', async ({
+test('sorts by the column chosen in the sort menu and keeps it across remounts', async ({
   onTestFinished,
 }) => {
   const { container, cleanup } = mountList({})
@@ -126,6 +146,12 @@ test('sorts by the column chosen in the sort menu', async ({
   await page.getByRole('menuitem', { name: 'Downloaded' }).click()
 
   // The first sort of a number goes from the largest.
+  await expect.poll(() => hosts(container)[0]).toBe('host-200.example.com')
+
+  container.querySelector<HTMLButtonElement>('[data-remount="0"]')!.click()
+  await expect
+    .poll(() => container.querySelector('[data-remount="1"]'))
+    .not.toBeNull()
   await expect.poll(() => hosts(container)[0]).toBe('host-200.example.com')
 })
 

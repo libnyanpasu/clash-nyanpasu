@@ -1,7 +1,11 @@
 import { useState, type PropsWithChildren } from 'react'
 import { ActivityProvider } from '@/components/activity/activity-provider'
 import { CapabilitiesProvider } from '@/components/auth/capabilities'
-import { KvStorageProvider, RpcProvider } from '@nyanpasu/query/provider'
+import {
+  KvStorageProvider,
+  RpcProvider,
+  type KvStoragePersistence,
+} from '@nyanpasu/query/provider'
 import { createRpcClient, HTTP_COMMANDS, type RpcClient } from '@nyanpasu/rpc'
 import type { DescribedCommand, RpcDescribeResponse } from '@nyanpasu/rpc/types'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
@@ -53,11 +57,13 @@ export function TestQueryProvider({
   client,
   rpc: injectedRpc,
   capabilities = DEFAULT_TEST_CAPABILITIES,
+  kvPersistence = 'backend',
   children,
 }: PropsWithChildren<{
   client: QueryClient
   rpc?: RpcClient
   capabilities?: RpcDescribeResponse
+  kvPersistence?: KvStoragePersistence
 }>) {
   const [rpc] = useState(() => injectedRpc ?? createRpcClient())
 
@@ -65,7 +71,7 @@ export function TestQueryProvider({
     <CapabilitiesProvider snapshot={capabilities}>
       <RpcProvider rpc={rpc}>
         <QueryClientProvider client={client}>
-          <KvStorageProvider>
+          <KvStorageProvider persistence={kvPersistence}>
             <ActivityProvider>{children}</ActivityProvider>
           </KvStorageProvider>
         </QueryClientProvider>

@@ -241,6 +241,7 @@ const ClosedViewer = memo(function ClosedViewer({
     <>
       {isCompact ? (
         <ConnectionsCardList
+          settingsKey="connections-columns-closed"
           columns={columns}
           data={rows}
           getRowId={closedConnectionId}

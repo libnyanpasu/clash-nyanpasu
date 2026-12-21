@@ -119,8 +119,12 @@ test('a filtered active view lists only the connections the backend matched', as
   onTestFinished,
 }) => {
   const calls: RpcCall[] = []
-  mockIPC((_, args) => {
+  mockIPC((command, args) => {
+    if (command !== 'call_rpc') return null
     const call = args as RpcCall
+    if (call.method === 'get_storage_item') {
+      return { value: null, revision: 0 }
+    }
     calls.push(call)
     if (call.method === 'query_traffic_active_connection_ids') {
       return ['a']
@@ -193,7 +197,10 @@ test('a filtered closed view asks for the selection and pages past empty pages',
   mockIPC((command, args) => {
     // The storage provider listens for its events on the same IPC.
     if (command !== 'call_rpc') return null
-    const { params } = args as RpcCall
+    const { method, params } = args as RpcCall
+    if (method === 'get_storage_item') {
+      return { value: null, revision: 0 }
+    }
     calls.push(params)
     return params.before === null
       ? { connections: [], next: cursor }

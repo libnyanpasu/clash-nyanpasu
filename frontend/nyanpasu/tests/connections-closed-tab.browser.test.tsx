@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
@@ -86,26 +86,57 @@ function render(
 const headers = (container: HTMLElement) =>
   [...container.querySelectorAll('th')].map((th) => th.textContent)
 
+function mockClosedRpc(
+  handler: (args: {
+    method: string
+    params: Record<string, unknown>
+  }) => unknown,
+) {
+  const storage = new Map<string, string>()
+  let revision = 0
+
+  mockIPC(
+    (command, args) => {
+      if (command !== 'call_rpc') {
+        return null
+      }
+
+      const call = args as { method: string; params: Record<string, unknown> }
+
+      if (call.method === 'get_storage_item') {
+        return {
+          value: storage.get(String(call.params.key)) ?? null,
+          revision,
+        }
+      }
+
+      if (call.method === 'set_storage_item') {
+        storage.set(String(call.params.key), String(call.params.value))
+        revision += 1
+        return revision
+      }
+
+      return handler(call)
+    },
+    { shouldMockEvents: true },
+  )
+
+  return storage
+}
+
 test('lists closed connections and loads older pages at the end', async ({
   onTestFinished,
 }) => {
   const newest = closed('b', 'example.com', 2_000)
   const requested: Array<ClosedCursor | null> = []
-  mockIPC((command, args) => {
-    expect(command).toBe('call_rpc')
-    expect((args as { method: string }).method).toBe(
-      'query_traffic_closed_connections',
-    )
-    const { range, filters, before, limit } = (
-      args as {
-        params: {
-          range: TrafficRange
-          filters: TrafficFilter[]
-          before: ClosedCursor | null
-          limit: number
-        }
-      }
-    ).params
+  mockClosedRpc((call) => {
+    expect(call.method).toBe('query_traffic_closed_connections')
+    const { range, filters, before, limit } = call.params as {
+      range: TrafficRange
+      filters: TrafficFilter[]
+      before: ClosedCursor | null
+      limit: number
+    }
     expect({ range, filters, limit }).toEqual({
       range: 'all',
       filters: [],
@@ -141,9 +172,8 @@ test('a search keeps loading older pages until it finds a match', async ({
   onTestFinished,
 }) => {
   const newest = closed('b', 'example.com', 2_000)
-  mockIPC((_, args) => {
-    const { before } = (args as { params: { before: ClosedCursor | null } })
-      .params
+  mockClosedRpc((call) => {
+    const { before } = call.params as { before: ClosedCursor | null }
     return before === null
       ? {
           connections: [newest],
@@ -166,7 +196,7 @@ test('a search keeps loading older pages until it finds a match', async ({
 test('column settings hide a column and remember it', async ({
   onTestFinished,
 }) => {
-  mockIPC(() => ({
+  const storage = mockClosedRpc(() => ({
     connections: [closed('a', 'example.com', 1_000)],
     next: null,
   }))
@@ -202,15 +232,19 @@ test('column settings hide a column and remember it', async ({
   await expect
     .poll(() => headers(container))
     .not.toContain(m.connections_column_process())
-  expect(
-    JSON.parse(localStorage.getItem('connections-columns-closed')!).visibility,
-  ).toEqual({ Process: false })
+  await expect
+    .poll(() =>
+      storage.has('connections-columns-closed')
+        ? JSON.parse(storage.get('connections-columns-closed')!).visibility
+        : null,
+    )
+    .toEqual({ Process: false })
 })
 
 test('column settings reorder a column by dragging its whole row', async ({
   onTestFinished,
 }) => {
-  mockIPC(() => ({
+  const storage = mockClosedRpc(() => ({
     connections: [closed('a', 'example.com', 1_000)],
     next: null,
   }))
@@ -254,15 +288,80 @@ test('column settings reorder a column by dragging its whole row', async ({
   await expect
     .poll(() => items().map((node) => node.textContent))
     .toEqual([before[1], before[2], before[0], ...before.slice(3)])
-  expect(
-    JSON.parse(localStorage.getItem('connections-columns-closed')!).order,
-  ).toHaveLength(before.length)
+  await expect
+    .poll(() =>
+      storage.has('connections-columns-closed')
+        ? JSON.parse(storage.get('connections-columns-closed')!).order.length
+        : 0,
+    )
+    .toBe(before.length)
+})
+
+test('column sorting persists across remounts', async ({ onTestFinished }) => {
+  const storage = mockClosedRpc(() => ({
+    connections: [
+      closed('b', 'beta.example', 2_000),
+      closed('a', 'alpha.example', 1_000),
+    ],
+    next: null,
+  }))
+
+  const hostCells = (container: HTMLElement) =>
+    [...container.querySelectorAll('tbody tr:not([aria-hidden])')].map(
+      (row) => row.querySelector('td')?.textContent,
+    )
+
+  function Viewer() {
+    const [mount, setMount] = useState(0)
+    return (
+      <>
+        <button
+          type="button"
+          data-mount={mount}
+          onClick={() => setMount((n) => n + 1)}
+        />
+        <ClosedViewer key={mount} search="" selection={UNFILTERED} />
+      </>
+    )
+  }
+
+  const container = render(<Viewer />, onTestFinished)
+
+  await expect
+    .poll(() => hostCells(container))
+    .toEqual(['beta.example', 'alpha.example'])
+
+  const hostHeader = [...container.querySelectorAll('th')].find(
+    (th) => th.textContent === m.connections_column_host(),
+  )
+  hostHeader!.querySelector<HTMLDivElement>('div')!.click()
+
+  await expect
+    .poll(() => hostCells(container))
+    .toEqual(['alpha.example', 'beta.example'])
+  await expect
+    .poll(() =>
+      storage.has('connections-columns-closed')
+        ? JSON.parse(storage.get('connections-columns-closed')!).sorting
+        : null,
+    )
+    .toEqual([{ id: 'Host', desc: false }])
+
+  // Remounting the viewer (as switching tabs does) restores the saved sort.
+  container.querySelector<HTMLButtonElement>('[data-mount="0"]')!.click()
+
+  await expect
+    .poll(() => container.querySelector('[data-mount="1"]'))
+    .not.toBeNull()
+  await expect
+    .poll(() => hostCells(container))
+    .toEqual(['alpha.example', 'beta.example'])
 })
 
 test('an unavailable traffic history explains the empty table', async ({
   onTestFinished,
 }) => {
-  mockIPC(() => {
+  mockClosedRpc(() => {
     throw new Error('traffic recording is unavailable')
   })
 
@@ -280,7 +379,7 @@ test('the mock connections setting replaces the traffic history', async ({
   onTestFinished,
 }) => {
   localStorage.setItem('debug-mock-connections', 'true')
-  mockIPC(() => ({ connections: [], next: null }))
+  mockClosedRpc(() => ({ connections: [], next: null }))
 
   const container = render(
     <ClosedViewer search="" selection={UNFILTERED} />,

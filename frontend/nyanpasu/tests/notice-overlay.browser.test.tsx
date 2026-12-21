@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { ActivityProvider } from '@/components/activity/activity-provider'
 import {
   activityReducer,
@@ -9,7 +10,7 @@ import {
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
 
 test.for([360, 800, 1152])(
-  'limits overlays at %i',
+  'shows at most one unified toast at width %i without notice cards',
   async (width, { onTestFinished }) => {
     await page.viewport(width, 700)
     let initial = initialActivity
@@ -28,17 +29,20 @@ test.for([360, 800, 1152])(
         i,
       )
     const view = await render(
-      <ActivityProvider initial={initial}>
-        <NoticeOverlay />
-      </ActivityProvider>,
+      <ToastProvider>
+        <ActivityProvider initial={initial}>
+          <NoticeOverlay />
+        </ActivityProvider>
+      </ToastProvider>,
     )
     onTestFinished(async () => {
       await view.unmount()
       await page.viewport(1280, 720)
     })
     expect(document.querySelectorAll('[data-slot="notice-card"]')).toHaveLength(
-      width === 360 ? 1 : 3,
+      0,
     )
     await expect.element(page.getByText('item0')).toBeVisible()
+    expect(document.querySelectorAll('[data-slot="toast"]')).toHaveLength(1)
   },
 )

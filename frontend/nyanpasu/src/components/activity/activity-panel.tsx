@@ -108,7 +108,7 @@ const floatingSurfaceItemVariants = cva('border-0', {
       glass: [
         'shadow-shadow/12 dark:shadow-shadow/40 shadow-md',
         'bg-surface-container-lowest dark:bg-surface-container-high',
-        'supports-[backdrop-filter]:bg-surface-container-lowest/82 dark:supports-[backdrop-filter]:bg-surface-container-high/80',
+        'supports-[backdrop-filter]:bg-surface-container-lowest/68 dark:supports-[backdrop-filter]:bg-surface-container-high/62',
         'supports-[backdrop-filter]:backdrop-blur-2xl motion-reduce:backdrop-blur-none',
         '[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-lowest',
         'dark:[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-high',
@@ -491,6 +491,7 @@ export function ActivityPanel({
   const reducedMotion = Boolean(useReducedMotion())
   const [filter, setFilter] = useState<keyof typeof filters>('all')
   const [clearing, setClearing] = useState(false)
+  const [canScroll, setCanScroll] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -646,12 +647,22 @@ export function ActivityPanel({
     if (!viewport || !content) return
 
     let rafId = 0
+    const updateCanScroll = () => {
+      const next = viewport.scrollHeight - viewport.clientHeight > 1
+      setCanScroll((prev) => (prev === next ? prev : next))
+    }
+
     const schedule = () => {
       if (rafId) return
       rafId = requestAnimationFrame(() => {
         rafId = 0
         layoutShelf()
       })
+    }
+
+    const handleResize = () => {
+      updateCanScroll()
+      schedule()
     }
 
     // Header and shelf sit outside the scroller, so forward wheel input over
@@ -662,12 +673,13 @@ export function ActivityPanel({
     }
     const pinned = [headerRef.current, shelfRef.current]
 
+    updateCanScroll()
     layoutShelf()
     viewport.addEventListener('scroll', schedule, { passive: true })
     for (const element of pinned) {
       element?.addEventListener('wheel', forwardWheel, { passive: false })
     }
-    const observer = new ResizeObserver(schedule)
+    const observer = new ResizeObserver(handleResize)
     observer.observe(viewport)
     observer.observe(content)
 
@@ -790,7 +802,7 @@ export function ActivityPanel({
   return (
     <div
       data-slot="activity-panel"
-      className="text-on-surface relative flex min-h-0 flex-1 flex-col"
+      className="text-on-surface relative flex min-h-34 flex-auto flex-col"
     >
       {/* Fixed floating header pill — pinned outside the scroller so overscroll never moves it */}
       <header
@@ -862,16 +874,16 @@ export function ActivityPanel({
         </div>
       </header>
 
-      {/* Full-bleed ScrollArea — built-in viewport mask fades items smoothly under header & shelf */}
+      {/* Enable viewport edge fade only while overflowing so resting cards keep real backdrop-blur */}
       <ScrollArea
-        fade="vertical"
+        fade={canScroll ? 'vertical' : 'none'}
         fadeSize={52}
         fadeTopOffset={12}
         fadeBottomOffset={14}
         hideScrollbar
         viewportRef={scrollRef}
         viewportClassName="relative scroll-pt-16 scroll-pb-18 overflow-x-hidden overscroll-none wrap-anywhere"
-        className="min-h-0 flex-1"
+        className="min-h-0 flex-auto"
       >
         <div ref={contentRef} className="px-2 pt-16 pb-18">
           {needs.length > 0 && (

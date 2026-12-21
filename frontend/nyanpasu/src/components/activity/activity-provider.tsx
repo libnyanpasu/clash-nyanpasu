@@ -8,8 +8,8 @@ import {
 import { activityReducer, initialActivity } from './activity-reducer'
 import type { ActivityState, Change } from './types'
 
-const State = createContext(initialActivity)
-const Dispatch = createContext<((change: Change) => void) | null>(null)
+export const State = createContext(initialActivity)
+export const Dispatch = createContext<((change: Change) => void) | null>(null)
 export const useActivity = () => useContext(State)
 export function usePublish() {
   const dispatch = useContext(Dispatch)

@@ -146,6 +146,9 @@ function Viewer({
   setFollowing: (value: boolean) => void
 }) {
   const { loadOlder } = logs
+  const { at } = LogsRoute.useSearch()
+  const located = useRef<number | undefined>(undefined)
+  const oldestSeen = useRef<number | undefined>(undefined)
   const rows = useDeferredValue(logs.data)
   const deferredSearch = useDeferredValue(search)
   const bottomInset = useDataPageBottomInset()
@@ -201,6 +204,27 @@ function Viewer({
     const frame = requestAnimationFrame(() => {
       // Start instantly; resuming follow mode animates, including size corrections.
       if (!following) followScrollBehavior.current = 'smooth'
+      if (at && located.current !== at && rows.length && rows === logs.data) {
+        if (logs.loadingOlder) return
+        const oldest = rows[0].record.received_at
+        if (
+          logs.more &&
+          oldest > at &&
+          oldest !== oldestSeen.current &&
+          !logs.error &&
+          !logs.status?.error
+        ) {
+          oldestSeen.current = oldest
+          loadOlder()
+          return
+        }
+        located.current = at
+        const next = rows.findIndex((row) => row.record.received_at >= at)
+        rowVirtualizer.scrollToIndex(next < 0 ? rows.length - 1 : next, {
+          align: 'center',
+        })
+        return
+      }
       if (following) anchor.current = null
       if (anchor.current) {
         if (rows !== logs.data) return
@@ -228,6 +252,11 @@ function Viewer({
     rows,
     logs.data,
     logs.more,
+    logs.loadingOlder,
+    logs.error,
+    logs.status?.error,
+    at,
+    loadOlder,
     following,
     rowVirtualizer,
     totalSize,
@@ -340,15 +369,15 @@ function KernelLogs({
   showLogbook: boolean
   showFiles: boolean
 }) {
-  const { level } = LogsRoute.useSearch()
-  const [following, setFollowing] = useState(true)
+  const { level, at } = LogsRoute.useSearch()
+  const [following, setFollowing] = useState(!at)
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState(search)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 250)
     return () => clearTimeout(timer)
   }, [search])
-  useEffect(() => setFollowing(true), [level, debounced])
+  useEffect(() => setFollowing(!at), [level, debounced, at])
 
   const logs = useClashLogs(level ?? null, debounced, following)
   const clear = useLockFn(async () => {
@@ -450,7 +479,7 @@ function LogsContent({
   /** Whether the core selection finished loading; a pending one may still name a Meow core. */
   coreSettled?: boolean
 }) {
-  const { source = 'core' } = LogsRoute.useSearch()
+  const { source = 'core', at } = LogsRoute.useSearch()
   const navigate = LogsRoute.useNavigate()
   const showLogbook = core !== undefined
   // File logs are viewed through a stateful session; some hosts offer none.
@@ -473,14 +502,22 @@ function LogsContent({
   const filterDrawer = useFilterDrawer(isCompact)
 
   let shown: LogsSource = 'core'
-  let viewer = <KernelLogs showLogbook={showLogbook} showFiles={showFiles} />
+  let viewer = (
+    <KernelLogs key={at} showLogbook={showLogbook} showFiles={showFiles} />
+  )
 
   if (source === 'logbook' && core) {
     shown = source
     viewer = <MeowLogbook key={core} core={core} showFiles={showFiles} />
   } else if (showFiles && (source === 'app' || source === 'service')) {
     shown = source
-    viewer = <FileLogs key={source} source={source} showLogbook={showLogbook} />
+    viewer = (
+      <FileLogs
+        key={`${source}:${at}`}
+        source={source}
+        showLogbook={showLogbook}
+      />
+    )
   }
 
   return (

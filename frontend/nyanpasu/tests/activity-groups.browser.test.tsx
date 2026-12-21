@@ -9,7 +9,6 @@ import {
   initialActivity,
 } from '@/components/activity/activity-reducer'
 import { updateProviders } from '@/components/activity/bridges/block-tasks'
-import { configuration } from '@/components/activity/derive/config'
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
 import { m } from '@/paraglide/messages'
 
@@ -58,24 +57,19 @@ test.for([true, false])(
   async (write, { onTestFinished }) => {
     mocks.write = write
     mocks.refresh.mockReset()
-    const sources = ['a', 'b'].map(
-      (profile) =>
+    const events = ['Alpha', 'Beta'].map(
+      (name, i) =>
         ({
-          profile,
-          origin: 'scheduled_refresh',
-          health: 'blocked',
-          outcome: { kind: 'failed' },
-          at: 1,
+          type: 'upsert',
+          notice: {
+            key: 'server/epoch/' + name,
+            groupKey: 'server/epoch/subscriptions',
+            source: 'profile',
+            severity: 'error',
+            title: { text: name },
+            subscription: { name, uid: i ? 'b' : 'a' },
+          },
         }) as const,
-    )
-    const events = configuration(
-      undefined,
-      { sources, effects: [], event_seq: 1 },
-      [],
-      new Map([
-        ['a', { name: 'Alpha' }],
-        ['b', { name: 'Beta' }],
-      ]),
     )
     const view = await mount(
       events.reduce(
@@ -102,10 +96,11 @@ test.for([true, false])(
       .mockResolvedValueOnce(undefined)
     await retry.click()
     await expect.poll(() => mocks.refresh.mock.calls.length).toBe(2)
-    await expect.element(page.getByText(m.activity_retry())).toBeVisible()
-    await page.getByText(m.activity_retry()).click()
-    await expect.poll(() => mocks.refresh.mock.calls.length).toBe(3)
-    expect(mocks.refresh.mock.calls[2]).toEqual(mocks.refresh.mock.calls[0])
+    // The owner resolves each successful member through its next delta.
+    await expect.element(page.getByText('Beta')).toBeVisible()
+    expect(mocks.refresh.mock.calls.map(([input]) => input.uid).sort()).toEqual(
+      ['a', 'b'],
+    )
   },
 )
 

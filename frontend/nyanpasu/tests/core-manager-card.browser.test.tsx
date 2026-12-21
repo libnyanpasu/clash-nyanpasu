@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import {
   ActivityProvider,
@@ -109,13 +110,15 @@ test('the current core panel and unselected cores expose a reinstall action afte
 
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -161,13 +164,15 @@ test('equal versions do not add update actions to any core', async ({
   }
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -207,13 +212,15 @@ test('a pending core operation disables every core action until it settles', asy
   )
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -248,13 +255,15 @@ test.for(['pending', 'fetching'])(
     state.queryFetching = phase === 'fetching'
     const view = await render(
       <TooltipProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
+        <ToastProvider>
+          <BlockTaskProvider>
+            <ActivityProvider>
+              <CoreDownloads>
+                <CoreManagerCard />
+              </CoreDownloads>
+            </ActivityProvider>
+          </BlockTaskProvider>
+        </ToastProvider>
       </TooltipProvider>,
       { wrapper: AllPermissions },
     )
@@ -290,13 +299,15 @@ test('the remaining cores can be selected', async ({ onTestFinished }) => {
   state.switchCore.mockClear()
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -318,13 +329,15 @@ test('the current core cannot be selected again', async ({
   state.switchCore.mockClear()
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -349,13 +362,15 @@ test.for([
     state.coreKind = kind
     const view = await render(
       <TooltipProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
+        <ToastProvider>
+          <BlockTaskProvider>
+            <ActivityProvider>
+              <CoreDownloads>
+                <CoreManagerCard />
+              </CoreDownloads>
+            </ActivityProvider>
+          </BlockTaskProvider>
+        </ToastProvider>
       </TooltipProvider>,
       { wrapper: AllPermissions },
     )
@@ -404,13 +419,15 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
   })
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: AllPermissions },
   )
@@ -460,11 +477,13 @@ test('download survives leaving core manager', async ({ onTestFinished }) => {
   }
   const view = await render(
     <BlockTaskProvider>
-      <ActivityProvider>
-        <CoreDownloads>
-          <Screen />
-        </CoreDownloads>
-      </ActivityProvider>
+      <ToastProvider>
+        <ActivityProvider>
+          <CoreDownloads>
+            <Screen />
+          </CoreDownloads>
+        </ActivityProvider>
+      </ToastProvider>
     </BlockTaskProvider>,
   )
   onTestFinished(() => view.unmount())
@@ -503,13 +522,15 @@ test('a host without remote versions or updates still switches cores', async ({
   }
   const view = await render(
     <TooltipProvider>
-      <BlockTaskProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <CoreManagerCard />
-          </CoreDownloads>
-        </ActivityProvider>
-      </BlockTaskProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
     </TooltipProvider>,
     { wrapper: withCapabilities(luci) },
   )

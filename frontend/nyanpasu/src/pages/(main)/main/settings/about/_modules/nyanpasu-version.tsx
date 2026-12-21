@@ -1,8 +1,8 @@
 import { useCallback, useRef } from 'react'
+import { useToast } from '@nyanpasu/ui/toast'
 import AnimatedLogo from '@/components/logo/animated-logo'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
-import { message } from '@/utils/notification'
 import {
   advanceDebugUnlockTap,
   useDebugPageVisibility,
@@ -15,6 +15,7 @@ import {
 
 export default function NyanpasuVersion() {
   const { currentVersion } = useNyanpasuUpdate()
+  const toast = useToast()
   const { visible: isDebugVisible, unlock: unlockDebug } =
     useDebugPageVisibility()
   const tapStateRef = useRef<TapSequenceState>({ count: 0, lastTapAt: null })
@@ -29,12 +30,13 @@ export default function NyanpasuVersion() {
 
     if (result.unlocked) {
       unlockDebug()
-      message(m.settings_developer_mode_enabled_message(), {
+      toast.show({
         title: m.settings_developer_mode_enabled_title(),
-        kind: 'info',
+        message: m.settings_developer_mode_enabled_message(),
+        duration: 'long',
       })
     }
-  }, [isDebugVisible, unlockDebug])
+  }, [isDebugVisible, toast, unlockDebug])
 
   return (
     <SettingsCard data-slot="about-version-card">

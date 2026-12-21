@@ -19,9 +19,12 @@ import {
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
+import { useToast } from '@nyanpasu/ui/toast'
 import { useSystemProxy, useTunMode } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
+import { formatError } from '@/utils'
+import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { PlatformLinux } from '@nyanpasu/platform/react'
 import { ProxyMode as ProxyModeType, useProxyMode } from '@nyanpasu/query'
@@ -143,9 +146,19 @@ const ProxiesButton = () => {
 }
 
 const EnvCopyButton = () => {
+  const toast = useToast()
   const handleClick = useTrayClickHandler(async (type: CopyEnvOption) => {
-    await rpc.copyClashEnv(type)
-  })
+    try {
+      await rpc.copyClashEnv(type)
+      toast.show({
+        key: 'tray-menu-env-copied',
+        message: m.settings_integrations_cli_copied(),
+        duration: 'short',
+      })
+    } catch (error) {
+      message(formatError(error), { kind: 'error', error })
+    }
+  }, true)
 
   const messages = {
     shell: m.tray_menu_copy_env_shell(),

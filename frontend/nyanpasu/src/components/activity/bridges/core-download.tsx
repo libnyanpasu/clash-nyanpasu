@@ -7,6 +7,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
+import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { formatBytes } from '@/utils/format-bytes'
@@ -29,6 +30,7 @@ const Downloads = createContext<{
 
 export function CoreDownloads({ children }: PropsWithChildren) {
   const publish = usePublish()
+  const toast = useToast()
   const [progress, setProgress] = useState<
     Partial<Record<ClashCore, UpdaterProgressSummary>>
   >({})
@@ -82,7 +84,10 @@ export function CoreDownloads({ children }: PropsWithChildren) {
       publish({ type: 'finish', id, status: 'succeeded' })
       const params = { name, version: item?.latestVersion ?? '' }
       if (viewers.size)
-        await message(m.activity_core_updated(params), { kind: 'info' })
+        toast.show({
+          message: m.activity_core_updated(params),
+          duration: 'short',
+        })
       else
         publish({
           type: 'upsert',

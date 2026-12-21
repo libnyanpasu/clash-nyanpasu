@@ -8,7 +8,7 @@ import Info from '~icons/material-symbols/info-outline-rounded'
 import Clock from '~icons/material-symbols/schedule-rounded'
 import Warning from '~icons/material-symbols/warning-outline-rounded'
 import { cva } from 'class-variance-authority'
-import { useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
   useCallback,
   useEffect,
@@ -30,6 +30,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   LinearProgress,
+  M3E_MOTION,
   noticeIconVariants,
   ScrollArea,
   useToast,
@@ -489,6 +490,19 @@ export function ActivityPanel({
   const publish = usePublish()
   const { snackbar } = useToast()
   const reducedMotion = Boolean(useReducedMotion())
+  const animateItems = surface === 'glass' && !reducedMotion
+  const itemReveal = animateItems
+    ? {
+        initial: { opacity: 0, y: -8, scale: 0.96 },
+        animate: { opacity: 1, y: 0, scale: 1 },
+        exit: { opacity: 0, y: -6, scale: 0.97 },
+        transition: {
+          y: M3E_MOTION.expressive.fastSpatial,
+          scale: M3E_MOTION.expressive.fastSpatial,
+          opacity: M3E_MOTION.expressive.fastEffects,
+        },
+      }
+    : {}
   const [filter, setFilter] = useState<keyof typeof filters>('all')
   const [clearing, setClearing] = useState(false)
   const [canScroll, setCanScroll] = useState(false)
@@ -573,6 +587,33 @@ export function ActivityPanel({
       clearTimerRef.current = null
       commitClearRef.current?.()
     }
+  }, [])
+
+  // Animate each floating shade item directly on mount (using individual
+  // `translate`/`scale` so it composes with `layoutShelf()`'s `transform`).
+  // Keeping motion on the glass elements themselves avoids an ancestor
+  // Backdrop Root that would hide `backdrop-blur-2xl` until settlement.
+  useLayoutEffect(() => {
+    if (!animateItems) return
+    const content = contentRef.current
+    if (!content) return
+    const nodes = content.querySelectorAll<HTMLElement>('[data-shade-item]')
+    nodes.forEach((element, index) => {
+      element.animate(
+        [
+          { opacity: 0, translate: '0 -8px', scale: '0.96' },
+          { opacity: 1, translate: '0 0', scale: '1' },
+        ],
+        {
+          duration: 240,
+          delay: Math.min(index * 18, 90),
+          easing: 'cubic-bezier(0.2, 0, 0, 1)',
+          fill: 'backwards',
+        },
+      )
+    })
+    // Run only once on panel mount so filter changes do not replay entrance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Scroll-driven shelf choreography (AOSP NotificationShelf). Runs once per
@@ -805,8 +846,9 @@ export function ActivityPanel({
       className="text-on-surface relative flex min-h-34 flex-auto flex-col"
     >
       {/* Fixed floating header pill — pinned outside the scroller so overscroll never moves it */}
-      <header
+      <motion.header
         ref={headerRef}
+        {...itemReveal}
         data-glass-surface={surface === 'glass' ? 'true' : undefined}
         className={cn(
           'absolute inset-x-2 top-2 z-20 flex h-12 items-center justify-between gap-2 rounded-full pr-2 pl-4',
@@ -872,7 +914,7 @@ export function ActivityPanel({
             <Close className="size-4" />
           </Button>
         </div>
-      </header>
+      </motion.header>
 
       {/* Enable viewport edge fade only while overflowing so resting cards keep real backdrop-blur */}
       <ScrollArea
@@ -985,8 +1027,9 @@ export function ActivityPanel({
       </ScrollArea>
 
       {/* Scroll-driven AOSP NotificationShelf — pinned outside scroller like the header */}
-      <footer
+      <motion.footer
         ref={shelfRef}
+        {...itemReveal}
         data-slot="activity-notification-shelf"
         data-glass-surface={surface === 'glass' ? 'true' : undefined}
         className={cn(
@@ -1045,7 +1088,7 @@ export function ActivityPanel({
             {m.activity_clear({ count: clearable })}
           </Button>
         )}
-      </footer>
+      </motion.footer>
     </div>
   )
 }

@@ -76,6 +76,7 @@ function PopoverSurface({
   style,
   surface = 'solid',
   shape = 'extraLarge',
+  unframed = false,
   'data-side': side,
   'data-align': align,
   ...props
@@ -84,6 +85,7 @@ function PopoverSurface({
   'data-align'?: string
   surface?: PopoverSurfaceVariant
   shape?: PopoverShape
+  unframed?: boolean
 }) {
   const open = useContext(PopoverOpenContext)
   const reducedMotion = Boolean(useReducedMotion())
@@ -92,6 +94,34 @@ function PopoverSurface({
     speed: 'default',
     reducedMotion,
   })
+
+  // Unframed popovers host independently blurred glass cards/pills. Skipping
+  // ancestor `opacity`/`transform` reveal prevents Chromium from promoting a
+  // Backdrop Root that hides child `backdrop-filter` until settlement.
+  if (unframed) {
+    return (
+      <div
+        {...(props as ComponentProps<'div'>)}
+        data-side={side}
+        data-align={align}
+        data-slot="popover-content"
+        inert={!open}
+        aria-hidden={!open || undefined}
+        className={cn(
+          'z-50 flex w-72 flex-col overflow-visible',
+          !open && 'pointer-events-none',
+          className,
+        )}
+        style={{
+          ...(style as ComponentProps<'div'>['style']),
+          maxWidth: 'calc(100vw - 24px)',
+          maxHeight: 'var(--radix-popover-content-available-height)',
+        }}
+      >
+        {children as ComponentProps<'div'>['children']}
+      </div>
+    )
+  }
 
   return (
     <motion.div
@@ -140,6 +170,7 @@ export function PopoverContent({
   style,
   surface = 'solid',
   shape = 'extraLarge',
+  unframed = false,
   side = 'bottom',
   align = 'center',
   sideOffset = 16,
@@ -152,6 +183,8 @@ export function PopoverContent({
 > & {
   surface?: PopoverSurfaceVariant
   shape?: PopoverShape
+  /** Skip shell surface and ancestor opacity/transform reveal so child glass keeps live backdrop-blur. */
+  unframed?: boolean
 }) {
   const open = useContext(PopoverOpenContext)
   const defaultBoundary = useFloatingBoundary()
@@ -173,6 +206,7 @@ export function PopoverContent({
             <PopoverSurface
               surface={surface}
               shape={shape}
+              unframed={unframed}
               className={className}
               style={style}
             >

@@ -106,6 +106,7 @@ export function ActivityEntry() {
       <PopoverContent
         surface="solid"
         shape="largeIncreased"
+        unframed
         align="end"
         className={cn(
           'h-auto max-h-[min(640px,calc(100dvh-56px))] w-100 p-0',

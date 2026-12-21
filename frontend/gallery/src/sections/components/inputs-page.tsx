@@ -50,6 +50,11 @@ import {
   HctColorPickerSliders,
   Input,
   InputChip,
+  InputSelect,
+  InputSelectContent,
+  InputSelectControl,
+  InputSelectError,
+  InputSelectOption,
   JsonSchemaForm,
   Label,
   NumberStepper,
@@ -212,6 +217,7 @@ export function InputsPage() {
           'RadioGroup',
           'RadioCard',
           'SearchField',
+          'InputSelect',
           'Combobox',
           'FileDropZone',
           'NumberStepper',
@@ -389,6 +395,134 @@ export function InputsPage() {
           </div>
         </SpecimenCard>
       </div>
+
+      <SpecimenCard
+        title="InputSelect"
+        description="Pick a preset or type a number. Enter checks the range. Escape closes the list, then cancels the edit. The chip restores its previous value on invalid blur."
+        slots={[
+          'input-select-control',
+          'input-select-unit',
+          'input-select-option',
+          'input-select-error',
+        ]}
+        code={`<InputSelect
+  defaultValue={5}
+  unit="s"
+  rule={{kind: 'decimal', min: 1, max: 30, decimalScale: 1}}
+  formatError={() => 'Enter 1–30 seconds with at most one decimal place.'}
+  invalidBlurBehavior="keep"
+>
+  <InputSelectControl label="Timeout" toggleLabel="Timeout presets" />
+  <InputSelectContent renderCustomAction={value => 'Use ' + value}>
+    <InputSelectOption value={5} badge="Default" />
+    <InputSelectOption value={10} />
+  </InputSelectContent>
+  <InputSelectError />
+</InputSelect>`}
+      >
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <InputSelect
+              variant="chip"
+              defaultValue={64}
+              unit="MiB"
+              rule={{ kind: 'integer', min: 32, max: 4096 }}
+              formatError={() => 'Enter a whole number from 32 to 4096 MiB.'}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span>Storage limit</span>
+                <InputSelectControl
+                  aria-label="Storage limit"
+                  toggleLabel="Storage presets"
+                />
+              </div>
+              <InputSelectContent
+                renderCustomAction={(value) => 'Use ' + value}
+              >
+                {[16, 32, 64, 128, 256].map((value) => (
+                  <InputSelectOption
+                    key={value}
+                    value={value}
+                    disabled={value < 32}
+                    badge={value === 64 ? 'Default' : undefined}
+                  />
+                ))}
+              </InputSelectContent>
+              <InputSelectError />
+            </InputSelect>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>File count</span>
+            <InputSelect
+              variant="chip"
+              defaultValue={7}
+              disabled
+              rule={{ kind: 'integer' }}
+              formatError={() => 'Enter a whole number.'}
+            >
+              <InputSelectControl
+                aria-label="File count"
+                toggleLabel="File count presets"
+              />
+            </InputSelect>
+          </div>
+          <div className="flex flex-col gap-2">
+            <InputSelect
+              defaultValue={5}
+              unit="s"
+              rule={{ kind: 'decimal', min: 1, max: 30, decimalScale: 1 }}
+              formatError={() =>
+                'Enter 1–30 seconds with at most one decimal place.'
+              }
+              invalidBlurBehavior="keep"
+            >
+              <InputSelectControl
+                label="Timeout"
+                toggleLabel="Timeout presets"
+              />
+              <InputSelectContent
+                align="start"
+                renderCustomAction={(value) => 'Use ' + value}
+              >
+                {[2, 5, 10, 15, 30].map((value) => (
+                  <InputSelectOption
+                    key={value}
+                    value={value}
+                    badge={value === 5 ? 'Default' : undefined}
+                  />
+                ))}
+              </InputSelectContent>
+              <InputSelectError />
+            </InputSelect>
+          </div>
+          <div className="flex flex-col gap-2">
+            <InputSelect
+              variant="filled"
+              defaultValue={0}
+              rule={{ kind: 'decimal', min: -1, max: 1, decimalScale: 2 }}
+              formatError={() =>
+                'Enter −1 to 1 with at most two decimal places.'
+              }
+              invalidBlurBehavior="keep"
+            >
+              <InputSelectControl
+                label="Contrast"
+                toggleLabel="Contrast presets"
+              />
+              <InputSelectContent
+                align="start"
+                surface="glass"
+                renderCustomAction={(value) => 'Use ' + value}
+              >
+                {[-1, 0, 0.5, 1].map((value) => (
+                  <InputSelectOption key={value} value={value} />
+                ))}
+              </InputSelectContent>
+              <InputSelectError />
+            </InputSelect>
+          </div>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="Combobox & FileDropZone"

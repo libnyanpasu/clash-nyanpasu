@@ -70,6 +70,7 @@ pnpm run test:scripts
 | `publish`                          | Bump monorepo versions for a release                                                                                  |
 | `winget:publish`                   | Generate WinGet 1.10.0 manifests for a stable or versioned prerelease tag and optionally open a `winget-pkgs` PR      |
 | `homebrew:tap`                     | Generate and optionally publish stable or nightly Homebrew Casks to `libnyanpasu/homebrew-tap`                        |
+| `linux:repo`                       | Build, GPG-sign, and optionally publish APT and RPM repositories for `stable`, `beta`, or `nightly` releases          |
 | `updater`                          | Generate and upload stable or beta updater metadata                                                                   |
 | `updater:nightly`                  | Generate and upload nightly updater metadata                                                                          |
 | `check:nightly-changes`            | Check whether build inputs changed since the previous nightly tag                                                     |

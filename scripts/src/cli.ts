@@ -224,6 +224,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Generate and publish stable or nightly Homebrew Casks to the tap repository',
         'release/homebrew-tap.ts',
       ),
+      script(
+        'linux-repo',
+        'Build, GPG-sign, and publish APT and RPM repositories to repo.nyanpasu.org',
+        'release/linux-repo.ts',
+      ),
     ],
   },
   {

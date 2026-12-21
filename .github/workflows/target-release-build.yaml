@@ -301,6 +301,56 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
+  publish_linux_repo:
+    name: Publish Linux APT/RPM Repo
+    needs: [upload_release_assets]
+    if: github.repository == 'libnyanpasu/clash-nyanpasu'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: linux-repo-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev createrepo-c rpm gnupg rsync openssh-client
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Publish release packages to APT/RPM repo
+        run: |
+          CHANNEL=$([[ "${{ github.event.release.prerelease }}" == "true" ]] && echo beta || echo stable)
+          pnpm run linux:repo --channel "$CHANNEL" --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          LINUX_REPO_SSH_HOST: ${{ vars.LINUX_REPO_SSH_HOST || secrets.LINUX_REPO_SSH_HOST }}
+          LINUX_REPO_SSH_PORT: ${{ vars.LINUX_REPO_SSH_PORT || '2222' }}
+          LINUX_REPO_SSH_USER: ${{ vars.LINUX_REPO_SSH_USER || 'repo' }}
+          LINUX_REPO_SSH_KEY: ${{ secrets.LINUX_REPO_SSH_KEY }}
+          LINUX_REPO_SSH_KNOWN_HOSTS: ${{ secrets.LINUX_REPO_SSH_KNOWN_HOSTS }}
+          LINUX_REPO_GPG_KEY: ${{ secrets.LINUX_REPO_GPG_KEY }}
+          LINUX_REPO_GPG_KEY_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_KEY_PASSPHRASE }}
+
   updater:
     name: Create Updater
     permissions:

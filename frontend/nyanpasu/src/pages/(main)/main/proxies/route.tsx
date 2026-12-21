@@ -148,6 +148,7 @@ function RouteComponent() {
             )}
             data-layout={layout}
             data-slot="proxies-content-scroll-area"
+            viewportClassName="relative z-10"
           >
             {isNoProxies || proxyMode.direct ? (
               <Empty />

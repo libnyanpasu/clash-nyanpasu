@@ -252,6 +252,7 @@ function RouteComponent() {
   // One shared controlled inspector dialog for the virtualized node grid;
   // `inspectedNodeName` stays populated until the exit animation finishes.
   const toast = useToast()
+  const [groupTesting, setGroupTesting] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectedNodeName, setInspectedNodeName] = useState<string | null>(
     null,
@@ -509,7 +510,7 @@ function RouteComponent() {
       ) : (
         <DelayHistoryTooltip>
           <div
-            className="relative m-2"
+            className="relative m-2 mb-24"
             data-slot="proxies-virtual-list"
             style={{
               width: 'calc(100% - 16px)',
@@ -546,6 +547,7 @@ function RouteComponent() {
                           proxy={proxy}
                           selectable={selectable}
                           fixed={name === currentGroup?.fixed}
+                          groupTesting={groupTesting}
                           onSelect={handleSelectProxy}
                           onDelayTest={handleDelayTest}
                           history={state.history}
@@ -590,7 +592,12 @@ function RouteComponent() {
         </DelayHistoryTooltip>
       )}
 
-      {canProxy && <DelayTestButton delayOptions={delayOptions} />}
+      {canProxy && (
+        <DelayTestButton
+          delayOptions={delayOptions}
+          onTestingChange={setGroupTesting}
+        />
+      )}
 
       <ProxyNodeInspectorDialog
         open={inspectorOpen}

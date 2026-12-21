@@ -93,6 +93,12 @@ impl ExitGate {
         self.restart = true;
     }
 
+    /// Clears any pending relaunch, for example when an elevated launch replaces this
+    /// instance while a restart is already stopping owners.
+    pub fn cancel_restart(&mut self) {
+        self.restart = false;
+    }
+
     /// Suppresses relaunching for the rest of this process's lifetime.
     #[cfg(any(windows, test))]
     pub fn mark_session_end(&mut self) {
@@ -121,14 +127,39 @@ impl ExitGate {
 }
 
 /// The exit boundary's state, managed by Tauri.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ExitBoundary {
     gate: parking_lot::Mutex<ExitGate>,
+    /// Signals once shutdown begins so the instance listener stops delivering launches.
+    shutdown: tokio::sync::watch::Sender<bool>,
+}
+
+impl Default for ExitBoundary {
+    fn default() -> Self {
+        let (shutdown, _) = tokio::sync::watch::channel(false);
+        Self {
+            gate: parking_lot::Mutex::new(ExitGate::default()),
+            shutdown,
+        }
+    }
 }
 
 impl ExitBoundary {
     pub fn request_restart(&self) {
         self.gate.lock().request_restart();
+    }
+
+    pub fn cancel_restart(&self) {
+        self.gate.lock().cancel_restart();
+    }
+
+    /// Subscribes to the one-shot transition into shutdown.
+    pub fn subscribe_shutdown(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown.subscribe()
+    }
+
+    fn notify_shutdown(&self) {
+        self.shutdown.send_replace(true);
     }
 
     #[cfg(windows)]
@@ -165,6 +196,7 @@ pub fn on_exit_requested(app_handle: &AppHandle, code: Option<i32>, api: &ExitRe
 /// Starts the one wait that ends the app: once every owner has shut down it
 /// exits again, and that exit goes through.
 fn start_shutdown(app_handle: &AppHandle) {
+    app_handle.state::<ExitBoundary>().notify_shutdown();
     let (client, partial) = prepare_shutdown(app_handle);
     let drain = drain_shutdown_owners(client, partial);
     let app_handle = app_handle.clone();
@@ -184,6 +216,7 @@ fn start_shutdown(app_handle: &AppHandle) {
 /// running, for a caller that then ends the process itself rather than through
 /// Tauri's exit: the updater's installer.
 pub async fn shutdown_before_exit(app_handle: &AppHandle) {
+    app_handle.state::<ExitBoundary>().notify_shutdown();
     let (client, partial) = prepare_shutdown(app_handle);
     drain_shutdown_owners(client, partial).await;
     app_handle.state::<ExitBoundary>().gate.lock().cleaned_up();
@@ -418,5 +451,14 @@ mod tests {
                 ExitDecision::Allow { relaunch: false }
             );
         }
+    }
+
+    #[test]
+    fn cancelling_restart_during_shutdown_exits_without_relaunching() {
+        let mut gate = ExitGate::default();
+        gate.request_restart();
+        assert_eq!(gate.on_exit_requested(Some(0)), ExitDecision::Shutdown);
+        gate.cancel_restart();
+        assert_eq!(gate.finish(), ExitIntent::Exit(0));
     }
 }

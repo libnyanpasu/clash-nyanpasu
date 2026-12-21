@@ -140,6 +140,8 @@ enum YieldState {
     Ready = 1,
     /// An elevated launch was accepted and the primary is exiting.
     Yielding = 2,
+    /// The primary is shutting down for another reason (quit or restart).
+    ShuttingDown = 3,
 }
 
 impl YieldState {
@@ -147,6 +149,7 @@ impl YieldState {
         match value {
             1 => Self::Ready,
             2 => Self::Yielding,
+            3 => Self::ShuttingDown,
             _ => Self::Starting,
         }
     }
@@ -159,6 +162,10 @@ struct Ack {
     /// primaries.
     #[serde(default)]
     yielding: bool,
+    /// The primary is shutting down and did not accept this launch. Absent from older
+    /// primaries.
+    #[serde(default)]
+    shutting_down: bool,
 }
 
 /// The outcome of a [`claim`].
@@ -265,6 +272,25 @@ impl Launches {
         );
     }
 
+    /// Stops forwarding new launches and tells subsequent peers that this primary is
+    /// exiting, while keeping the endpoint held until drop.
+    ///
+    /// Preserves [`YieldState::Yielding`] if an elevated replacement already started.
+    pub fn begin_shutdown(&self) {
+        let _ = self
+            .yield_state
+            .try_update(
+                Ordering::AcqRel,
+                Ordering::Acquire,
+                |current| match YieldState::from_u8(current) {
+                    YieldState::Starting | YieldState::Ready => {
+                        Some(YieldState::ShuttingDown as u8)
+                    }
+                    YieldState::Yielding | YieldState::ShuttingDown => None,
+                },
+            );
+    }
+
     /// The next launch; `None` once accepting has stopped and the queue is empty.
     pub async fn recv(&mut self) -> Option<ReceivedLaunch> {
         if let Some(launch) = self.earlier.pop_front() {
@@ -349,13 +375,13 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     let launch: Launch = read_frame(&mut stream).await?;
-    let (yielding, forward) = if sender.is_closed() {
+    let (yielding, shutting_down, forward) = if sender.is_closed() {
         // A closed receiver means the primary no longer takes launches; the peer is
         // still acknowledged, as the primary is alive and owns the endpoint.
-        (false, false)
+        (false, false, false)
     } else {
         match YieldState::from_u8(yield_state.load(Ordering::Acquire)) {
-            YieldState::Starting => (false, true),
+            YieldState::Starting => (false, false, true),
             YieldState::Ready if should_replace_primary(launch.elevated, primary_elevated) => {
                 match yield_state.compare_exchange(
                     YieldState::Ready as u8,
@@ -363,21 +389,19 @@ where
                     Ordering::AcqRel,
                     Ordering::Acquire,
                 ) {
-                    Ok(_) => (true, true),
-                    // Another elevated launch won the transition; let this peer wait for the
-                    // exit and re-negotiate with the next owner without queueing another quit.
-                    Err(_) => (launch.elevated, false),
+                    Ok(_) => (true, false, true),
+                    Err(current) => match YieldState::from_u8(current) {
+                        // Another elevated launch won the transition; let this peer wait for the
+                        // exit and re-negotiate with the next owner without queueing another quit.
+                        YieldState::Yielding if launch.elevated => (true, false, false),
+                        // Shutdown or another elevated yield started; let this peer wait for exit.
+                        _ => (false, true, false),
+                    },
                 }
             }
-            YieldState::Ready => (false, true),
-            YieldState::Yielding => {
-                if !launch.elevated {
-                    tracing::warn!(
-                        "discarded a non-elevated launch while yielding to an elevated instance"
-                    );
-                }
-                (launch.elevated, false)
-            }
+            YieldState::Ready => (false, false, true),
+            YieldState::Yielding if launch.elevated => (true, false, false),
+            YieldState::Yielding | YieldState::ShuttingDown => (false, true, false),
         }
     };
     if forward {
@@ -388,6 +412,7 @@ where
         &Ack {
             pid: std::process::id(),
             yielding,
+            shutting_down,
         },
     )
     .await
@@ -408,15 +433,18 @@ pub struct Acknowledged {
     /// [`should_replace_primary`]. The launching process then waits for the endpoint
     /// instead of exiting.
     pub yielding: bool,
+    /// The primary is shutting down and did not accept this launch; the peer should
+    /// wait for it to exit and either claim the endpoint or hand off to its replacement.
+    pub shutting_down: bool,
 }
 
 impl Peer {
     /// Hands `launch` to the primary instance and waits up to five seconds for
     /// its acknowledgement.
     ///
-    /// On Windows, when the launch is handed off (not yielding), the primary is
-    /// allowed to bring its window to the foreground, which Windows otherwise
-    /// reserves for the launching process.
+    /// On Windows, when the launch is handed off (neither yielding nor shutting down),
+    /// the primary is allowed to bring its window to the foreground, which Windows
+    /// otherwise reserves for the launching process.
     ///
     /// # Errors
     /// Fails when the primary cannot be reached, misbehaves or does not answer
@@ -424,7 +452,7 @@ impl Peer {
     pub async fn notify(&self, launch: &Launch) -> Result<Acknowledged, NotifyError> {
         let acknowledged = notify_within(&self.endpoint, launch, EXCHANGE_TIMEOUT).await?;
         #[cfg(windows)]
-        if !acknowledged.yielding {
+        if !acknowledged.yielding && !acknowledged.shutting_down {
             allow_foreground(acknowledged.primary_pid);
         }
         Ok(acknowledged)
@@ -443,6 +471,7 @@ async fn notify_within(
         Ok(Acknowledged {
             primary_pid: ack.pid,
             yielding: ack.yielding,
+            shutting_down: ack.shutting_down,
         })
     })
     .await

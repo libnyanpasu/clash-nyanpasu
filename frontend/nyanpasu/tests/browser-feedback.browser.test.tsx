@@ -81,8 +81,11 @@ test('info messages without details use a snackbar', async ({
   await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
 
   await expect(shown).resolves.toBeUndefined()
-  const snackbar = page.getByText('Settings saved').element().closest('li')
-  expect(snackbar).toBeTruthy()
+  const toast = page
+    .getByText('Settings saved')
+    .element()
+    .closest('[data-slot="toast"]')
+  expect(toast).toBeTruthy()
 })
 
 test('errors use an alert dialog and copy details on request', async ({

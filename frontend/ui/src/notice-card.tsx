@@ -2,8 +2,10 @@ import Close from '~icons/material-symbols/close-rounded'
 import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { cn } from '@nyanpasu/utils'
 import { Badge } from './badge'
 import { Button } from './button'
+import { type FloatingSurfaceVariant } from './glass-surface'
 import { M3E_MOTION } from './m3e-motion'
 
 export const noticeIconVariants = cva(
@@ -32,6 +34,7 @@ export interface NoticeCardProps {
   secondaryAction?: ReactNode
   primaryAction?: ReactNode
   closeLabel: string
+  surface?: FloatingSurfaceVariant
   onClose: () => void
 }
 export function NoticeCard({
@@ -46,6 +49,7 @@ export function NoticeCard({
   secondaryAction,
   primaryAction,
   closeLabel,
+  surface = 'solid',
   onClose,
 }: NoticeCardProps) {
   const reduced = useReducedMotion()
@@ -53,6 +57,8 @@ export function NoticeCard({
     <article
       data-slot="notice-card"
       data-tone={tone}
+      data-surface={surface}
+      data-glass-surface={surface === 'glass' ? 'true' : undefined}
       role={tone === 'error' ? 'alert' : 'status'}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
@@ -60,7 +66,21 @@ export function NoticeCard({
           onClose()
         }
       }}
-      className="rounded-large bg-surface-container-high text-on-surface flex gap-2 p-3 shadow-md"
+      className={cn(
+        'flex gap-3 p-4',
+        surface === 'glass'
+          ? [
+              // Borderless Android 17 frosted notification card: separation comes
+              // from tonal translucency and blur, never wireframe outlines.
+              'rounded-extra-large text-on-surface shadow-shadow/10 border-0 shadow-sm',
+              'bg-surface-container-high',
+              'supports-[backdrop-filter]:bg-surface-container-lowest/74 dark:supports-[backdrop-filter]:bg-surface-container-high/72',
+              'supports-[backdrop-filter]:backdrop-blur-xl motion-reduce:backdrop-blur-none',
+              '[@media(prefers-reduced-transparency:reduce)]:bg-surface-container-high',
+              'contrast-more:bg-surface-container-high contrast-more:border-outline-variant contrast-more:border',
+            ]
+          : 'rounded-extra-large bg-surface-container-high text-on-surface shadow-sm',
+      )}
     >
       <span className={noticeIconVariants({ tone, size: 'card' })} aria-hidden>
         {icon}

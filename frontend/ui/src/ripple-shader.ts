@@ -144,6 +144,11 @@ export interface RippleFrame {
   /** Touch point in CSS pixels relative to the host. */
   x: number
   y: number
+  /** Optional target center the wave drifts toward; defaults to host center. */
+  originX?: number
+  originY?: number
+  /** Optional multiplier over the default `MAX_RADIUS_SCALE`. */
+  radiusScale?: number
   /** 0..0.5 while entering and held, 0.5..1 while exiting. */
   progress: number
   /** `performance.now()` when the ripple started; seeds the sparkle noise. */
@@ -346,11 +351,7 @@ function createRippleRenderer(): RippleRenderer | null {
 
       gl.uniform1f(uniforms.u_canvasHeight, canvas.height)
       gl.uniform2f(uniforms.u_size, w, h)
-      gl.uniform2f(uniforms.u_origin, w / 2, h / 2)
-      gl.uniform1f(
-        uniforms.u_maxRadius,
-        (Math.hypot(w, h) / 2) * MAX_RADIUS_SCALE,
-      )
+      const defaultMaxRadius = (Math.hypot(w, h) / 2) * MAX_RADIUS_SCALE
       gl.uniform2f(
         uniforms.u_noiseScale,
         NOISE_CELL_SIZE / w,
@@ -362,6 +363,15 @@ function createRippleRenderer(): RippleRenderer | null {
           uniforms.u_touch,
           frame.x * pixelRatio,
           frame.y * pixelRatio,
+        )
+        gl.uniform2f(
+          uniforms.u_origin,
+          frame.originX != null ? frame.originX * pixelRatio : w / 2,
+          frame.originY != null ? frame.originY * pixelRatio : h / 2,
+        )
+        gl.uniform1f(
+          uniforms.u_maxRadius,
+          defaultMaxRadius * (frame.radiusScale ?? 1),
         )
         gl.uniform1f(uniforms.u_progress, frame.progress)
         gl.uniform3f(

@@ -7,7 +7,7 @@ import {
   floatingSurfaceVariants,
   type FloatingSurfaceVariant,
 } from './glass-surface'
-import { M3E_MOTION } from './m3e-motion'
+import { getPopupRevealMotion } from './m3e-motion'
 
 const MotionSlot = motion.create(Slot.Root)
 
@@ -232,16 +232,27 @@ export function MenuSurface({
   children,
   className,
   style,
+  'data-side': side,
+  'data-align': align,
   ...props
 }: ComponentProps<typeof motion.div> & {
   asChild?: boolean
   surface?: MenuSurfaceVariant
+  'data-side'?: string
+  'data-align'?: string
 }) {
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = Boolean(useReducedMotion())
   const Surface = asChild ? MotionSlot : motion.div
+  const reveal = getPopupRevealMotion({
+    side,
+    speed: 'fast',
+    reducedMotion: reduceMotion,
+  })
 
   return (
     <Surface
+      data-side={side}
+      data-align={align}
       className={cn(menuSurfaceVariants({ surface }), className)}
       style={{
         ...style,
@@ -255,17 +266,7 @@ export function MenuSurface({
           'var(--radix-context-menu-sub-content-transform-origin, ' +
           'var(--radix-popper-transform-origin, top))))))',
       }}
-      initial={reduceMotion ? false : { opacity: 0, scaleY: 0.92 }}
-      animate={{ opacity: 1, scaleY: 1 }}
-      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0.92 }}
-      transition={
-        reduceMotion
-          ? M3E_MOTION.instant
-          : {
-              scaleY: M3E_MOTION.expressive.fastSpatial,
-              opacity: M3E_MOTION.expressive.fastEffects,
-            }
-      }
+      {...reveal}
       {...props}
     >
       {children}

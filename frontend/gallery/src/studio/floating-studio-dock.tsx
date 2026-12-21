@@ -10,6 +10,7 @@ import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import SplitscreenLeftRounded from '~icons/material-symbols/splitscreen-left-rounded'
 import TabletRounded from '~icons/material-symbols/tablet-rounded'
 import WidthFullRounded from '~icons/material-symbols/width-full-rounded'
+import { useRef } from 'react'
 import type { ThemeSpecVersion, ThemeVariant } from '@nyanpasu/theme'
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
 import {
@@ -35,6 +36,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useFloatingObstacle,
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import {
@@ -66,12 +68,19 @@ export function FloatingStudioDock() {
     resetTheme,
   } = useThemeStudio()
 
+  const dockRef = useRef<HTMLDivElement>(null)
+  useFloatingObstacle('gallery-studio-dock', dockRef, {
+    tier: 'dock',
+    gap: 12,
+  })
+
   const activeVariantMeta = THEME_VARIANT_SPECS.find(
     (item) => item.id === variant,
   )
 
   return (
     <div
+      ref={dockRef}
       data-slot="gallery-floating-dock"
       className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-3"
     >

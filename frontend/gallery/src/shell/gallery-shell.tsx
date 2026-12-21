@@ -1,6 +1,8 @@
 import AnimationRounded from '~icons/material-symbols/animation-rounded'
 import AutoAwesomeRounded from '~icons/material-symbols/auto-awesome-rounded'
+import BarChartRounded from '~icons/material-symbols/bar-chart-rounded'
 import BlurOnRounded from '~icons/material-symbols/blur-on-rounded'
+import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CategoryRounded from '~icons/material-symbols/category-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DrawRounded from '~icons/material-symbols/draw-rounded'
@@ -9,6 +11,7 @@ import FormatPaintRounded from '~icons/material-symbols/format-paint-rounded'
 import InputRounded from '~icons/material-symbols/input-rounded'
 import LayersRounded from '~icons/material-symbols/layers-rounded'
 import MenuRounded from '~icons/material-symbols/menu-rounded'
+import NotificationsRounded from '~icons/material-symbols/notifications-rounded'
 import PaletteRounded from '~icons/material-symbols/palette-rounded'
 import RoundedCornerRounded from '~icons/material-symbols/rounded-corner-rounded'
 import SmartButtonRounded from '~icons/material-symbols/smart-button-rounded'
@@ -41,12 +44,14 @@ import {
   type GalleryPageMeta,
   type GallerySectionId,
 } from '../catalog/registry'
+import { ActivityCenterPage } from '../sections/activity-center-page'
 import { ActionsPage } from '../sections/components/actions-page'
 import { ExpressivePage } from '../sections/components/expressive-page'
 import { InputsPage } from '../sections/components/inputs-page'
 import { NavigationPage } from '../sections/components/navigation-page'
 import { OverlaysFeedbackPage } from '../sections/components/overlays-feedback-page'
 import { SurfacesDataPage } from '../sections/components/surfaces-data-page'
+import { FloatingActionsPage } from '../sections/floating-actions-page'
 import { ColorsPage } from '../sections/foundations/colors-page'
 import { GlassPage } from '../sections/foundations/glass-page'
 import { MotionPage } from '../sections/foundations/motion-page'
@@ -57,6 +62,7 @@ import { GuidelinesPage } from '../sections/guidelines-page'
 import { OverviewPage } from '../sections/overview-page'
 import { PaletteStudioPage } from '../sections/palette-studio-page'
 import { PatternsPage } from '../sections/patterns-page'
+import { TrafficOverviewPage } from '../sections/traffic-overview-page'
 import { FloatingStudioDock } from '../studio/floating-studio-dock'
 import { useThemeStudio, VIEWPORT_WIDTHS } from '../studio/theme-studio-context'
 
@@ -90,6 +96,12 @@ function pageIcon(id: string): ReactNode {
       return <WidgetsRounded />
     case 'patterns':
       return <CategoryRounded />
+    case 'patterns/floating-actions':
+      return <BoltRounded />
+    case 'patterns/activity-center':
+      return <NotificationsRounded />
+    case 'patterns/traffic-overview':
+      return <BarChartRounded />
     case 'patterns/palette-studio':
       return <FormatPaintRounded />
     case 'guidelines':
@@ -192,6 +204,12 @@ export function GalleryShell() {
         return <OverlaysFeedbackPage />
       case 'patterns':
         return <PatternsPage />
+      case 'patterns/floating-actions':
+        return <FloatingActionsPage />
+      case 'patterns/activity-center':
+        return <ActivityCenterPage />
+      case 'patterns/traffic-overview':
+        return <TrafficOverviewPage />
       case 'patterns/palette-studio':
         return <PaletteStudioPage />
       case 'guidelines':

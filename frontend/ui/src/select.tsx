@@ -22,7 +22,7 @@ import {
   type FloatingSurfaceVariant,
 } from './glass-surface'
 import { launcherMenuChipClassName } from './launcher-menu'
-import { M3E_MOTION } from './m3e-motion'
+import { getPopupRevealMotion } from './m3e-motion'
 import {
   menuItemVariants,
   menuLabelVariants,
@@ -624,6 +624,54 @@ export const SelectIcon = ({
   )
 }
 
+function SelectSurface({
+  className,
+  children,
+  variant,
+  surface,
+  'data-side': side,
+  'data-align': align,
+  ...props
+}: ComponentProps<typeof motion.div> & {
+  variant?: SelectContentVariants['variant']
+  surface?: FloatingSurfaceVariant
+  'data-side'?: string
+  'data-align'?: string
+}) {
+  const reduceMotion = Boolean(useReducedMotion())
+  const reveal = getPopupRevealMotion({
+    side: side ?? 'bottom',
+    speed: 'fast',
+    reducedMotion: reduceMotion,
+  })
+
+  return (
+    <motion.div
+      {...props}
+      data-side={side}
+      data-align={align}
+      data-slot="select-content"
+      className={cn(
+        selectContentVariants({
+          variant,
+          surface,
+        }),
+        className,
+      )}
+      style={{
+        ...props.style,
+        width:
+          variant === 'chip' ? undefined : 'var(--radix-popper-anchor-width)',
+        maxHeight: 'var(--radix-popper-available-height)',
+        transformOrigin: 'var(--radix-popper-transform-origin)',
+      }}
+      {...reveal}
+    >
+      {children}
+    </motion.div>
+  )
+}
+
 export const SelectContent = ({
   className,
   children,
@@ -643,7 +691,6 @@ export const SelectContent = ({
   } = useSelectContext()
   const defaultBoundary = useFloatingBoundary()
   const surface = surfaceProp ?? contextSurface
-  const reduceMotion = useReducedMotion()
 
   // Keep SelectValue populated even while AnimatePresence unmounts the portal
   // when closed so Radix does not clear the displayed label between opens.
@@ -665,41 +712,15 @@ export const SelectContent = ({
             position="popper"
             asChild
           >
-            <motion.div
-              data-slot="select-content"
-              className={cn(
-                selectContentVariants({
-                  variant,
-                  surface,
-                }),
-                className,
-              )}
-              style={{
-                width:
-                  variant === 'chip'
-                    ? undefined
-                    : 'var(--radix-popper-anchor-width)',
-                maxHeight: 'var(--radix-popper-available-height)',
-                transformOrigin: 'var(--radix-popper-transform-origin)',
-              }}
-              initial={reduceMotion ? false : { opacity: 0, scaleY: 0.92 }}
-              animate={{ opacity: 1, scaleY: 1 }}
-              exit={
-                reduceMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0.92 }
-              }
-              transition={
-                reduceMotion
-                  ? M3E_MOTION.instant
-                  : {
-                      scaleY: M3E_MOTION.expressive.fastSpatial,
-                      opacity: M3E_MOTION.expressive.fastEffects,
-                    }
-              }
+            <SelectSurface
+              variant={variant}
+              surface={surface}
+              className={className}
             >
               <SelectPrimitive.Viewport className="flex flex-col gap-0.5">
                 {children}
               </SelectPrimitive.Viewport>
-            </motion.div>
+            </SelectSurface>
           </SelectPrimitive.Content>
         </SelectPrimitive.Portal>
       )}

@@ -525,11 +525,25 @@ export function SurfacesDataPage() {
               <span>Push Live Sample</span>
             </Button>
           }
-          code={`<Sparkline data={series} className="text-primary h-24 w-full" />`}
+          code={`<div className="relative h-34 overflow-hidden rounded-extra-large bg-surface-container-lowest dark:bg-surface-container p-5">
+  <Sparkline data={series} className="pointer-events-none absolute inset-0 z-0" />
+  <div className="relative z-10">...</div>
+</div>`}
         >
           <div className="flex flex-col gap-4">
-            <div className="bg-surface-container-lowest dark:bg-surface-container rounded-large h-28 overflow-hidden p-2">
-              <Sparkline data={series} className="text-primary size-full" />
+            <div className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large relative flex h-34 flex-col justify-between overflow-hidden p-5">
+              <Sparkline
+                data={series}
+                className="pointer-events-none absolute inset-0 z-0"
+              />
+
+              <div className="text-on-surface relative z-10 flex items-center gap-2 text-sm leading-tight font-bold">
+                <RefreshRounded aria-hidden className="size-5 shrink-0" />
+                <span>Live Throughput</span>
+              </div>
+              <span className="text-on-surface relative z-10 text-3xl leading-none font-bold tabular-nums text-shadow-md">
+                {series[series.length - 1]}%
+              </span>
             </div>
 
             <div className="flex items-center gap-4">

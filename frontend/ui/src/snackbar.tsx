@@ -1,47 +1,23 @@
-import CloseRounded from '~icons/material-symbols/close-rounded'
-import { cva, type VariantProps } from 'class-variance-authority'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Toast as ToastPrimitive } from 'radix-ui'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react'
-import { cn } from '@nyanpasu/utils'
-import { useControllableState } from '@radix-ui/react-use-controllable-state'
-import { M3E_MOTION } from './m3e-motion'
+  ToastPill,
+  ToastProvider,
+  toastSurfaceVariants,
+  useToast,
+  type ToastOptions,
+  type ToastProviderProps,
+  type ToastTone,
+} from './toast'
 
-export const snackbarVariants = cva(
-  [
-    'pointer-events-auto flex min-h-12 w-full items-center gap-3 sm:w-auto sm:min-w-86',
-    'rounded-extra-small max-w-2xl px-4 py-3.5 text-sm shadow-lg',
-  ],
-  {
-    variants: {
-      tone: {
-        default: 'bg-inverse-surface text-inverse-on-surface',
-        error: 'bg-error-container text-on-error-container',
-      },
-    },
-    defaultVariants: {
-      tone: 'default',
-    },
-  },
-)
+/** Alias of `toastSurfaceVariants` — legacy Snackbar styling has been removed. */
+export const snackbarVariants = toastSurfaceVariants
 
-export type SnackbarTone = NonNullable<
-  VariantProps<typeof snackbarVariants>['tone']
->
+export type SnackbarTone = ToastTone
 
 export interface SnackbarEnqueueOptions {
-  /** Optional title displayed above the message. */
+  /** Optional title displayed inline before the message. */
   title?: ReactNode
-  /** Primary snackbar message content. */
+  /** Primary toast message content. */
   message: ReactNode
   /** Optional action button text. */
   actionLabel?: string
@@ -53,311 +29,152 @@ export interface SnackbarEnqueueOptions {
   duration?: number
   /** Visual tone (`'default'` inverse-surface or `'error'` error-container). */
   tone?: SnackbarTone
-  /** Accessible label for an optional close button. When provided, renders a close button. */
-  closeLabel?: string
 }
 
 export interface SnackbarManager {
-  /** Enqueue a transient snackbar and return its unique id. */
+  /** Alias for `useToast().snackbar(...)` — returns the assigned toast id. */
   enqueue: (options: SnackbarEnqueueOptions) => string
   /** Alias for `enqueue`. */
   show: (options: SnackbarEnqueueOptions) => string
-  /** Dismiss one snackbar by id, or all active snackbars when omitted. */
+  /** Dismiss one toast by id, or the active toast when omitted. */
   dismiss: (id?: string) => void
 }
 
-interface QueuedSnackbar extends SnackbarEnqueueOptions {
-  id: string
-}
-
-const SnackbarManagerContext = createContext<SnackbarManager | null>(null)
-
-const SnackbarToneContext = createContext<SnackbarTone>('default')
-
+/**
+ * Legacy compatibility alias for `useToast()`.
+ * Renders through the single unified Android-pill `ToastProvider`.
+ */
 export function useSnackbar(): SnackbarManager {
-  const manager = useContext(SnackbarManagerContext)
+  const { snackbar, dismiss } = useToast()
 
-  if (!manager) {
-    throw new Error('useSnackbar must be used within a SnackbarProvider')
-  }
-
-  return manager
+  return useMemo<SnackbarManager>(
+    () => ({
+      enqueue: (options) => {
+        const mapped: ToastOptions = {
+          title: options.title,
+          message: options.message,
+          actionLabel: options.actionLabel,
+          actionAltText: options.actionAltText,
+          onAction: options.onAction,
+          duration: options.duration,
+          tone: options.tone,
+        }
+        return snackbar(mapped).id ?? ''
+      },
+      show: (options) => {
+        const mapped: ToastOptions = {
+          title: options.title,
+          message: options.message,
+          actionLabel: options.actionLabel,
+          actionAltText: options.actionAltText,
+          onAction: options.onAction,
+          duration: options.duration,
+          tone: options.tone,
+        }
+        return snackbar(mapped).id ?? ''
+      },
+      dismiss: (id) => dismiss(id),
+    }),
+    [snackbar, dismiss],
+  )
 }
 
-export type SnackbarProviderProps = ComponentProps<
-  typeof ToastPrimitive.Provider
->
+export type SnackbarProviderProps = Partial<ToastProviderProps> & {
+  children: ReactNode
+}
 
-/** Shows the snackbars rendered below it at the bottom of the window. */
+/**
+ * Legacy compatibility alias for `ToastProvider`.
+ * No separate Snackbar viewport or surface is mounted.
+ */
 export function SnackbarProvider({
   children,
-  ...props
+  maxQueue,
+  viewportClassName,
 }: SnackbarProviderProps) {
-  const [item, setItem] = useState<QueuedSnackbar>()
-  const nextIdRef = useRef(0)
-
-  const enqueue = useCallback((options: SnackbarEnqueueOptions) => {
-    nextIdRef.current += 1
-    const id = `snackbar-${nextIdRef.current}`
-
-    setItem({ ...options, id })
-
-    return id
-  }, [])
-
-  const dismiss = useCallback((id?: string) => {
-    setItem((current) => (!id || current?.id === id ? undefined : current))
-  }, [])
-
-  const manager = useMemo<SnackbarManager>(
-    () => ({
-      enqueue,
-      show: enqueue,
-      dismiss,
-    }),
-    [enqueue, dismiss],
-  )
-
   return (
-    <SnackbarManagerContext.Provider value={manager}>
-      <ToastPrimitive.Provider {...props}>
-        {children}
-
-        <AnimatePresence mode="wait">
-          {item && (
-            <Snackbar
-              key={item.id}
-              open
-              duration={item.duration ?? (item.actionLabel ? 10000 : 4000)}
-              tone={item.tone}
-              onOpenChange={(open) => {
-                if (!open) {
-                  dismiss(item.id)
-                }
-              }}
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                {item.title != null && (
-                  <SnackbarTitle>{item.title}</SnackbarTitle>
-                )}
-
-                <SnackbarDescription>{item.message}</SnackbarDescription>
-              </div>
-
-              {item.actionLabel && (
-                <SnackbarAction
-                  altText={item.actionAltText ?? item.actionLabel}
-                  onClick={() => item.onAction?.()}
-                >
-                  {item.actionLabel}
-                </SnackbarAction>
-              )}
-
-              {item.closeLabel && (
-                <SnackbarClose aria-label={item.closeLabel} />
-              )}
-            </Snackbar>
-          )}
-        </AnimatePresence>
-
-        <ToastPrimitive.Viewport
-          data-slot="snackbar-viewport"
-          className={cn(
-            'pointer-events-none fixed inset-x-0 z-50',
-            // Clears the app's floating bottom chrome when there is one.
-            'bottom-[var(--app-bottom-inset,0px)]',
-            'flex flex-col items-center gap-2 p-4 outline-none',
-          )}
-        />
-      </ToastPrimitive.Provider>
-    </SnackbarManagerContext.Provider>
+    <ToastProvider maxQueue={maxQueue} viewportClassName={viewportClassName}>
+      {children}
+    </ToastProvider>
   )
 }
 
-export type SnackbarProps = Omit<
-  ComponentProps<typeof ToastPrimitive.Root>,
-  'asChild' | 'forceMount'
-> & {
+export interface SnackbarProps {
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  duration?: number
   tone?: SnackbarTone
-  /** Called once the exit animation finishes after closing. */
   onExitComplete?: () => void
+  className?: string
+  children?: ReactNode
 }
 
+/**
+ * Legacy compatibility wrapper forwarding controlled `<Snackbar open>` calls
+ * directly to the unified `Toast` pill host (with no separate Snackbar styles).
+ */
 export function Snackbar({
-  open: controlledOpen,
-  defaultOpen,
+  open = false,
   onOpenChange,
+  duration,
   tone = 'default',
   onExitComplete,
-  className,
   children,
-  ...props
 }: SnackbarProps) {
-  const [open, setOpen] = useControllableState({
-    prop: controlledOpen,
-    defaultProp: defaultOpen ?? false,
-    onChange: onOpenChange,
+  const { show, dismiss } = useToast()
+  const activeIdRef = useRef<string | null>(null)
+  const onOpenChangeRef = useRef(onOpenChange)
+  const onExitCompleteRef = useRef(onExitComplete)
+  const childrenRef = useRef(children)
+
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+    onExitCompleteRef.current = onExitComplete
+    childrenRef.current = children
   })
-  const reducedMotion = useReducedMotion()
 
-  const transition = reducedMotion
-    ? M3E_MOTION.instant
-    : {
-        y: M3E_MOTION.expressive.fastSpatial,
-        opacity: M3E_MOTION.expressive.fastEffects,
+  useEffect(() => {
+    if (!open) {
+      if (activeIdRef.current) {
+        dismiss(activeIdRef.current)
+        activeIdRef.current = null
+        onExitCompleteRef.current?.()
       }
+      return
+    }
 
-  return (
-    <SnackbarToneContext.Provider value={tone}>
-      <AnimatePresence
-        propagate
-        onExitComplete={() => {
-          if (!open) {
-            onExitComplete?.()
-          }
-        }}
-      >
-        {open && (
-          <ToastPrimitive.Root
-            {...props}
-            open
-            onOpenChange={setOpen}
-            forceMount
-            asChild
-          >
-            <motion.li
-              data-slot="snackbar"
-              role={tone === 'error' ? 'alert' : 'status'}
-              data-tone={tone}
-              className={cn(snackbarVariants({ tone }), className)}
-              initial={{ opacity: 0, y: reducedMotion ? 0 : 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: reducedMotion ? 0 : 16 }}
-              transition={transition}
-            >
-              {children}
-            </motion.li>
-          </ToastPrimitive.Root>
-        )}
-      </AnimatePresence>
-    </SnackbarToneContext.Provider>
-  )
+    const res = show({
+      message: childrenRef.current,
+      duration,
+      tone,
+      strategy: 'replace',
+    })
+    activeIdRef.current = res.id
+
+    const timeoutMs =
+      typeof duration === 'number' ? duration : tone === 'error' ? 3500 : 2000
+    const timer = window.setTimeout(() => {
+      activeIdRef.current = null
+      onOpenChangeRef.current?.(false)
+      onExitCompleteRef.current?.()
+    }, timeoutMs)
+
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [open, duration, tone, show, dismiss])
+
+  return null
 }
 
-export type SnackbarTitleProps = ComponentProps<typeof ToastPrimitive.Title>
-
-export function SnackbarTitle({ className, ...props }: SnackbarTitleProps) {
-  return (
-    <ToastPrimitive.Title
-      data-slot="snackbar-title"
-      className={cn('text-sm leading-5 font-medium', className)}
-      {...props}
-    />
-  )
+/** Lightweight alias helpers preserved for existing imports. */
+export function SnackbarTitle({ children }: { children?: ReactNode }) {
+  return <span className="font-semibold text-current">{children}</span>
 }
 
-export type SnackbarDescriptionProps = ComponentProps<
-  typeof ToastPrimitive.Description
->
-
-export function SnackbarDescription({
-  className,
-  ...props
-}: SnackbarDescriptionProps) {
-  return (
-    <ToastPrimitive.Description
-      data-slot="snackbar-description"
-      className={cn('text-sm leading-5', className)}
-      {...props}
-    />
-  )
+export function SnackbarDescription({ children }: { children?: ReactNode }) {
+  return <span>{children}</span>
 }
 
-const snackbarActionVariants = cva(
-  [
-    'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full px-3',
-    'text-sm font-medium whitespace-nowrap transition-colors motion-reduce:transition-none',
-    'outline-none focus-visible:outline-2 focus-visible:outline-offset-2',
-    'disabled:cursor-not-allowed disabled:opacity-38',
-  ],
-  {
-    variants: {
-      tone: {
-        default: [
-          'text-inverse-primary',
-          'hover:bg-inverse-primary/12',
-          'focus-visible:outline-inverse-primary',
-        ],
-        error: [
-          'text-on-error-container',
-          'hover:bg-on-error-container/12',
-          'focus-visible:outline-on-error-container',
-        ],
-      },
-    },
-    defaultVariants: {
-      tone: 'default',
-    },
-  },
-)
-
-export type SnackbarActionProps = ComponentProps<typeof ToastPrimitive.Action>
-
-export function SnackbarAction({ className, ...props }: SnackbarActionProps) {
-  const tone = useContext(SnackbarToneContext)
-
-  return (
-    <ToastPrimitive.Action
-      data-slot="snackbar-action"
-      className={cn(snackbarActionVariants({ tone }), className)}
-      {...props}
-    />
-  )
-}
-
-const snackbarCloseVariants = cva(
-  [
-    'inline-grid size-8 shrink-0 cursor-pointer place-content-center rounded-full',
-    'transition-colors motion-reduce:transition-none',
-    'outline-none focus-visible:outline-2 focus-visible:outline-offset-2',
-  ],
-  {
-    variants: {
-      tone: {
-        default: [
-          'text-inverse-on-surface',
-          'hover:bg-inverse-on-surface/12',
-          'focus-visible:outline-inverse-primary',
-        ],
-        error: [
-          'text-on-error-container',
-          'hover:bg-on-error-container/12',
-          'focus-visible:outline-on-error-container',
-        ],
-      },
-    },
-    defaultVariants: {
-      tone: 'default',
-    },
-  },
-)
-
-export type SnackbarCloseProps = ComponentProps<typeof ToastPrimitive.Close>
-
-export function SnackbarClose({
-  className,
-  children,
-  ...props
-}: SnackbarCloseProps) {
-  const tone = useContext(SnackbarToneContext)
-
-  return (
-    <ToastPrimitive.Close
-      data-slot="snackbar-close"
-      className={cn(snackbarCloseVariants({ tone }), className)}
-      {...props}
-    >
-      {children ?? <CloseRounded aria-hidden="true" className="size-4" />}
-    </ToastPrimitive.Close>
-  )
-}
+export { ToastPill as SnackbarSurface }

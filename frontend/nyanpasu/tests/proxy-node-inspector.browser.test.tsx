@@ -606,7 +606,7 @@ test('proxy group page wires inspect button, context menu actions, and copy toas
   )
   await expect.poll(() => writeClipboardMock).toHaveBeenCalledWith('HK-Edge-01')
   await expect
-    .poll(() => document.querySelector('[data-slot="snackbar"]')?.textContent)
+    .poll(() => document.querySelector('[data-slot="toast"]')?.textContent)
     .toContain(m.proxies_node_action_copied())
 
   // Right-click node -> inspect -> opens dialog

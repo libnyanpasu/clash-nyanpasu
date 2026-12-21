@@ -3,9 +3,16 @@
 
 use std::sync::Arc;
 
-use nyanpasu_core::client::{StateChanged, UiEventSink, app_update::AppUpdateEventSink};
+use nyanpasu_core::client::{
+    StateChanged, UiEventSink,
+    activity::{ActivityEventSink, CommittedActivity, PublishFailure},
+    app_update::AppUpdateEventSink,
+};
 use nyanpasu_rpc_protocol::EventName;
-use nyanpasu_runtime_values::app_update::AppUpdateSnapshot;
+use nyanpasu_runtime_values::{
+    activity::{ActivityChange, ActivitySummaryChange, Revision},
+    app_update::AppUpdateSnapshot,
+};
 use serde::Serialize;
 use serde_json::Value;
 use snafu::{ResultExt as _, Snafu};
@@ -41,7 +48,8 @@ pub trait NativeEventSink: Send + Sync + 'static {
 }
 
 /// Failure before successful native delivery and stream publication.
-#[derive(Debug, Snafu)]
+#[derive(Debug, Snafu, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum PublishError {
     #[snafu(display("failed to encode shared event: {source}"))]
     Encode { source: serde_json::Error },
@@ -152,6 +160,62 @@ impl UiEventSink for BusUiEventSink {
     }
 }
 
+/// Publishes each projection independently. Large edits request resynchronization.
+pub struct BusActivityEventSink(EventBus);
+
+impl BusActivityEventSink {
+    /// Share the existing shell bus without creating a second SSE stream.
+    pub fn new(events: EventBus) -> Self {
+        Self(events)
+    }
+
+    fn send(
+        &self,
+        name: EventName,
+        revision: Revision,
+        delta: &impl Serialize,
+        invalidate: impl FnOnce() -> Value,
+    ) -> Result<(), PublishFailure> {
+        const MAX_FRAME_BYTES: usize = 256 * 1024;
+        let publish = || -> Result<(), PublishError> {
+            let mut value = serde_json::to_value(delta).context(EncodeSnafu)?;
+            if serde_json::to_vec(&value).context(EncodeSnafu)?.len() > MAX_FRAME_BYTES {
+                value["changes"] = invalidate();
+            }
+            self.0
+                .publish_to(name.as_str(), value, DeliveryTarget::AllWindows)
+        };
+        publish().map_err(|error| {
+            let error_kind: &'static str = error.into();
+            tracing::warn!(
+                target: "nyanpasu::activity",
+                event_name = name.as_str(), revision = revision.0, error_kind
+            );
+            PublishFailure
+        })
+    }
+}
+
+impl ActivityEventSink for BusActivityEventSink {
+    fn publish(&self, batch: &CommittedActivity) -> Result<(), PublishFailure> {
+        let full = self.send(
+            EventName::ActivityChanged,
+            batch.full.revision,
+            &batch.full,
+            || serde_json::json!([ActivityChange::Invalidate]),
+        );
+        if let Some(summary) = &batch.summary {
+            self.send(
+                EventName::ActivitySummaryChanged,
+                summary.revision,
+                summary,
+                || serde_json::json!([ActivitySummaryChange::Invalidate]),
+            )?;
+        }
+        full
+    }
+}
+
 /// Publishes application-update snapshots without requiring a GUI event emitter.
 pub struct BusAppUpdateEventSink(EventBus);
 
@@ -223,6 +287,54 @@ mod tests {
             stream.try_recv(),
             Err(broadcast::error::TryRecvError::Empty)
         ));
+    }
+
+    #[test]
+    fn activity_loss_is_isolated_and_large_transactions_invalidate() {
+        use nyanpasu_runtime_values::activity::{
+            ActivityDelta, ActivitySummaryDelta, Epoch, TaskId,
+        };
+
+        struct RejectPrivate;
+        impl NativeEventSink for RejectPrivate {
+            fn deliver(&self, event: &EventDelivery<'_>) -> anyhow::Result<()> {
+                anyhow::ensure!(event.name != EventName::ActivityChanged.as_str(), "offline");
+                Ok(())
+            }
+        }
+
+        let batch = CommittedActivity {
+            full: ActivityDelta {
+                epoch: Epoch("desktop".into()),
+                base_revision: Revision(4),
+                revision: Revision(5),
+                changes: vec![ActivityChange::RemoveTask {
+                    id: TaskId("x".repeat(256 * 1024)),
+                }],
+            },
+            summary: Some(ActivitySummaryDelta {
+                epoch: Epoch("public".into()),
+                base_revision: Revision(0),
+                revision: Revision(1),
+                changes: vec![ActivitySummaryChange::Invalidate],
+            }),
+        };
+        let bus = EventBus::new_with_native(Arc::new(RejectPrivate));
+        let mut stream = bus.subscribe();
+        assert!(BusActivityEventSink::new(bus).publish(&batch).is_err());
+        let (name, payload) = stream.try_recv().unwrap();
+        assert_eq!(name, EventName::ActivitySummaryChanged.as_str());
+        assert_eq!(payload, serde_json::to_value(&batch.summary).unwrap());
+
+        let bus = EventBus::new();
+        let mut stream = bus.subscribe();
+        BusActivityEventSink::new(bus).publish(&batch).unwrap();
+        let (_, payload) = stream.try_recv().unwrap();
+        assert_eq!(
+            payload["changes"],
+            serde_json::json!([{"kind":"invalidate"}])
+        );
+        assert_eq!(payload["revision"], "5");
     }
 
     #[test]

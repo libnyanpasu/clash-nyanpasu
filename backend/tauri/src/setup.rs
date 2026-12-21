@@ -239,7 +239,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         tauri::async_runtime::block_on(nyanpasu_core::client::activity::ActivityLogClient::spawn(
             nyanpasu_core::client::activity::ActivityArgs {
                 shutdown: shutdown.child_token(),
-                events: None,
+                events: Some(Arc::new(nyanpasu_rpc::events::BusActivityEventSink::new(
+                    rpc_events.clone(),
+                ))),
                 notifications: None,
                 notifications_enabled: true,
             },

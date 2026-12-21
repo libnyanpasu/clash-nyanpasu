@@ -189,6 +189,7 @@ mod tests {
                 "check_storage_relocation",
                 "clash_api_get_configs",
                 "clash_api_get_rule_provider_content",
+                "get_activity",
                 "get_all_storage_items",
                 "get_app_config",
                 "get_app_update_state",

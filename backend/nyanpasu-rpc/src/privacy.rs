@@ -320,6 +320,14 @@ pub(crate) fn application_error_for(
     visibility: ResponseVisibility,
     error: &(dyn std::error::Error + 'static),
 ) -> RpcError {
+    // This closed error type carries no source, input text or identifiers.
+    if let Some(activity) = error.downcast_ref::<nyanpasu_core::client::activity::ActivityError>() {
+        let mut result = RpcError::new("application_error", activity.to_string());
+        result.domain_error = serde_json::to_value(activity)
+            .ok()
+            .map(|v| Box::new(RpcValue(v)));
+        return result;
+    }
     match visibility {
         ResponseVisibility::Full => full_application_error(error),
         ResponseVisibility::Public => public_application_error(error),

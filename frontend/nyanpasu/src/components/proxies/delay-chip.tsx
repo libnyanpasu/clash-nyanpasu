@@ -2,6 +2,12 @@ import { animate, useReducedMotion } from 'motion/react'
 import { ComponentProps, useEffect, useRef, useState } from 'react'
 import { cn } from '@nyanpasu/utils'
 
+function delayToneClass(delay: number): string {
+  if (delay > 300) return 'text-error'
+  if (delay > 100) return 'text-warn'
+  return 'text-ok'
+}
+
 export default function DelayChip({
   delay,
   className,
@@ -33,11 +39,8 @@ export default function DelayChip({
   return (
     <span
       className={cn(
-        'text-[10px]! tabular-nums',
-        delay > 0 && 'text-green-500!',
-        delay > 100 && 'text-yellow-500!',
-        delay > 300 && 'text-orange-500!',
-        delay > 500 && 'text-red-500!',
+        'text-center font-mono text-[10px] leading-none font-medium tabular-nums',
+        delayToneClass(delay),
         className,
       )}
       data-slot="proxy-node-delay"

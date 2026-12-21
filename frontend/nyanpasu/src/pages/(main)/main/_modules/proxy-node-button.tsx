@@ -1,6 +1,6 @@
 import FlashOnRounded from '~icons/material-symbols/flash-on-rounded'
 import KeepRounded from '~icons/material-symbols/keep-rounded'
-import { motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ComponentProps, memo, MouseEvent, useRef, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import HighlightText from '@nyanpasu/ui/highlight-text'
@@ -141,6 +141,7 @@ export default memo(function ProxyNodeButton({
         asChild
         className={cn(
           'relative flex w-full flex-col justify-center gap-1 overflow-hidden px-2 text-left',
+          'active:rounded-medium transition-[background-color,color,box-shadow,border-radius] duration-200',
           // The fab hover brightness filter would dim the nested chips and
           // delay button too, so a state layer below the content tints only
           // the card itself. It fades its color rather than its opacity:
@@ -292,9 +293,11 @@ export default memo(function ProxyNodeButton({
             >
               <Button
                 className={cn(
-                  'grid h-4 min-w-10 shrink-0 place-content-center px-2 text-center',
-                  'transition-[background-color,color,opacity] duration-200',
-                  groupTesting && 'cursor-default opacity-55',
+                  'grid h-5 min-w-11 shrink-0 place-content-center rounded-full px-2 text-center shadow-none',
+                  'bg-surface-container-high/90 hover:bg-surface-container-highest',
+                  'transition-[background-color,color,opacity,transform] duration-200 active:scale-95',
+                  groupTesting &&
+                    'hover:bg-surface-container-high/90 cursor-default opacity-55',
                 )}
                 variant="raised"
                 tabIndex={nodeTesting ? -1 : undefined}
@@ -304,11 +307,42 @@ export default memo(function ProxyNodeButton({
                 asChild
               >
                 <span>
-                  {delay !== undefined && delay > 0 ? (
-                    <DelayChip delay={delay} />
-                  ) : (
-                    <FlashOnRounded className="py-1" />
-                  )}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {delay !== undefined && delay > 0 ? (
+                      <motion.span
+                        key="node-delay-value"
+                        className="grid place-content-center"
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        transition={
+                          reducedMotion
+                            ? M3E_MOTION.instant
+                            : M3E_MOTION.expressive.fastEffects
+                        }
+                      >
+                        <DelayChip delay={delay} />
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="node-idle-icon"
+                        className="grid place-content-center"
+                        initial={{ scale: 0.6, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.6, opacity: 0 }}
+                        transition={
+                          reducedMotion
+                            ? M3E_MOTION.instant
+                            : M3E_MOTION.expressive.fastEffects
+                        }
+                      >
+                        <FlashOnRounded
+                          className="text-on-surface-variant size-3.5"
+                          aria-hidden
+                        />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </span>
               </Button>
             </motion.div>

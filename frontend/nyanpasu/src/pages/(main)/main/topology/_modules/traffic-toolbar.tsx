@@ -2,6 +2,7 @@ import ArrowDropDownRounded from '~icons/material-symbols/arrow-drop-down-rounde
 import LanOutlineRounded from '~icons/material-symbols/lan-outline-rounded'
 import PauseRounded from '~icons/material-symbols/pause-rounded'
 import PlayArrowRounded from '~icons/material-symbols/play-arrow-rounded'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { memo, type ComponentProps, type PropsWithChildren } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -11,10 +12,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
-import {
-  GlassControlGroup,
-  glassControlGroupVariants,
-} from '@nyanpasu/ui/glass-control-group'
+import { floatingSurfaceVariants } from '@nyanpasu/ui/glass-surface'
 import {
   SegmentedButton,
   SegmentedButtonItem,
@@ -25,6 +23,7 @@ import { beyondRetention } from '@/utils/traffic-retention'
 import { dimensionName } from '@/utils/traffic-usage'
 import { useIsMobile } from '@nyanpasu/hooks'
 import type { Metric, TrafficRange, TrafficScope } from '@nyanpasu/rpc/types'
+import { M3E_MOTION } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import { DataPageToolbar } from '../../_modules/data-page'
 import FilterChips from '../../_modules/filter-chips'
@@ -62,11 +61,13 @@ export const TrafficActions = memo(function TrafficActions({
             <Button
               variant={variant}
               icon
+              size="xs"
               aria-label={m.traffic_view_connections()}
               data-slot="traffic-view-connections"
               onClick={onViewConnections}
+              className="text-on-surface hover:bg-on-surface/8 size-8 rounded-full"
             >
-              <LanOutlineRounded />
+              <LanOutlineRounded className="size-4" />
             </Button>
           </TooltipTrigger>
 
@@ -79,11 +80,22 @@ export const TrafficActions = memo(function TrafficActions({
           <Button
             variant={variant}
             icon
+            size="xs"
             aria-label={paused ? m.topology_resume() : m.topology_pause()}
             aria-pressed={paused}
             onClick={() => onPausedChange(!paused)}
+            className={cn(
+              'size-8 rounded-full',
+              paused
+                ? 'bg-primary-container text-on-primary-container'
+                : 'text-on-surface hover:bg-on-surface/8',
+            )}
           >
-            {paused ? <PlayArrowRounded /> : <PauseRounded />}
+            {paused ? (
+              <PlayArrowRounded className="size-4" />
+            ) : (
+              <PauseRounded className="size-4" />
+            )}
           </Button>
         </TooltipTrigger>
 
@@ -99,6 +111,7 @@ export const TrafficActions = memo(function TrafficActions({
 export default memo(function TrafficToolbar({ children }: PropsWithChildren) {
   const { search, retention, labelOf, onSearchChange } = useTrafficPage()
   const { scope, metric, range, filters } = search
+  const reducedMotion = Boolean(useReducedMotion())
 
   // A narrow window has the actions in the page title.
   const isCompact = useIsMobile()
@@ -106,154 +119,212 @@ export default memo(function TrafficToolbar({ children }: PropsWithChildren) {
   const removeFilter = (filter: SearchFilter) =>
     onSearchChange({ filters: filters.filter((item) => item !== filter) })
 
-  return (
-    <DataPageToolbar className="@container" data-slot="traffic-toolbar">
-      {children}
+  const dockPillClass = cn(
+    floatingSurfaceVariants({ surface: 'glass' }),
+    'shadow-shadow/15 dark:shadow-shadow/40 border-0 shadow-lg',
+  )
 
-      <GlassControlGroup data-slot="traffic-scope">
-        <SegmentedButton
-          size="sm"
-          variant="glass"
-          aria-label={m.traffic_scope_label()}
-          value={scope}
-          onValueChange={(next) => {
-            // Selecting the selected segment again clears a toggle group.
-            if (next === 'all' || next === 'active' || next === 'closed') {
-              onSearchChange({ scope: next })
+  return (
+    <DataPageToolbar
+      className="@container flex-col items-center gap-2"
+      data-slot="traffic-toolbar"
+    >
+      <AnimatePresence initial={false}>
+        {filters.length > 0 && (
+          <motion.div
+            key="traffic-filter-strip"
+            initial={
+              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }
             }
-          }}
-        >
-          {(Object.keys(SCOPES) as TrafficScope[]).map((value) => (
-            <SegmentedButtonItem key={value} value={value}>
-              {SCOPES[value]()}
-            </SegmentedButtonItem>
-          ))}
-        </SegmentedButton>
-      </GlassControlGroup>
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={
+              reducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.96 }
+            }
+            transition={
+              reducedMotion
+                ? M3E_MOTION.instant
+                : M3E_MOTION.expressive.fastSpatial
+            }
+            data-glass-surface="true"
+            className={cn(
+              'max-w-full rounded-full px-2.5 py-1.5',
+              dockPillClass,
+            )}
+          >
+            <FilterChips
+              className="min-h-7"
+              data-slot="traffic-filters"
+              items={filters.map((filter) => {
+                const label = labelOf(filter.d, filter.v)
+
+                return {
+                  key: filter.d,
+                  label: `${dimensionName(filter.d)}: ${label.text}`,
+                  title: label.title,
+                  onRemove: () => removeFilter(filter),
+                }
+              })}
+              onClearAll={() => onSearchChange({ filters: [] })}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div
-        className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
-        data-slot="traffic-controls"
-      >
-        <GlassControlGroup
-          className="max-w-full flex-wrap justify-end"
-          data-slot="traffic-metric-range"
-        >
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="glass"
-                className="w-28"
-                aria-label={m.traffic_metric_label()}
-                title={METRICS[metric]()}
-              >
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {METRICS[metric]()}
-                </span>
-                <ArrowDropDownRounded aria-hidden className="size-5 shrink-0" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side="top"
-              align="end"
-              sideOffset={8}
-              collisionPadding={8}
-            >
-              <DropdownMenuRadioGroup
-                value={metric}
-                onValueChange={(next) => {
-                  if (next === 'bytes' || next === 'connections') {
-                    onSearchChange({ metric: next })
-                  }
-                }}
-              >
-                {(Object.keys(METRICS) as Metric[]).map((value) => (
-                  <DropdownMenuRadioItem key={value} value={value}>
-                    {METRICS[value]()}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="glass"
-                className="w-32"
-                aria-label={m.traffic_range_label()}
-                title={rangeName(range)}
-              >
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {rangeName(range)}
-                </span>
-                <ArrowDropDownRounded aria-hidden className="size-5 shrink-0" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side="top"
-              align="end"
-              sideOffset={8}
-              collisionPadding={8}
-              className="min-w-64"
-            >
-              <DropdownMenuRadioGroup
-                value={range}
-                onValueChange={(next) =>
-                  onSearchChange({ range: next as TrafficRange })
-                }
-              >
-                {RANGES.map((value) => {
-                  const disabled = beyondRetention(value, retention)
-
-                  return (
-                    <DropdownMenuRadioItem
-                      key={value}
-                      value={value}
-                      disabled={disabled}
-                      className="data-disabled:pointer-events-none data-disabled:opacity-50"
-                    >
-                      <span>{rangeName(value)}</span>
-                      {disabled && (
-                        <span className="text-on-surface-variant text-xs">
-                          {m.traffic_range_beyond_retention()}
-                        </span>
-                      )}
-                    </DropdownMenuRadioItem>
-                  )
-                })}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </GlassControlGroup>
-
-        {!isCompact && (
-          <GlassControlGroup data-slot="traffic-actions">
-            <TrafficActions variant="glass" />
-          </GlassControlGroup>
+        data-glass-surface="true"
+        className={cn(
+          'flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full px-2 py-1.5',
+          dockPillClass,
         )}
-      </div>
+      >
+        {children}
 
-      {filters.length > 0 && (
-        <FilterChips
-          className={cn(
-            glassControlGroupVariants(),
-            'order-last min-h-11 basis-full',
-          )}
-          data-slot="traffic-filters"
-          items={filters.map((filter) => {
-            const label = labelOf(filter.d, filter.v)
+        <div data-slot="traffic-scope" className="flex items-center">
+          <SegmentedButton
+            size="sm"
+            variant="glass"
+            aria-label={m.traffic_scope_label()}
+            value={scope}
+            onValueChange={(next) => {
+              // Selecting the selected segment again clears a toggle group.
+              if (next === 'all' || next === 'active' || next === 'closed') {
+                onSearchChange({ scope: next })
+              }
+            }}
+          >
+            {(Object.keys(SCOPES) as TrafficScope[]).map((value) => (
+              <SegmentedButtonItem key={value} value={value}>
+                {SCOPES[value]()}
+              </SegmentedButtonItem>
+            ))}
+          </SegmentedButton>
+        </div>
 
-            return {
-              key: filter.d,
-              label: `${dimensionName(filter.d)}: ${label.text}`,
-              title: label.title,
-              onRemove: () => removeFilter(filter),
-            }
-          })}
-          onClearAll={() => onSearchChange({ filters: [] })}
+        <span
+          aria-hidden
+          className="bg-outline-variant/45 mx-0.5 hidden h-5 w-px sm:block"
         />
-      )}
+
+        <div
+          className="flex max-w-full flex-wrap items-center justify-center gap-0.5"
+          data-slot="traffic-controls"
+        >
+          <div
+            className="flex max-w-full flex-wrap items-center justify-center gap-0.5"
+            data-slot="traffic-metric-range"
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="xs"
+                  variant="basic"
+                  className="text-on-surface hover:bg-on-surface/8 h-8 rounded-full px-3 text-xs font-medium"
+                  aria-label={m.traffic_metric_label()}
+                  title={METRICS[metric]()}
+                >
+                  <span className="min-w-0 truncate text-left">
+                    {METRICS[metric]()}
+                  </span>
+                  <ArrowDropDownRounded
+                    aria-hidden
+                    className="size-4 shrink-0"
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="end"
+                sideOffset={8}
+                collisionPadding={8}
+              >
+                <DropdownMenuRadioGroup
+                  value={metric}
+                  onValueChange={(next) => {
+                    if (next === 'bytes' || next === 'connections') {
+                      onSearchChange({ metric: next })
+                    }
+                  }}
+                >
+                  {(Object.keys(METRICS) as Metric[]).map((value) => (
+                    <DropdownMenuRadioItem key={value} value={value}>
+                      {METRICS[value]()}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="xs"
+                  variant="basic"
+                  className="text-on-surface hover:bg-on-surface/8 h-8 rounded-full px-3 text-xs font-medium"
+                  aria-label={m.traffic_range_label()}
+                  title={rangeName(range)}
+                >
+                  <span className="min-w-0 truncate text-left">
+                    {rangeName(range)}
+                  </span>
+                  <ArrowDropDownRounded
+                    aria-hidden
+                    className="size-4 shrink-0"
+                  />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="top"
+                align="end"
+                sideOffset={8}
+                collisionPadding={8}
+                className="min-w-64"
+              >
+                <DropdownMenuRadioGroup
+                  value={range}
+                  onValueChange={(next) =>
+                    onSearchChange({ range: next as TrafficRange })
+                  }
+                >
+                  {RANGES.map((value) => {
+                    const disabled = beyondRetention(value, retention)
+
+                    return (
+                      <DropdownMenuRadioItem
+                        key={value}
+                        value={value}
+                        disabled={disabled}
+                        className="data-disabled:pointer-events-none data-disabled:opacity-50"
+                      >
+                        <span>{rangeName(value)}</span>
+                        {disabled && (
+                          <span className="text-on-surface-variant text-xs">
+                            {m.traffic_range_beyond_retention()}
+                          </span>
+                        )}
+                      </DropdownMenuRadioItem>
+                    )
+                  })}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          {!isCompact && (
+            <>
+              <span
+                aria-hidden
+                className="bg-outline-variant/45 mx-0.5 hidden h-5 w-px sm:block"
+              />
+              <div
+                className="flex items-center gap-0.5"
+                data-slot="traffic-actions"
+              >
+                <TrafficActions variant="basic" />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </DataPageToolbar>
   )
 })

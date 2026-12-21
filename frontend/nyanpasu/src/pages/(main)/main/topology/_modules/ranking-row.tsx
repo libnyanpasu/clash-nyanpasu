@@ -42,6 +42,7 @@ export default function RankingRow({
   usage,
   metric,
   rank,
+  share,
   active,
   onSelect,
   layout = 'card',
@@ -53,6 +54,8 @@ export default function RankingRow({
   metric: Metric
   /** Its place in the list, 0 for the heaviest group; null below the shown places. */
   rank: number | null
+  /** Relative share (0..100) rendered as a soft background meter in card layout. */
+  share?: number
   /** Whether the group is already a filter. */
   active: boolean
   onSelect: () => void
@@ -87,10 +90,10 @@ export default function RankingRow({
     className: cn(
       layout === 'table'
         ? 'grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] items-center gap-2 rounded-medium px-2 py-2 text-left outline-none @max-lg:grid-cols-[minmax(0,1fr)_auto] @max-lg:grid-rows-[auto_auto] @max-lg:gap-x-3 @max-lg:gap-y-1'
-        : 'flex w-full min-w-0 cursor-pointer flex-col gap-0.5 rounded-medium px-3 py-2 text-left outline-none',
+        : 'group relative flex w-full min-w-0 cursor-pointer flex-col gap-0.5 overflow-hidden rounded-medium px-3 py-2 text-left outline-none',
       'focus-visible:ring-primary focus-visible:ring-2',
       'hover:bg-on-surface/8 transition-colors',
-      first && 'bg-secondary-container/60',
+      first && share === undefined && 'bg-secondary-container/60',
       active && 'bg-secondary-container',
     ),
     ...tooltip,
@@ -178,7 +181,20 @@ export default function RankingRow({
       </>
     ) : (
       <>
-        <span className="flex h-5 min-w-0 items-baseline justify-between gap-3">
+        {share !== undefined && share > 0 && (
+          <span
+            aria-hidden
+            className={cn(
+              'rounded-r-small pointer-events-none absolute inset-y-0 left-0 transition-colors',
+              active
+                ? 'bg-primary/18'
+                : 'bg-primary/12 group-hover:bg-primary/18',
+            )}
+            style={{ width: `${Math.min(100, Math.max(0, share))}%` }}
+          />
+        )}
+
+        <span className="relative z-10 flex h-5 min-w-0 items-baseline justify-between gap-3">
           <span
             className={cn(
               'truncate text-sm font-medium',
@@ -198,7 +214,7 @@ export default function RankingRow({
           </span>
         </span>
 
-        <span className="text-on-surface-variant flex h-4 gap-3 text-xs tabular-nums">
+        <span className="text-on-surface-variant relative z-10 flex h-4 gap-3 text-xs tabular-nums">
           <span className="whitespace-nowrap">
             <span className="text-outline mr-1">↑</span>
             {traffic(upload)}

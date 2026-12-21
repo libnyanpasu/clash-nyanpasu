@@ -1,66 +1,104 @@
 import CableRounded from '~icons/material-symbols/cable-rounded'
 import SpeedRounded from '~icons/material-symbols/speed-rounded'
 import SwapVertRounded from '~icons/material-symbols/swap-vert-rounded'
-import type { ComponentType, ReactNode, SVGProps } from 'react'
-import { Card, type CardVariantsProps } from '@nyanpasu/ui/card'
+import { useEffect, useState, type ComponentType, type SVGProps } from 'react'
+import { Sparkline } from '@nyanpasu/ui/sparkline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
 import { dimensionName } from '@/utils/traffic-usage'
 import type { TrafficReport } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { RANKINGS } from './traffic-context'
+import { Link } from '@tanstack/react-router'
+import { RANKINGS, withoutTrafficView } from './traffic-context'
 
-/**
- * A label over its figure, one line each, so that every card has the same
- * height and no card stretches the others in its row.
- */
-function StatCard({
+const SPARKLINE_SAMPLES = 12
+
+function pushSample(prev: number[], value: number): number[] {
+  const next = [...prev, value].slice(-SPARKLINE_SAMPLES)
+  if (next.length < SPARKLINE_SAMPLES) {
+    return Array(SPARKLINE_SAMPLES - next.length)
+      .fill(0)
+      .concat(next)
+  }
+  return next
+}
+
+/** Upload and download breakdown line beneath a primary KPI figure. */
+function UpDown({
+  upload,
+  download,
+  className,
+}: {
+  upload: string
+  download: string
+  className?: string
+}) {
+  return (
+    <p
+      className={cn(
+        'text-on-surface-variant mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-snug tabular-nums text-shadow-xs',
+        className,
+      )}
+    >
+      <span className="whitespace-nowrap">↑ {upload}</span>
+      <span className="whitespace-nowrap">↓ {download}</span>
+    </p>
+  )
+}
+
+function WidgetKpiCard({
   icon: Icon,
   label,
   value,
-  detail,
+  meta,
   hint,
-  variant,
+  series,
+  showSparkline,
   className,
 }: {
   icon: ComponentType<SVGProps<SVGSVGElement>>
   label: string
   value: string
-  /** Beside the figure, no taller than its line. */
-  detail?: ReactNode
-  /** What the figure means; the card is then a focusable tooltip trigger. */
+  meta?: React.ReactNode
   hint?: string
-  variant?: CardVariantsProps['variant']
+  series: number[]
+  showSparkline: boolean
   className?: string
 }) {
   const card = (
-    <Card
-      variant={variant}
+    <article
       className={cn(
-        'flex items-center gap-2 p-2',
+        'bg-surface-container-lowest dark:bg-surface-container rounded-extra-large relative flex min-h-34 flex-col justify-between gap-3 overflow-hidden p-5',
         hint && 'focus-visible:ring-primary outline-none focus-visible:ring-2',
         className,
       )}
       data-slot="traffic-stat"
       tabIndex={hint ? 0 : undefined}
     >
-      <div className="bg-secondary-container text-on-secondary-container rounded-medium grid size-8 shrink-0 place-content-center">
-        <Icon className="size-4" />
+      {showSparkline && (
+        <Sparkline
+          data={series}
+          className="pointer-events-none absolute inset-0 z-0"
+        />
+      )}
+
+      <div className="text-on-surface relative z-10 flex min-w-0 items-center gap-2 text-sm leading-tight font-bold">
+        <Icon aria-hidden className="size-5 shrink-0" />
+        <span className="truncate" title={label}>
+          {label}
+        </span>
       </div>
 
-      <div className="min-w-0">
-        <p className="text-on-surface-variant truncate text-xs" title={label}>
-          {label}
+      <div className="relative z-10 min-w-0">
+        <p className="text-on-surface truncate text-3xl leading-none font-bold tracking-tight tabular-nums text-shadow-md">
+          {value}
         </p>
 
-        <div className="flex min-w-0 items-end gap-3">
-          <p className="truncate text-lg font-medium tabular-nums">{value}</p>
-
-          {detail}
-        </div>
+        {meta}
       </div>
-    </Card>
+    </article>
   )
 
   return hint ? (
@@ -74,103 +112,130 @@ function StatCard({
   )
 }
 
-/** Upload over download, beside a figure. */
-function UpDown({
-  upload,
-  download,
-  className,
-}: {
-  upload: string
-  download: string
-  className?: string
-}) {
-  return (
-    <p
-      className={cn(
-        'text-on-surface-variant shrink-0 text-xs leading-3.5 whitespace-nowrap tabular-nums',
-        className,
-      )}
-    >
-      <span className="block">
-        <span className="text-outline mr-1">↑</span>
-        {upload}
-      </span>
-
-      <span className="block">
-        <span className="text-outline mr-1">↓</span>
-        {download}
-      </span>
-    </p>
-  )
-}
-
 export default function StatCards({ report }: { report?: TrafficReport }) {
+  const [history, setHistory] = useState<{
+    total: number[]
+    connections: number[]
+    rate: number[]
+  }>({
+    total: [],
+    connections: [],
+    rate: [],
+  })
+
   const traffic = (bytes?: number) =>
     bytes === undefined ? '—' : parseTraffic(bytes).join(' ')
   const speed = (bytes?: number) =>
     bytes === undefined ? '—' : `${traffic(bytes)}/s`
 
   const bytes = report?.total.bytes
+  const totalBytes = bytes ? bytes.upload + bytes.download : undefined
+  const totalConnections = report?.total.connections
   // Closed connections have no rate.
   const rate = report?.current_rate ?? undefined
+  const totalRate = rate ? rate.upload + rate.download : undefined
+
+  useEffect(() => {
+    if (!report) return
+    const nextTotal = report.total.bytes.upload + report.total.bytes.download
+    const nextConnections = report.total.connections
+    const nextRate = report.current_rate
+      ? report.current_rate.upload + report.current_rate.download
+      : 0
+
+    setHistory((prev) => ({
+      total: pushSample(prev.total, nextTotal),
+      connections: pushSample(prev.connections, nextConnections),
+      rate: pushSample(prev.rate, nextRate),
+    }))
+  }, [report])
+
+  const hasData =
+    report !== undefined &&
+    (report.total.connections > 0 || (totalBytes ?? 0) > 0)
 
   return (
-    <div className="@container flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
-        <StatCard
-          icon={SwapVertRounded}
-          label={m.traffic_stat_total()}
-          value={traffic(bytes && bytes.upload + bytes.download)}
-          variant="raised"
-          detail={
-            bytes && (
-              <UpDown
-                upload={traffic(bytes.upload)}
-                download={traffic(bytes.download)}
-              />
-            )
-          }
-          className="col-span-2"
-        />
+    <div
+      data-slot="traffic-stat-grid"
+      className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-12"
+    >
+      {/* Row 1: Primary KPI trio aligned to 12 columns (6 + 3 + 3), reusing @nyanpasu/ui Sparkline directly */}
+      <WidgetKpiCard
+        icon={SwapVertRounded}
+        label={m.traffic_stat_total()}
+        value={traffic(totalBytes)}
+        series={history.total}
+        showSparkline={hasData && history.total.length > 0}
+        className="@xl:col-span-2 @4xl:col-span-6"
+        meta={
+          bytes && (
+            <UpDown
+              upload={traffic(bytes.upload)}
+              download={traffic(bytes.download)}
+            />
+          )
+        }
+      />
 
-        <StatCard
-          icon={CableRounded}
-          label={m.traffic_stat_connections()}
-          value={report?.total.connections.toLocaleString() ?? '—'}
-          hint={m.traffic_stat_connections_hint()}
-        />
+      <WidgetKpiCard
+        icon={CableRounded}
+        label={m.traffic_stat_connections()}
+        value={totalConnections?.toLocaleString() ?? '—'}
+        hint={m.traffic_stat_connections_hint()}
+        series={history.connections}
+        showSparkline={hasData && history.connections.length > 0}
+        className="@4xl:col-span-3"
+      />
 
-        <StatCard
-          icon={SpeedRounded}
-          label={m.traffic_stat_rate()}
-          value={speed(rate && rate.upload + rate.download)}
-          detail={
-            rate && (
-              // Only a wide card has room for both beside the figure.
-              <UpDown
-                upload={speed(rate.upload)}
-                download={speed(rate.download)}
-                className="hidden @5xl:block"
-              />
-            )
-          }
-        />
-      </div>
+      <WidgetKpiCard
+        icon={SpeedRounded}
+        label={m.traffic_stat_rate()}
+        value={speed(totalRate)}
+        series={history.rate}
+        showSparkline={hasData && rate !== undefined && history.rate.length > 0}
+        className="@4xl:col-span-3"
+        meta={
+          rate && (
+            <UpDown
+              upload={speed(rate.upload)}
+              download={speed(rate.download)}
+            />
+          )
+        }
+      />
 
-      {/* One count per ranking, in the order of the ranking cards. */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2">
-        {RANKINGS.map(({ dimension, icon }) => (
-          <StatCard
-            key={dimension}
-            icon={icon}
-            label={dimensionName(dimension)}
-            value={
-              report?.rankings
-                .find((ranking) => ranking.dimension === dimension)
-                ?.distinct.toLocaleString() ?? '—'
-            }
-          />
-        ))}
+      {/* Row 2: One unified 5-segment dimension strip — outer edges align to 6 + 3 + 3 */}
+      <div
+        data-slot="traffic-dimension-strip"
+        className="bg-surface-container-lowest dark:bg-surface-container rounded-extra-large grid grid-cols-2 gap-1 p-1.5 sm:grid-cols-3 lg:grid-cols-5 @xl:col-span-2 @4xl:col-span-12"
+      >
+        {RANKINGS.map(({ dimension, icon: Icon }) => {
+          const count =
+            report?.rankings
+              .find((ranking) => ranking.dimension === dimension)
+              ?.distinct.toLocaleString() ?? '—'
+
+          return (
+            <Link
+              key={dimension}
+              from="/main/topology"
+              to="/main/topology/$dimension"
+              params={{ dimension }}
+              search={withoutTrafficView}
+              state={keepReturn}
+              data-slot="traffic-stat"
+              className="hover:bg-on-surface/8 focus-visible:ring-primary rounded-large-increased flex min-w-0 cursor-pointer flex-col gap-1.5 px-3.5 py-2.5 text-left transition-colors outline-none focus-visible:ring-2"
+            >
+              <span className="text-on-surface-variant flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                <Icon aria-hidden className="size-4 shrink-0" />
+                <span className="truncate">{dimensionName(dimension)}</span>
+              </span>
+              <span className="text-on-surface text-xl leading-none font-bold tabular-nums">
+                {count}
+              </span>
+            </Link>
+          )
+        })}
       </div>
     </div>
   )

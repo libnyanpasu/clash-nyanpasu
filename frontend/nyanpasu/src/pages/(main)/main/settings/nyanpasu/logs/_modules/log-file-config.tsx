@@ -1,43 +1,39 @@
 import { m } from '@/paraglide/messages'
 import { byteUnitLabel } from '@/utils/information-unit'
 import { useSetting } from '@nyanpasu/query'
-import { SettingsSliderRow } from '../../../_modules/settings-slider-row'
-import {
-  SettingsCard,
-  SettingsCardContent,
-} from '../../../../_modules/settings-card'
+import { LogLimitRow } from './log-limit-row'
 
-const MAX_LOG_FILES = 7
-
-// MiB
-const MAX_LOG_FILE_SIZE = 100
+const DEFAULT_LOG_FILES = 7
+const DEFAULT_LOG_FILE_SIZE = 10
 
 export default function LogFileConfig() {
-  const maxLogFiles = useSetting('max_log_files')
-
-  const maxLogFileSize = useSetting('max_log_file_size')
+  const files = useSetting('max_log_files')
+  const size = useSetting('max_log_file_size')
 
   return (
-    <SettingsCard data-slot="log-file-config-card">
-      <SettingsCardContent
-        data-slot="log-file-config-card-content"
-        className="gap-4"
-      >
-        <SettingsSliderRow
-          label={m.settings_nyanpasu_max_log_files_label()}
-          committedValue={maxLogFiles.value ?? 1}
-          max={MAX_LOG_FILES}
-          onCommit={(value) => maxLogFiles.upsert(value)}
-        />
+    <>
+      <LogLimitRow
+        label={m.settings_nyanpasu_max_log_files_label()}
+        value={files.value ?? DEFAULT_LOG_FILES}
+        defaultValue={DEFAULT_LOG_FILES}
+        min={1}
+        max={365}
+        presets={[3, DEFAULT_LOG_FILES, 14, 30]}
+        disabled={files.value == null || files.isPending}
+        onCommit={(value) => files.upsert(value)}
+      />
 
-        <SettingsSliderRow
-          label={m.settings_nyanpasu_max_log_file_size_label()}
-          committedValue={maxLogFileSize.value ?? 10}
-          max={MAX_LOG_FILE_SIZE}
-          unit={` ${byteUnitLabel('MiB')}`}
-          onCommit={(value) => maxLogFileSize.upsert(value)}
-        />
-      </SettingsCardContent>
-    </SettingsCard>
+      <LogLimitRow
+        label={m.settings_nyanpasu_max_log_file_size_label()}
+        value={size.value ?? DEFAULT_LOG_FILE_SIZE}
+        defaultValue={DEFAULT_LOG_FILE_SIZE}
+        min={1}
+        max={1024}
+        presets={[5, DEFAULT_LOG_FILE_SIZE, 20, 50, 100]}
+        unit={byteUnitLabel('MiB')}
+        disabled={size.value == null || size.isPending}
+        onCommit={(value) => size.upsert(value)}
+      />
+    </>
   )
 }

@@ -1,5 +1,17 @@
 {
   "_version": 1,
+  "activity": {
+    "core_stopped": "核心異常結束",
+    "unresponsive": "核心沒有回應",
+    "service_lost": "服務連線已中斷",
+    "service_failed": "請檢查系統服務",
+    "refresh_failed": "訂閱重新整理失敗",
+    "proxy_failed": "請檢查系統代理",
+    "sync_conflict": "請處理同步衝突",
+    "sync_failed": "同步失敗",
+    "update_failed": "更新失敗",
+    "task_finished": "工作已完成"
+  },
   "tray": {
     "copy_env": {
       "cmd": "複製環境變數 (Cmd)",

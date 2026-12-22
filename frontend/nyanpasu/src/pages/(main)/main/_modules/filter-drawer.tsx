@@ -147,7 +147,7 @@ export function FilterDrawer({
       <DrawerContent
         ref={contentRef}
         aria-describedby={undefined}
-        className="max-h-[85dvh] max-w-120 pb-[env(safe-area-inset-bottom)]"
+        className="max-h-[85dvh] max-w-120 pb-(--safe-area-bottom,0px)"
         // A page can portal sections in, which the dialog would take for
         // being outside it.
         onInteractOutside={(event) => {

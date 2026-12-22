@@ -226,11 +226,13 @@ export function PageTitle({
           // A flex column parent must not squeeze the title below its height.
           'group sticky top-0 z-50 shrink-0',
           'flex items-center gap-4',
-          'h-16 px-4 md:px-6',
+          'px-4 md:px-6',
+          'h-[calc(4rem+var(--safe-area-top,0px))] pt-(--safe-area-top,0px)',
           className,
         )}
         data-show-title="false"
         data-slot="page-title"
+        data-safe-area="top"
         {...props}
       >
         <div

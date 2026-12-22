@@ -3,7 +3,7 @@ import {
   requestFeedback,
 } from '@/components/providers/feedback-provider'
 import { commands } from '@/services/rpc'
-import { detectRuntime } from '@nyanpasu/platform'
+import { detectRuntime, matchesPlatform } from '@nyanpasu/platform'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
@@ -27,7 +27,7 @@ export const ask = async (
   options?: string | Pick<MessageOptions, 'title' | 'kind'>,
 ) => {
   const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
     return await requestBrowserAsk({
       message: value,
       title: typeof options === 'string' ? options : options?.title,
@@ -84,7 +84,7 @@ export const message = async (
     kind: dialog?.kind ?? (error ? 'error' : 'info'),
     details: details ?? (error instanceof Error ? error.message : undefined),
     candidate:
-      detectRuntime().bridge === 'tauri'
+      detectRuntime().platform.surface === 'desktop'
         ? (dialog?.candidate ?? candidateSnapshotId(error))
         : undefined,
   })

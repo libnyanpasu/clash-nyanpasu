@@ -8,6 +8,7 @@ import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { dnsDraftFromYaml, dnsDraftToYaml } from '@/utils/dns-yaml'
 import { ask, message } from '@/utils/notification'
+import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
 import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
@@ -83,7 +84,7 @@ function RouteComponent() {
       setSavedValue(editorValue)
 
       if (close) {
-        await currentWindow?.close()
+        await closeEditorWindow(currentWindow)
       }
     } catch (error) {
       await message(
@@ -101,7 +102,7 @@ function RouteComponent() {
 
   const handleCancel = useLockFn(async () => {
     if (await handleBeforeClose()) {
-      await currentWindow?.close()
+      await closeEditorWindow(currentWindow)
     }
   })
 
@@ -121,6 +122,7 @@ function RouteComponent() {
         title={m.settings_clash_dns_yaml_title()}
         dirty={isDirty}
         beforeClose={handleBeforeClose}
+        onClose={() => closeEditorWindow(currentWindow)}
       />
 
       <div

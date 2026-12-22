@@ -122,22 +122,24 @@ const ProxySettings = () => {
 
   const toggleItems = (
     <>
-      <CheckboxItem
-        key="system-proxy"
-        className="group relative"
-        checked={systemProxy.isActive}
-        onCheckedChange={() => {
-          systemProxy.execute()
-        }}
-        data-loading={String(systemProxy.isPending)}
-      >
-        <span>{m.settings_system_proxy_system_proxy_label()}</span>
+      {systemProxy.visible && (
+        <CheckboxItem
+          key="system-proxy"
+          className="group relative"
+          checked={systemProxy.isActive}
+          onCheckedChange={() => {
+            systemProxy.execute()
+          }}
+          data-loading={String(systemProxy.isPending)}
+        >
+          <span>{m.settings_system_proxy_system_proxy_label()}</span>
 
-        <CircularProgress
-          className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
-          indeterminate
-        />
-      </CheckboxItem>
+          <CircularProgress
+            className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
+            indeterminate
+          />
+        </CheckboxItem>
+      )}
 
       <CheckboxItem
         key="tun-mode"

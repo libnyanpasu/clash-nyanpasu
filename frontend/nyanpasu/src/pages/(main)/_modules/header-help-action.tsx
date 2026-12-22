@@ -53,7 +53,7 @@ const IssuesItem = () => {
 const CollectLogItem = () => {
   const { mode, Item } = useHeaderMenuPrimitives()
   const isDesktop = useMatchesPlatform('desktop')
-  const { bridge } = useRuntime()
+  const { bridge, platform } = useRuntime()
   const handleClick = useLockFn(async () => {
     if (!isDesktop) {
       createBrowserAdapter()?.download('/bridge/logs/archive')
@@ -63,8 +63,8 @@ const CollectLogItem = () => {
     await rpc.collectLogs()
   })
 
-  // A LuCI dialog has no archive route to download from.
-  if (bridge === 'luci') return null
+  // Neither a LuCI dialog nor the mobile app has an archive route to download from.
+  if (bridge === 'luci' || platform.surface === 'mobile') return null
 
   return (
     <Item onSelect={handleClick}>

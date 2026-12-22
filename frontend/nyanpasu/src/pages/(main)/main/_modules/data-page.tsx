@@ -104,8 +104,8 @@ export function DataPage({
               'pointer-events-none absolute z-30',
               // A narrow window hides the navbar on a data page, so the dock
               // takes its place and its margins.
-              'inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))]',
-              'md:inset-x-3 md:bottom-2',
+              'inset-x-4 bottom-[calc(1rem+var(--safe-area-bottom,0px))]',
+              'md:inset-x-3 md:bottom-[calc(0.5rem+var(--safe-area-bottom,0px))]',
             )}
             data-slot="data-page-dock"
           >

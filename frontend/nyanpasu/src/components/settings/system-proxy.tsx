@@ -62,7 +62,10 @@ export const SystemProxyButton = ({
   compact?: boolean
   elastic?: boolean
 }) => {
-  const { execute, isPending, isActive, disabled } = useSystemProxy()
+  const { visible, execute, isPending, isActive, disabled } = useSystemProxy()
+
+  if (!visible) return null
+
   if (presentation === 'cookie')
     return (
       <ShapeToggle

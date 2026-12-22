@@ -13,6 +13,7 @@ import {
 import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { Modal, ModalAnchor, useModal } from '@nyanpasu/ui/modal'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { type FolderId } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import CreateProfileModal from './create-profile-modal'
@@ -83,6 +84,8 @@ function ImportButtonContent({
     gap: 12,
   })
 
+  const isMobileApp = useMatchesPlatform('mobile')
+
   const isConfig = (CONFIG_KINDS as readonly CreateKind[]).includes(kind)
 
   useEffect(() => {
@@ -111,6 +114,10 @@ function ImportButtonContent({
         // DO NOT change these values unless you know what you are doing
         // Narrow windows clear the floating navbar; wide ones the 48px top navbar.
         'top-[calc(100vh-40px-72px-var(--app-bottom-inset,48px))]',
+        // The mobile app has no titlebar, and under its top navbar the bottom
+        // inset is only the system's bar.
+        isMobileApp &&
+          'md:top-[calc(100vh-120px-var(--safe-area-top,0px)-var(--safe-area-bottom,0px))]',
         'transition-[bottom] duration-500',
         'group-data-[scroll-direction=down]/profiles-content:-bottom-18',
       )}

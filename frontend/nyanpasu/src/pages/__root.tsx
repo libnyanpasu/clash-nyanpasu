@@ -23,6 +23,8 @@ import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import CustomCssProvider from '@/components/providers/custom-css-provider'
 import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
+import SystemBackHandler from '@/components/providers/system-back-handler'
+import SystemBarsSync from '@/components/providers/system-bars-sync'
 import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
@@ -42,6 +44,7 @@ import {
 } from '@nyanpasu/platform'
 import {
   PlatformProvider,
+  useMatchesPlatform,
   usePlatform,
   useRuntime,
   useWindowAdapter,
@@ -63,7 +66,7 @@ import {
 
 // The backend shows a window once its frontend has rendered.
 const reportWindowReady = () => {
-  if (detectRuntime().bridge === 'tauri') {
+  if (detectRuntime().platform.surface === 'desktop') {
     rpc
       .reportWindowReady()
 
@@ -82,6 +85,8 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   const [runtime] = useState(() => contextRuntime ?? detectRuntime())
   return (
     <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
+      <SystemBarsSync />
+      <SystemBackHandler />
       {children}
     </PlatformProvider>
   )
@@ -89,6 +94,10 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
 
 function CloseWindowButton() {
   const appWindow = useWindowAdapter()
+  const isMobileApp = useMatchesPlatform('mobile')
+
+  // The mobile app has no window to close.
+  if (isMobileApp) return null
 
   return (
     <button
@@ -109,7 +118,9 @@ export const Catch = ({ error }: ErrorComponentProps) => {
       <div
         className={cn(
           'bg-surface text-on-surface h-dvh',
-          'flex flex-col gap-4 p-4',
+          'flex flex-col gap-4 px-4',
+          'pt-[calc(1rem+var(--safe-area-top,0px))]',
+          'pb-[calc(1rem+var(--safe-area-bottom,0px))]',
         )}
       >
         <div
@@ -314,7 +325,11 @@ function BootstrapErrorFallback({
 
   return (
     <div
-      className={cn('bg-surface text-on-surface flex h-dvh flex-col gap-4 p-4')}
+      className={cn(
+        'bg-surface text-on-surface flex h-dvh flex-col gap-4 px-4',
+        'pt-[calc(1rem+var(--safe-area-top,0px))]',
+        'pb-[calc(1rem+var(--safe-area-bottom,0px))]',
+      )}
     >
       <div
         className="fixed top-0 left-0 z-10 h-6 w-full"

@@ -16,6 +16,8 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 export const useSystemProxy = () => {
+  // Android has no system proxy an app may set.
+  const isMobileApp = useMatchesPlatform('mobile')
   const { canCall } = useCapabilities()
   const canControl = canCall('patch_system_settings')
   const systemProxy = useSystemSetting('enable_system_proxy', {
@@ -29,6 +31,7 @@ export const useSystemProxy = () => {
 
   return {
     ...blockTask,
+    visible: !isMobileApp,
     isActive: Boolean(systemProxy.value),
     disabled: !canControl,
   }

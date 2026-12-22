@@ -23,7 +23,8 @@ const backend = vi.hoisted(() => ({
 }))
 
 vi.mock('@nyanpasu/platform/react', () => ({
-  useMatchesPlatform: (condition: unknown) => condition !== 'browser',
+  useMatchesPlatform: (condition: unknown) =>
+    condition !== 'browser' && condition !== 'mobile',
 }))
 vi.mock('@nyanpasu/query', () => ({
   useSetting: (key: string) => ({ value: backend.values[key] }),

@@ -9,6 +9,7 @@ import { cn } from '@nyanpasu/utils'
 import { useTable, type RowData } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
+import { filterHeadingVariants } from '../../../_modules/filter-drawer'
 import { useFocusHighlight } from '../../../_modules/focus-highlight'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { useCardSortSlot } from './card-sort-slot'
@@ -18,7 +19,6 @@ import {
   connectionTableFeatures,
   type ConnectionColumn,
 } from './connections-table'
-import { filterHeadingVariants } from './filter-heading'
 import { useEndReached } from './use-end-reached'
 
 // The page title's sticky bar, above the cards.

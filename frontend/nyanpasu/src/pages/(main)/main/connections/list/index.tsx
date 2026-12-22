@@ -1,5 +1,5 @@
 import CloseRounded from '~icons/material-symbols/close-rounded'
-import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useState } from 'react'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
@@ -22,15 +22,17 @@ import { useDeleteClashConnections } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { DataPage, DataPageSurface } from '../../_modules/data-page'
+import {
+  FilterDrawerButton,
+  useFilterDrawer,
+} from '../../_modules/filter-drawer'
 import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
 import { CardSortSlotProvider } from './_modules/card-sort-slot'
 import ClosedViewer from './_modules/closed-viewer'
-import ConnectionsFilterDrawer, {
-  ConnectionsFilterButton,
-} from './_modules/connections-filter-drawer'
+import ConnectionsFilterDrawer from './_modules/connections-filter-drawer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
 import ConnectionsStatusTabs, {
   ConnectionsStatusSummary,
@@ -156,19 +158,18 @@ function RouteComponent() {
 
   const [detailPane, setDetailPane] = useState<HTMLElement | null>(null)
 
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const filterButtonRef = useRef<HTMLButtonElement>(null)
-
-  // Widening to the desktop layout leaves nothing for the drawer to do.
-  if (filtersOpen && !isCompact) {
-    setFiltersOpen(false)
-  }
+  const filterDrawer = useFilterDrawer(isCompact)
 
   const filterButton = (
-    <ConnectionsFilterButton
-      ref={filterButtonRef}
-      outbound={proxy}
-      onClick={() => setFiltersOpen(true)}
+    <FilterDrawerButton
+      slot="connections-filter"
+      label={
+        proxy
+          ? m.common_filter_and_sort_outbound({ outbound: proxy })
+          : m.common_filter_and_sort()
+      }
+      marked={Boolean(proxy)}
+      {...filterDrawer.buttonProps}
     />
   )
 
@@ -355,9 +356,7 @@ function RouteComponent() {
 
         {isCompact && (
           <ConnectionsFilterDrawer
-            open={filtersOpen}
-            onOpenChange={setFiltersOpen}
-            onClosed={() => filterButtonRef.current?.focus()}
+            {...filterDrawer.drawerProps}
             status={statusTabs}
             outbound={proxy}
             onOutboundChange={(next) =>

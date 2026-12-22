@@ -1,6 +1,7 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CheckRounded from '~icons/material-symbols/check-rounded'
 import ErrorOutlineRounded from '~icons/material-symbols/error-outline-rounded'
+import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -19,6 +20,14 @@ import { cn } from '@nyanpasu/utils'
 import { Route as NameRoute } from '../$name'
 
 type DelayMorphPhase = 'idle' | 'testing' | 'success' | 'error'
+
+// The button and its watermark share one anchor. It clears the floating navbar,
+// except from 600px up, where the capped navbar leaves the corner free and the
+// button sits on its line.
+const delayTestAnchorVariants = cva([
+  'absolute right-4 bottom-[calc(var(--app-bottom-inset,0px)+16px)]',
+  'sm:max-md:bottom-[calc(16px+env(safe-area-inset-bottom))]',
+])
 
 const RIPPLE_OPACITY = 0.09
 const RIPPLE_SPARKLE_OPACITY = 0.45
@@ -133,7 +142,10 @@ export default function DelayTestButton({
         ref={watermarkRef}
         aria-hidden
         data-slot="delay-test-watermark"
-        className="pointer-events-none absolute right-4 bottom-[calc(var(--app-bottom-inset,0px)+16px)] z-0 flex size-14 items-center justify-center"
+        className={cn(
+          delayTestAnchorVariants(),
+          'pointer-events-none z-0 flex size-14 items-center justify-center',
+        )}
       >
         <motion.div
           className="flex size-64 shrink-0 items-center justify-center"
@@ -214,7 +226,7 @@ export default function DelayTestButton({
         data-slot="delay-test-button"
         data-success={String(phase === 'success')}
         data-loading={String(isTesting)}
-        className="absolute right-4 bottom-[calc(var(--app-bottom-inset,0px)+16px)] z-20 w-fit"
+        className={cn(delayTestAnchorVariants(), 'z-20 w-fit')}
         initial={false}
         animate={
           isTesting ? { opacity: 0, scale: 0.72 } : { opacity: 1, scale: 1 }

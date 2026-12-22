@@ -1,5 +1,5 @@
 import { ComponentProps, createContext, useContext } from 'react'
-import { useIsMobile } from '@nyanpasu/hooks'
+import { useIsCompact } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { AppContentScrollArea } from './scroll-area'
 
@@ -20,12 +20,12 @@ export const useSidebarContext = () => {
 }
 
 export function Sidebar({ className, ...props }: ComponentProps<'div'>) {
-  const isMobile = useIsMobile()
+  const isCompact = useIsCompact()
 
   return (
     <SidebarContext.Provider
       value={{
-        isHiddenSide: isMobile,
+        isHiddenSide: isCompact,
       }}
     >
       <div
@@ -49,7 +49,13 @@ export function SidebarContent({
 
   return (
     <AppContentScrollArea
-      className={cn('z-50 max-w-96 min-w-64', className)}
+      className={cn(
+        'z-50 max-w-96 min-w-64',
+        // Below 900px the pane takes a share of the window and the content the
+        // rest, whatever minimum the caller sets for wide windows.
+        'max-md:w-[clamp(232px,36%,288px)] max-md:max-w-none max-md:min-w-0 max-md:flex-none',
+        className,
+      )}
       data-slot="sidebar-scroll-area"
       {...props}
     />

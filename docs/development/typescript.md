@@ -398,7 +398,11 @@ a grid with one choice per resource, may keep its specialized control.
     `connections`, `settings`, and profile detail) use `PageTitle` inside
     `AppContentScrollArea` (or `ScrollArea`). Hubs reached from `/main/more`
     pass `backTo="/main/more"` so narrow views show a back button to More while
-    desktop hides it (`md:hidden`).
+    desktop hides it (`md:hidden`). From 600px up, the `settings`, `proxies`
+    and `profiles` hubs are a list pane beside their pages (see
+    [Adaptive width tiers](design-language.md#adaptive-width-tiers)): the pane
+    starts with the list, as on desktop, and the hub URL redirects to its
+    default page. Profiles leads back to More through the navbar.
   - **Full-height tool pages with a top toolbar** (`profiles/global` and
     `profiles/inspect`) use `PageToolbar` from `@/components/page-toolbar` at
     the top of the page. A narrow `profiles/global` stacks its columns in one
@@ -417,7 +421,11 @@ a grid with one choice per resource, may keep its specialized control.
     into a slot in the title's actions.
   - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
     has its own way back, so the floating navbar slides away and the page's
-    bottom dock takes its place and margins.
+    bottom dock takes its place and margins. A page shown beside its hub's list
+    is not such a subpage: it keeps the navbar and has no back button. A hub
+    declares `crumb.hub` when its list stays beside its pages on desktop, plus
+    `crumb.sidebar` when it does so from 600px; `route-crumbs.ts` decides this
+    for both.
   - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`

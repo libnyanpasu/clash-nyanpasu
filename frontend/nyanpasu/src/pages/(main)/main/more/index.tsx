@@ -1,6 +1,12 @@
 import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
 import type { ForwardedRef, ReactNode } from 'react'
 import {
+  Item,
+  ItemSection,
+  ItemSectionHeader,
+  ItemSectionTitle,
+} from '@nyanpasu/ui/item-group'
+import {
   NavigationList,
   NavigationListGroup,
   NavigationListItem,
@@ -12,10 +18,11 @@ import {
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
-import { useIsMobile } from '@nyanpasu/hooks'
+import { useIsCompact, useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import {
   createFileRoute,
+  Link,
   Navigate,
   useLinkProps,
   type LinkComponentProps,
@@ -93,7 +100,44 @@ function MoreDestinationSection({ label, destinations }: MoreDestinationGroup) {
   )
 }
 
+function MoreCardSection({ label, destinations }: MoreDestinationGroup) {
+  return (
+    <ItemSection>
+      <ItemSectionHeader>
+        <ItemSectionTitle>{label()}</ItemSectionTitle>
+      </ItemSectionHeader>
+
+      <div className="grid grid-cols-3 gap-2" data-slot="more-card-grid">
+        {destinations.map(
+          ({ icon, color, label, description, section, ...link }) => (
+            <Item
+              key={section}
+              asChild
+              interactive
+              className="min-h-33 flex-col items-start justify-between gap-3"
+            >
+              <Link {...link}>
+                <NavigationListItemIcon color={color} className="size-10">
+                  {icon}
+                </NavigationListItemIcon>
+
+                <span className="flex flex-col">
+                  <span className="text-base font-semibold">{label()}</span>
+                  <span className="text-on-surface-variant text-xs leading-4">
+                    {description()}
+                  </span>
+                </span>
+              </Link>
+            </Item>
+          ),
+        )}
+      </div>
+    </ItemSection>
+  )
+}
+
 function RouteComponent() {
+  const isCompact = useIsCompact()
   const isMobile = useIsMobile()
 
   if (!isMobile) {
@@ -111,11 +155,22 @@ function RouteComponent() {
     >
       <PageTitle />
 
-      <NavigationList aria-label={m.more_navigation()}>
-        {MORE_DESTINATION_GROUPS.map((group) => (
-          <MoreDestinationSection key={group.label()} {...group} />
-        ))}
-      </NavigationList>
+      {isCompact ? (
+        <NavigationList aria-label={m.more_navigation()}>
+          {MORE_DESTINATION_GROUPS.map((group) => (
+            <MoreDestinationSection key={group.label()} {...group} />
+          ))}
+        </NavigationList>
+      ) : (
+        <nav
+          className="flex flex-col gap-3 px-3 pb-3"
+          aria-label={m.more_navigation()}
+        >
+          {MORE_DESTINATION_GROUPS.map((group) => (
+            <MoreCardSection key={group.label()} {...group} />
+          ))}
+        </nav>
+      )}
     </AppContentScrollArea>
   )
 }

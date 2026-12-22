@@ -373,7 +373,7 @@ async function scrollToEnd(selector: string) {
 test('the profiles hub keeps its header pinned while it scrolls', async ({
   onTestFinished,
 }) => {
-  const { view, queries } = await open(604, '/main/profiles')
+  const { view, queries } = await open(599, '/main/profiles')
   onTestFinished(async () => {
     await view.unmount()
     queries.clear()

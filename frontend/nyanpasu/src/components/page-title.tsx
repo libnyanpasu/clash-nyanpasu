@@ -10,10 +10,13 @@ import {
 import { Button } from '@nyanpasu/ui/button'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
-import { useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { Link, LinkProps } from '@tanstack/react-router'
-import { useCrumbParent, useLeafCrumb } from './router/route-crumbs'
+import {
+  useCrumbParent,
+  useIsHubOnScreen,
+  useLeafCrumb,
+} from './router/route-crumbs'
 
 const HEADER_COLLAPSE_DISTANCE = 88
 const EXPANDED_TITLE_LEFT_PX = 24
@@ -39,11 +42,13 @@ export const BackButton = ({
   onBack?: () => void
 } & Omit<ComponentProps<typeof Button>, 'asChild' | 'children' | 'icon'>) => {
   const parent = useCrumbParent()
-  const isMobile = useIsMobile()
 
   const target = to ?? parent?.to
 
-  if (!onBack && (!target || (to === undefined && parent?.hub && !isMobile))) {
+  // A way back to the hub beside the page leads nowhere the user is not.
+  const isBackOnScreen = useIsHubOnScreen(target)
+
+  if (!onBack && (!target || isBackOnScreen)) {
     return null
   }
 

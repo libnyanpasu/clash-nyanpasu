@@ -120,7 +120,7 @@ Keep floating corner and bottom actions on four distinct tiers (mirrored live in
 
 ## Adaptive width tiers
 
-The window width picks one of three layouts (proposed in gallery under `#patterns/adaptive-layout`; the app still treats everything below 900px as compact):
+The window width picks one of three layouts, shown in gallery under `#patterns/adaptive-layout`. In the app, `settings`, `proxies`, `profiles` and `more` use the medium tier; other pages lay out as compact below 900px. `useIsMobile` means below 900px (bottom bar, no top navbar) and `useIsCompact` means a single pane, below 600px.
 
 | Tier     | Width     | Panes                                                                                      | Navigation                                         |
 | -------- | --------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |

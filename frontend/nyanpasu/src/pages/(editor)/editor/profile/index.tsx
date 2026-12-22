@@ -18,7 +18,7 @@ import { useProfileContent } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
 import Chip from '../_modules/chip'
-import { EditorFooter } from '../_modules/footer'
+import { EditorFooter, EditorFooterActions } from '../_modules/footer'
 import Header from '../_modules/header'
 import { useCurrentProfile, useDraft } from '../_modules/hooks'
 import LoadingSkeleton from '../_modules/loading-skeleton'
@@ -30,7 +30,11 @@ import {
   ShortcutTooltip,
 } from '../_modules/toolbar'
 import { useMonacoTheme } from '../_modules/use-monaco-theme'
-import { beforeEditorMount, getMonacoFontFamily } from '../_modules/utils'
+import {
+  beforeEditorMount,
+  getMonacoFontFamily,
+  replaceContent,
+} from '../_modules/utils'
 
 const LANGUAGE_LABELS: Record<string, string> = {
   yaml: 'YAML',
@@ -138,7 +142,11 @@ function RouteComponent() {
   })
 
   const handleReset = useLockFn(async () => {
-    setEditorValue(content.query.data)
+    const saved = content.query.data
+    if (editorInstance && saved !== undefined) {
+      replaceContent(editorInstance, saved)
+    }
+    setEditorValue(saved)
   })
 
   useShortcuts([
@@ -269,6 +277,9 @@ function RouteComponent() {
                     renderValidationDecorations: 'on',
                     tabSize: currentProfile.data?.language === 'yaml' ? 2 : 4,
                     minimap: { enabled: false },
+                    // Scrolling stops at the last line, so a short view
+                    // never ends up showing nothing but blank space.
+                    scrollBeyondLastLine: false,
                     automaticLayout: true,
                     fontLigatures: true,
                     smoothScrolling: true,
@@ -285,41 +296,41 @@ function RouteComponent() {
               <EditorFooter>
                 <EditorStatus editor={editorInstance} markers={markers} />
 
-                <div className="flex-1" />
-
-                <ActionButton disabled={!isDirty} onClick={handleReset}>
-                  {m.common_reset()}
-                </ActionButton>
-
-                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-                  <ActionButton onClick={handleCancel}>
-                    {m.common_cancel()}
+                <EditorFooterActions>
+                  <ActionButton disabled={!isDirty} onClick={handleReset}>
+                    {m.common_reset()}
                   </ActionButton>
-                </ShortcutTooltip>
 
-                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
-                  <ActionButton
-                    className="px-5"
-                    variant="flat"
-                    disabled={readOnly}
-                    loading={saveTask.isPending}
-                    onClick={() => handleSave(false)}
-                  >
-                    {m.common_apply()}
-                  </ActionButton>
-                </ShortcutTooltip>
+                  <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
+                    <ActionButton onClick={handleCancel}>
+                      {m.common_cancel()}
+                    </ActionButton>
+                  </ShortcutTooltip>
 
-                <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
-                  <ActionButton
-                    className="px-5"
-                    variant="flat"
-                    disabled={readOnly}
-                    loading={saveTask.isPending}
-                    onClick={() => handleSave(true)}
-                  >
-                    {m.common_save()}
-                  </ActionButton>
-                </ShortcutTooltip>
+                  <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
+                    <ActionButton
+                      className="px-5"
+                      variant="flat"
+                      disabled={readOnly}
+                      loading={saveTask.isPending}
+                      onClick={() => handleSave(false)}
+                    >
+                      {m.common_apply()}
+                    </ActionButton>
+                  </ShortcutTooltip>
+
+                  <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
+                    <ActionButton
+                      className="px-5"
+                      variant="flat"
+                      disabled={readOnly}
+                      loading={saveTask.isPending}
+                      onClick={() => handleSave(true)}
+                    >
+                      {m.common_save()}
+                    </ActionButton>
+                  </ShortcutTooltip>
+                </EditorFooterActions>
               </EditorFooter>
             </>
           )}

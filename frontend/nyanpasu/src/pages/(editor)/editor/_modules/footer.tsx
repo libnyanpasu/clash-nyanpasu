@@ -14,3 +14,14 @@ export function EditorFooter(props: ComponentProps<'div'>) {
     />
   )
 }
+
+/** Stays one row, at the end of the footer, when it cannot share the status's. */
+export function EditorFooterActions(props: ComponentProps<'div'>) {
+  return (
+    <div
+      className="ml-auto flex items-center gap-2 max-sm:gap-1 max-sm:[&>button]:px-3"
+      data-slot="editor-footer-buttons"
+      {...props}
+    />
+  )
+}

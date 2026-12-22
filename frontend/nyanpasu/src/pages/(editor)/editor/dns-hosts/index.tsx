@@ -15,7 +15,7 @@ import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import { useClashSystemSettings } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
-import { EditorFooter } from '../_modules/footer'
+import { EditorFooter, EditorFooterActions } from '../_modules/footer'
 import Header from '../_modules/header'
 import LoadingSkeleton from '../_modules/loading-skeleton'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
@@ -175,33 +175,33 @@ function RouteComponent() {
           <EditorFooter>
             <EditorStatus editor={editorInstance} markers={markers} />
 
-            <div className="flex-1" />
+            <EditorFooterActions>
+              <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
+                <ActionButton onClick={handleCancel}>
+                  {m.common_cancel()}
+                </ActionButton>
+              </ShortcutTooltip>
 
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-              <ActionButton onClick={handleCancel}>
-                {m.common_cancel()}
-              </ActionButton>
-            </ShortcutTooltip>
+              <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
+                <ActionButton
+                  className="px-5"
+                  variant="flat"
+                  onClick={() => handleSave(false)}
+                >
+                  {m.common_apply()}
+                </ActionButton>
+              </ShortcutTooltip>
 
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.apply}>
-              <ActionButton
-                className="px-5"
-                variant="flat"
-                onClick={() => handleSave(false)}
-              >
-                {m.common_apply()}
-              </ActionButton>
-            </ShortcutTooltip>
-
-            <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
-              <ActionButton
-                className="px-5"
-                variant="flat"
-                onClick={() => handleSave(true)}
-              >
-                {m.common_save()}
-              </ActionButton>
-            </ShortcutTooltip>
+              <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.save}>
+                <ActionButton
+                  className="px-5"
+                  variant="flat"
+                  onClick={() => handleSave(true)}
+                >
+                  {m.common_save()}
+                </ActionButton>
+              </ShortcutTooltip>
+            </EditorFooterActions>
           </EditorFooter>
         </FloatingBoundaryProvider>
       </div>

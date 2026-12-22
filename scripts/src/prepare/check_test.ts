@@ -64,6 +64,7 @@ test('filterTasks handles platform, --skip-alpha, --nsis, and --only', () => {
     stubTask('mihomo-alpha', { alpha: true }),
     stubTask('wintun', { winOnly: true }),
     stubTask('vc-redist', { winOnly: true, nsisOnly: true }),
+    stubTask('fixed-webview', { winOnly: true, fixedWebviewOnly: true }),
   ]
 
   assert.deepStrictEqual(
@@ -93,6 +94,18 @@ test('filterTasks handles platform, --skip-alpha, --nsis, and --only', () => {
       (t) => t.name,
     ),
     ['vc-redist'],
+  )
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'win32', only: 'fixed-webview' }).map(
+      (t) => t.name,
+    ),
+    ['fixed-webview'],
+  )
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'linux', only: 'fixed-webview' }).map(
+      (t) => t.name,
+    ),
+    [],
   )
   assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'win32', only: 'wintun, mihomo' }).map(

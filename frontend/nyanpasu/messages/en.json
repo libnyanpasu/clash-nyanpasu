@@ -1843,6 +1843,7 @@
   "rules_list_all_proxies": "All Groups",
   "rules_navigation": "Rules navigation",
   "rules_group_outbound": "Outbound",
+  "rules_sort_label": "Sort",
   "rules_hub_rule_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

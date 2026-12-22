@@ -1744,6 +1744,7 @@
   "rules_list_all_proxies": "所有分组",
   "rules_navigation": "规则导航",
   "rules_group_outbound": "出站",
+  "rules_sort_label": "排序",
   "rules_hub_rule_count": "{count} 条规则",
   "rules_search_placeholder": "通过类型、载荷或代理等信息搜索规则",
   "rules_column_rule": "规则",

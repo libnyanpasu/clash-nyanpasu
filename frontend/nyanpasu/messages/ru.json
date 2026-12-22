@@ -1835,6 +1835,7 @@
   "rules_list_all_proxies": "Все группы",
   "rules_navigation": "Навигация по правилам",
   "rules_group_outbound": "Исходящие",
+  "rules_sort_label": "Сортировка",
   "rules_hub_rule_count": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

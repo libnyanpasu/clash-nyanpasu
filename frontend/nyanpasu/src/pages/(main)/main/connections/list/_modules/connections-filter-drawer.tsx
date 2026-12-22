@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { m } from '@/paraglide/messages'
-import { useOutbounds } from '../../_modules/use-outbounds'
 import {
   FilterDrawer,
   FilterRadioSection,
   FilterSection,
 } from '../../../_modules/filter-drawer'
+import { useOutbounds } from '../../../_modules/use-outbounds'
 import { CardSortSlot } from './card-sort-slot'
 
 function OutboundChoices({

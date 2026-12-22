@@ -5,7 +5,7 @@ import '@nyanpasu/theme/styles/theme.css'
 import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import type { ClashRule } from '@nyanpasu/rpc/types'
@@ -153,7 +153,7 @@ test('rules surface sorts by connections and jumps to filtered connections', asy
   })
 })
 
-test('a narrow rules list shows cards that sort by chip and jump to connections', async ({
+test('a narrow rules list shows cards that sort from the drawer and jump', async ({
   onTestFinished,
 }) => {
   const { view, router } = await openRules(false, 414)
@@ -167,7 +167,10 @@ test('a narrow rules list shows cards that sort by chip and jump to connections'
     view.container.querySelector('[data-slot="rules-card"]'),
   ).not.toBeNull()
 
-  await view.getByRole('button', { name: m.rules_column_connections() }).click()
+  await view.getByRole('button', { name: m.common_filter_and_sort() }).click()
+  await view.getByRole('radio', { name: m.rules_column_connections() }).click()
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
   await expect.element(view.getByText('rule-119.example')).toBeVisible()
 
   await view
@@ -381,3 +384,78 @@ test.for([
     await expect.element(view.getByText('rule-12.example')).toBeVisible()
   },
 )
+
+const narrowSearch = (
+  router: Awaited<ReturnType<typeof openRules>>['router'],
+) => router.state.location.search
+
+test.each([599, 600, 899])(
+  'at %ipx the drawer holds the outbound and sort choices',
+  async (width) => {
+    const { view, router } = await openRules(true, width)
+    const find = (selector: string) =>
+      document.querySelector<HTMLElement>(selector)
+    const button = () =>
+      find('[data-slot="rules-filter-button"]') as HTMLButtonElement
+
+    await expect.poll(button).not.toBeNull()
+    expect(button().getAttribute('aria-label')).toBe(m.common_filter_and_sort())
+    expect(find('[data-slot="rules-filter-marker"]')).toBeNull()
+    expect(find('[data-slot="rules-header"]')).toBeNull()
+
+    await userEvent.click(button())
+
+    await view
+      .getByRole('radio', { name: m.rules_column_connections() })
+      .click()
+    await expect
+      .poll(() => narrowSearch(router))
+      .toEqual({ sort: 'connections' })
+
+    await view.getByRole('radio', { name: 'Group 3', exact: true }).click()
+    await expect
+      .poll(() => narrowSearch(router))
+      .toEqual({ sort: 'connections', proxy: 'Group 3' })
+    await expect
+      .poll(() => find('[data-slot="rules-filter-marker"]'))
+      .not.toBeNull()
+    expect(button().getAttribute('aria-label')).toBe(
+      m.common_filter_and_sort_outbound({ outbound: 'Group 3' }),
+    )
+    await expect
+      .poll(() => find('[data-slot="page-title-heading"]')?.textContent)
+      .toBe('Group 3')
+
+    // Every outbound again stays on the list rather than the hub.
+    await view.getByRole('radio', { name: m.rules_list_all_proxies() }).click()
+    await expect
+      .poll(() => narrowSearch(router))
+      .toEqual({ sort: 'connections' })
+    expect(router.state.location.pathname).toBe('/main/rules/list')
+    expect(find('[role="dialog"]')).not.toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => find('[role="dialog"]')).toBeNull()
+    await expect.poll(() => document.activeElement).toBe(button())
+
+    await view.unmount()
+    await page.viewport(1280, 800)
+  },
+)
+
+test('at 900px the header sorts and there is no drawer button', async ({
+  onTestFinished,
+}) => {
+  const { view } = await openRules(false, 900)
+  onTestFinished(async () => {
+    await view.unmount()
+    await page.viewport(1280, 800)
+  })
+
+  await expect
+    .poll(() => view.container.querySelector('[data-slot="rules-header"]'))
+    .not.toBeNull()
+  expect(
+    view.container.querySelector('[data-slot="rules-filter-button"]'),
+  ).toBeNull()
+})

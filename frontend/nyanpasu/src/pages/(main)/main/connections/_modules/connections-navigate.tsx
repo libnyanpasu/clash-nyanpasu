@@ -11,8 +11,8 @@ import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { useClashConnectionDetails } from '@nyanpasu/query'
 import { linkOptions, useLinkProps } from '@tanstack/react-router'
+import { useOutbounds } from '../../_modules/use-outbounds'
 import ProxyIcon from '../../rules/_modules/proxy-icon'
-import { useOutbounds } from './use-outbounds'
 
 const allConnectionsLink = linkOptions({
   to: '/main/connections/list',

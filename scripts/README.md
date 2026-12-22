@@ -102,6 +102,7 @@ pnpm run ops test release/windows-bundle
 | `ops bench trace`                          | Break the longest main-thread tasks of frontend page benchmark traces into their steps                                |
 | `ops openwrt build-binaries`               | Build stripped zero-AES musl binaries for OpenWrt/ImmortalWrt                                                         |
 | `ops openwrt package-sdk`                  | Stage and build OpenWrt SDK packages for a target release/subarch                                                     |
+| `ops openwrt repo`                         | Build, sign, and optionally publish the nightly OpenWrt `apk` feed                                                    |
 | `ops openwrt e2e-podman`                   | Install built OpenWrt packages into podman OpenWrt containers and run the end-to-end checks (`--help` for options)    |
 | `ops legacy ia-publish`                    | [LEGACY] Register and upload a target build directly to Internet Archive                                              |
 | `ops legacy ia-register`                   | [LEGACY] Register a retained IA manifest without uploading bytes                                                      |

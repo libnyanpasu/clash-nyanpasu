@@ -358,6 +358,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'openwrt/package-sdk.ts',
       ),
       script(
+        'repo',
+        'Build, sign, and publish the nightly OpenWrt apk feed',
+        'release/openwrt-repo.ts',
+      ),
+      script(
         'e2e-podman',
         'Install built OpenWrt packages into podman containers and run E2E checks',
         'openwrt/e2e-podman.ts',

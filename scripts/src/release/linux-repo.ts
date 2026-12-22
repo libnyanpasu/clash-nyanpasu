@@ -18,15 +18,22 @@ import { z } from 'zod'
 import { CliUsageError, defineCommand, runCliCommand } from '../shared/cli.ts'
 import { execText, runCommand } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
+import {
+  assertSafeFilename,
+  DEFAULT_BASE_URL,
+  DEFAULT_SSH_PORT,
+  DEFAULT_SSH_USER,
+  fetchOptionalBytes,
+  openRepoServer,
+  parsePositiveInt,
+  sanitizeVersionDir,
+} from './repo-server.ts'
 
 export type LinuxRepoChannel = 'stable' | 'beta' | 'nightly'
 export type AptArch = 'amd64' | 'arm64'
 export type RpmArch = 'x86_64' | 'aarch64'
 
 export const DEFAULT_SOURCE_REPO = 'libnyanpasu/clash-nyanpasu'
-export const DEFAULT_BASE_URL = 'https://repo.nyanpasu.org'
-export const DEFAULT_SSH_PORT = '2222'
-export const DEFAULT_SSH_USER = 'repo'
 export const DEFAULT_NIGHTLY_KEEP = 3
 
 const APT_ARCHES: readonly AptArch[] = ['amd64', 'arm64']
@@ -347,51 +354,8 @@ export function parseGpgFingerprint(colonsOutput: string): string {
   throw new Error('Could not determine GPG key fingerprint from imported key')
 }
 
-export function sanitizeVersionDir(version: string): string {
-  if (
-    !/^[0-9A-Za-z._+~-]+$/.test(version) ||
-    version === '.' ||
-    version === '..'
-  ) {
-    throw new Error(`Unsafe version directory name: "${version}"`)
-  }
-  return version
-}
-
-function assertSafeFilename(name: string): string {
-  if (
-    !name ||
-    name.includes('/') ||
-    name.includes('\\') ||
-    name.includes('..') ||
-    name.startsWith('.')
-  ) {
-    throw new Error(`Unsafe package filename: "${name}"`)
-  }
-  return name
-}
-
 function encodeUrlPathSegment(segment: string): string {
   return encodeURIComponent(segment)
-}
-
-async function fetchOptionalBytes(
-  url: string,
-): Promise<Uint8Array | undefined> {
-  const separator = url.includes('?') ? '&' : '?'
-  const response = await fetch(`${url}${separator}_=${Date.now()}`, {
-    headers: { 'Cache-Control': 'no-cache' },
-    signal: AbortSignal.timeout(30_000),
-  })
-  if (response.status === 404) {
-    await response.body?.cancel()
-    return undefined
-  }
-  if (!response.ok) {
-    await response.body?.cancel()
-    throw new Error(`GET ${url} failed: HTTP ${response.status}`)
-  }
-  return new Uint8Array(await response.arrayBuffer())
 }
 
 async function downloadAsset(url: string, destPath: string): Promise<void> {
@@ -964,33 +928,6 @@ async function resolvePackageFiles(
   }
 }
 
-async function rsyncToServer(options: {
-  sshCmd: string
-  userHost: string
-  localPath: string
-  remotePath: string
-  extraArgs?: readonly string[]
-}): Promise<void> {
-  const res = await runCommand('rsync', {
-    args: [
-      '-rtv',
-      '--chmod=D755,F644',
-      ...(options.extraArgs ?? []),
-      '-e',
-      options.sshCmd,
-      options.localPath,
-      `${options.userHost}:${options.remotePath}`,
-    ],
-    stdout: 'inherit',
-    stderr: 'inherit',
-  })
-  if (!res.success) {
-    throw new Error(
-      `rsync failed for ${options.localPath} -> ${options.remotePath} (exit ${res.code})`,
-    )
-  }
-}
-
 async function publishStagedRepo(options: {
   stageDir: string
   workDir: string
@@ -1002,47 +939,15 @@ async function publishStagedRepo(options: {
   sshKey: string
   sshKnownHosts: string
 }): Promise<void> {
-  const {
-    stageDir,
-    workDir,
-    channel,
-    pruned,
-    sshHost,
-    sshPort,
-    sshUser,
-    sshKnownHosts,
-  } = options
-  const keyFile = path.join(workDir, 'deploy_key')
-  const knownHostsFile = path.join(workDir, 'known_hosts')
-  await writeFile(
-    keyFile,
-    options.sshKey.endsWith('\n') ? options.sshKey : `${options.sshKey}\n`,
-    {
-      mode: 0o600,
-    },
-  )
-  await writeFile(
-    knownHostsFile,
-    sshKnownHosts.endsWith('\n') ? sshKnownHosts : `${sshKnownHosts}\n`,
-    { mode: 0o600 },
-  )
-
-  const sshCmd = [
-    'ssh',
-    '-p',
-    sshPort,
-    '-i',
-    keyFile,
-    '-o',
-    `UserKnownHostsFile=${knownHostsFile}`,
-    '-o',
-    'StrictHostKeyChecking=yes',
-    '-o',
-    'IdentitiesOnly=yes',
-    '-o',
-    'BatchMode=yes',
-  ].join(' ')
-  const userHost = `${sshUser}@${sshHost}`
+  const { stageDir, channel, pruned } = options
+  const server = await openRepoServer({
+    workDir: options.workDir,
+    host: options.sshHost,
+    port: options.sshPort,
+    user: options.sshUser,
+    privateKey: options.sshKey,
+    knownHosts: options.sshKnownHosts,
+  })
 
   // Ensure parent directories exist (sftp mkdir fails gracefully if present).
   const dirs = [
@@ -1063,29 +968,7 @@ async function publishStagedRepo(options: {
     `rpm/${channel}`,
     ...RPM_ARCHES.map((arch) => `rpm/${channel}/${arch}`),
   ]
-  const sftpBatch = dirs.map((d) => `-mkdir ${d}`).join('\n') + '\n'
-  const sftpRes = await runCommand('sftp', {
-    args: [
-      '-P',
-      sshPort,
-      '-i',
-      keyFile,
-      '-o',
-      `UserKnownHostsFile=${knownHostsFile}`,
-      '-o',
-      'StrictHostKeyChecking=yes',
-      '-o',
-      'IdentitiesOnly=yes',
-      '-o',
-      'BatchMode=yes',
-      '-b',
-      '-',
-      userHost,
-    ],
-    input: sftpBatch,
-    stdout: 'piped',
-    stderr: 'piped',
-  })
+  const sftpRes = await server.sftp(dirs.map((d) => `-mkdir ${d}`))
   if (!sftpRes.success) {
     throw new Error(
       `sftp directory preparation failed: ${sftpRes.stderr.toString('utf8')}`,
@@ -1093,57 +976,40 @@ async function publishStagedRepo(options: {
   }
 
   // Phase 1: upload public GPG keys and new immutable package files first.
-  await rsyncToServer({
-    sshCmd,
-    userHost,
-    localPath: `${path.join(stageDir, 'gpg')}/`,
-    remotePath: '/gpg/',
-  })
-  await rsyncToServer({
-    sshCmd,
-    userHost,
-    localPath: `${path.join(stageDir, 'apt', POOL_REL_DIR(channel))}/`,
-    remotePath: `/apt/${POOL_REL_DIR(channel)}/`,
-  })
+  await server.rsync(`${path.join(stageDir, 'gpg')}/`, '/gpg/')
+  await server.rsync(
+    `${path.join(stageDir, 'apt', POOL_REL_DIR(channel))}/`,
+    `/apt/${POOL_REL_DIR(channel)}/`,
+  )
   for (const arch of RPM_ARCHES) {
-    await rsyncToServer({
-      sshCmd,
-      userHost,
-      localPath: `${path.join(stageDir, 'rpm', channel, arch)}/`,
-      remotePath: `/rpm/${channel}/${arch}/`,
-      extraArgs: ['--exclude=repodata/'],
-    })
+    await server.rsync(
+      `${path.join(stageDir, 'rpm', channel, arch)}/`,
+      `/rpm/${channel}/${arch}/`,
+      ['--exclude=repodata/'],
+    )
   }
 
   // Phase 2: upload per-version RPM metadata and atomically switch live indexes.
   for (const arch of RPM_ARCHES) {
-    await rsyncToServer({
-      sshCmd,
-      userHost,
-      localPath: `${path.join(stageDir, 'meta', 'rpm', channel, arch)}/`,
-      remotePath: `/meta/rpm/${channel}/${arch}/`,
-    })
-    await rsyncToServer({
-      sshCmd,
-      userHost,
-      localPath: `${path.join(stageDir, 'rpm', channel, arch, 'repodata')}/`,
-      remotePath: `/rpm/${channel}/${arch}/repodata/`,
-      extraArgs: ['--delay-updates', '--delete-after'],
-    })
+    await server.rsync(
+      `${path.join(stageDir, 'meta', 'rpm', channel, arch)}/`,
+      `/meta/rpm/${channel}/${arch}/`,
+    )
+    await server.rsync(
+      `${path.join(stageDir, 'rpm', channel, arch, 'repodata')}/`,
+      `/rpm/${channel}/${arch}/repodata/`,
+      ['--delay-updates', '--delete-after'],
+    )
   }
-  await rsyncToServer({
-    sshCmd,
-    userHost,
-    localPath: `${path.join(stageDir, 'apt', 'dists', channel)}/`,
-    remotePath: `/apt/dists/${channel}/`,
-    extraArgs: ['--delay-updates', '--delete-after'],
-  })
-  await rsyncToServer({
-    sshCmd,
-    userHost,
-    localPath: path.join(stageDir, 'meta', `${channel}.json`),
-    remotePath: `/meta/${channel}.json`,
-  })
+  await server.rsync(
+    `${path.join(stageDir, 'apt', 'dists', channel)}/`,
+    `/apt/dists/${channel}/`,
+    ['--delay-updates', '--delete-after'],
+  )
+  await server.rsync(
+    path.join(stageDir, 'meta', `${channel}.json`),
+    `/meta/${channel}.json`,
+  )
 
   // Phase 3: prune obsolete nightly binaries only after live metadata has switched.
   if (pruned.length > 0) {
@@ -1164,28 +1030,7 @@ async function publishStagedRepo(options: {
         rmCommands.push(`-rmdir ${metaDir}`)
       }
     }
-    const pruneRes = await runCommand('sftp', {
-      args: [
-        '-P',
-        sshPort,
-        '-i',
-        keyFile,
-        '-o',
-        `UserKnownHostsFile=${knownHostsFile}`,
-        '-o',
-        'StrictHostKeyChecking=yes',
-        '-o',
-        'IdentitiesOnly=yes',
-        '-o',
-        'BatchMode=yes',
-        '-b',
-        '-',
-        userHost,
-      ],
-      input: `${rmCommands.join('\n')}\n`,
-      stdout: 'piped',
-      stderr: 'piped',
-    })
+    const pruneRes = await server.sftp(rmCommands)
     if (!pruneRes.success) {
       consola.warn(
         `Pruning obsolete ${channel} files reported warnings: ${pruneRes.stderr.toString('utf8')}`,
@@ -1210,16 +1055,6 @@ function parseRepoSlug(slug: string): { owner: string; repo: string } {
     throw new CliUsageError(`Expected owner/repo slug, got "${slug}"`)
   }
   return { owner: parts[0], repo: parts[1] }
-}
-
-function parsePositiveInt(raw: string, flag: string): number {
-  const value = Number.parseInt(raw, 10)
-  if (!Number.isInteger(value) || value < 1 || `${value}` !== raw.trim()) {
-    throw new CliUsageError(
-      `Invalid ${flag} "${raw}": expected a positive integer`,
-    )
-  }
-  return value
 }
 
 const envSchema = z.object({

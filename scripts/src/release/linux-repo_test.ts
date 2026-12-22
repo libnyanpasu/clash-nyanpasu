@@ -7,11 +7,11 @@ import {
   parseRepomdLocations,
   renderAptArchRelease,
   renderAptRelease,
-  sanitizeVersionDir,
   selectLinuxAssets,
   updateChannelHistory,
   type ReleaseAssetLike,
 } from './linux-repo.ts'
+import { sanitizeVersionDir } from './repo-server.ts'
 
 function asset(name: string): ReleaseAssetLike {
   return { name, browser_download_url: `https://example.com/${name}` }

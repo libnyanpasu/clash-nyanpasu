@@ -11,17 +11,21 @@ use nyanpasu_single_instance::{
     instance::{Claim, ClaimError, Launch, Launches, NotifyError, Primary, claim},
 };
 use snafu::Snafu;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager as _};
 use tokio::time::Instant;
 
 use super::{deep_link, first_run::EntryTrigger};
+use crate::utils::exit::ExitBoundary;
 
 /// How long a launch keeps trying to reach the primary. It covers a restart,
 /// whose old process may still own the endpoint while the new one starts.
 const HAND_OFF_BUDGET: Duration = Duration::from_secs(5);
 const RETRY_INTERVAL: Duration = Duration::from_millis(250);
-/// How long a launch the primary yielded to waits for it to exit. The primary stops its
-/// core and restores the system proxy first, which can take several seconds.
+/// Wait slightly longer when a non-elevated launch observes a shutting-down primary so
+/// a waiting elevated launch or relauncher gets first crack at claiming the endpoint.
+const SHUTDOWN_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+/// How long a launch waits for a yielding or shutting-down primary to exit. The primary
+/// stops its core and restores the system proxy first, which can take several seconds.
 const YIELD_BUDGET: Duration = Duration::from_secs(30);
 
 /// What this process does after [`acquire`].
@@ -44,7 +48,7 @@ pub enum HandOffError {
     ))]
     NotAcknowledged { root: PathBuf, source: NotifyError },
     #[snafu(display(
-        "primary instance (pid {primary_pid}) for {} yielded but did not release it within {timeout:?}",
+        "primary instance (pid {primary_pid}) for {} is exiting but did not release it within {timeout:?}",
         root.display()
     ))]
     NotReleased {
@@ -56,19 +60,27 @@ pub enum HandOffError {
 
 enum AcquireMode {
     HandOff { deadline: Instant },
-    Yielding { primary_pid: u32, deadline: Instant },
+    WaitingForExit { primary_pid: u32, deadline: Instant },
+}
+
+fn retry_interval(launch: &Launch, mode: &AcquireMode) -> Duration {
+    if launch.elevated || matches!(mode, AcquireMode::HandOff { .. }) {
+        RETRY_INTERVAL
+    } else {
+        SHUTDOWN_RETRY_INTERVAL
+    }
 }
 
 /// Claims the instance of `root`, or hands this process's launch to its owner.
 ///
 /// A primary that cannot be reached is retried for a few seconds, claiming the
-/// endpoint again in case its owner was exiting. When a non-elevated primary
-/// yields to this launch, we keep polling until the endpoint is released or a
-/// new owner takes it over (for example, another elevated launch or a restart).
+/// endpoint again in case its owner was exiting. When a primary is yielding or
+/// shutting down, we keep polling until the endpoint is released or a new
+/// owner takes it over (for example, another elevated launch or a restart).
 ///
 /// # Errors
 /// Fails when another instance keeps the endpoint without taking the launch, or
-/// yields without releasing it within [`YIELD_BUDGET`].
+/// starts exiting without releasing it within [`YIELD_BUDGET`].
 pub async fn acquire(namespace: Namespace, root: &Path) -> Result<Acquired, HandOffError> {
     acquire_with(
         namespace,
@@ -97,9 +109,9 @@ async fn acquire_with(
             Err(error) => return Ok(Acquired::Unchecked(error)),
         };
         match peer.notify(&launch).await {
-            Ok(acknowledged) if acknowledged.yielding => {
+            Ok(acknowledged) if acknowledged.yielding || acknowledged.shutting_down => {
                 match mode {
-                    AcquireMode::Yielding {
+                    AcquireMode::WaitingForExit {
                         primary_pid,
                         deadline,
                     } if primary_pid == acknowledged.primary_pid => {
@@ -112,13 +124,13 @@ async fn acquire_with(
                         }
                     }
                     _ => {
-                        mode = AcquireMode::Yielding {
+                        mode = AcquireMode::WaitingForExit {
                             primary_pid: acknowledged.primary_pid,
                             deadline: Instant::now() + yield_budget,
                         };
                     }
                 }
-                tokio::time::sleep(RETRY_INTERVAL).await;
+                tokio::time::sleep(retry_interval(&launch, &mode)).await;
             }
             Ok(_) => return Ok(Acquired::HandedOff),
             Err(source) => {
@@ -129,7 +141,7 @@ async fn acquire_with(
                             source,
                         });
                     }
-                    AcquireMode::Yielding {
+                    AcquireMode::WaitingForExit {
                         primary_pid,
                         deadline,
                     } if Instant::now() >= deadline => {
@@ -146,7 +158,7 @@ async fn acquire_with(
                         );
                     }
                 }
-                tokio::time::sleep(RETRY_INTERVAL).await;
+                tokio::time::sleep(retry_interval(&launch, &mode)).await;
             }
         }
     }
@@ -175,9 +187,19 @@ pub async fn wait_for_release(
 }
 
 /// Shows the app entry window for every later launch and delivers the deep link
-/// it carries. A launch acknowledged as yielding quits the app instead, and
-/// that launch then starts as the primary.
+/// it carries. A launch acknowledged as yielding quits the app instead (clearing
+/// any pending restart), and that launch then starts as the primary. Once
+/// shutdown begins, new launches are answered as shutting down rather than
+/// delivered into a tearing-down app.
 pub fn serve(app_handle: AppHandle, mut launches: Launches) {
+    let mut shutdown_rx = app_handle.state::<ExitBoundary>().subscribe_shutdown();
+    if *shutdown_rx.borrow() {
+        launches.begin_shutdown();
+        tauri::async_runtime::spawn(async move {
+            drain_until_exit(launches).await;
+        });
+        return;
+    }
     // Allow replacement only now that setup has finished and the app can exit immediately.
     launches.allow_yield();
     // Detached rather than tracked with the owners: the task holds the instance
@@ -185,21 +207,47 @@ pub fn serve(app_handle: AppHandle, mut launches: Launches) {
     // let a new launch start a second instance while the owners still stop,
     // and the restart bridge waits for exactly that release.
     tauri::async_runtime::spawn(async move {
-        while let Some(received) = launches.recv().await {
-            if received.yielding {
-                tracing::info!("an elevated launch replaces this instance; quitting");
-                crate::utils::help::quit_application(&app_handle);
-                // Keep the endpoint until the process ends, as above: the replacing
-                // launch claims it only once this process has stopped its owners.
-                while launches.recv().await.is_some() {}
-                break;
-            }
-            match deep_link::from_args(&received.launch.args) {
-                Some(url) => deep_link::deliver(&app_handle, &url),
-                None => deep_link::show_app_entry(&app_handle, EntryTrigger::User),
+        loop {
+            tokio::select! {
+                received = launches.recv() => {
+                    let Some(received) = received else {
+                        break;
+                    };
+                    if received.yielding {
+                        tracing::info!("an elevated launch replaces this instance; quitting");
+                        app_handle.state::<ExitBoundary>().cancel_restart();
+                        crate::utils::help::quit_application(&app_handle);
+                        // Keep the endpoint until the process ends, as above: the replacing
+                        // launch claims it only once this process has stopped its owners.
+                        drain_until_exit(launches).await;
+                        break;
+                    }
+                    match deep_link::from_args(&received.launch.args) {
+                        Some(url) => deep_link::deliver(&app_handle, &url),
+                        None => deep_link::show_app_entry(&app_handle, EntryTrigger::User),
+                    }
+                }
+                changed = shutdown_rx.changed() => {
+                    if changed.is_ok() && *shutdown_rx.borrow() {
+                        launches.begin_shutdown();
+                        drain_until_exit(launches).await;
+                        break;
+                    }
+                    if changed.is_err() {
+                        break;
+                    }
+                }
             }
         }
     });
+}
+
+async fn drain_until_exit(mut launches: Launches) {
+    while let Some(received) = launches.recv().await {
+        if !received.yielding {
+            tracing::warn!("discarded a launch queued before shutdown completed");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -225,7 +273,20 @@ mod tests {
         }
     }
 
-    async fn respond_once(listener: &EndpointListener, pid: u32, yielding: bool) {
+    fn ordinary_launch() -> Launch {
+        Launch {
+            args: vec!["clash-nyanpasu".into()],
+            cwd: None,
+            elevated: false,
+        }
+    }
+
+    async fn respond_once(
+        listener: &EndpointListener,
+        pid: u32,
+        yielding: bool,
+        shutting_down: bool,
+    ) {
         let mut stream = listener.accept().await.unwrap();
         let version = stream.read_u8().await.unwrap();
         assert_eq!(version, WIRE_VERSION);
@@ -236,6 +297,7 @@ mod tests {
         let ack = serde_json::to_vec(&serde_json::json!({
             "pid": pid,
             "yielding": yielding,
+            "shutting_down": shutting_down,
         }))
         .unwrap();
         let mut frame = Vec::with_capacity(5 + ack.len());
@@ -257,7 +319,7 @@ mod tests {
         let listener = bind_fake_primary(root.path()).await;
 
         let responder = tokio::spawn(async move {
-            respond_once(&listener, 1001, true).await;
+            respond_once(&listener, 1001, true, false).await;
             drop(listener);
         });
 
@@ -281,7 +343,7 @@ mod tests {
 
         let responder = tokio::spawn(async move {
             loop {
-                respond_once(&listener, 1001, true).await;
+                respond_once(&listener, 1001, true, false).await;
             }
         });
 
@@ -308,9 +370,9 @@ mod tests {
         let listener = bind_fake_primary(root.path()).await;
 
         let responder = tokio::spawn(async move {
-            respond_once(&listener, 1001, true).await;
+            respond_once(&listener, 1001, true, false).await;
             // A second elevated launch won the race and refuses to yield.
-            respond_once(&listener, 2002, false).await;
+            respond_once(&listener, 2002, false, false).await;
         });
 
         let acquired = acquire_with(
@@ -332,9 +394,9 @@ mod tests {
         let listener = bind_fake_primary(root.path()).await;
 
         let responder = tokio::spawn(async move {
-            respond_once(&listener, 1001, true).await;
+            respond_once(&listener, 1001, true, false).await;
             // A non-elevated relaunch won the race first and also yields.
-            respond_once(&listener, 2002, true).await;
+            respond_once(&listener, 2002, true, false).await;
             drop(listener);
         });
 
@@ -349,5 +411,52 @@ mod tests {
         .unwrap();
         responder.await.unwrap();
         assert!(matches!(acquired, Acquired::Primary(_)));
+    }
+
+    #[tokio::test]
+    async fn ordinary_acquire_takes_over_after_primary_finishes_shutting_down() {
+        let root = tempfile::tempdir().unwrap();
+        let listener = bind_fake_primary(root.path()).await;
+
+        let responder = tokio::spawn(async move {
+            respond_once(&listener, 1001, false, true).await;
+            drop(listener);
+        });
+
+        let acquired = acquire_with(
+            TEST,
+            root.path(),
+            ordinary_launch(),
+            Duration::from_secs(1),
+            Duration::from_secs(2),
+        )
+        .await
+        .unwrap();
+        responder.await.unwrap();
+        assert!(matches!(acquired, Acquired::Primary(_)));
+    }
+
+    #[tokio::test]
+    async fn ordinary_acquire_hands_off_to_replacement_after_shutdown_ack() {
+        let root = tempfile::tempdir().unwrap();
+        let listener = bind_fake_primary(root.path()).await;
+
+        let responder = tokio::spawn(async move {
+            respond_once(&listener, 1001, false, true).await;
+            // A new primary (e.g. an elevated launch or relaunch) claimed the endpoint.
+            respond_once(&listener, 2002, false, false).await;
+        });
+
+        let acquired = acquire_with(
+            TEST,
+            root.path(),
+            ordinary_launch(),
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+        responder.await.unwrap();
+        assert!(matches!(acquired, Acquired::HandedOff));
     }
 }

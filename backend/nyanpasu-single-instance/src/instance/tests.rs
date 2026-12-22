@@ -149,6 +149,7 @@ async fn frames_round_trip_and_refuse_other_versions_and_oversized_bodies() {
         &Ack {
             pid: 42,
             yielding: false,
+            shutting_down: false,
         },
     )
     .await
@@ -245,9 +246,11 @@ async fn a_non_elevated_primary_yields_once_and_does_not_queue_more_launches() {
     let second = peer.notify(&elevated).await.unwrap();
     assert!(second.yielding);
 
-    // An ordinary launch arriving while yielding is not acknowledged as yielding.
+    // An ordinary launch arriving while yielding is told to wait for exit instead of
+    // being dropped after a misleading hand-off acknowledgement.
     let normal = peer.notify(&launch("clash://dropped")).await.unwrap();
     assert!(!normal.yielding);
+    assert!(normal.shutting_down);
 
     // Neither subsequent launch was queued.
     assert!(
@@ -255,6 +258,60 @@ async fn a_non_elevated_primary_yields_once_and_does_not_queue_more_launches() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_primary_that_begins_shutdown_stops_accepting_launches() {
+    let root = tempfile::tempdir().unwrap();
+    let mut launches = primary(root.path()).await.into_launches_with(false);
+    launches.allow_yield();
+    launches.begin_shutdown();
+    let peer = peer(root.path()).await;
+
+    let normal = peer.notify(&launch("clash://x")).await.unwrap();
+    assert!(!normal.yielding);
+    assert!(normal.shutting_down);
+
+    let elevated = Launch {
+        elevated: true,
+        ..launch("clash://admin")
+    };
+    let elevated_ack = peer.notify(&elevated).await.unwrap();
+    assert!(!elevated_ack.yielding);
+    assert!(elevated_ack.shutting_down);
+
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), launches.recv())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn begin_shutdown_preserves_yielding_state() {
+    let root = tempfile::tempdir().unwrap();
+    let mut launches = primary(root.path()).await.into_launches_with(false);
+    launches.allow_yield();
+    let elevated = Launch {
+        elevated: true,
+        ..launch("clash://admin")
+    };
+    let peer = peer(root.path()).await;
+
+    let first = peer.notify(&elevated).await.unwrap();
+    assert!(first.yielding);
+    assert!(!first.shutting_down);
+    assert!(launches.recv().await.unwrap().yielding);
+
+    launches.begin_shutdown();
+
+    let second = peer.notify(&elevated).await.unwrap();
+    assert!(second.yielding);
+    assert!(!second.shutting_down);
+
+    let normal = peer.notify(&launch("clash://normal")).await.unwrap();
+    assert!(!normal.yielding);
+    assert!(normal.shutting_down);
 }
 
 #[tokio::test]
@@ -285,6 +342,7 @@ async fn frames_from_an_older_version_still_decode() {
         .unwrap();
     let ack: Ack = read_frame(&mut bytes.as_slice()).await.unwrap();
     assert!(!ack.yielding);
+    assert!(!ack.shutting_down);
 
     let mut bytes = Vec::new();
     write_frame(

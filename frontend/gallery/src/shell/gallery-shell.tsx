@@ -5,6 +5,7 @@ import BlurOnRounded from '~icons/material-symbols/blur-on-rounded'
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CategoryRounded from '~icons/material-symbols/category-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
+import DevicesRounded from '~icons/material-symbols/devices-rounded'
 import DrawRounded from '~icons/material-symbols/draw-rounded'
 import FactCheckRounded from '~icons/material-symbols/fact-check-rounded'
 import FormatPaintRounded from '~icons/material-symbols/format-paint-rounded'
@@ -45,6 +46,7 @@ import {
   type GallerySectionId,
 } from '../catalog/registry'
 import { ActivityCenterPage } from '../sections/activity-center-page'
+import { AdaptiveLayoutPage } from '../sections/adaptive-layout-page'
 import { ActionsPage } from '../sections/components/actions-page'
 import { ExpressivePage } from '../sections/components/expressive-page'
 import { InputsPage } from '../sections/components/inputs-page'
@@ -102,6 +104,8 @@ function pageIcon(id: string): ReactNode {
       return <NotificationsRounded />
     case 'patterns/traffic-overview':
       return <BarChartRounded />
+    case 'patterns/adaptive-layout':
+      return <DevicesRounded />
     case 'patterns/palette-studio':
       return <FormatPaintRounded />
     case 'guidelines':
@@ -210,6 +214,8 @@ export function GalleryShell() {
         return <ActivityCenterPage />
       case 'patterns/traffic-overview':
         return <TrafficOverviewPage />
+      case 'patterns/adaptive-layout':
+        return <AdaptiveLayoutPage />
       case 'patterns/palette-studio':
         return <PaletteStudioPage />
       case 'guidelines':

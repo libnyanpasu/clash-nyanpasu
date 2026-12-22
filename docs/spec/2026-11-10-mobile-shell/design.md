@@ -229,21 +229,23 @@ Android, there is no `nyanpasu` group, and each app has its own UID.
 
 - The endpoint becomes a per-platform policy in `nyanpasu-ipc`: name, creation
   and peer authorization, with the desktop behavior unchanged.
-- **Proposed Android endpoint:** a Linux abstract-namespace socket, which needs
+- **Android endpoint (O-3):** a Linux abstract-namespace socket, which needs
   no directory that both the root domain and the app can reach. `interprocess`
-  supports both the name type and peer credentials on Android. The alternative, a
-  path socket owned by the app's UID with mode 660, matches what the daemon already
-  does on desktop but needs a directory both SELinux domains can reach (O-3).
+  supports both the name type and peer credentials on Android. A path socket needs
+  such a directory: SELinux refused the app domain one under `/data/local/tmp`
+  (_measured_).
 - **Authorization is mutual.** The daemon accepts only the app's UID
   (`SO_PEERCRED`). Any app can bind an abstract name before the daemon does, so the
   client accepts only a server whose peer UID is 0.
 - The app's UID changes when it is reinstalled. The daemon resolves the UID from
   the package name instead of trusting one recorded at install time, and checks the
   package's signing certificate before it binds a new UID.
-- SELinux decides whether the app domain may connect. An allow rule for
-  `untrusted_app` covers every app on the device, so it never replaces the peer
-  check. The rules in `sepolicy.rule`, including any MLS constraint on `connectto`,
-  are verified in the spike (tasks M6).
+- **KernelSU needs no `sepolicy.rule` for this.** With SELinux enforcing, a process
+  in the `untrusted_app` domain with an app's MLS categories connected to an
+  abstract socket of a `u:r:ksu:s0` process, and each side read the other's UID
+  (_measured_ with a probe that switched to that domain, not with an installed
+  app; M9 repeats it with the app). The policy therefore lets any app connect, and
+  the peer check is the only gate. Other root managers are verified in M10.
 
 ### 6.3 Elevation and consent
 
@@ -304,8 +306,7 @@ own dependencies in [tasks](tasks.md).
   binding serves native desktop commands that the mobile shell does not have.
 - **O-2 (decided):** The first start needs no reboot; KernelSU hot install
   provides it (§5.2).
-- **O-3:** Abstract socket with `SO_PEERCRED` or a path socket in an
-  app-owned directory?
+- **O-3 (decided):** An abstract socket with mutual `SO_PEERCRED` checks (§6.2).
 - **O-4:** Can a sandboxed iOS app reach the jailbreak daemon's socket?
 - **O-5:** Child process with a passed TUN fd, or an in-process core library,
   for Android `VpnService` mode?

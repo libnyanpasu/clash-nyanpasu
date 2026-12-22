@@ -10,11 +10,16 @@ use nyanpasu_runtime_values::{
         ActivitySource as Source, HistoryId, HistoryItem, NoticeKey as Key, OccurrenceId, Severity,
         UnixMs,
     },
-    configuration::{ConvergenceHealth, EffectKind, SourceOrigin, SourceOutcome},
+    configuration::{
+        ConvergenceHealth, EffectFailureCode, EffectKind, SourceOrigin, SourceOutcome,
+    },
 };
 
 use super::{ActivityReporter, Fact, NoticeFact, actor::Observation, model::Log};
-use crate::{client::effects::actor::EffectsSnapshot, state::profiles::sources::SourceObserver};
+use crate::{
+    client::effects::{actor::EffectsSnapshot, status::EffectHealth},
+    state::profiles::sources::SourceObserver,
+};
 
 pub(super) enum Input {
     Failure(ProfileId),
@@ -52,6 +57,7 @@ impl ActivityReporter {
         let effects = snapshot
             .effects
             .iter()
+            .filter(|entry| !lacks_feature(&entry.status.health))
             .map(|entry| {
                 (
                     entry.status.kind,
@@ -235,6 +241,19 @@ impl Configuration {
     }
 }
 
+/// The host has no such feature at all, as on a phone or a headless server. Its settings are not
+/// offered there, so nothing the user asked for failed.
+fn lacks_feature(health: &EffectHealth) -> bool {
+    matches!(
+        health,
+        EffectHealth::Unsupported {
+            code: EffectFailureCode::AutoLaunchUnsupported
+                | EffectFailureCode::PresentationUnsupported
+                | EffectFailureCode::SystemProxyUnsupported
+        }
+    )
+}
+
 fn failure(profile: &ProfileId, count: u32) -> NoticeFact {
     NoticeFact {
         count,
@@ -331,6 +350,18 @@ mod tests {
         config.apply(success(a), &mut log, UnixMs(6));
         assert!(log.full.notices.is_empty());
         assert!(log.full.history.iter().any(|row|matches!(&row.item,HistoryItem::Notice{notice} if notice.message==Text::Refreshed{count:2})));
+    }
+
+    #[test]
+    fn a_feature_the_host_lacks_is_not_a_failure() {
+        let unsupported = |code| lacks_feature(&EffectHealth::Unsupported { code });
+        assert!(unsupported(EffectFailureCode::SystemProxyUnsupported));
+        assert!(!unsupported(EffectFailureCode::PacUnsupported));
+        assert!(!lacks_feature(&EffectHealth::Degraded {
+            code: EffectFailureCode::SystemProxyApplyFailed,
+            message: String::new(),
+            retryable: true,
+        }));
     }
 
     #[test]

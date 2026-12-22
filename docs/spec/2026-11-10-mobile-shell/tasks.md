@@ -36,7 +36,13 @@ M6 passed on the same device on 2026-12-23: the owning app connects to a path so
 daemon without extra SELinux rules, both sides read the right peer UID, and another app is
 refused (design §6.2).
 
-M8 passed on the same device on 2026-12-23. M7 and M9 are in progress.
+M8 passed on the same device on 2026-12-23.
+
+M7 and M9 run on the same device since 2026-12-23. The app turns service mode on and off, TUN
+captures traffic as root while adb keeps working, the service and TUN outlive a stopped app, a
+killed daemon recovers without an orphan core, and the app returns to its own core when the module
+stops. Three checks are open: a reboot, a real uninstall and reinstall of the app (only a changed
+owner UID was simulated), and switching profiles in service mode.
 
 | Card | Content                                                                                                                                                                                                                                                  | Depends on      | Done when                                                                                                                                                                                                                                                          |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

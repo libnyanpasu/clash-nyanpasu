@@ -286,7 +286,7 @@ jobs:
             }
           }
 
-          $version = '159.0.4402.72'
+          $version = '159.0.4402.78'
           $uri = "https://github.com/libnyanpasu/webview2-runtime-archive/releases/download/$version/Microsoft.WebView2.FixedVersionRuntime.$arch.cab"
           $outfile = "Microsoft.WebView2.FixedVersionRuntime.$arch.cab"
           echo "Downloading $uri to $outfile"

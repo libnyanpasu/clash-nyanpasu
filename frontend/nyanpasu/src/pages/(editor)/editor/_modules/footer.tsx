@@ -19,7 +19,7 @@ export function EditorFooter(props: ComponentProps<'div'>) {
 export function EditorFooterActions(props: ComponentProps<'div'>) {
   return (
     <div
-      className="ml-auto flex items-center gap-2 max-sm:gap-1 max-sm:[&>button]:px-3"
+      className="ml-auto flex items-center gap-2 max-sm:gap-1 max-sm:[&>button]:px-2"
       data-slot="editor-footer-buttons"
       {...props}
     />

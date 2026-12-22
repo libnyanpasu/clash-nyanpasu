@@ -221,23 +221,50 @@ export function RegisterContextMenuContent({
   return null
 }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'hidden',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+])
+
 const isEditable = (el: Element | null): boolean => {
   if (!el || !(el instanceof HTMLElement)) {
     return false
   }
 
-  const tag = el.tagName.toLowerCase()
-
-  if (tag === 'input' || tag === 'textarea') {
+  if (el instanceof HTMLTextAreaElement || el.isContentEditable) {
     return true
   }
 
-  if (el.isContentEditable) {
-    return true
+  if (el instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(el.type.toLowerCase())
   }
 
   return false
 }
+
+const isTextSelectable = (el: Element | null): boolean => {
+  if (!el) {
+    return false
+  }
+
+  if (isEditable(el)) {
+    return true
+  }
+
+  return getComputedStyle(el).userSelect !== 'none'
+}
+
+const isNonMouseContextMenuEvent = (event: ReactMouseEvent) =>
+  event.nativeEvent instanceof PointerEvent &&
+  event.nativeEvent.pointerType !== 'mouse'
 
 const readSelectionSnapshot = () => {
   const selection = window.getSelection()
@@ -282,6 +309,7 @@ export default function ContextMenuProvider({
   const triggerSelectionRef = useRef('')
   const triggerRangeRef = useRef<Range | null>(null)
   const capturedFromPointerDownRef = useRef(false)
+  const suppressNextTouchOpenRef = useRef(false)
 
   const captureTriggerContext = useCallback((target: EventTarget | null) => {
     const selection = readSelectionSnapshot()
@@ -293,26 +321,64 @@ export default function ContextMenuProvider({
 
   const handlePointerDownCapture = useCallback(
     (event: ReactPointerEvent) => {
-      if (event.button === 2 || event.pointerType !== 'mouse') {
+      const target = event.target instanceof Element ? event.target : null
+
+      if (event.button === 2) {
+        suppressNextTouchOpenRef.current = false
         capturedFromPointerDownRef.current = true
-        captureTriggerContext(event.target)
+        captureTriggerContext(target)
         return
       }
 
+      if (event.pointerType !== 'mouse') {
+        // Leave native touch/pen text selection and drag handles unobstructed.
+        if (isTextSelectable(target)) {
+          suppressNextTouchOpenRef.current = true
+          capturedFromPointerDownRef.current = false
+          return
+        }
+
+        suppressNextTouchOpenRef.current = false
+        capturedFromPointerDownRef.current = true
+        captureTriggerContext(target)
+        return
+      }
+
+      suppressNextTouchOpenRef.current = false
       capturedFromPointerDownRef.current = false
     },
     [captureTriggerContext],
   )
 
+  const handlePointerReleaseCapture = useCallback(() => {
+    suppressNextTouchOpenRef.current = false
+  }, [])
+
   const handleContextMenuCapture = useCallback(
     (event: ReactMouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+
+      // Block Radix from preventing default and opening a modal over native
+      // touch selection handles when long-pressing selectable text.
+      if (
+        (suppressNextTouchOpenRef.current ||
+          isNonMouseContextMenuEvent(event)) &&
+        event.button !== 2 &&
+        isTextSelectable(target)
+      ) {
+        event.stopPropagation()
+        return
+      }
+
+      suppressNextTouchOpenRef.current = false
+
       // Preserve selection captured on pointerdown when the browser clears it
       // before contextmenu fires; still capture keyboard and Ctrl+click opens.
       if (
         !capturedFromPointerDownRef.current ||
-        event.target !== lastTriggerTargetRef.current
+        target !== lastTriggerTargetRef.current
       ) {
-        captureTriggerContext(event.target)
+        captureTriggerContext(target)
       }
 
       capturedFromPointerDownRef.current = false
@@ -408,6 +474,10 @@ export default function ContextMenuProvider({
   }, [])
 
   const handleOpenChange = useCallback((nextOpen: boolean) => {
+    if (nextOpen && suppressNextTouchOpenRef.current) {
+      return
+    }
+
     setOpen(nextOpen)
 
     if (!nextOpen) {
@@ -594,12 +664,14 @@ export default function ContextMenuProvider({
         <ContextMenuTrigger
           asChild
           onPointerDownCapture={handlePointerDownCapture}
+          onPointerUpCapture={handlePointerReleaseCapture}
+          onPointerCancelCapture={handlePointerReleaseCapture}
           onContextMenuCapture={handleContextMenuCapture}
         >
           {children}
         </ContextMenuTrigger>
 
-        <ContextMenuContent variant={customVariant}>
+        <ContextMenuContent variant={customVariant} surface="glass">
           {customChildren != null && (
             <>
               {customChildren}
@@ -625,13 +697,12 @@ export default function ContextMenuProvider({
             {selectionRects.map((rect) => (
               <div
                 key={`${rect.left}:${rect.top}:${rect.width}:${rect.height}`}
-                className="absolute rounded-[1px]"
+                className="bg-primary-container/55 rounded-extra-small absolute"
                 style={{
                   left: rect.left,
                   top: rect.top,
                   width: rect.width,
                   height: rect.height,
-                  backgroundColor: 'rgb(59 130 246 / 38%)',
                 }}
               />
             ))}

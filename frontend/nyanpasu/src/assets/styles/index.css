@@ -38,13 +38,21 @@ body {
   font-family: var(--font-sans);
   color: var(--color-on-surface);
   user-select: none;
+  -webkit-touch-callout: none;
   background-color: var(--color-surface);
   -webkit-font-smoothing: antialiased;
 }
 
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']),
+.select-text {
+  -webkit-touch-callout: default;
+}
+
 ::selection {
-  color: var(--color-md-on-primary);
-  background-color: var(--color-md-primary);
+  color: var(--color-on-primary-container);
+  background-color: var(--color-primary-container);
 }
 
 * {

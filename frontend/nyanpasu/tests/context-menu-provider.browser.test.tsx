@@ -1,4 +1,5 @@
 import '@/assets/styles/tailwind.css'
+import '@/assets/styles/index.css'
 import { afterEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
@@ -49,7 +50,7 @@ function Harness({
       <div className="flex flex-col gap-4 p-4">
         <RegisterContextMenu>
           <RegisterContextMenuTrigger asChild>
-            <div data-testid="region-a" className="h-24 w-48">
+            <div data-testid="region-a" className="h-24 w-48 select-none">
               <div data-testid="child-a" className="h-full w-full">
                 Region A
               </div>
@@ -63,13 +64,32 @@ function Harness({
 
         <RegisterContextMenu>
           <RegisterContextMenuTrigger asChild>
-            <div data-testid="region-b" className="h-24 w-48">
+            <div data-testid="region-b" className="h-24 w-48 select-none">
               <span data-testid="child-b">Region B</span>
             </div>
           </RegisterContextMenuTrigger>
 
           <RegisterContextMenuContent>
             <ContextMenuItem onSelect={onActionB}>Action B</ContextMenuItem>
+          </RegisterContextMenuContent>
+        </RegisterContextMenu>
+
+        <RegisterContextMenu>
+          <RegisterContextMenuTrigger asChild>
+            <div data-testid="region-text" className="flex flex-col gap-2">
+              <p data-testid="selectable-text" className="select-text">
+                Selectable log entry
+              </p>
+              <input
+                data-testid="text-input"
+                type="text"
+                defaultValue="Editable text"
+              />
+            </div>
+          </RegisterContextMenuTrigger>
+
+          <RegisterContextMenuContent>
+            <ContextMenuItem>Region Text Action</ContextMenuItem>
           </RegisterContextMenuContent>
         </RegisterContextMenu>
       </div>
@@ -172,7 +192,7 @@ test('contextmenu event without prior pointerdown opens registered menu items', 
 test('mouse right-click preserves text selection captured on pointerdown', async () => {
   await render(<Harness />)
 
-  const target = page.getByTestId('child-b').element()
+  const target = page.getByTestId('selectable-text').element()
   const range = document.createRange()
   range.selectNodeContents(target)
   const selection = window.getSelection()!
@@ -207,4 +227,97 @@ test('mouse right-click preserves text selection captured on pointerdown', async
   })
   await expect.element(copyItem).toBeVisible()
   expect(copyItem.element().getAttribute('data-disabled')).toBeNull()
+
+  const menuContent = document.querySelector<HTMLElement>(
+    '[data-slot="context-menu-content"]',
+  )
+  expect(menuContent?.className).toContain('backdrop-blur-xl')
+
+  const highlight = document.querySelector<HTMLElement>(
+    '[aria-hidden="true"] .bg-primary-container\\/55',
+  )
+  expect(highlight).not.toBeNull()
+})
+
+test('touch long-press on selectable text leaves native selection unobstructed', async () => {
+  await render(<Harness />)
+
+  const target = page.getByTestId('selectable-text').element()
+  dispatchLongPress(target, 'touch')
+
+  // Wait past Radix's 700ms long-press timer to confirm the menu stays closed.
+  await new Promise((resolve) => setTimeout(resolve, 800))
+
+  expect(
+    document.querySelector('[data-slot="context-menu-content"]'),
+  ).toBeNull()
+})
+
+test('touch long-press on text input leaves native caret and selection unobstructed', async () => {
+  await render(<Harness />)
+
+  const input = page.getByTestId('text-input').element()
+  dispatchLongPress(input, 'touch')
+
+  await new Promise((resolve) => setTimeout(resolve, 800))
+
+  expect(
+    document.querySelector('[data-slot="context-menu-content"]'),
+  ).toBeNull()
+})
+
+test('touch contextmenu event on selectable text is neither prevented nor hijacked', async () => {
+  await render(<Harness />)
+
+  const target = page.getByTestId('selectable-text').element()
+  dispatchLongPress(target, 'touch')
+
+  const contextMenuEvent = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+  })
+  const notPrevented = target.dispatchEvent(contextMenuEvent)
+
+  expect(notPrevented).toBe(true)
+  expect(
+    document.querySelector('[data-slot="context-menu-content"]'),
+  ).toBeNull()
+})
+
+test('mouse right-click on selectable text still opens registered menu items', async () => {
+  await render(<Harness />)
+
+  await userEvent.click(page.getByTestId('selectable-text'), {
+    button: 'right',
+  })
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Region Text Action' }))
+    .toBeVisible()
+})
+
+test('mouse right-click after a touch tap on selectable text still opens the menu', async () => {
+  await render(<Harness />)
+
+  const target = page.getByTestId('selectable-text').element()
+  dispatchLongPress(target, 'touch')
+  target.dispatchEvent(
+    new PointerEvent('pointerup', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+    }),
+  )
+
+  await userEvent.click(page.getByTestId('selectable-text'), {
+    button: 'right',
+  })
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Region Text Action' }))
+    .toBeVisible()
 })

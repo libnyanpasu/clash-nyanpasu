@@ -252,6 +252,13 @@ Use React event props on the owning element instead of registering `document` or
   shortcuts (`Shift+F10`, Menu key) and macOS `Ctrl+click` fire `contextmenu`
   without a secondary-button `pointerdown`. Extract a small helper when more
   than one handler captures the same state, such as target and selection.
+- Preserve native touch/pen text selection on selectable text
+  (`user-select !== 'none'`) and text-entry controls. Do not call
+  `event.preventDefault()` or open a custom modal context menu over a touch
+  long-press selection gesture, and restore `-webkit-touch-callout: default` on
+  selectable regions. Style selection highlights and floating context menus with
+  M3E / Android 17 semantic tokens (`primary-container` / `on-primary-container`
+  and `surface="glass"`) rather than raw color literals.
 
 ## Choose the control for a setting value
 

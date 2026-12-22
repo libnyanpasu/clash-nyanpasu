@@ -161,7 +161,7 @@ test('zero-AES objdump selection and instruction matching cover both arches', ()
   assert.equal(AES_INSN_PATTERN.test('add v0.16b, v1.16b, v2.16b'), false)
 })
 
-test('workflow matrix matches the canonical SDK matrix without duplicated URLs', async () => {
+test('workflow matrix builds the canonical apk targets without duplicated URLs', async () => {
   const workflow = await readFile(WORKFLOW_PATH, 'utf8')
   assert.match(workflow, /name: '\[Reusable\] Build OpenWrt Packages'/)
   assert.doesNotMatch(workflow, /sdk_url:/)
@@ -185,10 +185,13 @@ test('workflow matrix matches the canonical SDK matrix without duplicated URLs',
     subarch: match[2],
     muslArch: match[3],
   }))
-  assert.equal(workflowEntries.length, 12)
+  const builtTargets = OPENWRT_SDK_MATRIX.filter(
+    (entry) => entry.packageFormat === 'apk',
+  )
+  assert.equal(workflowEntries.length, 8)
   assert.deepStrictEqual(
     workflowEntries.map((entry) => `${entry.release}/${entry.subarch}`),
-    OPENWRT_SDK_MATRIX.map((entry) => `${entry.release}/${entry.subarch}`),
+    builtTargets.map((entry) => `${entry.release}/${entry.subarch}`),
   )
   for (const entry of workflowEntries) {
     const target = OPENWRT_SDK_MATRIX.find(

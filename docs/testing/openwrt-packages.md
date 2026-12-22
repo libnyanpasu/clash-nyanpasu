@@ -6,6 +6,8 @@ and the status of each milestone in the [OpenWrt roadmap](../design/openwrt-road
 
 The packages are development builds. They are produced as GitHub Actions run artifacts
 for developers to follow `main` on a router; they are not published to a feed or a release.
+CI builds the `apk` packages (OpenWrt 25.12 and later). OpenWrt 24.10 (`opkg`) support is
+kept in the sources but not built.
 
 ## Packages
 
@@ -27,8 +29,9 @@ None of the packages ships a Mihomo binary. Install one at the `core_bin` path
 (`/usr/bin/mihomo` by default) before starting the service.
 
 Releases and targets are listed in `OPENWRT_SDK_MATRIX` in
-`scripts/src/openwrt/matrix.ts`: 24.10 (`.ipk`), 25.12 and 26 snapshot (`.apk`), each
-for `x86_64`, `aarch64_generic`, `aarch64_cortex-a53` and `aarch64_cortex-a72`.
+`scripts/src/openwrt/matrix.ts`: 24.10 (`.ipk`, not built by CI), 25.12 and 26 snapshot
+(`.apk`), each for `x86_64`, `aarch64_generic`, `aarch64_cortex-a53` and
+`aarch64_cortex-a72`.
 
 ## Get nightly artifacts
 
@@ -39,7 +42,7 @@ nightly. Artifacts are kept for 14 days and are named
 
 ```sh
 gh run list --workflow target-dev-build.yaml --branch main --limit 5
-gh run download <run-id> --name openwrt-packages-24.10-x86_64 --dir ./openwrt-packages
+gh run download <run-id> --name openwrt-packages-25.12-x86_64 --dir ./openwrt-packages
 ```
 
 The package version is the root `package.json` version; the package release number is
@@ -94,7 +97,7 @@ The CI steps can be reproduced locally. All commands run from the repository roo
 Copy the packages for the router's release and subarch, then:
 
 ```sh
-# OpenWrt 24.10
+# OpenWrt 24.10 (local builds only)
 opkg update
 opkg install ./nyanpasu_*.ipk ./nyanpasu-webui_*.ipk ./luci-app-nyanpasu_*.ipk \
   ./luci-i18n-nyanpasu-zh-cn_*.ipk ./nyanpasu-tproxy_*.ipk
@@ -128,7 +131,7 @@ Mihomo. It needs podman, the packages laid out as `<release>-x86_64/` directorie
 pnpm run ops openwrt e2e-podman \
   --packages-dir dist/openwrt-packages \
   --core /path/to/mihomo \
-  --release all
+  --release 25.12
 ```
 
 | Release | Image                                               |

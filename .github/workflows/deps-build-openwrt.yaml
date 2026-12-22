@@ -136,19 +136,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 24.10 (opkg) stays in OPENWRT_SDK_MATRIX but is not built.
         include:
-          - release: '24.10'
-            subarch: x86_64
-            musl_arch: x86_64
-          - release: '24.10'
-            subarch: aarch64_generic
-            musl_arch: aarch64
-          - release: '24.10'
-            subarch: aarch64_cortex-a53
-            musl_arch: aarch64
-          - release: '24.10'
-            subarch: aarch64_cortex-a72
-            musl_arch: aarch64
           - release: '25.12'
             subarch: x86_64
             musl_arch: x86_64

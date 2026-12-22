@@ -101,7 +101,7 @@
     "createUpdaterArtifacts": "v1Compatible"
   },
   "build": {
-    "beforeBuildCommand": "pnpm run ops gen credits && pnpm run-p web:build \"ops gen git-info\" && echo $(pwd)",
+    "beforeBuildCommand": "pnpm run ops gen credits && pnpm run ops gen git-info && pnpm run web:build && echo $(pwd)",
     "frontendDist": "./tmp/dist",
     "beforeDevCommand": "pnpm run web:dev",
     "devUrl": "http://localhost:3000/"

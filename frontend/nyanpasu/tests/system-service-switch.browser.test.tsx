@@ -304,6 +304,47 @@ describe('SystemServiceSwitch', () => {
     onTestFinished(() => {})
   })
 
+  test('on mobile only a ready service can take the core, and turning off stays possible', async ({
+    onTestFinished,
+  }) => {
+    const platform: PlatformInfo = { surface: 'mobile', clientOs: 'unknown' }
+    const switchRow = (view: { container: Element }) =>
+      view.container.querySelector(
+        '[data-slot="system-service-switch-container"]',
+      )!
+
+    for (const [kind, text] of [
+      ['not_installed', 'Needs the KernelSU module'],
+      ['stopped', 'Start the service in KernelSU first'],
+      ['incompatible', 'Update the KernelSU module first'],
+    ] as const) {
+      const view = await renderSection({ view: { kind }, platform })
+      const toggle =
+        switchRow(view).querySelector<HTMLButtonElement>('[role="switch"]')!
+
+      expect(toggle.disabled).toBe(true)
+      expect(switchRow(view).textContent).toContain(text)
+      await view.unmount()
+    }
+
+    const offView = await renderSection({ view: { kind: 'ready' }, platform })
+    await page.getByRole('switch').click()
+    expect(mocks.serviceModeMutate).toHaveBeenCalledWith(true)
+    await offView.unmount()
+
+    mocks.serviceModeMutate.mockClear()
+    const onView = await renderSection({
+      view: { kind: 'not_installed', fallback: true },
+      modeValue: true,
+      platform,
+    })
+    await page.getByRole('switch').click()
+    expect(mocks.serviceModeMutate).toHaveBeenCalledWith(false)
+    await onView.unmount()
+
+    onTestFinished(() => {})
+  })
+
   test('routes enable failure into the card alert without showing a toast', async ({
     onTestFinished,
   }) => {

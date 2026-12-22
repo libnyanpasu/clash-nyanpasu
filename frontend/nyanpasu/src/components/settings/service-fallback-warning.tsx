@@ -1,23 +1,15 @@
 import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import {
+  getServiceModuleHint,
+  useServiceManagement,
+} from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
-import { useServiceView } from '@nyanpasu/query'
+import { useServiceView, type ServiceViewKind } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 
-/**
- * Why service mode, although switched on, is not what runs the core. The
- * backend runs the core locally whenever the service is not usable (#5443),
- * so the host the core actually runs on is the fact; the service status only
- * explains it. `null` while that is unknown or service mode is honoured.
- */
-export const useServiceFallbackReason = () => {
-  const view = useServiceView()
-
-  if (!view.fallback || view.kind === 'loading') {
-    return null
-  }
-
-  switch (view.kind) {
+const getAppReason = (kind: ServiceViewKind) => {
+  switch (kind) {
     case 'not_installed':
       return m.service_mode_fallback_not_installed()
     case 'incompatible':
@@ -28,6 +20,47 @@ export const useServiceFallbackReason = () => {
     default:
       return m.service_mode_fallback_unavailable()
   }
+}
+
+const getExternalReason = (kind: ServiceViewKind) => {
+  const hint = getServiceModuleHint(kind)
+
+  const getState = () => {
+    switch (kind) {
+      case 'not_installed':
+        return m.settings_system_proxy_system_service_ctrl_fallback_not_installed()
+      case 'incompatible':
+        return m.settings_system_proxy_system_service_ctrl_fallback_incompatible()
+      case 'stopped':
+      case 'exhausted':
+        return m.settings_system_proxy_system_service_ctrl_fallback_stopped()
+      default:
+        return m.settings_system_proxy_system_service_ctrl_fallback_unavailable()
+    }
+  }
+
+  return hint
+    ? m.service_module_state_with_hint({ state: getState(), hint })
+    : getState()
+}
+
+/**
+ * Why service mode, although switched on, is not what runs the core. The
+ * backend runs the core locally whenever the service is not usable (#5443),
+ * so the host the core actually runs on is the fact; the service status only
+ * explains it. `null` while that is unknown or service mode is honoured.
+ */
+export const useServiceFallbackReason = () => {
+  const view = useServiceView()
+  const management = useServiceManagement()
+
+  if (!view.fallback || view.kind === 'loading') {
+    return null
+  }
+
+  return management === 'external'
+    ? getExternalReason(view.kind)
+    : getAppReason(view.kind)
 }
 
 export default function ServiceFallbackWarning({

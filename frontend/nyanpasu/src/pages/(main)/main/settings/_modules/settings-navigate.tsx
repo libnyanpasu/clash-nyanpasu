@@ -33,8 +33,13 @@ import {
   RequireCapability,
   useCapabilities,
 } from '@/components/auth/capabilities'
+import { getServiceSettingsTitle } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
-import { Platform, PlatformDesktop } from '@nyanpasu/platform/react'
+import {
+  Platform,
+  PlatformDesktop,
+  useMatchesPlatform,
+} from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { Link, useLinkProps } from '@tanstack/react-router'
@@ -99,6 +104,7 @@ function SettingsNavigationItem({
 
 export default function SettingsNavigate() {
   const { canCall } = useCapabilities()
+  const isMobileApp = useMatchesPlatform('mobile')
   const { visible: isDebugVisible } = useDebugPageVisibility()
 
   // Check concrete command reachability via `canCall` (not just broad
@@ -128,8 +134,12 @@ export default function SettingsNavigate() {
             to="/main/settings/system/service"
             color="green"
             icon={<PowerSettingsNewRounded />}
-            label={m.settings_label_service()}
-            description={m.settings_label_service_description()}
+            label={getServiceSettingsTitle(isMobileApp)}
+            description={
+              isMobileApp
+                ? m.settings_label_service_description_mobile()
+                : m.settings_label_service_description()
+            }
           />
         )}
       </NavigationListGroup>

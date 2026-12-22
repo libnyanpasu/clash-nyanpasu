@@ -20,9 +20,13 @@ import { Dialog, DialogTrigger } from '@nyanpasu/ui/dialog'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
+import {
+  getServiceModuleHint,
+  useServiceManagement,
+  type ServiceManagement,
+} from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
-import { usePlatform } from '@nyanpasu/platform/react'
 import {
   useServiceView,
   type ServiceBusyPhase,
@@ -170,11 +174,26 @@ const getBadgeDescriptor = (
   }
 }
 
-const getSummaryText = (view: ServiceView, isDesktop: boolean) => {
-  if (!isDesktop) {
-    return m.settings_system_proxy_system_service_ctrl_summary_desktop_only()
+const getExternalSummaryText = (view: ServiceView): string | null => {
+  switch (view.kind) {
+    case 'not_installed':
+      return m.settings_system_proxy_system_service_ctrl_summary_module_not_installed()
+    case 'stopped':
+    case 'exhausted':
+      return getServiceModuleHint(view.kind)
+    case 'incompatible':
+      return m.service_module_state_with_hint({
+        state: getDesktopSummaryText(view),
+        hint: m.service_module_hint_update(),
+      })
+    case 'busy':
+      return m.settings_system_proxy_system_service_ctrl_summary_module_busy()
+    default:
+      return null
   }
+}
 
+const getDesktopSummaryText = (view: ServiceView) => {
   switch (view.kind) {
     case 'not_installed':
       return m.settings_system_proxy_system_service_ctrl_summary_not_installed()
@@ -208,6 +227,17 @@ const getSummaryText = (view: ServiceView, isDesktop: boolean) => {
     case 'loading':
       return ''
   }
+}
+
+const getSummaryText = (view: ServiceView, management: ServiceManagement) => {
+  if (management === 'none') {
+    return m.settings_system_proxy_system_service_ctrl_summary_desktop_only()
+  }
+
+  const external =
+    management === 'external' ? getExternalSummaryText(view) : null
+
+  return external ?? getDesktopSummaryText(view)
 }
 
 const getFallbackText = (view: ServiceView): string | null => {
@@ -377,10 +407,10 @@ const ServiceFacts = ({ view }: { view: ServiceView }) => {
 
 const ServiceNotice = ({
   view,
-  isDesktop,
+  managedByApp,
 }: {
   view: ServiceView
-  isDesktop: boolean
+  managedByApp: boolean
 }) => {
   const { failure } = useServiceOperation()
 
@@ -398,7 +428,7 @@ const ServiceNotice = ({
           <AlertDescription className="flex flex-col items-start gap-2">
             <span className="break-words">{formatError(failure.error)}</span>
 
-            {isDesktop && (
+            {managedByApp && (
               <DialogTrigger asChild>
                 <button
                   type="button"
@@ -440,14 +470,14 @@ const ServiceNotice = ({
 
 const ServicePrimaryAction = ({
   view,
-  isDesktop,
+  managedByApp,
 }: {
   view: ServiceView
-  isDesktop: boolean
+  managedByApp: boolean
 }) => {
   const { pending, failure, run } = useServiceOperation()
 
-  if (!isDesktop || view.kind === 'loading') {
+  if (!managedByApp || view.kind === 'loading') {
     return null
   }
 
@@ -503,7 +533,8 @@ const ServicePrimaryAction = ({
 
 export default function SystemServiceCard() {
   const view = useServiceView()
-  const isDesktop = usePlatform().surface === 'desktop'
+  const management = useServiceManagement()
+  const managedByApp = management === 'app'
   const tone = resolveBadgeTone(view)
 
   // The manual commands open from the error notice and from the menu.
@@ -532,7 +563,7 @@ export default function SystemServiceCard() {
                 <Skeleton variant="text" className="h-4 w-48 max-w-full" />
               ) : (
                 <p className="text-on-surface-variant text-sm leading-snug">
-                  {getSummaryText(view, isDesktop)}
+                  {getSummaryText(view, management)}
                 </p>
               )}
             </div>
@@ -540,13 +571,13 @@ export default function SystemServiceCard() {
 
           <ServiceFacts view={view} />
 
-          <ServiceNotice view={view} isDesktop={isDesktop} />
+          <ServiceNotice view={view} managedByApp={managedByApp} />
         </SettingsCardContent>
 
         {view.kind !== 'loading' && (
           <SettingsCardFooter className="flex-row flex-wrap items-center">
             <ReadOnlyScope permissions={['system:write']} banner={false}>
-              <ServicePrimaryAction view={view} isDesktop={isDesktop} />
+              <ServicePrimaryAction view={view} managedByApp={managedByApp} />
             </ReadOnlyScope>
 
             <ServiceActionsMenu view={view} />
@@ -554,7 +585,7 @@ export default function SystemServiceCard() {
         )}
       </SettingsCard>
 
-      {isDesktop && <ServiceManualCommandDialog />}
+      {managedByApp && <ServiceManualCommandDialog />}
     </Dialog>
   )
 }

@@ -1,6 +1,8 @@
 import NetworkPing from '~icons/material-symbols/network-ping-rounded'
 import SettingsEthernet from '~icons/material-symbols/settings-ethernet-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
+import WarningRounded from '~icons/material-symbols/warning-rounded'
+import { Alert, AlertContent, AlertDescription } from '@nyanpasu/ui/alert'
 import { Button, ButtonProps } from '@nyanpasu/ui/button'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { ShapeToggle } from '@nyanpasu/ui/shape-toggle'
@@ -105,7 +107,8 @@ export const TunModeButton = ({
   compact?: boolean
   elastic?: boolean
 }) => {
-  const { execute, isPending, isActive, disabled } = useTunMode()
+  const { execute, isPending, isActive, disabled, inactiveReason } =
+    useTunMode()
   if (presentation === 'cookie')
     return (
       <ShapeToggle
@@ -115,11 +118,23 @@ export const TunModeButton = ({
         active={Boolean(isActive)}
         loading={isPending}
         onClick={execute}
-        icon={<SettingsEthernet />}
-        label={m.settings_system_proxy_tun_mode_label()}
+        icon={
+          inactiveReason ? (
+            <WarningRounded className="text-amber-600 dark:text-yellow-400" />
+          ) : (
+            <SettingsEthernet />
+          )
+        }
+        label={
+          inactiveReason
+            ? m.settings_system_proxy_tun_mode_not_in_effect()
+            : m.settings_system_proxy_tun_mode_label()
+        }
         disabled={disabled || props.disabled}
         title={
-          disabled ? m.error_transparent_proxy_tun_conflict() : props.title
+          disabled
+            ? m.error_transparent_proxy_tun_conflict()
+            : (inactiveReason ?? props.title)
         }
       />
     )
@@ -131,11 +146,43 @@ export const TunModeButton = ({
       onClick={execute}
       isActive={isActive}
       disabled={disabled || props.disabled}
-      title={disabled ? m.error_transparent_proxy_tun_conflict() : props.title}
+      title={
+        disabled
+          ? m.error_transparent_proxy_tun_conflict()
+          : (inactiveReason ?? props.title)
+      }
+      className={cn(
+        inactiveReason && 'bg-tertiary-container text-on-tertiary-container',
+        props.className,
+      )}
     >
-      <SettingsEthernet />
-      <span>{m.settings_system_proxy_tun_mode_label()}</span>
+      {inactiveReason ? <WarningRounded /> : <SettingsEthernet />}
+      <span>
+        {inactiveReason
+          ? m.settings_system_proxy_tun_mode_not_in_effect()
+          : m.settings_system_proxy_tun_mode_label()}
+      </span>
     </ProxyButton>
+  )
+}
+
+/** The full reason under the toggles, since a phone has no hover. */
+export const TunModeInactiveNotice = () => {
+  const { inactiveReason } = useTunMode()
+
+  if (!inactiveReason) return null
+
+  return (
+    <Alert
+      variant="tonal"
+      tone="warning"
+      icon={<WarningRounded />}
+      data-slot="tun-mode-inactive-notice"
+    >
+      <AlertContent>
+        <AlertDescription>{inactiveReason}</AlertDescription>
+      </AlertContent>
+    </Alert>
   )
 }
 

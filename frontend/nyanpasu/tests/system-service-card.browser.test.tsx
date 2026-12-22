@@ -3,6 +3,7 @@ import '@nyanpasu/theme/styles/theme.css'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
+import { m } from '@/paraglide/messages'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type { ServiceView } from '@nyanpasu/query'
@@ -603,5 +604,64 @@ describe('SystemServiceCard', () => {
     )!
     expect(badge.getBoundingClientRect().width).toBeGreaterThan(0)
     expect(primary.getBoundingClientRect().width).toBeGreaterThan(0)
+  })
+
+  test('tells a mobile user what to do in KernelSU and offers no daemon actions', async ({
+    onTestFinished,
+  }) => {
+    const cases: { view: Partial<ServiceView>; text: string }[] = [
+      {
+        view: { kind: 'not_installed' },
+        text: m.settings_system_proxy_system_service_ctrl_summary_module_not_installed(),
+      },
+      {
+        view: { kind: 'stopped', canUninstall: true },
+        text: m.service_module_hint_start(),
+      },
+      {
+        view: { kind: 'exhausted', canUninstall: true },
+        text: m.service_module_hint_start(),
+      },
+      {
+        view: {
+          kind: 'incompatible',
+          serviceVersion: '1.9.0',
+          requiredVersion: '2.0.0',
+          canUninstall: true,
+        },
+        text: m.service_module_hint_update(),
+      },
+    ]
+
+    for (const item of cases) {
+      const view = await renderCard({
+        view: item.view,
+        platform: { surface: 'mobile', clientOs: 'unknown' },
+      })
+
+      expect(view.container.textContent).toContain(item.text)
+      expect(view.container.textContent).not.toContain(
+        m.settings_system_proxy_system_service_ctrl_summary_desktop_only(),
+      )
+      expect(
+        view.container.querySelector(
+          '[data-slot="system-service-primary-action"]',
+        ),
+      ).toBeNull()
+
+      await page
+        .elementLocator(
+          view.container.querySelector(
+            '[data-slot="system-service-actions-menu"]',
+          )!,
+        )
+        .click()
+      await expect.element(page.getByRole('menuitem')).toBeVisible()
+      expect(page.getByRole('menuitem').elements()).toHaveLength(1)
+
+      await view.unmount()
+    }
+
+    onTestFinished(() => {})
   })
 })

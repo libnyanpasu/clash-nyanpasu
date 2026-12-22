@@ -1,4 +1,5 @@
 import './core-status.css'
+import { useServiceManagement } from '@/hooks/use-service-management'
 import type { CoreView } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { Widget, WidgetContent, WidgetHeader, WidgetTitle } from '../core'
@@ -49,6 +50,8 @@ function CoreTileFooter({
   onRestartCore?: () => void
   onRetryStatus?: () => void
 }) {
+  const serviceManagement = useServiceManagement()
+
   if (view.kind === 'loading') {
     return null
   }
@@ -63,7 +66,11 @@ function CoreTileFooter({
     )
   }
 
-  const issue = resolveCoreIssue(view, { summaryError, restartFailed })
+  const issue = resolveCoreIssue(view, {
+    summaryError,
+    restartFailed,
+    serviceManagement,
+  })
 
   if (!issue) {
     return null

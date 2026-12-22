@@ -13,6 +13,7 @@ import { PageTitle } from '@/components/page-title'
 import {
   SystemProxyButton,
   TunModeButton,
+  TunModeInactiveNotice,
 } from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
@@ -61,6 +62,8 @@ const ProxyMode = () => {
               <TransparentProxyButton />
             </PlatformLinux>
           </div>
+
+          <TunModeInactiveNotice />
         </ItemGroup>
       </ReadOnlyScope>
 

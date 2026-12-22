@@ -1,3 +1,7 @@
+import {
+  getServiceModuleHint,
+  type ServiceManagement,
+} from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import type { CoreView, CoreViewKind, ServiceView } from '@nyanpasu/query'
@@ -241,7 +245,11 @@ const resolveFallbackCopy = (
 
 export function resolveCoreIssue(
   view: CoreView,
-  options: { summaryError?: unknown; restartFailed?: boolean } = {},
+  options: {
+    summaryError?: unknown
+    restartFailed?: boolean
+    serviceManagement?: ServiceManagement
+  } = {},
 ): ResolvedCoreIssue | null {
   const spec = CORE_PRESENTATION[view.kind]
 
@@ -403,13 +411,21 @@ export function resolveCoreIssue(
       }
     case 'fallback': {
       const fallback = resolveFallbackCopy(view.service)
+      // The app has no service action to offer, so the detail says what to do.
+      const moduleHint =
+        options.serviceManagement === 'external'
+          ? getServiceModuleHint(view.service.kind)
+          : null
 
       return {
         tone: spec.issueTone,
         icon: spec.issueIcon,
         headline: fallback.headline,
-        detail: fallback.detail,
-        primaryAction: fallback.primaryAction,
+        detail: moduleHint ?? fallback.detail,
+        primaryAction:
+          options.serviceManagement === 'external'
+            ? null
+            : fallback.primaryAction,
         secondaryAction: 'open_service_settings',
         announce: spec.announceIssue,
       }

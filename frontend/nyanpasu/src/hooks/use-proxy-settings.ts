@@ -1,5 +1,9 @@
 import { useCapabilities } from '@/components/auth/capabilities'
 import { useBlockTask } from '@/components/providers/block-task-provider'
+import {
+  getServiceModuleHint,
+  useServiceManagement,
+} from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -10,6 +14,7 @@ import {
   useClashSystemSetting,
   useClashSystemSettings,
   useQueryApi,
+  useServiceView,
   useSetting,
   useSystemSetting,
 } from '@nyanpasu/query'
@@ -51,6 +56,24 @@ export const useTunMode = () => {
   })
   const tunValue = canControl ? tunMode.value : tunSafe.value
   const transparentProxy = useClashSetting('transparent_proxy')
+  const serviceManagement = useServiceManagement()
+  const service = useServiceView()
+  const moduleHint =
+    service.kind === 'ready' && !service.modeEnabled
+      ? null
+      : getServiceModuleHint(service.kind)
+  const serviceHint = moduleHint ?? m.service_module_hint_enable_mode()
+  // Why the saved setting captures nothing, where only the service can.
+  const inactiveReason =
+    serviceManagement === 'external' &&
+    tunValue &&
+    service.coreHost === 'local' &&
+    service.kind !== 'loading' &&
+    !service.hostSwitching
+      ? m.settings_system_proxy_tun_mode_not_in_effect_reason({
+          hint: serviceHint,
+        })
+      : null
   const disabled =
     !canControl ||
     (!tunValue &&
@@ -58,6 +81,22 @@ export const useTunMode = () => {
       transparentProxy.value.mode !== 'disabled')
 
   const blockTask = useBlockTask('tun-mode', async () => {
+    // On Android only the service may create the TUN device, not the app's own
+    // core.
+    if (
+      serviceManagement === 'external' &&
+      !tunValue &&
+      service.coreHost !== 'service'
+    ) {
+      await message(
+        m.settings_system_proxy_tun_mode_requires_service({
+          hint: serviceHint,
+        }),
+        { title: m.settings_system_proxy_tun_mode_label() },
+      )
+      return
+    }
+
     await tunMode.upsert(!tunValue)
   })
 
@@ -65,6 +104,7 @@ export const useTunMode = () => {
     ...blockTask,
     isActive: Boolean(tunValue),
     disabled,
+    inactiveReason,
   }
 }
 

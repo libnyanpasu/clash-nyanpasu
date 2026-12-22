@@ -10,6 +10,8 @@ import { CoreShortcutsWidget } from '@/components/widgets/legacy-widgets'
 import { DashboardProvider } from '@/components/widgets/provider'
 import { m } from '@/paraglide/messages'
 import { DndContext } from '@dnd-kit/core'
+import type { PlatformInfo } from '@nyanpasu/platform'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import { KvStorageProvider, RpcProvider } from '@nyanpasu/query/provider'
 import {
   createIconTransport,
@@ -74,6 +76,7 @@ function mountWidget(
     appSettings?: Record<string, unknown>
     clashSettings?: Record<string, unknown>
     restartError?: Error
+    platform?: PlatformInfo
   },
   size: { w: number; h: number; width: number; height: number } = {
     w: 4,
@@ -130,46 +133,51 @@ function mountWidget(
   document.body.append(container)
   const root = createRoot(container)
   root.render(
-    <RpcProvider rpc={rpc}>
-      <QueryClientProvider client={client}>
-        <BlockTaskProvider>
-          <KvStorageProvider>
-            <DashboardProvider>
-              <TooltipProvider>
-                <DndContext>
-                  <DndGridProvider
-                    value={{
-                      displayItems: [
-                        { id: 'core', x: 0, y: 0, w: size.w, h: size.h },
-                      ],
-                      getItemRect: () => ({
-                        left: 0,
-                        top: 0,
-                        width: size.width,
-                        height: size.height,
-                      }),
-                      dropInfoMap: {},
-                      activeItemId: null,
-                      resizingItemId: null,
-                      disabled: true,
-                      sourceOnly: false,
-                      dragIdPrefix: '',
-                      isOverlay: false,
-                      constraintsMapRef: { current: {} },
-                      onResizeStart: () => {},
-                      onResizeMove: () => {},
-                      onResizeEnd: () => {},
-                    }}
-                  >
-                    <CoreShortcutsWidget id="core" onCloseClick={() => {}} />
-                  </DndGridProvider>
-                </DndContext>
-              </TooltipProvider>
-            </DashboardProvider>
-          </KvStorageProvider>
-        </BlockTaskProvider>
-      </QueryClientProvider>
-    </RpcProvider>,
+    <PlatformProvider
+      platform={summaries.platform ?? { surface: 'desktop', clientOs: 'linux' }}
+      window={null}
+    >
+      <RpcProvider rpc={rpc}>
+        <QueryClientProvider client={client}>
+          <BlockTaskProvider>
+            <KvStorageProvider>
+              <DashboardProvider>
+                <TooltipProvider>
+                  <DndContext>
+                    <DndGridProvider
+                      value={{
+                        displayItems: [
+                          { id: 'core', x: 0, y: 0, w: size.w, h: size.h },
+                        ],
+                        getItemRect: () => ({
+                          left: 0,
+                          top: 0,
+                          width: size.width,
+                          height: size.height,
+                        }),
+                        dropInfoMap: {},
+                        activeItemId: null,
+                        resizingItemId: null,
+                        disabled: true,
+                        sourceOnly: false,
+                        dragIdPrefix: '',
+                        isOverlay: false,
+                        constraintsMapRef: { current: {} },
+                        onResizeStart: () => {},
+                        onResizeMove: () => {},
+                        onResizeEnd: () => {},
+                      }}
+                    >
+                      <CoreShortcutsWidget id="core" onCloseClick={() => {}} />
+                    </DndGridProvider>
+                  </DndContext>
+                </TooltipProvider>
+              </DashboardProvider>
+            </KvStorageProvider>
+          </BlockTaskProvider>
+        </QueryClientProvider>
+      </RpcProvider>
+    </PlatformProvider>,
   )
   onTestFinished(() => {
     root.unmount()
@@ -390,6 +398,26 @@ test('incompatible service fallback shows tertiary host badge and navigates to s
     m.dashboard_widget_core_action_go_update(),
   )
   expect(widget.primaryAction()?.getAttribute('href')).toBe(
+    '/main/settings/system/service',
+  )
+})
+
+test('mobile fallback says to install the module instead of offering install', async ({
+  onTestFinished,
+}) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', { Running: { epoch: 1 } }),
+    service: service('not_installed', 'not_installed'),
+    appSettings: { enable_service_mode: true },
+    platform: { surface: 'mobile', clientOs: 'unknown' },
+  })
+
+  await expect
+    .poll(widget.headline)
+    .toBe(m.dashboard_widget_core_issue_fallback_not_installed())
+  expect(widget.detail()).toBe(m.service_module_hint_install())
+  expect(widget.primaryAction()).toBeNull()
+  expect(widget.secondaryAction()?.getAttribute('href')).toBe(
     '/main/settings/system/service',
   )
 })

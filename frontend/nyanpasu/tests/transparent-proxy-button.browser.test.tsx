@@ -7,9 +7,11 @@ import { render } from 'vitest-browser-react'
 import {
   SystemProxyButton,
   TunModeButton,
+  TunModeInactiveNotice,
   TransparentProxyButton as WidgetTransparentProxyButton,
 } from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
+import { message } from '@/utils/notification'
 import TransparentProxyButton from '../src/pages/(main)/main/settings/system/proxy/_modules/transparent-proxy-button'
 import { AllPermissions } from './all-permissions'
 
@@ -19,18 +21,26 @@ const backend = vi.hoisted(() => ({
   actualActive: false,
   actualMode: null as string | null,
   upsert: vi.fn(),
+  tunUpsert: vi.fn(),
   invalidate: vi.fn(),
+  mobile: false,
+  coreHost: 'service' as string | null,
 }))
 
 vi.mock('@nyanpasu/platform/react', () => ({
   useMatchesPlatform: (condition: unknown) =>
-    condition !== 'browser' && condition !== 'mobile',
+    condition === 'mobile'
+      ? backend.mobile
+      : condition !== 'browser' && !(backend.mobile && condition === 'desktop'),
 }))
 vi.mock('@nyanpasu/query', () => ({
   useSetting: (key: string) => ({ value: backend.values[key] }),
   useSystemSetting: (key: string) => ({ value: backend.values[key] }),
   useClashSetting: (key: string) => ({ value: backend.values[key] }),
-  useClashSystemSetting: (key: string) => ({ value: backend.values[key] }),
+  useClashSystemSetting: (key: string) => ({
+    value: backend.values[key],
+    upsert: backend.tunUpsert,
+  }),
   useClashSettings: () => ({ query: { data: undefined } }),
   useClashSystemSettings: () => {
     const [value, setValue] = useState(backend.values)
@@ -51,6 +61,11 @@ vi.mock('@nyanpasu/query', () => ({
       },
     }
   },
+  useServiceView: () => ({
+    kind: 'not_installed',
+    modeEnabled: false,
+    coreHost: backend.coreHost,
+  }),
   useQueryApi: () => ({
     queries: {
       getTransparentProxyStatusSummary: () => ({
@@ -380,4 +395,94 @@ test('the dashboard shortcut uses the same capture action', async ({
       tproxy_port: { kind: 'fixed', start_port: 7894 },
     })
   await expect.element(button).toHaveAttribute('aria-checked', 'true')
+})
+
+test('mobile TUN asks for the module while the app runs the core', async ({
+  onTestFinished,
+}) => {
+  backend.values = {
+    enable_tun_mode: false,
+    transparent_proxy: { mode: 'disabled' },
+  }
+  backend.mobile = true
+  backend.coreHost = 'local'
+  const view = await render(<TunModeButton />, { wrapper: AllPermissions })
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+    backend.mobile = false
+    backend.coreHost = 'service'
+  })
+  await view
+    .getByRole('button', { name: m.settings_system_proxy_tun_mode_label() })
+    .click()
+  await expect
+    .poll(() => vi.mocked(message).mock.calls[0]?.[0])
+    .toBe(
+      m.settings_system_proxy_tun_mode_requires_service({
+        hint: m.service_module_hint_install(),
+      }),
+    )
+  expect(backend.upsert).not.toHaveBeenCalled()
+})
+
+test('mobile shows a saved TUN mode as not in effect and lets it be turned off', async ({
+  onTestFinished,
+}) => {
+  backend.values = {
+    enable_tun_mode: true,
+    transparent_proxy: { mode: 'disabled' },
+  }
+  backend.mobile = true
+  backend.coreHost = 'local'
+  const view = await render(
+    <>
+      <TunModeButton />
+      <TunModeInactiveNotice />
+    </>,
+    { wrapper: AllPermissions },
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+    backend.mobile = false
+    backend.coreHost = 'service'
+  })
+  await expect
+    .element(
+      view.getByText(
+        m.settings_system_proxy_tun_mode_not_in_effect_reason({
+          hint: m.service_module_hint_install(),
+        }),
+      ),
+    )
+    .toBeVisible()
+  const button = view.getByRole('button', {
+    name: m.settings_system_proxy_tun_mode_not_in_effect(),
+  })
+  await button.click()
+  await expect.poll(() => backend.tunUpsert.mock.calls).toEqual([[false]])
+})
+
+test.each([
+  { name: 'on desktop', mobile: false, coreHost: 'local' },
+  { name: 'while the host is unknown', mobile: true, coreHost: null },
+])('TUN keeps its plain on state $name', async ({ mobile, coreHost }) => {
+  backend.values = {
+    enable_tun_mode: true,
+    transparent_proxy: { mode: 'disabled' },
+  }
+  backend.mobile = mobile
+  backend.coreHost = coreHost
+  const view = await render(<TunModeButton />, { wrapper: AllPermissions })
+  await expect
+    .element(
+      view.getByRole('button', {
+        name: m.settings_system_proxy_tun_mode_label(),
+      }),
+    )
+    .toHaveAttribute('data-active', 'true')
+  await view.unmount()
+  backend.mobile = false
+  backend.coreHost = 'service'
 })

@@ -1795,6 +1795,7 @@
   "proxies_node_sort_name": "Name",
   "proxies_node_sort_delay": "Latency",
   "proxies_node_hide_unavailable": "Hide unavailable",
+  "proxies_node_filter_button_hidden": "Filter and sort, unavailable nodes hidden",
   "proxies_node_no_match": "No matching proxies",
   "proxies_locate_current_node": "Locate current proxy",
   "proxies_node_view_save_failed": "Could not save the proxy view",

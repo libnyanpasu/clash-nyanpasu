@@ -1714,6 +1714,7 @@
   "proxies_node_sort_name": "名称",
   "proxies_node_sort_delay": "延迟",
   "proxies_node_hide_unavailable": "隐藏不可用",
+  "proxies_node_filter_button_hidden": "筛选与排序，已隐藏不可用节点",
   "proxies_node_no_match": "没有匹配的代理",
   "proxies_locate_current_node": "定位当前代理",
   "proxies_node_view_save_failed": "无法保存代理视图",

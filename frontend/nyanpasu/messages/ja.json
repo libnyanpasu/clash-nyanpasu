@@ -1714,6 +1714,7 @@
   "proxies_node_sort_name": "名前",
   "proxies_node_sort_delay": "遅延",
   "proxies_node_hide_unavailable": "利用できないものを非表示",
+  "proxies_node_filter_button_hidden": "絞り込みと並べ替え、利用できないノードは非表示",
   "proxies_node_no_match": "一致するプロキシがありません",
   "proxies_locate_current_node": "現在のプロキシを表示",
   "proxies_node_view_save_failed": "プロキシの表示設定を保存できませんでした",

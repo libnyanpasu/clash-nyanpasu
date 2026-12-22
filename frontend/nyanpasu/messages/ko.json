@@ -1714,6 +1714,7 @@
   "proxies_node_sort_name": "이름",
   "proxies_node_sort_delay": "지연 시간",
   "proxies_node_hide_unavailable": "사용 불가 숨기기",
+  "proxies_node_filter_button_hidden": "필터 및 정렬, 사용할 수 없는 노드 숨김",
   "proxies_node_no_match": "일치하는 프록시 없음",
   "proxies_locate_current_node": "현재 프록시 찾기",
   "proxies_node_view_save_failed": "프록시 보기를 저장하지 못했습니다",

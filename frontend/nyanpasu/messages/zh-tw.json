@@ -1714,6 +1714,7 @@
   "proxies_node_sort_name": "名稱",
   "proxies_node_sort_delay": "延遲",
   "proxies_node_hide_unavailable": "隱藏不可用",
+  "proxies_node_filter_button_hidden": "篩選與排序，已隱藏不可用節點",
   "proxies_node_no_match": "沒有符合的 Proxy",
   "proxies_locate_current_node": "定位目前 Proxy",
   "proxies_node_view_save_failed": "無法儲存 Proxy 檢視",

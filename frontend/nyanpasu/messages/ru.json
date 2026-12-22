@@ -1783,6 +1783,7 @@
   "proxies_node_sort_name": "Имя",
   "proxies_node_sort_delay": "Задержка",
   "proxies_node_hide_unavailable": "Скрыть недоступные",
+  "proxies_node_filter_button_hidden": "Фильтр и сортировка, недоступные узлы скрыты",
   "proxies_node_no_match": "Нет подходящих узлов",
   "proxies_locate_current_node": "Найти текущий узел",
   "proxies_node_view_save_failed": "Не удалось сохранить вид узлов",

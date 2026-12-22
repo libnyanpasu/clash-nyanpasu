@@ -244,10 +244,11 @@ export const MobileNavbar = () => {
 /**
  * The floating narrow-window navbar. A subpage has a way back to its parent,
  * so the navbar slides away there and leaves the bottom of the window to the
- * page's own controls.
+ * page's own controls. A page beside its hub's sidebar is not such a subpage.
  */
 export const MobileNavbarDock = () => {
-  const isSubpage = useCrumbParent() !== undefined
+  const parent = useCrumbParent()
+  const isSubpage = parent !== undefined && !parent.onScreen
   const dockRef = useRef<HTMLDivElement>(null)
 
   useFloatingObstacle('mobile-navbar-dock', dockRef, {
@@ -261,7 +262,7 @@ export const MobileNavbarDock = () => {
       ref={dockRef}
       className={cn(
         'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
-        'h-16 p-2',
+        'mx-auto h-16 max-w-110 p-2',
         glassSurfaceVariants(),
         'transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none',
         'data-hidden:translate-y-[calc(100%+1rem+env(safe-area-inset-bottom))] data-hidden:opacity-0',

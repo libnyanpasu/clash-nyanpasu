@@ -7,8 +7,8 @@ import {
   type SetStateAction,
 } from 'react'
 
-// The card list owns its sorting, while its menu belongs in the page title
-// above it; the title holds a slot that the list portals the menu into.
+// The card list owns its sorting, while its choices belong in the filter
+// drawer; the drawer holds a slot that the list portals them into.
 const CardSortSlotContext = createContext<
   [HTMLElement | null, Dispatch<SetStateAction<HTMLElement | null>>] | null
 >(null)
@@ -19,8 +19,8 @@ export function CardSortSlotProvider({ children }: PropsWithChildren) {
   return <CardSortSlotContext value={slot}>{children}</CardSortSlotContext>
 }
 
-/** Where the card list's sort menu shows, in the page title's actions. */
-export function CardSortMenuSlot() {
+/** Where the card list's sort choices show. */
+export function CardSortSlot() {
   const setSlot = use(CardSortSlotContext)?.[1]
 
   return (
@@ -32,7 +32,7 @@ export function CardSortMenuSlot() {
   )
 }
 
-/** The element to portal the sort menu into; null outside a page title. */
+/** The element to portal the sort choices into; null while none shows. */
 export function useCardSortSlot() {
   return use(CardSortSlotContext)?.[0] ?? null
 }

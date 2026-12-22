@@ -1,8 +1,9 @@
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
-import { useIsMobile } from '@nyanpasu/hooks'
+import { useIsCompact, useIsMobile } from '@nyanpasu/hooks'
+import { useClashProxies } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 import ProxiesNavigate from './_modules/proxies-navigate'
 
 export const Route = createFileRoute('/(main)/main/proxies/')({
@@ -13,11 +14,31 @@ export const Route = createFileRoute('/(main)/main/proxies/')({
   staticData: { layout: 'fill' },
 })
 
+// Opens the group the top navbar links to. A component of its own, so that only
+// a window that redirects subscribes to the proxies.
+function DefaultGroupRedirect() {
+  const {
+    proxies: { data: proxies },
+  } = useClashProxies()
+
+  const firstGroup = proxies?.groups[0]?.name
+
+  return firstGroup ? (
+    <Navigate
+      to="/main/proxies/group/$name"
+      params={{ name: firstGroup }}
+      search={(previous) => ({ q: previous.q })}
+      replace
+    />
+  ) : null
+}
+
 function RouteComponent() {
+  const isCompact = useIsCompact()
   const isMobile = useIsMobile()
 
-  if (!isMobile) {
-    return null
+  if (!isCompact) {
+    return isMobile ? <DefaultGroupRedirect /> : null
   }
 
   return (

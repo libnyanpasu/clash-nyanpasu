@@ -46,7 +46,11 @@ export const Route = createFileRoute('/(main)/main/connections')({
     })
   },
   staticData: {
-    crumb: { title: () => m.navbar_label_connections(), hub: true },
+    crumb: {
+      title: () => m.navbar_label_connections(),
+      hub: true,
+      medium: true,
+    },
   },
   validateSearch: z.object({
     proxy: z.string().optional().nullable(),

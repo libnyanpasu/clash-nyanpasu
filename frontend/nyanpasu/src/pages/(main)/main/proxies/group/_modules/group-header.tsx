@@ -15,10 +15,10 @@ export default function GroupHeader({
         'sticky top-0 z-10 transition-[padding] duration-500',
         'bg-surface-container-low dark:bg-surface',
         'flex flex-col',
-        'pr-4 pl-2 md:pl-4',
+        'pr-4 pl-2 sm:pl-4',
         'group-data-[scroll-direction=down]/proxies-content:pr-6',
         'group-data-[scroll-direction=down]/proxies-content:pl-3',
-        'group-data-[scroll-direction=down]/proxies-content:md:pl-6',
+        'group-data-[scroll-direction=down]/proxies-content:sm:pl-6',
         className,
       )}
       {...props}

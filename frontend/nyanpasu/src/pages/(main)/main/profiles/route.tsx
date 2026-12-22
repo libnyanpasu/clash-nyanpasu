@@ -17,7 +17,7 @@ import ProfilesNavigate from './_modules/profiles-navigate'
 export const Route = createFileRoute('/(main)/main/profiles')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_profiles(), hub: true },
+    crumb: { title: () => m.navbar_label_profiles(), hub: true, medium: true },
   },
 })
 
@@ -76,7 +76,7 @@ function ProfilesLayout() {
             className={cn(
               // A zero basis splits the width 2.5:1 with the sidebar regardless of
               // the routed content, so the sidebar keeps its width across routes.
-              'group/profiles-content flex-[2.5_1_0%]',
+              'group/profiles-content flex-[2.5_1_0%] max-md:min-w-0',
               // for AnimatedOutletPreset transition to work properly,
               // the scroll area must have overflow: clip
               'overflow-clip',
@@ -88,6 +88,9 @@ function ProfilesLayout() {
               // The tool pages sit on the darker ground so their grouped rows
               // read as raised surfaces.
               'data-[layout=fill]:dark:bg-surface',
+              // A tool page shown beside the sidebar keeps clear of the navbar:
+              // the sidebar's scroll area stops the layout from doing it.
+              'sm:max-md:data-[layout=fill]:pb-(--app-bottom-inset)',
             )}
             data-layout={layout}
             data-slot="profiles-content-scroll-area"

@@ -72,6 +72,7 @@ export const ConnectionCard = memo(function ConnectionCard({
   uploadSpeed,
   search,
   focused,
+  selected,
   onViewDetails,
   onCloseConnection,
 }: {
@@ -91,6 +92,8 @@ export const ConnectionCard = memo(function ConnectionCard({
   search: string
   /** Highlighted as the connection the page was returned to. */
   focused?: boolean
+  /** Its details show beside the list. */
+  selected?: boolean
   onViewDetails: () => void
   /** Absent for a connection that is already closed. */
   onCloseConnection?: () => void
@@ -108,10 +111,12 @@ export const ConnectionCard = memo(function ConnectionCard({
       className={cn(
         'relative flex flex-col gap-2 py-3 pr-2 pl-4',
         'rounded-large-increased bg-surface-container-lowest dark:bg-surface-container',
+        'data-selected:bg-secondary-container dark:data-selected:bg-secondary-container',
       )}
       style={focused ? focusHighlightStyle : undefined}
       data-slot="connection-card"
       data-focused={focused}
+      data-selected={selected ? '' : undefined}
     >
       {/* The whole card opens the details; the menu stays above it. */}
       <button
@@ -123,6 +128,7 @@ export const ConnectionCard = memo(function ConnectionCard({
           'transition-colors',
         )}
         aria-label={host}
+        aria-current={selected ? 'true' : undefined}
         data-slot="connection-card-open"
         onClick={onViewDetails}
       />
@@ -171,7 +177,7 @@ export const ConnectionCard = memo(function ConnectionCard({
           variant="secondary"
           size="md"
           shape="rounded"
-          className="min-w-0 justify-start"
+          className="min-w-0 shrink justify-start"
         >
           <span className="truncate">
             {rule.payload && (

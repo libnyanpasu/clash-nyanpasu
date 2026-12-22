@@ -297,6 +297,7 @@ export interface ButtonProps
   asChild?: boolean
   loading?: boolean
   disableRipple?: boolean
+  ref?: React.Ref<HTMLButtonElement>
 }
 
 export const Button = ({

@@ -1,8 +1,8 @@
 import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
-import { useIsMobile } from '@nyanpasu/hooks'
+import { useIsCompact, useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
 import SettingsNavigate from './_modules/settings-navigate'
 
 export const Route = createFileRoute('/(main)/main/settings/')({
@@ -14,10 +14,14 @@ export const Route = createFileRoute('/(main)/main/settings/')({
 })
 
 function RouteComponent() {
+  const isCompact = useIsCompact()
   const isMobile = useIsMobile()
 
-  if (!isMobile) {
-    return null
+  // Beside the sidebar, the hub opens the page the top navbar links to.
+  if (!isCompact) {
+    return isMobile ? (
+      <Navigate to="/main/settings/system/proxy" replace />
+    ) : null
   }
 
   return (

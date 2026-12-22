@@ -8,7 +8,7 @@ import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { QueryClient } from '@tanstack/react-query'
 import {
-  CardSortMenuSlot,
+  CardSortSlot,
   CardSortSlotProvider,
 } from '../src/pages/(main)/main/connections/list/_modules/card-sort-slot'
 import { ConnectionCard } from '../src/pages/(main)/main/connections/list/_modules/connection-card'
@@ -71,7 +71,7 @@ function mountList({
               onClick={() => setMount((n) => n + 1)}
             />
             {/* The page title the sort menu shows in. */}
-            <CardSortMenuSlot />
+            <CardSortSlot />
 
             <ScrollArea key={mount} className="h-[40rem]">
               <ConnectionsCardList
@@ -136,14 +136,13 @@ test('renders only the cards near the viewport', async ({ onTestFinished }) => {
   expect(hosts(container)[0]).toBe('host-1.example.com')
 })
 
-test('sorts by the column chosen in the sort menu and keeps it across remounts', async ({
+test('sorts by the chosen column and keeps it across remounts', async ({
   onTestFinished,
 }) => {
   const { container, cleanup } = mountList({})
   onTestFinished(cleanup)
 
-  await page.getByRole('button', { name: 'Sort' }).click()
-  await page.getByRole('menuitem', { name: 'Downloaded' }).click()
+  await page.getByRole('button', { name: 'Downloaded' }).click()
 
   // The first sort of a number goes from the largest.
   await expect.poll(() => hosts(container)[0]).toBe('host-200.example.com')

@@ -2,7 +2,8 @@ import ChatInfoRounded from '~icons/material-symbols/chat-info-rounded'
 import CloseRounded from '~icons/material-symbols/close-rounded'
 import { sentenceCase } from 'change-case'
 import { isValid, parseISO } from 'date-fns'
-import { ComponentProps, memo } from 'react'
+import { ComponentProps, createContext, memo, useContext } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AdaptiveDialog,
   AdaptiveDialogBody,
@@ -15,6 +16,7 @@ import {
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
+import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import {
   RegisterContextMenu,
@@ -245,10 +247,140 @@ export function closedConnectionDetail(
   }
 }
 
-// One dialog for the whole table, selected by connection id: a dialog owned by
-// a virtualized row would follow the row's position, and every row would build
-// its hidden dialog content on each sample. Memoized, so a sample re-renders it
-// only while it shows that connection.
+/**
+ * Where the details show beside the list: the pane's element once it is
+ * mounted. Without a provider, or with `undefined`, they open in a dialog.
+ */
+export const ConnectionDetailPaneContext = createContext<
+  HTMLElement | null | undefined
+>(undefined)
+
+/** Whether the details show beside the list instead of in a dialog. */
+export const useHasConnectionDetailPane = () =>
+  useContext(ConnectionDetailPaneContext) !== undefined
+
+function ConnectionDetailFields({ detail }: { detail: ConnectionDetail }) {
+  return (
+    <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 px-4 py-2">
+      {detail.fields.map(([key, value]) => (
+        <RowRender key={key} label={key} value={value} />
+      ))}
+
+      {detail.metadata && (
+        <>
+          <h3 className="col-span-2 pt-4 pb-1 text-base font-semibold">
+            {m.connections_field_metadata()}
+          </h3>
+
+          {detail.metadata.map(([key, value]) => (
+            <RowRender key={key} label={key} value={value} />
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
+function ClosedBadge({ detail }: { detail: ConnectionDetail }) {
+  return (
+    detail.closed && (
+      <Badge size="sm" variant="neutral">
+        {m.connections_tab_closed()}
+      </Badge>
+    )
+  )
+}
+
+// The pages a connection leads to.
+function ConnectionDetailJumps({
+  detail,
+  onLocateRule,
+  onViewRuleUsage,
+}: {
+  detail: ConnectionDetail
+  onLocateRule?: (detail: ConnectionDetail) => void
+  onViewRuleUsage?: (detail: ConnectionDetail) => void
+}) {
+  if (!onLocateRule && !onViewRuleUsage) {
+    return null
+  }
+
+  return (
+    <div className="mr-auto flex gap-2" data-slot="connections-detail-jumps">
+      {onLocateRule && (
+        <Button variant="basic" onClick={() => onLocateRule(detail)}>
+          {m.connections_locate_rule()}
+        </Button>
+      )}
+
+      {onViewRuleUsage && (
+        <Button variant="basic" onClick={() => onViewRuleUsage(detail)}>
+          {m.connections_view_rule_usage()}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+// The details beside the list. The selection stays when its connection ends,
+// so there is nothing to dismiss.
+function ConnectionDetailPane({
+  detail,
+  onCloseConnection,
+  onLocateRule,
+  onViewRuleUsage,
+}: {
+  detail: ConnectionDetail
+  onCloseConnection?: () => Promise<unknown>
+  onLocateRule?: (detail: ConnectionDetail) => void
+  onViewRuleUsage?: (detail: ConnectionDetail) => void
+}) {
+  const handleCloseConnection = useLockFn(async () => {
+    await onCloseConnection?.()
+  })
+
+  return (
+    <>
+      <header
+        className="flex min-h-16 shrink-0 items-center gap-2 px-4"
+        data-slot="connections-detail-header"
+      >
+        <h2 className="truncate text-lg font-medium">
+          {m.connections_view_details()}
+        </h2>
+
+        <ClosedBadge detail={detail} />
+      </header>
+
+      <ScrollArea
+        // The fields scroll under the floating navbar and end clear of it.
+        data-app-content-scroll-area=""
+        className="min-h-0 flex-1 select-text"
+      >
+        <div className="flex flex-wrap justify-end gap-2 px-4">
+          <ConnectionDetailJumps
+            detail={detail}
+            onLocateRule={onLocateRule}
+            onViewRuleUsage={onViewRuleUsage}
+          />
+
+          {!detail.closed && onCloseConnection && (
+            <Button variant="flat" onClick={handleCloseConnection}>
+              {m.connections_close_connection()}
+            </Button>
+          )}
+        </div>
+
+        <ConnectionDetailFields detail={detail} />
+      </ScrollArea>
+    </>
+  )
+}
+
+// One dialog or pane for the whole table, selected by connection id: a dialog
+// owned by a virtualized row would follow the row's position, and every row
+// would build its hidden dialog content on each sample. Memoized, so a sample
+// re-renders it only while it shows that connection.
 export const ConnectionDetailModal = memo(function ConnectionDetailModal({
   detail,
   onClose,
@@ -262,12 +394,38 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
   onLocateRule?: (detail: ConnectionDetail) => void
   onViewRuleUsage?: (detail: ConnectionDetail) => void
 }) {
+  const pane = useContext(ConnectionDetailPaneContext)
+
   const handleCloseConnection = useLockFn(async () => {
     // frist close the dialog to avoid showing stale data when the deletion is slow
     onClose()
 
     await onCloseConnection?.()
   })
+
+  if (pane !== undefined) {
+    return (
+      pane &&
+      createPortal(
+        detail ? (
+          <ConnectionDetailPane
+            // Another connection starts at the top.
+            key={detail.rowId}
+            detail={detail}
+            onCloseConnection={onCloseConnection}
+            onLocateRule={onLocateRule}
+            onViewRuleUsage={onViewRuleUsage}
+          />
+        ) : (
+          <EmptyState
+            className="flex-1"
+            message={m.connections_detail_empty()}
+          />
+        ),
+        pane,
+      )
+    )
+  }
 
   return (
     <AdaptiveDialog
@@ -286,32 +444,12 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
                 {m.connections_view_details()}
               </AdaptiveDialogTitle>
 
-              {detail.closed && (
-                <Badge size="sm" variant="neutral">
-                  {m.connections_tab_closed()}
-                </Badge>
-              )}
+              <ClosedBadge detail={detail} />
             </AdaptiveDialogHeader>
 
             <AdaptiveDialogBody className="p-0">
               <ScrollArea className="max-h-[70vh] select-text">
-                <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 px-4 py-2">
-                  {detail.fields.map(([key, value]) => (
-                    <RowRender key={key} label={key} value={value} />
-                  ))}
-
-                  {detail.metadata && (
-                    <>
-                      <h3 className="col-span-2 pt-4 pb-1 text-base font-semibold">
-                        {m.connections_field_metadata()}
-                      </h3>
-
-                      {detail.metadata.map(([key, value]) => (
-                        <RowRender key={key} label={key} value={value} />
-                      ))}
-                    </>
-                  )}
-                </div>
+                <ConnectionDetailFields detail={detail} />
               </ScrollArea>
             </AdaptiveDialogBody>
 
@@ -319,36 +457,23 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
               {/* The jumps sit apart at the start while closing stays at the
                   end. A jump closes the dialog first, so it does not stay over
                   the next page. */}
-              {(onLocateRule || onViewRuleUsage) && (
-                <div
-                  className="mr-auto flex gap-2"
-                  data-slot="connections-detail-jumps"
-                >
-                  {onLocateRule && (
-                    <Button
-                      variant="basic"
-                      onClick={() => {
-                        onClose()
-                        onLocateRule(detail)
-                      }}
-                    >
-                      {m.connections_locate_rule()}
-                    </Button>
-                  )}
-
-                  {onViewRuleUsage && (
-                    <Button
-                      variant="basic"
-                      onClick={() => {
-                        onClose()
-                        onViewRuleUsage(detail)
-                      }}
-                    >
-                      {m.connections_view_rule_usage()}
-                    </Button>
-                  )}
-                </div>
-              )}
+              <ConnectionDetailJumps
+                detail={detail}
+                onLocateRule={
+                  onLocateRule &&
+                  ((target) => {
+                    onClose()
+                    onLocateRule(target)
+                  })
+                }
+                onViewRuleUsage={
+                  onViewRuleUsage &&
+                  ((target) => {
+                    onClose()
+                    onViewRuleUsage(target)
+                  })
+                }
+              />
 
               {!detail.closed && onCloseConnection && (
                 <Button onClick={handleCloseConnection}>

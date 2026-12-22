@@ -118,6 +118,20 @@ Keep floating corner and bottom actions on four distinct tiers (mirrored live in
 - Do not use raw alpha blur hacks (`bg-primary-container/35 backdrop-blur`) or hardcoded status hues (`bg-green-500/30`); route glass surfaces through `floatingSurfaceVariants` so `prefers-reduced-transparency` fallbacks stay intact.
 - Leave `pb-20` (or `pb-24` with stacked actions) under scrollable content so the final row clears every floating control.
 
+## Adaptive width tiers
+
+The window width picks one of three layouts, shown in gallery under `#patterns/adaptive-layout`. In the app, `settings`, `proxies`, `profiles`, `more` and `connections` use the medium tier; other pages lay out as compact below 900px. `useIsMobile` means below 900px (bottom bar, no top navbar) and `useIsCompact` means a single pane, below 600px.
+
+| Tier     | Width     | Panes                                                                                      | Navigation                                         |
+| -------- | --------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Compact  | `< 600px` | One. A list item opens its detail as a subpage with a back button.                         | Bottom bar, which slides away on a subpage         |
+| Medium   | `600-899` | List and detail side by side, each scrolling on its own with clearance for the bottom bar. | Bottom bar, which stays when the selection changes |
+| Expanded | `>= 900`  | The two-pane desktop layout.                                                               | Top navbar, no bottom bar                          |
+
+The bottom bar is the floating glass pill with icon-only items: `64px` high, `16px` from the bottom, at most `440px` wide and centered, with `16px` side margins when the window is narrower. Items share its width equally. Medium windows use this bar, not a navigation rail. A corner FAB sits at `16px` from the bottom on the bar's line, which the capped width leaves free from `600px` up.
+
+Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections` is the first page to use this.
+
 ## Popup reveal motion
 
 Floating overlays (`Popover`, `DropdownMenu`, `ContextMenu`, `Menubar`, `SplitButton`, `Select`, and `HoverCard`) share `getPopupRevealMotion()` from `@nyanpasu/ui/m3e-motion`. It animates GPU-composited `scaleX` / `scaleY`, directional `x` / `y`, and `opacity` from the collision-resolved `data-side` transform-origin, intentionally avoiding `clip-path: inset(... round ...)` so `corner-shape: superellipse(1.25)` borders and outer drop shadows are never clipped.

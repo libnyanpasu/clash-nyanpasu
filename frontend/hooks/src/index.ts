@@ -140,6 +140,11 @@ export function useIsMobile() {
   return breakpoint === 'sm' || breakpoint === 'xs'
 }
 
+/** Narrow enough for a single pane: a list and its detail do not fit side by side. */
+export function useIsCompact() {
+  return useBreakpoint() === 'xs'
+}
+
 export function useIsMobileOrTablet() {
   const breakpoint = useBreakpoint()
 

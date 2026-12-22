@@ -22,6 +22,7 @@ import ConnectionsTable, {
 import TableRow, {
   closedConnectionDetail,
   ConnectionDetailModal,
+  useHasConnectionDetailPane,
   type ConnectionDetail,
 } from './table-row'
 import {
@@ -80,6 +81,10 @@ const ClosedViewer = memo(function ClosedViewer({
 
   const isCompact = useIsMobile()
 
+  // Only a pane leaves its connection in sight to mark.
+  const hasPane = useHasConnectionDetailPane()
+  const selectedId = hasPane && detail ? detail.rowId : null
+
   const renderCard = useCallback(
     (row: ClosedConnection, focused: boolean) => (
       <ConnectionCard
@@ -93,10 +98,11 @@ const ClosedViewer = memo(function ClosedViewer({
         upload={row.bytes.upload}
         search={search}
         focused={focused}
+        selected={closedConnectionId(row) === selectedId}
         onViewDetails={() => setDetailRow(row)}
       />
     ),
-    [search],
+    [search, selectedId],
   )
 
   const columns = useMemo(

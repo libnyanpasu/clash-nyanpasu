@@ -25,7 +25,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/(main)/main/proxies')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_proxies(), hub: true },
+    crumb: { title: () => m.navbar_label_proxies(), hub: true, medium: true },
   },
   validateSearch: searchSchema,
 })
@@ -125,7 +125,7 @@ function RouteComponent() {
         <Sidebar data-slot="proxies-container">
           {!isNoProxies && proxyMode.rule && (
             <SidebarContent
-              className="bg-surface-container-low dark:bg-surface border-outline-variant/30 border-r"
+              className="bg-surface-container-low dark:bg-surface border-outline-variant/30 border-r max-md:w-[clamp(240px,36%,296px)]"
               data-slot="proxies-sidebar-scroll-area"
             >
               <ProxiesNavigate />
@@ -136,7 +136,7 @@ function RouteComponent() {
             className={cn(
               // A zero basis splits the width 3:1 with the sidebar regardless of
               // the routed content, so the sidebar keeps its width across routes.
-              'group/proxies-content flex-[3_1_0%]',
+              'group/proxies-content flex-[3_1_0%] max-md:min-w-0',
               // for AnimatedOutletPreset transition to work properly,
               // the scroll area must have overflow: clip
               'overflow-clip',

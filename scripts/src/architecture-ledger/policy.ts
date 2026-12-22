@@ -87,6 +87,7 @@ export const STATIC_GATE_PREFIXES: ReadonlyArray<string> = [
   'backend/nyanpasu-rpc-wire/src/',
   'backend/nyanpasu-rpc/src/',
   'backend/nyanpasu-server/src/',
+  'backend/mobile/src/',
   'backend/nyanpasu-migration/src/',
   'backend/nyanpasu-owner-support/src/',
   'backend/nyanpasu-observers/src/',

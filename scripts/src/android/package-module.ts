@@ -67,7 +67,7 @@ export function versionCode(version: string): number {
   return major! * 1_000_000 + minor! * 1000 + patch!
 }
 
-async function fetchCore(
+export async function fetchCore(
   workspaceRoot: string,
   download: typeof downloadFile,
 ): Promise<Buffer> {

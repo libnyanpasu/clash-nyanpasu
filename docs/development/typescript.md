@@ -416,7 +416,7 @@ a grid with one choice per resource, may keep its specialized control.
     actions move into a `PageTitle` at the top of the list's own scroll area,
     so its large title scrolls away with the cards, and the dock keeps search,
     removable filters and an action on the whole list, such as closing all
-    connections. A virtual list below the title offsets its rows by
+    connections. A dock with nothing left in it is not rendered. A virtual list below the title offsets its rows by
     `useScrollMargin`, and a control it owns, such as its sort choices, renders
     into a slot in the filter drawer.
   - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
@@ -428,8 +428,10 @@ a grid with one choice per resource, may keep its specialized control.
   - **Filters and sort below 900px** go into one bottom `Drawer` opened by a
     filter button; search and actions on the whole list stay outside (see
     [Adaptive width tiers](design-language.md#adaptive-width-tiers)).
-    `connections/list` is the first page to use it: its status tabs, outbound
-    choice and card sort are in the drawer.
+    The button, drawer shell and sections are in
+    `(main)/main/_modules/filter-drawer.tsx`; `connections/list`,
+    `proxies/group`, `rules/list`, `logs/list` and `topology` pass their own
+    sections to it.
   - **`connections/list` from 600px to 899px** splits into the cards and the
     selected connection's details. It has no dock: the header with the filter
     button and the toolbar head the list, and both panes scroll under the navbar

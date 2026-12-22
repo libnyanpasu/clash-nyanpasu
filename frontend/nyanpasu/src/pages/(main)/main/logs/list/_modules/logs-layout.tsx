@@ -1,4 +1,10 @@
-import { createContext, memo, use, type ReactNode } from 'react'
+import {
+  createContext,
+  memo,
+  use,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import { GlassControlGroup } from '@nyanpasu/ui/glass-control-group'
 import {
   SegmentedButton,
@@ -14,11 +20,12 @@ import {
   DataPageSurface,
   DataPageToolbar,
 } from '../../../_modules/data-page'
+import { FilterDrawerButton } from '../../../_modules/filter-drawer'
 import { Route as LogsRoute } from '../../route'
 
 // The page re-renders for every incoming log; the tabs only change with the
 // source.
-const LogsSourceTabs = memo(function LogsSourceTabs({
+export const LogsSourceTabs = memo(function LogsSourceTabs({
   source,
   showLogbook,
   showFiles,
@@ -58,6 +65,12 @@ const LogsSourceTabs = memo(function LogsSourceTabs({
   )
 })
 
+/** What the current source's filter button does; it opens the page's drawer. */
+export const LogsFilterContext = createContext<Pick<
+  ComponentProps<typeof FilterDrawerButton>,
+  'ref' | 'onClick'
+> | null>(null)
+
 // The page title of a narrow window, which scrolls with the logs, so each
 // source places it at the top of its own scroll area.
 const LogsPageTitleContext = createContext<ReactNode>(null)
@@ -73,14 +86,20 @@ export function LogsLayout({
   showFiles = true,
   search,
   actions,
+  filtered = false,
+  detail,
   children,
 }: {
   source: LogsSource
   showLogbook?: boolean
   /** Whether the app and service log files can be opened on this host. */
   showFiles?: boolean
-  search: ReactNode
+  search?: ReactNode
   actions: ReactNode
+  /** Whether a filter narrows the listed logs. */
+  filtered?: boolean
+  /** What of the source is listed, such as the log file. */
+  detail?: string
   children: ReactNode
 }) {
   const { level } = LogsRoute.useSearch()
@@ -90,8 +109,11 @@ export function LogsLayout({
       ? logLevelLabel(level as LogLevel)
       : m.logs_all_levels()
 
-  // A narrow window has the way back and the actions in the page title.
+  // A narrow window has the way back and the actions in the page title, and
+  // the source and filters in a drawer.
   const isCompact = useIsMobile()
+
+  const filterButtonProps = use(LogsFilterContext)
 
   // The hub keeps the source; a level would redirect back here.
   const backSearch = (previous: { source?: LogsSource }) => ({
@@ -102,46 +124,77 @@ export function LogsLayout({
     <DataPage
       title={levelTitle}
       toolbar={
-        <DataPageToolbar data-slot="logs-toolbar">
-          {!isCompact && (
-            <BackButton
-              variant="glass"
-              className="shrink-0"
-              to="/main/logs"
-              search={backSearch}
-            />
-          )}
-          {search}
-          <GlassControlGroup
-            className="max-w-full overflow-x-auto"
-            data-slot="data-page-controls"
-          >
-            <LogsSourceTabs
-              source={source}
-              showLogbook={showLogbook}
-              showFiles={showFiles}
-            />
-          </GlassControlGroup>
-          {!isCompact && (
-            <GlassControlGroup
-              className="max-w-full flex-wrap"
-              data-slot="logs-actions"
-            >
-              {actions}
-            </GlassControlGroup>
-          )}
-        </DataPageToolbar>
+        // Without a search, a narrow window's dock would be empty.
+        isCompact && !search ? undefined : (
+          <DataPageToolbar data-slot="logs-toolbar">
+            {!isCompact && (
+              <BackButton
+                variant="glass"
+                className="shrink-0"
+                to="/main/logs"
+                search={backSearch}
+              />
+            )}
+            {search}
+            {!isCompact && (
+              <>
+                <GlassControlGroup
+                  className="max-w-full overflow-x-auto"
+                  data-slot="data-page-controls"
+                >
+                  <LogsSourceTabs
+                    source={source}
+                    showLogbook={showLogbook}
+                    showFiles={showFiles}
+                  />
+                </GlassControlGroup>
+
+                <GlassControlGroup
+                  className="max-w-full flex-wrap"
+                  data-slot="logs-actions"
+                >
+                  {actions}
+                </GlassControlGroup>
+              </>
+            )}
+          </DataPageToolbar>
+        )
       }
     >
       <LogsPageTitleContext
         value={
           isCompact && (
-            <PageTitle
-              title={levelTitle}
-              backTo="/main/logs"
-              backSearch={backSearch}
-              actions={actions}
-            />
+            <>
+              <PageTitle
+                title={levelTitle}
+                backTo="/main/logs"
+                backSearch={backSearch}
+                actions={
+                  <>
+                    {filterButtonProps && (
+                      <FilterDrawerButton
+                        slot="logs-filter"
+                        label={
+                          filtered ? m.logs_filters_active() : m.logs_filters()
+                        }
+                        marked={filtered}
+                        {...filterButtonProps}
+                      />
+                    )}
+
+                    {actions}
+                  </>
+                }
+              />
+
+              <p
+                className="text-on-surface-variant shrink-0 truncate px-6 pb-2 text-xs"
+                data-slot="logs-view-summary"
+              >
+                {logSourceLabel(source)}
+                {detail && ` · ${detail}`}
+              </p>
+            </>
           )
         }
       >

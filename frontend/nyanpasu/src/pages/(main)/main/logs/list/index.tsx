@@ -29,7 +29,7 @@ import {
 } from '@/components/providers/context-menu-provider'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
-import { useLockFn } from '@nyanpasu/hooks'
+import { useIsMobile, useLockFn } from '@nyanpasu/hooks'
 import {
   isMeowCore,
   useClashLogs,
@@ -45,7 +45,12 @@ import { Button } from '@nyanpasu/ui'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { LogLevel, logLevelLabel } from '../_modules/consts'
+import { type LogsSource } from '../_modules/log-sources'
 import { useDataPageBottomInset } from '../../_modules/data-page'
+import {
+  FilterSlotProvider,
+  useFilterDrawer,
+} from '../../_modules/filter-drawer'
 import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../route'
 import FileLogs from './_modules/file-logs'
@@ -59,7 +64,12 @@ import {
   useEnteringRows,
   useSlowLoading,
 } from './_modules/log-viewer'
-import { LogsLayout, LogsPageTitle } from './_modules/logs-layout'
+import LogsFilterDrawer from './_modules/logs-filter-drawer'
+import {
+  LogsFilterContext,
+  LogsLayout,
+  LogsPageTitle,
+} from './_modules/logs-layout'
 import MeowLogbook from './_modules/meow-logbook'
 
 export const Route = createFileRoute('/(main)/main/logs/list/')({
@@ -353,6 +363,7 @@ function KernelLogs({
       source="core"
       showLogbook={showLogbook}
       showFiles={showFiles}
+      filtered={Boolean(level)}
       search={
         <LogSearch
           value={search}
@@ -458,11 +469,36 @@ function LogsContent({
     }
   }, [source, core, coreSettled, navigate])
 
-  if (source === 'logbook' && core)
-    return <MeowLogbook key={core} core={core} showFiles={showFiles} />
-  if (showFiles && (source === 'app' || source === 'service'))
-    return <FileLogs key={source} source={source} showLogbook={showLogbook} />
-  return <KernelLogs showLogbook={showLogbook} showFiles={showFiles} />
+  const isCompact = useIsMobile()
+  const filterDrawer = useFilterDrawer(isCompact)
+
+  let shown: LogsSource = 'core'
+  let viewer = <KernelLogs showLogbook={showLogbook} showFiles={showFiles} />
+
+  if (source === 'logbook' && core) {
+    shown = source
+    viewer = <MeowLogbook key={core} core={core} showFiles={showFiles} />
+  } else if (showFiles && (source === 'app' || source === 'service')) {
+    shown = source
+    viewer = <FileLogs key={source} source={source} showLogbook={showLogbook} />
+  }
+
+  return (
+    <FilterSlotProvider>
+      <LogsFilterContext value={filterDrawer.buttonProps}>
+        {viewer}
+      </LogsFilterContext>
+
+      {isCompact && (
+        <LogsFilterDrawer
+          source={shown}
+          showLogbook={showLogbook}
+          showFiles={showFiles}
+          {...filterDrawer.drawerProps}
+        />
+      )}
+    </FilterSlotProvider>
+  )
 }
 
 function LogsWithMeowSupport() {

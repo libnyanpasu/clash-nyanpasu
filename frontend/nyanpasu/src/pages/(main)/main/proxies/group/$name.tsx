@@ -28,7 +28,11 @@ import { ProxyNodeInspectorDialog } from '@/components/proxies/node-inspector'
 import { m } from '@/paraglide/messages'
 import { writeClipboardText } from '@/utils/clipboard'
 import { message } from '@/utils/notification'
-import { useContainerBreakpointValue, useLockFn } from '@nyanpasu/hooks'
+import {
+  useContainerBreakpointValue,
+  useIsMobile,
+  useLockFn,
+} from '@nyanpasu/hooks'
 import {
   ClashProxiesQueryGroupItem,
   ClashProxiesQueryProxyItem,
@@ -41,6 +45,10 @@ import {
 } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import {
+  FilterDrawerButton,
+  useFilterDrawer,
+} from '../../_modules/filter-drawer'
 import ProxyNodeButton from '../../_modules/proxy-node-button'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import DelayTestButton from './_modules/delay-test-button'
@@ -57,6 +65,7 @@ import {
   visibleMembers,
   type NodeView,
 } from './_modules/node-list'
+import NodeListFilterDrawer from './_modules/node-list-filter-drawer'
 import {
   HideUnavailableButton,
   LocateCurrentNodeButton,
@@ -295,6 +304,10 @@ function RouteComponent() {
 
   const [searchOpen, setSearchOpen] = useState(false)
 
+  // Below the desktop layout, sorting and hiding are in the filter drawer.
+  const isCompact = useIsMobile()
+  const filterDrawer = useFilterDrawer(isCompact)
+
   const headerRef = useRef<HTMLDivElement>(null)
 
   // Where the search icon sits across the header row, as a 0..1 fraction, so
@@ -468,14 +481,33 @@ function RouteComponent() {
             </Button>
           )}
 
-          <SortNodesButton view={storedView} onViewChange={handleViewChange} />
+          {isCompact ? (
+            <FilterDrawerButton
+              slot="proxies-node-filter"
+              size="small"
+              label={
+                storedView.hideUnavailable
+                  ? m.proxies_node_filter_button_hidden()
+                  : m.common_filter_and_sort()
+              }
+              marked={storedView.hideUnavailable}
+              {...filterDrawer.buttonProps}
+            />
+          ) : (
+            <>
+              <SortNodesButton
+                view={storedView}
+                onViewChange={handleViewChange}
+              />
 
-          <HideUnavailableButton
-            pressed={storedView.hideUnavailable}
-            onPressedChange={(hideUnavailable) =>
-              handleViewChange({ ...storedView, hideUnavailable })
-            }
-          />
+              <HideUnavailableButton
+                pressed={storedView.hideUnavailable}
+                onPressedChange={(hideUnavailable) =>
+                  handleViewChange({ ...storedView, hideUnavailable })
+                }
+              />
+            </>
+          )}
 
           <LocateCurrentNodeButton
             disabled={currentIndex === -1}
@@ -596,6 +628,14 @@ function RouteComponent() {
         <DelayTestButton
           delayOptions={delayOptions}
           onTestingChange={setGroupTesting}
+        />
+      )}
+
+      {isCompact && (
+        <NodeListFilterDrawer
+          view={storedView}
+          onViewChange={handleViewChange}
+          {...filterDrawer.drawerProps}
         />
       )}
 

@@ -30,6 +30,11 @@ import {
   DataPageToolbar,
   useDataPageBottomInset,
 } from '../../_modules/data-page'
+import {
+  FilterDrawerButton,
+  useFilterDrawer,
+} from '../../_modules/filter-drawer'
+import { rangeName } from '../../_modules/traffic-filters'
 import { useUsageLabelOf } from '../../_modules/use-usage-label-of'
 import { mockTrafficReport } from './mock-traffic'
 import Notice from './notice'
@@ -48,7 +53,12 @@ import {
   withoutTrafficView,
   type TrafficView,
 } from './traffic-context'
-import TrafficToolbar, { TrafficActions } from './traffic-toolbar'
+import TrafficFilterDrawer from './traffic-filter-drawer'
+import TrafficToolbar, {
+  METRICS,
+  SCOPES,
+  TrafficActions,
+} from './traffic-toolbar'
 import { TrafficViewSettingsProvider } from './view-settings'
 
 const RANKING_LIMIT = 5
@@ -223,6 +233,7 @@ export default function TrafficLayout({
 
   // The parent layout stays mounted across child routes, preserving pause state.
   const [paused, setPaused] = useState(false)
+  const filterDrawer = useFilterDrawer(isMobile)
   const { value: retention } = useSetting('traffic_retention')
   const meowCore = useMeowTrafficCore()
   const meowView = page?.view === 'meow'
@@ -300,14 +311,14 @@ export default function TrafficLayout({
     <DataPage
       title={title}
       toolbar={
-        // A narrow window has the way back in the page title.
-        meowView ? (
-          !isMobile && (
-            <DataPageToolbar>
-              <BackButton variant="glass" search={withoutTrafficView} />
-              {toolbarStart}
-            </DataPageToolbar>
-          )
+        // A narrow window has the way back in the page title, and a dock only
+        // for filter chips.
+        isMobile &&
+        (meowView || filters.length === 0) ? undefined : meowView ? (
+          <DataPageToolbar>
+            <BackButton variant="glass" search={withoutTrafficView} />
+            {toolbarStart}
+          </DataPageToolbar>
         ) : (
           <TrafficToolbar>
             {!isMobile && (
@@ -327,13 +338,33 @@ export default function TrafficLayout({
               title={title}
               backSearch={withoutTrafficView}
               start={toolbarStart}
-              actions={!meowView && <TrafficActions />}
+              actions={
+                !meowView && (
+                  <>
+                    <FilterDrawerButton
+                      slot="traffic-filter"
+                      label={m.common_filter_and_sort()}
+                      {...filterDrawer.buttonProps}
+                    />
+
+                    <TrafficActions />
+                  </>
+                )
+              }
             />
           )
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 empty:hidden">
           {!isMobile && <h1 className="m-0! text-lg! font-medium">{title}</h1>}
+          {isMobile && !meowView && (
+            <p
+              className="text-on-surface-variant text-xs"
+              data-slot="traffic-view-summary"
+            >
+              {SCOPES[scope]()} · {METRICS[metric]()} · {rangeName(range)}
+            </p>
+          )}
           {view !== 'overview' && !meowView && report && !isError && (
             <p className="text-on-surface-variant text-xs tabular-nums">
               {usageAmount(report.total, 'bytes')} ·{' '}
@@ -391,6 +422,15 @@ export default function TrafficLayout({
             )}
           </div>
         </SidebarProvider>
+
+        {isMobile && (
+          <TrafficFilterDrawer
+            search={search}
+            retention={retention}
+            onSearchChange={onSearchChange}
+            {...filterDrawer.drawerProps}
+          />
+        )}
       </TrafficViewSettingsProvider>
     </TrafficPageContext>
   )

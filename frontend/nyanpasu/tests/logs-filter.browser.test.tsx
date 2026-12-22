@@ -1,0 +1,380 @@
+import '@/assets/styles/tailwind.css'
+import '@nyanpasu/theme/styles/theme.css'
+import type { PropsWithChildren, ReactNode } from 'react'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { render } from 'vitest-browser-react'
+import { page, userEvent } from 'vitest/browser'
+import { m } from '@/paraglide/messages'
+import { createQueryBindings } from '@nyanpasu/query'
+import type { RpcClient } from '@nyanpasu/rpc'
+import type {
+  CoreLogQuery,
+  CoreLogRow,
+  CoreLogStatus,
+  MeowLogbookQuery,
+  RpcDescribeResponse,
+} from '@nyanpasu/rpc/types'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
+import { CapabilitiesProvider } from '../src/components/auth/capabilities'
+import { Route as LogsListRoute } from '../src/pages/(main)/main/logs/list'
+import { Route as LogsRoute } from '../src/pages/(main)/main/logs/route'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
+
+const mocked = vi.hoisted(() => ({
+  queryCoreLogs: vi.fn(),
+  getCoreLogStatus: vi.fn(),
+  queryMeowLogbook: vi.fn(),
+  getAppSettings: vi.fn(),
+  listLogFiles: vi.fn(),
+  openLogSession: vi.fn(),
+  closeLogSession: vi.fn(),
+  queryLogs: vi.fn(),
+}))
+
+vi.mock('@nyanpasu/query/provider/rpc-provider', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@nyanpasu/query/provider/rpc-provider')
+  >()),
+  useRpc: () => rpc,
+  useQueryApi: () => queryApi,
+}))
+
+// The outlet freezes the clash streams of a leaving page; none run here.
+vi.mock('@nyanpasu/query', async (importOriginal) => {
+  const Through = ({ children }: { children: ReactNode }) => children
+
+  return {
+    ...(await importOriginal<typeof import('@nyanpasu/query')>()),
+    ClashWSFreezeBoundary: Through,
+    ClashConnectionDetailsFreezeBoundary: Through,
+  }
+})
+
+vi.mock('../src/components/providers/context-menu-provider', () => ({
+  RegisterContextMenu: ({ children }: PropsWithChildren) => children,
+  RegisterContextMenuTrigger: ({ children }: PropsWithChildren) => children,
+  RegisterContextMenuContent: () => null,
+}))
+
+const rpc = {
+  ...mocked,
+  events: { coreLogsChanged: { listen: async () => () => {} } },
+  listenResync: () => () => {},
+}
+const queryApi = { ...rpc, ...createQueryBindings(rpc as unknown as RpcClient) }
+
+const cursor = (sequence: number) => ({ generation: 'session', sequence })
+const status: CoreLogStatus = {
+  generation: 'session',
+  version: 220,
+  first: cursor(1),
+  head: cursor(220),
+  bytes: 22000,
+  discarded: 0,
+  error: null,
+}
+const rows: CoreLogRow[] = Array.from({ length: 40 }, (_, index) => ({
+  id: cursor(181 + index),
+  truncated: false,
+  record: {
+    source: {
+      capture: 'capture',
+      instance_id: 'instance',
+      core_kind: 'Mihomo',
+    },
+    received_at: index,
+    time: null,
+    type: 'info',
+    payload: `record ${index}`,
+  },
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocked.getAppSettings.mockResolvedValue({ core: 'meow' })
+  mocked.getCoreLogStatus.mockResolvedValue(status)
+  mocked.queryCoreLogs.mockImplementation(async (_query: CoreLogQuery) => ({
+    rows,
+    cursor: cursor(181),
+    more: false,
+    status,
+  }))
+  mocked.queryMeowLogbook.mockImplementation(
+    async (_query: MeowLogbookQuery) => ({
+      enabled: true,
+      entries: [],
+      more: false,
+    }),
+  )
+  mocked.listLogFiles.mockResolvedValue([
+    { id: 'archive.log', name: 'archive.log', bytes: '100' },
+  ])
+  mocked.openLogSession.mockResolvedValue({ id: 'session', lease_ms: 60000 })
+  mocked.closeLogSession.mockResolvedValue(null)
+  mocked.queryLogs.mockResolvedValue({
+    rows: [],
+    cursor: null,
+    head: null,
+    start: '0',
+    file: 'archive.log',
+    building: false,
+    more: false,
+    partial: false,
+    malformed: '0',
+    truncated: '0',
+    indexed_bytes: '100',
+    file_bytes: '100',
+  })
+})
+
+const command = (name: string, resource: 'logs' | 'settings') =>
+  ({
+    name,
+    effect: 'query',
+    permission: { resource, access: 'read' },
+    sensitive: false,
+    allowed: true,
+  }) as const
+
+const capabilities: RpcDescribeResponse = {
+  ...DEFAULT_TEST_CAPABILITIES,
+  commands: [
+    command('query_meow_logbook', 'logs'),
+    command('get_app_settings', 'settings'),
+    command('open_log_session', 'logs'),
+  ],
+}
+
+const renderAt = async (width: number, entry = '/main/logs/list') => {
+  await page.viewport(width, 800)
+
+  const root = createRootRoute({
+    component: () => (
+      <div className="flex h-dvh flex-col">
+        <Outlet />
+      </div>
+    ),
+  })
+  // The page reads its search by route id, so the tree keeps the app's ids.
+  const main = createRoute({ getParentRoute: () => root, id: '(main)' })
+  const logs = createRoute({
+    getParentRoute: () => main,
+    path: '/main/logs',
+    component: LogsRoute.options.component,
+    validateSearch: LogsRoute.options.validateSearch,
+    staticData: LogsRoute.options.staticData,
+  })
+  const list = createRoute({ getParentRoute: () => logs, path: 'list' })
+  const listIndex = createRoute({
+    getParentRoute: () => list,
+    path: '/',
+    component: LogsListRoute.options.component,
+    staticData: LogsListRoute.options.staticData,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([
+      main.addChildren([logs.addChildren([list.addChildren([listIndex])])]),
+    ]),
+    history: createMemoryHistory({ initialEntries: [entry] }),
+  })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+
+  const view = await render(<RouterProvider router={router} />, {
+    wrapper: ({ children }) => (
+      <CapabilitiesProvider snapshot={capabilities}>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </CapabilitiesProvider>
+    ),
+  })
+
+  const find = (selector: string) =>
+    document.querySelector<HTMLElement>(selector)
+
+  return {
+    view,
+    router,
+    find,
+    button: () => find('[data-slot="logs-filter-button"]') as HTMLButtonElement,
+    marker: () => find('[data-slot="logs-filter-marker"]'),
+    summary: () => find('[data-slot="logs-view-summary"]')?.textContent,
+  }
+}
+
+test.each([599, 600, 899])(
+  'at %ipx the drawer holds the source, level, file and filters',
+  async (width) => {
+    const { view, router, find, button, marker, summary } =
+      await renderAt(width)
+
+    await expect.poll(button).not.toBeNull()
+    expect(button().getAttribute('aria-label')).toBe(m.logs_filters())
+    expect(marker()).toBeNull()
+    expect(find('[data-slot="data-page-controls"]')).toBeNull()
+    expect(find('[data-slot="logs-search"]')).not.toBeNull()
+    await expect.poll(summary).toBe(m.logs_source_core())
+
+    await userEvent.click(button())
+
+    await view.getByRole('radio', { name: 'Error', exact: true }).click()
+    await expect
+      .poll(() => router.state.location.search)
+      .toEqual({ level: 'error' })
+    await expect.poll(marker).not.toBeNull()
+    expect(button().getAttribute('aria-label')).toBe(m.logs_filters_active())
+
+    // Another source remounts the viewer under the drawer.
+    await view.getByRole('radio', { name: m.logs_source_app() }).click()
+    await expect
+      .poll(() => router.state.location.search)
+      .toEqual({ level: 'error', source: 'app' })
+    await expect.poll(summary).toContain(m.logs_current_file())
+    expect(find('[role="dialog"]')).not.toBeNull()
+    expect(find('[data-slot="logs-filter-scroll-area"]')).not.toBeNull()
+
+    await view.getByRole('radio', { name: 'archive.log' }).click()
+    await expect
+      .poll(() => mocked.openLogSession.mock.lastCall?.[1])
+      .toMatchObject({ file: 'archive.log' })
+    await expect.poll(summary).toContain('archive.log')
+
+    await view.getByRole('textbox', { name: m.logs_target_label() }).fill('dns')
+    await view.getByRole('button', { name: m.common_apply() }).click()
+    await expect
+      .poll(() => JSON.stringify(mocked.queryLogs.mock.lastCall))
+      .toContain('"target":"dns"')
+    expect(find('[role="dialog"]')).not.toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => find('[role="dialog"]')).toBeNull()
+    await expect.poll(() => document.activeElement).toBe(button())
+
+    await view.unmount()
+  },
+)
+
+test('Escape closes a calendar before the drawer around it', async () => {
+  const { view, find, button } = await renderAt(
+    599,
+    '/main/logs/list?source=app',
+  )
+  await expect.poll(button).not.toBeNull()
+  await userEvent.click(button())
+
+  await view
+    .getByRole('button', { name: new RegExp(m.date_time_open_calendar()) })
+    .first()
+    .click()
+  const calendar = () => find('[data-slot="date-picker-popover"]')
+  await expect.poll(calendar).not.toBeNull()
+  // The calendar opens within the window, not clipped by the drawer.
+  await expect
+    .poll(() => {
+      const day = calendar()!.querySelector(
+        'td [role="button"]:not([data-outside-month])',
+      )!
+      const { x, y, width, height } = day.getBoundingClientRect()
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+      return calendar()!.contains(hit)
+    })
+    .toBe(true)
+
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(calendar).toBeNull()
+  expect(find('[role="dialog"] [data-slot="filter-slot"]')).not.toBeNull()
+
+  // Picking a day closes the calendar alone.
+  await view
+    .getByRole('button', { name: new RegExp(m.date_time_open_calendar()) })
+    .first()
+    .click()
+  await expect.poll(calendar).not.toBeNull()
+  await userEvent.click(
+    calendar()!.querySelector('td [role="button"]:not([data-outside-month])')!,
+  )
+  await expect.poll(calendar).toBeNull()
+  expect(find('[role="dialog"]')).not.toBeNull()
+
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => find('[role="dialog"]')).toBeNull()
+
+  await view.unmount()
+})
+
+test('opening the drawer keeps the list following the newest log', async () => {
+  const { view, find, button } = await renderAt(599)
+  const viewport = () =>
+    find('[data-slot="core-logs"] [data-slot="scroll-area-viewport"]')!
+  const distance = () =>
+    viewport().scrollHeight - viewport().scrollTop - viewport().clientHeight
+
+  await expect.element(view.getByText('record 39')).toBeVisible()
+  await expect.poll(distance).toBeLessThan(2)
+
+  await userEvent.click(button())
+  await expect.poll(() => find('[role="dialog"]')).not.toBeNull()
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => find('[role="dialog"]')).toBeNull()
+
+  await expect.poll(distance).toBeLessThan(2)
+  expect(find('[data-slot="logs-follow-button"]')).toBeNull()
+
+  await view.unmount()
+})
+
+test('the logbook chooses its event type in the drawer, without a dock', async () => {
+  const { view, find, button, marker, summary } = await renderAt(
+    599,
+    '/main/logs/list?source=logbook',
+  )
+
+  // Empty, the logbook still has its title and the filter button.
+  await expect.element(view.getByText(m.logs_empty_message())).toBeVisible()
+  expect(find('[data-slot="data-page-dock"]')).toBeNull()
+
+  await userEvent.click(button())
+  expect(
+    view.getByRole('radiogroup', { name: m.logs_level_sidebar() }).query(),
+  ).toBeNull()
+
+  await view.getByRole('radio', { name: 'engine' }).click()
+  await expect
+    .poll(() => mocked.queryMeowLogbook.mock.lastCall)
+    .toEqual([{ before: null, kind: 'engine' }])
+  await expect.poll(marker).not.toBeNull()
+  await expect.poll(summary).toContain('engine')
+  expect(find('[role="dialog"]')).not.toBeNull()
+
+  await view.unmount()
+})
+
+test('at 900px the dock keeps the sources and there is no drawer button', async () => {
+  const { view, find, button } = await renderAt(
+    900,
+    '/main/logs/list?source=app',
+  )
+
+  await expect
+    .poll(() =>
+      find('[data-slot="data-page-dock"] [data-slot="data-page-controls"]'),
+    )
+    .not.toBeNull()
+  await expect
+    .element(view.getByRole('button', { name: m.logs_file_label() }))
+    .toBeInTheDocument()
+  await expect
+    .element(view.getByRole('button', { name: m.logs_filters() }))
+    .toHaveAttribute('aria-haspopup', 'dialog')
+  expect(button()).toBeNull()
+
+  await view.unmount()
+})

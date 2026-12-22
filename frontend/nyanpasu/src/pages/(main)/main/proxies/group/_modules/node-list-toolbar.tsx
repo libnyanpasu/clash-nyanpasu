@@ -24,7 +24,7 @@ import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 import { NODE_SORTS, type NodeSort, type NodeView } from './node-list'
 
-const SORT_LABELS = {
+export const NODE_SORT_LABELS = {
   default: m.proxies_node_sort_default,
   name: m.proxies_node_sort_name,
   delay: m.proxies_node_sort_delay,
@@ -207,7 +207,7 @@ export function SortNodesButton({
         >
           {NODE_SORTS.map((sort) => (
             <DropdownMenuRadioItem key={sort} value={sort}>
-              {SORT_LABELS[sort]()}
+              {NODE_SORT_LABELS[sort]()}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

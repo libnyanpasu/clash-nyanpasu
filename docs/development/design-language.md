@@ -130,7 +130,7 @@ The window width picks one of three layouts, shown in gallery under `#patterns/a
 
 The bottom bar is the floating glass pill with icon-only items: `64px` high, `16px` from the bottom, at most `440px` wide and centered, with `16px` side margins when the window is narrower. Items share its width equally. Medium windows use this bar, not a navigation rail. A corner FAB sits at `16px` from the bottom on the bar's line, which the capped width leaves free from `600px` up.
 
-Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections` is the first page to use this.
+Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections`, the nodes of a proxy group, the rules list, the logs lists and traffic use this.
 
 ## Popup reveal motion
 

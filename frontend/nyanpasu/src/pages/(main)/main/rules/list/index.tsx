@@ -29,6 +29,10 @@ import {
   DataPageToolbar,
   useDataPageBottomInset,
 } from '../../_modules/data-page'
+import {
+  FilterDrawerButton,
+  useFilterDrawer,
+} from '../../_modules/filter-drawer'
 import { useFocusHighlight } from '../../_modules/focus-highlight'
 import { ruleLabel } from '../../_modules/traffic-filters'
 import { useScrollMargin } from '../../_modules/use-scroll-margin'
@@ -42,7 +46,7 @@ import {
   RulesHeader,
   type RuleSort,
 } from './_modules/rule-row'
-import { RulesSortChips } from './_modules/rules-sort-chips'
+import RulesFilterDrawer from './_modules/rules-filter-drawer'
 import { useRuleStats, type RuleLiveStats } from './_modules/use-rule-stats'
 
 export const Route = createFileRoute('/(main)/main/rules/list/')({
@@ -190,7 +194,7 @@ const Viewer = memo(function Viewer({
 
   const bottomInset = useDataPageBottomInset()
 
-  // On a narrow window the page title and sort chips scroll above the cards.
+  // On a narrow window the page title scrolls above the cards.
   const { ref: container, scrollMargin } = useScrollMargin(viewportElement)
 
   const rowVirtualizer = useVirtualizer({
@@ -334,6 +338,8 @@ function RouteComponent() {
 
   const isCompact = useIsMobile()
 
+  const filterDrawer = useFilterDrawer(isCompact)
+
   const title = proxy ?? m.rules_list_all_proxies()
 
   return (
@@ -371,9 +377,19 @@ function RouteComponent() {
               title={title}
               backSearch={{}}
               start={<ReturnButton variant="raised" />}
+              actions={
+                <FilterDrawerButton
+                  slot="rules-filter"
+                  label={
+                    proxy
+                      ? m.common_filter_and_sort_outbound({ outbound: proxy })
+                      : m.common_filter_and_sort()
+                  }
+                  marked={Boolean(proxy)}
+                  {...filterDrawer.buttonProps}
+                />
+              }
             />
-
-            <RulesSortChips sort={sort} onSortChange={handleSortChange} />
 
             {showRules && <Viewer search={deferredSearch} sort={sort} />}
           </ScrollArea>
@@ -389,6 +405,22 @@ function RouteComponent() {
           </ScrollArea>
         )}
       </DataPageSurface>
+
+      {isCompact && (
+        <RulesFilterDrawer
+          outbound={proxy}
+          onOutboundChange={(next) =>
+            navigate({
+              to: '/main/rules/list',
+              search: (previous) => ({ ...previous, proxy: next }),
+              state: keepReturn,
+            })
+          }
+          sort={sort}
+          onSortChange={handleSortChange}
+          {...filterDrawer.drawerProps}
+        />
+      )}
     </DataPage>
   )
 }

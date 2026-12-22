@@ -260,9 +260,7 @@ test.each([599, 600, 899])(
       find('[data-slot="connections-filter-button"]') as HTMLButtonElement
 
     await expect.poll(button).not.toBeNull()
-    expect(button().getAttribute('aria-label')).toBe(
-      m.connections_filter_button(),
-    )
+    expect(button().getAttribute('aria-label')).toBe(m.common_filter_and_sort())
     expect(find('[data-slot="connections-filter-marker"]')).toBeNull()
     const heading = find('[data-slot="connections-list-header"] h1')
     // The status summary sits under the title instead of squeezing it.
@@ -302,7 +300,7 @@ test.each([599, 600, 899])(
       .poll(() => find('[data-slot="connections-filter-marker"]'))
       .not.toBeNull()
     expect(button().getAttribute('aria-label')).toBe(
-      m.connections_filter_button_outbound({ outbound: 'Proxy' }),
+      m.common_filter_and_sort_outbound({ outbound: 'Proxy' }),
     )
 
     // The list remounts for the new status; the drawer stays.
@@ -337,7 +335,7 @@ test('a long outbound list scrolls inside the drawer', async () => {
   const { view, find } = await renderAt(600)
 
   await userEvent.click(
-    view.getByRole('button', { name: m.connections_filter_button() }),
+    view.getByRole('button', { name: m.common_filter_and_sort() }),
   )
 
   const viewport = () =>

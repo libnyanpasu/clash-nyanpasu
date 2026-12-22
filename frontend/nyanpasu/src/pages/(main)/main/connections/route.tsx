@@ -16,8 +16,8 @@ import { useIsMobile } from '@nyanpasu/hooks'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
 import { RANGES, searchFilterSchema } from '../_modules/traffic-filters'
+import { useOutbounds } from '../_modules/use-outbounds'
 import ProxyIcon from '../rules/_modules/proxy-icon'
-import { useOutbounds } from './_modules/use-outbounds'
 
 export const Route = createFileRoute('/(main)/main/connections')({
   component: RouteComponent,

@@ -280,6 +280,10 @@ test('the selected level is the list route title', async ({
 test('the app and service tabs are offered only where log files can be opened', async ({
   onTestFinished,
 }) => {
+  // The tabs are in the dock of a wide window.
+  await page.viewport(1280, 800)
+  onTestFinished(() => page.viewport(414, 896))
+
   const tabLabels = async (showFiles: boolean) => {
     const root = createRootRoute({ component: Outlet })
     const logs = LogsRoute.update({

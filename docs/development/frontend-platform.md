@@ -6,10 +6,10 @@ Use `@nyanpasu/platform` as the single frontend boundary for runtime facts and l
 
 `PlatformInfo` is the frontend snapshot:
 
-- `surface` is `desktop`, `browser`, or `unknown`. A browser connecting to a desktop backend is still a browser surface. Current Tauri webviews are desktop surfaces; a future mobile shell must identify its surface explicitly.
+- `surface` is `desktop`, `mobile`, `browser`, or `unknown`. A browser connecting to a desktop backend is still a browser surface. A Tauri webview is a desktop surface unless its shell declares otherwise: `backend/mobile` sets `window.__NYANPASU_SURFACE__ = 'mobile'` in an initialization script, before any page script. The client OS stays `unknown` there.
+- The mobile app has no window chrome: no titlebar, and its `More` page offers the titlebar's menu and activity entry. Its webview draws behind the transparent system bars and ends above the keyboard. The system's back gesture arrives as a cancelable `nyanpasu:back` event, which closes an open overlay before the shell goes back in history. The shell adds `window.__NYANPASU_SYSTEM_BARS__` (`createSystemBarsAdapter()`), from which the app sets `--safe-area-*` and tells the shell its theme mode. Backgrounds and scrolling content reach the screen edges; controls, headers and overlays keep clear with those variables rather than `env(safe-area-inset-*)`, which the shell does not rely on. A page header that covers the status bar marks itself `data-safe-area="top"`.
 - `clientOs` is `windows`, `macos`, `linux`, or `unknown`. It identifies the device rendering the frontend and is best effort for browsers.
 - `RuntimeInfo.bridge` is `tauri`, `luci`, or `none`. It selects local IPC, embedded-host and native adapters independently from surface. `luci` means the app is framed by the LuCI host page (`?host=luci` and a parent window); its surface is `browser`. The probe never throws when a cross-origin parent cannot be read.
-
 - `backendHost` is `openwrt` or `generic`, and absent until the backend has described itself. It comes from `rpc_describe`'s `server.host`, so a LuCI dialog and a LAN WebUI of the same router both have it; never infer the router from the `luci` bridge.
 
 `detectRuntime()` is the runtime probe. It does not use Vite's build machine OS as a client OS fallback. Mobile user-agent hints remain `unknown` for the three desktop operating systems. `useIsMobile` and breakpoint hooks describe viewport width; do not use them to infer OS or shell.

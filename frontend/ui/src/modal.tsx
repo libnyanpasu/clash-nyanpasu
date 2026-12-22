@@ -422,6 +422,7 @@ export function ModalContent({
             data-slot={isAlert ? 'alert-dialog-positioner' : undefined}
             className={cn(
               'fixed inset-0 z-50 grid place-items-center',
+              'pt-(--safe-area-top,0px) pb-(--safe-area-bottom,0px)',
               className,
             )}
           >

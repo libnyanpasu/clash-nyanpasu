@@ -266,6 +266,7 @@
   "settings_system_proxy_proxy_mode_label": "路由模式",
   "settings_system_proxy_system_proxy_label": "系统代理",
   "settings_system_proxy_tun_mode_label": "TUN 模式",
+  "settings_system_proxy_tun_mode_unsupported": "本应用暂时无法接管设备流量。",
   "settings_system_proxy_global_mode_label": "全局模式",
   "settings_system_proxy_rule_mode_label": "规则模式",
   "settings_system_proxy_direct_mode_label": "直连模式",

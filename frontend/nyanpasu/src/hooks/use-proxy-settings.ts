@@ -15,7 +15,11 @@ import {
 } from '@nyanpasu/query'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
+/** Android has no system proxy an app may set. */
+export const useSystemProxyVisible = () => !useMatchesPlatform('mobile')
+
 export const useSystemProxy = () => {
+  const visible = useSystemProxyVisible()
   const { canCall } = useCapabilities()
   const canControl = canCall('patch_system_settings')
   const systemProxy = useSystemSetting('enable_system_proxy', {
@@ -29,12 +33,14 @@ export const useSystemProxy = () => {
 
   return {
     ...blockTask,
+    visible,
     isActive: Boolean(systemProxy.value),
     disabled: !canControl,
   }
 }
 
 export const useTunMode = () => {
+  const isMobileApp = useMatchesPlatform('mobile')
   const { hasPermissions, canCall } = useCapabilities()
   // The full config is where TUN is written, and it is sensitive: a caller
   // that may not both write the system and read it uses the safe view.
@@ -52,6 +58,9 @@ export const useTunMode = () => {
     !tunValue &&
     transparentProxy.value?.mode != null &&
     transparentProxy.value.mode !== 'disabled'
+  // Nothing in this app can open a TUN device on a phone. A saved setting can
+  // still be turned off.
+  const unsupported = isMobileApp && !tunValue
 
   const blockTask = useBlockTask('tun-mode', async () => {
     await tunMode.upsert(!tunValue)
@@ -60,8 +69,12 @@ export const useTunMode = () => {
   return {
     ...blockTask,
     isActive: Boolean(tunValue),
-    disabled: !canControl || conflict,
-    reason: conflict ? m.error_transparent_proxy_tun_conflict() : undefined,
+    disabled: !canControl || unsupported || conflict,
+    reason: unsupported
+      ? m.settings_system_proxy_tun_mode_unsupported()
+      : conflict
+        ? m.error_transparent_proxy_tun_conflict()
+        : undefined,
   }
 }
 

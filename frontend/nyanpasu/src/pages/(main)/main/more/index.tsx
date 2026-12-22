@@ -19,6 +19,7 @@ import { AppContentScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { useIsCompact, useIsMobile } from '@nyanpasu/hooks'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
 import {
   createFileRoute,
@@ -28,6 +29,7 @@ import {
   type LinkComponentProps,
   type RegisteredRouter,
 } from '@tanstack/react-router'
+import AppActions from '../../_modules/app-actions'
 import {
   useMoreDestinationGroups,
   type MoreDestinationGroup,
@@ -140,6 +142,7 @@ function RouteComponent() {
   const isCompact = useIsCompact()
   const isMobile = useIsMobile()
   const groups = useMoreDestinationGroups()
+  const isMobileApp = useMatchesPlatform('mobile')
 
   if (!isMobile) {
     return <Navigate to="/main/dashboard" replace />
@@ -154,7 +157,7 @@ function RouteComponent() {
       )}
       data-slot="more-scroll-area"
     >
-      <PageTitle />
+      <PageTitle actions={isMobileApp && <AppActions />} />
 
       {isCompact ? (
         <NavigationList aria-label={m.more_navigation()}>

@@ -5,6 +5,7 @@ import type { WindowAdapter } from '@nyanpasu/platform'
 
 const mocks = vi.hoisted(() => ({
   bridge: 'luci' as 'tauri' | 'luci' | 'none',
+  surface: 'browser' as 'desktop' | 'mobile' | 'browser',
   createEditorWindow: vi.fn(),
   openExternal: vi.fn(),
 }))
@@ -13,9 +14,12 @@ vi.mock('@/services/rpc', () => ({
   rpc: { createEditorWindow: mocks.createEditorWindow },
 }))
 vi.mock('@nyanpasu/platform', () => ({
-  detectRuntime: () => ({ bridge: mocks.bridge }),
+  detectRuntime: () => ({
+    bridge: mocks.bridge,
+    platform: { surface: mocks.surface },
+  }),
   createBrowserAdapter: () =>
-    mocks.bridge === 'tauri' ? null : { openExternal: mocks.openExternal },
+    mocks.surface === 'desktop' ? null : { openExternal: mocks.openExternal },
 }))
 
 const navigator = {
@@ -32,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   unregister()
   mocks.bridge = 'luci'
+  mocks.surface = 'browser'
   vi.unstubAllGlobals()
 })
 
@@ -73,6 +78,7 @@ test('a browser tab still opens and closes editors as tabs', async () => {
 
 test('the desktop app opens an editor window and closes through it', async () => {
   mocks.bridge = 'tauri'
+  mocks.surface = 'desktop'
   const currentWindow = {
     close: vi.fn(async () => {}),
   } as unknown as WindowAdapter
@@ -83,4 +89,21 @@ test('the desktop app opens an editor window and closes through it', async () =>
   expect(mocks.createEditorWindow).toHaveBeenCalledWith('profile', 'p1')
   expect(currentWindow.close).toHaveBeenCalledOnce()
   expect(navigator.push).not.toHaveBeenCalled()
+})
+
+test('the mobile app edits in its only window and never closes it', async () => {
+  mocks.bridge = 'tauri'
+  mocks.surface = 'mobile'
+  const currentWindow = {
+    close: vi.fn(async () => {}),
+  } as unknown as WindowAdapter
+
+  await openEditorWindow('profile', 'p1')
+  await closeEditorWindow(currentWindow)
+
+  expect(navigator.push).toHaveBeenCalledWith('/editor/profile?uid=p1')
+  expect(navigator.back).toHaveBeenCalledWith('/main/profiles')
+  expect(currentWindow.close).not.toHaveBeenCalled()
+  expect(mocks.createEditorWindow).not.toHaveBeenCalled()
+  expect(mocks.openExternal).not.toHaveBeenCalled()
 })

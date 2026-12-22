@@ -155,6 +155,7 @@ function RouteComponent() {
     >
       {/* The panel covers the column when there is no room for both. */}
       <ScrollArea
+        data-app-content-scroll-area
         data-slot="profile-detail-scroll-area"
         // Isolated so the sticky page title stays below the panel; a container
         // so the title's backdrop can span it.

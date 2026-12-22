@@ -6,6 +6,7 @@ import {
   isStandaloneLuciDirectOpen,
   LUCI_HOST_MESSAGE_TYPES,
   LUCI_HOST_PROTOCOL_VERSION,
+  SHELL_SURFACE_GLOBAL,
 } from '../src/index.ts'
 
 const mocks = vi.hoisted(() => ({ isTauri: vi.fn(() => false) }))
@@ -108,6 +109,15 @@ describe('LuCI runtime detection', () => {
     installWindow({ search: '?host=luci', framed: true })
 
     expect(detectRuntime().bridge).toBe('tauri')
+  })
+
+  test('takes the mobile surface only when the Tauri shell declares it', () => {
+    mocks.isTauri.mockReturnValue(true)
+    installWindow({ search: '', framed: false })
+    expect(detectRuntime().platform.surface).toBe('desktop')
+
+    vi.stubGlobal('window', { ...window, [SHELL_SURFACE_GLOBAL]: 'mobile' })
+    expect(detectRuntime().platform.surface).toBe('mobile')
   })
 
   test('leaves the window adapter unavailable in the luci bridge', () => {

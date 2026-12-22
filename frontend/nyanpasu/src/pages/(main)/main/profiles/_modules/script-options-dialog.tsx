@@ -57,13 +57,9 @@ import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { openEditorWindow } from '@/utils/open-editor'
 import { useLockFn } from '@nyanpasu/hooks'
-import {
-  getRemoteSource,
-  invokeMutation,
-  useQueryApi,
-  useScriptOptions,
-} from '@nyanpasu/query'
+import { getRemoteSource, useScriptOptions } from '@nyanpasu/query'
 import type {
   ProfileItem_Serialize,
   ScriptTransformMeta_Serialize,
@@ -307,7 +303,6 @@ function ScriptOptionsInspector({
   open: boolean
   onFooterStateChange: (state: InspectorFooterState | null) => void
 }) {
-  const api = useQueryApi()
   const { hasPermissions } = useCapabilities()
   const canWrite = hasPermissions(['profile:write'])
   const { query, setOptions, resetOptions } = useScriptOptions(profile.uid, {
@@ -349,10 +344,7 @@ function ScriptOptionsInspector({
   }, [query.data])
 
   const handleOpenEditor = useLockFn(async () => {
-    await invokeMutation(api.mutations.createEditorWindow(), {
-      windowType: 'profile',
-      uid: profile.uid,
-    })
+    await openEditorWindow('profile', profile.uid)
   })
 
   const manifest = query.data?.manifest

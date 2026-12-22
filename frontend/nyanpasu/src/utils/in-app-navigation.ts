@@ -7,7 +7,10 @@ import type { RouterHistory } from '@tanstack/react-router'
  */
 export interface InAppNavigator {
   push: (href: string) => void
-  /** Steps back in the dialog's history, or goes to `fallback` when it has none. */
+  /**
+   * Steps back in the app's history, or goes to `fallback` when it has none. The
+   * caller has already settled unsaved changes, so no blocker asks again.
+   */
   back: (fallback: string) => void
   currentPath: () => string
 }
@@ -20,8 +23,9 @@ export function routerNavigator(router: {
   return {
     push: (href) => router.history.push(href),
     back: (fallback) => {
-      if (router.history.canGoBack()) router.history.back()
-      else router.history.replace(fallback)
+      if (router.history.canGoBack())
+        router.history.back({ ignoreBlocker: true })
+      else router.history.replace(fallback, undefined, { ignoreBlocker: true })
     },
     currentPath: () => router.state.location.pathname,
   }

@@ -13,6 +13,7 @@ import TunModeTile from '../src/pages/(main)/main/settings/system/proxy/_modules
 import { AllPermissions, withPermissions } from './all-permissions'
 
 const backend = vi.hoisted(() => ({
+  mobile: false,
   values: {} as Record<string, unknown>,
   supported: true,
   actualActive: false,
@@ -24,7 +25,10 @@ const backend = vi.hoisted(() => ({
 }))
 
 vi.mock('@nyanpasu/platform/react', () => ({
-  useMatchesPlatform: (condition: unknown) => condition !== 'browser',
+  useMatchesPlatform: (condition: unknown) =>
+    condition === 'mobile'
+      ? backend.mobile
+      : condition !== 'browser' && !backend.mobile,
 }))
 vi.mock('@nyanpasu/query', () => ({
   useSetting: (key: string) => ({ value: backend.values[key] }),
@@ -481,4 +485,48 @@ test('the dashboard shortcut uses the same capture action', async ({
       tproxy_port: { kind: 'fixed', start_port: 7894 },
     })
   await expect.element(button).toHaveAttribute('aria-checked', 'true')
+})
+
+test('a phone cannot turn TUN on, only a saved one off', async ({
+  onTestFinished,
+}) => {
+  backend.mobile = true
+  backend.values = {
+    enable_tun_mode: false,
+    transparent_proxy: { mode: 'disabled' },
+  }
+  const view = await render(<TunModeTile />, { wrapper: AllPermissions })
+  onTestFinished(async () => {
+    await view.unmount()
+    backend.mobile = false
+    vi.clearAllMocks()
+  })
+  const button = view.getByRole('button', {
+    name: m.settings_system_proxy_tun_mode_label(),
+  })
+  await expect.element(button).toBeDisabled()
+  await expect
+    .element(button)
+    .toHaveAccessibleDescription(m.settings_system_proxy_tun_mode_unsupported())
+
+  backend.values = { ...backend.values, enable_tun_mode: true }
+  await view.rerender(<TunModeTile />)
+  await expect.element(button).toBeEnabled()
+})
+
+test('a phone offers no system proxy control', async ({ onTestFinished }) => {
+  backend.mobile = true
+  backend.values = { enable_system_proxy: false }
+  const view = await render(
+    <CaptureTileGrid>
+      <SystemProxyTile />
+    </CaptureTileGrid>,
+    { wrapper: AllPermissions },
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    backend.mobile = false
+    vi.clearAllMocks()
+  })
+  expect(view.container.querySelector('[data-slot="capture-tile"]')).toBeNull()
 })

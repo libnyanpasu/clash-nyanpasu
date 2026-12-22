@@ -5,9 +5,10 @@ import { createBrowserAdapter, detectRuntime } from '@nyanpasu/platform'
 const REPOSITORY_URL = 'https://github.com/libnyanpasu/clash-nyanpasu'
 
 async function openHelpLink(url: string) {
-  if (detectRuntime().bridge === 'tauri') return rpc.openThat(url)
+  const browser = createBrowserAdapter()
   // Leave the page in place: in a LuCI dialog it is the app, not a tab.
-  createBrowserAdapter()?.openExternal(url)
+  if (browser) browser.openExternal(url)
+  else if (detectRuntime().bridge === 'tauri') await rpc.openThat(url)
 }
 
 export function openWiki() {

@@ -18,7 +18,9 @@ export const SystemProxyButton = ({
   compact?: boolean
   elastic?: boolean
 }) => {
-  const { execute, isPending, isActive, disabled } = useSystemProxy()
+  const { visible, execute, isPending, isActive, disabled } = useSystemProxy()
+
+  if (!visible) return null
 
   return (
     <ShapeToggle
@@ -43,7 +45,7 @@ export const TunModeButton = ({
   compact?: boolean
   elastic?: boolean
 }) => {
-  const { execute, isPending, isActive, disabled } = useTunMode()
+  const { execute, isPending, isActive, disabled, reason } = useTunMode()
 
   return (
     <ShapeToggle
@@ -56,7 +58,7 @@ export const TunModeButton = ({
       icon={<SettingsEthernet />}
       label={m.settings_system_proxy_tun_mode_label()}
       disabled={disabled || props.disabled}
-      title={disabled ? m.error_transparent_proxy_tun_conflict() : props.title}
+      title={reason ?? props.title}
     />
   )
 }

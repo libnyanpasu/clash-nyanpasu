@@ -14,13 +14,14 @@ export default function GroupHeader({
       className={cn(
         'sticky top-0 z-10 transition-[padding] duration-500',
         'bg-surface-container-low dark:bg-surface',
-        'flex flex-col',
+        'flex flex-col pt-(--safe-area-top,0px)',
         'pr-4 pl-2 sm:pl-4',
         'group-data-[scroll-direction=down]/proxies-content:pr-6',
         'group-data-[scroll-direction=down]/proxies-content:pl-3',
         'group-data-[scroll-direction=down]/proxies-content:sm:pl-6',
         className,
       )}
+      data-safe-area="top"
       {...props}
     >
       <div

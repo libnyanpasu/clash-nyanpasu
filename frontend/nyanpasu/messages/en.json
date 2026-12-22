@@ -269,6 +269,7 @@
   "settings_system_proxy_rule_mode_label": "Rule Mode",
   "settings_system_proxy_direct_mode_label": "Direct Mode",
   "settings_system_proxy_tun_mode_label": "TUN Mode",
+  "settings_system_proxy_tun_mode_unsupported": "This app cannot capture device traffic yet.",
   "settings_system_proxy_proxy_guard_label": "Proxy Guard",
   "settings_system_proxy_proxy_guard_switch_label": "System Proxy Guard",
   "settings_system_proxy_proxy_guard_switch_description": "Continuously monitors system proxy settings and automatically restores them if changed by third-party apps.",

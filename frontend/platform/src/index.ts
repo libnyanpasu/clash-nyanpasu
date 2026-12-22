@@ -1,7 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
-export type Surface = 'desktop' | 'browser' | 'unknown'
+export type Surface = 'desktop' | 'mobile' | 'browser' | 'unknown'
 export type ClientOs = 'windows' | 'macos' | 'linux' | 'unknown'
 export type Bridge = 'tauri' | 'luci' | 'none'
 /** The system the backend manages, which the visitor's own device does not tell. */
@@ -13,7 +13,8 @@ export type PlatformInfo = Readonly<{
   backendHost?: BackendHost
 }>
 export type RuntimeInfo = Readonly<{ platform: PlatformInfo; bridge: Bridge }>
-export type PlatformKey = 'desktop' | 'browser' | Exclude<ClientOs, 'unknown'>
+export type PlatformKey =
+  'desktop' | 'mobile' | 'browser' | Exclude<ClientOs, 'unknown'>
 export type PlatformSelector =
   | PlatformKey
   // Matches an OpenWrt backend from LuCI and from a browser on the network.
@@ -32,7 +33,7 @@ export function matchesPlatform(
   }
   if (typeof when === 'string') {
     if (when === 'openwrt') return platform.backendHost === 'openwrt'
-    if (when === 'desktop' || when === 'browser')
+    if (when === 'desktop' || when === 'mobile' || when === 'browser')
       return platform.surface === when
     return platform.clientOs === when && platform.surface === 'desktop'
   }
@@ -124,6 +125,64 @@ export function isStandaloneLuciDirectOpen(): boolean {
   )
 }
 
+/** Global the mobile shell's initialization script sets to identify its surface. */
+export const SHELL_SURFACE_GLOBAL = '__NYANPASU_SURFACE__'
+
+/**
+ * Object the mobile shell's activity adds to the webview, which draws behind
+ * the system bars.
+ */
+export const SHELL_SYSTEM_BARS_GLOBAL = '__NYANPASU_SYSTEM_BARS__'
+
+/** Fired on the window when the areas the system bars cover change. */
+export const SHELL_INSETS_EVENT = 'nyanpasu:insets'
+
+/**
+ * Cancelable, fired on the window for the system's back gesture. The shell goes
+ * back in history unless the page cancels it.
+ */
+export const SHELL_BACK_EVENT = 'nyanpasu:back'
+
+export type SafeAreaInsets = Readonly<{
+  top: number
+  right: number
+  bottom: number
+  left: number
+}>
+
+export interface SystemBarsAdapter {
+  /** The CSS pixels the system bars and display cutouts cover at each edge. */
+  safeAreaInsets: () => SafeAreaInsets
+  /** Keeps the bar icons readable over a dark or light page. */
+  setDarkTheme: (dark: boolean) => void
+}
+
+export function createSystemBarsAdapter(): SystemBarsAdapter | null {
+  if (typeof window === 'undefined') return null
+  const bars = (window as unknown as Record<string, unknown>)[
+    SHELL_SYSTEM_BARS_GLOBAL
+  ] as
+    | { safeArea: () => string; setDarkTheme: (dark: boolean) => void }
+    | undefined
+  if (!bars) return null
+
+  return {
+    safeAreaInsets: () => {
+      // The shell can only hand over primitives: "top,right,bottom,left".
+      const [top, right, bottom, left] = bars.safeArea().split(',').map(Number)
+      return { top, right, bottom, left }
+    },
+    setDarkTheme: (dark) => bars.setDarkTheme(dark),
+  }
+}
+
+function tauriSurface(): Surface {
+  const declared = (window as unknown as Record<string, unknown>)[
+    SHELL_SURFACE_GLOBAL
+  ]
+  return declared === 'mobile' ? 'mobile' : 'desktop'
+}
+
 export function detectRuntime(): RuntimeInfo {
   if (typeof window === 'undefined') {
     return {
@@ -138,7 +197,7 @@ export function detectRuntime(): RuntimeInfo {
       : 'none'
   return {
     platform: {
-      surface: bridge === 'tauri' ? 'desktop' : 'browser',
+      surface: bridge === 'tauri' ? tauriSurface() : 'browser',
       clientOs: getClientOs(window.navigator?.userAgent ?? ''),
     },
     bridge,
@@ -153,10 +212,18 @@ export interface BrowserAdapter {
   download: (url: string) => void
 }
 
+/**
+ * What the document itself can do. A mobile webview has the same abilities; its
+ * shell hands links that leave the app to the system browser.
+ */
 export function createBrowserAdapter(
   surface: Surface = detectRuntime().platform.surface,
 ): BrowserAdapter | null {
-  if (surface !== 'browser' || typeof window === 'undefined') return null
+  if (
+    (surface !== 'browser' && surface !== 'mobile') ||
+    typeof window === 'undefined'
+  )
+    return null
   return {
     alert: (message) => window.alert(message),
     confirm: (message) => window.confirm(message),

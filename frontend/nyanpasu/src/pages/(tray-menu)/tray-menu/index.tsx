@@ -75,14 +75,14 @@ const SystemProxyButton = () => {
 }
 
 const TunModeButton = () => {
-  const { execute, isActive, isPending, disabled } = useTunMode()
+  const { execute, isActive, isPending, disabled, reason } = useTunMode()
 
   return (
     <ActionButton
       className="h-14 flex-col items-start gap-0.5"
       checked={isActive}
       disabled={disabled || isPending}
-      title={disabled ? m.error_transparent_proxy_tun_conflict() : undefined}
+      title={reason}
       onClick={() => execute()}
     >
       <SettingsEthernet />

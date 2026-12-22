@@ -36,6 +36,7 @@ vi.mock('@/components/providers/theme-provider', () => ({
 }))
 vi.mock('@/hooks/use-proxy-settings', () => ({
   useSystemProxy: () => ({
+    visible: true,
     isActive: false,
     isPending: false,
     execute: fakes.executeSystemProxy,

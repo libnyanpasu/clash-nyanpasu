@@ -1,5 +1,7 @@
 //! Immutable device identity for subscription requests.
 
+use std::path::Path;
+
 use anyhow::{Result, anyhow};
 use once_cell::sync::Lazy;
 use serde::Serialize;
@@ -51,15 +53,43 @@ pub fn get_device_info() -> DeviceInfo {
     DEVICE_INFO.clone()
 }
 
+/// Identity for a host without an OS machine id, such as Android: a random id that
+/// is created once and kept in `directory`.
+///
+/// # Errors
+/// Fails when the id cannot be read or created.
+pub fn persisted_device_info(directory: &Path) -> Result<DeviceInfo> {
+    let path = directory.join("device-id");
+    let mut id = match std::fs::read_to_string(&path) {
+        Ok(id) => id.trim().to_string(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    // An empty file is left by a write that was cut short.
+    if id.is_empty() {
+        let mut bytes = [0_u8; 16];
+        getrandom::fill(&mut bytes)?;
+        id = hex::encode(bytes);
+        std::fs::write(&path, &id)?;
+    }
+    Ok(DeviceInfo {
+        hwid: hash_machine_id(&id),
+        ..DeviceInfo::default()
+    })
+}
+
 /// Generates a platform-specific HWID from the machine ID.
 fn get_platform_hwid() -> Result<String> {
-    let raw_id = get_platform_machine_id()?;
+    Ok(hash_machine_id(&get_platform_machine_id()?))
+}
+
+fn hash_machine_id(raw_id: &str) -> String {
     let salted = format!("clash-nyanpasu:{}", raw_id);
 
     let mut hasher = Sha256::new();
     hasher.update(salted.as_bytes());
     let hash = hasher.finalize();
-    Ok(hex::encode(&hash[..16])) // 32 hex chars
+    hex::encode(&hash[..16]) // 32 hex chars
 }
 
 // ---------------------------------------------------------------------------
@@ -147,6 +177,8 @@ fn get_device_os() -> &'static str {
         "macOS"
     } else if cfg!(target_os = "linux") {
         "Linux"
+    } else if cfg!(target_os = "android") {
+        "Android"
     } else {
         "Unknown"
     }
@@ -217,6 +249,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn persisted_identity_is_stable_and_distinct_per_directory() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let hwid = |directory: &Path| persisted_device_info(directory).unwrap().hwid;
+        assert_eq!(hwid(first.path()), hwid(first.path()));
+        assert_ne!(hwid(first.path()), hwid(second.path()));
+        assert_ne!(hwid(first.path()), generate_fallback_hwid());
+
+        std::fs::write(first.path().join("device-id"), "").unwrap();
+        assert_eq!(hwid(first.path()), hwid(first.path()));
+    }
+
+    #[test]
     fn test_hwid_is_deterministic() {
         let info1 = get_device_info();
         let info2 = get_device_info();
@@ -228,7 +273,7 @@ mod tests {
     fn test_device_os_not_empty() {
         let os = get_device_os();
         assert!(!os.is_empty());
-        assert!(["Windows", "macOS", "Linux", "Unknown"].contains(&os));
+        assert!(["Windows", "macOS", "Linux", "Android", "Unknown"].contains(&os));
     }
 
     #[test]

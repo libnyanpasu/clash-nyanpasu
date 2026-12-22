@@ -16,6 +16,8 @@ backend/tauri/tmp/
 backend/nyanpasu-runtime/
 # upstream submodule — formatting is owned by libnyanpasu/enable-loopback
 backend/enable-loopback/
+# vendored upstream crates, kept close to their published form
+backend/vendor/
 
 # Byte-exact oracle output of the old traffic store; the migration test compares bytes.
 backend/nyanpasu-traffic/tests/legacy_v3/expected.json

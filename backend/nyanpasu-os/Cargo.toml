@@ -28,7 +28,6 @@ nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false }
 anyhow = '1'
 async-trait = '0.1.77'
-auto-launch = { workspace = true }
 camino = '1.1.9'
 dunce = '1.0.4'
 getrandom = '0.4'
@@ -49,7 +48,6 @@ sha2 = '0.11'
 snafu = { workspace = true }
 specta = '^2.0.0-rc.28'
 sysinfo = '0.39'
-sysproxy = { workspace = true }
 tempfile = '3.9.0'
 time = '0.3'
 tokio = { workspace = true }
@@ -58,6 +56,10 @@ tracing = { workspace = true }
 url = '2'
 whoami = '2.0.0'
 zeroize = '1.8'
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+auto-launch = { workspace = true }
+sysproxy = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = '6', optional = true }

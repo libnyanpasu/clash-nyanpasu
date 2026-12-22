@@ -71,6 +71,23 @@ export const formSchema = z
       }
     }
 
+    // A picker cannot be relied on to narrow the choice.
+    const extensions = ACCEPT_EXTENSIONS[data.kind]
+    const fileName = data.fileName?.toLowerCase()
+    if (
+      data.source === 'local' &&
+      fileName &&
+      !extensions.some((extension) => fileName.endsWith(extension))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fileName'],
+        message: m.profile_import_local_file_type_label({
+          types: extensions.join(', '),
+        }),
+      })
+    }
+
     if (data.source === 'external' && !data.externalPath) {
       ctx.addIssue({
         code: 'custom',

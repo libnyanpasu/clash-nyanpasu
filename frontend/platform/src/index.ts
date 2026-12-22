@@ -44,6 +44,14 @@ export function matchesPlatform(
   )
 }
 
+/**
+ * Whether a file input may narrow its picker by extension. Android turns
+ * `accept` into MIME types and has none for extensions such as `.yaml`, so the
+ * picker would offer nothing; validate the chosen file instead.
+ */
+export const canFilterFileInput = (platform: PlatformInfo) =>
+  platform.surface !== 'mobile'
+
 type MatchCases<T> = {
   cases: readonly { when: PlatformCondition; run: () => T }[]
   default?: () => T

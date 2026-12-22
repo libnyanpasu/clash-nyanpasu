@@ -268,7 +268,6 @@ export function SyncConnectionTestButton({
 
   return (
     <Button
-      variant="stroked"
       loading={test.testing}
       disabled={test.testing}
       onClick={handleTest}

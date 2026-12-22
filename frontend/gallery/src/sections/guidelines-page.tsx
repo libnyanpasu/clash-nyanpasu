@@ -3,6 +3,7 @@ import ArrowForwardRounded from '~icons/material-symbols/arrow-forward-rounded'
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CheckRounded from '~icons/material-symbols/check-rounded'
 import EditRounded from '~icons/material-symbols/edit-rounded'
+import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import ShareRounded from '~icons/material-symbols/share-rounded'
 import { Badge, Button } from '@nyanpasu/ui'
 import { GuidelineComparison, PageHeader } from '../studio/stage'
@@ -301,6 +302,65 @@ export function GuidelinesPage() {
               <span>hard pop!</span>
               <span>visible</span>
             </div>
+          </div>
+        }
+      />
+
+      <GuidelineComparison
+        title="9. Dialog Part Padding vs. One Padded Surface"
+        rule="Dialog, AlertDialog, Modal and Card surfaces carry no padding of their own: header p-4 pb-2, body px-4 py-2, footer p-2. A scrolling body is p-0 around a ScrollArea with px-4 py-2 inside, edged by either a fade or divider lines, never both."
+        doTitle="Padding on header, body and footer"
+        doNote="The footer pills sit concentric with the 28px corner, and a scroll area reaches the edges."
+        doDemo={
+          <div className="bg-surface-container-high rounded-extra-large flex flex-col">
+            <div className="p-4 pb-2 text-base font-medium">Reload config?</div>
+            <div className="text-on-surface-variant px-4 py-2 text-xs">
+              Connections may briefly reset.
+            </div>
+            <div className="flex justify-end gap-2 p-2">
+              <Button>Cancel</Button>
+              <Button variant="flat">Reload</Button>
+            </div>
+          </div>
+        }
+        dontTitle="p-6 on the whole surface"
+        dontNote="Actions float away from the corner and a scrollbar stops short of the edge."
+        dontDemo={
+          <div className="bg-surface-container-high rounded-extra-large flex flex-col gap-5 p-6">
+            <div className="text-base font-medium">Reload config?</div>
+            <div className="text-on-surface-variant text-xs">
+              Connections may briefly reset.
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button>Cancel</Button>
+              <Button variant="flat">Reload</Button>
+            </div>
+          </div>
+        }
+      />
+
+      <GuidelineComparison
+        title="10. Split Dialog Actions vs. A Row of Outlined Buttons"
+        rule="No stroked buttons in a dialog: primary is flat, other footer actions are basic, body actions are tonal. With more than confirm and cancel, move the rest to the leading edge behind a flex-1 spacer, icon-only where the icon is unambiguous."
+        doTitle="Icon action, spacer, confirm pair"
+        doNote="The pair that closes the dialog reads as one group."
+        doDemo={
+          <div className="bg-surface-container-high rounded-extra-large flex gap-2 p-2">
+            <Button icon aria-label="Reset" title="Reset">
+              <RestartAltRounded className="size-5" />
+            </Button>
+            <div className="flex-1" />
+            <Button>Cancel</Button>
+            <Button variant="flat">Apply</Button>
+          </div>
+        }
+        dontTitle="Outlined, packed to one side"
+        dontNote="The outline competes with the primary action, and Reset sits where it is easily hit by mistake."
+        dontDemo={
+          <div className="bg-surface-container-high rounded-extra-large flex justify-end gap-2 p-2">
+            <Button>Reset</Button>
+            <Button variant="stroked">Cancel</Button>
+            <Button variant="flat">Apply</Button>
           </div>
         }
       />

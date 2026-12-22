@@ -157,7 +157,7 @@ function CreateTokenDialog() {
 
             <div>
               <CopyButton
-                variant="stroked"
+                variant="tonal"
                 copyLabel={m.settings_remote_access_token_copy()}
                 onCopy={async () => {
                   await writeClipboardText(created.token)

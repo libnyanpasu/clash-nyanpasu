@@ -25,7 +25,7 @@ export const ReferencesCard = ({ provider }: { provider: string }) => {
         {m.providers_rules_references_title()}
       </CardHeader>
 
-      <CardContent className="gap-2 pt-2">
+      <CardContent className="gap-2">
         {references.length > 0 ? (
           <ul className="flex flex-col gap-1.5">
             {references.map((rule, index) => (
@@ -57,7 +57,7 @@ export const ReferencesCard = ({ provider }: { provider: string }) => {
         )}
       </CardContent>
 
-      <CardFooter className="px-4 pb-4">
+      <CardFooter>
         <Button variant="tonal" asChild>
           <Link to="/main/rules/list" search={{ q: provider }}>
             {m.providers_rules_view_in_list()}

@@ -36,7 +36,7 @@ const DialogContentContext = createContext<{ divider: boolean }>({
 
 export const dialogSurfaceVariants = cva(
   [
-    'flex max-h-[85vh] flex-col gap-5 overflow-hidden p-6',
+    'flex max-h-[85vh] flex-col overflow-hidden',
     'rounded-extra-large shadow-xl',
     'bg-surface-container-high text-on-surface',
   ],
@@ -106,8 +106,8 @@ export function DialogHeader({
       data-slot="dialog-header"
       data-divider={divider || undefined}
       className={cn(
-        'flex shrink-0 flex-col gap-1.5',
-        divider && 'border-outline-variant border-b pb-4',
+        'flex shrink-0 flex-col gap-1.5 p-4 pb-2',
+        divider && 'border-outline-variant border-b',
         className,
       )}
       {...props}
@@ -149,7 +149,7 @@ export function DialogBody({ className, ...props }: ComponentProps<'div'>) {
     <div
       data-slot="dialog-body"
       className={cn(
-        'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto',
+        'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-2',
         className,
       )}
       {...props}
@@ -170,8 +170,8 @@ export function DialogFooter({
       data-slot="dialog-footer"
       data-divider={divider || undefined}
       className={cn(
-        'flex shrink-0 items-center justify-end gap-2 pt-1',
-        divider && 'border-outline-variant border-t pt-4',
+        'flex shrink-0 items-center justify-end gap-2 p-2',
+        divider && 'border-outline-variant border-t',
         className,
       )}
       {...props}
@@ -216,7 +216,7 @@ export interface FormDialogContentProps extends Omit<
   /** Locks dismissal and disables buttons while an async submission is pending. */
   submitting?: boolean
   submitDisabled?: boolean
-  /** Optional extra buttons placed before the cancel/submit pair (e.g. Reset). */
+  /** Optional extra buttons at the leading edge, apart from cancel/submit (e.g. Reset). */
   extraActions?: ReactNode
   /** Called when the dialog opens (onOpenAutoFocus), e.g. to reset draft fields. */
   onOpen?: () => void
@@ -275,16 +275,21 @@ export function FormDialogContent({
 
       <form
         data-slot="form-dialog-form"
-        className="flex min-h-0 flex-1 flex-col gap-5"
+        className="flex min-h-0 flex-1 flex-col"
         noValidate={noValidate}
         onSubmit={handleFormSubmit}
       >
         <DialogBody>{children}</DialogBody>
 
         <DialogFooter>
-          {extraActions}
+          {extraActions != null && (
+            <>
+              {extraActions}
+              <div className="flex-1" />
+            </>
+          )}
 
-          <DialogClose type="button" variant="stroked" disabled={submitting}>
+          <DialogClose type="button" disabled={submitting}>
             {cancelLabel}
           </DialogClose>
 

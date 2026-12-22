@@ -155,7 +155,7 @@ export const GridViewProfile = memo(function GridViewProfile({
                 {activeProfile.isActive && <ActiveGradient cardRef={cardRef} />}
 
                 <CardHeader
-                  className="relative flex flex-col items-start justify-between gap-2 px-4 pt-4 sm:flex-row sm:items-center"
+                  className="relative flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center"
                   data-slot="profile-card-title"
                 >
                   <TextMarquee
@@ -176,10 +176,8 @@ export const GridViewProfile = memo(function GridViewProfile({
 
                 <CardContent
                   className={cn(
-                    'relative min-h-0 flex-1 overflow-hidden px-4',
-                    isProxyProfile(profile) && !featured
-                      ? 'gap-1 py-2'
-                      : 'gap-2 py-3',
+                    'relative min-h-0 flex-1 overflow-hidden py-0',
+                    isProxyProfile(profile) && !featured ? 'gap-1' : 'gap-2',
                   )}
                 >
                   <ProfileCardFeatures
@@ -204,7 +202,7 @@ export const GridViewProfile = memo(function GridViewProfile({
                   ) : null}
                 </CardContent>
 
-                <CardFooter className="relative shrink-0 flex-row items-center justify-between gap-1">
+                <CardFooter className="relative shrink-0 flex-row items-center justify-between">
                   {isProxyProfile(profile) && !activeProfile.isActive ? (
                     <Button
                       variant="stroked"

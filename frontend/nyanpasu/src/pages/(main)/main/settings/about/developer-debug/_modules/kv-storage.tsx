@@ -20,6 +20,7 @@ import {
   ItemTitle,
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { mutations, queries } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -97,10 +98,16 @@ export default function KVStorage() {
                     <DialogTitle>Storage Detail</DialogTitle>
                   </DialogHeader>
 
-                  <DialogBody className="overflow-hidden">
-                    <pre className="max-h-[70vh] max-w-[80vw] overflow-auto font-mono text-wrap select-text">
-                      {formatStorageValue(storage.value)}
-                    </pre>
+                  <DialogBody className="p-0">
+                    <ScrollArea
+                      className="max-h-[70vh] max-w-[80vw]"
+                      scrollbars="both"
+                      fade="vertical"
+                    >
+                      <pre className="px-4 py-2 font-mono text-wrap select-text">
+                        {formatStorageValue(storage.value)}
+                      </pre>
+                    </ScrollArea>
                   </DialogBody>
 
                   <DialogFooter>

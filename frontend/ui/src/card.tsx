@@ -21,12 +21,18 @@ export const cardVariants = cva(
 
 export type CardVariantsProps = VariantProps<typeof cardVariants>
 
-export const cardContentVariants = cva(['flex flex-col gap-4 p-4'])
+// The `:where()` selectors have no specificity, so a caller's padding wins.
+export const cardContentVariants = cva([
+  'flex flex-col gap-4 px-4',
+  '[:where(&)]:py-2',
+  '[:where(&:first-child)]:pt-4',
+  '[:where(&:last-child)]:pb-4',
+])
 
 export type CardContentVariantsProps = VariantProps<typeof cardContentVariants>
 
 export const cardHeaderVariants = cva(
-  ['flex items-center gap-4 text-xl', 'px-4'],
+  ['flex items-center gap-4 text-xl', 'p-4 pb-2'],
   {
     variants: {
       variant: {
@@ -35,8 +41,8 @@ export const cardHeaderVariants = cva(
         outline: 'border-outline-variant',
       },
       divider: {
-        true: 'border-b py-4 ',
-        false: 'pt-4',
+        true: 'border-b',
+        false: '',
       },
     },
     defaultVariants: {
@@ -49,7 +55,7 @@ export const cardHeaderVariants = cva(
 export type CardHeaderVariantsProps = VariantProps<typeof cardHeaderVariants>
 
 export const cardFooterVariants = cva(
-  ['flex flex-row-reverse items-center gap-4', 'px-2'],
+  ['flex flex-row-reverse items-center gap-2', 'p-2'],
   {
     variants: {
       variant: {
@@ -58,8 +64,8 @@ export const cardFooterVariants = cva(
         outline: 'border-outline-variant',
       },
       divider: {
-        true: 'border-t py-2',
-        false: 'pb-2',
+        true: 'border-t',
+        false: '',
       },
     },
     defaultVariants: {

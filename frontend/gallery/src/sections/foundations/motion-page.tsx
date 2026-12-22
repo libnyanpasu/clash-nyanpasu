@@ -19,7 +19,7 @@ export function MotionPage() {
       />
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-on-surface text-base font-semibold">
               Interactive Spring Race
@@ -40,7 +40,7 @@ export function MotionPage() {
           </Button>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3 px-6 pt-4 pb-6">
+        <CardContent className="flex flex-col gap-3">
           {M3E_MOTION_SPEC.map((spec) => (
             <div
               key={spec.id}

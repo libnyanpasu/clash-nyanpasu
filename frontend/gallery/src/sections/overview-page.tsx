@@ -49,7 +49,7 @@ export function OverviewPage({
       {/* Hero Expressive Showcase */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardContent className="flex h-full flex-col justify-between gap-6 p-6">
+          <CardContent className="flex h-full flex-col justify-between gap-6">
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <MaterialShape
@@ -149,7 +149,7 @@ export function OverviewPage({
 
         {/* Interactive A17 Tonal Staircase */}
         <Card className="lg:col-span-5">
-          <CardContent className="flex h-full flex-col justify-between gap-4 p-6">
+          <CardContent className="flex h-full flex-col justify-between gap-4">
             <div>
               <h2 className="text-on-surface text-base font-semibold">
                 A17 Monotonic Surface Staircase
@@ -259,7 +259,7 @@ export function OverviewPage({
             className="hover:bg-surface-container dark:hover:bg-surface-container-high cursor-pointer text-left transition-colors"
           >
             <button type="button" onClick={() => onNavigate(item.id)}>
-              <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
+              <CardContent className="flex h-full flex-col justify-between gap-4">
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={cn(

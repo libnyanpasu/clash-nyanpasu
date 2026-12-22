@@ -295,7 +295,7 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
 
             <AdaptiveDialogBody className="p-0">
               <ScrollArea className="max-h-[70vh] select-text">
-                <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 p-4">
+                <div className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 px-4 py-2">
                   {detail.fields.map(([key, value]) => (
                     <RowRender key={key} label={key} value={value} />
                   ))}

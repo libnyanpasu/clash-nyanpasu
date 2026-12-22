@@ -24,7 +24,7 @@ export function TypographyPage() {
       />
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-on-surface text-base font-semibold">
               Type Scale Matrix
@@ -52,7 +52,7 @@ export function TypographyPage() {
           </SegmentedButton>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-2 px-6 pt-4 pb-6">
+        <CardContent className="flex flex-col gap-2">
           {TYPOGRAPHY_SCALE.map((row) => (
             <div
               key={row.role}
@@ -115,7 +115,7 @@ export function TypographyPage() {
 
       {/* Monospace & Tabular Numerals */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             Network Telemetry & Script Fallbacks
           </h2>
@@ -125,7 +125,7 @@ export function TypographyPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-1 gap-4 px-6 pt-4 pb-6 md:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="bg-surface-container dark:bg-surface-container-high rounded-large p-4">
             <div className="text-on-surface-variant mb-2 text-xs font-medium">
               Tabular Numerals (KPIs)

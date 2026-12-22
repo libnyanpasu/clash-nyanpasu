@@ -171,7 +171,7 @@ const CurrentProxy = () => {
 
       <ItemGroup>
         <SettingsCard>
-          <SettingsCardContent className="py-4">
+          <SettingsCardContent>
             <CurrentSystemProxy />
             <PlatformLinux>
               <TransparentProxyDiagnostics />

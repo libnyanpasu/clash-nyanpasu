@@ -222,9 +222,9 @@ export default function CreateProfileModal({
       </DialogHeader>
 
       <DialogBody className="p-0">
-        <ScrollArea className="max-h-[80dvh]">
+        <ScrollArea className="max-h-[80dvh]" fade="vertical">
           <FormProvider {...form}>
-            <div className="space-y-4 pt-2">
+            <div className="space-y-4 px-4 py-2">
               {/* A remote kind is confirmed after the download. */}
               {(currentSource !== 'remote' ||
                 currentKind === 'composition') && (

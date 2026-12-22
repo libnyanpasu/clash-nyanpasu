@@ -3,7 +3,14 @@ import MoreVertRounded from '~icons/material-symbols/more-vert-rounded'
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { cva } from 'class-variance-authority'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,13 +26,7 @@ import {
   ItemTrailing,
   ItemValue,
 } from '@nyanpasu/ui/item-group'
-import {
-  ModalAnchor,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  useModal,
-} from '@nyanpasu/ui/modal'
+import { ModalAnchor, useModal } from '@nyanpasu/ui/modal'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import { formatError } from '@/utils'
@@ -235,40 +236,39 @@ export function StorageBackupDeleteDialog({
   })
 
   return (
-    <ModalContent dismissible={!deleting}>
-      <Card
-        className="w-96 max-w-[calc(100vw-2rem)]"
-        data-slot="storage-backup-delete-dialog"
-      >
-        <CardHeader>
-          <ModalTitle>{m.settings_storage_backup_delete_title()}</ModalTitle>
-        </CardHeader>
+    <DialogContent
+      size="sm"
+      dismissible={!deleting}
+      data-slot="storage-backup-delete-dialog"
+    >
+      <DialogHeader>
+        <DialogTitle>{m.settings_storage_backup_delete_title()}</DialogTitle>
+      </DialogHeader>
 
-        {backup && (
-          <CardContent>
-            <p className="text-on-surface-variant text-sm">
-              {m.settings_storage_backup_delete_description({
-                name: backupTitle(backup),
-                size: formatBytes(backup.bytes),
-              })}
-            </p>
-          </CardContent>
-        )}
+      {backup && (
+        <DialogBody>
+          <p className="text-on-surface-variant text-sm">
+            {m.settings_storage_backup_delete_description({
+              name: backupTitle(backup),
+              size: formatBytes(backup.bytes),
+            })}
+          </p>
+        </DialogBody>
+      )}
 
-        <CardFooter className="gap-1">
-          <Button
-            className="text-error"
-            loading={deleting}
-            disabled={deleting}
-            onClick={handleDelete}
-            data-slot="storage-backup-delete-confirm"
-          >
-            {m.settings_storage_backup_delete_confirm()}
-          </Button>
+      <DialogFooter>
+        <DialogClose disabled={deleting}>{m.common_cancel()}</DialogClose>
 
-          <ModalClose disabled={deleting}>{m.common_cancel()}</ModalClose>
-        </CardFooter>
-      </Card>
-    </ModalContent>
+        <Button
+          className="text-error"
+          loading={deleting}
+          disabled={deleting}
+          onClick={handleDelete}
+          data-slot="storage-backup-delete-confirm"
+        >
+          {m.settings_storage_backup_delete_confirm()}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
   )
 }

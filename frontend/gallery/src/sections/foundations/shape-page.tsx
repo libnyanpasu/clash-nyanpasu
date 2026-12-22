@@ -30,7 +30,7 @@ export function ShapePage() {
 
       {/* 10-step scale */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             10-Step M3E Corner Scale
           </h2>
@@ -40,7 +40,7 @@ export function ShapePage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-1 gap-3 px-6 pt-4 pb-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+        <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           {SHAPE_SCALE.map((token) => (
             <div
               key={token.id}

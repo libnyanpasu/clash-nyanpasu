@@ -285,7 +285,7 @@ export default function TransparentProxyConfigSettings() {
 
       <SettingsGroup>
         <SettingsCard data-slot="transparent-proxy-config-card">
-          <SettingsCardContent className="flex flex-col gap-4 py-4">
+          <SettingsCardContent className="flex flex-col gap-4">
             <ItemContainer>
               <ItemLabel>
                 <ItemLabelText>

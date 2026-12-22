@@ -2121,3 +2121,109 @@ test('a ranking tells when the listing is unavailable or empty', async ({
   await sidebarItem(view, dimensionName('target')).click()
   await expect.element(view.getByText(m.traffic_empty())).toBeInTheDocument()
 })
+
+const slot = (name: string) =>
+  document.querySelector<HTMLElement>(`[data-slot="${name}"]`)
+
+test.each([599, 600, 899])(
+  'at %ipx the drawer holds the scope, metric and range',
+  async (width) => {
+    const cleanups: (() => void | Promise<void>)[] = []
+    backend.retention = '7d'
+    mockBackend()
+    await page.viewport(width, 900)
+    const { view, router } = await openRoute((fn) => {
+      cleanups.push(fn)
+    })
+
+    const button = () =>
+      slot('traffic-filter-button') as HTMLButtonElement | null
+    await expect.poll(button).not.toBeNull()
+    // Nothing is left for a dock, so it and the space for it are gone.
+    expect(slot('data-page-dock')).toBeNull()
+    await expect
+      .poll(() => slot('traffic-view-summary')?.textContent)
+      .toBe(
+        `${m.traffic_scope_all()} · ${m.traffic_metric_bytes()} · ${m.traffic_range_last_hour()}`,
+      )
+
+    await userEvent.click(button()!)
+
+    await view
+      .getByRole('radio', { name: m.traffic_scope_closed(), exact: true })
+      .click()
+    await view
+      .getByRole('radio', { name: m.traffic_metric_connections() })
+      .click()
+    await view
+      .getByRole('radio', { name: m.traffic_range_last7_days() })
+      .click()
+    await expect
+      .poll(() => router.state.location.search)
+      .toMatchObject({
+        scope: 'closed',
+        metric: 'connections',
+        range: 'last7_days',
+      })
+    await expect
+      .poll(() => slot('traffic-view-summary')?.textContent)
+      .toBe(
+        `${m.traffic_scope_closed()} · ${m.traffic_metric_connections()} · ${m.traffic_range_last7_days()}`,
+      )
+    await expect
+      .element(
+        view.getByRole('radio', {
+          name: new RegExp(m.traffic_range_last30_days()),
+        }),
+      )
+      .toBeDisabled()
+    await expect
+      .element(view.getByText(m.traffic_range_beyond_retention()))
+      .toBeInTheDocument()
+    expect(slot('traffic-filter-scroll-area')).not.toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+    await expect.poll(() => document.activeElement).toBe(button())
+
+    for (const cleanup of cleanups) await cleanup()
+    await view.unmount()
+    await page.viewport(1280, 900)
+  },
+)
+
+test('below 900px the dock keeps the filter chips alone', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  await page.viewport(899, 900)
+  onTestFinished(() => page.viewport(1280, 900))
+  const { router } = await openRoute(onTestFinished, {
+    filters: [{ d: 'target', v: 'example.com' }],
+  })
+
+  await expect.poll(() => slot('traffic-filters')).not.toBeNull()
+  expect(slot('traffic-scope')).toBeNull()
+
+  await userEvent.click(
+    slot('traffic-filters')!.querySelector('button[aria-label]')!,
+  )
+  await expect.poll(() => router.state.location.search.filters).toEqual([])
+  await expect.poll(() => slot('data-page-dock')).toBeNull()
+})
+
+test('at 900px the dock keeps its controls and there is no drawer button', async ({
+  onTestFinished,
+}) => {
+  mockBackend()
+  await page.viewport(900, 900)
+  onTestFinished(() => page.viewport(1280, 900))
+  await openRoute(onTestFinished)
+
+  await expect.poll(() => slot('traffic-scope')).not.toBeNull()
+  expect(slot('traffic-metric-range')).not.toBeNull()
+  expect(slot('traffic-filter-button')).toBeNull()
+  expect(slot('traffic-view-summary')).toBeNull()
+})

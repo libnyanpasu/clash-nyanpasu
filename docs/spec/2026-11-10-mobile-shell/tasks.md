@@ -38,11 +38,11 @@ refused (design §6.2).
 
 M8 passed on the same device on 2026-12-23.
 
-M7 and M9 run on the same device since 2026-12-23. The app turns service mode on and off, TUN
-captures traffic as root while adb keeps working, the service and TUN outlive a stopped app, a
-killed daemon recovers without an orphan core, and the app returns to its own core when the module
-stops. Three checks are open: a reboot, a real uninstall and reinstall of the app (only a changed
-owner UID was simulated), and switching profiles in service mode.
+M7 and M9 passed on the same device on 2026-12-23. The app turns service mode on and off and
+switches profiles in it, TUN captures traffic as root while adb keeps working, the service and TUN
+outlive a stopped app, a killed daemon recovers without an orphan core, and the app returns to its
+own core when the module stops. After an uninstall and reinstall the daemon serves the new app UID,
+and after a reboot it starts without the app being opened.
 
 | Card | Content                                                                                                                                                                                                                                                  | Depends on      | Done when                                                                                                                                                                                                                                                          |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

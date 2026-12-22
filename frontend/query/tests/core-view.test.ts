@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { CoreStatusSummary } from '@nyanpasu/rpc/types'
 import {
   deriveCoreView,
+  resolveTunInactive,
   type CoreNetworkAtRisk,
   type CoreViewKind,
 } from '../src/hooks/use-core-view'
@@ -43,6 +44,7 @@ describe('deriveCoreView', () => {
     service?: ServiceView
     systemProxyOn?: boolean
     tunOn?: boolean
+    tunInactive?: boolean | null
     expectedKind: CoreViewKind
     expectedHost?: 'local' | 'service' | null
     expectedHandingOffTo?: 'local' | 'service' | null
@@ -51,6 +53,7 @@ describe('deriveCoreView', () => {
     expectedHasStopReason?: boolean
     expectedRunningSince?: number | null
     expectedNetworkAtRisk?: CoreNetworkAtRisk | null
+    expectedTunInactive?: boolean | null
   }[] = [
     {
       name: 'undefined summary without error -> loading',
@@ -274,6 +277,48 @@ describe('deriveCoreView', () => {
       expectedNetworkAtRisk: null,
     },
     {
+      name: 'Running + TUN on + listener failed -> tunInactive',
+      summary: makeSummary(),
+      tunOn: true,
+      tunInactive: true,
+      expectedKind: 'running',
+      expectedTunInactive: true,
+    },
+    {
+      name: 'Running + TUN on + listener not settled -> unsettled',
+      summary: makeSummary(),
+      tunOn: true,
+      tunInactive: null,
+      expectedKind: 'running',
+      expectedTunInactive: null,
+    },
+    {
+      name: 'Running + TUN off + listener off -> not tunInactive',
+      summary: makeSummary(),
+      tunOn: false,
+      tunInactive: true,
+      expectedKind: 'running',
+      expectedTunInactive: false,
+    },
+    {
+      name: 'Unresponsive + TUN on + listener failed -> unsettled',
+      summary: makeSummary({ healthy: false }),
+      tunOn: true,
+      tunInactive: true,
+      expectedKind: 'unresponsive',
+      expectedTunInactive: null,
+    },
+    {
+      name: 'Stopped + TUN on + listener failed -> not tunInactive',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: false, reason_kind: null } },
+      }),
+      tunOn: true,
+      tunInactive: true,
+      expectedKind: 'stopped',
+      expectedTunInactive: false,
+    },
+    {
       name: 'Running with state_changed_at=0 omits runningSince',
       summary: makeSummary({ state_changed_at: 0 }),
       expectedKind: 'running',
@@ -295,6 +340,7 @@ describe('deriveCoreView', () => {
       service = makeService(),
       systemProxyOn = false,
       tunOn = false,
+      tunInactive = null,
       expectedKind,
       expectedHost,
       expectedHandingOffTo,
@@ -303,6 +349,7 @@ describe('deriveCoreView', () => {
       expectedHasStopReason,
       expectedRunningSince,
       expectedNetworkAtRisk,
+      expectedTunInactive,
     }) => {
       const view = deriveCoreView({
         summary,
@@ -310,6 +357,7 @@ describe('deriveCoreView', () => {
         service,
         systemProxyOn,
         tunOn,
+        tunInactive,
       })
 
       expect(view.kind).toBe(expectedKind)
@@ -334,6 +382,37 @@ describe('deriveCoreView', () => {
       if (expectedNetworkAtRisk !== undefined) {
         expect(view.networkAtRisk).toBe(expectedNetworkAtRisk)
       }
+      if (expectedTunInactive !== undefined) {
+        expect(view.tunInactive).toBe(expectedTunInactive)
+      }
     },
   )
+})
+
+test.each([
+  { name: 'never read', listening: undefined, readAt: 0, expected: null },
+  {
+    name: 'read before the settings changed',
+    listening: false,
+    readAt: 9_999,
+    expected: null,
+  },
+  {
+    name: 'off while the listener may still start',
+    listening: false,
+    readAt: 12_999,
+    expected: null,
+  },
+  {
+    name: 'still off after the grace period',
+    listening: false,
+    readAt: 13_000,
+    expected: true,
+  },
+  { name: 'running', listening: true, readAt: 10_000, expected: false },
+  { name: 'not reported', listening: null, readAt: 10_000, expected: false },
+])('resolveTunInactive: $name', ({ listening, readAt, expected }) => {
+  expect(
+    resolveTunInactive({ listening, readAt, settingsReadAt: 10_000 }),
+  ).toBe(expected)
 })

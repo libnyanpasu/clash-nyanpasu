@@ -24,6 +24,7 @@ import { PlatformLinux, useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   useClashConfig,
   useClashSetting,
+  useCoreView,
   useSetting,
   useSystemProxy,
 } from '@nyanpasu/query'
@@ -47,6 +48,7 @@ import { ConfigGroup, ConfigRow } from './widget-config-row'
 enum ProxyStatus {
   SYSTEM = 'system',
   TUN = 'tun',
+  TUN_INACTIVE = 'tun_inactive',
   TRANSPARENT = 'transparent',
   OCCUPIED = 'occupied',
   DISABLED = 'disabled',
@@ -66,6 +68,7 @@ const proxyShortcutButtons = [
 const proxyStatusMessages = {
   [ProxyStatus.SYSTEM]: m.dashboard_widget_proxy_status_success_system,
   [ProxyStatus.TUN]: m.dashboard_widget_proxy_status_success_tun,
+  [ProxyStatus.TUN_INACTIVE]: m.dashboard_widget_proxy_status_tun_inactive,
   [ProxyStatus.TRANSPARENT]: m.settings_clash_transparent_proxy_label,
   [ProxyStatus.OCCUPIED]: m.dashboard_widget_proxy_status_occupied,
   [ProxyStatus.DISABLED]: m.dashboard_widget_proxy_status_disabled,
@@ -97,6 +100,10 @@ const ProxyTitleRow = () => {
 
   const { value: enableTunMode } = useClashSetting('enable_tun_mode')
 
+  const {
+    view: { tunInactive },
+  } = useCoreView()
+
   const transparentProxy = useTransparentProxy()
 
   const { data: systemProxyStatus } = useSystemProxy()
@@ -108,7 +115,7 @@ const ProxyTitleRow = () => {
   const interactive = useWidgetInteractive()
 
   const status = useMemo<ProxyStatus>(() => {
-    if (enableTunMode) {
+    if (enableTunMode && !tunInactive) {
       return ProxyStatus.TUN
     }
 
@@ -132,10 +139,11 @@ const ProxyTitleRow = () => {
       }
     }
 
-    return ProxyStatus.DISABLED
+    return enableTunMode ? ProxyStatus.TUN_INACTIVE : ProxyStatus.DISABLED
   }, [
     enableSystemProxy,
     enableTunMode,
+    tunInactive,
     systemProxyStatus,
     clashConfigs,
     transparentProxy.visible,
@@ -154,7 +162,8 @@ const ProxyTitleRow = () => {
             'flex h-6 min-w-0 items-center px-0',
             status === ProxyStatus.DISABLED &&
               'bg-secondary-container hover:bg-on-secondary',
-            status === ProxyStatus.OCCUPIED &&
+            (status === ProxyStatus.OCCUPIED ||
+              status === ProxyStatus.TUN_INACTIVE) &&
               'bg-error-container hover:bg-on-error',
             status === ProxyStatus.SYSTEM &&
               'bg-primary-container hover:bg-on-primary',

@@ -3550,6 +3550,12 @@ export type ClashApiConfig_Deserialize = {
   'tproxy-port'?: number | null
   'external-controller'?: string | null
   secret?: string | null
+  /**
+   *  Whether the core's TUN listener is running, as `tun.enable` reports it. The core turns it
+   *  off when it cannot create the interface, so it can differ from the requested TUN mode.
+   *  Absent when the core does not report TUN.
+   */
+  'tun-enabled'?: boolean | null
 }
 
 export type ClashApiConfig_Serialize = {
@@ -3565,6 +3571,12 @@ export type ClashApiConfig_Serialize = {
   'tproxy-port': number | null
   'external-controller': string | null
   secret: string | null
+  /**
+   *  Whether the core's TUN listener is running, as `tun.enable` reports it. The core turns it
+   *  off when it cannot create the interface, so it can differ from the requested TUN mode.
+   *  Absent when the core does not report TUN.
+   */
+  'tun-enabled': boolean | null
 }
 
 /**
@@ -3598,6 +3610,8 @@ export type ClashApiSettings_Deserialize = {
   'socks-port'?: number | null
   'tproxy-port'?: number | null
   'external-controller'?: string | null
+  /**  See [`ClashConfig::tun_enabled`]. */
+  'tun-enabled'?: boolean | null
 }
 
 /**
@@ -3620,6 +3634,8 @@ export type ClashApiSettings_Serialize = {
   'socks-port': number | null
   'tproxy-port': number | null
   'external-controller': string | null
+  /**  See [`ClashConfig::tun_enabled`]. */
+  'tun-enabled': boolean | null
 }
 
 /**  Clash Related Config */

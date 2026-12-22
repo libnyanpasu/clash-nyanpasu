@@ -434,6 +434,7 @@ fn config_item(config: clash_api::RuntimeConfig) -> Result<ClashConfig> {
         ipv6: config.ipv6,
         external_controller: config.external_controller,
         secret: config.secret,
+        tun_enabled: config.tun.map(|tun| tun.enable),
     })
 }
 

@@ -7,7 +7,7 @@ import type {
 import { useQuery } from '@tanstack/react-query'
 import { invokeQuery } from '../ipc/query-options'
 import { useServiceStatus } from '../ipc/use-service-status'
-import { useClashSetting, useSetting } from '../ipc/use-settings'
+import { useClashSettings, useSetting } from '../ipc/use-settings'
 import { useQueryApi } from '../provider/rpc-provider'
 import { deriveServiceView, type ServiceView } from './use-service-view'
 
@@ -39,6 +39,12 @@ export interface CoreView {
   runningSince: number | null
   service: ServiceView
   networkAtRisk: CoreNetworkAtRisk | null
+  /**
+   * TUN mode is on and the core runs, but the core reports its TUN listener
+   * off: it could not create the interface, so TUN captures no traffic. `null`
+   * while the listener state is not settled, such as during a restart.
+   */
+  tunInactive: boolean | null
 }
 
 export interface DeriveCoreViewInput {
@@ -47,6 +53,8 @@ export interface DeriveCoreViewInput {
   service: ServiceView
   systemProxyOn: boolean
   tunOn: boolean
+  /** The settled listener state from `resolveTunInactive`. */
+  tunInactive: boolean | null
 }
 
 const resolveNetworkAtRisk = (
@@ -64,6 +72,41 @@ const resolveNetworkAtRisk = (
   return null
 }
 
+const TUN_LISTENER_POLL_INTERVAL = 5000
+
+/** How long a starting listener may report off before it counts as failed. */
+const TUN_LISTENER_GRACE_PERIOD = 3000
+
+export interface ResolveTunInactiveInput {
+  /** `tun-enabled` of the live core config; absent when not reported. */
+  listening: boolean | null | undefined
+  /** When the live core config was last read. */
+  readAt: number
+  /**
+   * When the clash settings were last read. They are read again after every
+   * apply, core start and restart, so an older live config may describe the
+   * listener before that change.
+   */
+  settingsReadAt: number
+}
+
+/** Whether the listener failed, or `null` until a live read can tell. */
+export function resolveTunInactive({
+  listening,
+  readAt,
+  settingsReadAt,
+}: ResolveTunInactiveInput): boolean | null {
+  if (readAt === 0 || readAt < settingsReadAt) {
+    return null
+  }
+
+  if (listening !== false) {
+    return false
+  }
+
+  return readAt >= settingsReadAt + TUN_LISTENER_GRACE_PERIOD ? true : null
+}
+
 const resolveRunningSince = (stateChangedAt: number): number | null =>
   stateChangedAt > 0 ? stateChangedAt : null
 
@@ -79,6 +122,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
     runningSince: null,
     service,
     networkAtRisk: null,
+    tunInactive: tunOn ? null : false,
   }
 
   if (summaryError != null) {
@@ -148,6 +192,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
       kind,
       hasStopReason: state.Stopped.has_reason,
       networkAtRisk,
+      tunInactive: false,
     }
   }
 
@@ -162,6 +207,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
     }
 
     const runningSince = resolveRunningSince(summary.state_changed_at)
+    const tunInactive = tunOn ? input.tunInactive : false
 
     if (
       service.fallback &&
@@ -173,6 +219,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
         kind: 'fallback',
         controller: connectedController,
         runningSince,
+        tunInactive,
       }
     }
 
@@ -181,6 +228,7 @@ export function deriveCoreView(input: DeriveCoreViewInput): CoreView {
       kind: 'running',
       controller: connectedController,
       runningSince,
+      tunInactive,
     }
   }
 
@@ -202,7 +250,36 @@ export function useCoreView() {
 
   const { value: enableSystemProxy } = useSetting('enable_system_proxy')
 
-  const { value: enableTunMode } = useClashSetting('enable_tun_mode')
+  const { data: clashSettings, dataUpdatedAt: settingsReadAt } =
+    useClashSettings().query
+  const enableTunMode = clashSettings?.enable_tun_mode
+
+  const coreState = summaryQuery.data?.state
+  const coreRunning =
+    coreState != null && 'Running' in coreState && coreState.Running != null
+
+  // The core reports a failed TUN listener only in its live config. It is
+  // polled until the listener runs or the core turns out not to report it,
+  // because a listener that fails after the start leaves no state event behind.
+  const liveSettingsQuery = useQuery({
+    ...api.queries.clashApiGetSettings(),
+    refetchInterval: (query) =>
+      enableTunMode &&
+      coreRunning &&
+      resolveTunInactive({
+        listening: query.state.data?.['tun-enabled'],
+        readAt: query.state.dataUpdatedAt,
+        settingsReadAt,
+      }) !== false
+        ? TUN_LISTENER_POLL_INTERVAL
+        : false,
+  })
+
+  const tunInactive = resolveTunInactive({
+    listening: liveSettingsQuery.data?.['tun-enabled'],
+    readAt: liveSettingsQuery.dataUpdatedAt,
+    settingsReadAt,
+  })
 
   const service = useMemo(
     () =>
@@ -222,6 +299,7 @@ export function useCoreView() {
         service,
         systemProxyOn: Boolean(enableSystemProxy),
         tunOn: Boolean(enableTunMode),
+        tunInactive,
       }),
     [
       summaryQuery.data,
@@ -229,6 +307,7 @@ export function useCoreView() {
       service,
       enableSystemProxy,
       enableTunMode,
+      tunInactive,
     ],
   )
 

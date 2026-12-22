@@ -1,3 +1,4 @@
+import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -159,10 +160,10 @@ function CertificateDetailsModal({
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose>{m.common_close()}</DialogClose>
-
         <Button
-          variant="stroked"
+          icon
+          aria-label={m.settings_remote_access_certificate_open_viewer()}
+          title={m.settings_remote_access_certificate_open_viewer()}
           disabled={openInViewer.isPending}
           onClick={() => {
             setError(null)
@@ -171,8 +172,12 @@ function CertificateDetailsModal({
             })
           }}
         >
-          {m.settings_remote_access_certificate_open_viewer()}
+          <OpenInNewRounded className="size-5" aria-hidden />
         </Button>
+
+        <div className="flex-1" />
+
+        <DialogClose>{m.common_close()}</DialogClose>
       </DialogFooter>
     </DialogContent>
   )

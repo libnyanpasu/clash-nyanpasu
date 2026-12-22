@@ -42,7 +42,7 @@ function PrivacyNoticeDialog({
   return (
     <AlertDialogContent className="w-[28rem] max-w-full">
       <div
-        className="flex min-h-0 flex-1 flex-col gap-5"
+        className="flex min-h-0 flex-1 flex-col"
         data-slot="ip-lookup-privacy-notice"
       >
         <AlertDialogHeader>
@@ -64,11 +64,11 @@ function PrivacyNoticeDialog({
             viewportClassName="overscroll-none"
             data-slot="ip-lookup-privacy-notice-endpoints"
           >
-            <p className="text-on-surface-variant">
+            <p className="text-on-surface-variant px-4 pt-2">
               {m.settings_public_ip_lookup_notice_endpoints()}
             </p>
 
-            <ul className="mt-1 font-mono text-xs break-all">
+            <ul className="mt-1 px-4 pb-2 font-mono text-xs break-all">
               <li>{provider.ipv4_url}</li>
               <li>{provider.ipv6_url}</li>
             </ul>

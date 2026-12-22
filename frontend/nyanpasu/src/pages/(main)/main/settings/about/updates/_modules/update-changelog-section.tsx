@@ -41,7 +41,7 @@ export default function UpdateChangelogSection() {
       </ItemSectionHeader>
 
       <Card>
-        <CardContent className="px-5 py-5">
+        <CardContent>
           <AppUpdateChangelog
             from={currentVersion}
             to={version}

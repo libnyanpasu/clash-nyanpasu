@@ -548,7 +548,7 @@ function ScriptOptionsInspector({
           <div className="flex justify-end">
             <Button
               type="button"
-              variant="stroked"
+              variant="tonal"
               onClick={handleOpenEditor}
               data-slot="script-options-open-editor"
             >
@@ -570,7 +570,7 @@ function ScriptOptionsInspector({
         >
           <Button
             type="button"
-            variant="stroked"
+            variant="tonal"
             onClick={handleOpenEditor}
             data-slot="script-options-open-editor"
           >
@@ -650,15 +650,16 @@ export function ScriptOptionsDialogContent({
               <AlertDialogTrigger asChild>
                 <Button
                   type="button"
-                  variant="stroked"
+                  icon
+                  aria-label={m.profile_script_options_reset_action()}
+                  title={m.profile_script_options_reset_action()}
                   disabled={
                     isMutating ||
                     (!footerState.hasSavedOverrides && !footerState.isDirty)
                   }
                   data-slot="script-options-reset-trigger"
                 >
-                  <RestartAltRounded className="size-4" aria-hidden />
-                  <span>{m.profile_script_options_reset_action()}</span>
+                  <RestartAltRounded className="size-5" aria-hidden />
                 </Button>
               </AlertDialogTrigger>
 
@@ -674,9 +675,7 @@ export function ScriptOptionsDialogContent({
         )}
 
         <div className="flex items-center gap-2">
-          <DialogClose variant="stroked" disabled={isMutating}>
-            {m.common_close()}
-          </DialogClose>
+          <DialogClose disabled={isMutating}>{m.common_close()}</DialogClose>
 
           {footerState?.hasForm && (
             <ReadOnlyScope permissions={['profile:write']} banner={false}>

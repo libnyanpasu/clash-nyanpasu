@@ -26,7 +26,7 @@ export default function LeaveDialog({
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onStay()}>
       <AlertDialogContent className="w-96" size="sm">
-        <div className="flex flex-col gap-5" data-slot="profile-leave-dialog">
+        <div className="flex flex-col" data-slot="profile-leave-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>{m.profile_leave_title()}</AlertDialogTitle>
             <AlertDialogDescription>{description}</AlertDialogDescription>

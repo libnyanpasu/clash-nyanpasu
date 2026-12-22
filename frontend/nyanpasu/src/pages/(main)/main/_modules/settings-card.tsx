@@ -36,7 +36,7 @@ export function SettingsCardHeader({
 }: ComponentProps<typeof CardHeader>) {
   return (
     <CardHeader
-      className={cn('px-5 pt-6', className)}
+      className={cn(className)}
       data-slot="settings-card-header"
       {...props}
     />
@@ -49,7 +49,7 @@ export function SettingsCardFooter({
 }: ComponentProps<typeof CardFooter>) {
   return (
     <CardFooter
-      className={cn('px-3 pb-3', className)}
+      className={cn(className)}
       data-slot="settings-card-footer"
       {...props}
     />
@@ -62,7 +62,7 @@ export function SettingsCardContent({
 }: ComponentProps<typeof CardContent>) {
   return (
     <CardContent
-      className={cn('gap-6 px-5 py-6', className)}
+      className={cn('gap-6', className)}
       data-slot="settings-card-content"
       {...props}
     />

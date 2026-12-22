@@ -118,21 +118,18 @@ export function ServiceDetailDialog() {
       surfaceClassName="max-h-[90dvh]"
       onOpenAutoFocus={() => setShowRawJson(false)}
     >
-      <div
-        className="flex min-h-0 flex-1 flex-col gap-5"
-        data-slot="service-detail"
-      >
+      <div className="flex min-h-0 flex-1 flex-col" data-slot="service-detail">
         <DialogHeader>
           <DialogTitle>
             {m.settings_system_proxy_system_service_ctrl_detail()}
           </DialogTitle>
         </DialogHeader>
 
-        <DialogBody className="overflow-hidden">
-          <ScrollArea className="min-h-0 flex-1">
+        <DialogBody className="overflow-hidden p-0">
+          <ScrollArea className="min-h-0 flex-1" fade="vertical">
             {/* Sections share one label column through subgrid. */}
             <div
-              className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4"
+              className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4 px-4 py-2"
               data-slot="service-detail-sections"
             >
               <ServiceDetailSection
@@ -214,11 +211,13 @@ export function ServiceDetailDialog() {
               )}
             </div>
 
-            <Collapsible open={showRawJson}>
-              <CollapsibleContent>
-                <ServiceDetailRawJson code={rawJson} />
-              </CollapsibleContent>
-            </Collapsible>
+            <div className="px-4">
+              <Collapsible open={showRawJson}>
+                <CollapsibleContent>
+                  <ServiceDetailRawJson code={rawJson} />
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
           </ScrollArea>
         </DialogBody>
 

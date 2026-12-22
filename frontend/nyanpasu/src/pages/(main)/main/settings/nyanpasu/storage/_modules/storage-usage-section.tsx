@@ -310,7 +310,7 @@ export default function StorageUsageSection() {
 
       <ItemGroup>
         <Card data-slot="storage-usage-card">
-          <CardContent className="gap-5 p-5">
+          <CardContent className="gap-5">
             <StorageUsageTotal usage={usage.data} failed={usage.isError} />
 
             <StorageUsageBar usage={usage.data} />

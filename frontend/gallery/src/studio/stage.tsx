@@ -159,7 +159,7 @@ export function SpecimenCard({
       className={cn('overflow-visible', className)}
       data-slot="gallery-specimen-card"
     >
-      <CardHeader className="flex flex-col items-stretch gap-3 px-6 pt-6 pb-0">
+      <CardHeader className="flex flex-col items-stretch gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h2 className="text-on-surface text-lg leading-6 font-semibold">
@@ -224,7 +224,7 @@ export function SpecimenCard({
         )}
       </CardHeader>
 
-      <CardContent className="gap-4 px-6 pt-4 pb-6">
+      <CardContent className="gap-4">
         {controls && (
           <div
             data-slot="gallery-specimen-controls"
@@ -298,12 +298,12 @@ export function GuidelineComparison({
 }) {
   return (
     <Card data-slot="gallery-guideline-comparison">
-      <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+      <CardHeader className="flex flex-col items-start gap-1">
         <h3 className="text-on-surface text-lg font-semibold">{title}</h3>
         <p className="text-on-surface-variant text-sm">{rule}</p>
       </CardHeader>
 
-      <CardContent className="grid grid-cols-1 gap-4 px-6 pt-4 pb-6 md:grid-cols-2">
+      <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="bg-surface-container dark:bg-surface-container-high rounded-large flex flex-col gap-3 p-4">
           <div className="flex items-center gap-2">
             <span className="bg-ok/15 text-ok inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold">

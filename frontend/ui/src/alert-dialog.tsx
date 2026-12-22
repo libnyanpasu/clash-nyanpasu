@@ -31,7 +31,7 @@ export const useAlertDialog = useModal
 
 export const alertDialogContentVariants = cva(
   [
-    'flex max-h-[85vh] flex-col gap-5 overflow-hidden p-6',
+    'flex max-h-[85vh] flex-col overflow-hidden',
     'rounded-extra-large shadow-xl outline-none',
     'bg-surface-container-high text-on-surface',
   ],
@@ -202,7 +202,7 @@ export function AlertDialogHeader({
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn('flex shrink-0 flex-col gap-2', className)}
+      className={cn('flex shrink-0 flex-col gap-2 p-4 pb-2', className)}
       {...props}
     />
   )
@@ -245,7 +245,7 @@ export function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        'flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1',
+        'flex shrink-0 flex-wrap items-center justify-end gap-2 p-2',
         className,
       )}
       {...props}
@@ -346,7 +346,7 @@ export interface AlertDialogCancelProps
 
 export function AlertDialogCancel({
   asChild,
-  variant = 'stroked',
+  variant = 'basic',
   type = 'button',
   loading,
   disabled,

@@ -90,6 +90,17 @@ A page that edits a draft and saves it as a whole shows its save actions in `Flo
 - Controls that are not part of saving, such as opening a YAML editor, are not in the dock. Give them their own group and item at the bottom of the page content, not a button in the `PageTitle` actions.
 - Leave room under the last control (`pb-20`) so the dock never covers it.
 
+## Dialog and modal actions
+
+Applies to the footers and bodies of `Dialog`, `AlertDialog`, `Modal` cards and drawers.
+
+- Build a dialog from the `Dialog` parts, not from a `Card` inside `ModalContent`.
+- Give the surface no padding or gap of its own. The header is `p-4 pb-2`, the body `px-4 py-2` and the footer `p-2`, which keeps the 20px pill buttons concentric with the 28px corner. `Card` uses the same three values.
+- A scrolling body is `DialogBody className="p-0"` around a `ScrollArea`, with `px-4 py-2` on the content inside, so the scrollbar sits at the edge while title and actions stay put. Mark the scroll edges with either `ScrollArea fade` or the dialog's `divider` lines, never both.
+- Do not use the `stroked` button variant. The primary action is `flat`, Cancel/Close and other footer actions are `basic`, and an action inside the body is `tonal`.
+- When a footer holds more than the confirm/cancel pair, keep that pair trailing, move the others to the leading edge and separate the two groups with a `flex-1` spacer.
+- Make a secondary action whose icon is unambiguous (reset, copy, open externally) an icon-only button with `aria-label` and `title`.
+
 ## Floating actions and FAB hierarchy
 
 Keep floating corner and bottom actions on four distinct tiers (mirrored live in `frontend/gallery` under `#patterns/floating-actions`):

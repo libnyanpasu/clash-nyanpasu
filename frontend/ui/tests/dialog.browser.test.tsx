@@ -237,10 +237,10 @@ test('DialogContent supports size="2xl" and propagates divider borders to header
   expect(header.dataset.divider).toBe('true')
   expect(header.className).toContain('border-b')
   expect(header.className).toContain('border-outline-variant')
-  expect(header.className).toContain('pb-4')
+  expect(header.className).toContain('pb-2')
 
   expect(footer.dataset.divider).toBe('true')
   expect(footer.className).toContain('border-t')
   expect(footer.className).toContain('border-outline-variant')
-  expect(footer.className).toContain('pt-4')
+  expect(footer.className).toContain('p-2')
 })

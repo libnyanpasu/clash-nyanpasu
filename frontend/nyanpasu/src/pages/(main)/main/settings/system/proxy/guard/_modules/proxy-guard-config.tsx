@@ -1,3 +1,4 @@
+import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import { useId } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -77,10 +78,13 @@ function ProxyGuardConfigForm() {
           <Button
             type="button"
             variant="basic"
+            icon
+            aria-label={m.common_reset()}
+            title={m.common_reset()}
             onClick={handleReset}
             disabled={!isDirty || isSubmitting}
           >
-            {m.common_reset()}
+            <RestartAltRounded className="size-5" aria-hidden />
           </Button>
         }
         onOpen={handleReset}

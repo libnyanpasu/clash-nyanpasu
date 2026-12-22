@@ -2,13 +2,15 @@ import FolderOpenRounded from '~icons/material-symbols/folder-open-rounded'
 import { useState } from 'react'
 import { Alert, AlertContent, AlertDescription } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
 import {
-  ModalClose,
-  ModalContent,
-  ModalDescription,
-  ModalTitle,
-} from '@nyanpasu/ui/modal'
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { formatBytes } from '@/utils/format-bytes'
@@ -370,8 +372,8 @@ function RelocationConfirm({
   })
 
   return (
-    <CardFooter className="gap-1">
-      <ModalClose disabled={scheduling}>{m.common_cancel()}</ModalClose>
+    <DialogFooter>
+      <DialogClose disabled={scheduling}>{m.common_cancel()}</DialogClose>
 
       <Button
         variant="flat"
@@ -382,7 +384,7 @@ function RelocationConfirm({
       >
         {m.settings_storage_relocation_confirm()}
       </Button>
-    </CardFooter>
+    </DialogFooter>
   )
 }
 
@@ -428,18 +430,16 @@ function RelocationDialogBody({
 
   return (
     <>
-      <CardHeader>
-        <ModalTitle>{relocationTitle(form)}</ModalTitle>
-      </CardHeader>
+      <DialogHeader>
+        <DialogTitle>{relocationTitle(form)}</DialogTitle>
+      </DialogHeader>
 
-      <CardContent className="space-y-4">
-        <ModalDescription className="text-on-surface-variant text-sm">
-          {relocationDescription(form)}
-        </ModalDescription>
+      <DialogBody>
+        <DialogDescription>{relocationDescription(form)}</DialogDescription>
 
         {form.kind === 'move' && (
           <Button
-            variant="stroked"
+            variant="tonal"
             onClick={handleChoose}
             data-slot="storage-relocation-choose"
           >
@@ -462,7 +462,7 @@ function RelocationDialogBody({
             {m.settings_storage_relocation_confirm_hint()}
           </p>
         )}
-      </CardContent>
+      </DialogBody>
 
       <RelocationConfirm request={request} schedule={schedule} />
     </>
@@ -482,19 +482,18 @@ export function StorageRelocationDialog({
   const { schedule } = useStorageRelocation()
 
   return (
-    <ModalContent dismissible={!schedule.isPending}>
-      <Card
-        className="w-120 max-w-[calc(100vw-2rem)]"
-        data-slot="storage-relocation-dialog"
-      >
-        {form != null && (
-          <RelocationDialogBody
-            key={JSON.stringify(form)}
-            form={form}
-            schedule={schedule}
-          />
-        )}
-      </Card>
-    </ModalContent>
+    <DialogContent
+      surfaceClassName="w-120 max-w-[calc(100vw-2rem)]"
+      dismissible={!schedule.isPending}
+      data-slot="storage-relocation-dialog"
+    >
+      {form != null && (
+        <RelocationDialogBody
+          key={JSON.stringify(form)}
+          form={form}
+          schedule={schedule}
+        />
+      )}
+    </DialogContent>
   )
 }

@@ -1,3 +1,4 @@
+import ContentCopyRounded from '~icons/material-symbols/content-copy-rounded'
 import { useState } from 'react'
 import {
   AlertDialog,
@@ -9,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@nyanpasu/ui/alert-dialog'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -63,9 +65,11 @@ export function ErrorDetailsDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         {feedback?.details && (
-          <pre className="max-h-[40dvh] overflow-auto text-sm whitespace-pre-wrap select-text">
-            {feedback.details}
-          </pre>
+          <ScrollArea className="max-h-[40dvh] min-h-0" fade="vertical">
+            <pre className="px-4 py-2 text-sm wrap-anywhere whitespace-pre-wrap select-text">
+              {feedback.details}
+            </pre>
+          </ScrollArea>
         )}
         {result &&
           result.feedback.details === feedback?.details &&
@@ -73,13 +77,35 @@ export function ErrorDetailsDialog({
             <p
               role="status"
               className={
-                result.failed ? 'text-error wrap-anywhere' : 'text-primary'
+                result.failed
+                  ? 'text-error px-4 py-2 wrap-anywhere'
+                  : 'text-primary px-4 py-2'
               }
             >
               {result.text}
             </p>
           )}
         <AlertDialogFooter>
+          {feedback?.details && (
+            <AlertDialogAction
+              variant="basic"
+              icon
+              aria-label={m.common_copy_error_details()}
+              title={m.common_copy_error_details()}
+              onClick={(event) => {
+                event.preventDefault()
+                return perform(
+                  feedback,
+                  () => writeClipboardText(feedback.details!),
+                  false,
+                )
+              }}
+            >
+              <ContentCopyRounded className="size-5" aria-hidden />
+            </AlertDialogAction>
+          )}
+          <div className="flex-1" />
+          <AlertDialogCancel>{m.common_close()}</AlertDialogCancel>
           {feedback?.candidate && (
             <AlertDialogAction
               onClick={(event) => {
@@ -94,22 +120,6 @@ export function ErrorDetailsDialog({
               {m.inspect_candidate_view()}
             </AlertDialogAction>
           )}
-          {feedback?.details && (
-            <AlertDialogAction
-              variant="stroked"
-              onClick={(event) => {
-                event.preventDefault()
-                return perform(
-                  feedback,
-                  () => writeClipboardText(feedback.details!),
-                  false,
-                )
-              }}
-            >
-              {m.common_copy_error_details()}
-            </AlertDialogAction>
-          )}
-          <AlertDialogCancel>{m.common_close()}</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

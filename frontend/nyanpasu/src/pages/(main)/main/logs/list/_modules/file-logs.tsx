@@ -209,7 +209,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
 
               <form
                 ref={filterForm}
-                className="flex min-h-0 flex-1 flex-col gap-5"
+                className="flex min-h-0 flex-1 flex-col"
                 onSubmit={(event) => {
                   event.preventDefault()
                   setTarget(draft.target)

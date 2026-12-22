@@ -233,7 +233,7 @@ export const ExternalFileField = ({ disabled }: { disabled: boolean }) => {
               </code>
 
               <Button
-                variant="stroked"
+                variant="tonal"
                 className="shrink-0"
                 disabled={disabled}
                 onClick={async () => {

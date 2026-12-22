@@ -72,7 +72,7 @@ export default function ProfileOverviewCard({
       <div ref={cardRef}>
         {activeProfile.isActive && <ActiveGradient cardRef={cardRef} />}
 
-        <CardContent className="relative gap-2 px-4 py-4">
+        <CardContent className="relative gap-2 pt-4">
           <ProfileCardFeatures
             profile={profile}
             profiles={profiles}
@@ -106,7 +106,7 @@ export default function ProfileOverviewCard({
           )}
         </CardContent>
 
-        <CardFooter className="relative shrink-0 flex-row items-center justify-between gap-1">
+        <CardFooter className="relative shrink-0 flex-row items-center justify-between">
           {isProxyProfile(profile) && !activeProfile.isActive ? (
             <Button
               variant="stroked"

@@ -729,7 +729,7 @@ function StringListControl({
 
         <Button
           type="button"
-          variant="stroked"
+          variant="tonal"
           className="shrink-0"
           disabled={disabled || atCap || draftItem.trim().length === 0}
           onClick={handleAdd}

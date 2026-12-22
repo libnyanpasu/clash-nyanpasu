@@ -2,7 +2,14 @@ import LinkOffRounded from '~icons/material-symbols/link-off-rounded'
 import LockOpenRightOutlineRounded from '~icons/material-symbols/lock-open-right-outline-rounded'
 import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter, CardHeader } from '@nyanpasu/ui/card'
+import {
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@nyanpasu/ui/dialog'
 import {
   ItemAction,
   ItemGroup,
@@ -10,14 +17,7 @@ import {
   ItemSectionHeader,
   ItemSectionTitle,
 } from '@nyanpasu/ui/item-group'
-import {
-  Modal,
-  ModalClose,
-  ModalContent,
-  ModalTitle,
-  ModalTrigger,
-  useModal,
-} from '@nyanpasu/ui/modal'
+import { Modal, ModalTrigger, useModal } from '@nyanpasu/ui/modal'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -69,15 +69,16 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   })
 
   return (
-    <Card
-      className="w-[32rem] max-w-[calc(100vw-2rem)]"
+    <DialogContent
+      surfaceClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
+      dismissible={!saving}
       data-slot="sync-connection-dialog"
     >
-      <CardHeader>
-        <ModalTitle>{m.settings_sync_storage_edit()}</ModalTitle>
-      </CardHeader>
+      <DialogHeader>
+        <DialogTitle>{m.settings_sync_storage_edit()}</DialogTitle>
+      </DialogHeader>
 
-      <CardContent className="flex flex-col gap-4">
+      <DialogBody>
         <SyncProviderChoice draft={draft} kinds={view.provider_kinds} />
 
         <ItemGroup>
@@ -88,10 +89,14 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         </ItemGroup>
 
         <SyncConnectionTestResult result={test.result} />
-      </CardContent>
+      </DialogBody>
 
-      <CardFooter className="flex-wrap gap-1">
+      <DialogFooter>
         <SyncConnectionTestButton test={test} />
+
+        <div className="flex-1" />
+
+        <DialogClose disabled={saving}>{m.common_cancel()}</DialogClose>
 
         <Button
           variant="flat"
@@ -102,10 +107,8 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         >
           {m.settings_sync_save()}
         </Button>
-
-        <ModalClose disabled={saving}>{m.common_cancel()}</ModalClose>
-      </CardFooter>
-    </Card>
+      </DialogFooter>
+    </DialogContent>
   )
 }
 
@@ -152,9 +155,7 @@ export default function SyncStorageSection({
               />
             </ModalTrigger>
 
-            <ModalContent dismissible={!sync.configure.isPending}>
-              <SyncConnectionDialog view={view} />
-            </ModalContent>
+            <SyncConnectionDialog view={view} />
           </Modal>
         )}
 

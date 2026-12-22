@@ -99,7 +99,7 @@ export function ColorsPage() {
 
       {/* Live WCAG Contrast Audit */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-lg font-semibold">
             Live WCAG Contrast Audit (
             {resolvedMode === ThemeMode.DARK ? 'Dark' : 'Light'})
@@ -110,7 +110,7 @@ export function ColorsPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-1 gap-2.5 px-6 pt-4 pb-6 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {contrastResults.map((item) => (
             <div
               key={item.id}
@@ -153,7 +153,7 @@ export function ColorsPage() {
       {/* 49 M3E Color Roles */}
       {COLOR_ROLE_GROUPS.map((group) => (
         <Card key={group.id}>
-          <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+          <CardHeader className="flex flex-col items-start gap-1">
             <h2 className="text-on-surface text-base font-semibold">
               {group.title}
             </h2>
@@ -162,7 +162,7 @@ export function ColorsPage() {
             </p>
           </CardHeader>
 
-          <CardContent className="grid grid-cols-2 gap-2.5 px-6 pt-4 pb-6 sm:grid-cols-3 lg:grid-cols-5">
+          <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {group.roles.map((entry) =>
               renderSwatch(entry.role, entry.token, entry.onRole),
             )}
@@ -172,7 +172,7 @@ export function ColorsPage() {
 
       {/* Fixed Per-Item Icon Hues */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             Fixed Per-Item Icon Hues (Non-Dynamic Exception)
           </h2>
@@ -182,7 +182,7 @@ export function ColorsPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-2 gap-2.5 px-6 pt-4 pb-6 sm:grid-cols-4 lg:grid-cols-8">
+        <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
           {FIXED_ICON_HUES.map((hue) => (
             <div
               key={hue.id}
@@ -203,7 +203,7 @@ export function ColorsPage() {
 
       {/* Harmonized Syntax Highlighting */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             Harmonized Syntax Palette
           </h2>
@@ -213,7 +213,7 @@ export function ColorsPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-1 gap-4 px-6 pt-4 pb-6 lg:grid-cols-12">
+        <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <pre className="bg-surface-container-lowest rounded-large overflow-x-auto p-4 font-mono text-xs leading-6 lg:col-span-7">
             <code>
               <span style={{ color: syntax.comment }}>

@@ -98,6 +98,7 @@ function CoreSecretConfigForm() {
         extraActions={
           <CopyButton
             variant="basic"
+            copyLabel={m.common_copy()}
             copiedLabel={m.settings_clash_settings_core_secret_copied()}
             disabled={!data?.secret || form.formState.isSubmitting}
             onCopy={async () => {
@@ -113,9 +114,7 @@ function CoreSecretConfigForm() {
                 error,
               })
             }}
-          >
-            <span>{m.common_copy()}</span>
-          </CopyButton>
+          />
         }
         onOpen={() => form.reset({ coreSecret: data?.secret || '' })}
         onSubmit={handleSubmit}

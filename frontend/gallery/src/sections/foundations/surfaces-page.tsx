@@ -26,7 +26,7 @@ export function SurfacesPage() {
 
       {/* Light vs Dark Polarity Explanation */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             Side-by-Side Polarity Proof
           </h2>
@@ -39,7 +39,7 @@ export function SurfacesPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="grid grid-cols-1 gap-4 px-6 pt-4 pb-6 lg:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {(['light', 'dark'] as const).map((previewMode) => (
             <div
               key={previewMode}
@@ -97,7 +97,7 @@ export function SurfacesPage() {
 
       {/* Complete 12-Tier Specification Table */}
       <Card>
-        <CardHeader className="flex flex-col items-start gap-1 px-6 pt-6 pb-0">
+        <CardHeader className="flex flex-col items-start gap-1">
           <h2 className="text-on-surface text-base font-semibold">
             Canonical 12-Tier Surface Specification
           </h2>
@@ -106,7 +106,7 @@ export function SurfacesPage() {
           </p>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-2 px-6 pt-4 pb-6">
+        <CardContent className="flex flex-col gap-2">
           {SURFACE_LADDER.map((tier) => {
             const lightArgb = lightScheme[tier.lightRole]
             const darkArgb = darkScheme[tier.darkRole]

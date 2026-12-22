@@ -469,7 +469,7 @@ function ScriptStorageInspector({
                 {editingKey !== null && (
                   <Button
                     type="button"
-                    variant="stroked"
+                    variant="basic"
                     disabled={isMutating}
                     onClick={resetDraft}
                     data-slot="script-storage-cancel-edit"
@@ -510,7 +510,7 @@ function ScriptStorageInspector({
                   <AlertDialogTrigger asChild>
                     <Button
                       type="button"
-                      variant="stroked"
+                      variant="basic"
                       className="text-xs"
                       disabled={items.length === 0 || isMutating}
                       data-slot="script-storage-clear-trigger"
@@ -659,9 +659,7 @@ export function ScriptStorageDialogContent({
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose variant="stroked" disabled={isMutating}>
-          {m.common_close()}
-        </DialogClose>
+        <DialogClose disabled={isMutating}>{m.common_close()}</DialogClose>
       </DialogFooter>
     </DialogContent>
   )

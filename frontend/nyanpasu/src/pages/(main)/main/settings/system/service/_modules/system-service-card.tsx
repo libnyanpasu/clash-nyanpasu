@@ -510,7 +510,7 @@ export default function SystemServiceCard() {
   return (
     <Dialog>
       <SettingsCard data-slot="system-service-card">
-        <SettingsCardContent className="gap-4 py-5">
+        <SettingsCardContent className="gap-4">
           <div
             className="flex items-start gap-4"
             data-slot="system-service-card-header"
@@ -544,7 +544,7 @@ export default function SystemServiceCard() {
         </SettingsCardContent>
 
         {view.kind !== 'loading' && (
-          <SettingsCardFooter className="flex-row flex-wrap items-center gap-2 px-5 pt-0 pb-4">
+          <SettingsCardFooter className="flex-row flex-wrap items-center">
             <ReadOnlyScope permissions={['system:write']} banner={false}>
               <ServicePrimaryAction view={view} isDesktop={isDesktop} />
             </ReadOnlyScope>

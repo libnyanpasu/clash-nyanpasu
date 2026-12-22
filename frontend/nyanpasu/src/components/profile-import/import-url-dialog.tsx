@@ -95,7 +95,7 @@ export default function ImportUrlDialog({
     >
       <DialogContent surfaceClassName="w-[min(28rem,calc(100vw-2rem))]">
         <div
-          className="flex min-h-0 flex-1 flex-col gap-5"
+          className="flex min-h-0 flex-1 flex-col"
           data-slot="import-url-dialog"
         >
           <DialogHeader>
@@ -111,7 +111,7 @@ export default function ImportUrlDialog({
             />
           ) : (
             <>
-              <DialogBody className="space-y-4 pt-2">
+              <DialogBody className="space-y-4">
                 {probe.isError && !probe.isFetching ? (
                   <p
                     data-slot="import-url-dialog-error"
@@ -241,7 +241,7 @@ function ImportUrlConfirm({
 
   return (
     <>
-      <DialogBody className="space-y-4 pt-2">
+      <DialogBody className="space-y-4">
         <Input
           variant="outlined"
           label={m.profile_import_url_link_label()}

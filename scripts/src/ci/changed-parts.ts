@@ -188,7 +188,7 @@ export async function resolveChangedFiles(
 }
 
 export const changedPartsCommand = defineCommand({
-  name: 'pnpm run check:changed-parts',
+  name: 'pnpm run ops check changed-parts',
   summary: 'Report which of frontend, backend, scripts, and credits changed',
   positionals: [
     {

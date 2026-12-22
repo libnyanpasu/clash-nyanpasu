@@ -199,7 +199,7 @@ test('workflow matrix matches the canonical SDK matrix without duplicated URLs',
     assert.ok(target)
     assert.equal(entry.muslArch, target.muslArch)
   }
-  assert.match(workflow, /pnpm run openwrt:package:sdk -- --resolve-sdk/)
+  assert.match(workflow, /pnpm run ops openwrt package-sdk --resolve-sdk/)
   assert.match(workflow, /sha256sum -c -/)
 })
 

@@ -190,7 +190,7 @@ function main(): Promise<void> {
 
   if (!subcommand || !['save', 'restore'].includes(subcommand)) {
     consola.error(
-      'usage: pnpm run build-cache <save|restore> --os <os> --arch <arch>',
+      'usage: pnpm run ops legacy build-cache <save|restore> --os <os> --arch <arch>',
     )
     process.exit(1)
   }

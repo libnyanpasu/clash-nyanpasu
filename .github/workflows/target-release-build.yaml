@@ -44,7 +44,7 @@ jobs:
       - name: Check configured storage before package builds
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
         continue-on-error: true
-        run: pnpm run storage:preflight
+        run: pnpm run ops storage preflight
         env:
           SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}
@@ -260,7 +260,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
 
       - name: Submit WinGet PR for stable release
-        run: pnpm run winget:publish --tag "$RELEASE_TAG" --channel stable --submit --skip-if-unconfigured
+        run: pnpm run ops release winget-publish --tag "$RELEASE_TAG" --channel stable --submit --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -295,7 +295,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
 
       - name: Publish stable cask to Homebrew tap
-        run: pnpm run homebrew:tap --channel stable --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
+        run: pnpm run ops release homebrew-tap --channel stable --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -339,7 +339,7 @@ jobs:
       - name: Publish release packages to APT/RPM repo
         run: |
           CHANNEL=$([[ "${{ github.event.release.prerelease }}" == "true" ]] && echo beta || echo stable)
-          pnpm run linux:repo --channel "$CHANNEL" --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
+          pnpm run ops release linux-repo --channel "$CHANNEL" --tag "$RELEASE_TAG" --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -455,7 +455,7 @@ jobs:
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
         id: verify
         run: >-
-          pnpm run sourceforge:verify ./publication-reports ./sourceforge-mirrors.json release
+          pnpm run ops storage sourceforge-verify ./publication-reports ./sourceforge-mirrors.json release
           windows-x86_64,windows-aarch64,linux-x86_64,linux-aarch64,macos-x86_64,macos-aarch64
       - name: Preserve verified mirror manifest
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}

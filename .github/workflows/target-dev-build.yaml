@@ -48,12 +48,12 @@ jobs:
 
       - name: Check changes since previous nightly
         id: changes
-        run: pnpm run check:nightly-changes
+        run: pnpm run ops check nightly-changes
 
       - name: Check configured storage before package builds
         if: ${{ steps.changes.outputs.should_build == 'true' && (vars.SOURCEFORGE_PROJECT != '') }}
         continue-on-error: true
-        run: pnpm run storage:preflight
+        run: pnpm run ops storage preflight
         env:
           SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}
@@ -317,7 +317,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
 
       - name: Publish nightly cask to Homebrew tap
-        run: pnpm run homebrew:tap --channel nightly --tag pre-release --publish --skip-if-unconfigured
+        run: pnpm run ops release homebrew-tap --channel nightly --tag pre-release --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -358,7 +358,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
 
       - name: Publish nightly packages to APT/RPM repo
-        run: pnpm run linux:repo --channel nightly --tag pre-release --publish --skip-if-unconfigured
+        run: pnpm run ops release linux-repo --channel nightly --tag pre-release --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LINUX_REPO_SSH_HOST: ${{ vars.LINUX_REPO_SSH_HOST || secrets.LINUX_REPO_SSH_HOST }}
@@ -434,7 +434,7 @@ jobs:
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
         id: verify
         run: >-
-          pnpm run sourceforge:verify ./publication-reports ./sourceforge-mirrors.json nightly
+          pnpm run ops storage sourceforge-verify ./publication-reports ./sourceforge-mirrors.json nightly
           windows-x86_64,windows-aarch64,linux-x86_64,linux-aarch64,macos-x86_64,macos-aarch64
       - name: Preserve verified mirror manifest
         if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
@@ -467,7 +467,7 @@ jobs:
       - name: Install script dependencies
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
       - name: Retain current build and defer cleanup until old archives are ready
-        run: pnpm run sourceforge:cleanup ./sourceforge-cleanup-report.json
+        run: pnpm run ops storage sourceforge-cleanup ./sourceforge-cleanup-report.json
         env:
           SOURCEFORGE_PROJECT: ${{ needs.verify_sourceforge.outputs.sourceforge_project }}
           SOURCEFORGE_BUILD_ID: ${{ needs.verify_sourceforge.outputs.sourceforge_build_id }}

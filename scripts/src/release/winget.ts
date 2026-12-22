@@ -665,7 +665,7 @@ const envSchema = z.object({
 })
 
 export const wingetCommand = defineCommand({
-  name: 'pnpm run winget:publish',
+  name: 'pnpm run ops release winget-publish',
   summary:
     'Generate WinGet 1.10.0 manifests for a release and optionally open a PR on microsoft/winget-pkgs',
   options: {

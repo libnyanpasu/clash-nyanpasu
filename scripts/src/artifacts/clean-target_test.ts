@@ -10,11 +10,11 @@ test('cleanTargetStale rejects invalid day counts or extra arguments', async () 
   }
   await assert.rejects(
     () => cleanTargetStale(['abc'], unusedRunner, '/repo'),
-    /Usage: pnpm run clean:target-stale \[days\]/,
+    /Usage: pnpm run ops dev clean-target \[days\]/,
   )
   await assert.rejects(
     () => cleanTargetStale(['7', '14'], unusedRunner, '/repo'),
-    /Usage: pnpm run clean:target-stale \[days\]/,
+    /Usage: pnpm run ops dev clean-target \[days\]/,
   )
 })
 

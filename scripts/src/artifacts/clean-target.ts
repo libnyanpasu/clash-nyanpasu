@@ -22,7 +22,7 @@ export async function cleanTargetStale(
 ): Promise<void> {
   const days = args[0] ?? DEFAULT_DAYS
   if (!/^\d+$/.test(days) || args.length > 1) {
-    throw new Error('Usage: pnpm run clean:target-stale [days]')
+    throw new Error('Usage: pnpm run ops dev clean-target [days]')
   }
 
   const probe = await runner('cargo', {
@@ -53,7 +53,7 @@ export async function cleanTargetStale(
 }
 
 export const cleanTargetCommand = defineCommand({
-  name: 'pnpm run clean:target-stale',
+  name: 'pnpm run ops dev clean-target',
   summary: 'Remove stale Cargo build artifacts via cargo-sweep',
   positionals: [
     {

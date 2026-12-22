@@ -1,9 +1,11 @@
 # Repository scripts
 
 Repository automation is TypeScript that runs directly on Node.js, which strips
-types at load time, so there is no build step. Run public script entrypoints
-from the repository root through `pnpm run <name>`; list the available commands
-with `pnpm run`. The root `package.json` is the only task catalog. The scripts
+types at load time, so there is no build step. Run repository operations from
+the repository root through the unified CLI `pnpm run ops <group> <command>`;
+list the available groups and commands with `pnpm run ops --help`. High-frequency
+local development, lint, and test entrypoints stay in the root `package.json`
+(`prepare:check`, `prepare:worktree`, `lint:*`, `test:scripts`). The scripts
 are the `@nyanpasu/scripts` pnpm workspace package in `scripts/`, which owns the
 script dependencies in `scripts/package.json` and the type-check configuration in
 `scripts/tsconfig.json`; the shared `pnpm-lock.yaml` locks them.
@@ -42,31 +44,33 @@ wrappers or compatibility exports merely to avoid updating callers.
 ## Task entrypoints
 
 CI, hooks, current documentation and application tests launching repository
-tooling must use named tasks from the root `package.json`, run as
-`pnpm run <name>` (never bare `pnpm <name>`, because names such as `publish`
-collide with pnpm built-ins). A task is `node scripts/src/<category>/<file>.ts`;
-keep the execution logic in the script and do not duplicate it in the task. Do
-not call `tsx` or other file-path-based runners outside the task catalog. Where a
-program cannot depend on pnpm being on `PATH` (for example a Windows `.cmd` shim
-under a process spawner), launch the task with `node --run <name> -- <args>`.
+tooling must use `pnpm run ops <group> <command>` (or one of the high-frequency
+tasks kept in root `package.json`: `prepare:check`, `prepare:worktree`,
+`lint:*`, `test:scripts`). Never invoke scripts by file path or bare `pnpm <name>`.
+Keep execution logic in the script and do not duplicate it in `package.json`.
+Where a program cannot depend on pnpm being on `PATH` (for example a Windows
+`.cmd` shim under a process spawner), launch the task with
+`node --run ops -- <group> <command> <args>`.
 Calls to external tools such as Git, tar, rustc or the Tauri signing CLI remain
 implementation details inside scripts. Script unit tests may launch a specific
 implementation with an injected temporary working directory to test filesystem
 behavior without touching the checkout; these are not public entrypoints.
 Historical plans and reports retain the commands they originally ran.
 
-Name tasks after the operation, using colon-separated groups already used by the
-package scripts (`prepare:check`, `generate:git-info`, `test:scripts`). Declare a
-task for every public CLI and describe its result in the task table in
-`scripts/README.md`. `pnpm run` forwards arguments without an extra separator,
-for example:
+Register every public CLI command in `OPS_GROUPS` in `scripts/src/cli.ts` and
+document it in `scripts/README.md`. Reserve root `package.json` for local dev,
+build, toolchain, and high-frequency check/prep commands; do not add one-off CI
+or release aliases back to the root catalog. Script test suites live in
+`scripts/src/testing/suites.ts` and run through `pnpm run ops test`:
 
 ```sh
 pnpm run prepare:check --force --arch arm64
-pnpm run prepare:release --linux
-pnpm run architecture-ledger --help
-pnpm run generate:topology-map
-pnpm run test:http-ui <launch-url-of-a-running-http-server>
+pnpm run ops release prepare --linux
+pnpm run ops check architecture-report --help
+pnpm run ops gen topology-map
+pnpm run ops test release
+pnpm run ops test release/windows-bundle
+pnpm run ops test http-ui <launch-url-of-a-running-http-server>
 ```
 
 `pnpm run` finds the root `package.json` from any subdirectory, but scripts

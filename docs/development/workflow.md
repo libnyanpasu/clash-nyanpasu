@@ -89,7 +89,7 @@ continue to use `pull_request`.
 
 `ci.yml` checks pull requests, merge queue groups (`merge_group`), and pushes
 only in the parts they change. Its `Changes` job runs
-`pnpm run check:changed-parts` against `HEAD^1` on pull requests, against
+`pnpm run ops check changed-parts` against `HEAD^1` on pull requests, against
 `github.event.merge_group.base_sha` on merge queue runs, and against the latest
 successful `push` run's `head_sha` on the target branch for pushes (falling back
 to every part when no prior successful base is available, the API query fails,
@@ -267,7 +267,7 @@ download is deliberate; `prepare:check` writes through the symlink. Omit
   - Rust-only worktree → drop a placeholder (cheapest, no vite build).
   - Runnable UI → `pnpm web:build` (workspace packages resolve from source; this clears and refills `tmp/dist`).
 
-`backend/tauri/tmp/git-info.json` is optional (`build.rs` guards it with `exists()`); run `pnpm run generate:git-info` only if accurate commit metadata must be baked in.
+`backend/tauri/tmp/git-info.json` is optional (`build.rs` guards it with `exists()`); run `pnpm run ops gen git-info` only if accurate commit metadata must be baked in.
 
 ### Create a worktree
 

@@ -80,7 +80,7 @@ asserted cache on slow workers, and verifies that the mutation clears its interv
 ## Real HTTP UI integration
 
 Browser Mode tests mock transports and do not verify the real backend chain. The
-existing `pnpm run test:http-ui <launch URL of a running HTTP server>` checks the
+existing `pnpm run ops test http-ui <launch URL of a running HTTP server>` checks the
 browser UI and actual HTTP RPC against an already-running server. Use its
 authenticated entry URL (a credential: it comes from the desktop-only
 `create_http_launch_url`, never from the status); the script verifies credential removal from the URL,

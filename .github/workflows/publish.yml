@@ -66,7 +66,7 @@ jobs:
         run: pnpm i
 
       - name: Test release versioning
-        run: pnpm run test:release
+        run: pnpm run ops test release
 
       - name: Install git-cliff
         uses: taiki-e/install-action@v2.90.8
@@ -78,7 +78,7 @@ jobs:
         name: Bump version
         # Use npm because yarn is for some reason not able to output only the version name
         run: |
-          VERSION=$(pnpm run publish ${{ inputs.versionType }} ${{ inputs.preid }} | tail -n1)
+          VERSION=$(pnpm run ops release publish ${{ inputs.versionType }} ${{ inputs.preid }} | tail -n1)
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
             echo "::error::Tag v$VERSION already exists"
             exit 1

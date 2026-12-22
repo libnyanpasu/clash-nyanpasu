@@ -64,7 +64,7 @@ jobs:
           if [ "$NIGHTLY" = "true" ]; then
             ARGS="--nightly"
           fi
-          pnpm run telegram-notify $ARGS
+          pnpm run ops release telegram-notify $ARGS
         env:
           NIGHTLY: ${{ inputs.nightly }}
           RELEASE_TAG: ${{ inputs.tag }}

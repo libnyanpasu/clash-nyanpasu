@@ -17,7 +17,7 @@ async function main(): Promise<number> {
     const stale = await staleTrayIcons(dirs)
     if (stale.length > 0) {
       consola.error(
-        `tray icons differ from their logos: ${stale.join(', ')}; run \`pnpm run generate:tray-icons\``,
+        `tray icons differ from their logos: ${stale.join(', ')}; run \`pnpm run ops gen tray-icons\``,
       )
       return 1
     }

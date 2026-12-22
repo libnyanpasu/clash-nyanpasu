@@ -6,8 +6,24 @@ import {
   CliUsageError,
   createCliRouter,
   type RouterGroup,
+  type ScriptCommand,
 } from './shared/cli.ts'
 import { WORKSPACE_ROOT } from './shared/repo-paths.ts'
+import { runTestsCommand } from './testing/run-tests.ts'
+import { TEST_SUITES, type TestSuiteName } from './testing/suites.ts'
+
+function testSuite(name: TestSuiteName): ScriptCommand {
+  return {
+    name,
+    summary: TEST_SUITES[name].summary,
+    formatHelp: () => runTestsCommand.formatHelp(),
+    execute: (io = {}) =>
+      runTestsCommand.execute({
+        ...io,
+        argv: [name, ...(io.argv ?? [])],
+      }),
+  }
+}
 
 function script(
   name: string,
@@ -40,17 +56,35 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'worktree/main.ts',
       ),
       { kind: 'command', name: 'clean-target', command: cleanTargetCommand },
+    ],
+  },
+  {
+    name: 'test',
+    summary: 'Script test suites, shorthand targets, and integration checks',
+    commands: [
+      { kind: 'command', name: 'all', command: testSuite('all') },
+      { kind: 'command', name: 'release', command: testSuite('release') },
+      { kind: 'command', name: 'updater', command: testSuite('updater') },
+      { kind: 'command', name: 'manifest', command: testSuite('manifest') },
       script(
-        'test-backend-musl',
+        'backend-musl',
         'Build neutral backend tests with musl in Docker and run in router rootfs',
         'testing/test-backend-musl.ts',
       ),
       script(
-        'test-http-ui',
+        'http-ui',
         'Run the browser HTTP UI integration test',
         'testing/test-http-ui.ts',
       ),
     ],
+    defaultCommand: runTestsCommand,
+    helpFooter: [
+      'Shorthand targets:',
+      '  <dir>                      Run all *_test.ts under scripts/src/<dir>/',
+      '  <dir>/<name>               Run scripts/src/<dir>/<name>_test.ts',
+      '  Examples: pnpm run ops test architecture-ledger',
+      '            pnpm run ops test release/windows-bundle',
+    ].join('\n'),
   },
   {
     name: 'check',
@@ -306,6 +340,27 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'trace',
         'Break down longest main-thread tasks in frontend benchmark traces',
         'benchmark/trace-report.ts',
+      ),
+    ],
+  },
+  {
+    name: 'openwrt',
+    summary: 'OpenWrt musl binaries, SDK packaging, and Podman E2E checks',
+    commands: [
+      script(
+        'build-binaries',
+        'Build stripped zero-AES musl binaries for OpenWrt/ImmortalWrt',
+        'openwrt/build-binaries.ts',
+      ),
+      script(
+        'package-sdk',
+        'Stage and build OpenWrt SDK packages for a target release/subarch',
+        'openwrt/package-sdk.ts',
+      ),
+      script(
+        'e2e-podman',
+        'Install built OpenWrt packages into podman containers and run E2E checks',
+        'openwrt/e2e-podman.ts',
       ),
     ],
   },

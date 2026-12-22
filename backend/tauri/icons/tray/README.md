@@ -39,7 +39,7 @@ backend generates the DPI-scaled tray cache with its existing Lanczos3 resizer.
 
 The `cat/*.png` icons are generated from the frontend logos in
 `frontend/nyanpasu/src/assets/image/`; do not edit them by hand. After changing a
-logo, run `pnpm run generate:tray-icons` and commit the PNGs; `pnpm run
+logo, run `pnpm run ops gen tray-icons` and commit the PNGs; `pnpm run
 lint:tray-icons` fails when they no longer match their logos.
 
 | Logo             | Icon                    | Fill      |

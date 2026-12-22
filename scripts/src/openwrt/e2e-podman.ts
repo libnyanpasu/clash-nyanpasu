@@ -2,7 +2,7 @@
  * End-to-end harness for the OpenWrt port: installs the built packages into podman OpenWrt
  * containers and drives the real services (procd, ubus/rpcd, uhttpd/LuCI, nft/ip, mihomo).
  *
- *   pnpm run openwrt:e2e:podman --packages-dir <dir> --core <mihomo> [--release all] [--keep]
+ *   pnpm run ops openwrt e2e-podman --packages-dir <dir> --core <mihomo> [--release all] [--keep]
  */
 
 import { access } from 'node:fs/promises'

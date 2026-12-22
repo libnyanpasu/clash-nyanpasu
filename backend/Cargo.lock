@@ -821,7 +821,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.5",
  "shlex 2.0.1",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -1928,7 +1928,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "winreg 0.56.0",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
- "zip 9.10.0",
+ "zip 9.10.1",
  "zip-extensions",
 ]
 
@@ -2403,7 +2403,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -2428,7 +2428,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e3856ec917bc75acd6f710368fe26b352b5d274c20642d2c0a3ee620e27f818"
 dependencies = [
  "dispatch2",
- "nix 0.32.0",
+ "nix 0.31.3",
  "windows-sys 0.61.2",
 ]
 
@@ -2754,7 +2754,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -7003,7 +7003,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "windows-registry 0.6.1",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -7454,7 +7454,7 @@ dependencies = [
  "uuid",
  "whoami",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -7758,7 +7758,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -8621,7 +8621,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.101.0",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -12153,7 +12153,7 @@ dependencies = [
  "tokio",
  "url",
  "windows-sys 0.61.2",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -12319,7 +12319,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.5",
  "windows-sys 0.52.0",
@@ -15476,9 +15476,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.10.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "aes",
  "bzip2",
@@ -15492,13 +15492,13 @@ dependencies = [
  "libc",
  "lzma-rust2 0.26.1",
  "memchr",
- "nix 0.32.0",
+ "nix 0.31.3",
  "pbkdf2",
  "ppmd-rust",
  "sha1 0.11.0",
  "time",
  "typed-path 0.13.0",
- "windows-sys 0.101.0",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
  "zstd",

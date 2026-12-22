@@ -1,0 +1,210 @@
+import '@/assets/styles/tailwind.css'
+import { afterEach, expect, test, vi } from 'vitest'
+import { render } from 'vitest-browser-react'
+import { page, userEvent } from 'vitest/browser'
+import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
+import ContextMenuProvider, {
+  RegisterContextMenu,
+  RegisterContextMenuContent,
+  RegisterContextMenuTrigger,
+} from '@/components/providers/context-menu-provider'
+import { m } from '@/paraglide/messages'
+
+vi.mock('@/utils/clipboard', () => ({
+  readClipboardText: vi.fn(async () => ''),
+  writeClipboardText: vi.fn(async () => {}),
+}))
+
+const dispatchLongPress = (
+  target: Element,
+  pointerType: 'touch' | 'pen' = 'touch',
+) => {
+  const rect = target.getBoundingClientRect()
+  const clientX = rect.left + rect.width / 2
+  const clientY = rect.top + rect.height / 2
+
+  target.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType,
+      isPrimary: true,
+      clientX,
+      clientY,
+    }),
+  )
+}
+
+function Harness({
+  onActionA,
+  onActionB,
+}: {
+  onActionA?: () => void
+  onActionB?: () => void
+}) {
+  return (
+    <ContextMenuProvider>
+      <div className="flex flex-col gap-4 p-4">
+        <RegisterContextMenu>
+          <RegisterContextMenuTrigger asChild>
+            <div data-testid="region-a" className="h-24 w-48">
+              <div data-testid="child-a" className="h-full w-full">
+                Region A
+              </div>
+            </div>
+          </RegisterContextMenuTrigger>
+
+          <RegisterContextMenuContent>
+            <ContextMenuItem onSelect={onActionA}>Action A</ContextMenuItem>
+          </RegisterContextMenuContent>
+        </RegisterContextMenu>
+
+        <RegisterContextMenu>
+          <RegisterContextMenuTrigger asChild>
+            <div data-testid="region-b" className="h-24 w-48">
+              <span data-testid="child-b">Region B</span>
+            </div>
+          </RegisterContextMenuTrigger>
+
+          <RegisterContextMenuContent>
+            <ContextMenuItem onSelect={onActionB}>Action B</ContextMenuItem>
+          </RegisterContextMenuContent>
+        </RegisterContextMenu>
+      </div>
+    </ContextMenuProvider>
+  )
+}
+
+afterEach(() => {
+  window.getSelection()?.removeAllRanges()
+})
+
+test('first mouse right-click opens registered menu items', async () => {
+  await render(<Harness />)
+
+  await userEvent.click(page.getByTestId('child-b'), { button: 'right' })
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+})
+
+test('touch long-press opens registered menu items from a nested element', async () => {
+  await render(<Harness />)
+
+  dispatchLongPress(page.getByTestId('child-a').element(), 'touch')
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+})
+
+test('pen long-press opens registered menu items', async () => {
+  await render(<Harness />)
+
+  dispatchLongPress(page.getByTestId('child-b').element(), 'pen')
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+})
+
+test('touch long-press updates target instead of reusing previous mouse right-click target', async () => {
+  await render(<Harness />)
+
+  await userEvent.click(page.getByTestId('child-a'), { button: 'right' })
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+
+  await userEvent.keyboard('{Escape}')
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .not.toBeInTheDocument()
+
+  dispatchLongPress(page.getByTestId('child-b').element(), 'touch')
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+  expect(page.getByRole('menuitem', { name: 'Action A' }).query()).toBeNull()
+})
+
+test('touch long-press on another region while menu is open opens the new region menu', async () => {
+  await render(<Harness />)
+
+  await userEvent.click(page.getByTestId('child-a'), { button: 'right' })
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+
+  dispatchLongPress(page.getByTestId('child-b').element(), 'touch')
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+  expect(page.getByRole('menuitem', { name: 'Action A' }).query()).toBeNull()
+})
+
+test('contextmenu event without prior pointerdown opens registered menu items', async () => {
+  await render(<Harness />)
+
+  const target = page.getByTestId('child-b').element()
+  const rect = target.getBoundingClientRect()
+
+  target.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    }),
+  )
+
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+})
+
+test('mouse right-click preserves text selection captured on pointerdown', async () => {
+  await render(<Harness />)
+
+  const target = page.getByTestId('child-b').element()
+  const range = document.createRange()
+  range.selectNodeContents(target)
+  const selection = window.getSelection()!
+  selection.removeAllRanges()
+  selection.addRange(range)
+
+  const rect = target.getBoundingClientRect()
+  const coords = {
+    bubbles: true,
+    cancelable: true,
+    button: 2,
+    clientX: rect.left + rect.width / 2,
+    clientY: rect.top + rect.height / 2,
+  }
+
+  target.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      ...coords,
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+    }),
+  )
+
+  // Simulate browsers clearing selection before contextmenu fires.
+  selection.removeAllRanges()
+
+  target.dispatchEvent(new MouseEvent('contextmenu', coords))
+
+  const copyItem = page.getByRole('menuitem', {
+    name: new RegExp(`^${m.common_copy()}`),
+  })
+  await expect.element(copyItem).toBeVisible()
+  expect(copyItem.element().getAttribute('data-disabled')).toBeNull()
+})

@@ -260,9 +260,9 @@ the persisted settings say. The desktop window and the same-user local socket ar
 a launch-code session is `admin`; a token, and every browser session opened with it, holds the
 token's grant. Unauthenticated HTML document `GET` requests redirect
 (`302`) to the CSP-locked `/login` page; `GET /?code=...` exchanges a 60-second single-use
-launch code for a session cookie (`303 /`); `POST /bridge/login` (JSON `{ token }`) creates a
-token-backed browser session; and `POST /bridge/logout` revokes the session and clears the
-cookie (`Max-Age=0`). `PrincipalStreams` watches `AuthRevocation` (and cancels all active
+launch code for a session cookie and a page that opens `/`; `POST /bridge/login` (JSON
+`{ token }`) creates a token-backed browser session; and `POST /bridge/logout` revokes the session
+and clears the cookie (`Max-Age=0`). `PrincipalStreams` watches `AuthRevocation` (and cancels all active
 streams if the receiver lags or closes) so active SSE and `Frontend::Dev` WebSocket streams
 terminate on token/session revocation or expiry. `RpcOwner::http` derives from
 `principal.audit_label()` and the validated `X-Nyanpasu-Client-Id` header (or `?client_id=`

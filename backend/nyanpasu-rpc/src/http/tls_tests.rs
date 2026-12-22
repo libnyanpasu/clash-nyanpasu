@@ -146,7 +146,7 @@ async fn https_presents_the_certificate_and_marks_the_session_cookie_secure() {
 
     let entry = harness.client().launch_url_for(&url).await.unwrap();
     let response = insecure_client().get(&entry).send().await.unwrap();
-    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(presented(&response), identity.fingerprint());
     let cookie = response.headers()["set-cookie"].to_str().unwrap();
     assert!(cookie.ends_with("; Secure"), "{cookie}");

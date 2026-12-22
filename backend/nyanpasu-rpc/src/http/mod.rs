@@ -48,7 +48,7 @@ use tokio_util::sync::CancellationToken;
 use self::{
     auth::{HttpAuthError, HttpAuthenticator, PrincipalStreams, StreamGuard},
     login::{
-        LOGIN_PATH, LoginState, SESSION_COOKIE_NAME, clear_session_set_cookie,
+        LAUNCHED_HTML, LOGIN_PATH, LoginState, SESSION_COOKIE_NAME, clear_session_set_cookie,
         extract_cookie_value, is_json_content_type, login_logout, login_page, login_submit,
         session_set_cookie,
     },
@@ -1071,7 +1071,7 @@ pub(crate) async fn http_auth_middleware(
             .await
         {
             Ok(established) => {
-                let mut response = axum::response::Redirect::to("/").into_response();
+                let mut response = axum::response::Html(LAUNCHED_HTML).into_response();
                 response.headers_mut().append(
                     "set-cookie",
                     session_set_cookie(&established.cookie, state.endpoint.secure)
@@ -1761,8 +1761,8 @@ pub(crate) mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::SEE_OTHER);
-        assert_eq!(response.headers()["location"], "/");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key("location"));
         assert_eq!(response.headers()["cache-control"], "no-store");
         assert_eq!(response.headers()["referrer-policy"], "no-referrer");
         response

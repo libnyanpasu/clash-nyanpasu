@@ -1,0 +1,6 @@
+id=nyanpasu
+name=Clash Nyanpasu
+version=0.0.0
+versionCode=0
+author=libnyanpasu
+description=Service mode for the Clash Nyanpasu app: runs nyanpasu-service as root. The Action button starts it and opens the app.

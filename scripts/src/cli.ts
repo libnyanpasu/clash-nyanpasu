@@ -209,6 +209,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'release/publish.ts',
       ),
       script(
+        'android-module',
+        'Package the KernelSU module from prebuilt Android binaries',
+        'android/package-module.ts',
+      ),
+      script(
         'portable',
         'Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime',
         'release/portable.ts',

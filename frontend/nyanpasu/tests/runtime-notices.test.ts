@@ -55,6 +55,7 @@ test.each(['ready', 'exhausted', 'busy', 'incompatible'] as const)(
         busy: 'restarting',
         modeEnabled: true,
         fallback: false,
+        hostSwitching: false,
         serviceVersion: null,
         requiredVersion: null,
       })[0].type,
@@ -93,4 +94,21 @@ test('an unsettled TUN listener keeps the notice dismissed', () => {
   const [notice] = state.notices
   expect(notice.state).toBe('active')
   expect(notice.dismissedRevision).toBe(notice.revision)
+})
+
+test('a core still moving to the service is not reported as a fallback', () => {
+  const service = {
+    kind: 'ready',
+    busy: null,
+    modeEnabled: true,
+    serviceVersion: null,
+    requiredVersion: null,
+  } as const
+
+  expect(
+    serviceNotices({ ...service, fallback: false, hostSwitching: true }),
+  ).toEqual([])
+  expect(
+    serviceNotices({ ...service, fallback: true, hostSwitching: false }),
+  ).toMatchObject([{ notice: { title: { key: 'activity_fallback' } } }])
 })

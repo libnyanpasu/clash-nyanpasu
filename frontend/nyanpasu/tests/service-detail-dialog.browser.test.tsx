@@ -55,6 +55,7 @@ vi.mock('@nyanpasu/query', () => ({
     serviceVersion: '2.0.3',
     requiredVersion: null,
     restartAttempts: 1,
+    hostSwitching: false,
     canUninstall: false,
   }),
   useServiceMode: () => ({

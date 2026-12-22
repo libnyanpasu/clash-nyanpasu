@@ -7,6 +7,7 @@ import type {
 import { useServiceStatus } from '../ipc/use-service-status'
 import { useSetting } from '../ipc/use-settings'
 import { useCoreStatus } from './use-core-status'
+import { useServiceModeSwitching } from './use-service-mode'
 
 export type ServiceViewKind =
   | 'loading'
@@ -30,7 +31,9 @@ export interface ServiceView {
   modeEnabled: boolean
   /** Where the core runs now; null while unknown. */
   coreHost: ExecutionHost | null
-  /** Service mode is on while the core runs locally. */
+  /** The core is being moved between hosts, or service mode is being saved. */
+  hostSwitching: boolean
+  /** Service mode is on while the core runs locally and is not being moved. */
   fallback: boolean
   /** The nyanpasu-service bundled with the app (`summary.version`). */
   bundledVersion: string | null
@@ -86,11 +89,15 @@ export function deriveServiceView(input: {
   modeEnabled: boolean | undefined
   coreHost: ExecutionHost | undefined
   service: ServiceStatusSummary | undefined
+  hostSwitching?: boolean
 }): ServiceView {
   const { kind, busy } = classifyServicePhase(input.service)
   const modeEnabled = Boolean(input.modeEnabled)
   const coreHost = input.coreHost ?? null
-  const fallback = modeEnabled && coreHost === 'local'
+  const hostSwitching = Boolean(input.hostSwitching)
+  // The preference is saved before the core moves, so a local host is not yet
+  // a fallback while the switch is under way.
+  const fallback = modeEnabled && coreHost === 'local' && !hostSwitching
   const canUninstall =
     coreHost !== 'service' &&
     kind !== 'loading' &&
@@ -116,6 +123,7 @@ export function deriveServiceView(input: {
     busy,
     modeEnabled,
     coreHost,
+    hostSwitching,
     fallback,
     bundledVersion,
     serviceVersion,
@@ -134,6 +142,8 @@ export function useServiceView(): ServiceView {
 
   const modeEnabled = serviceMode.value ?? undefined
   const coreHost = coreStatus?.type
+  const switching = useServiceModeSwitching()
+  const hostSwitching = switching || Boolean(coreStatus?.handingOff)
 
   return useMemo(
     () =>
@@ -141,7 +151,8 @@ export function useServiceView(): ServiceView {
         modeEnabled,
         coreHost,
         service: serviceStatus,
+        hostSwitching,
       }),
-    [modeEnabled, coreHost, serviceStatus],
+    [modeEnabled, coreHost, serviceStatus, hostSwitching],
   )
 }

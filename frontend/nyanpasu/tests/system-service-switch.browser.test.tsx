@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     serviceVersion: null,
     requiredVersion: null,
     restartAttempts: 0,
+    hostSwitching: false,
     canUninstall: false,
   } as ServiceView,
   serviceModeValue: false,
@@ -59,6 +60,7 @@ const makeView = (overrides: Partial<ServiceView> = {}): ServiceView => ({
   serviceVersion: null,
   requiredVersion: null,
   restartAttempts: 0,
+  hostSwitching: false,
   canUninstall: false,
   ...overrides,
 })

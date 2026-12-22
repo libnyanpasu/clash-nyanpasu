@@ -41,6 +41,7 @@ export function RuntimeBridge() {
     busy,
     modeEnabled,
     fallback,
+    hostSwitching,
     serviceVersion,
     requiredVersion,
   } = s
@@ -50,6 +51,7 @@ export function RuntimeBridge() {
       busy,
       modeEnabled,
       fallback,
+      hostSwitching,
       serviceVersion,
       requiredVersion,
     })
@@ -63,6 +65,7 @@ export function RuntimeBridge() {
     busy,
     modeEnabled,
     fallback,
+    hostSwitching,
     serviceVersion,
     requiredVersion,
     publish,

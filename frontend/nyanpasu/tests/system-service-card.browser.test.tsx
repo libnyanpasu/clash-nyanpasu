@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     serviceVersion: null,
     requiredVersion: null,
     restartAttempts: 0,
+    hostSwitching: false,
     canUninstall: false,
   } as ServiceView,
   mutateAsync: vi.fn(),
@@ -63,6 +64,7 @@ const makeView = (overrides: Partial<ServiceView> = {}): ServiceView => ({
   serviceVersion: null,
   requiredVersion: null,
   restartAttempts: 0,
+  hostSwitching: false,
   canUninstall: false,
   ...overrides,
 })
@@ -194,6 +196,7 @@ describe('SystemServiceCard', () => {
           coreHost: 'local',
           fallback: true,
           restartAttempts: 3,
+          hostSwitching: false,
           canUninstall: true,
         },
         badge: 'Auto-restart paused',

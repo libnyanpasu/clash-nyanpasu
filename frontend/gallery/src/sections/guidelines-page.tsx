@@ -364,6 +364,41 @@ export function GuidelinesPage() {
           </div>
         }
       />
+
+      <GuidelineComparison
+        title="11. Native Touch Text Selection vs. Modal Context Menu Hijack"
+        rule="Per docs/development/typescript.md, intercept subtree events with React *Capture props across all trigger modalities (button === 2, pointerType !== 'mouse', and contextmenu). On selectable text and text inputs, touch long-press yields to native selection handles and -webkit-touch-callout: default, using M3E/A17 primary-container highlights and glass menu surfaces."
+        doTitle="Respect user-select + A17 tokens"
+        doNote="UI chrome opens the frosted-glass ContextMenu; selectable text keeps native handles unobstructed with tonal primary-container highlighting."
+        doDemo={
+          <div className="flex flex-col gap-2 text-xs">
+            <div className="bg-surface-container-high border-outline-variant/40 text-on-surface rounded-large border px-3 py-2">
+              <span className="font-medium">select-none chrome</span> →{' '}
+              <span className="text-on-surface-variant">
+                touch/pen + right-click glass menu
+              </span>
+            </div>
+            <div className="bg-surface-container-low border-outline-variant/40 text-on-surface rounded-large border px-3 py-2 select-text">
+              <mark className="bg-primary-container text-on-primary-container rounded-extra-small px-1">
+                select-text / input
+              </mark>{' '}
+              → native handles &amp; callout preserved
+            </div>
+          </div>
+        }
+        dontTitle="Global button===2 effect + raw blue overlay"
+        dontNote="Misses touch/keyboard targets, hijacks long-press selection handles at 700ms, and hardcodes non-semantic RGB selection tints."
+        dontDemo={
+          <div className="flex flex-col gap-2 text-xs">
+            <div className="bg-surface-container-highest text-on-surface-variant rounded-small px-3 py-2 font-mono">
+              document.addEventListener(&apos;pointerdown&apos;, button === 2)
+            </div>
+            <div className="bg-surface-container-highest text-on-surface-variant rounded-small px-3 py-2 font-mono">
+              700ms modal blocks handles · rgb(59 130 246 / 38%)
+            </div>
+          </div>
+        }
+      />
     </div>
   )
 }

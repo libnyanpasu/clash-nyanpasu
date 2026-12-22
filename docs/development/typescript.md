@@ -232,6 +232,34 @@ Use a feature-scoped context and hook when multiple descendants share state or
 callbacks; expose only the values they share. Keep each page's composition and
 page-specific data selection in its route.
 
+## Handle DOM events without unnecessary effects
+
+Use React event props on the owning element instead of registering `document` or
+`window` listeners inside `useEffect` when the events stay inside that subtree.
+
+- Use React capture props (`onPointerDownCapture`, `onContextMenuCapture`, and
+  similar) when a wrapper or provider must observe an event before descendants
+  or Radix triggers handle it. React capture traverses portals inside the same
+  tree without leaking global listeners across unrelated UI.
+- Reserve `useEffect` + `addEventListener` for genuine external sources such as
+  `window` `resize`/`scroll`, `document` `visibilitychange`, `storage`, custom
+  window events, or listeners that require `{ passive: false }`.
+- Narrow event targets with `instanceof Element` (or the specific element type)
+  instead of casting `event.target as Element`.
+- Handle every trigger modality when tracking pointer or context-menu origins.
+  Do not assume `event.button === 2`: Radix `ContextMenuTrigger` opens on
+  `pointerType !== 'mouse'` long-presses (`button === 0`), while keyboard
+  shortcuts (`Shift+F10`, Menu key) and macOS `Ctrl+click` fire `contextmenu`
+  without a secondary-button `pointerdown`. Extract a small helper when more
+  than one handler captures the same state, such as target and selection.
+- Preserve native touch/pen text selection on selectable text
+  (`user-select !== 'none'`) and text-entry controls. Do not call
+  `event.preventDefault()` or open a custom modal context menu over a touch
+  long-press selection gesture, and restore `-webkit-touch-callout: default` on
+  selectable regions. Style selection highlights and floating context menus with
+  M3E / Android 17 semantic tokens (`primary-container` / `on-primary-container`
+  and `surface="glass"`) rather than raw color literals.
+
 ## Choose the control for a setting value
 
 A setting that takes one value from a fixed set is a row with its title and optional
@@ -514,14 +542,14 @@ a grid with one choice per resource, may keep its specialized control.
 
 ## What is enforced
 
-| Requirement                                                                                                                | Enforcement                         |
-| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Mechanical formatting, imports, Tailwind class ordering                                                                    | Prettier                            |
-| Existing correctness, hooks, props, and import rules                                                                       | Oxlint                              |
-| Radix boundary                                                                                                             | Oxlint error outside `frontend/ui/` |
-| Types                                                                                                                      | Package TypeScript checks           |
-| CSS declarations and selectors                                                                                             | Existing Stylelint configuration    |
-| Meaningful slots, reusable constants, logical blank lines, readable class lists, component reuse, design and i18n grouping | Mandatory code review               |
+| Requirement                                                                                                                                    | Enforcement                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Mechanical formatting, imports, Tailwind class ordering                                                                                        | Prettier                            |
+| Existing correctness, hooks, props, and import rules                                                                                           | Oxlint                              |
+| Radix boundary                                                                                                                                 | Oxlint error outside `frontend/ui/` |
+| Types                                                                                                                                          | Package TypeScript checks           |
+| CSS declarations and selectors                                                                                                                 | Existing Stylelint configuration    |
+| Meaningful slots, reusable constants, logical blank lines, readable class lists, component reuse, DOM event handling, design and i18n grouping | Mandatory code review               |
 
 Run `pnpm lint:oxlint`, `pnpm lint:prettier`, and `pnpm typecheck` as appropriate.
 The [Oxlint import rule](https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-restricted-imports)

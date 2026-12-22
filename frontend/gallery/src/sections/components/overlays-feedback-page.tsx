@@ -115,6 +115,7 @@ import {
   useToast,
   type AlertTone,
 } from '@nyanpasu/ui'
+import { cn } from '@nyanpasu/utils'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
 
 function DeviceNameEditRow() {
@@ -853,7 +854,7 @@ export function OverlaysFeedbackPage() {
                   Right-click for ContextMenu
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent>
+              <ContextMenuContent surface="glass">
                 <ContextMenuItem>
                   <EditRounded />
                   <span>Inspect node</span>
@@ -869,6 +870,99 @@ export function OverlaysFeedbackPage() {
           </div>
         </SpecimenCard>
       </div>
+
+      <SpecimenCard
+        title="Touch ContextMenu & Native Text Selection"
+        description="On non-selectable chrome, mouse right-click, touch/pen long-press, keyboard Shift+F10, and macOS Ctrl+click open an Android 17 frosted-glass ContextMenu. On selectable text and text inputs, touch long-press yields to native selection handles and callout (-webkit-touch-callout: default) using semantic primary-container highlights."
+        slots={['context-menu-trigger', 'context-menu-content']}
+        code={`<ContextMenu open={open} onOpenChange={handleOpenChange}>
+  <ContextMenuTrigger
+    asChild
+    onPointerDownCapture={handlePointerDownCapture}
+    onPointerUpCapture={handlePointerReleaseCapture}
+    onPointerCancelCapture={handlePointerReleaseCapture}
+    onContextMenuCapture={handleContextMenuCapture}
+  >
+    {children}
+  </ContextMenuTrigger>
+  <ContextMenuContent surface="glass">...</ContextMenuContent>
+</ContextMenu>`}
+      >
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <div className="text-on-surface text-xs font-semibold">
+              UI Chrome (`select-none`)
+            </div>
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <div
+                  className={cn(
+                    'bg-surface-container-low border-outline-variant/40',
+                    'text-on-surface-variant rounded-extra-large border',
+                    'flex min-h-24 cursor-context-menu flex-col justify-center gap-1 p-4 select-none',
+                  )}
+                >
+                  <span className="text-on-surface text-sm font-medium">
+                    Dashboard widget tile
+                  </span>
+                  <span className="text-xs">
+                    Right-click or long-press to open the frosted glass menu.
+                  </span>
+                </div>
+              </ContextMenuTrigger>
+              <ContextMenuContent surface="glass">
+                <ContextMenuItem>
+                  <EditRounded />
+                  <span>Edit widgets</span>
+                </ContextMenuItem>
+                <ContextMenuItem>
+                  <ShareRounded />
+                  <span>Add widget</span>
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="text-on-surface text-xs font-semibold">
+              Selectable Text & Inputs (`select-text`)
+            </div>
+            <div
+              className={cn(
+                'bg-surface-container-low border-outline-variant/40',
+                'rounded-extra-large border p-4',
+                'flex flex-col gap-3',
+              )}
+            >
+              <p
+                className={cn(
+                  'text-on-surface text-xs leading-5 select-text',
+                  'selection:bg-primary-container selection:text-on-primary-container',
+                  '[-webkit-touch-callout:default]',
+                )}
+              >
+                Long-press this log text on touch to drag native selection
+                handles without a modal menu interrupting it. Sample:{' '}
+                <mark className="bg-primary-container text-on-primary-container rounded-extra-small px-1">
+                  proxy=jp-01 latency=42ms
+                </mark>
+              </p>
+
+              <Input
+                defaultValue="https://example.com/subscription"
+                aria-label="Editable URL sample"
+              />
+
+              <div className="text-on-surface-variant flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="bg-primary-container/55 rounded-extra-small px-1.5 py-0.5 font-mono">
+                  bg-primary-container/55
+                </span>
+                <span>Open-menu selection overlay token (no raw blue RGB)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </SpecimenCard>
 
       <SpecimenCard
         title="AdaptiveDialog & HoverCard"

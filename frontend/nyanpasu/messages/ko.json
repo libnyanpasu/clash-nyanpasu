@@ -2355,7 +2355,7 @@
   "activity_recovered": "코어가 복구되었습니다",
   "activity_risk": "프록시를 사용할 수 없습니다. {mode} 사용 중",
   "activity_tun_inactive": "TUN 모드가 켜져 있지만 TUN 인터페이스를 만들지 못했습니다",
-  "activity_tun_inactive_detail": "트래픽이 프록시를 거치지 않습니다. 인터페이스를 만들려면 관리자 권한이 필요합니다. 서비스 모드를 켜거나 코어 로그에서 오류를 확인하세요.",
+  "activity_tun_inactive_detail": "TUN이 트래픽을 처리하지 않습니다. 인터페이스를 만들려면 관리자 권한이 필요합니다. 서비스 모드를 켜거나 코어 로그에서 오류를 확인하세요.",
   "activity_service_failed": "시스템 서비스가 반복된 오류로 중지되었습니다",
   "activity_service_update": "서비스 업데이트가 필요합니다",
   "activity_fallback": "서비스 모드 대신 로컬에서 실행 중입니다",

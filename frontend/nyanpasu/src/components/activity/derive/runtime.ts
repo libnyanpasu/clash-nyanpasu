@@ -128,10 +128,13 @@ export function delayedCore(next: Core): EventData | undefined {
 }
 /**
  * TUN mode is on but the core could not start its TUN listener: the toggle
- * reads as on while traffic bypasses the proxy. The usual cause is missing
+ * reads as on while TUN captures no traffic. The usual cause is missing
  * privileges, which service mode provides; the core log has the exact error.
+ * An unsettled state changes nothing, so a short core interruption does not
+ * bring back a dismissed notice.
  */
-export function tunNotices(inactive: boolean): Change[] {
+export function tunNotices(inactive: boolean | null): Change[] {
+  if (inactive === null) return []
   if (!inactive) return [{ type: 'remove', key: 'core.tun' }]
   return [
     {

@@ -3,7 +3,7 @@ import '@/assets/styles/index.css'
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { useState } from 'react'
-import { expect, test } from 'vitest'
+import { expect, test, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { DndGridProvider } from '@nyanpasu/ui/dnd-grid'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
@@ -73,10 +73,12 @@ function Scene() {
   )
 }
 
-test('the proxy status header settles instead of flickering in a narrow widget', async ({
-  onTestFinished,
-}) => {
+async function renderWidget(
+  onTestFinished: TestContext['onTestFinished'],
+  responses: Record<string, unknown> = {},
+) {
   const invoke = async (method: string) => {
+    if (method in responses) return responses[method]
     switch (method) {
       case 'get_app_settings':
         return { enable_system_proxy: false }
@@ -124,6 +126,12 @@ test('the proxy status header settles instead of flickering in a narrow widget',
     await screen.unmount()
     queryClient.clear()
   })
+}
+
+test('the proxy status header settles instead of flickering in a narrow widget', async ({
+  onTestFinished,
+}) => {
+  await renderWidget(onTestFinished)
   await expect
     .poll(() => document.getElementById('host')?.textContent)
     .toContain('Disabled')
@@ -155,3 +163,42 @@ test('the proxy status header settles instead of flickering in a narrow widget',
     expect(mutations, `${width}px`).toBe(0)
   }
 })
+
+test.for([
+  { systemProxy: true, expected: 'Sys. Proxy' },
+  { systemProxy: false, expected: 'TUN Not Running' },
+])(
+  'a failed TUN listener with system proxy $systemProxy shows $expected',
+  { timeout: 20_000 },
+  async ({ systemProxy, expected }, { onTestFinished }) => {
+    await renderWidget(onTestFinished, {
+      get_app_settings: { enable_system_proxy: systemProxy },
+      get_clash_settings: { enable_tun_mode: true },
+      get_sys_proxy: {
+        enable: systemProxy,
+        server: '127.0.0.1:7890',
+        bypass: '',
+      },
+      clash_api_get_settings: { 'mixed-port': 7890, 'tun-enabled': false },
+      get_clash_config: { mixed_port: 7890 },
+      get_core_status_summary: {
+        controller: 'NamedPipe',
+        host: 'local',
+        connectivity: { kind: 'connected' },
+        generation: 1,
+        state: { Running: { epoch: 1 } },
+        state_changed_at: 1,
+        revision: null,
+        healthy: true,
+      },
+    })
+    await expect
+      .poll(
+        () =>
+          document.querySelector('#host a[href="/main/settings/system/proxy"]')
+            ?.textContent,
+        { timeout: 12_000 },
+      )
+      .toContain(expected)
+  },
+)

@@ -115,8 +115,8 @@ const ProxyTitleRow = () => {
   const interactive = useWidgetInteractive()
 
   const status = useMemo<ProxyStatus>(() => {
-    if (enableTunMode) {
-      return tunInactive ? ProxyStatus.TUN_INACTIVE : ProxyStatus.TUN
+    if (enableTunMode && !tunInactive) {
+      return ProxyStatus.TUN
     }
 
     if (
@@ -139,7 +139,7 @@ const ProxyTitleRow = () => {
       }
     }
 
-    return ProxyStatus.DISABLED
+    return enableTunMode ? ProxyStatus.TUN_INACTIVE : ProxyStatus.DISABLED
   }, [
     enableSystemProxy,
     enableTunMode,

@@ -2355,7 +2355,7 @@
   "activity_recovered": "代理内核已恢复",
   "activity_risk": "代理当前不可用，{mode} 仍开启",
   "activity_tun_inactive": "TUN 模式已开启，但未能创建 TUN 网卡",
-  "activity_tun_inactive_detail": "流量没有经过代理。创建网卡需要管理员权限：请开启服务模式，或在内核日志中查看错误。",
+  "activity_tun_inactive_detail": "TUN 没有接管流量。创建网卡需要管理员权限：请开启服务模式，或在内核日志中查看错误。",
   "activity_service_failed": "系统服务反复重启失败，已停止",
   "activity_service_update": "系统服务需要更新",
   "activity_fallback": "服务模式未生效，内核暂在本地运行",

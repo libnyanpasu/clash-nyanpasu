@@ -2355,7 +2355,7 @@
   "activity_recovered": "Proxy 核心已復原",
   "activity_risk": "Proxy 無法使用，{mode} 仍開啟",
   "activity_tun_inactive": "TUN 模式已開啟，但無法建立 TUN 網卡",
-  "activity_tun_inactive_detail": "流量沒有經過 Proxy。建立網卡需要系統管理員權限：請開啟服務模式，或在核心記錄中查看錯誤。",
+  "activity_tun_inactive_detail": "TUN 沒有接管流量。建立網卡需要系統管理員權限：請開啟服務模式，或在核心記錄中查看錯誤。",
   "activity_service_failed": "系統服務反覆重新啟動失敗，已停止",
   "activity_service_update": "系統服務需要更新",
   "activity_fallback": "服務模式未生效，核心暫時在本機執行",

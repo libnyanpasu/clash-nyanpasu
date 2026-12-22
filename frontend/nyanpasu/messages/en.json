@@ -2472,7 +2472,7 @@
   "activity_recovered": "Proxy core recovered",
   "activity_risk": "Proxy unavailable · {mode} is still on",
   "activity_tun_inactive": "TUN mode is on, but the TUN interface could not be created",
-  "activity_tun_inactive_detail": "Traffic is not going through the proxy. Creating the interface needs administrator rights: turn on service mode, or see the core log for the error.",
+  "activity_tun_inactive_detail": "TUN is not capturing traffic. Creating the interface needs administrator rights: turn on service mode, or see the core log for the error.",
   "activity_service_failed": "System service stopped after repeated failures",
   "activity_service_update": "System service needs an update",
   "activity_fallback": "Service mode unavailable, core running locally",

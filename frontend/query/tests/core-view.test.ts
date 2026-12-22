@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { CoreStatusSummary } from '@nyanpasu/rpc/types'
 import {
   deriveCoreView,
+  resolveTunInactive,
   type CoreNetworkAtRisk,
   type CoreViewKind,
 } from '../src/hooks/use-core-view'
@@ -43,7 +44,7 @@ describe('deriveCoreView', () => {
     service?: ServiceView
     systemProxyOn?: boolean
     tunOn?: boolean
-    tunListening?: boolean | null
+    tunInactive?: boolean | null
     expectedKind: CoreViewKind
     expectedHost?: 'local' | 'service' | null
     expectedHandingOffTo?: 'local' | 'service' | null
@@ -52,7 +53,7 @@ describe('deriveCoreView', () => {
     expectedHasStopReason?: boolean
     expectedRunningSince?: number | null
     expectedNetworkAtRisk?: CoreNetworkAtRisk | null
-    expectedTunInactive?: boolean
+    expectedTunInactive?: boolean | null
   }[] = [
     {
       name: 'undefined summary without error -> loading',
@@ -276,43 +277,45 @@ describe('deriveCoreView', () => {
       expectedNetworkAtRisk: null,
     },
     {
-      name: 'Running + TUN on + core reports the listener off -> tunInactive',
+      name: 'Running + TUN on + listener failed -> tunInactive',
       summary: makeSummary(),
       tunOn: true,
-      tunListening: false,
+      tunInactive: true,
       expectedKind: 'running',
       expectedTunInactive: true,
     },
     {
-      name: 'Running + TUN on + listener running -> not tunInactive',
+      name: 'Running + TUN on + listener not settled -> unsettled',
       summary: makeSummary(),
       tunOn: true,
-      tunListening: true,
+      tunInactive: null,
       expectedKind: 'running',
-      expectedTunInactive: false,
-    },
-    {
-      name: 'Running + TUN on + listener state unknown -> not tunInactive',
-      summary: makeSummary(),
-      tunOn: true,
-      tunListening: null,
-      expectedKind: 'running',
-      expectedTunInactive: false,
+      expectedTunInactive: null,
     },
     {
       name: 'Running + TUN off + listener off -> not tunInactive',
       summary: makeSummary(),
       tunOn: false,
-      tunListening: false,
+      tunInactive: true,
       expectedKind: 'running',
       expectedTunInactive: false,
     },
     {
-      name: 'Starting + TUN on + listener off -> not tunInactive',
-      summary: makeSummary({ state: { Starting: { epoch: 1 } } }),
+      name: 'Unresponsive + TUN on + listener failed -> unsettled',
+      summary: makeSummary({ healthy: false }),
       tunOn: true,
-      tunListening: false,
-      expectedKind: 'starting',
+      tunInactive: true,
+      expectedKind: 'unresponsive',
+      expectedTunInactive: null,
+    },
+    {
+      name: 'Stopped + TUN on + listener failed -> not tunInactive',
+      summary: makeSummary({
+        state: { Stopped: { has_reason: false, reason_kind: null } },
+      }),
+      tunOn: true,
+      tunInactive: true,
+      expectedKind: 'stopped',
       expectedTunInactive: false,
     },
     {
@@ -337,7 +340,7 @@ describe('deriveCoreView', () => {
       service = makeService(),
       systemProxyOn = false,
       tunOn = false,
-      tunListening = null,
+      tunInactive = null,
       expectedKind,
       expectedHost,
       expectedHandingOffTo,
@@ -354,7 +357,7 @@ describe('deriveCoreView', () => {
         service,
         systemProxyOn,
         tunOn,
-        tunListening,
+        tunInactive,
       })
 
       expect(view.kind).toBe(expectedKind)
@@ -384,4 +387,32 @@ describe('deriveCoreView', () => {
       }
     },
   )
+})
+
+test.each([
+  { name: 'never read', listening: undefined, readAt: 0, expected: null },
+  {
+    name: 'read before the settings changed',
+    listening: false,
+    readAt: 9_999,
+    expected: null,
+  },
+  {
+    name: 'off while the listener may still start',
+    listening: false,
+    readAt: 12_999,
+    expected: null,
+  },
+  {
+    name: 'still off after the grace period',
+    listening: false,
+    readAt: 13_000,
+    expected: true,
+  },
+  { name: 'running', listening: true, readAt: 10_000, expected: false },
+  { name: 'not reported', listening: null, readAt: 10_000, expected: false },
+])('resolveTunInactive: $name', ({ listening, readAt, expected }) => {
+  expect(
+    resolveTunInactive({ listening, readAt, settingsReadAt: 10_000 }),
+  ).toBe(expected)
 })

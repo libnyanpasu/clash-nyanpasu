@@ -4,10 +4,9 @@ This guide covers getting, building, installing and testing the OpenWrt / Immort
 packages. The product definition is in [OpenWrt product definition](../design/openwrt-mvp.md)
 and the status of each milestone in the [OpenWrt roadmap](../design/openwrt-roadmap.md).
 
-The packages are development builds. They are produced as GitHub Actions run artifacts
-for developers to follow `main` on a router; they are not published to a feed or a release.
-CI builds the `apk` packages (OpenWrt 25.12 and later). OpenWrt 24.10 (`opkg`) support is
-kept in the sources but not built.
+The packages are experimental development builds. The nightly workflow publishes the
+`apk` packages (OpenWrt 25.12 and later) to a signed feed; no release ships them.
+OpenWrt 24.10 (`opkg`) support is kept in the sources but CI does not build it.
 
 ## Packages
 
@@ -32,6 +31,26 @@ Releases and targets are listed in `OPENWRT_SDK_MATRIX` in
 `scripts/src/openwrt/matrix.ts`: 24.10 (`.ipk`, not built by CI), 25.12 and 26 snapshot
 (`.apk`), each for `x86_64`, `aarch64_generic`, `aarch64_cortex-a53` and
 `aarch64_cortex-a72`.
+
+## Install from the nightly feed
+
+On OpenWrt 25.12 or a 26 snapshot, set `release` to `25.12` or `26` and `arch` to one of
+the targets above (`. /etc/openwrt_release; echo $DISTRIB_ARCH` prints it):
+
+```sh
+release=25.12
+arch=aarch64_cortex-a53
+wget -O /etc/apk/keys/nyanpasu.pem https://repo.nyanpasu.org/openwrt/keys/nyanpasu.pem
+echo "https://repo.nyanpasu.org/openwrt/nightly/$release/$arch/packages.adb" \
+  >>/etc/apk/repositories.d/customfeeds.list
+apk update
+apk add luci-app-nyanpasu luci-i18n-nyanpasu-zh-cn nyanpasu-tproxy
+```
+
+`apk upgrade` moves to the newest build. The feed keeps the last three.
+
+The feed indexes are signed; the packages themselves are not, so installing a downloaded
+file still needs `--allow-untrusted`.
 
 ## Get nightly artifacts
 
@@ -92,7 +111,7 @@ The CI steps can be reproduced locally. All commands run from the repository roo
    `luci-base` (for `po2lmo`) is known to fail on some rolling-release hosts; use an
    Ubuntu 24.04 container if it does.
 
-## Install
+## Install package files
 
 Copy the packages for the router's release and subarch, then:
 
@@ -107,7 +126,7 @@ apk update
 apk add --allow-untrusted ./nyanpasu-*.apk ./luci-app-nyanpasu-*.apk ./luci-i18n-nyanpasu-zh-cn-*.apk
 ```
 
-The packages are unsigned, so `apk` needs `--allow-untrusted`. Then enable the
+The package files are unsigned, so `apk` needs `--allow-untrusted`. Then enable the
 service:
 
 ```sh
@@ -119,6 +138,20 @@ uci commit nyanpasu
 
 Open LuCI over HTTPS, go to **Services → Nyanpasu** and choose
 **Open Clash Nyanpasu** for the embedded app.
+
+## Publish the feed
+
+The `Publish Nightly OpenWrt Feed` job runs `pnpm run ops openwrt repo`, which signs each
+release/subarch index with the `OPENWRT_APK_KEY` secret and uploads it with the
+`LINUX_REPO_SSH_*` credentials of the APT/RPM repository. Without the key the job skips.
+Generate the key once:
+
+```sh
+openssl ecparam -name prime256v1 -genkey -noout -out nyanpasu-apk.pem
+gh secret set OPENWRT_APK_KEY <nyanpasu-apk.pem
+```
+
+Keep a private copy: replacing the key makes every router fetch the new public key.
 
 ## Test in containers
 

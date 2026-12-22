@@ -148,7 +148,7 @@ jobs:
       TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
       FILE_SERVER_TOKEN: ${{ secrets.FILE_SERVER_TOKEN }}
 
-  # OpenWrt packages are kept as run artifacts only; publication does not wait for them.
+  # Only the OpenWrt feed waits for these packages; other publication does not.
   openwrt_build:
     name: OpenWrt Packages Build
     needs: [check_changes]
@@ -368,6 +368,77 @@ jobs:
           LINUX_REPO_SSH_KNOWN_HOSTS: ${{ secrets.LINUX_REPO_SSH_KNOWN_HOSTS }}
           LINUX_REPO_GPG_KEY: ${{ secrets.LINUX_REPO_GPG_KEY }}
           LINUX_REPO_GPG_KEY_PASSPHRASE: ${{ secrets.LINUX_REPO_GPG_KEY_PASSPHRASE }}
+
+  publish_openwrt_repo_nightly:
+    name: Publish Nightly OpenWrt Feed
+    if: startsWith(github.repository, 'libnyanpasu')
+    needs: [openwrt_build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: openwrt-repo-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rsync openssh-client zstd
+
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
+
+      - uses: pnpm/action-setup@v6.1.1
+        name: Install pnpm
+        with:
+          run_install: false
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Download OpenWrt packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: openwrt-packages-*
+          path: openwrt-artifacts
+          merge-multiple: false
+
+      # The pinned SDK provides the apk-tools that builds and signs the indexes.
+      - name: Download and extract OpenWrt SDK
+        shell: bash
+        run: |
+          mkdir -p /tmp/openwrt-sdk
+          SDK_RESOLUTION="$(pnpm run ops openwrt package-sdk --resolve-sdk --release 25.12 --subarch x86_64)"
+          SDK_URL="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^url=//p')"
+          SDK_SHA256="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^sha256=//p')"
+          test -n "$SDK_URL"
+          test -n "$SDK_SHA256"
+          curl -fsSL "$SDK_URL" -o /tmp/openwrt-sdk.tar.zst
+          printf '%s  %s\n' "$SDK_SHA256" /tmp/openwrt-sdk.tar.zst | sha256sum -c -
+          tar --zstd -xf /tmp/openwrt-sdk.tar.zst -C /tmp/openwrt-sdk --strip-components=1
+
+      - name: Publish nightly packages to the OpenWrt feed
+        run: >-
+          pnpm run ops openwrt repo
+          --packages-dir openwrt-artifacts
+          --apk /tmp/openwrt-sdk/staging_dir/host/bin/apk
+          --publish
+          --skip-if-unconfigured
+        env:
+          OPENWRT_APK_KEY: ${{ secrets.OPENWRT_APK_KEY }}
+          LINUX_REPO_SSH_HOST: ${{ vars.LINUX_REPO_SSH_HOST || secrets.LINUX_REPO_SSH_HOST }}
+          LINUX_REPO_SSH_PORT: ${{ vars.LINUX_REPO_SSH_PORT || '2222' }}
+          LINUX_REPO_SSH_USER: ${{ vars.LINUX_REPO_SSH_USER || 'repo' }}
+          LINUX_REPO_SSH_KEY: ${{ secrets.LINUX_REPO_SSH_KEY }}
+          LINUX_REPO_SSH_KNOWN_HOSTS: ${{ secrets.LINUX_REPO_SSH_KNOWN_HOSTS }}
 
   telegram:
     name: Publish Files to Telegram

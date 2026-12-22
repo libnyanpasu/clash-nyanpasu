@@ -297,6 +297,80 @@ test('mouse right-click on selectable text still opens registered menu items', a
     .toBeVisible()
 })
 
+test('right-clicking elsewhere while a context menu is open shows the new target items', async () => {
+  await render(<Harness />)
+
+  await userEvent.click(page.getByTestId('child-a'), { button: 'right' })
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+
+  const rightClickAt = async (element: Element) => {
+    // Allow Radix DismissableLayer's setTimeout(0) pointerdown listener to attach.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    const rect = element.getBoundingClientRect()
+    const clientX = rect.left + rect.width / 2
+    const clientY = rect.top + rect.height / 2
+    const coords = {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX,
+      clientY,
+    }
+
+    // While the previous modal menu is open, body has pointer-events: none, so
+    // pointerdown hits <html> and dismisses the open menu.
+    const downTarget = document.elementFromPoint(clientX, clientY) ?? element
+    downTarget.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        ...coords,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+      }),
+    )
+
+    // Once React removes pointer-events: none, mouse-up/WM_CONTEXTMENU hits the
+    // element under the pointer.
+    await expect.poll(() => document.body.style.pointerEvents).not.toBe('none')
+
+    const upTarget = document.elementFromPoint(clientX, clientY) ?? element
+    upTarget.dispatchEvent(new MouseEvent('contextmenu', coords))
+  }
+
+  // Right-click Region B while Region A's modal menu is open.
+  await rightClickAt(page.getByTestId('child-b').element())
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action B' }))
+    .toBeVisible()
+  expect(page.getByRole('menuitem', { name: 'Action A' }).query()).toBeNull()
+
+  // Right-click Region A again while Region B's modal menu is open.
+  await rightClickAt(page.getByTestId('child-a').element())
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+  expect(page.getByRole('menuitem', { name: 'Action B' }).query()).toBeNull()
+
+  // Also cover reopening on the same target after a touch long-press.
+  await userEvent.keyboard('{Escape}')
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .not.toBeInTheDocument()
+
+  dispatchLongPress(page.getByTestId('child-a').element(), 'touch')
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+
+  await rightClickAt(page.getByTestId('child-a').element())
+  await expect
+    .element(page.getByRole('menuitem', { name: 'Action A' }))
+    .toBeVisible()
+})
+
 test('mouse right-click after a touch tap on selectable text still opens the menu', async () => {
   await render(<Harness />)
 

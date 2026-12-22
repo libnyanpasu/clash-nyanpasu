@@ -487,6 +487,8 @@ export default function ContextMenuProvider({
       return
     }
 
+    capturedFromPointerDownRef.current = false
+
     const selection = window.getSelection()
     const selectedText = selection?.toString() || triggerSelectionRef.current
     triggerSelectionRef.current = selectedText

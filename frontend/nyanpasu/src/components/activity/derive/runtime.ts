@@ -11,6 +11,7 @@ type Service = Pick<
   | 'busy'
   | 'modeEnabled'
   | 'fallback'
+  | 'hostSwitching'
   | 'serviceVersion'
   | 'requiredVersion'
 >
@@ -179,6 +180,8 @@ export function serviceNotices(s: Service): Change[] {
         },
       },
     })
+  // Until the core has moved, a standing notice is neither settled nor news.
+  if (s.hostSwitching) return []
   if (s.fallback) return add({ ...common, title: { key: 'activity_fallback' } })
   if (s.kind === 'busy' && s.busy === 'restarting')
     return add({

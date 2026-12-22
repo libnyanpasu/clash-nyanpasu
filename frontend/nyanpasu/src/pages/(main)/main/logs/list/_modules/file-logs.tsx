@@ -1,9 +1,7 @@
 import FilterListRounded from '~icons/material-symbols/filter-list-rounded'
 import { useReducedMotion } from 'motion/react'
 import {
-  lazy,
   memo,
-  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -11,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@nyanpasu/ui/button'
 import {
   Dialog,
@@ -24,17 +23,15 @@ import {
   useDialog,
 } from '@nyanpasu/ui/dialog'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
-import { Input } from '@nyanpasu/ui/input'
 import {
   ScrollArea,
   useScrollArea,
   useScrollAreaViewport,
   useScrollAreaViewportElement,
 } from '@nyanpasu/ui/scroll-area'
-import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { m } from '@/paraglide/messages'
-import { getLocale } from '@/paraglide/runtime'
 import { byteUnitLabel } from '@/utils/information-unit'
+import { useIsMobile } from '@nyanpasu/hooks'
 import { useFileLogs } from '@nyanpasu/query'
 import {
   type Filter,
@@ -45,9 +42,19 @@ import {
 } from '@nyanpasu/rpc/types'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
+import {
+  FilterRadioSection,
+  useFilterSlot,
+} from '../../../_modules/filter-drawer'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../../route'
 import { LogFileMenu } from './log-file-menu'
+import {
+  LogFilterFields,
+  LogFilterSection,
+  NO_LOG_FILE_FILTER,
+  type LogFileFilter,
+} from './log-filter-fields'
 import {
   LogClearButton,
   LogFollowButton,
@@ -74,8 +81,6 @@ function errorMessage(error: LogError) {
       return m.logs_source_unavailable()
   }
 }
-const DateTimeField = lazy(() => import('@nyanpasu/ui/date-time-field'))
-
 const logRowKey = (row: LogRow) => row.id
 
 // A row formats its time once when it mounts, not on every list render.
@@ -122,7 +127,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   const filterForm = useRef<HTMLFormElement>(null)
   const [following, setFollowing] = useState(true)
   const [unseen, setUnseen] = useState(0)
-  const [draft, setDraft] = useState({ target: '', from: '', to: '' })
+  const [draft, setDraft] = useState(NO_LOG_FILE_FILTER)
   const [file, setFile] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [target, setTarget] = useState('')
@@ -151,10 +156,24 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
     setFollowing(true)
     setFile(value)
   }
+  const applyFilter = (next: LogFileFilter) => {
+    setTarget(next.target)
+    setFrom(next.from)
+    setTo(next.to)
+    setFollowing(true)
+  }
+  // A narrow window has the file and these filters in the drawer.
+  const isCompact = useIsMobile()
+  const filterSlot = useFilterSlot()
+  const fileName = file
+    ? (logs.files.find((entry) => entry.id === file)?.name ?? file)
+    : m.logs_current_file()
   return (
     <LogsLayout
       source={source}
       showLogbook={showLogbook}
+      filtered={Boolean(level) || filterCount > 0}
+      detail={fileName}
       search={
         <LogSearch
           value={search}
@@ -167,117 +186,80 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
       }
       actions={
         <>
-          <LogFileMenu
-            file={file}
-            files={logs.files}
-            onValueChange={selectFile}
-          />
-          <>
-            <DialogTrigger
-              asChild
-              onClick={() => setDraft({ target, from, to })}
-            >
-              <Button
-                icon
-                aria-label={m.logs_filters()}
-                title={m.logs_filters()}
-                className="focus-visible:ring-primary shrink-0 focus-visible:ring-2"
-              >
-                <FilterListRounded aria-hidden className="size-5" />
-                {filterCount > 0 && (
-                  <span className="bg-secondary-container text-on-secondary-container absolute top-0 right-0 rounded-full px-1 text-[10px]">
-                    {filterCount}
-                  </span>
-                )}
-              </Button>
-            </DialogTrigger>
-            <DialogContent
-              onEscapeKeyDown={(event) => {
-                // The calendar portal stays inside this dialog's focus scope.
-                // Let its own Escape handler close it before dismissing the filters.
-                if (
-                  filterForm.current?.querySelector(
-                    '[data-slot="date-picker-popover"]',
-                  )
-                )
-                  event.preventDefault()
-              }}
-            >
-              <DialogHeader>
-                <DialogTitle>{m.logs_filters()}</DialogTitle>
-              </DialogHeader>
-
-              <form
-                ref={filterForm}
-                className="flex min-h-0 flex-1 flex-col"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  setTarget(draft.target)
-                  setFrom(draft.from)
-                  setTo(draft.to)
-                  setFollowing(true)
-                  setOpen(false)
-                }}
-              >
-                <DialogBody>
-                  <div className="min-w-0">
-                    <Input
-                      variant="outlined"
-                      label={m.logs_target_label()}
-                      aria-label={m.logs_target_label()}
-                      className="text-sm"
-                      value={draft.target}
-                      maxLength={4096}
-                      onChange={(event) =>
-                        setDraft({ ...draft, target: event.target.value })
-                      }
-                    />
-                  </div>
-                  <Suspense
-                    fallback={
-                      <Skeleton
-                        variant="rounded"
-                        className="rounded-medium h-40"
-                        aria-busy="true"
-                      />
-                    }
-                  >
-                    <DateTimeField
-                      locale={getLocale()}
-                      openCalendarLabel={m.date_time_open_calendar()}
-                      clearLabel={m.common_clear()}
-                      label={m.logs_from_label()}
-                      value={draft.from}
-                      onChange={(from) =>
-                        setDraft((value) => ({ ...value, from }))
-                      }
-                    />
-                    <DateTimeField
-                      locale={getLocale()}
-                      openCalendarLabel={m.date_time_open_calendar()}
-                      clearLabel={m.common_clear()}
-                      label={m.logs_to_label()}
-                      value={draft.to}
-                      onChange={(to) => setDraft((value) => ({ ...value, to }))}
-                    />
-                  </Suspense>
-                </DialogBody>
-
-                <DialogFooter>
+          {!isCompact && (
+            <>
+              <LogFileMenu
+                file={file}
+                files={logs.files}
+                onValueChange={selectFile}
+              />
+              <>
+                <DialogTrigger
+                  asChild
+                  onClick={() => setDraft({ target, from, to })}
+                >
                   <Button
-                    type="button"
-                    onClick={() => setDraft({ target: '', from: '', to: '' })}
+                    icon
+                    aria-label={m.logs_filters()}
+                    title={m.logs_filters()}
+                    className="focus-visible:ring-primary shrink-0 focus-visible:ring-2"
                   >
-                    {m.common_reset()}
+                    <FilterListRounded aria-hidden className="size-5" />
+                    {filterCount > 0 && (
+                      <span className="bg-secondary-container text-on-secondary-container absolute top-0 right-0 rounded-full px-1 text-[10px]">
+                        {filterCount}
+                      </span>
+                    )}
                   </Button>
-                  <DialogClose type="button">{m.common_cancel()}</DialogClose>
-                  <Button type="submit" variant="flat">
-                    {m.common_apply()}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </>
+                </DialogTrigger>
+                <DialogContent
+                  onEscapeKeyDown={(event) => {
+                    // The calendar portal stays inside this dialog's focus scope.
+                    // Let its own Escape handler close it before dismissing the filters.
+                    if (
+                      filterForm.current?.querySelector(
+                        '[data-slot="date-picker-popover"]',
+                      )
+                    )
+                      event.preventDefault()
+                  }}
+                >
+                  <DialogHeader>
+                    <DialogTitle>{m.logs_filters()}</DialogTitle>
+                  </DialogHeader>
+
+                  <form
+                    ref={filterForm}
+                    className="flex min-h-0 flex-1 flex-col"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      applyFilter(draft)
+                      setOpen(false)
+                    }}
+                  >
+                    <DialogBody>
+                      <LogFilterFields draft={draft} onDraftChange={setDraft} />
+                    </DialogBody>
+
+                    <DialogFooter>
+                      <Button
+                        type="button"
+                        onClick={() => setDraft(NO_LOG_FILE_FILTER)}
+                      >
+                        {m.common_reset()}
+                      </Button>
+                      <DialogClose type="button">
+                        {m.common_cancel()}
+                      </DialogClose>
+                      <Button type="submit" variant="flat">
+                        {m.common_apply()}
+                      </Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </>
+            </>
+          )}
           <LogClearButton
             disabled={logs.loading || !logs.rows.length}
             onClick={() => logs.clear()}
@@ -285,6 +267,32 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
         </>
       }
     >
+      {filterSlot &&
+        createPortal(
+          <>
+            <LogFilterSection
+              applied={{ target, from, to }}
+              onApply={applyFilter}
+            />
+
+            {/* Last, because rotated files can make a long list. */}
+            <FilterRadioSection
+              heading={m.logs_file_label()}
+              // The current file is named by the empty string.
+              value={file ?? ''}
+              choices={[
+                { value: '', label: m.logs_current_file() },
+                ...logs.files.map((entry) => ({
+                  value: entry.id,
+                  label: entry.name,
+                })),
+              ]}
+              onValueChange={(next) => selectFile(next || null)}
+            />
+          </>,
+          filterSlot,
+        )}
+
       <div className={logPanelVariants()} data-slot="file-logs">
         {(slowLoading ||
           logs.loadingOlder ||

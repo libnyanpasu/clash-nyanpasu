@@ -2537,6 +2537,7 @@
   "logs_view_json": "JSON を表示",
   "logs_raw_record": "元のレコードとフィールド",
   "logs_filters": "フィルター",
+  "logs_filters_active": "フィルター、一覧は絞り込み中",
   "logs_copied": "コピーしました",
   "logs_all_levels": "すべてのレベル",
   "navigation_sidebar_collapse": "サイドバーを折りたたむ",

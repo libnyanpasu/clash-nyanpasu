@@ -1,11 +1,16 @@
 import TuneRounded from '~icons/material-symbols/tune-rounded'
 import { cva } from 'class-variance-authority'
 import {
+  createContext,
+  use,
   useCallback,
   useRef,
   useState,
   type ComponentProps,
+  type Dispatch,
+  type PropsWithChildren,
   type ReactNode,
+  type SetStateAction,
 } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -237,4 +242,37 @@ export function FilterRadioSection<T extends string>({
       </RadioGroup>
     </FilterSection>
   )
+}
+
+// A choice can belong to a component that the drawer is not inside, one that
+// owns its state and can remount under the open drawer. The drawer then holds
+// a slot that the owner portals the section into.
+const FilterSlotContext = createContext<
+  [HTMLElement | null, Dispatch<SetStateAction<HTMLElement | null>>] | null
+>(null)
+
+export function FilterSlotProvider({ children }: PropsWithChildren) {
+  const slot = useState<HTMLElement | null>(null)
+
+  return <FilterSlotContext value={slot}>{children}</FilterSlotContext>
+}
+
+/** Where the portaled sections show. */
+export function FilterSlot(props: ComponentProps<'div'>) {
+  const setSlot = use(FilterSlotContext)?.[1]
+
+  return (
+    <div
+      ref={setSlot}
+      // The sections lay out as the drawer's own.
+      className="contents"
+      data-slot="filter-slot"
+      {...props}
+    />
+  )
+}
+
+/** The element to portal sections into; null while the drawer is closed. */
+export function useFilterSlot() {
+  return use(FilterSlotContext)?.[0] ?? null
 }

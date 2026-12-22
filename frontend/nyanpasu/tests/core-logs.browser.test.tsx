@@ -1,6 +1,7 @@
 import type { ComponentType, PropsWithChildren, ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { createQueryBindings } from '@nyanpasu/query'
 import type { RpcClient } from '@nyanpasu/rpc'
 import type {
@@ -106,6 +107,9 @@ beforeEach(() => {
 test.for(['app', 'service'] as const)(
   '%s footer selects current and archived files through the dropdown menu',
   async (source, { onTestFinished }) => {
+    // The file menu is in the dock of a wide window.
+    await page.viewport(1280, 800)
+    onTestFinished(() => page.viewport(414, 896))
     mocked.source = source
     mocked.listLogFiles.mockResolvedValue([
       { id: 'archive.log', name: 'archive.log', bytes: '100' },
@@ -444,6 +448,9 @@ const entry = {
 test('Meow Logbook filters and pages through persistent events', async ({
   onTestFinished,
 }) => {
+  // The source tabs and event type are in the dock of a wide window.
+  await page.viewport(1280, 800)
+  onTestFinished(() => page.viewport(414, 896))
   mocked.getAppSettings.mockResolvedValue({ core: 'meow' })
   mocked.queryMeowLogbook.mockImplementation(
     async ({ before, kind }: MeowLogbookQuery) => ({
@@ -503,6 +510,8 @@ test.for([
 ])(
   'Logbook is hidden on $core with RPC allowed = $allowed',
   async ({ core, allowed }, { onTestFinished }) => {
+    await page.viewport(1280, 800)
+    onTestFinished(() => page.viewport(414, 896))
     mocked.getAppSettings.mockResolvedValue({ core })
     const view = await mountLogbook(allowed)
     onTestFinished(() => view.unmount())

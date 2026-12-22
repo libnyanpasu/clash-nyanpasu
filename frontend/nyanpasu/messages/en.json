@@ -2654,6 +2654,7 @@
   "logs_view_json": "View JSON",
   "logs_raw_record": "Raw record and fields",
   "logs_filters": "Filters",
+  "logs_filters_active": "Filters, list filtered",
   "logs_copied": "Copied",
   "logs_all_levels": "All levels",
   "navigation_sidebar_collapse": "Collapse sidebar",

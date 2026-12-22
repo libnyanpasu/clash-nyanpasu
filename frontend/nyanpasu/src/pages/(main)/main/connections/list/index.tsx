@@ -24,13 +24,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { DataPage, DataPageSurface } from '../../_modules/data-page'
 import {
   FilterDrawerButton,
+  FilterSlotProvider,
   useFilterDrawer,
 } from '../../_modules/filter-drawer'
 import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
-import { CardSortSlotProvider } from './_modules/card-sort-slot'
 import ClosedViewer from './_modules/closed-viewer'
 import ConnectionsFilterDrawer from './_modules/connections-filter-drawer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
@@ -280,7 +280,7 @@ function RouteComponent() {
 
   return (
     <Modal>
-      <CardSortSlotProvider>
+      <FilterSlotProvider>
         <ConnectionDetailPaneContext.Provider
           value={hasDetailPane ? detailPane : undefined}
         >
@@ -367,7 +367,7 @@ function RouteComponent() {
             }
           />
         )}
-      </CardSortSlotProvider>
+      </FilterSlotProvider>
     </Modal>
   )
 }

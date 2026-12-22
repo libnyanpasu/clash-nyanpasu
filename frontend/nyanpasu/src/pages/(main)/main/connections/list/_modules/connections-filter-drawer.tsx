@@ -4,9 +4,9 @@ import {
   FilterDrawer,
   FilterRadioSection,
   FilterSection,
+  FilterSlot,
 } from '../../../_modules/filter-drawer'
 import { useOutbounds } from '../../../_modules/use-outbounds'
-import { CardSortSlot } from './card-sort-slot'
 
 function OutboundChoices({
   value,
@@ -59,7 +59,7 @@ export default function ConnectionsFilterDrawer({
 
       <OutboundChoices value={outbound} onValueChange={onOutboundChange} />
 
-      <CardSortSlot />
+      <FilterSlot data-slot="connections-card-sort-slot" />
     </FilterDrawer>
   )
 }

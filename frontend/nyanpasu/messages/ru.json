@@ -2572,6 +2572,7 @@
   "logs_view_json": "Показать JSON",
   "logs_raw_record": "Исходная запись и поля",
   "logs_filters": "Фильтры",
+  "logs_filters_active": "Фильтры, список отфильтрован",
   "logs_copied": "Скопировано",
   "logs_all_levels": "Все уровни",
   "navigation_sidebar_collapse": "Свернуть боковую панель",

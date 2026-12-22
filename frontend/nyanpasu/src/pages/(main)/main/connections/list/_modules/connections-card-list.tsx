@@ -9,10 +9,12 @@ import { cn } from '@nyanpasu/utils'
 import { useTable, type RowData } from '@tanstack/react-table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
-import { filterHeadingVariants } from '../../../_modules/filter-drawer'
+import {
+  filterHeadingVariants,
+  useFilterSlot,
+} from '../../../_modules/filter-drawer'
 import { useFocusHighlight } from '../../../_modules/focus-highlight'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
-import { useCardSortSlot } from './card-sort-slot'
 import { RowsTickContext } from './cells'
 import { useColumnSettings } from './column-settings'
 import {
@@ -105,7 +107,7 @@ function ConnectionsCardList<TRow extends RowData>({
     .getAllLeafColumns()
     .filter((column) => column.getCanSort())
 
-  const sortSlot = useCardSortSlot()
+  const sortSlot = useFilterSlot()
 
   const bottomInset = useDataPageBottomInset()
 

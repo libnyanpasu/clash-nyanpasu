@@ -2537,6 +2537,7 @@
   "logs_view_json": "查看 JSON",
   "logs_raw_record": "原始记录与字段",
   "logs_filters": "筛选条件",
+  "logs_filters_active": "筛选条件，列表已筛选",
   "logs_copied": "已复制",
   "logs_all_levels": "全部级别",
   "navigation_sidebar_collapse": "收起侧栏",

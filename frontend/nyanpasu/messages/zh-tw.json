@@ -2537,6 +2537,7 @@
   "logs_view_json": "檢視 JSON",
   "logs_raw_record": "原始記錄與欄位",
   "logs_filters": "篩選條件",
+  "logs_filters_active": "篩選條件，清單已篩選",
   "logs_copied": "已複製",
   "logs_all_levels": "全部等級",
   "navigation_sidebar_collapse": "收起側欄",

@@ -2459,6 +2459,7 @@
   "logs_view_json": "JSON 보기",
   "logs_raw_record": "원본 기록 및 필드",
   "logs_filters": "필터",
+  "logs_filters_active": "필터, 목록이 필터링됨",
   "logs_copied": "복사됨",
   "logs_all_levels": "모든 수준",
   "navigation_sidebar_collapse": "사이드바 접기",

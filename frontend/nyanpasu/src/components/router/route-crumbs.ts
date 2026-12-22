@@ -21,8 +21,11 @@ export type RouteCrumb = {
   title: (match: CrumbMatch) => string
   /** The route is a navigation hub whose sidebar stays visible on desktop. */
   hub?: true
-  /** The hub's sidebar is also visible from 600px up, not only on desktop. */
-  sidebar?: true
+  /**
+   * From 600px up, not only on desktop, what the hub offers stays on its pages:
+   * a list beside them, or a control on them.
+   */
+  medium?: true
   /** The semantic parent when the nearest crumb is not the navigation parent. */
   parent?: (match: CrumbMatch) => CrumbTarget
 }
@@ -42,7 +45,7 @@ export type ResolvedCrumb = {
 
 export type ResolvedCrumbTarget = CrumbTarget & {
   hub: boolean
-  sidebar: boolean
+  medium: boolean
   title: string
 }
 
@@ -99,7 +102,7 @@ export function resolveCrumbParent(
       ...override,
       params,
       hub: Boolean(target?.crumb.hub),
-      sidebar: Boolean(target?.crumb.sidebar),
+      medium: Boolean(target?.crumb.medium),
       title: target?.crumb.title({ params, search }) ?? '',
     }
   }
@@ -114,7 +117,7 @@ export function resolveCrumbParent(
     to: parent.fullPath,
     params: parent.params,
     hub: Boolean(parent.crumb.hub),
-    sidebar: Boolean(parent.crumb.sidebar),
+    medium: Boolean(parent.crumb.medium),
     title: parent.crumb.title({ params: parent.params, search: parent.search }),
   }
 }
@@ -124,8 +127,8 @@ const useHubVisibility = () => {
   const isCompact = useIsCompact()
   const isMobile = useIsMobile()
 
-  return ({ hub, sidebar }: { hub?: boolean; sidebar?: boolean }) =>
-    Boolean(hub) && !(sidebar ? isCompact : isMobile)
+  return ({ hub, medium }: { hub?: boolean; medium?: boolean }) =>
+    Boolean(hub) && !(medium ? isCompact : isMobile)
 }
 
 /** Whether `path` is a hub the current page already shows the choices of. */
@@ -143,8 +146,8 @@ export const useIsHubOnScreen = (path: string | undefined) => {
 }
 
 /**
- * The crumb parent, with `onScreen` set when it is a hub whose sidebar shows
- * beside the page, which then needs no way back to it.
+ * The crumb parent, with `onScreen` set when it is a hub whose choices show
+ * with the page, which then needs no way back to it.
  */
 export const useCrumbParent = () => {
   const crumbs = useRouteCrumbs()

@@ -415,17 +415,25 @@ a grid with one choice per resource, may keep its specialized control.
     actions. On a narrow window the way back, `ReturnButton` and the page
     actions move into a `PageTitle` at the top of the list's own scroll area,
     so its large title scrolls away with the cards, and the dock keeps search,
-    tabs, filters and an action on the whole list, such as closing all
+    removable filters and an action on the whole list, such as closing all
     connections. A virtual list below the title offsets its rows by
-    `useScrollMargin`, and a control it owns, such as its sort menu, renders
-    into a slot in the title's actions.
+    `useScrollMargin`, and a control it owns, such as its sort choices, renders
+    into a slot in the filter drawer.
   - **Subpages hide the narrow-window navbar**: a page whose crumb has a parent
     has its own way back, so the floating navbar slides away and the page's
-    bottom dock takes its place and margins. A page shown beside its hub's list
-    is not such a subpage: it keeps the navbar and has no back button. A hub
-    declares `crumb.hub` when its list stays beside its pages on desktop, plus
-    `crumb.sidebar` when it does so from 600px; `route-crumbs.ts` decides this
-    for both.
+    bottom dock takes its place and margins. A page that shows what its hub
+    offers is not such a subpage: it keeps the navbar and has no back button. A
+    hub declares `crumb.hub` when that holds on desktop, plus `crumb.medium`
+    when it holds from 600px; `route-crumbs.ts` decides this for both.
+  - **Filters and sort below 900px** go into one bottom `Drawer` opened by a
+    filter button; search and actions on the whole list stay outside (see
+    [Adaptive width tiers](design-language.md#adaptive-width-tiers)).
+    `connections/list` is the first page to use it: its status tabs, outbound
+    choice and card sort are in the drawer.
+  - **`connections/list` from 600px to 899px** splits into the cards and the
+    selected connection's details. It has no dock: the header with the filter
+    button and the toolbar head the list, and both panes scroll under the navbar
+    (`data-app-content-scroll-area`).
   - **ScrollArea sticky contract**: `ScrollArea` / `AppContentScrollArea` viewports
     must allow their inner wrapper to grow past the viewport height
     (`min-h-full! shrink-0!`) on scrolling pages so `PageTitle`'s `sticky top-0`

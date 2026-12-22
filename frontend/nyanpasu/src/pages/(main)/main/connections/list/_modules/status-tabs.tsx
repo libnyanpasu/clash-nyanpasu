@@ -81,16 +81,9 @@ export function StatusTabs({
   )
 }
 
-// Reads the counts on its own, so each sample re-renders the tabs alone and
-// not the page around them. Unfiltered, counts cover everything kept, whatever
-// the search or proxy filter shows; filtered, they count the selection as the
-// traffic report does.
-export default function ConnectionsStatusTabs({
-  selection,
-  ...props
-}: Omit<Parameters<typeof StatusTabs>[0], 'activeCount' | 'closedCount'> & {
-  selection: ConnectionsSelection
-}) {
+// Unfiltered, counts cover everything kept, whatever the search or proxy filter
+// shows; filtered, they count the selection as the traffic report does.
+function useStatusCounts(selection: ConnectionsSelection) {
   const { data: samples } = useClashConnections()
 
   const { data: summary } = useTrafficSummary()
@@ -129,11 +122,67 @@ export default function ConnectionsStatusTabs({
             closed: summary?.closed_connections,
           }
 
+  return counts
+}
+
+// Reads the counts on its own, so each sample re-renders the tabs alone and
+// not the page around them.
+export default function ConnectionsStatusTabs({
+  selection,
+  ...props
+}: Omit<Parameters<typeof StatusTabs>[0], 'activeCount' | 'closedCount'> & {
+  selection: ConnectionsSelection
+}) {
+  const counts = useStatusCounts(selection)
+
   return (
     <StatusTabs
       {...props}
       activeCount={counts.active}
       closedCount={counts.closed}
     />
+  )
+}
+
+/**
+ * The listed status and how many it holds, for a header without the tabs.
+ * It reads the counts on its own, like the tabs.
+ */
+export function ConnectionsStatusSummary({
+  scope,
+  selection,
+  className,
+}: {
+  scope: ConnectionsScope
+  selection: ConnectionsSelection
+  className?: string
+}) {
+  const { active, closed } = useStatusCounts(selection)
+
+  const label = {
+    all: m.connections_tab_all,
+    active: m.connections_tab_active,
+    closed: m.connections_tab_closed,
+  }[scope]()
+
+  const count =
+    scope === 'active'
+      ? active
+      : scope === 'closed'
+        ? closed
+        : active === undefined || closed === undefined
+          ? undefined
+          : active + closed
+
+  return (
+    <p
+      className={cn(
+        'text-on-surface-variant truncate text-xs leading-4 tabular-nums',
+        className,
+      )}
+      data-slot="connections-status-summary"
+    >
+      {label} {count?.toLocaleString()}
+    </p>
   )
 }

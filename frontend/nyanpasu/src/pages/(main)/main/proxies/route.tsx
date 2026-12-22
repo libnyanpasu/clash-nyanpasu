@@ -25,7 +25,7 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/(main)/main/proxies')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_proxies(), hub: true, sidebar: true },
+    crumb: { title: () => m.navbar_label_proxies(), hub: true, medium: true },
   },
   validateSearch: searchSchema,
 })

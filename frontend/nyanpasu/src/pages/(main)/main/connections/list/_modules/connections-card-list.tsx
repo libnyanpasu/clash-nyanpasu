@@ -1,14 +1,7 @@
 import ArrowUpwardRounded from '~icons/material-symbols/arrow-upward-rounded'
-import SortRounded from '~icons/material-symbols/sort-rounded'
 import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Button } from '@nyanpasu/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@nyanpasu/ui/dropdown-menu'
+import { FilterChip } from '@nyanpasu/ui/chip'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
@@ -25,6 +18,7 @@ import {
   connectionTableFeatures,
   type ConnectionColumn,
 } from './connections-table'
+import { filterHeadingVariants } from './filter-heading'
 import { useEndReached } from './use-end-reached'
 
 // The page title's sticky bar, above the cards.
@@ -161,44 +155,47 @@ function ConnectionsCardList<TRow extends RowData>({
     <div className="min-h-full" data-slot="connections-card-list">
       {sortSlot &&
         createPortal(
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                icon
-                aria-label={m.connections_card_sort()}
-                data-slot="connections-card-sort"
-              >
-                <SortRounded className="size-5" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
+          <section
+            className="flex flex-col gap-2"
+            data-slot="connections-card-sort"
+          >
+            <h3 className={filterHeadingVariants()}>
+              {m.connections_card_sort()}
+            </h3>
 
-            <DropdownMenuContent align="end">
+            <div className="flex flex-wrap gap-2 px-4">
               {sortableColumns.map((column) => {
                 const sorted = column.getIsSorted()
 
                 return (
-                  <DropdownMenuItem
+                  <FilterChip
                     key={column.id}
-                    onSelect={() => column.toggleSorting()}
+                    pressed={Boolean(sorted)}
+                    onPressedChange={() => column.toggleSorting()}
                   >
-                    {sorted ? (
-                      <ArrowUpwardRounded
-                        className={cn(
-                          'size-4',
-                          sorted === 'desc' && 'rotate-180',
-                        )}
-                        aria-hidden
-                      />
-                    ) : (
-                      <span className="size-4" aria-hidden />
-                    )}
+                    {headerOf(column.id)}{' '}
+                    {sorted && (
+                      <>
+                        <ArrowUpwardRounded
+                          className={cn(
+                            'size-4',
+                            sorted === 'desc' && 'rotate-180',
+                          )}
+                          aria-hidden
+                        />
 
-                    <span>{headerOf(column.id)}</span>
-                  </DropdownMenuItem>
+                        <span className="sr-only">
+                          {sorted === 'desc'
+                            ? m.connections_sort_descending()
+                            : m.connections_sort_ascending()}
+                        </span>
+                      </>
+                    )}
+                  </FilterChip>
                 )
               })}
-            </DropdownMenuContent>
-          </DropdownMenu>,
+            </div>
+          </section>,
           sortSlot,
         )}
 

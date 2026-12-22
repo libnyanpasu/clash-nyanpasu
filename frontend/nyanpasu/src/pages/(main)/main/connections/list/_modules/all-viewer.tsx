@@ -25,6 +25,7 @@ import ConnectionsTable, {
 import TableRow, {
   closedConnectionDetail,
   ConnectionDetailModal,
+  useHasConnectionDetailPane,
   type ConnectionDetail,
 } from './table-row'
 import {
@@ -252,6 +253,10 @@ const AllViewer = memo(function AllViewer({
 
   const isCompact = useIsMobile()
 
+  // Only a pane leaves its connection in sight to mark.
+  const hasPane = useHasConnectionDetailPane()
+  const selectedKey = hasPane ? (detailTarget?.key ?? null) : null
+
   const renderCard = useCallback(
     (row: AnyConnectionRow, focused: boolean) => (
       <ConnectionCard
@@ -267,6 +272,7 @@ const AllViewer = memo(function AllViewer({
         uploadSpeed={uploadSpeedOf(row)}
         search={search}
         focused={focused}
+        selected={row.key === selectedKey}
         onViewDetails={() =>
           setDetailTarget(
             row.kind === 'active'
@@ -281,7 +287,7 @@ const AllViewer = memo(function AllViewer({
         }
       />
     ),
-    [canProxy, search],
+    [canProxy, search, selectedKey],
   )
 
   const columns = useMemo(

@@ -120,7 +120,7 @@ Keep floating corner and bottom actions on four distinct tiers (mirrored live in
 
 ## Adaptive width tiers
 
-The window width picks one of three layouts, shown in gallery under `#patterns/adaptive-layout`. In the app, `settings`, `proxies`, `profiles` and `more` use the medium tier; other pages lay out as compact below 900px. `useIsMobile` means below 900px (bottom bar, no top navbar) and `useIsCompact` means a single pane, below 600px.
+The window width picks one of three layouts, shown in gallery under `#patterns/adaptive-layout`. In the app, `settings`, `proxies`, `profiles`, `more` and `connections` use the medium tier; other pages lay out as compact below 900px. `useIsMobile` means below 900px (bottom bar, no top navbar) and `useIsCompact` means a single pane, below 600px.
 
 | Tier     | Width     | Panes                                                                                      | Navigation                                         |
 | -------- | --------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
@@ -129,6 +129,8 @@ The window width picks one of three layouts, shown in gallery under `#patterns/a
 | Expanded | `>= 900`  | The two-pane desktop layout.                                                               | Top navbar, no bottom bar                          |
 
 The bottom bar is the floating glass pill with icon-only items: `64px` high, `16px` from the bottom, at most `440px` wide and centered, with `16px` side margins when the window is narrower. Items share its width equally. Medium windows use this bar, not a navigation rail. A corner FAB sits at `16px` from the bottom on the bar's line, which the capped width leaves free from `600px` up.
+
+Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections` is the first page to use this.
 
 ## Popup reveal motion
 

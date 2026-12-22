@@ -37,8 +37,9 @@ export default function ConnectionsToolbar({
 }) {
   const filtered = isFiltered(selection)
 
-  // Cards have no columns to arrange. A narrow window gives the search its
-  // own row, and the tabs fill the row below beside closing all.
+  // Cards have no columns to arrange, and their choices are in the filter
+  // drawer, so below the desktop layout the search shares a row with closing
+  // all.
   const isCompact = useIsMobile()
 
   // Removable filters have their own floating row beneath the controls.
@@ -59,7 +60,7 @@ export default function ConnectionsToolbar({
         // Too narrow to read a term, it wraps instead of squeezing.
         className={cn(
           'min-w-[min(12rem,100%)] flex-1',
-          isCompact ? 'basis-full' : 'basis-48',
+          isCompact ? 'basis-0' : 'basis-48',
         )}
         data-slot="connections-search"
         placeholder={m.connections_search_placeholder()}
@@ -70,7 +71,7 @@ export default function ConnectionsToolbar({
 
       {tabs && (
         <GlassControlGroup
-          className={cn('max-w-full overflow-x-auto', isCompact && 'flex-1')}
+          className="max-w-full overflow-x-auto"
           data-slot="data-page-controls"
         >
           {tabs}

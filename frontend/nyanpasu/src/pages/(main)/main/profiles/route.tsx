@@ -17,7 +17,7 @@ import ProfilesNavigate from './_modules/profiles-navigate'
 export const Route = createFileRoute('/(main)/main/profiles')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_profiles(), hub: true, sidebar: true },
+    crumb: { title: () => m.navbar_label_profiles(), hub: true, medium: true },
   },
 })
 

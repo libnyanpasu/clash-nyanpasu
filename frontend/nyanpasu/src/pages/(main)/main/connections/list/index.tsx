@@ -1,5 +1,5 @@
 import CloseRounded from '~icons/material-symbols/close-rounded'
-import { useCallback, useDeferredValue, useMemo } from 'react'
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
@@ -17,7 +17,7 @@ import {
   useEntryFocus,
 } from '@/components/router/use-cross-navigate'
 import { m } from '@/paraglide/messages'
-import { useIsMobile, useLockFn } from '@nyanpasu/hooks'
+import { useIsCompact, useIsMobile, useLockFn } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
@@ -26,14 +26,19 @@ import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
-import {
-  CardSortMenuSlot,
-  CardSortSlotProvider,
-} from './_modules/card-sort-slot'
+import { CardSortSlotProvider } from './_modules/card-sort-slot'
 import ClosedViewer from './_modules/closed-viewer'
+import ConnectionsFilterDrawer, {
+  ConnectionsFilterButton,
+} from './_modules/connections-filter-drawer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
-import ConnectionsStatusTabs from './_modules/status-tabs'
-import type { ConnectionDetail } from './_modules/table-row'
+import ConnectionsStatusTabs, {
+  ConnectionsStatusSummary,
+} from './_modules/status-tabs'
+import {
+  ConnectionDetailPaneContext,
+  type ConnectionDetail,
+} from './_modules/table-row'
 import {
   useTabFocus,
   type ConnectionsSelection,
@@ -145,6 +150,41 @@ function RouteComponent() {
   // which scrolls with the cards.
   const isCompact = useIsMobile()
 
+  // From 600px to the desktop layout, the list and the details share the page.
+  const isSinglePane = useIsCompact()
+  const hasDetailPane = isCompact && !isSinglePane
+
+  const [detailPane, setDetailPane] = useState<HTMLElement | null>(null)
+
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Widening to the desktop layout leaves nothing for the drawer to do.
+  if (filtersOpen && !isCompact) {
+    setFiltersOpen(false)
+  }
+
+  const filterButton = (
+    <ConnectionsFilterButton
+      ref={filterButtonRef}
+      outbound={proxy}
+      onClick={() => setFiltersOpen(true)}
+    />
+  )
+
+  const statusTabs = (
+    <ConnectionsStatusTabs
+      value={scope}
+      onValueChange={(next) =>
+        navigate({
+          search: (previous) => ({ ...previous, scope: next }),
+          state: keepReturn,
+        })
+      }
+      selection={selection}
+    />
+  )
+
   const title = proxy ?? m.connections_all_connections()
 
   // Keyed by tab so switching starts the other table at the top.
@@ -160,17 +200,26 @@ function RouteComponent() {
       )}
       scrollbars="both"
       type="hover"
+      // Beside the pane the navbar stays, and the cards scroll under it.
+      data-app-content-scroll-area={hasDetailPane ? '' : undefined}
     >
-      {isCompact && (
-        <PageTitle
-          title={title}
-          // Back to the hub, not to a selected list it would redirect back
-          // to; a link keeps the current search by default.
-          backSearch={{}}
-          start={<ReturnButton variant="raised" />}
-          // The card list places its sort menu here.
-          actions={<CardSortMenuSlot />}
-        />
+      {isSinglePane && (
+        <>
+          <PageTitle
+            title={title}
+            // Back to the hub, not to a selected list it would redirect back
+            // to; a link keeps the current search by default.
+            backSearch={{}}
+            start={<ReturnButton variant="raised" />}
+            actions={filterButton}
+          />
+
+          <ConnectionsStatusSummary
+            className="px-6 pb-2"
+            scope={scope}
+            selection={selection}
+          />
+        </>
       )}
 
       {showTable &&
@@ -205,63 +254,120 @@ function RouteComponent() {
     </ScrollArea>
   )
 
+  const toolbar = (
+    <ConnectionsToolbar
+      start={
+        !isCompact && (
+          <>
+            {/* Back to the hub, not to a selected list it would
+              redirect back to; a link keeps the current search by
+              default. */}
+            <BackButton variant="glass" search={{}} />
+            <ReturnButton />
+          </>
+        )
+      }
+      // Below the desktop layout the tabs are in the filter drawer.
+      tabs={isCompact ? undefined : statusTabs}
+      selection={selection}
+      onSelectionChange={handleSelectionChange}
+      search={search}
+      onSearchChange={setSearch}
+      onCloseAll={canCloseAll ? handleCloseAllConnections : undefined}
+    />
+  )
+
   return (
     <Modal>
       <CardSortSlotProvider>
-        <DataPage
-          title={title}
-          toolbar={
-            <ConnectionsToolbar
-              start={
-                !isCompact && (
-                  <>
-                    {/* Back to the hub, not to a selected list it would
-                      redirect back to; a link keeps the current search by
-                      default. */}
-                    <BackButton variant="glass" search={{}} />
-                    <ReturnButton />
-                  </>
-                )
-              }
-              tabs={
-                <ConnectionsStatusTabs
-                  value={scope}
-                  onValueChange={(next) =>
-                    navigate({
-                      search: (previous) => ({ ...previous, scope: next }),
-                      state: keepReturn,
-                    })
-                  }
-                  selection={selection}
-                />
-              }
-              selection={selection}
-              onSelectionChange={handleSelectionChange}
-              search={search}
-              onSearchChange={setSearch}
-              onCloseAll={canCloseAll ? handleCloseAllConnections : undefined}
-            />
-          }
+        <ConnectionDetailPaneContext.Provider
+          value={hasDetailPane ? detailPane : undefined}
         >
-          <DataPageSurface>
-            {!canCloseAll ? (
-              scrollArea
-            ) : (
-              <RegisterContextMenu>
-                <RegisterContextMenuTrigger asChild>
-                  {scrollArea}
-                </RegisterContextMenuTrigger>
+          <DataPage title={title} toolbar={hasDetailPane ? undefined : toolbar}>
+            <div className="flex min-h-0 flex-1">
+              <div
+                className={cn(
+                  'flex min-h-0 min-w-0 flex-col',
+                  hasDetailPane ? 'w-[clamp(312px,48%,414px)]' : 'flex-1',
+                )}
+                data-slot="connections-list-pane"
+              >
+                {hasDetailPane && (
+                  <div
+                    className="flex shrink-0 flex-col gap-2 px-3 pb-2"
+                    data-slot="connections-list-header"
+                  >
+                    <header className="flex min-h-16 items-center gap-1">
+                      <ReturnButton />
 
-                <RegisterContextMenuContent>
-                  <ContextMenuItem onSelect={() => handleCloseAllConnections()}>
-                    <CloseRounded className="size-4" />
-                    <span>{m.connections_close_all_connections()}</span>
-                  </ContextMenuItem>
-                </RegisterContextMenuContent>
-              </RegisterContextMenu>
-            )}
-          </DataPageSurface>
-        </DataPage>
+                      <div className="min-w-0 flex-1 pl-1">
+                        <h1 className="m-0! truncate text-lg! leading-6! font-medium">
+                          {m.navbar_label_connections()}
+                        </h1>
+
+                        <ConnectionsStatusSummary
+                          scope={scope}
+                          selection={selection}
+                        />
+                      </div>
+
+                      {filterButton}
+                    </header>
+
+                    {toolbar}
+                  </div>
+                )}
+
+                <DataPageSurface>
+                  {!canCloseAll ? (
+                    scrollArea
+                  ) : (
+                    <RegisterContextMenu>
+                      <RegisterContextMenuTrigger asChild>
+                        {scrollArea}
+                      </RegisterContextMenuTrigger>
+
+                      <RegisterContextMenuContent>
+                        <ContextMenuItem
+                          onSelect={() => handleCloseAllConnections()}
+                        >
+                          <CloseRounded className="size-4" />
+                          <span>{m.connections_close_all_connections()}</span>
+                        </ContextMenuItem>
+                      </RegisterContextMenuContent>
+                    </RegisterContextMenu>
+                  )}
+                </DataPageSurface>
+              </div>
+
+              {hasDetailPane && (
+                <aside
+                  ref={setDetailPane}
+                  className="border-outline-variant/30 flex min-h-0 min-w-0 flex-1 flex-col border-l"
+                  data-slot="connections-detail-pane"
+                  // The list's menu closes every connection, not this one.
+                  onContextMenu={(event) => event.stopPropagation()}
+                />
+              )}
+            </div>
+          </DataPage>
+        </ConnectionDetailPaneContext.Provider>
+
+        {isCompact && (
+          <ConnectionsFilterDrawer
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            onClosed={() => filterButtonRef.current?.focus()}
+            status={statusTabs}
+            outbound={proxy}
+            onOutboundChange={(next) =>
+              navigate({
+                search: (previous) => ({ ...previous, proxy: next }),
+                state: keepReturn,
+              })
+            }
+          />
+        )}
       </CardSortSlotProvider>
     </Modal>
   )

@@ -11,7 +11,7 @@ import SettingsNavigate from './_modules/settings-navigate'
 export const Route = createFileRoute('/(main)/main/settings')({
   component: RouteComponent,
   staticData: {
-    crumb: { title: () => m.navbar_label_settings(), hub: true, sidebar: true },
+    crumb: { title: () => m.navbar_label_settings(), hub: true, medium: true },
   },
 })
 

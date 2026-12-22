@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use nyanpasu_contracts::service::ServiceHostManagement;
 use nyanpasu_core_manager::{
     ConfigInput, CoreCommand, CoreCommandEnvelope, CoreError, CoreErrorKind, CoreSpec, Epoch,
     InstanceOptions, OperationId, ReconcileRequest, RevisionId,
@@ -697,6 +698,10 @@ impl CoreFacade {
     /// exposed for `replace_core_binary`'s stop decision.
     pub async fn refresh_status(&self) -> Result<CoreStatusProjection, CoreError> {
         self.core.refresh_status().await
+    }
+
+    pub fn service_management(&self) -> ServiceHostManagement {
+        self.service.management()
     }
 
     pub fn service_status(&self) -> ServiceHostStatus {

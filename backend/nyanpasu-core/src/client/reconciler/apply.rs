@@ -1,6 +1,7 @@
 //! Submits prepared committed targets and publishes accepted products.
 use std::sync::Arc;
 
+use nyanpasu_contracts::service::ServiceHostManagement;
 use nyanpasu_core_manager::CoreErrorKind;
 use nyanpasu_runtime_values::{
     execution_host::ExecutionHost,
@@ -337,7 +338,11 @@ impl RuntimeReconciler {
 
     pub(super) async fn release_service(&mut self) -> Option<Arc<RuntimeError>> {
         let service = self.lifecycle.core.service_status();
-        let running = self.lifecycle.core.core_status().host == ExecutionHost::Local
+        // A daemon something else supervises stays up; the handoff to Local
+        // already stopped its core.
+        let running = self.lifecycle.core.service_management()
+            != ServiceHostManagement::ExternallyManaged
+            && self.lifecycle.core.core_status().host == ExecutionHost::Local
             && !matches!(
                 service.phase,
                 nyanpasu_runtime_values::core_status::ServicePhase::NotInstalled

@@ -9,6 +9,7 @@ import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import { createBinaryResolvers } from './binaries.ts'
 import { prepareCliSidecarAndCompletions, type CliBuildProfile } from './cli.ts'
 import { getEnableLoopbackInfo } from './enable-loopback.ts'
+import { resolveFixedWebview } from './fixed-webview.ts'
 import { normalizeArch, normalizePlatform } from './platform.ts'
 import {
   formatProgressSize,
@@ -50,6 +51,7 @@ export interface Task {
   winOnly?: boolean
   alpha?: boolean
   nsisOnly?: boolean
+  fixedWebviewOnly?: boolean
 }
 
 export interface RunTaskOptions {
@@ -99,8 +101,11 @@ export function filterTasks(
       )
     }
     active = active.filter((task) => requested.has(task.name))
-  } else if (!options.nsis) {
-    active = active.filter((task) => !task.nsisOnly)
+  } else {
+    active = active.filter(
+      (task) =>
+        (!task.nsisOnly || Boolean(options.nsis)) && !task.fixedWebviewOnly,
+    )
   }
   return active
 }
@@ -301,6 +306,25 @@ async function main(
       retry: 5,
       winOnly: true,
       nsisOnly: true,
+    },
+    {
+      name: 'fixed-webview',
+      func: ({ onProgress }) =>
+        resolveFixedWebview(
+          {
+            outputDir: path.join(WORKSPACE_ROOT, 'backend/tauri/WebView2'),
+            tempRoot: resourceContext.tempRoot,
+            stampPath: path.join(
+              WORKSPACE_ROOT,
+              'backend/tauri/tmp/fixed-webview.version',
+            ),
+            arch,
+          },
+          { force, onProgress },
+        ),
+      retry: 5,
+      winOnly: true,
+      fixedWebviewOnly: true,
     },
     {
       name: 'nyanpasu-service',

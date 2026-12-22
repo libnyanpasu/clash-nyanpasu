@@ -275,29 +275,18 @@ jobs:
 
       - name: Download fixed WebView
         if: ${{ inputs.bundle-type != 'standard' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $condition = '${{ inputs.arch }}'
           switch ($condition) {
             'x86_64' {
-              $arch= 'x64'
+              pnpm run prepare:check --only fixed-webview
             }
             'aarch64' {
-              $arch = 'arm64'
+              pnpm run prepare:check --only fixed-webview --arch arm64 --sidecar-host aarch64-pc-windows-msvc
             }
           }
-
-          $version = '159.0.4402.78'
-          $uri = "https://github.com/libnyanpasu/webview2-runtime-archive/releases/download/$version/Microsoft.WebView2.FixedVersionRuntime.$arch.cab"
-          $outfile = "Microsoft.WebView2.FixedVersionRuntime.$arch.cab"
-          echo "Downloading $uri to $outfile"
-          invoke-webrequest -uri $uri -outfile $outfile
-          echo "Download finished, attempting to extract"
-          $extractDir = './backend/tauri/tmp/windows-bundle/download'
-          New-Item -ItemType Directory -Force $extractDir | Out-Null
-          expand.exe $outfile -F:* $extractDir
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to extract fixed WebView2' }
-          Move-Item -LiteralPath "$extractDir/Microsoft.WebView2.FixedVersionRuntime.$version.$arch" -Destination './backend/tauri/WebView2'
-          echo "Extraction finished"
 
       - name: Bundle fixed WebView NSIS installer
         if: ${{ inputs.bundle-type != 'standard' }}

@@ -70,6 +70,21 @@ const WIRE_FORBIDDEN = [
 
 const DEPENDENCY_RULES: readonly DependencyRule[] = [
   { package: 'nyanpasu-server', forbids: [...GUI, 'nyanpasu-cli'] },
+  // The mobile shell is a Tauri app, but takes nothing of the desktop's presentation.
+  {
+    package: 'clash-nyanpasu-mobile',
+    forbids: [
+      'clash-nyanpasu',
+      'nyanpasu-egui',
+      'nyanpasu-widget',
+      'nyanpasu-crash-reporter',
+      'slint',
+      { prefix: 'slint-' },
+      'eframe',
+      'egui',
+      'nyanpasu-cli',
+    ],
+  },
   {
     package: 'nyanpasu-rpc',
     forbids: [...GUI, ...IMPLEMENTATION, 'nyanpasu-cli'],

@@ -26,7 +26,7 @@ type DelayMorphPhase = 'idle' | 'testing' | 'success' | 'error'
 // button sits on its line.
 const delayTestAnchorVariants = cva([
   'absolute right-4 bottom-[calc(var(--app-bottom-inset,0px)+16px)]',
-  'sm:max-md:bottom-[calc(16px+env(safe-area-inset-bottom))]',
+  'sm:max-md:bottom-[calc(16px+var(--safe-area-bottom,0px))]',
 ])
 
 const RIPPLE_OPACITY = 0.09

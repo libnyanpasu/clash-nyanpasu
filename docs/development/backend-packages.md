@@ -35,6 +35,7 @@ dependency rules.
 | `nyanpasu-diagnose`          | Host facts, diagnostic reports, redacted archives and synchronous progress protocol                                | Core, Tauri, egui/eframe or Slint                                                                                                          |
 | `nyanpasu-crash-reporter`    | Crash report window, rendered with Slint                                                                           | Tauri; no neutral crate may depend on it                                                                                                   |
 | `backend/tauri`              | Desktop composition root, GUI adapters, lifecycle, native IPC and HTTP composition                                 | No reverse dependency from neutral crates                                                                                                  |
+| `backend/mobile`             | Mobile composition root: Tauri mobile app, IPC binding, webview adapters and the Android project                   | `backend/tauri`, desktop presentation crates (egui/eframe, Slint, widget, crash reporter)                                                  |
 
 Contracts and persistence must not depend on each other. Persistence and profile
 transform must not depend on each other either.
@@ -60,7 +61,7 @@ Names are working names until the PR that creates each crate.
 
 | Group                                      | Packages (delivered unless marked planned)                                                                                                     | Depends on                                                                                                                                              |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shells                                     | `backend/tauri` (desktop GUI, `rlib`-only), `nyanpasu-server` (headless), mobile shell (later, owns mobile `cdylib`/`staticlib`)               | Anything below; only shells construct `NyanpasuClient`                                                                                                  |
+| Shells                                     | `backend/tauri` (desktop GUI, `rlib`-only), `nyanpasu-server` (headless), `backend/mobile` (owns the mobile `cdylib`)                          | Anything below; only shells construct `NyanpasuClient`                                                                                                  |
 | CLI                                        | `nyanpasu-cli`, a client of a running shell over the local socket or HTTP                                                                      | `nyanpasu-rpc-wire`, `nyanpasu-paths`, `nyanpasu-single-instance` and HTTP/CLI libraries; not protocol or core                                          |
 | Protocol (base delivered E1a-b)            | `nyanpasu-rpc-protocol`                                                                                                                        | Approved foundation values, including the delivered runtime-values package; no GUI, CORE_FAMILY or IMPLEMENTATION                                       |
 | RPC adapter (E2b delivered; local planned) | `nyanpasu-rpc`, HTTP and local-server features                                                                                                 | Core and protocol; no GUI or IMPLEMENTATION; foundation/core/implementation crates must not depend on this adapter                                      |
@@ -170,6 +171,41 @@ and desktop consumer checks as well: a dependency gate does not prove behavior.
 The planned E packages land only after D2 → D3 → D4 → A2b, in E1a → E2 → E3 → E1b → E4 order. The RPC adapter owns the neutral production `TracingRpcAuditSink` alongside the registry/kernel and bus. Its planned E3 local subscription adapter admits only five full-value status identities and the separate connection-detail demand stream (tasks E3b); invalidation/storage recovery is deferred to a separately reviewed card, with no new package or production edge. Shells inject host facilities and synchronous native delivery; SSE/local use bounded asynchronous receivers. Protocol local-client owns its connection through a dedicated transport task. The server installs its process panic policy before task startup; none of these ownership changes adds a dependency from lower layers to RPC.
 
 Planned E2a closes shared signatures before extraction: four response definitions follow the commands into RPC, while `TrayIcon` is a protocol value with shell asset functions. E2b unconditionally includes the existing runtime-values package in dependency policy. E4a adds default-off `nyanpasu-os/test-support` exposing only real-adapter test constructors and an intercepting runner; only the server dev-dependency enables it. Production constructors retain the OS runner. The gate resolves an independent production consumer to reject direct and transitive normal/build feature leaks, separately from test feature unification. E4b adds the `nyanpasu-server` binary beside the library, with both identities required by musl artifact collection. Package rules and static prefixes are unchanged. The executable owns the process panic boundary, local listener and optional authenticated loopback HTTP listener over the same client.
+
+## Mobile shell
+
+`backend/mobile` composes the application through `nyanpasu-server`'s library
+(`compose::Server`, the logger, the forwarders and the startup order), so the two
+shells share one graph. It adds only what its transport needs: the `call_rpc`
+binding, native event delivery, the connection-detail channel and the icon
+scheme. It advertises `CallerWebview` and no other shell capability, and composes
+no HTTP server. Commands that need another capability report `unsupported`.
+
+To build the Android app, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set:
+
+```sh
+pnpm run web:build
+pnpm run ops release android-mobile-core   # mihomo as the bundled core
+cd backend/mobile
+../../node_modules/.bin/tauri android build --apk --target aarch64
+```
+
+Without the second step the app starts and reports that no core can run. The
+release APK is unsigned.
+
+### Service mode on Android
+
+`nyanpasu-service` runs as root from a KernelSU module, whose scripts are in
+`android/kernelsu`. KernelSU installs, starts and updates it; the app only probes
+it over IPC (`ServiceHostManagement::ExternallyManaged`) and moves the core there
+while service mode is on. To build the module, with `ANDROID_NDK_HOME` set:
+
+```sh
+cd backend/nyanpasu-runtime
+CARGO_TARGET_DIR=target cargo ndk -t arm64-v8a -P 31 build --release -p nyanpasu-service
+cd ../..
+pnpm run ops release android-module
+```
 
 ## Phase A result
 

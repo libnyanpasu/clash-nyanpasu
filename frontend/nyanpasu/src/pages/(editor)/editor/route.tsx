@@ -8,7 +8,11 @@ export const Route = createFileRoute('/(editor)/editor')({
 function RouteComponent() {
   return (
     <div
-      className={cn('flex h-dvh flex-col', 'bg-background/30')}
+      className={cn(
+        'flex h-dvh flex-col',
+        'pr-(--safe-area-right,0px) pl-(--safe-area-left,0px)',
+        'bg-background/30',
+      )}
       data-slot="editor-container"
       onContextMenu={(e) => {
         e.preventDefault()

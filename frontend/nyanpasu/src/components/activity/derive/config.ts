@@ -1,10 +1,23 @@
-import type { ConfigurationStatusSummary } from '@nyanpasu/rpc/types'
+import type {
+  ConfigurationStatusSummary,
+  EffectFailureCode,
+} from '@nyanpasu/rpc/types'
 import type { Change, Notice } from '../types'
 
 type Summary = Pick<
   ConfigurationStatusSummary,
   'sources' | 'effects' | 'event_seq'
 >
+/**
+ * The host has no such feature at all, as on a phone or a headless server.
+ * Its settings are not offered there, so nothing the user asked for failed.
+ */
+const HOST_UNSUPPORTED_CODES: readonly EffectFailureCode[] = [
+  'auto_launch_unsupported',
+  'presentation_unsupported',
+  'system_proxy_unsupported',
+]
+
 export function configuration(
   prev: Summary | undefined,
   next: Summary,
@@ -78,6 +91,7 @@ export function configuration(
     const key = 'effect.' + kind
     if (health === 'healthy')
       result.push({ type: 'resolve', key, title: { key: 'activity_applied' } })
+    if (code != null && HOST_UNSUPPORTED_CODES.includes(code)) continue
     if (
       health !== 'blocked' &&
       !(health === 'retry_scheduled' && automatic_remaining === 0)

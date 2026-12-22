@@ -10,10 +10,16 @@ import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import { ComponentProps, ReactElement, useMemo, useRef } from 'react'
 import AnimatedTabs, { AnimatedTabsItem } from '@nyanpasu/ui/animated-tabs'
+import { BadgeDot } from '@nyanpasu/ui/badge'
 import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
+import {
+  useActivityAttention,
+  useRunningTasks,
+} from '@/components/activity/activity-entry'
 import { useCrumbParent } from '@/components/router/route-crumbs'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useClashProxies } from '@nyanpasu/query'
 import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
@@ -129,10 +135,15 @@ const ProxiesNavbarButton = (): ReactElement => {
 }
 
 export const DefaultNavbar = () => {
+  const isMobileApp = useMatchesPlatform('mobile')
+
   return (
     <AnimatedTabs
       className={cn(
         'bg-transparent!',
+        // The app actions share this row in the mobile app, so a landscape
+        // phone only has room for the icons.
+        isMobileApp && 'max-xl:**:data-[slot=navbar-label]:sr-only',
         '**:data-[slot=animated-tabs-indicator]:bg-primary-fixed-dim',
         '**:data-[slot=animated-tabs-indicator]:dark:bg-primary-container',
       )}
@@ -198,7 +209,41 @@ export const DefaultNavbar = () => {
   )
 }
 
+// The mobile app reaches activity through the More page, so its button carries
+// the unread mark.
+const MoreNavbarButton = () => {
+  const { count, unread } = useActivityAttention()
+  const running = useRunningTasks()
+  const hasAttention = count > 0 || unread
+
+  return (
+    <NavbarButton
+      to="/main/more"
+      section={MORE_SECTIONS}
+      aria-label={m.navbar_label_more()}
+      aria-description={
+        hasAttention
+          ? m.activity_entry({ attention: count, running: running.length })
+          : undefined
+      }
+    >
+      <span className="relative" data-slot="navbar-more-icon">
+        <MenuRounded />
+
+        {hasAttention && (
+          <BadgeDot
+            variant="primary"
+            className="absolute -top-0.5 -right-0.5"
+          />
+        )}
+      </span>
+    </NavbarButton>
+  )
+}
+
 export const MobileNavbar = () => {
+  const isMobileApp = useMatchesPlatform('mobile')
+
   return (
     <AnimatedTabs
       className={cn(
@@ -230,13 +275,17 @@ export const MobileNavbar = () => {
         <SettingsRounded />
       </NavbarButton>
 
-      <NavbarButton
-        to="/main/more"
-        section={MORE_SECTIONS}
-        aria-label={m.navbar_label_more()}
-      >
-        <MenuRounded />
-      </NavbarButton>
+      {isMobileApp ? (
+        <MoreNavbarButton />
+      ) : (
+        <NavbarButton
+          to="/main/more"
+          section={MORE_SECTIONS}
+          aria-label={m.navbar_label_more()}
+        >
+          <MenuRounded />
+        </NavbarButton>
+      )}
     </AnimatedTabs>
   )
 }
@@ -261,11 +310,11 @@ export const MobileNavbarDock = () => {
     <div
       ref={dockRef}
       className={cn(
-        'absolute inset-x-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40',
+        'absolute inset-x-4 bottom-[calc(1rem+var(--safe-area-bottom,0px))] z-40',
         'mx-auto h-16 max-w-110 p-2',
         glassSurfaceVariants(),
         'transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none',
-        'data-hidden:translate-y-[calc(100%+1rem+env(safe-area-inset-bottom))] data-hidden:opacity-0',
+        'data-hidden:translate-y-[calc(100%+1rem+var(--safe-area-bottom,0px))] data-hidden:opacity-0',
       )}
       data-slot="app-navbar-mobile"
       // Kept mounted so it slides away and back.

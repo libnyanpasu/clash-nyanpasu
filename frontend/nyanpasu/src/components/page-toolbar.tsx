@@ -62,11 +62,13 @@ export default function PageToolbar({
       className={cn(
         'flex flex-wrap items-center gap-x-2.5 gap-y-2',
         // 56px on one row; it only grows when the controls wrap.
-        'min-h-14 shrink-0 py-2 pr-3 pl-4 md:pl-5',
+        'min-h-[calc(3.5rem+var(--safe-area-top,0px))] shrink-0 pr-3 pl-4 md:pl-5',
+        'pt-[calc(0.5rem+var(--safe-area-top,0px))] pb-2',
         'shadow-[inset_0_-1px_0_var(--color-outline-variant)]',
         className,
       )}
       data-slot="page-toolbar"
+      data-safe-area="top"
       {...props}
     >
       {backTo && <BackButton to={backTo} label={m.profile_back()} />}

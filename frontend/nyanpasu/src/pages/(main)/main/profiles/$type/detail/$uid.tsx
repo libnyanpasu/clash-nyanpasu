@@ -155,6 +155,7 @@ function RouteComponent() {
     >
       {/* The panel covers the column when there is no room for both. */}
       <ScrollArea
+        data-app-content-scroll-area
         data-slot="profile-detail-scroll-area"
         className="min-h-0 min-w-0 flex-1"
         inert={!!openPanel && layout === 'narrow'}

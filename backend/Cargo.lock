@@ -1933,6 +1933,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "clash-nyanpasu-mobile"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "libc",
+ "nyanpasu-config",
+ "nyanpasu-contracts",
+ "nyanpasu-core",
+ "nyanpasu-paths",
+ "nyanpasu-rpc",
+ "nyanpasu-rpc-protocol",
+ "nyanpasu-server",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "clipboard-win"
 version = "5.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7042,6 +7065,7 @@ dependencies = [
  "http",
  "indexmap 2.15.0",
  "interprocess",
+ "libc",
  "nyanpasu-core-metadata",
  "nyanpasu-logging",
  "nyanpasu-utils",
@@ -9435,7 +9459,6 @@ dependencies = [
 [[package]]
 name = "processkit"
 version = "2.2.5"
-source = "git+https://github.com/ZelAnton/ProcessKit-rs?rev=2adad322f1e3d7c471f3b9c8c625e44f356e416b#2adad322f1e3d7c471f3b9c8c625e44f356e416b"
 dependencies = [
  "async-trait",
  "encoding_rs",
@@ -10359,8 +10382,6 @@ dependencies = [
 [[package]]
 name = "rustls-platform-verifier"
 version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
 dependencies = [
  "core-foundation 0.10.1",
  "core-foundation-sys",

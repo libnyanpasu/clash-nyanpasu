@@ -57,7 +57,7 @@ function RouteComponent() {
         <div
           data-slot="developer-debug-sticky-switch"
           // Below the sticky page header (h-16), which it would cover at top-0.
-          className="bg-surface/90 sticky top-16 z-10 pt-1 pb-3 backdrop-blur-md"
+          className="bg-surface/90 sticky top-[calc(4rem+var(--safe-area-top,0px))] z-10 pt-1 pb-3 backdrop-blur-md"
         >
           <ItemGroup>
             <ItemSwitch

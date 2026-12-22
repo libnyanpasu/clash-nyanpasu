@@ -62,3 +62,25 @@ test('blocked effects resolve on recovery', () => {
     )[0].type,
   ).toBe('resolve')
 })
+test('an effect the host does not have raises no notice', () => {
+  const effect = {
+    kind: 'system_proxy',
+    health: 'blocked',
+    applied_revision: 0,
+    desired_revision: 1,
+    attempts: 1,
+    automatic_remaining: 0,
+    has_diagnostic: false,
+    code: 'system_proxy_unsupported',
+  } as const
+  const blocked = { ...frame, sources: [], effects: [effect] }
+  expect(configuration(undefined, blocked, [], new Map())).toEqual([])
+  expect(
+    configuration(
+      undefined,
+      { ...blocked, effects: [{ ...effect, code: 'pac_unsupported' }] },
+      [],
+      new Map(),
+    ),
+  ).toHaveLength(1)
+})

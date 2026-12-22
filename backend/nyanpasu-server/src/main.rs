@@ -1,6 +1,5 @@
 //! The long-lived headless shell. All process policy is installed before Tokio starts.
 
-mod logging;
 #[cfg(feature = "panic-injection")]
 mod panic_injection;
 
@@ -8,13 +7,14 @@ use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
 use clap::Parser as _;
 use nyanpasu_contracts::{
-    auth::RemoteAuthPolicy, bundle_metadata::BundleMetadata, net::OutboundPolicy,
-    service::ServiceHostManagement,
+    auth::RemoteAuthPolicy, net::OutboundPolicy, service::ServiceHostManagement,
 };
 use nyanpasu_paths::{PathOverrides, PathResolver};
 use nyanpasu_rpc_protocol::permission::HostTransportPolicy;
 use nyanpasu_server::{
+    bundle_metadata,
     compose::{HostProfile, ServerSetupArgs, TrafficDbMode},
+    logging,
     process::PanicPolicy,
     run::{self, RunOptions},
 };
@@ -34,6 +34,7 @@ enum CliHostProfile {
     Standard,
     #[value(name = "openwrt")]
     OpenWrt,
+    Android,
 }
 
 impl From<CliHostProfile> for HostProfile {
@@ -41,6 +42,7 @@ impl From<CliHostProfile> for HostProfile {
         match value {
             CliHostProfile::Standard => Self::Standard,
             CliHostProfile::OpenWrt => Self::OpenWrt,
+            CliHostProfile::Android => Self::Android,
         }
     }
 }
@@ -55,7 +57,7 @@ struct Options {
     config_dir: String,
     #[arg(long)]
     data_dir: String,
-    /// Host deployment profile (`standard` or `openwrt`).
+    /// Host deployment profile (`standard`, `openwrt` or `android`).
     #[arg(long, value_enum, default_value_t = CliHostProfile::Standard)]
     host_profile: CliHostProfile,
     /// Optional router hostname / FQDN included in dynamic TLS certificate SANs.
@@ -164,10 +166,15 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
         return Ok(false);
     };
     let capture = nyanpasu_core::client::jobs::capture();
-    let (logger, logging) = logging::start(&paths, capture.clone())?;
+    #[cfg(feature = "panic-injection")]
+    let on_refresh = panic_injection::logger_refresh;
+    #[cfg(not(feature = "panic-injection"))]
+    let on_refresh = |_: Option<&_>| {};
+    let (logger, logging) = logging::start(&paths, capture.clone(), on_refresh)?;
     let result = (|| {
         let host_profile: HostProfile = options.host_profile.into();
         let is_openwrt = host_profile == HostProfile::OpenWrt;
+        let is_android = host_profile == HostProfile::Android;
         let frontend = options
             .assets
             .map(|path| nyanpasu_rpc::http::Frontend::Embedded(Arc::new(DirectoryAssets(path))));
@@ -182,25 +189,19 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
                     TrafficDbMode::default()
                 }
             });
-        let no_print_launch_url = options.no_print_launch_url || is_openwrt;
+        let no_print_launch_url = options.no_print_launch_url || is_openwrt || is_android;
         let min_tls_clock_unix_ms = (options.no_rtc_clock_guard || is_openwrt)
             .then_some(RemoteAuthPolicy::DEFAULT_MIN_TLS_CLOCK_UNIX_MS);
         let setup = ServerSetupArgs {
             paths: paths.clone(),
-            bundle_metadata: BundleMetadata {
-                app_version: env!("NYANPASU_VERSION"),
-                package_version: env!("CARGO_PKG_VERSION"),
-                build_date: env!("BUILD_DATE"),
-                is_appimage: false,
-                main_window_label: "main",
-                is_portable: false,
-                is_fixed_webview: false,
-                release_channel: nyanpasu_config::application::ReleaseChannel::Stable,
-                sourceforge_project: option_env!("SOURCEFORGE_PROJECT"),
-            },
+            bundle_metadata: bundle_metadata(),
             executable: std::env::current_exe()?,
             logger: Arc::new(logger),
             jobs_capture: capture,
+            events: nyanpasu_rpc::events::EventBus::new(),
+            server_info: nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION")),
+            shell_capabilities: Vec::new(),
+            enable_http_server: true,
             frontend: frontend.clone(),
             traffic_db,
             min_tls_clock_unix_ms,
@@ -215,12 +216,12 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             } else {
                 OutboundPolicy::Unrestricted
             },
-            service_management: if is_openwrt {
+            service_management: if is_openwrt || is_android {
                 ServiceHostManagement::Absent
             } else {
                 ServiceHostManagement::Installable
             },
-            enable_os_proxy: !is_openwrt,
+            enable_os_proxy: !is_openwrt && !is_android,
             host_profile,
             announced_host: options.announced_host,
             http_port: options.http_port,
@@ -483,6 +484,21 @@ mod tests {
 
         // Rejects directory traversal.
         assert!(assets.get_encoded("../etc/passwd", true).is_none());
+    }
+
+    #[test]
+    fn cli_android_host_profile_parses() {
+        let options = Options::try_parse_from([
+            "server",
+            "--config-dir",
+            "config",
+            "--data-dir",
+            "data",
+            "--host-profile",
+            "android",
+        ])
+        .unwrap();
+        assert_eq!(options.host_profile, super::CliHostProfile::Android);
     }
 
     #[test]

@@ -27,6 +27,13 @@ use super::{
     verify_uid,
 };
 
+/// Android has no `/tmp`, and a root daemon shares no environment with its clients;
+/// `/dev` is its root-owned tmpfs.
+const DEFAULT_ROOT: &str = if cfg!(target_os = "android") {
+    "/dev"
+} else {
+    "/tmp"
+};
 const MAX_SOCKET_PATH_LEN: usize = if cfg!(target_os = "linux") { 107 } else { 103 };
 
 #[cfg(test)]
@@ -54,9 +61,9 @@ pub(super) fn default_path(
 ) -> Result<PathBuf, EndpointError> {
     // A fixed, short root keeps discovery independent of shell environment/PID.
     // Canonicalize the system root because macOS's /tmp is /private/tmp.
-    let root = Path::new("/tmp")
+    let root = Path::new(DEFAULT_ROOT)
         .canonicalize()
-        .context(InspectSnafu { path: "/tmp" })?;
+        .context(InspectSnafu { path: DEFAULT_ROOT })?;
     let directory = root.join(format!("{}-{user}", namespace.as_str()));
     match DirBuilder::new().mode(0o700).create(&directory) {
         Ok(()) => {}

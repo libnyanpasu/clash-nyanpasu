@@ -2,6 +2,7 @@
 resolver = '2'
 members = [
   'tauri',
+  'mobile',
   'boa_utils',
   'nyanpasu-macro',
   'nyanpasu-rpc-macro',
@@ -49,7 +50,7 @@ members = [
 # `anyhow` entry — surfacing as `dependency.anyhow was not found`.
 # `enable-loopback` also owns an independent workspace; its inherited dependencies
 # must resolve there. Packaging downloads its release rather than building it here.
-exclude = ['nyanpasu-runtime', 'enable-loopback']
+exclude = ['nyanpasu-runtime', 'enable-loopback', 'vendor']
 
 [workspace.package]
 repository = 'https://github.com/keiko233/clash-nyanpasu.git'
@@ -132,6 +133,12 @@ reqwest-websocket = { path = 'nyanpasu-runtime/vendor/reqwest-websocket' }
 # per-pixel transparency on macOS. Drop it once Slint moves to a softbuffer
 # release with the `AlphaMode` API.
 softbuffer = { git = 'https://github.com/libnyanpasu/softbuffer', rev = '6aec276d8b3a60eba555d620ac8e90df53a4f3ad' }
+# Lets an Android process without a JVM verify TLS certificates (see its PATCHES.md).
+rustls-platform-verifier = { path = 'vendor/rustls-platform-verifier' }
+
+# Arms the parent-death signal for core processes on Android (see its PATCHES.md).
+[patch.'https://github.com/ZelAnton/ProcessKit-rs']
+processkit = { path = 'vendor/processkit' }
 
 [profile.release]
 panic = 'unwind'

@@ -18,7 +18,7 @@ import {
   TransparentProxyButton,
   TunModeButton,
 } from '@/components/settings/system-proxy'
-import { useTransparentProxy } from '@/hooks/use-proxy-settings'
+import { useTransparentProxy, useTunMode } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { PlatformLinux, useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
@@ -106,6 +106,8 @@ const ProxyTitleRow = () => {
 
   const transparentProxy = useTransparentProxy()
 
+  const { inactiveReason: tunInactiveReason } = useTunMode()
+
   const { data: systemProxyStatus } = useSystemProxy()
 
   const {
@@ -115,7 +117,7 @@ const ProxyTitleRow = () => {
   const interactive = useWidgetInteractive()
 
   const status = useMemo<ProxyStatus>(() => {
-    if (enableTunMode && !tunInactive) {
+    if (enableTunMode && !tunInactive && !tunInactiveReason) {
       return ProxyStatus.TUN
     }
 
@@ -144,6 +146,7 @@ const ProxyTitleRow = () => {
     enableSystemProxy,
     enableTunMode,
     tunInactive,
+    tunInactiveReason,
     systemProxyStatus,
     clashConfigs,
     transparentProxy.visible,
@@ -171,6 +174,8 @@ const ProxyTitleRow = () => {
               'bg-tertiary-container hover:bg-on-tertiary',
             status === ProxyStatus.TUN &&
               'bg-tertiary-container hover:bg-on-tertiary',
+            tunInactiveReason &&
+              'bg-tertiary-container text-on-tertiary-container',
           )}
           asChild
         >
@@ -183,7 +188,7 @@ const ProxyTitleRow = () => {
             to="/main/settings/system/proxy"
           >
             <TextMarquee className="px-2" fadeEdges fadeWidth={8}>
-              {proxyStatusMessages[status]()}
+              {tunInactiveReason ?? proxyStatusMessages[status]()}
             </TextMarquee>
           </Link>
         </Button>

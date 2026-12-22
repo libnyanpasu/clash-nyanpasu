@@ -8,8 +8,14 @@ import { RequireCapability } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { PageTitle } from '@/components/page-title'
+import { getServiceSettingsTitle } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
-import { Platform, PlatformWindows } from '@nyanpasu/platform/react'
+import { detectRuntime, matchesPlatform } from '@nyanpasu/platform'
+import {
+  Platform,
+  PlatformWindows,
+  useMatchesPlatform,
+} from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import AutoLaunchSwitch from './_modules/auto-launch-switch'
 import DnsCacheButton from './_modules/dns-cache-button'
@@ -21,7 +27,14 @@ import UwpToolsButton from './_modules/uwp-tools-button'
 
 export const Route = createFileRoute('/(main)/main/settings/system/service/')({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_service() } },
+  staticData: {
+    crumb: {
+      title: () =>
+        getServiceSettingsTitle(
+          matchesPlatform(detectRuntime().platform, 'mobile'),
+        ),
+    },
+  },
 })
 
 const SystemService = () => {
@@ -83,6 +96,9 @@ const SystemTools = () => {
 }
 
 function RouteComponent() {
+  // An Android app has neither auto launch nor a window to hide at startup.
+  const isMobileApp = useMatchesPlatform('mobile')
+
   return (
     <>
       <PageTitle />
@@ -101,13 +117,15 @@ function RouteComponent() {
         <div className="space-y-4 px-4 pb-4">
           <SystemService />
 
-          <ReadOnlyScope
-            permissions={['system:write']}
-            commands={['patch_system_settings']}
-            banner={false}
-          >
-            <SystemLaunch />
-          </ReadOnlyScope>
+          {!isMobileApp && (
+            <ReadOnlyScope
+              permissions={['system:write']}
+              commands={['patch_system_settings']}
+              banner={false}
+            >
+              <SystemLaunch />
+            </ReadOnlyScope>
+          )}
 
           <Platform when={['windows', 'macos']}>
             <ReadOnlyScope

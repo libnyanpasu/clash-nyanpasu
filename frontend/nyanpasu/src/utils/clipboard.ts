@@ -1,5 +1,5 @@
 import { commands } from '@/services/rpc'
-import { detectRuntime } from '@nyanpasu/platform'
+import { detectRuntime, matchesPlatform } from '@nyanpasu/platform'
 
 /**
  * Copies through a hidden `<textarea>` where `navigator.clipboard` is missing:
@@ -24,7 +24,7 @@ function copyWithSelection(text: string) {
 
 export const readClipboardText = async () => {
   const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
     if (!navigator.clipboard) {
       throw new Error('Reading the clipboard needs a secure context')
     }
@@ -37,7 +37,7 @@ export const readClipboardText = async () => {
 
 export const writeClipboardText = async (text: string) => {
   const runtime = detectRuntime()
-  if (runtime.platform.surface === 'browser') {
+  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
     if (navigator.clipboard) return navigator.clipboard.writeText(text)
     return copyWithSelection(text)
   }

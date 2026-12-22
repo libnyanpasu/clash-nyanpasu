@@ -16,8 +16,8 @@ import {
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { useCapabilities } from '@/components/auth/capabilities'
+import { useServiceManagement } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
-import { usePlatform } from '@nyanpasu/platform/react'
 import { type ServiceView } from '@nyanpasu/query'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { useServiceOperation } from './service-operation-context'
@@ -49,8 +49,7 @@ const getUninstallBlockedReason = (
  * the manual commands, which the card's error notice opens as well.
  */
 export function ServiceActionsMenu({ view }: { view: ServiceView }) {
-  const platform = usePlatform()
-  const isDesktop = platform.surface === 'desktop'
+  const managedByApp = useServiceManagement() === 'app'
   const canWrite = useCapabilities().hasPermission('system:write')
   const { pending, run } = useServiceOperation()
   const manualCommands = useDialog()
@@ -66,9 +65,9 @@ export function ServiceActionsMenu({ view }: { view: ServiceView }) {
   }
 
   const busy = view.kind === 'busy' || pending !== null
-  const showRestart = isDesktop && view.kind === 'ready' && !view.fallback
-  const showStop = isDesktop && view.kind === 'ready'
-  const showUninstall = isDesktop && isInstalledKind(view.kind)
+  const showRestart = managedByApp && view.kind === 'ready' && !view.fallback
+  const showStop = managedByApp && view.kind === 'ready'
+  const showUninstall = managedByApp && isInstalledKind(view.kind)
   const hasWriteItems = showRestart || showStop || showUninstall
 
   const writeDisabled = !canWrite || busy
@@ -113,7 +112,7 @@ export function ServiceActionsMenu({ view }: { view: ServiceView }) {
           <span>{m.settings_system_proxy_system_service_ctrl_detail()}</span>
         </DropdownMenuItem>
 
-        {isDesktop && (
+        {managedByApp && (
           <DropdownMenuItem onSelect={() => manualCommands.setOpen(true)}>
             <TerminalRounded className="size-5 shrink-0" aria-hidden />
             <span>

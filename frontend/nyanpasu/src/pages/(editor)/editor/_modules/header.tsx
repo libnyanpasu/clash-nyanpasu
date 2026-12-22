@@ -1,10 +1,13 @@
 import { ComponentProps } from 'react'
+import { BackButton } from '@/components/page-title'
 import { DefaultHeader, MacOSHeader } from '@/components/window/system-titlebar'
 import WindowControl from '@/components/window/window-control'
 import WindowTitle from '@/components/window/window-title'
 import { m } from '@/paraglide/messages'
-import { PlatformMacos } from '@nyanpasu/platform/react'
+import { useLockFn } from '@nyanpasu/hooks'
+import { PlatformMacos, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
+import { useBlocker } from '@tanstack/react-router'
 
 const APP_NAME = 'Clash Nyanpasu'
 
@@ -55,6 +58,52 @@ const Title = ({ title, dirty }: { title?: string; dirty?: boolean }) => {
   )
 }
 
+/** The mobile app has no window: a plain bar that leads back. */
+const AppBar = ({
+  title,
+  dirty,
+  beforeLeave,
+  onBack,
+}: {
+  title?: string
+  dirty?: boolean
+  beforeLeave?: () => boolean | undefined | Promise<boolean | undefined>
+  onBack: () => void
+}) => {
+  // The system's back gesture leaves through the history, not through `onBack`.
+  useBlocker({
+    shouldBlockFn: async () => !(await beforeLeave?.()),
+    disabled: !dirty || !beforeLeave,
+    enableBeforeUnload: false,
+  })
+
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 items-center gap-2 px-2',
+        'h-[calc(3.5rem+var(--safe-area-top,0px))] pt-(--safe-area-top,0px)',
+        'bg-surface-container-low text-on-surface dark:bg-surface',
+      )}
+      data-slot="editor-app-bar"
+    >
+      <BackButton onBack={onBack} variant="basic" />
+
+      {dirty && (
+        <span
+          className="bg-primary size-2 shrink-0 rounded-full"
+          role="img"
+          aria-label={m.editor_unsaved_changes()}
+          data-slot="editor-title-unsaved"
+        />
+      )}
+
+      <span className="truncate font-bold" data-slot="editor-title-name">
+        {title}
+      </span>
+    </div>
+  )
+}
+
 export default function Header({
   className,
   title,
@@ -70,6 +119,25 @@ export default function Header({
   title?: string
   dirty?: boolean
 }) {
+  const isMobileApp = useMatchesPlatform('mobile')
+
+  const handleBack = useLockFn(async () => {
+    if (beforeClose && !(await beforeClose())) return
+
+    await onClose?.()
+  })
+
+  if (isMobileApp) {
+    return (
+      <AppBar
+        title={title}
+        dirty={dirty}
+        beforeLeave={beforeClose}
+        onBack={handleBack}
+      />
+    )
+  }
+
   return (
     <PlatformMacos
       fallback={

@@ -1539,7 +1539,7 @@ fn enabled_http_server_joins_application_shutdown() {
         );
         assert_eq!(
             http.get(&url).send().await.unwrap().status(),
-            StatusCode::SEE_OTHER
+            StatusCode::OK
         );
         client.request_shutdown();
         tokio::time::timeout(std::time::Duration::from_secs(5), client.wait_shutdown())

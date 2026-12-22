@@ -15,6 +15,7 @@ const projectCoreStatus = (result: CoreStatusSummary | null | undefined) => {
     status,
     startAt: result.state_changed_at,
     type: result.host,
+    handingOff: result.connectivity.kind === 'handing_off',
     controller:
       status === 'Running' && result.connectivity.kind === 'connected'
         ? (result.controller ?? null)

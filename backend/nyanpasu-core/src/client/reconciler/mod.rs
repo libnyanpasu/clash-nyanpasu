@@ -22,7 +22,7 @@ use std::sync::{
 };
 
 use mutation::RoundRecord;
-use nyanpasu_contracts::core_install::BinaryInstaller;
+use nyanpasu_contracts::{core_install::BinaryInstaller, service::ServiceHostManagement};
 use nyanpasu_core_manager::OperationId;
 #[cfg(test)]
 use nyanpasu_runtime_values::execution_host::ExecutionHost;
@@ -252,14 +252,12 @@ impl RuntimeReconcilerState {
         let _ = response.reply.send(result);
     }
     fn sync_health_check(&mut self) {
+        let lifecycle = &self.workflow.lifecycle;
+        // Nobody reports when an externally managed daemon comes or goes, and
+        // service mode can only be turned on once it is seen running.
         let wanted = self.schedule_ticks
-            && self
-                .workflow
-                .lifecycle
-                .application
-                .load()
-                .state
-                .enable_service_mode;
+            && (lifecycle.core.service_management() == ServiceHostManagement::ExternallyManaged
+                || lifecycle.application.load().state.enable_service_mode);
         if self.health_check != wanted {
             self.health_check = wanted;
             self.workflow

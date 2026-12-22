@@ -7,8 +7,7 @@ import { createReporter } from './reporter'
 // Browser sessions wait for `rpc_describe` in `AuthBootstrapGate` to confirm
 // `report_frontend_events` is offered before sending batches, avoiding 403/501
 // noise under read-only/operator tokens or restricted HTTP hosts (e.g. OpenWrt).
-let frontendEventReportingEnabled =
-  detectRuntime().platform.surface === 'desktop'
+let frontendEventReportingEnabled = detectRuntime().bridge === 'tauri'
 
 export function setFrontendEventReportingEnabled(enabled: boolean) {
   frontendEventReportingEnabled = enabled

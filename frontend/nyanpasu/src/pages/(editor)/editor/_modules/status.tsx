@@ -66,7 +66,8 @@ export function EditorStatus({
       </ActionButton>
 
       <span
-        className="font-mono text-nowrap tabular-nums"
+        // A phone has no room for it beside the buttons.
+        className="font-mono text-nowrap tabular-nums max-sm:hidden"
         data-slot="editor-status-position"
       >
         {m.editor_status_position({ line, column })}

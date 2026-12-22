@@ -17,10 +17,10 @@ vi.mock('@/utils/webview-capabilities', () => ({
 }))
 vi.mock('@nyanpasu/platform', () => ({
   detectRuntime: () => ({ bridge: mocks.bridge }),
-  createBrowserAdapter: () => ({
-    openExternal: mocks.openExternal,
-    navigate: mocks.navigate,
-  }),
+  createBrowserAdapter: () =>
+    mocks.bridge === 'tauri'
+      ? null
+      : { openExternal: mocks.openExternal, navigate: mocks.navigate },
 }))
 
 beforeEach(() => vi.clearAllMocks())

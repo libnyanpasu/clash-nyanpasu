@@ -2,8 +2,8 @@ import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { m } from '@/paraglide/messages'
-import { rpc } from '@/services/rpc'
 import { message } from '@/utils/notification'
+import { openEditorWindow } from '@/utils/open-editor'
 import type { DnsFeatures, DnsKey } from '@nyanpasu/rpc/types'
 import type { DnsDraft } from '../src/hooks/use-dns-settings'
 import { DnsDraftProvider } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-draft'
@@ -25,9 +25,7 @@ vi.mock('@nyanpasu/query', () => ({
   useClashSetting: (key: string) => ({ value: backend.settings[key] }),
 }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
-vi.mock('@/services/rpc', () => ({
-  rpc: { createEditorWindow: vi.fn() },
-}))
+vi.mock('@/utils/open-editor', () => ({ openEditorWindow: vi.fn() }))
 
 const ALL_KEYS: DnsKey[] = [
   'enable',
@@ -229,7 +227,7 @@ test('shows the unsaved-changes notice instead of opening the editor window whil
   await expect
     .poll(() => vi.mocked(message).mock.lastCall?.[0])
     .toBe(m.settings_clash_dns_yaml_unsaved_notice())
-  expect(rpc.createEditorWindow).not.toHaveBeenCalled()
+  expect(openEditorWindow).not.toHaveBeenCalled()
 })
 
 test('opens the DNS and Hosts editor window while nothing is edited', async ({
@@ -243,6 +241,6 @@ test('opens the DNS and Hosts editor window while nothing is edited', async ({
     .click()
 
   await expect
-    .poll(() => vi.mocked(rpc.createEditorWindow).mock.lastCall)
+    .poll(() => vi.mocked(openEditorWindow).mock.lastCall)
     .toEqual(['dns-hosts', null])
 })

@@ -33,6 +33,26 @@ export const getMonacoFontFamily = (clientOs: ClientOs) =>
     ...(clientOs === 'windows' ? ['"twemoji mozilla"'] : []),
   ].join(', ')
 
+/**
+ * Replaces the whole text as one undoable edit and keeps the view where it was.
+ * A new `value` prop would instead leave the cursor at the end and scroll there.
+ */
+export const replaceContent = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  text: string,
+) => {
+  const model = editor.getModel()
+  if (!model) return
+
+  const view = editor.saveViewState()
+  editor.pushUndoStop()
+  editor.executeEdits('replace-content', [
+    { range: model.getFullModelRange(), text },
+  ])
+  editor.pushUndoStop()
+  editor.restoreViewState(view)
+}
+
 let initd = false
 
 export const beforeEditorMount = () => {

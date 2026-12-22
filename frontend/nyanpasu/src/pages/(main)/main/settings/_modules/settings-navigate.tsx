@@ -33,8 +33,13 @@ import {
   RequireCapability,
   useCapabilities,
 } from '@/components/auth/capabilities'
+import { getServiceSettingsTitle } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
-import { PlatformDesktop } from '@nyanpasu/platform/react'
+import {
+  Platform,
+  PlatformDesktop,
+  useMatchesPlatform,
+} from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
 import packageJson from '@root/package.json'
 import { Link, useLinkProps } from '@tanstack/react-router'
@@ -99,6 +104,7 @@ function SettingsNavigationItem({
 
 export default function SettingsNavigate() {
   const { canCall } = useCapabilities()
+  const isMobileApp = useMatchesPlatform('mobile')
   const { visible: isDebugVisible } = useDebugPageVisibility()
 
   // Check concrete command reachability via `canCall` (not just broad
@@ -128,8 +134,12 @@ export default function SettingsNavigate() {
             to="/main/settings/system/service"
             color="green"
             icon={<PowerSettingsNewRounded />}
-            label={m.settings_label_service()}
-            description={m.settings_label_service_description()}
+            label={getServiceSettingsTitle(isMobileApp)}
+            description={
+              isMobileApp
+                ? m.settings_label_service_description_mobile()
+                : m.settings_label_service_description()
+            }
           />
         )}
       </NavigationListGroup>
@@ -203,29 +213,31 @@ export default function SettingsNavigate() {
           description={m.settings_label_user_interface_description()}
         />
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/tray"
-          color="cyan"
-          icon={<DesktopWindowsRounded />}
-          label={m.settings_label_tray()}
-          description={m.settings_label_tray_description()}
-        />
+        <Platform when={['desktop', 'browser']}>
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/tray"
+            color="cyan"
+            icon={<DesktopWindowsRounded />}
+            label={m.settings_label_tray()}
+            description={m.settings_label_tray_description()}
+          />
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/widget"
-          color="green"
-          icon={<WidgetsRounded />}
-          label={m.settings_label_widget()}
-          description={m.settings_label_widget_description()}
-        />
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/widget"
+            color="green"
+            icon={<WidgetsRounded />}
+            label={m.settings_label_widget()}
+            description={m.settings_label_widget_description()}
+          />
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/shortcuts"
-          color="neutral"
-          icon={<KeyboardRounded />}
-          label={m.settings_nyanpasu_keyboard_shortcuts()}
-          description={m.settings_label_shortcuts_description()}
-        />
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/shortcuts"
+            color="neutral"
+            icon={<KeyboardRounded />}
+            label={m.settings_nyanpasu_keyboard_shortcuts()}
+            description={m.settings_label_shortcuts_description()}
+          />
+        </Platform>
 
         <SettingsNavigationItem
           to="/main/settings/nyanpasu/logs"
@@ -261,23 +273,27 @@ export default function SettingsNavigate() {
           />
         </PlatformDesktop>
 
-        <RequireCapability permission="remote:write">
-          <SettingsNavigationItem
-            to="/main/settings/nyanpasu/remote-access"
-            color="green"
-            icon={<RouterRounded />}
-            label={m.settings_label_remote_access()}
-            description={m.settings_label_remote_access_description()}
-          />
-        </RequireCapability>
+        <PlatformDesktop>
+          <RequireCapability permission="remote:write">
+            <SettingsNavigationItem
+              to="/main/settings/nyanpasu/remote-access"
+              color="green"
+              icon={<RouterRounded />}
+              label={m.settings_label_remote_access()}
+              description={m.settings_label_remote_access_description()}
+            />
+          </RequireCapability>
+        </PlatformDesktop>
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/integrations"
-          color="blue"
-          icon={<HubRounded />}
-          label={m.settings_label_integrations()}
-          description={m.settings_label_integrations_description()}
-        />
+        <Platform when={['desktop', 'browser']}>
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/integrations"
+            color="blue"
+            icon={<HubRounded />}
+            label={m.settings_label_integrations()}
+            description={m.settings_label_integrations_description()}
+          />
+        </Platform>
       </NavigationListGroup>
 
       <NavigationListGroup label={m.settings_group_about()}>

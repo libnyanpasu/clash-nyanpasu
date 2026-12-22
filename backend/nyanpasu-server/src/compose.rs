@@ -4,9 +4,13 @@ use std::{path::PathBuf, sync::Arc};
 
 use anyhow::Context as _;
 use nyanpasu_contracts::{
-    bundle_metadata::BundleMetadata, elevation::ElevationConsent, net::OutboundPolicy,
-    service::ServiceHostManagement,
+    bundle_metadata::BundleMetadata,
+    elevation::ElevationConsent,
+    net::{OutboundPolicy, SystemProxySource},
+    service::{ServiceHostManagement, ServiceProcessControl},
 };
+#[cfg(not(target_os = "android"))]
+use nyanpasu_core::client::system_proxy::SystemProxyArgs;
 use nyanpasu_core::{
     actor_v2::{CoreClient, endpoint::LocalEndpoint, service_actor::ServiceClient},
     client::{
@@ -14,7 +18,7 @@ use nyanpasu_core::{
         effects::{executor::ApplicationEffectExecutor, ports::LoggerRefresher},
         host_adapters::{ClientHostAdapters, ProfileFilePorts},
         http_server::HttpServerControl,
-        system_proxy::{SystemProxyArgs, SystemProxyClient},
+        system_proxy::SystemProxyClient,
     },
     storage::{RedbHotkeyStoreOpener, Storage},
     traffic::{TrafficFileStorage, TrafficMemoryStorage},
@@ -24,14 +28,15 @@ use nyanpasu_net::{
     net_adapters::ReqwestNetworkAdapter,
     subscription_http::SubscriptionHttpFetcher,
 };
+#[cfg(not(target_os = "android"))]
 use nyanpasu_os::{
     autostart::{AutoLaunchBackend, AutoLaunchConfig},
-    core_install::FsBinaryInstaller,
-    elevation::RefuseElevation,
     pac::HttpPacBackend,
-    service::OsServiceProcessControl,
-    system_dns::OsSystemDnsCache,
     system_proxy::SysproxyOsProxy,
+};
+use nyanpasu_os::{
+    core_install::FsBinaryInstaller, elevation::RefuseElevation, service::OsServiceProcessControl,
+    system_dns::OsSystemDnsCache,
 };
 use nyanpasu_paths::PathResolver;
 use nyanpasu_profile_io::{content_source::FsProfileContentSource, fs_service::ProfileFileService};
@@ -92,6 +97,8 @@ pub enum HostProfile {
     Standard,
     /// OpenWrt / ImmortalWrt router host (typed cold-boot seeder, UCI SANs, strict policy).
     OpenWrt,
+    /// Android: no OS proxy, a service probed over IPC only, and a persisted device id.
+    Android,
 }
 
 /// Traffic TSDB storage policy selected by the host shell.
@@ -131,6 +138,14 @@ pub struct ServerSetupArgs {
     pub logger: Arc<dyn LoggerRefresher>,
     /// Capture supplied by the shell's logging setup.
     pub jobs_capture: nyanpasu_jobs::LogCapture,
+    /// The bus the shell's transports observe; a shell with a webview gives it native delivery.
+    pub events: EventBus,
+    /// How the registry describes this host to its callers.
+    pub server_info: nyanpasu_rpc_protocol::ServerInfo,
+    /// Capabilities the shell's own transport adds; composition adds the ones it wires.
+    pub shell_capabilities: Vec<nyanpasu_rpc_protocol::ShellCapability>,
+    /// Whether the managed HTTP server is composed.
+    pub enable_http_server: bool,
     /// Optional frontend assets served by the managed HTTP server actor.
     pub frontend: Option<nyanpasu_rpc::http::Frontend>,
     /// Traffic TSDB persistence mode.
@@ -147,7 +162,7 @@ pub struct ServerSetupArgs {
     pub service_management: ServiceHostManagement,
     /// Whether desktop OS proxy / autostart / PAC integration is active on this host.
     pub enable_os_proxy: bool,
-    /// Deployment profile (`Standard` or `OpenWrt`).
+    /// Deployment profile (`Standard`, `OpenWrt` or `Android`).
     pub host_profile: HostProfile,
     /// Optional extra hostname (for example router FQDN) included in dynamic TLS SANs.
     pub announced_host: Option<String>,
@@ -264,6 +279,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         executable,
         logger,
         jobs_capture,
+        events,
+        server_info,
+        shell_capabilities,
+        enable_http_server,
         frontend,
         traffic_db,
         min_tls_clock_unix_ms,
@@ -342,8 +361,16 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         .await
         .context("spawn core actor")?;
     owners.core = Some(core.clone());
+    // The Android app carries no service binary to query the daemon with.
+    let process_control: Arc<dyn ServiceProcessControl> = if host_profile == HostProfile::Android {
+        Arc::new(crate::ipc_service::IpcServiceProcessControl::new(
+            service_ipc.clone(),
+        ))
+    } else {
+        adapters.service
+    };
     let service = ServiceClient::spawn_with_management(
-        adapters.service,
+        process_control,
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
                 service_ipc.clone(),
@@ -363,6 +390,14 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("start jobs")?;
+    // An Android build has no OS proxy to own, whatever the profile asks for.
+    let enable_os_proxy = enable_os_proxy && cfg!(not(target_os = "android"));
+    #[cfg(target_os = "android")]
+    let (os_proxy, system_proxy): (
+        Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
+        Option<SystemProxyClient>,
+    ) = (None, None);
+    #[cfg(not(target_os = "android"))]
     let (os_proxy, system_proxy): (
         Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
         Option<SystemProxyClient>,
@@ -388,7 +423,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         (None, None)
     };
     let effects = Arc::new(ApplicationEffectExecutor::new(system_proxy, logger, None));
-    let events = EventBus::new();
     let http_routes = Arc::new(nyanpasu_rpc::http::routes::RpcHttpRoutes::default());
     let http_authenticator = Arc::new(nyanpasu_rpc::http::auth::RpcHttpAuthenticator::default());
     let http_tls = Arc::new(nyanpasu_rpc::http::tls::RpcHttpTls::default());
@@ -423,6 +457,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 outbound_policy,
                 host_profile,
                 scripts_enabled,
+                enable_http_server,
             );
             let logging = logging(&storage_paths, service_ipc);
             let traffic = open_traffic_store(&storage_paths, &traffic_db);
@@ -513,7 +548,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         })
         .await
         .context("build application client")?;
-    let mut capabilities = vec![nyanpasu_rpc_protocol::ShellCapability::HttpServer];
+    let mut capabilities = shell_capabilities;
+    if enable_http_server {
+        capabilities.push(nyanpasu_rpc_protocol::ShellCapability::HttpServer);
+    }
     if enable_os_proxy {
         capabilities.push(nyanpasu_rpc_protocol::ShellCapability::OsIntegration);
     }
@@ -532,7 +570,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             events: events.clone(),
             audit: RpcAudit::new(Arc::new(nyanpasu_rpc::audit::TracingRpcAuditSink)),
         },
-        nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION")),
+        server_info,
         &capabilities,
     )
     .context("build RPC registry")?
@@ -556,6 +594,25 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         storage,
         events,
     })
+}
+
+#[cfg(not(target_os = "android"))]
+fn system_proxy_source() -> Arc<dyn SystemProxySource> {
+    Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource)
+}
+
+#[cfg(target_os = "android")]
+fn system_proxy_source() -> Arc<dyn SystemProxySource> {
+    /// Android has no OS proxy setting for a daemon to read.
+    struct NoSystemProxy;
+
+    impl SystemProxySource for NoSystemProxy {
+        fn system_proxy(&self) -> anyhow::Result<Option<String>> {
+            Ok(None)
+        }
+    }
+
+    Arc::new(NoSystemProxy)
 }
 
 struct ExecutableSource(PathBuf);
@@ -638,11 +695,9 @@ fn host_adapters(
     outbound_policy: OutboundPolicy,
     host_profile: HostProfile,
     scripts_enabled: bool,
+    enable_http_server: bool,
 ) -> ClientHostAdapters {
-    let network = Arc::new(ReqwestNetworkAdapter::new(
-        metadata,
-        Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
-    ));
+    let network = Arc::new(ReqwestNetworkAdapter::new(metadata, system_proxy_source()));
     let dirs = nyanpasu_scripts::ScriptDirs::new(
         paths.scripts_dir().into_std_path_buf(),
         paths.cache_dir().into_std_path_buf(),
@@ -661,7 +716,17 @@ fn host_adapters(
             device_model: device_headers::sanitize_for_header(&device.device_model),
         }
     } else {
-        let device = nyanpasu_os::device_identity::get_device_info();
+        let device = if host_profile == HostProfile::Android {
+            nyanpasu_os::device_identity::persisted_device_info(
+                paths.app_config_dir().as_std_path(),
+            )
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "device id unavailable; using the shared fallback");
+                nyanpasu_os::device_identity::get_device_info()
+            })
+        } else {
+            nyanpasu_os::device_identity::get_device_info()
+        };
         DeviceHeaders {
             hwid: device.hwid,
             device_os: device_headers::sanitize_for_header(&device.device_os),
@@ -702,24 +767,28 @@ fn host_adapters(
     ClientHostAdapters {
         icon_fetcher: network.clone(),
         network_diagnostics: network,
-        http_server: Some(Arc::new(move || {
-            let (frontend, routes, authenticator, tls) = (
-                frontend.clone(),
-                http_routes.clone(),
-                http_authenticator.clone(),
-                http_tls.clone(),
-            );
-            Box::pin(async move {
-                let server = nyanpasu_rpc::http::HttpServerClient::spawn_with_tls(
-                    frontend,
-                    routes,
-                    authenticator,
-                    Some(tls),
-                )
-                .await?;
-                Ok(Arc::new(server) as Arc<dyn HttpServerControl>)
-            })
-        })),
+        http_server: if enable_http_server {
+            Some(Arc::new(move || {
+                let (frontend, routes, authenticator, tls) = (
+                    frontend.clone(),
+                    http_routes.clone(),
+                    http_authenticator.clone(),
+                    http_tls.clone(),
+                );
+                Box::pin(async move {
+                    let server = nyanpasu_rpc::http::HttpServerClient::spawn_with_tls(
+                        frontend,
+                        routes,
+                        authenticator,
+                        Some(tls),
+                    )
+                    .await?;
+                    Ok(Arc::new(server) as Arc<dyn HttpServerControl>)
+                })
+            }))
+        } else {
+            None
+        },
         local_socket: None,
         network_environment: None,
         local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),
@@ -729,7 +798,7 @@ fn host_adapters(
             Arc::new(nyanpasu_net::changelog_http::ReqwestChangelogHttp::new(
                 ports,
                 metadata,
-                Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+                system_proxy_source(),
             ))
         }),
         runtime_build: Arc::new(
@@ -756,7 +825,7 @@ fn host_adapters(
                 fetcher: Arc::new(SubscriptionHttpFetcher::new(
                     ports,
                     metadata,
-                    Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+                    system_proxy_source(),
                     headers.clone(),
                 )),
             }

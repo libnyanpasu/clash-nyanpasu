@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/rpc', () => ({
   commands: { writeClipboardText: mocks.writeClipboardText },
 }))
-vi.mock('@nyanpasu/platform', () => ({ detectRuntime: () => mocks.runtime }))
+vi.mock('@nyanpasu/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nyanpasu/platform')>()),
+  detectRuntime: () => mocks.runtime,
+}))
 
 function setClipboard(value: Partial<Clipboard> | undefined) {
   Object.defineProperty(navigator, 'clipboard', {

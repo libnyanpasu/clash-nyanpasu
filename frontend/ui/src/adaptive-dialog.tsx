@@ -157,7 +157,7 @@ export function AdaptiveDialogContent({
           {...props}
           data-adaptive-mode="drawer"
           className={cn(
-            'max-h-[min(88svh,calc(100dvh-var(--app-top-inset,0px)-1rem))] pt-3 pb-[env(safe-area-inset-bottom)]',
+            'max-h-[min(88svh,calc(100dvh-var(--app-top-inset,0px)-1rem))] pt-3 pb-(--safe-area-bottom,env(safe-area-inset-bottom))',
             className,
           )}
           onEscapeKeyDown={(event) => {

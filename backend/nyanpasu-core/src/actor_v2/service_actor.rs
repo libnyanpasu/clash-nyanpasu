@@ -1007,6 +1007,7 @@ fn ensure_ready_budget(command_timeout: std::time::Duration) -> std::time::Durat
 pub struct ServiceClient {
     actor: ActorRef<ServiceActorMessage>,
     status_rx: watch::Receiver<ServiceHostStatus>,
+    management: ServiceHostManagement,
     /// Per-message caller bounds derived from the injected `command_timeout`
     /// at spawn time -- this actor's twin of `CoreClient`'s F3 fix in
     /// `mod.rs`. Each must exceed the worst-case sum of bounded legs its
@@ -1145,6 +1146,7 @@ impl ServiceClient {
         Ok(Self {
             actor,
             status_rx,
+            management,
             probe_budget: probe_budget(command_timeout),
             command_and_probe_budget: command_and_probe_budget(command_timeout),
             uninstall_budget: uninstall_budget(command_timeout),
@@ -1168,6 +1170,11 @@ impl ServiceClient {
             command_timeout,
         )
         .await
+    }
+
+    /// How this host manages the daemon, fixed at spawn.
+    pub fn management(&self) -> ServiceHostManagement {
+        self.management
     }
 
     pub fn status(&self) -> ServiceHostStatus {

@@ -11,11 +11,14 @@ frontend/nyanpasu/auto-imports.d.ts
 frontend/nyanpasu/src/paraglide/
 frontend/nyanpasu/project.inlang/
 backend/tauri/gen/schemas/
+backend/mobile/gen/
 backend/tauri/tmp/
 # upstream submodule — formatting is owned by libnyanpasu/nyanpasu-runtime
 backend/nyanpasu-runtime/
 # upstream submodule — formatting is owned by libnyanpasu/enable-loopback
 backend/enable-loopback/
+# vendored upstream crates, kept close to their published form
+backend/vendor/
 
 # Byte-exact oracle output of the old traffic store; the migration test compares bytes.
 backend/nyanpasu-traffic/tests/legacy_v3/expected.json

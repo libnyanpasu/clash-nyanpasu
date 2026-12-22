@@ -2,9 +2,15 @@ import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { ToastProvider } from '@nyanpasu/ui/toast'
-import { ActivityProvider } from '@/components/activity/activity-provider'
+import {
+  ActivityProvider,
+  usePublish,
+} from '@/components/activity/activity-provider'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
+import { m } from '@/paraglide/messages'
+import type { RuntimeInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import { Route as MainRoute } from '../src/pages/(main)/route'
 
@@ -28,6 +34,12 @@ vi.mock('@/components/auth/capabilities', () => ({
 
 vi.mock('@/components/activity/bridges/updates', () => ({
   UpdatesBridge: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}))
+
+vi.mock('@/components/usage-notice/first-run-gate', () => ({
+  FirstRunGate: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
 }))
@@ -80,24 +92,59 @@ test('main layout mounts without slotting errors when DeepLinkImport is absent',
   expect(mocks.deepLinkImport).not.toHaveBeenCalled()
 })
 
-test('main layout mounts without slotting errors and enables DeepLinkImport in the main window', async () => {
-  mocks.windowLabel = 'main'
-
-  const view = await render(
-    <PlatformProvider
-      platform={{ surface: 'browser', clientOs: 'macos' }}
-      bridge="none"
-    >
+const renderLayout = (runtime: RuntimeInfo, children?: React.ReactNode) =>
+  render(
+    <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
       <BlockTaskProvider>
         <ToastProvider>
           <ActivityProvider>
             <MainRouteComponent />
+            {children}
           </ActivityProvider>
         </ToastProvider>
       </BlockTaskProvider>
     </PlatformProvider>,
   )
 
+const DESKTOP_APP: RuntimeInfo = {
+  platform: { surface: 'desktop', clientOs: 'macos' },
+  bridge: 'tauri',
+}
+
+const MOBILE_APP: RuntimeInfo = {
+  platform: { surface: 'mobile', clientOs: 'unknown' },
+  bridge: 'tauri',
+}
+
+test('the desktop main window has a titlebar and imports deep links', async () => {
+  mocks.windowLabel = 'main'
+
+  const view = await renderLayout(DESKTOP_APP)
+
   expect(view.container.querySelector('[data-slot="app-root"]')).not.toBeNull()
+  expect(view.container.querySelector('header')).not.toBeNull()
   expect(mocks.deepLinkImport).toHaveBeenCalled()
+})
+
+const OpenActivity = () => {
+  const publish = usePublish()
+
+  return (
+    <button onClick={() => publish({ type: 'panel', open: true })}>open</button>
+  )
+}
+
+test('the mobile app has no titlebar or deep-link import and owns the activity drawer', async () => {
+  mocks.windowLabel = 'main'
+
+  const view = await renderLayout(MOBILE_APP, <OpenActivity />)
+
+  expect(view.container.querySelector('header')).toBeNull()
+  expect(mocks.deepLinkImport).not.toHaveBeenCalled()
+
+  // A notice can open the panel on a page that shows no activity entry.
+  await page.getByRole('button', { name: 'open' }).click()
+  await expect
+    .element(page.getByRole('dialog', { name: m.activity_title() }))
+    .toBeVisible()
 })

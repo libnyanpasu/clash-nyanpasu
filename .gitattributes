@@ -1,2 +1,5 @@
 *.yml  text eol=lf
 *.yaml text eol=lf
+
+# Run by Android's shell, which rejects CRLF.
+android/kernelsu/** text eol=lf

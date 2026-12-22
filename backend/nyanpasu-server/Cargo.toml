@@ -14,14 +14,13 @@ path = 'src/main.rs'
 [features]
 panic-injection = [
   'dep:inventory',
-  'dep:serde_json',
   'dep:struct-patch',
   'nyanpasu-rpc/test-resources'
 ]
 
 [dependencies]
 inventory = { version = '0.3', optional = true }
-serde_json = { version = '1', optional = true }
+serde_json = '1'
 struct-patch = { version = '0.14', optional = true }
 nyanpasu-core = { path = '../nyanpasu-core', default-features = false, features = [
   'nesting'
@@ -88,6 +87,7 @@ jiff = '1'
 serde_json = '1'
 
 [dev-dependencies]
+tokio = { workspace = true, features = ['test-util'] }
 nyanpasu-server = { path = '.', default-features = false, features = [
   'panic-injection'
 ] }

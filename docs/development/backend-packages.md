@@ -193,6 +193,20 @@ cd backend/mobile
 Without the second step the app starts and reports that no core can run. The
 release APK is unsigned.
 
+### Service mode on Android
+
+`nyanpasu-service` runs as root from a KernelSU module, whose scripts are in
+`android/kernelsu`. KernelSU installs, starts and updates it; the app only probes
+it over IPC (`ServiceHostManagement::ExternallyManaged`) and moves the core there
+while service mode is on. To build the module, with `ANDROID_NDK_HOME` set:
+
+```sh
+cd backend/nyanpasu-runtime
+CARGO_TARGET_DIR=target cargo ndk -t arm64-v8a -P 31 build --release -p nyanpasu-service
+cd ../..
+pnpm run ops release android-module
+```
+
 ## Phase A result
 
 The [core package split spec](../spec/2026-11-03-core-package-split/design.md)

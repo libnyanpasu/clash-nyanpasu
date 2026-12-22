@@ -7,7 +7,7 @@ use nyanpasu_contracts::{
     bundle_metadata::BundleMetadata,
     elevation::ElevationConsent,
     net::{OutboundPolicy, SystemProxySource},
-    service::ServiceHostManagement,
+    service::{ServiceHostManagement, ServiceProcessControl},
 };
 #[cfg(not(target_os = "android"))]
 use nyanpasu_core::client::system_proxy::SystemProxyArgs;
@@ -97,7 +97,7 @@ pub enum HostProfile {
     Standard,
     /// OpenWrt / ImmortalWrt router host (typed cold-boot seeder, UCI SANs, strict policy).
     OpenWrt,
-    /// Root daemon on Android: no OS proxy or companion service, and a persisted device id.
+    /// Android: no OS proxy, a service probed over IPC only, and a persisted device id.
     Android,
 }
 
@@ -361,8 +361,16 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         .await
         .context("spawn core actor")?;
     owners.core = Some(core.clone());
+    // The Android app carries no service binary to query the daemon with.
+    let process_control: Arc<dyn ServiceProcessControl> = if host_profile == HostProfile::Android {
+        Arc::new(crate::ipc_service::IpcServiceProcessControl::new(
+            service_ipc.clone(),
+        ))
+    } else {
+        adapters.service
+    };
     let service = ServiceClient::spawn_with_management(
-        adapters.service,
+        process_control,
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
                 service_ipc.clone(),

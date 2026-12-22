@@ -38,7 +38,7 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         transport_policy: HostTransportPolicy::default(),
         allow_external_profiles: true,
         outbound_policy: OutboundPolicy::Unrestricted,
-        service_management: ServiceHostManagement::Absent,
+        service_management: ServiceHostManagement::ExternallyManaged,
         enable_os_proxy: false,
         host_profile: HostProfile::Android,
         announced_host: None,

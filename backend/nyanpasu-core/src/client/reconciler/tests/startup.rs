@@ -1505,6 +1505,33 @@ async fn leaving_service_mode_leaves_an_externally_managed_daemon_running() {
     assert_eq!(status.maintenance, None);
 }
 
+/// The supervisor may start its daemon after the application, and service mode
+/// can only be turned on once the daemon is seen running.
+#[tokio::test(start_paused = true)]
+async fn an_externally_managed_daemon_is_noticed_with_service_mode_off() {
+    let g = graph(Setup {
+        daemon: DaemonState::NotInstalled,
+        externally_managed: true,
+        schedule_ticks: true,
+        ..Setup::default()
+    })
+    .await;
+    g.start().await;
+    let mut status = g.service.subscribe();
+    assert_eq!(status.borrow().phase, ServicePhase::NotInstalled);
+
+    *g.daemon.state.lock().unwrap() = DaemonState::Running;
+
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        status.wait_for(|status| status.phase == ServicePhase::Ready),
+    )
+    .await
+    .expect("the daemon was not noticed")
+    .unwrap();
+    assert_eq!(g.host(), ExecutionHost::Local);
+}
+
 /// A probe that failed only delays the start: ticks probe again while the
 /// round waits, with service mode off and no action from the user.
 #[tokio::test]

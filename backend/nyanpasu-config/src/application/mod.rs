@@ -1,4 +1,5 @@
 use csscolorparser::Color as CssColor;
+use nyanpasu_color::{ThemeSpecVersion, ThemeVariant};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use struct_patch::Patch;
@@ -111,32 +112,6 @@ pub enum ThemeMode {
     Dark,
     #[default]
     System,
-}
-
-/// The Material color scheme variant the application theme is built from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum ThemeVariant {
-    #[default]
-    TonalSpot,
-    Expressive,
-    Fidelity,
-    Content,
-    Neutral,
-    Monochrome,
-    Vibrant,
-    Rainbow,
-    FruitSalad,
-}
-
-/// The Material color specification the application theme follows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default, Type)]
-pub enum ThemeSpecVersion {
-    #[default]
-    #[serde(rename = "2025")]
-    V2025,
-    #[serde(rename = "2021")]
-    V2021,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default, Type)]

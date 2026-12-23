@@ -33,7 +33,7 @@ fn apply_guard(config: &ConfigValue, guard: &GuardInputs<'_>) -> ConfigValue {
 /// settings and defaults steps do.
 fn apply_tun_and_cache(config: &ConfigValue, tun: &TunParams) -> ConfigValue {
     let mut ownership = tun_ownership(tun);
-    ownership.extend(dns_ownership(tun, &DnsParams::default()));
+    ownership.extend(dns_ownership(tun, &DnsParams::default(), config));
     ownership.push(cache_ownership());
     let config = apply_settings(config, &ownership).0;
     apply_defaults(&config, &ownership).0
@@ -700,7 +700,7 @@ fn disabled_transform_engine_is_a_structured_pipeline_failure() {
 /// managed settings and defaults steps do.
 fn apply_tun_and_dns(config: &ConfigValue, tun: &TunParams, dns: &DnsParams) -> ConfigValue {
     let mut ownership = tun_ownership(tun);
-    ownership.extend(dns_ownership(tun, dns));
+    ownership.extend(dns_ownership(tun, dns, config));
     ownership.extend(hosts_ownership(dns));
     let config = apply_settings(config, &ownership).0;
     apply_defaults(&config, &ownership).0
@@ -754,6 +754,70 @@ fn tun_turns_managed_dns_on_without_filling_defaults() {
     );
 }
 
+/// The host points the system DNS at the core, which needs a listener there.
+/// A listener the user or the profile chose stays theirs.
+#[test]
+fn system_dns_takeover_fills_in_an_unset_listener() {
+    let tun = TunParams {
+        enable: true,
+        ..tun_off()
+    };
+    let cases = [
+        (json!({}), "127.0.0.1:53"),
+        (json!({ "listen": null }), "127.0.0.1:53"),
+        (json!({ "listen": "" }), "127.0.0.1:53"),
+        (json!({ "listen": "127.0.0.1:53" }), "127.0.0.1:53"),
+        (json!({ "listen": "0.0.0.0:1053" }), "0.0.0.0:1053"),
+        (json!({ "listen": "[::1]:53" }), "[::1]:53"),
+    ];
+    for (table, expected) in cases {
+        let from_profile = DnsParams {
+            system_dns_takeover: true,
+            ..DnsParams::default()
+        };
+        let result = apply_tun_and_dns(&value(json!({ "dns": table })), &tun, &from_profile);
+        assert_eq!(
+            result.to_json()["dns"]["listen"],
+            expected,
+            "profile {table}"
+        );
+
+        let managed = DnsParams {
+            system_dns_takeover: true,
+            ..managed_dns(table.clone())
+        };
+        let result = apply_tun_and_dns(&value(json!({})), &tun, &managed);
+        assert_eq!(
+            result.to_json()["dns"]["listen"],
+            expected,
+            "managed {table}"
+        );
+    }
+}
+
+#[test]
+fn no_listener_is_added_without_tun_or_a_takeover() {
+    let takeover = |table: Option<serde_json::Value>| DnsParams {
+        dns: table.map(value),
+        system_dns_takeover: true,
+        ..DnsParams::default()
+    };
+    let profile = value(json!({ "dns": { "enable": true } }));
+    let tun_on = TunParams {
+        enable: true,
+        ..tun_off()
+    };
+    for (tun, dns) in [
+        (tun_off(), takeover(None)),
+        (tun_off(), takeover(Some(json!({ "enable": true })))),
+        (tun_on, DnsParams::default()),
+        (tun_on, managed_dns(json!({ "enable": true }))),
+    ] {
+        let result = apply_tun_and_dns(&profile, &tun, &dns).to_json();
+        assert!(result["dns"].get("listen").is_none(), "{tun:?} {dns:?}");
+    }
+}
+
 #[test]
 fn profile_dns_is_untouched_while_tun_is_off() {
     let profile = value(json!({ "dns": { "enable": false, "listen": ":53" } }));
@@ -802,8 +866,8 @@ fn replaced_profile_resolvers_and_render_warnings_are_logged() {
     }));
     let dns = DnsParams {
         dns: Some(value(json!({ "enable": true }))),
-        hosts: None,
         warnings: vec!["left out".to_owned()],
+        ..DnsParams::default()
     };
 
     assert_eq!(

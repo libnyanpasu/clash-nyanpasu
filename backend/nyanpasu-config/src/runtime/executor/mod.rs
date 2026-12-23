@@ -116,6 +116,9 @@ pub struct DnsParams {
     /// Written whole over the profiles' `hosts`, removing it when empty;
     /// `None` leaves it to them.
     pub hosts: Option<ConfigValue>,
+    /// Whether the host points the system DNS at the core while TUN is on, so
+    /// the core needs a listener there.
+    pub system_dns_takeover: bool,
     /// What rendering left out, reported by the managed settings step.
     pub warnings: Vec<String>,
 }
@@ -464,7 +467,7 @@ fn run(
         selected_profile_id: selected.clone(),
         step,
     };
-    let ownership = plan::ownership(&inputs.guard, &inputs.tun, &inputs.dns);
+    let ownership = plan::ownership(&inputs.guard, &inputs.tun, &inputs.dns, &working);
     if inputs.whitelist_enabled {
         let stage1 = builtin::stage1_fields(&inputs.profiles.valid);
         let (filtered, patch) = builtin::filter_fields(&working, &stage1);

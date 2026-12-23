@@ -24,16 +24,22 @@ const PROFILE_RESOLVER_KEYS: [&str; 3] = [
     "proxy-server-nameserver-policy",
 ];
 
+/// Where the core listens for the system resolver. A system resolver address
+/// has no port, so it has to be 53.
+const SYSTEM_DNS_LISTEN: &str = "127.0.0.1:53";
+
 /// Every key post-processing decides: the guard's, then `tun`, then `dns`
-/// with what TUN needs of it, then `hosts`, then the `profile` cache.
+/// with what TUN needs of it, then `hosts`, then the `profile` cache. `config`
+/// is the profiles' result.
 pub(super) fn ownership(
     guard: &GuardInputs<'_>,
     tun: &TunParams,
     dns: &DnsParams,
+    config: &ConfigValue,
 ) -> OwnershipEntries {
     let mut entries = guard_ownership(guard);
     entries.extend(tun_ownership(tun));
-    entries.extend(dns_ownership(tun, dns));
+    entries.extend(dns_ownership(tun, dns, config));
     entries.extend(hosts_ownership(dns));
     entries.push(cache_ownership());
     entries
@@ -98,15 +104,20 @@ pub(super) fn tun_ownership(tun: &TunParams) -> OwnershipEntries {
 /// `dns`, the one place that decides it. Nyanpasu's table replaces the
 /// profiles' whole. TUN answers lookups through the core, so it turns DNS on
 /// whichever source decides the table, and fills in a fake-IP setup only
-/// where the profiles left keys out.
-pub(super) fn dns_ownership(tun: &TunParams, dns: &DnsParams) -> OwnershipEntries {
+/// where the profiles left keys out. Where the host points the system DNS at
+/// the core, an unset `listen` is filled in from either source.
+pub(super) fn dns_ownership(
+    tun: &TunParams,
+    dns: &DnsParams,
+    config: &ConfigValue,
+) -> OwnershipEntries {
     match (&dns.dns, tun.enable) {
-        (Some(table), true) => vec![("dns", Ownership::Forced(with_dns_enabled(table)))],
+        (Some(table), true) => vec![("dns", Ownership::Forced(with_tun_needs(table, dns)))],
         (Some(table), false) => vec![("dns", Ownership::Forced(table.clone()))],
         (None, true) => vec![(
             "dns",
             Ownership::Table {
-                entries: dns_entries(tun.windows_fake_ip_filter),
+                entries: dns_entries(tun, dns, config),
                 create: true,
             },
         )],
@@ -126,12 +137,15 @@ pub(super) fn hosts_ownership(dns: &DnsParams) -> OwnershipEntries {
     }
 }
 
-fn with_dns_enabled(table: &ConfigValue) -> ConfigValue {
+fn with_tun_needs(table: &ConfigValue, dns: &DnsParams) -> ConfigValue {
     let mut map = table
         .as_object_arc()
         .map(|map| (**map).clone())
         .unwrap_or_default();
     map.insert(Arc::from("enable"), ConfigValue::Bool(true));
+    if dns.system_dns_takeover && map.get("listen").is_none_or(is_unset) {
+        map.insert(Arc::from("listen"), string(SYSTEM_DNS_LISTEN));
+    }
     ConfigValue::Object(Arc::new(map))
 }
 
@@ -223,10 +237,7 @@ pub(super) fn managed_settings_logs(
             "TUN mode answers DNS through the core, so `dns.enable` is written as true",
         ));
     }
-    let replaced: Vec<String> = config
-        .as_object_arc()
-        .and_then(|root| root.get("dns"))
-        .and_then(ConfigValue::as_object_arc)
+    let replaced: Vec<String> = profile_dns(config)
         .map(|profile_dns| {
             PROFILE_RESOLVER_KEYS
                 .into_iter()
@@ -244,6 +255,13 @@ pub(super) fn managed_settings_logs(
     logs
 }
 
+fn profile_dns(config: &ConfigValue) -> Option<&Arc<ConfigObject>> {
+    config
+        .as_object_arc()
+        .and_then(|root| root.get("dns"))
+        .and_then(ConfigValue::as_object_arc)
+}
+
 fn is_empty(value: &ConfigValue) -> bool {
     match value {
         ConfigValue::Null => true,
@@ -253,7 +271,16 @@ fn is_empty(value: &ConfigValue) -> bool {
     }
 }
 
-fn dns_entries(windows_fake_ip_filter: bool) -> OwnershipEntries {
+/// A null or empty scalar, which the cores read as a missing key.
+fn is_unset(value: &ConfigValue) -> bool {
+    match value {
+        ConfigValue::Null => true,
+        ConfigValue::String(text) => text.is_empty(),
+        _ => false,
+    }
+}
+
+fn dns_entries(tun: &TunParams, dns: &DnsParams, config: &ConfigValue) -> OwnershipEntries {
     let mut entries = vec![
         ("enable", Ownership::Forced(ConfigValue::Bool(true))),
         ("enhanced-mode", Ownership::Default(string("fake-ip"))),
@@ -264,7 +291,19 @@ fn dns_entries(windows_fake_ip_filter: bool) -> OwnershipEntries {
         ),
         ("fallback", Ownership::Default(strings(&[]))),
     ];
-    if windows_fake_ip_filter {
+    if dns.system_dns_takeover {
+        // A default keeps a null the profiles wrote.
+        let own = if profile_dns(config)
+            .and_then(|dns| dns.get("listen"))
+            .is_some_and(is_unset)
+        {
+            Ownership::Forced
+        } else {
+            Ownership::Default
+        };
+        entries.push(("listen", own(string(SYSTEM_DNS_LISTEN))));
+    }
+    if tun.windows_fake_ip_filter {
         entries.push((
             "fake-ip-filter",
             Ownership::Default(strings(&[

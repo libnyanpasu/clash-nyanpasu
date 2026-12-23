@@ -149,7 +149,7 @@ fallback-filter:
 
 | 字段                              | Verge Rev                                                        | Party             | 取值与理由                                                                                              |
 | --------------------------------- | ---------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `listen`                          | `:53`                                                            | 不设              | 不设：在 53 端口监听需要权限且与本机解析器冲突；TUN 走 `dns-hijack`，不需要监听                         |
+| `listen`                          | `:53`                                                            | 不设              | 不设：在 53 端口监听需要权限且与本机解析器冲突；TUN 走 `dns-hijack`，不需要监听（macOS 例外，见 §9）    |
 | `ipv6`                            | `true`                                                           | `false`           | `false`：与现有 `overrides.ipv6` 的默认一致                                                             |
 | `fake-ip-range6`                  | `fdfe:dcba:9876::1/64`                                           | 不设              | 不设：`ipv6` 默认关                                                                                     |
 | `fake-ip-filter`                  | 9 项                                                             | 6 项              | 两者并集，去掉写法不同的重复项（`+.arpa`/`*.arpa` 取 Verge 写法）                                       |
@@ -290,6 +290,18 @@ pub struct DnsFeatures {
 ## 9. 不在范围：系统 DNS 接管
 
 两个参照都有“开 TUN 时把系统 DNS 指向公共/本地地址”的功能，且都是 issue 高发区。我们已有 `DnsController` 收敛框架，但 macOS 实现未验证、Windows/Linux 未实现，`desired()` 的产品规则也未定。另立 spec，前提是先在 macOS 上完成 `dns.rs` 注释里列出的三条验收。
+
+**2026-12-23 更新（macOS 已实现）：** Windows/Linux 仍不接管。macOS 的产品规则：
+
+- **条件**：`tun.enable` 与 `dns.enable` 均为 `true`，且 `dns.listen` 是 53 端口上的地址。通配地址按 `127.0.0.1` 接管。
+- **`listen` 未设置**（缺失、`null` 或空串）：在 macOS 上使用 mihomo 且 TUN 开启时，生成的配置写入 `127.0.0.1:53`。用户或订阅写了其他值则保留，也不接管。meow-rs 在 53 端口被占用时会退出，clash-rs 未确认，因此这两个内核不自动写入；用户自己写了 53 端口仍会接管。
+- **不接管**：任何上游使用 `system`。接管后内核读到的系统解析器就是它自己，会成环。
+- **机制**：写 `State:/Network/Service/nyanpasu-dns/DNS`，带空串的 `SupplementalMatchDomains`。只写 `ServerAddresses` 时 configd 会忽略非主服务。恢复即删除该键。
+- **降级**：写入前确认内核进程自己绑定了 53 端口，写入后确认它是 `scutil --dns` 的 resolver #1；任一失败都删除该键并记录警告，系统 DNS 保持原样，内核照常运行。
+- **恢复时机**：停止、关闭、事务失败且没有内核存活、内核崩溃后不再重启、host 启动时处理遗留记录。
+- 本地模式与 service 模式都调用 `CoreManagerBuilder::platform_dns_controller()`。
+
+真机验收：`nyanpasu-runtime` 的 `tests/macos_dns.rs`（需要 root）与 `scripts/verify-macos-dns.sh`。
 
 ## 10. 任务划分
 

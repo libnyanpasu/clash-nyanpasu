@@ -4,6 +4,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use anyhow::Context as _;
 use nyanpasu_contracts::{net::OutboundPolicy, service::ServiceHostManagement};
+use nyanpasu_core_manager::HostTun;
 use nyanpasu_paths::{PathOverrides, PathResolver};
 use nyanpasu_rpc::events::EventBus;
 use nyanpasu_rpc_protocol::{ServerInfo, ShellCapability, permission::HostTransportPolicy};
@@ -20,6 +21,13 @@ use crate::{events::WebviewEvents, ipc::Ipc};
 pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
     let executable = native_library().context("locate the application's native library")?;
     let paths = paths(app, &executable)?;
+    #[cfg(target_os = "android")]
+    let host_tun: Option<Arc<dyn HostTun>> = Some(crate::vpn::VpnTun::new(
+        app,
+        utf8(executable.with_file_name("libmihomo_vpn.so"))?,
+    ));
+    #[cfg(not(target_os = "android"))]
+    let host_tun: Option<Arc<dyn HostTun>> = None;
     let service_control = IpcServiceProcessControl::new(
         nyanpasu_ipc::client::Client::new(nyanpasu_ipc::SERVICE_PLACEHOLDER)
             .context("build the service's IPC client")?,
@@ -45,7 +53,7 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         outbound_policy: OutboundPolicy::Unrestricted,
         service_management: ServiceHostManagement::ExternallyManaged,
         service_control: Some(Arc::new(service_control)),
-        host_tun: None,
+        host_tun,
         enable_os_proxy: false,
         host_profile: HostProfile::Android,
         announced_host: None,
@@ -59,16 +67,14 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         run::activate(server.client()).await?;
         anyhow::Ok(Ipc::new(server.rpc().clone(), server.client().clone()))
     })?;
+    #[cfg(target_os = "android")]
+    crate::vpn::follow_revocation(app, ipc.client.clone())?;
     app.manage(ipc);
     Ok(())
 }
 
 fn paths(app: &tauri::App, library: &std::path::Path) -> anyhow::Result<PathResolver> {
     let data = app.path().app_data_dir()?;
-    let utf8 = |path: PathBuf| {
-        path.try_into()
-            .map_err(|_| anyhow::anyhow!("an application directory is not UTF-8"))
-    };
     // Android runs a packaged executable only from the app's native library directory.
     let core = library.with_file_name("libmihomo.so");
     let overrides = PathOverrides {
@@ -80,6 +86,11 @@ fn paths(app: &tauri::App, library: &std::path::Path) -> anyhow::Result<PathReso
         PathResolver::with_base_dirs(utf8(data.join("config"))?, utf8(data.join("data"))?)
             .with_overrides(overrides),
     )
+}
+
+fn utf8(path: PathBuf) -> anyhow::Result<camino::Utf8PathBuf> {
+    path.try_into()
+        .map_err(|_| anyhow::anyhow!("an application directory is not UTF-8"))
 }
 
 /// The loaded path of this library. Its process is `app_process`, so `current_exe` would name

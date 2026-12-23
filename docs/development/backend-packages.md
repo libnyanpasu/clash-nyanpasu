@@ -193,6 +193,25 @@ cd backend/mobile
 Without the second step the app starts and reports that no core can run. The
 release APK is unsigned.
 
+### VPN mode on Android
+
+While the app runs the core itself, TUN goes through `VpnService`. The core is still
+a child process: it inherits the device's descriptor.
+
+- `CoreManager` opens the device through the `HostTun` port at the head of a
+  transaction, points `tun` at it, and closes it once no live core uses it. A changed
+  device starts a new core process, because a descriptor is inherited only then.
+- `backend/mobile/src/vpn.rs` implements the port over a Tauri plugin. Kotlin only
+  creates the device and holds the foreground service; Rust owns the descriptor.
+- The app runs `libmihomo_vpn.so`, the Linux build of mihomo, while the device is
+  open. The Android build reads `/data/system/packages.xml` before it opens any TUN,
+  which an app may not do.
+- The app's own package is excluded from the VPN, so the core's connections leave it.
+- Only a core that uses the device inherits it (`HostTun::set_inheritable`). Any other
+  child would keep the VPN up after the app closed it.
+- When Android ends the VPN, the app turns TUN mode off. Swiping the app away does not
+  end it: the process stays until TUN is off, and a new activity gets a new window.
+
 ### Service mode on Android
 
 `nyanpasu-service` runs as root from a KernelSU module, whose scripts are in

@@ -1937,10 +1937,12 @@ name = "clash-nyanpasu-mobile"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "camino",
  "libc",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core",
+ "nyanpasu-core-manager",
  "nyanpasu-ipc",
  "nyanpasu-paths",
  "nyanpasu-rpc",

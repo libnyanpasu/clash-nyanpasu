@@ -1,11 +1,13 @@
 package moe.elaina.clash.nyanpasu
 
+import android.net.VpnService
 import android.os.Bundle
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +17,14 @@ class MainActivity : TauriActivity() {
 
   /** The covered CSS pixels as "top,right,bottom,left"; read off the main thread. */
   @Volatile private var safeArea = "0,0,0,0"
+
+  private val vpnConsent =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val allowed = result.resultCode == RESULT_OK
+      webView?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('nyanpasu:vpn-consent', { detail: $allowed }))", null
+      )
+    }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -42,6 +52,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
     webView.addJavascriptInterface(SystemBars(), "__NYANPASU_SYSTEM_BARS__")
+    webView.addJavascriptInterface(Vpn(), "__NYANPASU_VPN__")
     onBackPressedDispatcher.addCallback(this, PageBack(webView))
   }
 
@@ -55,6 +66,16 @@ class MainActivity : TauriActivity() {
         onBackPressedDispatcher.onBackPressed()
         isEnabled = true
       }
+    }
+  }
+
+  private inner class Vpn {
+    /** Whether the user allowed the VPN. If not, asks and reports the answer as an event. */
+    @JavascriptInterface
+    fun prepare(): Boolean {
+      val request = VpnService.prepare(this@MainActivity) ?: return true
+      runOnUiThread { vpnConsent.launch(request) }
+      return false
     }
   }
 

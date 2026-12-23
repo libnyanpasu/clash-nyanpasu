@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">"Clash Nyanpasu"</string>
     <string name="main_activity_title">"Clash Nyanpasu"</string>
+    <string name="vpn_channel">VPN</string>
+    <string name="vpn_active">The VPN is on</string>
+    <string name="vpn_disconnect">Disconnect</string>
 </resources>

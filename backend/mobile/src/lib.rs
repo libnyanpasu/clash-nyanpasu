@@ -7,6 +7,8 @@ mod events;
 mod icons;
 mod ipc;
 mod setup;
+#[cfg(target_os = "android")]
+mod vpn;
 
 /// The host of the packaged frontend on Android.
 const APP_HOST: &str = "tauri.localhost";
@@ -18,7 +20,10 @@ const DECLARE_SURFACE: &str = "window.__NYANPASU_SURFACE__ = 'mobile'";
 pub fn run() {
     #[cfg(target_os = "android")]
     trust_system_certificates();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(vpn::plugin());
+    let app = builder
         .plugin(
             tauri_plugin_opener::Builder::new()
                 .open_js_links_on_click(false)
@@ -37,17 +42,7 @@ pub fn run() {
         })
         .setup(|app| {
             setup::setup(app)?;
-            let handle = app.handle().clone();
-            tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/main".into()))
-                .initialization_script(DECLARE_SURFACE)
-                .on_navigation(move |url| {
-                    let internal = url.host_str() == Some(APP_HOST);
-                    if !internal {
-                        open_outside(&handle, url.to_string());
-                    }
-                    internal
-                })
-                .build()?;
+            main_window(app.handle()).build()?;
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -55,13 +50,42 @@ pub fn run() {
     app.run(|app, event| {
         use tauri::Manager as _;
 
-        if let tauri::RunEvent::Exit = event
-            && let Some(ipc) = app.try_state::<ipc::Ipc>()
-        {
-            ipc.client.request_shutdown();
-            tauri::async_runtime::block_on(ipc.client.wait_shutdown());
+        match event {
+            tauri::RunEvent::Exit => {
+                if let Some(ipc) = app.try_state::<ipc::Ipc>() {
+                    ipc.client.request_shutdown();
+                    tauri::async_runtime::block_on(ipc.client.wait_shutdown());
+                }
+            }
+            // The user swiped the app away, which should not disconnect the VPN.
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if vpn::is_open(app) => api.prevent_exit(),
+            #[cfg(target_os = "android")]
+            tauri::RunEvent::ActivityRequested { activity_id, .. } => {
+                if let Err(error) = main_window(app).activity_id(activity_id).build() {
+                    tracing::error!(%error, "failed to open the window again");
+                }
+            }
+            _ => {}
         }
     });
+}
+
+fn main_window(
+    app: &tauri::AppHandle,
+) -> tauri::WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle> {
+    let handle = app.clone();
+    tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("/main".into()))
+        .initialization_script(DECLARE_SURFACE)
+        .on_navigation(move |url| {
+            let internal = url.host_str() == Some(APP_HOST);
+            if !internal {
+                open_outside(&handle, url.to_string());
+            }
+            internal
+        })
 }
 
 /// Opens a link in the system browser. The webview is the whole app, so it never leaves its page.

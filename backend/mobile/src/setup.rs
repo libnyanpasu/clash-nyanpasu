@@ -9,6 +9,7 @@ use nyanpasu_rpc::events::EventBus;
 use nyanpasu_rpc_protocol::{ServerInfo, ShellCapability, permission::HostTransportPolicy};
 use nyanpasu_server::{
     compose::{HostProfile, Server, ServerSetupArgs, TrafficDbMode},
+    ipc_service::IpcServiceProcessControl,
     logging, run,
 };
 use tauri::Manager as _;
@@ -19,6 +20,10 @@ use crate::{events::WebviewEvents, ipc::Ipc};
 pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
     let executable = native_library().context("locate the application's native library")?;
     let paths = paths(app, &executable)?;
+    let service_control = IpcServiceProcessControl::new(
+        nyanpasu_ipc::client::Client::new(nyanpasu_ipc::SERVICE_PLACEHOLDER)
+            .context("build the service's IPC client")?,
+    );
     paths.create_base_dirs()?;
     let jobs_capture = nyanpasu_core::client::jobs::capture();
     let (logger, _) = logging::start(&paths, jobs_capture.clone(), |_| {})?;
@@ -39,6 +44,8 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         allow_external_profiles: true,
         outbound_policy: OutboundPolicy::Unrestricted,
         service_management: ServiceHostManagement::ExternallyManaged,
+        service_control: Some(Arc::new(service_control)),
+        host_tun: None,
         enable_os_proxy: false,
         host_profile: HostProfile::Android,
         announced_host: None,

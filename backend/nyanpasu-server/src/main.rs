@@ -221,6 +221,8 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             } else {
                 ServiceHostManagement::Installable
             },
+            service_control: None,
+            host_tun: None,
             enable_os_proxy: !is_openwrt && !is_android,
             host_profile,
             announced_host: options.announced_host,

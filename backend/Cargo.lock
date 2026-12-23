@@ -1941,6 +1941,7 @@ dependencies = [
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core",
+ "nyanpasu-ipc",
  "nyanpasu-paths",
  "nyanpasu-rpc",
  "nyanpasu-rpc-protocol",

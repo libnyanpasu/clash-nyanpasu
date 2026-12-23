@@ -57,6 +57,7 @@ nyanpasu-logging = { path = '../nyanpasu-runtime/crates/nyanpasu-logging', featu
   'specta'
 ] }
 nyanpasu-ipc = { workspace = true }
+nyanpasu-core-manager = { workspace = true }
 nyanpasu-utils = { workspace = true, features = ['atomic_fs'] }
 anyhow = '1'
 async-trait = '0.1'

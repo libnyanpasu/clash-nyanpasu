@@ -659,6 +659,32 @@ test('the color library stands on libraries only, with no workspace or GUI packa
   )
 })
 
+test('the theme library stands on the color library alone among workspace packages', () => {
+  const workspaceMembers = [
+    'nyanpasu-theme',
+    'nyanpasu-color',
+    'nyanpasu-config',
+  ]
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme',
+      'nyanpasu-theme v0.1.0\nnyanpasu-color v0.1.0\nserde v1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme',
+      'nyanpasu-theme v0.1.0\nnyanpasu-config v0.1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    ['nyanpasu-theme must not depend on nyanpasu-config'],
+  )
+})
+
 test('the RPC macro stands on syntax libraries only, with no workspace package', () => {
   const workspaceMembers = [
     'nyanpasu-rpc-macro',

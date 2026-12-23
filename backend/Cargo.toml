@@ -21,6 +21,7 @@ members = [
   'nyanpasu-helper',
   'nyanpasu-color',
   'nyanpasu-config',
+  'nyanpasu-theme',
   'nyanpasu-contracts',
   'nyanpasu-persistence',
   'nyanpasu-profile-io',

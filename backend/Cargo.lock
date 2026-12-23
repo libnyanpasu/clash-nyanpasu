@@ -7706,6 +7706,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nyanpasu-theme"
+version = "0.1.0"
+dependencies = [
+ "nyanpasu-color",
+ "serde",
+ "serde_json",
+ "specta",
+]
+
+[[package]]
 name = "nyanpasu-traffic"
 version = "0.1.0"
 dependencies = [

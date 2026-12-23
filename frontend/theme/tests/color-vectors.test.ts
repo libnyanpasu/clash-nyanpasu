@@ -15,12 +15,15 @@ import {
 } from '@material/material-color-utilities'
 import {
   createTheme,
+  getSyntaxColors,
   THEME_COLOR_ROLES,
+  ThemeMode,
   type ThemeSpecVersion,
   type ThemeVariant,
 } from '../src'
 
 const FIXTURES = '../../../backend/nyanpasu-color/tests/fixtures'
+const THEME_FIXTURES = '../../../backend/nyanpasu-theme/tests/fixtures'
 
 const hex = (argb: number) => hexFromArgb(argb).slice(1)
 // The Rust side names variants and roles in PascalCase.
@@ -328,5 +331,36 @@ test('quantize and score vectors', async () => {
 
   await expect(`${[...quantized, ...scored].join('\n')}\n`).toMatchFileSnapshot(
     `${FIXTURES}/quantize.txt`,
+  )
+})
+
+test('theme and syntax color vectors', async () => {
+  // The object the web UI passes around, to pin the Rust serialization to it.
+  const { palette } = createTheme('#1867c0')
+
+  await expect(`${JSON.stringify(palette)}\n`).toMatchFileSnapshot(
+    `${THEME_FIXTURES}/theme.txt`,
+  )
+
+  const lines: string[] = []
+
+  for (const seed of SEEDS) {
+    for (const variant of ['tonalSpot', 'vibrant', 'monochrome'] as const) {
+      const theme = createTheme(seed, { variant }).palette
+
+      for (const mode of [ThemeMode.LIGHT, ThemeMode.DARK] as const) {
+        const colors = Object.values(getSyntaxColors(theme, mode))
+
+        lines.push(
+          [seed, pascal(variant), pascal(mode), ...colors]
+            .map((field) => field.replace('#', ''))
+            .join(' '),
+        )
+      }
+    }
+  }
+
+  await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot(
+    `${THEME_FIXTURES}/syntax.txt`,
   )
 })

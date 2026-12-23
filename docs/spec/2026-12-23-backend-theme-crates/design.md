@@ -84,7 +84,7 @@ pub fn source_colors_from_image(bytes: &[u8]) -> Result<Vec<Argb>, ImageSourceEr
 - `Role` 与 `ColorScheme` 在 `nyanpasu-color` 由同一份声明宏生成，角色列表只写一次；`ColorScheme` 的 serde 名为 camelCase，按声明顺序序列化。`Theme` 的 JSON 与 TS `Theme` 同形（颜色为数字）。`SyntaxColors` 也用数字，TS 现有的 `#rrggbb` 字符串在前端适配层转换。
 - `ThemeOptions::default()`：`DEFAULT_SOURCE`、`TonalSpot`、`0.0`、`V2025`（MCU 自己的默认 spec 是 2021，不沿用）。
 - `contrast_level` 非有限值按 0 处理，其余原样传入（YAML 可以写出 `.nan`）。
-- `DEFAULT_SOURCE` 取配置默认值，使原生窗口与全新安装的主界面一致；`core` 加一条测试断言两者相等。
+- `DEFAULT_SOURCE` 与前端的回退色相同，用于跟随系统但系统没有强调色的情况。读取系统强调色由宿主负责，再经 `ThemeOptions::source` 传入。该值在 Rust 侧没有可对照的配置默认值，前端改用后端算色时应删掉它自己的常量。
 - 空像素、`max_colors == 0`、总数为 0、非有限 `Hct::new` 参数、`hue == 360.0` 的索引边界都不得 panic。
 - 小进程需要动态配色时，宿主只传 `ThemeOptions` 的四个值，子进程用同一 crate 计算，不传整张色表，也不需要生成静态 `.slint` 色表。
 
@@ -171,5 +171,5 @@ pub fn source_colors_from_image(bytes: &[u8]) -> Result<Vec<Argb>, ImageSourceEr
 2. dislike、temperature、dynamic color 2021 + 2025、变体；`scheme` 向量。
 3. 量化与打分；对应向量。
 4. `nyanpasu-config` 改用 `nyanpasu-color` 的主题枚举；确认绑定无差异。
-5. `nyanpasu-theme`：`generate`、语法色；该 crate 的登记项；`core` 默认种子断言。
+5. `nyanpasu-theme`：`generate`、语法色；该 crate 的登记项。
 6. `image` feature 与取色测试。

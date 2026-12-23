@@ -55,7 +55,10 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
   },
   {
     // Color vectors: a frontend test writes them, backend tests read them.
-    patterns: ['backend/nyanpasu-color/tests/fixtures/**'],
+    patterns: [
+      'backend/nyanpasu-color/tests/fixtures/**',
+      'backend/nyanpasu-theme/tests/fixtures/**',
+    ],
     parts: ['frontend', 'backend'],
   },
   {

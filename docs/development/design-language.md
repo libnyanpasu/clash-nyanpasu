@@ -132,6 +132,20 @@ The bottom bar is the floating glass pill with icon-only items: `64px` high, `16
 
 Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections`, the nodes of a proxy group, the rules list, the logs lists and traffic use this.
 
+## Context menus
+
+`ContextMenu` has one style, modeled on the menu the AOSP launcher opens on a long press of the home screen: an opaque `surface-container-high` panel whose rows span its full width, with no inner padding, gaps or per-item cards. It has no `variant` or `surface` prop; do not restyle it per page. The live specimen is in gallery under `#components/overlays`.
+
+| Density       | Opened with    | Row height | Panel corner | Icon | Minimum width |
+| ------------- | -------------- | ---------- | ------------ | ---- | ------------- |
+| `compact`     | Mouse          | `36px`     | `20px`       | `18` | `176px`       |
+| `comfortable` | Touch or a pen | `52px`     | `28px`       | `20` | `216px`       |
+
+- The density follows the pointer that opens the menu, not the window width or the OS, so a touchscreen laptop gets the right one each time. Do not pass `density` in the app; the prop exists to pin one in a specimen or test.
+- Put the icon and the label directly in the item (`<EditRounded /><span>Edit</span>`). The menu sizes the icons, so do not give them a size class.
+- The menu grows from the pointer without the slide other popups have, because a row that passes under the pointer is selected when the button is released.
+- Separate groups of actions with `ContextMenuSeparator`, not with extra spacing.
+
 ## Popup reveal motion
 
 Floating overlays (`Popover`, `DropdownMenu`, `ContextMenu`, `Menubar`, `SplitButton`, `Select`, and `HoverCard`) share `getPopupRevealMotion()` from `@nyanpasu/ui/m3e-motion`. It animates GPU-composited `scaleX` / `scaleY`, directional `x` / `y`, and `opacity` from the collision-resolved `data-side` transform-origin, intentionally avoiding `clip-path: inset(... round ...)` so `corner-shape: superellipse(1.25)` borders and outer drop shadows are never clipped.
@@ -181,6 +195,27 @@ Prefer `@nyanpasu/ui` `ScrollArea` (and `AppContentScrollArea` for full-page out
 
 - **Compatibility alias:** `@nyanpasu/ui/snackbar` (`SnackbarProvider`, `useSnackbar`, `Snackbar`) forwards directly to `ToastProvider` / `useToast` with zero legacy Snackbar styling or extra viewports.
 - **Anti-spam contract (`ToastProvider`):** At most one `Toast` is visible at once. Duplicate `key` / `message` calls refresh the active timer and play a subtle tactile pulse (or no-op when queued). Queue depth is capped (`maxQueue = 3` by default), dropping burst overflow silently.
+
+### Toast copy
+
+**A toast is one sentence: pass `message` only.** The pill is small and draws `title`
+on the same line as `message`, so a title that names the feature or the action makes
+the user read it twice:
+
+| Toast                       | Renders as                                          |
+| --------------------------- | --------------------------------------------------- |
+| `title` + `message` (wrong) | **Developer Mode** Developer mode has been enabled. |
+| `message` only (correct)    | Developer mode has been enabled.                    |
+
+Pass `title` only when it carries information the message does not, and the message
+cannot be read without it. Activity notices are the example: the title says what
+happened (or how many items are grouped) and the message names the affected source.
+A title that repeats the message, names the control the user just used, or is a
+generic word such as "Success" or "Notice" adds nothing.
+
+When a dialog or native notification becomes a toast, do not carry its title over:
+those surfaces need a heading, a pill does not. Rewrite the message so it stands
+alone, and delete the title's i18n key from every locale if nothing else uses it.
 
 ## Floating layer stacking and automatic bottom clearance
 

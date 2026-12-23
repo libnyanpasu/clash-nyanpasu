@@ -367,15 +367,15 @@ export function GuidelinesPage() {
 
       <GuidelineComparison
         title="11. Native Touch Text Selection vs. Modal Context Menu Hijack"
-        rule="Per docs/development/typescript.md, intercept subtree events with React *Capture props across all trigger modalities (button === 2, pointerType !== 'mouse', and contextmenu). On selectable text and text inputs, touch long-press yields to native selection handles and -webkit-touch-callout: default, using M3E/A17 primary-container highlights and glass menu surfaces."
+        rule="Per docs/development/typescript.md, intercept subtree events with React *Capture props across all trigger modalities (button === 2, pointerType !== 'mouse', and contextmenu). On selectable text and text inputs, touch long-press yields to native selection handles and -webkit-touch-callout: default, using M3E/A17 primary-container highlights."
         doTitle="Respect user-select + A17 tokens"
-        doNote="UI chrome opens the frosted-glass ContextMenu; selectable text keeps native handles unobstructed with tonal primary-container highlighting."
+        doNote="UI chrome opens the ContextMenu; selectable text keeps native handles unobstructed with tonal primary-container highlighting."
         doDemo={
           <div className="flex flex-col gap-2 text-xs">
             <div className="bg-surface-container-high border-outline-variant/40 text-on-surface rounded-large border px-3 py-2">
               <span className="font-medium">select-none chrome</span> →{' '}
               <span className="text-on-surface-variant">
-                touch/pen + right-click glass menu
+                touch/pen + right-click menu
               </span>
             </div>
             <div className="bg-surface-container-low border-outline-variant/40 text-on-surface rounded-large border px-3 py-2 select-text">

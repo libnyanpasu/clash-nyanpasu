@@ -1,23 +1,26 @@
 import '@/assets/styles/index.css'
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
-import { useState } from 'react'
+import { useState, type PropsWithChildren } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import {
-  SystemProxyButton,
-  TunModeButton,
-  TransparentProxyButton as WidgetTransparentProxyButton,
-} from '@/components/settings/system-proxy'
+import { CapabilitiesProvider } from '@/components/auth/capabilities'
+import { TransparentProxyButton as WidgetTransparentProxyButton } from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
-import TransparentProxyButton from '../src/pages/(main)/main/settings/system/proxy/_modules/transparent-proxy-button'
+import CaptureTileGrid from '../src/pages/(main)/main/settings/system/proxy/_modules/capture-tile-grid'
+import SystemProxyTile from '../src/pages/(main)/main/settings/system/proxy/_modules/system-proxy-tile'
+import TransparentProxyTile from '../src/pages/(main)/main/settings/system/proxy/_modules/transparent-proxy-tile'
+import TunModeTile from '../src/pages/(main)/main/settings/system/proxy/_modules/tun-mode-tile'
 import { AllPermissions } from './all-permissions'
+import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 const backend = vi.hoisted(() => ({
   values: {} as Record<string, unknown>,
   supported: true,
   actualActive: false,
   actualMode: null as string | null,
+  systemProxy: undefined as
+    { enable: boolean; host: string; port: number; server: string } | undefined,
   upsert: vi.fn(),
   invalidate: vi.fn(),
 }))
@@ -31,6 +34,10 @@ vi.mock('@nyanpasu/query', () => ({
   useClashSetting: (key: string) => ({ value: backend.values[key] }),
   useClashSystemSetting: (key: string) => ({ value: backend.values[key] }),
   useClashSettings: () => ({ query: { data: undefined } }),
+  useSystemProxy: () => ({ data: backend.systemProxy }),
+  useConfigFeatures: () => ({
+    data: { tun: { stack: { kind: 'values' } } },
+  }),
   useClashSystemSettings: () => {
     const [value, setValue] = useState(backend.values)
     return {
@@ -92,7 +99,31 @@ vi.mock('@/components/providers/block-task-provider', () => ({
     isPending: false,
   }),
 }))
+vi.mock('@/utils/clipboard', () => ({ writeClipboardText: vi.fn() }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
+
+/** The default test commands are the HTTP ones, which lack `get_sysproxy`. */
+function withSysProxy({ children }: PropsWithChildren) {
+  return (
+    <CapabilitiesProvider
+      snapshot={{
+        ...DEFAULT_TEST_CAPABILITIES,
+        commands: [
+          ...DEFAULT_TEST_CAPABILITIES.commands,
+          {
+            name: 'get_sysproxy',
+            effect: 'query',
+            permission: { resource: 'system', access: 'read' },
+            sensitive: true,
+            allowed: true,
+          },
+        ],
+      }}
+    >
+      {children}
+    </CapabilitiesProvider>
+  )
+}
 
 async function setup(
   onTestFinished: (fn: () => Promise<void>) => void,
@@ -116,7 +147,7 @@ async function setup(
   backend.actualMode = null
   backend.upsert.mockResolvedValue(undefined)
   backend.invalidate.mockResolvedValue(undefined)
-  const view = await render(<TransparentProxyButton />, {
+  const view = await render(<TransparentProxyTile />, {
     wrapper: AllPermissions,
   })
   onTestFinished(async () => {
@@ -156,19 +187,13 @@ test('opens a dialog with a link to service settings when service mode is off', 
     name: m.settings_clash_transparent_proxy_label(),
     exact: false,
   })
-  await expect
-    .element(
-      view.getByText(
-        m.settings_clash_transparent_proxy_service_mode_required(),
-      ),
-    )
-    .not.toBeInTheDocument()
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
   await button.click()
   await expect
     .element(
-      view.getByText(
-        m.settings_clash_transparent_proxy_service_mode_required(),
-      ),
+      view
+        .getByRole('dialog')
+        .getByText(m.settings_clash_transparent_proxy_service_mode_required()),
     )
     .toBeInTheDocument()
   await expect
@@ -193,7 +218,7 @@ test('shows the unsupported-service reason on click', async ({
 }) => {
   const view = await setup(onTestFinished)
   backend.supported = false
-  await view.rerender(<TransparentProxyButton />)
+  await view.rerender(<TransparentProxyTile />)
   await view
     .getByRole('button', {
       name: m.settings_clash_transparent_proxy_label(),
@@ -202,7 +227,9 @@ test('shows the unsupported-service reason on click', async ({
     .click()
   await expect
     .element(
-      view.getByText(m.settings_clash_transparent_proxy_status_unsupported()),
+      view
+        .getByRole('dialog')
+        .getByText(m.settings_clash_transparent_proxy_status_unsupported()),
     )
     .toBeInTheDocument()
   await expect
@@ -220,7 +247,11 @@ test('shows the TUN conflict on click', async ({ onTestFinished }) => {
     })
     .click()
   await expect
-    .element(view.getByText(m.error_transparent_proxy_tun_conflict()))
+    .element(
+      view
+        .getByRole('dialog')
+        .getByText(m.error_transparent_proxy_tun_conflict()),
+    )
     .toBeInTheDocument()
   expect(backend.upsert).not.toHaveBeenCalled()
 })
@@ -281,7 +312,7 @@ test('does not enable capture when port configuration fails', async ({
   })
 })
 
-test('keeps the same button shape and surface when activation is unavailable', async ({
+test('keeps the same tile shape and surface when activation is unavailable', async ({
   onTestFinished,
 }) => {
   backend.values = {
@@ -293,10 +324,10 @@ test('keeps the same button shape and surface when activation is unavailable', a
     transparent_proxy: { mode: 'disabled' },
   }
   const view = await render(
-    <>
-      <SystemProxyButton />
-      <TransparentProxyButton />
-    </>,
+    <CaptureTileGrid>
+      <SystemProxyTile />
+      <TransparentProxyTile />
+    </CaptureTileGrid>,
 
     { wrapper: AllPermissions },
   )
@@ -328,7 +359,7 @@ test('TUN cannot be enabled while transparent capture is configured', async ({
     enable_tun_mode: false,
     transparent_proxy: { mode: 'tproxy' },
   }
-  const view = await render(<TunModeButton />, { wrapper: AllPermissions })
+  const view = await render(<TunModeTile />, { wrapper: AllPermissions })
   onTestFinished(async () => {
     await view.unmount()
     vi.clearAllMocks()
@@ -340,6 +371,102 @@ test('TUN cannot be enabled while transparent capture is configured', async ({
       }),
     )
     .toBeDisabled()
+})
+
+const shapeIn = (element: Element) =>
+  element.querySelector('[data-slot="capture-tile-shape"]')
+
+test('shows the shape only on an active tile', async ({ onTestFinished }) => {
+  const view = await setup(onTestFinished)
+  const button = view.getByRole('button', {
+    name: m.settings_clash_transparent_proxy_label(),
+  })
+  await expect.element(button).toHaveAttribute('aria-pressed', 'false')
+  expect(shapeIn(button.element())).toBeNull()
+
+  await button.click()
+  await expect.element(button).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => shapeIn(button.element())).not.toBeNull()
+
+  await button.click()
+  await expect.element(button).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(() => shapeIn(button.element())).toBeNull()
+})
+
+test('shows the server address only to a caller that may read it', async ({
+  onTestFinished,
+}) => {
+  backend.values = { enable_system_proxy: true }
+  backend.systemProxy = {
+    enable: true,
+    host: '127.0.0.1',
+    port: 7890,
+    server: '',
+  }
+  const tile = <SystemProxyTile />
+  const view = await render(tile, { wrapper: withSysProxy })
+  const denied = await render(tile, { wrapper: AllPermissions })
+  onTestFinished(async () => {
+    await view.unmount()
+    await denied.unmount()
+    backend.systemProxy = undefined
+    vi.clearAllMocks()
+  })
+  const [allowedTile, deniedTile] = Array.from(
+    document.querySelectorAll('[data-slot="capture-tile-description"]'),
+  )
+  expect(allowedTile.textContent).toBe('127.0.0.1:7890')
+  expect(deniedTile.textContent).toBe(
+    m.settings_system_proxy_capture_system_proxy_description(),
+  )
+})
+
+test('shows why a mode is unavailable inside its tile', async ({
+  onTestFinished,
+}) => {
+  const view = await setup(onTestFinished, { enable_tun_mode: true })
+  const button = view.getByRole('button', {
+    name: m.settings_clash_transparent_proxy_label(),
+  })
+  await expect
+    .element(button)
+    .toHaveAccessibleDescription(m.error_transparent_proxy_tun_conflict())
+  expect(button.element().textContent).toContain(
+    m.settings_system_proxy_capture_state_unavailable(),
+  )
+})
+
+test('two tiles fill the row when the transparent one is hidden', async ({
+  onTestFinished,
+}) => {
+  backend.values = { core: 'clash-rs', transparent_proxy: { mode: 'disabled' } }
+  const view = await render(
+    <div style={{ width: 800 }}>
+      <CaptureTileGrid>
+        <SystemProxyTile />
+        <TunModeTile />
+        <TransparentProxyTile />
+      </CaptureTileGrid>
+    </div>,
+    { wrapper: AllPermissions },
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+  const tiles = view.container.querySelectorAll('[data-slot="capture-tile"]')
+  expect(tiles).toHaveLength(2)
+  const grid = view.container
+    .querySelector('[data-slot="capture-tile-grid"]')!
+    .getBoundingClientRect()
+  const [first, second] = Array.from(tiles, (tile) =>
+    tile.getBoundingClientRect(),
+  )
+  expect(first.left).toBeCloseTo(grid.left)
+  expect(second.right).toBeCloseTo(grid.right)
+  expect(second.top).toBe(first.top)
+  expect(second.width).toBeCloseTo(first.width)
+  expect(second.height).toBe(first.height)
 })
 
 test('the dashboard shortcut uses the same capture action', async ({

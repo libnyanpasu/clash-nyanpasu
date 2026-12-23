@@ -251,13 +251,11 @@ function ProxyShortcutsButtons({ preview }: { preview: boolean }) {
             />
           ) : button === 'system' ? (
             <SystemProxyButton
-              presentation="cookie"
               elastic={config.layout === 'flex'}
               disabled={!interactive}
             />
           ) : button === 'tun' ? (
             <TunModeButton
-              presentation="cookie"
               elastic={config.layout === 'flex'}
               disabled={!interactive}
             />

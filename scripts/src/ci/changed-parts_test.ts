@@ -27,6 +27,11 @@ test('files map to the parts that check them', () => {
     ['frontend/rpc/package.json', ['frontend']],
     ['frontend/rpc/src/rpc-bindings.ts', ['backend', 'frontend']],
     ['frontend/query/src/query-bindings.ts', ['backend', 'frontend']],
+    ['backend/nyanpasu-color/tests/fixtures/hct.txt', ['backend', 'frontend']],
+    [
+      'backend/nyanpasu-theme/tests/fixtures/syntax.txt',
+      ['backend', 'frontend'],
+    ],
     ['backend/tauri/src/main.rs', ['backend']],
     ['backend/nyanpasu-runtime', ['backend']],
     ['backend/enable-loopback', ['backend']],

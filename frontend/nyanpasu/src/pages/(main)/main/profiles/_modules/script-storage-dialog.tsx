@@ -711,7 +711,7 @@ export function ScriptStorageContextMenuItem({
       onClick={onSelect}
       data-slot="profile-context-script-storage"
     >
-      <StorageRounded className="size-4" aria-hidden />
+      <StorageRounded aria-hidden />
       <span>{m.profile_script_storage_title()}</span>
     </ContextMenuItem>
   )

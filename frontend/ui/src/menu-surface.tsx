@@ -229,6 +229,7 @@ export function preserveSubmenuOnEnterContent(
 export function MenuSurface({
   asChild,
   surface = 'solid',
+  slide,
   children,
   className,
   style,
@@ -238,6 +239,7 @@ export function MenuSurface({
 }: ComponentProps<typeof motion.div> & {
   asChild?: boolean
   surface?: MenuSurfaceVariant
+  slide?: boolean
   'data-side'?: string
   'data-align'?: string
 }) {
@@ -246,6 +248,7 @@ export function MenuSurface({
   const reveal = getPopupRevealMotion({
     side,
     speed: 'fast',
+    slide,
     reducedMotion: reduceMotion,
   })
 

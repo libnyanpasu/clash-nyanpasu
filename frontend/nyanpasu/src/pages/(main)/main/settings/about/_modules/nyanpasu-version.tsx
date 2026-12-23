@@ -31,7 +31,6 @@ export default function NyanpasuVersion() {
     if (result.unlocked) {
       unlockDebug()
       toast.show({
-        title: m.settings_developer_mode_enabled_title(),
         message: m.settings_developer_mode_enabled_message(),
         duration: 'long',
       })

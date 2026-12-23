@@ -53,6 +53,8 @@ type RankingConfig = ReportWidgetConfig & {
 
 export type SubscriptionQuotaWaveStyle = 'filled' | 'outline'
 
+export type SubscriptionQuotaDisplay = 'water' | 'progress' | 'tank'
+
 export type ProviderReference = { kind: 'proxy' | 'rule'; name: string }
 
 export type WidgetConfigs = {
@@ -61,6 +63,7 @@ export type WidgetConfigs = {
     target: SubscriptionTarget
     showExpiry: boolean
     showProgress: boolean
+    display: SubscriptionQuotaDisplay
     waveStyle: SubscriptionQuotaWaveStyle
     animateWave: boolean
     expiryWarningDays: number
@@ -134,6 +137,7 @@ export const DEFAULT_WIDGET_CONFIGS: WidgetConfigs = {
     target: { kind: 'current' },
     showExpiry: true,
     showProgress: true,
+    display: 'water',
     waveStyle: 'filled',
     animateWave: true,
     expiryWarningDays: 7,
@@ -356,6 +360,10 @@ export function normalizeWidgetConfigStorage(
           (candidate === 'both' ||
             candidate === 'down' ||
             candidate === 'up')) ||
+        (key === 'display' &&
+          (candidate === 'water' ||
+            candidate === 'progress' ||
+            candidate === 'tank')) ||
         (key === 'waveStyle' &&
           (candidate === 'filled' || candidate === 'outline')) ||
         (key === 'order' &&

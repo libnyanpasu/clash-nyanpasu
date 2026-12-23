@@ -193,7 +193,7 @@ const GroupNavItem = memo(function GroupNavItem({
           disabled={!place || place.index === 0}
           onClick={() => moveGroupBy(group.name, -1)}
         >
-          <ArrowUpwardRounded className="size-4" />
+          <ArrowUpwardRounded />
           <span>{m.profile_folder_move_up()}</span>
         </ContextMenuItem>
 
@@ -201,7 +201,7 @@ const GroupNavItem = memo(function GroupNavItem({
           disabled={!place || place.index === place.count - 1}
           onClick={() => moveGroupBy(group.name, 1)}
         >
-          <ArrowDownwardRounded className="size-4" />
+          <ArrowDownwardRounded />
           <span>{m.profile_folder_move_down()}</span>
         </ContextMenuItem>
       </RegisterContextMenuContent>

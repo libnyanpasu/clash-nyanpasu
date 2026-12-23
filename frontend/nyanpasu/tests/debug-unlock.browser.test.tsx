@@ -204,11 +204,12 @@ test('5 rapid taps unlock developer options with a toast, persist across remount
   }
 
   await expect
-    .element(view.getByText(m.settings_developer_mode_enabled_title()))
-    .toBeInTheDocument()
-  await expect
     .element(view.getByText(m.settings_developer_mode_enabled_message()))
     .toBeInTheDocument()
+  // The sentence already names the feature, so the pill carries no title.
+  expect(document.querySelector('[data-slot="toast"]')?.textContent).toBe(
+    m.settings_developer_mode_enabled_message(),
+  )
   await expect
     .element(
       view.getByRole('link', {

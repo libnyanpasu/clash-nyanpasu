@@ -222,12 +222,13 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use nyanpasu_color::{ThemeSpecVersion, ThemeVariant};
     use nyanpasu_config::{
         application::{
             ClashCore, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NoticeAcceptance,
             NoticeRevision, ProxiesSelectorMode, ReleaseChannel, StatisticWidgetVariant, ThemeMode,
-            ThemeSpecVersion, ThemeVariant, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
-            WindowCloseBehavior, WindowCloseSettings,
+            TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, WindowCloseBehavior,
+            WindowCloseSettings,
         },
         clash::config::{
             ClashConfigPatch,

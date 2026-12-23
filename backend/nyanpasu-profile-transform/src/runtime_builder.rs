@@ -188,9 +188,22 @@ pub fn derive_tun_flavor(core: ClashCore, selected: SelectedTunStack<'_>) -> Tun
     }
 }
 
+/// Whether the core gets a DNS listener for the system resolver when none is
+/// set. Only macOS hosts take over the system DNS (`MacosDnsController` in
+/// nyanpasu-core-manager), and only mihomo keeps running when port 53 is taken:
+/// meow-rs exits, and clash-rs is unconfirmed, so a listener the user did not
+/// ask for could stop those cores from starting.
+fn takes_over_system_dns(core: ClashCore, macos: bool) -> bool {
+    macos && matches!(core, ClashCore::Mihomo | ClashCore::MihomoAlpha)
+}
+
 /// The `dns` and `hosts` tables Nyanpasu writes, rendered for the core's
 /// `features`. A core without a `dns` table gets neither.
-fn derive_dns_params(clash: &ClashConfig, features: &DnsFeatures) -> DnsParams {
+fn derive_dns_params(
+    clash: &ClashConfig,
+    features: &DnsFeatures,
+    system_dns_takeover: bool,
+) -> DnsParams {
     let dns = clash.managed_dns().and_then(|dns| dns.render(features));
     let hosts = clash
         .managed_hosts()
@@ -205,6 +218,7 @@ fn derive_dns_params(clash: &ClashConfig, features: &DnsFeatures) -> DnsParams {
     DnsParams {
         dns: take(dns),
         hosts: take(hosts),
+        system_dns_takeover,
         warnings,
     }
 }
@@ -310,7 +324,11 @@ impl RuntimeBuilder {
                 flavor: derive_tun_flavor(input.app.core, input.clash.selected_tun_stack()),
                 windows_fake_ip_filter: cfg!(windows),
             },
-            dns: derive_dns_params(&input.clash, &features.dns),
+            dns: derive_dns_params(
+                &input.clash,
+                &features.dns,
+                takes_over_system_dns(input.app.core, cfg!(target_os = "macos")),
+            ),
             expand_include_all: input.clash.expand_include_all,
             builtin_transforms: &builtin_transforms,
         };
@@ -506,6 +524,22 @@ mod tests {
                 Some(TunCongestionController::Bbr)
             )
         );
+    }
+
+    #[test]
+    fn only_mihomo_on_macos_gets_a_system_dns_listener() {
+        for core in [ClashCore::Mihomo, ClashCore::MihomoAlpha] {
+            assert!(takes_over_system_dns(core, true), "{core}");
+            assert!(!takes_over_system_dns(core, false), "{core}");
+        }
+        for core in [
+            ClashCore::ClashRs,
+            ClashCore::ClashRsAlpha,
+            ClashCore::Meow,
+            ClashCore::MeowAlpha,
+        ] {
+            assert!(!takes_over_system_dns(core, true), "{core}");
+        }
     }
 
     #[test]

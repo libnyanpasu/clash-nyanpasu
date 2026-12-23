@@ -429,3 +429,42 @@ test('quota wave controls save outline-wave and static choices independently', a
     .poll(() => saved().byInstance[quotaItem.id])
     .toMatchObject({ waveStyle: 'outline', animateWave: false })
 })
+
+test('quota display style is saved and only water offers a wave style', async ({
+  onTestFinished,
+}) => {
+  const view = mount(onTestFinished, [quotaItem])
+  await waitForReady(view.controls)
+  view.controls.setEditing(true)
+  const dialog = await openMenu()
+  const waveStyle = dialog.getByRole('button', {
+    name: `${m.dashboard_widget_subscription_quota_config_wave_style()}: ${m.dashboard_widget_subscription_quota_config_wave_filled()}`,
+  })
+  await expect.element(waveStyle).toBeEnabled()
+
+  for (const [display, label] of [
+    [
+      'progress',
+      m.dashboard_widget_subscription_quota_config_display_progress(),
+    ],
+    ['tank', m.dashboard_widget_subscription_quota_config_display_tank()],
+  ]) {
+    await dialog
+      .getByRole('combobox', {
+        name: m.dashboard_widget_subscription_quota_config_display(),
+      })
+      .click()
+    await page.getByRole('option', { name: label }).click()
+    await expect
+      .poll(() => saved().byInstance[quotaItem.id])
+      .toMatchObject({ display })
+    await expect.element(waveStyle).toBeDisabled()
+    await expect
+      .element(
+        dialog.getByRole('switch', {
+          name: m.dashboard_widget_subscription_quota_config_wave_animation(),
+        }),
+      )
+      .toBeEnabled()
+  }
+})

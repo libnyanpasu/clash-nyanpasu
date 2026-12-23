@@ -1,0 +1,30 @@
+[package]
+name = 'nyanpasu-theme'
+version = '0.1.0'
+description = 'The application theme: color schemes and syntax colors from a source color'
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+# Source colors from an encoded image.
+image = ['dep:image', 'dep:snafu']
+specta = ['dep:specta', 'nyanpasu-color/specta']
+
+[dependencies]
+# The same version as the desktop shell's.
+image = { version = '0.25.5', default-features = false, features = [
+  'bmp',
+  'jpeg',
+  'png',
+  'webp',
+], optional = true }
+nyanpasu-color = { path = '../nyanpasu-color', features = ['serde'] }
+serde = { version = '1', features = ['derive'] }
+snafu = { workspace = true, optional = true }
+specta = { version = '^2.0.0-rc.28', features = ['derive'], optional = true }
+
+[dev-dependencies]
+serde_json = '1'

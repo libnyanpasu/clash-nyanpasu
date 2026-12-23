@@ -91,6 +91,8 @@ export type PopupRevealSpeed = 'fast' | 'default'
 export interface PopupRevealOptions {
   side?: string
   speed?: PopupRevealSpeed
+  /** Slide in from the anchor as well as grow; off, the anchor edge stays put. */
+  slide?: boolean
   reducedMotion?: boolean
 }
 
@@ -107,16 +109,18 @@ export interface PopupRevealOptions {
 export function getPopupRevealMotion({
   side = 'bottom',
   speed = 'fast',
+  slide = true,
   reducedMotion = false,
 }: PopupRevealOptions = {}) {
+  const distance = slide ? 6 : 0
   const closed =
     side === 'top'
-      ? { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: 6, x: 0 }
+      ? { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: distance, x: 0 }
       : side === 'left'
-        ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: 6, y: 0 }
+        ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: distance, y: 0 }
         : side === 'right'
-          ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: -6, y: 0 }
-          : { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: -6, x: 0 }
+          ? { opacity: 0, scaleX: 0.78, scaleY: 0.9, x: -distance, y: 0 }
+          : { opacity: 0, scaleX: 0.9, scaleY: 0.78, y: -distance, x: 0 }
 
   const open = { opacity: 1, scaleX: 1, scaleY: 1, x: 0, y: 0 }
 

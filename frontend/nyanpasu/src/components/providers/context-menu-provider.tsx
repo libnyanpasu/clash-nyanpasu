@@ -4,7 +4,6 @@ import ContentPaste from '~icons/material-symbols/content-paste-rounded'
 import {
   Children,
   cloneElement,
-  ComponentProps,
   createContext,
   PropsWithChildren,
   ReactElement,
@@ -30,21 +29,11 @@ import {
   ContextMenuShortcut,
   ContextMenuTrigger,
 } from '@nyanpasu/ui/context-menu'
-import {
-  LauncherMenuGroup,
-  launcherMenuRowClassName,
-} from '@nyanpasu/ui/launcher-menu'
 import { m } from '@/paraglide/messages'
 import { readClipboardText, writeClipboardText } from '@/utils/clipboard'
 
-type ContextMenuVariant = ComponentProps<typeof ContextMenuContent>['variant']
-
 type ContextMenuRegistryValue = {
-  registerElement: (
-    el: Element,
-    getChildren: () => ReactNode,
-    getVariant?: () => ContextMenuVariant,
-  ) => void
+  registerElement: (el: Element, getChildren: () => ReactNode) => void
   unregisterElement: (el: Element) => void
 }
 
@@ -94,7 +83,6 @@ export function useRegisterContextMenu<T extends Element>(
 
 type RegisterContextMenuInternalCtxValue = {
   childrenRef: RefObject<ReactNode>
-  variantRef: RefObject<ContextMenuVariant>
   setTriggerEl: (el: Element | null) => void
 }
 
@@ -118,10 +106,8 @@ export function RegisterContextMenu({ children }: PropsWithChildren) {
 
   const triggerElRef = useRef<Element | null>(null)
   const childrenRef = useRef<ReactNode>(null)
-  const variantRef = useRef<ContextMenuVariant>(undefined)
 
   const getChildren = useCallback(() => childrenRef.current, [])
-  const getVariant = useCallback(() => variantRef.current, [])
 
   const setTriggerEl = useCallback(
     (el: Element | null) => {
@@ -130,16 +116,13 @@ export function RegisterContextMenu({ children }: PropsWithChildren) {
       }
       triggerElRef.current = el
       if (el) {
-        registerElement(el, getChildren, getVariant)
+        registerElement(el, getChildren)
       }
     },
-    [registerElement, unregisterElement, getChildren, getVariant],
+    [registerElement, unregisterElement, getChildren],
   )
 
-  const value = useMemo(
-    () => ({ childrenRef, variantRef, setTriggerEl }),
-    [setTriggerEl],
-  )
+  const value = useMemo(() => ({ childrenRef, setTriggerEl }), [setTriggerEl])
 
   return (
     <RegisterContextMenuInternalCtx.Provider value={value}>
@@ -194,13 +177,8 @@ export function RegisterContextMenuTrigger({
   return <span ref={setTriggerEl}>{children}</span>
 }
 
-export function RegisterContextMenuContent({
-  children,
-  variant,
-}: PropsWithChildren<{ variant?: ContextMenuVariant }>) {
-  const { childrenRef, variantRef } = useRegisterContextMenuInternal()
-
-  variantRef.current = variant
+export function RegisterContextMenuContent({ children }: PropsWithChildren) {
+  const { childrenRef } = useRegisterContextMenuInternal()
 
   // Update the ref synchronously during render so getChildren() always returns
   // the latest JSX when the menu opens (safe — mutating a ref, not state).
@@ -288,7 +266,6 @@ export default function ContextMenuProvider({
   const [editable, setEditable] = useState(false)
 
   const [customChildren, setCustomChildren] = useState<ReactNode>(null)
-  const [customVariant, setCustomVariant] = useState<ContextMenuVariant>()
 
   const targetRef = useRef<Element | null>(null)
 
@@ -298,12 +275,7 @@ export default function ContextMenuProvider({
     Array<{ left: number; top: number; width: number; height: number }>
   >([])
 
-  const registryRef = useRef(
-    new Map<
-      Element,
-      { getChildren: () => ReactNode; getVariant?: () => ContextMenuVariant }
-    >(),
-  )
+  const registryRef = useRef(new Map<Element, () => ReactNode>())
 
   const lastTriggerTargetRef = useRef<Element | null>(null)
   const triggerSelectionRef = useRef('')
@@ -459,12 +431,8 @@ export default function ContextMenuProvider({
   }, [open])
 
   const registerElement = useCallback(
-    (
-      el: Element,
-      getChildren: () => ReactNode,
-      getVariant?: () => ContextMenuVariant,
-    ) => {
-      registryRef.current.set(el, { getChildren, getVariant })
+    (el: Element, getChildren: () => ReactNode) => {
+      registryRef.current.set(el, getChildren)
     },
     [],
   )
@@ -501,18 +469,15 @@ export default function ContextMenuProvider({
     // Traverse up the DOM from the trigger element to find registered children.
     let el: Element | null = lastTriggerTargetRef.current
     let found: ReactNode = null
-    let variant: ContextMenuVariant
     while (el) {
-      const registered = registryRef.current.get(el)
-      if (registered) {
-        found = registered.getChildren()
-        variant = registered.getVariant?.()
+      const getChildren = registryRef.current.get(el)
+      if (getChildren) {
+        found = getChildren()
         break
       }
       el = el.parentElement
     }
     setCustomChildren(found)
-    setCustomVariant(variant)
   }, [])
 
   const handleCopy = useCallback(async () => {
@@ -620,44 +585,6 @@ export default function ContextMenuProvider({
     }
   }, [])
 
-  const launcher = customVariant === 'launcher'
-
-  const itemClassName = launcher ? launcherMenuRowClassName : undefined
-
-  const clipboardItems = (
-    <>
-      <ContextMenuItem
-        className={itemClassName}
-        disabled={!hasSelection || !editable}
-        onSelect={handleCut}
-      >
-        <ContentCut className="size-4" />
-        <span>{m.common_cut()}</span>
-        <ContextMenuShortcut>Ctrl+X</ContextMenuShortcut>
-      </ContextMenuItem>
-
-      <ContextMenuItem
-        className={itemClassName}
-        disabled={!hasSelection}
-        onSelect={handleCopy}
-      >
-        <ContentCopy className="size-4" />
-        <span>{m.common_copy()}</span>
-        <ContextMenuShortcut>Ctrl+C</ContextMenuShortcut>
-      </ContextMenuItem>
-
-      <ContextMenuItem
-        className={itemClassName}
-        disabled={!editable}
-        onSelect={handlePaste}
-      >
-        <ContentPaste className="size-4" />
-        <span>{m.common_paste()}</span>
-        <ContextMenuShortcut>Ctrl+V</ContextMenuShortcut>
-      </ContextMenuItem>
-    </>
-  )
-
   return (
     <ContextMenuRegistryContext.Provider
       value={{ registerElement, unregisterElement }}
@@ -673,20 +600,35 @@ export default function ContextMenuProvider({
           {children}
         </ContextMenuTrigger>
 
-        <ContextMenuContent variant={customVariant} surface="glass">
+        <ContextMenuContent>
           {customChildren != null && (
             <>
               {customChildren}
 
-              {!launcher && <ContextMenuSeparator />}
+              <ContextMenuSeparator />
             </>
           )}
 
-          {launcher ? (
-            <LauncherMenuGroup>{clipboardItems}</LauncherMenuGroup>
-          ) : (
-            clipboardItems
-          )}
+          <ContextMenuItem
+            disabled={!hasSelection || !editable}
+            onSelect={handleCut}
+          >
+            <ContentCut />
+            <span>{m.common_cut()}</span>
+            <ContextMenuShortcut>Ctrl+X</ContextMenuShortcut>
+          </ContextMenuItem>
+
+          <ContextMenuItem disabled={!hasSelection} onSelect={handleCopy}>
+            <ContentCopy />
+            <span>{m.common_copy()}</span>
+            <ContextMenuShortcut>Ctrl+C</ContextMenuShortcut>
+          </ContextMenuItem>
+
+          <ContextMenuItem disabled={!editable} onSelect={handlePaste}>
+            <ContentPaste />
+            <span>{m.common_paste()}</span>
+            <ContextMenuShortcut>Ctrl+V</ContextMenuShortcut>
+          </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
       {selectionRects.length > 0 &&

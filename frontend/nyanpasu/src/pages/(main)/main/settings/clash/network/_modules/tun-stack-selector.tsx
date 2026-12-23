@@ -14,20 +14,13 @@ import {
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
+import { TUN_STACK_LABELS } from '@/utils/tun-stack'
 import {
   useClashSystemSetting,
   useConfigFeatures,
   useRuntimeProfile,
 } from '@nyanpasu/query'
 import { TunStack } from '@nyanpasu/rpc/types'
-
-const TUN_STACK_LABELS: Record<TunStack, string> = {
-  system: 'System',
-  gvisor: 'gVisor',
-  mixed: 'Mixed',
-  // mihomo's own stack, not the MIPS processor architecture.
-  mips: 'Mips (Mihomo IP Stack)',
-}
 
 export default function TunStackSelector() {
   const features = useConfigFeatures()

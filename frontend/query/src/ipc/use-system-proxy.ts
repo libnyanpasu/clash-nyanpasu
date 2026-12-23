@@ -11,20 +11,26 @@ import { useSetting } from './use-settings'
  *
  * Polls while the window is visible: other applications can change it.
  *
+ * @param options.enabled `false` for a caller that may not read it.
+ *
  * @returns The system proxy as `data`. Only `data` is exposed so a poll that
  *          finds nothing new does not re-render the caller.
  */
-export const useSystemProxy = () => {
+export const useSystemProxy = ({ enabled = true } = {}) => {
   const api = useQueryApi()
   const query = useQuery({
     ...api.queries.getSysProxy(),
+    enabled,
     refetchInterval: 5000,
   })
 
   const { value } = useSetting('enable_system_proxy')
 
   useUpdateEffect(() => {
-    query.refetch()
+    // `refetch` runs a disabled query too.
+    if (enabled) {
+      query.refetch()
+    }
   }, [value])
 
   return { data: query.data }

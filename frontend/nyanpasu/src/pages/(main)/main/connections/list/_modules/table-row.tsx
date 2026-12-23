@@ -516,13 +516,13 @@ export default function TableRow({
 
       <RegisterContextMenuContent>
         <ContextMenuItem onSelect={onViewDetails}>
-          <ChatInfoRounded className="size-4" />
+          <ChatInfoRounded />
           <span>{m.connections_view_details()}</span>
         </ContextMenuItem>
 
         {onCloseConnection && (
           <ContextMenuItem onSelect={onCloseConnection}>
-            <CloseRounded className="size-4" />
+            <CloseRounded />
             <span>{m.connections_close_connection()}</span>
           </ContextMenuItem>
         )}

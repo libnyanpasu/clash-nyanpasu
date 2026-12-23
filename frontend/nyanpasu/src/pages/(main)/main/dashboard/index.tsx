@@ -410,7 +410,7 @@ function RouteComponent() {
 
       <RegisterContextMenuContent>
         <ContextMenuItem onSelect={() => setIsEditing(true)}>
-          <EditRounded className="size-4" />
+          <EditRounded />
 
           <span>{m.dashboard_context_menu_edit_widgets()}</span>
         </ContextMenuItem>
@@ -421,7 +421,7 @@ function RouteComponent() {
             setOpenSheet(true)
           }}
         >
-          <AddRounded className="size-4" />
+          <AddRounded />
 
           <span>{m.dashboard_context_menu_add_widgets()}</span>
         </ContextMenuItem>

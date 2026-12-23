@@ -253,11 +253,12 @@ impl RuntimeReconcilerState {
     }
     fn sync_health_check(&mut self) {
         let lifecycle = &self.workflow.lifecycle;
-        // Nobody reports when an externally managed daemon comes or goes, and
-        // service mode can only be turned on once it is seen running.
+        // Nobody reports when a daemon something else runs comes or goes.
         let wanted = self.schedule_ticks
-            && (lifecycle.core.service_management() == ServiceHostManagement::ExternallyManaged
-                || lifecycle.application.load().state.enable_service_mode);
+            && (matches!(
+                lifecycle.core.service_management(),
+                ServiceHostManagement::ExternallyManaged | ServiceHostManagement::Shared
+            ) || lifecycle.application.load().state.enable_service_mode);
         if self.health_check != wanted {
             self.health_check = wanted;
             self.workflow

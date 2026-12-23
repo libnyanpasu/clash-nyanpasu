@@ -338,10 +338,10 @@ impl RuntimeReconciler {
 
     pub(super) async fn release_service(&mut self) -> Option<Arc<RuntimeError>> {
         let service = self.lifecycle.core.service_status();
-        // A daemon something else supervises stays up; the handoff to Local
-        // already stopped its core.
+        // A daemon something else supervises, or may, stays up; the handoff to
+        // Local already stopped its core.
         let running = self.lifecycle.core.service_management()
-            != ServiceHostManagement::ExternallyManaged
+            == ServiceHostManagement::Installable
             && self.lifecycle.core.core_status().host == ExecutionHost::Local
             && !matches!(
                 service.phase,

@@ -1,7 +1,7 @@
 //! Headless application composition with an unconditional refusal of elevation.
 
 pub mod compose;
-mod ipc_service;
+pub mod ipc_service;
 pub mod logging;
 pub mod process;
 pub mod run;

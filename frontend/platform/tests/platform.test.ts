@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  createVpnAdapter,
   createWindowAdapter,
   getClientOs,
   matchesPlatform,
   matchPlatform,
+  SHELL_VPN_CONSENT_EVENT,
+  SHELL_VPN_GLOBAL,
 } from '../src/index.ts'
 
 const mocks = vi.hoisted(() => ({
@@ -101,5 +104,53 @@ describe('runtime helpers', () => {
     await expect(adapter?.isMaximized()).resolves.toBe(true)
     await adapter?.setAlwaysOnTop(true)
     expect(nativeWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('VPN adapter', () => {
+  const stubShell = (prepare: (shell: EventTarget) => boolean) => {
+    const shell = new EventTarget()
+    vi.stubGlobal(
+      'window',
+      Object.assign(shell, {
+        [SHELL_VPN_GLOBAL]: { prepare: () => prepare(shell) },
+      }),
+    )
+
+    return shell
+  }
+  const answer = (shell: EventTarget, allowed: boolean) =>
+    shell.dispatchEvent(
+      new CustomEvent(SHELL_VPN_CONSENT_EVENT, { detail: allowed }),
+    )
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('is unavailable without the shell bridge', () => {
+    vi.stubGlobal('window', new EventTarget())
+    expect(createVpnAdapter()).toBeNull()
+  })
+
+  test('resolves at once when the VPN is already allowed', async () => {
+    stubShell(() => true)
+    await expect(createVpnAdapter()!.requestConsent()).resolves.toBe(true)
+  })
+
+  test.each([true, false])(
+    'resolves with the answer %s to the consent dialog',
+    async (allowed) => {
+      const shell = stubShell(() => false)
+      const consent = createVpnAdapter()!.requestConsent()
+      answer(shell, allowed)
+      await expect(consent).resolves.toBe(allowed)
+    },
+  )
+
+  test('hears an answer given before prepare returns', async () => {
+    stubShell((shell) => {
+      answer(shell, true)
+      return false
+    })
+    await expect(createVpnAdapter()!.requestConsent()).resolves.toBe(true)
   })
 })

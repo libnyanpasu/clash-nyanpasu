@@ -28,11 +28,17 @@ const mocks = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   serviceModeMutate: vi.fn(),
   message: vi.fn(),
+  tunValue: false,
+  tunUpsert: vi.fn(),
   restartSidecar: vi.fn(),
 }))
 
 vi.mock('@nyanpasu/query', () => ({
   useServiceView: () => mocks.view,
+  useClashSystemSetting: () => ({
+    value: mocks.tunValue,
+    upsert: mocks.tunUpsert,
+  }),
   useServiceMode: () => ({
     value: mocks.view.modeEnabled,
     mutate: mocks.serviceModeMutate,
@@ -76,6 +82,13 @@ const renderCard = async (options?: {
   readOnly?: boolean
 }) => {
   mocks.view = makeView(options?.view)
+  return await render(cardTree(options))
+}
+
+const cardTree = (options?: {
+  platform?: PlatformInfo
+  readOnly?: boolean
+}) => {
   const platform: PlatformInfo = options?.platform ?? {
     surface: 'desktop',
     clientOs: 'linux',
@@ -84,7 +97,7 @@ const renderCard = async (options?: {
     ? withPermissions({ system: 'read' })
     : AllPermissions
 
-  return await render(
+  return (
     <PlatformProvider
       platform={platform}
       bridge={platform.surface === 'desktop' ? 'tauri' : 'none'}
@@ -95,7 +108,7 @@ const renderCard = async (options?: {
           <SystemServiceCard />
         </ServiceOperationProvider>
       </PermissionWrapper>
-    </PlatformProvider>,
+    </PlatformProvider>
   )
 }
 
@@ -496,6 +509,30 @@ describe('SystemServiceCard', () => {
     expect(mocks.mutateAsync).toHaveBeenLastCalledWith('install')
   })
 
+  test('keeps the error when the refused operation changed the state', async ({
+    onTestFinished,
+  }) => {
+    const operation = Promise.withResolvers<undefined>()
+    mocks.mutateAsync.mockReturnValueOnce(operation.promise)
+
+    const view = await renderCard({ view: { kind: 'ready', fallback: true } })
+    onTestFinished(() => view.unmount())
+    const report = async (next: Partial<ServiceView>) => {
+      mocks.view = makeView(next)
+      await view.rerender(cardTree())
+    }
+    const card = page.elementLocator(view.container)
+
+    await card.getByRole('button', { name: 'Restart service' }).click()
+    await report({ kind: 'busy', busy: 'restarting' })
+    operation.reject(new Error('refused'))
+    await expect.element(card.getByText('refused')).toBeVisible()
+    await report({ kind: 'stopped' })
+
+    await expect.element(card.getByText('Stopped')).toBeVisible()
+    await expect.element(card.getByText('refused')).toBeVisible()
+  })
+
   test('hides primary action and write menu items on browser surface', async ({
     onTestFinished,
   }) => {
@@ -606,62 +643,81 @@ describe('SystemServiceCard', () => {
     expect(primary.getBoundingClientRect().width).toBeGreaterThan(0)
   })
 
-  test('tells a mobile user what to do in KernelSU and offers no daemon actions', async ({
+  test('lets a mobile user manage the service without manual commands', async ({
     onTestFinished,
   }) => {
-    const cases: { view: Partial<ServiceView>; text: string }[] = [
-      {
-        view: { kind: 'not_installed' },
-        text: m.settings_system_proxy_system_service_ctrl_summary_module_not_installed(),
-      },
-      {
-        view: { kind: 'stopped', canUninstall: true },
-        text: m.service_module_hint_start(),
-      },
-      {
-        view: { kind: 'exhausted', canUninstall: true },
-        text: m.service_module_hint_start(),
-      },
-      {
-        view: {
-          kind: 'incompatible',
-          serviceVersion: '1.9.0',
-          requiredVersion: '2.0.0',
-          canUninstall: true,
-        },
-        text: m.service_module_hint_update(),
-      },
-    ]
+    mocks.mutateAsync.mockRejectedValueOnce(new Error('root refused'))
 
-    for (const item of cases) {
-      const view = await renderCard({
-        view: item.view,
-        platform: { surface: 'mobile', clientOs: 'unknown' },
-      })
+    const view = await renderCard({
+      view: { kind: 'not_installed' },
+      platform: { surface: 'mobile', clientOs: 'unknown' },
+    })
+    onTestFinished(() => view.unmount())
 
-      expect(view.container.textContent).toContain(item.text)
-      expect(view.container.textContent).not.toContain(
-        m.settings_system_proxy_system_service_ctrl_summary_desktop_only(),
-      )
-      expect(
+    expect(view.container.textContent).toContain(
+      m.settings_system_proxy_system_service_ctrl_summary_not_installed_mobile(),
+    )
+
+    const primary = view.container.querySelector<HTMLButtonElement>(
+      '[data-slot="system-service-primary-action"]',
+    )!
+    await page.elementLocator(primary).click()
+    expect(mocks.mutateAsync).toHaveBeenCalledWith('install')
+
+    await expect
+      .element(page.getByText('Installation did not finish'))
+      .toBeVisible()
+    expect(view.container.textContent).not.toContain('Use manual commands')
+
+    await page
+      .elementLocator(
         view.container.querySelector(
-          '[data-slot="system-service-primary-action"]',
-        ),
-      ).toBeNull()
+          '[data-slot="system-service-actions-menu"]',
+        )!,
+      )
+      .click()
+    await expect
+      .element(page.getByRole('menuitem', { name: 'Service Detail' }))
+      .toBeVisible()
+    expect(page.getByRole('menuitem').elements()).toHaveLength(1)
+  })
 
-      await page
-        .elementLocator(
-          view.container.querySelector(
-            '[data-slot="system-service-actions-menu"]',
-          )!,
-        )
-        .click()
-      await expect.element(page.getByRole('menuitem')).toBeVisible()
-      expect(page.getByRole('menuitem').elements()).toHaveLength(1)
+  test('offers a mobile user the daemon actions of an installed service', async ({
+    onTestFinished,
+  }) => {
+    const view = await renderCard({
+      view: {
+        kind: 'ready',
+        modeEnabled: false,
+        coreHost: 'local',
+        serviceVersion: '2.0.3',
+        canUninstall: true,
+      },
+      platform: { surface: 'mobile', clientOs: 'unknown' },
+    })
+    onTestFinished(() => view.unmount())
 
-      await view.unmount()
+    await page
+      .elementLocator(
+        view.container.querySelector(
+          '[data-slot="system-service-actions-menu"]',
+        )!,
+      )
+      .click()
+
+    for (const name of ['Restart service', 'Stop service']) {
+      await expect.element(page.getByRole('menuitem', { name })).toBeVisible()
     }
 
-    onTestFinished(() => {})
+    await page.getByRole('menuitem', { name: 'Uninstall service' }).click()
+    await expect
+      .element(
+        page.getByText(
+          m.settings_system_proxy_system_service_ctrl_uninstall_dialog_body_mobile(),
+        ),
+      )
+      .toBeVisible()
+    await page.getByRole('button', { name: 'Uninstall service' }).click()
+    expect(mocks.mutateAsync).toHaveBeenCalledWith('uninstall')
   })
 })

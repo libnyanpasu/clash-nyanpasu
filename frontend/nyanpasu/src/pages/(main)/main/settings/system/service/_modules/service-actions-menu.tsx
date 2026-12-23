@@ -18,6 +18,7 @@ import {
 import { useCapabilities } from '@/components/auth/capabilities'
 import { useServiceManagement } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { type ServiceView } from '@nyanpasu/query'
 import { ServiceDetailDialog } from './service-detail-dialog'
 import { useServiceOperation } from './service-operation-context'
@@ -50,6 +51,8 @@ const getUninstallBlockedReason = (
  */
 export function ServiceActionsMenu({ view }: { view: ServiceView }) {
   const managedByApp = useServiceManagement() === 'app'
+  // A phone has no terminal to run the commands in.
+  const showManualCommands = !useMatchesPlatform('mobile') && managedByApp
   const canWrite = useCapabilities().hasPermission('system:write')
   const { pending, run } = useServiceOperation()
   const manualCommands = useDialog()
@@ -112,7 +115,7 @@ export function ServiceActionsMenu({ view }: { view: ServiceView }) {
           <span>{m.settings_system_proxy_system_service_ctrl_detail()}</span>
         </DropdownMenuItem>
 
-        {managedByApp && (
+        {showManualCommands && (
           <DropdownMenuItem onSelect={() => manualCommands.setOpen(true)}>
             <TerminalRounded className="size-5 shrink-0" aria-hidden />
             <span>

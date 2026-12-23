@@ -20,7 +20,7 @@ Put handwritten script source under `scripts/src/`, grouped by responsibility:
 | `prepare/`             | Sidecar and resource preparation, downloading and progress display                  |
 | `worktree/`            | Worktree submodule and dependency preparation                                       |
 | `release/`             | Version publication, build configuration, package finalization and signing          |
-| `android/`             | KernelSU module packaging and control-script tests                                  |
+| `android/`             | KernelSU module and app payload packaging, and tests of the Android root scripts    |
 | `updater/`             | Updater manifests, release channels, platform selection and release notes           |
 | `manifest/`            | Core version resolution and version manifest generation                             |
 | `artifacts/`           | Build cache and artifact/file-server operations                                     |

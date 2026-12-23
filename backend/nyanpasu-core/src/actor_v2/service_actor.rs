@@ -243,7 +243,7 @@ impl ServiceActorState {
 
     fn refuse_mutation(&self, what: &str, command: ServiceCommand) -> Option<CoreError> {
         match self.management {
-            ServiceHostManagement::Installable => None,
+            ServiceHostManagement::Installable | ServiceHostManagement::Shared => None,
             ServiceHostManagement::Absent => Some(Self::command_error(
                 what,
                 ServiceCommandError::HostAbsent { command },
@@ -645,7 +645,10 @@ impl Actor for ServiceActor {
         // daemon never passes the gate.
         let (_, compat, phase) = state.probe_and_publish().await;
         if phase == ServicePhase::Incompatible
-            && state.management == ServiceHostManagement::Installable
+            && matches!(
+                state.management,
+                ServiceHostManagement::Installable | ServiceHostManagement::Shared
+            )
         {
             tracing::info!("daemon incompatible at startup ({compat:?}); attempting one update");
             // Tracked like every other mutating call: this runs before any
@@ -848,11 +851,27 @@ impl Actor for ServiceActor {
                             ));
                         }
                     }
-                    state
+                    let uninstalled = state
                         .tracked(ServiceCommandKind::Uninstall, |adapter| {
                             Box::pin(async move { adapter.uninstall().await })
                         })
-                        .await
+                        .await;
+                    // A shared host learns only from this refusal that something else
+                    // manages the daemon, which then keeps running.
+                    if running
+                        && matches!(
+                            uninstalled,
+                            Err(ServiceCommandError::ExternallyManaged { .. })
+                        )
+                        && let Err(error) = state
+                            .tracked(ServiceCommandKind::Uninstall, |adapter| {
+                                Box::pin(async move { adapter.start_daemon().await })
+                            })
+                            .await
+                    {
+                        tracing::warn!(%error, "failed to start the daemon after a refused uninstall");
+                    }
+                    uninstalled
                         .map_err(|error| ServiceActorState::command_error("uninstall", error))
                 }
                 .await;
@@ -1348,6 +1367,7 @@ mod tests {
         parked: tokio::sync::Notify,
         release: tokio::sync::Notify,
         stop_succeeds: AtomicBool,
+        fail_uninstall_managed: AtomicBool,
         calls: Mutex<Vec<&'static str>>,
     }
 
@@ -1373,6 +1393,7 @@ mod tests {
                 parked: tokio::sync::Notify::new(),
                 release: tokio::sync::Notify::new(),
                 stop_succeeds: AtomicBool::new(true),
+                fail_uninstall_managed: AtomicBool::new(false),
                 calls: Mutex::new(Vec::new()),
             })
         }
@@ -1495,6 +1516,11 @@ mod tests {
         async fn uninstall(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
             self.calls.lock().unwrap().push("uninstall");
             self.uninstalls.fetch_add(1, Ordering::SeqCst);
+            if self.fail_uninstall_managed.load(Ordering::SeqCst) {
+                return Err(ServiceCommandError::ExternallyManaged {
+                    command: ServiceCommand::Uninstall,
+                });
+            }
             *self.state.lock().unwrap() = (false, false, String::new());
             Ok(())
         }
@@ -2670,5 +2696,43 @@ mod tests {
         assert_eq!(daemon.starts.load(Ordering::SeqCst), 0);
         assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
         assert_eq!(daemon.uninstalls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_shared_host_updates_and_starts_the_daemon_itself() {
+        let daemon = FakeDaemon::new(true, true, "1.0.0");
+        let client = ServiceClient::spawn_with_management(
+            daemon.clone(),
+            daemon.clone(),
+            2,
+            ServiceHostManagement::Shared,
+        )
+        .await
+        .unwrap();
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
+        assert_eq!(client.status().phase, ServicePhase::Ready);
+
+        daemon.state.lock().unwrap().1 = false;
+        assert!(client.ensure_ready().await.is_ok());
+        assert_eq!(daemon.starts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn an_uninstall_refused_by_the_manager_leaves_the_daemon_running() {
+        let daemon = FakeDaemon::new(true, true, "2.0.3");
+        daemon.fail_uninstall_managed.store(true, Ordering::SeqCst);
+        let client = ServiceClient::spawn_with_management(
+            daemon.clone(),
+            daemon.clone(),
+            2,
+            ServiceHostManagement::Shared,
+        )
+        .await
+        .unwrap();
+
+        client.uninstall().await.unwrap_err();
+
+        assert_eq!(daemon.starts.load(Ordering::SeqCst), 1);
+        assert_eq!(client.status().phase, ServicePhase::Ready);
     }
 }

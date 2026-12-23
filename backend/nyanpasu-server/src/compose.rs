@@ -23,6 +23,7 @@ use nyanpasu_core::{
     storage::{RedbHotkeyStoreOpener, Storage},
     traffic::{TrafficFileStorage, TrafficMemoryStorage},
 };
+use nyanpasu_core_manager::HostTun;
 use nyanpasu_net::{
     device_headers::{self, DeviceHeaders},
     net_adapters::ReqwestNetworkAdapter,
@@ -160,6 +161,10 @@ pub struct ServerSetupArgs {
     pub outbound_policy: OutboundPolicy,
     /// How the host manages the optional companion service binary.
     pub service_management: ServiceHostManagement,
+    /// The shell's own way to run service commands; the platform's when absent.
+    pub service_control: Option<Arc<dyn ServiceProcessControl>>,
+    /// The shell's TUN device for the local core, where the core may not open one itself.
+    pub host_tun: Option<Arc<dyn HostTun>>,
     /// Whether desktop OS proxy / autostart / PAC integration is active on this host.
     pub enable_os_proxy: bool,
     /// Deployment profile (`Standard`, `OpenWrt` or `Android`).
@@ -290,6 +295,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         allow_external_profiles,
         outbound_policy,
         service_management,
+        service_control,
+        host_tun,
         enable_os_proxy,
         host_profile,
         announced_host,
@@ -354,6 +361,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             Default::default(),
         )),
         nyanpasu_core::actor_v2::local_host::CoreLifetime::BoundToHost,
+        host_tun,
     )
     .await
     .context("build core host")?;
@@ -361,14 +369,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         .await
         .context("spawn core actor")?;
     owners.core = Some(core.clone());
-    // The Android app carries no service binary to query the daemon with.
-    let process_control: Arc<dyn ServiceProcessControl> = if host_profile == HostProfile::Android {
-        Arc::new(crate::ipc_service::IpcServiceProcessControl::new(
-            service_ipc.clone(),
-        ))
-    } else {
-        adapters.service
-    };
+    let process_control = service_control.unwrap_or(adapters.service);
     let service = ServiceClient::spawn_with_management(
         process_control,
         Arc::new(

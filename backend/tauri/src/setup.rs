@@ -296,6 +296,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             &service_binary,
             stop_strategy,
             nyanpasu_core::actor_v2::local_host::CoreLifetime::Independent,
+            None,
         )
         .await
         .context(BuildCoreHostSnafu)?;

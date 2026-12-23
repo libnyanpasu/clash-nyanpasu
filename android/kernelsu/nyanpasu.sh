@@ -1,13 +1,18 @@
 #!/system/bin/sh
-# Controls the nyanpasu-service daemon. Every other script of the module only calls this one.
+# Controls the nyanpasu-service daemon. Every other script of the module only calls this one,
+# and the app deploys a copy of it where there is no module (android/root/nyanpasu-root.sh).
 
-# Always run under KernelSU's BusyBox. Android's own tools differ in ways that break this
-# script: its `tr` spins forever when a process exits while its cmdline is read.
-BUSYBOX=/data/adb/ksu/bin/busybox
-if [ -x "$BUSYBOX" ] && ! [ "/proc/$$/exe" -ef "$BUSYBOX" ]; then
-	export ASH_STANDALONE=1
-	exec "$BUSYBOX" sh "$0" "$@"
-fi
+# Always run under the root manager's BusyBox (KernelSU, Magisk or APatch). Android's own tools
+# differ in ways that break this script: its `tr` spins forever when a process exits while its
+# cmdline is read.
+for BUSYBOX in /data/adb/ksu/bin/busybox /data/adb/magisk/busybox /data/adb/ap/bin/busybox; do
+	[ -x "$BUSYBOX" ] || continue
+	if ! [ "/proc/$$/exe" -ef "$BUSYBOX" ]; then
+		export ASH_STANDALONE=1
+		exec "$BUSYBOX" sh "$0" "$@"
+	fi
+	break
+done
 
 MODDIR=$(cd "${NYANPASU_MODULE_DIR:-$(dirname "$0")}" && pwd) || exit 1
 APP_ID=moe.elaina.clash.nyanpasu

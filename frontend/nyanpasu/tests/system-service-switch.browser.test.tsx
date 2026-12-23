@@ -3,7 +3,12 @@ import '@nyanpasu/theme/styles/theme.css'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
-import type { PlatformInfo } from '@nyanpasu/platform'
+import { m } from '@/paraglide/messages'
+import {
+  SHELL_VPN_CONSENT_EVENT,
+  SHELL_VPN_GLOBAL,
+  type PlatformInfo,
+} from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type { ServiceView } from '@nyanpasu/query'
 import { ServiceOperationProvider } from '../src/pages/(main)/main/settings/system/service/_modules/service-operation-context'
@@ -30,10 +35,16 @@ const mocks = vi.hoisted(() => ({
   serviceModeMutate: vi.fn(),
   upsertMutateAsync: vi.fn(),
   message: vi.fn(),
+  tunValue: false,
+  tunUpsert: vi.fn(),
 }))
 
 vi.mock('@nyanpasu/query', () => ({
   useServiceView: () => mocks.view,
+  useClashSystemSetting: () => ({
+    value: mocks.tunValue,
+    upsert: mocks.tunUpsert,
+  }),
   useServiceMode: () => ({
     value: mocks.serviceModeValue,
     mutate: mocks.serviceModeMutate,
@@ -103,6 +114,9 @@ beforeEach(() => {
   mocks.serviceModeMutate.mockResolvedValue(undefined)
   mocks.upsertMutateAsync.mockReset()
   mocks.message.mockReset()
+  mocks.tunValue = false
+  mocks.tunUpsert.mockReset()
+  vi.unstubAllGlobals()
 })
 
 describe('SystemServiceSwitch', () => {
@@ -304,45 +318,76 @@ describe('SystemServiceSwitch', () => {
     onTestFinished(() => {})
   })
 
-  test('on mobile only a ready service can take the core, and turning off stays possible', async ({
+  test('on mobile turning on service mode installs and starts the service', async ({
     onTestFinished,
   }) => {
-    const platform: PlatformInfo = { surface: 'mobile', clientOs: 'unknown' }
-    const switchRow = (view: { container: Element }) =>
-      view.container.querySelector(
-        '[data-slot="system-service-switch-container"]',
-      )!
-
-    for (const [kind, text] of [
-      ['not_installed', 'Needs the KernelSU module'],
-      ['stopped', 'Start the service in KernelSU first'],
-      ['incompatible', 'Update the KernelSU module first'],
-    ] as const) {
-      const view = await renderSection({ view: { kind }, platform })
-      const toggle =
-        switchRow(view).querySelector<HTMLButtonElement>('[role="switch"]')!
-
-      expect(toggle.disabled).toBe(true)
-      expect(switchRow(view).textContent).toContain(text)
-      await view.unmount()
-    }
-
-    const offView = await renderSection({ view: { kind: 'ready' }, platform })
-    await page.getByRole('switch').click()
-    expect(mocks.serviceModeMutate).toHaveBeenCalledWith(true)
-    await offView.unmount()
-
-    mocks.serviceModeMutate.mockClear()
-    const onView = await renderSection({
-      view: { kind: 'not_installed', fallback: true },
-      modeValue: true,
-      platform,
+    const view = await renderSection({
+      view: { kind: 'not_installed' },
+      platform: { surface: 'mobile', clientOs: 'unknown' },
     })
-    await page.getByRole('switch').click()
-    expect(mocks.serviceModeMutate).toHaveBeenCalledWith(false)
-    await onView.unmount()
+    onTestFinished(() => view.unmount())
 
-    onTestFinished(() => {})
+    await page.getByRole('switch').click()
+    await expect
+      .element(
+        page.getByText(
+          m.settings_system_proxy_service_mode_enable_dialog_install_body_mobile(),
+        ),
+      )
+      .toBeVisible()
+    await page.getByRole('button', { name: 'Install and turn on' }).click()
+    expect(mocks.serviceModeMutate).toHaveBeenCalledWith(true)
+  })
+
+  test.for([
+    { name: 'allowed', allowed: true, tunWrites: [] },
+    { name: 'refused', allowed: false, tunWrites: [[false]] },
+  ])(
+    'on mobile with TUN on, leaving service mode with the VPN $name',
+    async ({ allowed, tunWrites }, { onTestFinished }) => {
+      mocks.tunValue = true
+      const prepare = vi.fn(() => false)
+      vi.stubGlobal(SHELL_VPN_GLOBAL, { prepare })
+      const view = await renderSection({
+        view: { kind: 'ready', coreHost: 'service' },
+        modeValue: true,
+        platform: { surface: 'mobile', clientOs: 'unknown' },
+      })
+      onTestFinished(() => view.unmount())
+
+      await page.getByRole('switch').click()
+      await expect.poll(() => prepare.mock.calls.length).toBe(1)
+      expect(mocks.serviceModeMutate).not.toHaveBeenCalled()
+
+      window.dispatchEvent(
+        new CustomEvent(SHELL_VPN_CONSENT_EVENT, { detail: allowed }),
+      )
+      await expect
+        .poll(() => mocks.serviceModeMutate.mock.calls)
+        .toEqual([[false]])
+      expect(mocks.tunUpsert.mock.calls).toEqual(tunWrites)
+      expect(mocks.message).toHaveBeenCalledTimes(tunWrites.length)
+    },
+  )
+
+  test('on desktop leaving service mode never asks for the VPN', async ({
+    onTestFinished,
+  }) => {
+    mocks.tunValue = true
+    const prepare = vi.fn(() => true)
+    vi.stubGlobal(SHELL_VPN_GLOBAL, { prepare })
+    const view = await renderSection({
+      view: { kind: 'ready', coreHost: 'service' },
+      modeValue: true,
+    })
+    onTestFinished(() => view.unmount())
+
+    await page.getByRole('switch').click()
+    await expect
+      .poll(() => mocks.serviceModeMutate.mock.calls)
+      .toEqual([[false]])
+    expect(prepare).not.toHaveBeenCalled()
+    expect(mocks.tunUpsert).not.toHaveBeenCalled()
   })
 
   test('routes enable failure into the card alert without showing a toast', async ({

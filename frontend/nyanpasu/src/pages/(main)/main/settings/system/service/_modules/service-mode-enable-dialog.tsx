@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
 } from '@nyanpasu/ui/alert-dialog'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 
 export type ServiceModeEnableAction = 'install' | 'start'
 
@@ -22,10 +23,16 @@ export function ServiceModeEnableDialog({
   action: ServiceModeEnableAction
   onConfirm: () => void
 }) {
-  const description =
-    action === 'install'
-      ? m.settings_system_proxy_service_mode_enable_dialog_install_body()
-      : m.settings_system_proxy_service_mode_enable_dialog_start_body()
+  const isMobileApp = useMatchesPlatform('mobile')
+
+  const description = {
+    install: isMobileApp
+      ? m.settings_system_proxy_service_mode_enable_dialog_install_body_mobile
+      : m.settings_system_proxy_service_mode_enable_dialog_install_body,
+    start: isMobileApp
+      ? m.settings_system_proxy_service_mode_enable_dialog_start_body_mobile
+      : m.settings_system_proxy_service_mode_enable_dialog_start_body,
+  }[action]()
 
   const confirmLabel =
     action === 'install'

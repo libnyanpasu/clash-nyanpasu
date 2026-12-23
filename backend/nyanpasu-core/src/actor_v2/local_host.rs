@@ -4,7 +4,8 @@ use camino::Utf8PathBuf;
 use nyanpasu_config::application::ClashCore;
 pub use nyanpasu_core_manager::CoreLifetime;
 use nyanpasu_core_manager::{
-    ControlOptions, CoreControl, CoreKind, CoreManager, CoreSpec, LocalIpcPolicy, ManagerOptions,
+    ControlOptions, CoreControl, CoreKind, CoreManager, CoreSpec, HostTun, LocalIpcPolicy,
+    ManagerOptions,
     native_store::{FsNativeStore, StoreOwner},
 };
 use snafu::{ResultExt, Snafu};
@@ -22,7 +23,8 @@ pub enum Error {
     },
 }
 
-/// Builds the local core host with the stop strategy shared by its process supervisors.
+/// Builds the local core host with the stop strategy shared by its process supervisors. With a
+/// `host_tun`, the host opens the TUN device instead of the core.
 ///
 /// # Errors
 /// Returns an error if core manager construction fails.
@@ -31,6 +33,7 @@ pub async fn build(
     shutdown_helper: &std::path::Path,
     stop_strategy: Arc<AtomicStopStrategy>,
     core_lifetime: CoreLifetime,
+    host_tun: Option<Arc<dyn HostTun>>,
 ) -> Result<CoreControl, Error> {
     let runtime_root = paths.runtime_dir();
     let options = ManagerOptions {
@@ -51,6 +54,10 @@ pub async fn build(
     let manager = CoreManager::builder(options)
         .native_store(native_store)
         .stop_strategy(stop_strategy);
+    let manager = match host_tun {
+        Some(host_tun) => manager.host_tun(host_tun),
+        None => manager,
+    };
 
     #[cfg(target_os = "macos")]
     let manager = manager.dns_controller(Arc::new(
@@ -115,6 +122,7 @@ mod tests {
             &root.path().join("helper.exe"),
             Arc::new(AtomicStopStrategy::new(StopStrategy::default())),
             CoreLifetime::Independent,
+            None,
         )
         .await
         .unwrap();
@@ -141,6 +149,7 @@ mod tests {
             &root.path().join("helper.exe"),
             Arc::new(AtomicStopStrategy::new(StopStrategy::default())),
             CoreLifetime::Independent,
+            None,
         )
         .await
         .unwrap();

@@ -74,7 +74,7 @@ RPC 与 FFI 都位于 `CoreControl` 之外：
 | D7   | JSONL 日志归档属于 host/observability 层，不属于可移植的 CoreOrchestrator。             |
 | D8   | 第一阶段不引入完整 actor 框架；使用有界 `mpsc + oneshot + watch/broadcast` 即可。       |
 | D9   | 第一阶段不拆出大量新 crate；先建立模块边界，再按移动端编译依赖需要抽取。                |
-| D10  | iOS/Android 使用嵌入式 backend；抽象控制面不能自动把仅提供 CLI 的内核变成可嵌入库。     |
+| D10  | iOS 使用嵌入式 backend；Android 改用子进程并继承 TUN fd（2026-12-23 修订，见 §21）。    |
 
 ---
 
@@ -1184,6 +1184,12 @@ opaque handle + command DTO + event callback + explicit shutdown
 ---
 
 ## 21. Android 适配
+
+> **2026-12-23 修订：** Android 不使用嵌入式 backend。应用以子进程运行官方 mihomo，子进程继承
+> `VpnService` 的 TUN fd。core manager 通过 `HostTun` 端口在事务开始时打开设备、改写 `tun` 配置，
+> 并在没有内核使用设备时关闭它；设备变化时启动新进程，因为 fd 只在 spawn 时继承。实现见
+> [VPN mode on Android](../development/backend-packages.md#vpn-mode-on-android)。以下 21.1–21.3
+> 保留为原始提案。
 
 ### 21.1 推荐拓扑
 

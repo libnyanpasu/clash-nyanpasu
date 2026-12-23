@@ -1,0 +1,5 @@
+<resources>
+    <string name="vpn_channel">VPN</string>
+    <string name="vpn_active">VPN 已开启</string>
+    <string name="vpn_disconnect">断开</string>
+</resources>

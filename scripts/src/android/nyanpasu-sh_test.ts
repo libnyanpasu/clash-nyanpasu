@@ -18,71 +18,18 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test, type TestContext } from 'node:test'
-import { setTimeout as delay } from 'node:timers/promises'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
+import { alive, buildFakeDaemon, supported, waitFor } from './fake-daemon.ts'
 
 const SCRIPT = path.join(WORKSPACE_ROOT, 'android/kernelsu/nyanpasu.sh')
 
-// The daemon starts the core found in `--nyanpasu-app-dir`, then waits.
-const FAKE_SOURCE = `
-#include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-int main(int argc, char **argv) {
-  if (getenv("FAKE_IGNORE_TERM")) signal(SIGTERM, SIG_IGN);
-  if (getenv("FAKE_EXIT")) return 1;
-  for (int i = 1; i + 1 < argc; i++)
-    if (!strcmp(argv[i], "--nyanpasu-app-dir") && fork() == 0) {
-      char core[4096];
-      snprintf(core, sizeof core, "%s/mihomo", argv[i + 1]);
-      execl(core, core, (char *)0);
-      return 1;
-    }
-  for (int i = 1; i < argc; i++) printf("%s ", argv[i]);
-  printf("\\nHOME=%s TMPDIR=%s SSL_CERT_DIR=%s\\n", getenv("HOME"),
-         getenv("TMPDIR"), getenv("SSL_CERT_DIR"));
-  fflush(stdout);
-  for (;;) pause();
-}
-`
-
-const supported =
-  process.platform === 'linux' && spawnSync('cc', ['--version']).status === 0
-
-async function waitFor<T>(
-  probe: () => T | undefined | false | Promise<T | undefined>,
-): Promise<T> {
-  const deadline = Date.now() + 10_000
-  for (;;) {
-    const value = await probe()
-    if (value) return value
-    if (Date.now() > deadline) throw new Error('timed out')
-    await delay(100)
-  }
-}
-
-function alive(pid: number): boolean {
-  try {
-    // A zombie is dead for these tests.
-    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return false
-  }
-}
-
 describe('nyanpasu.sh', { skip: !supported, concurrency: true }, () => {
-  let buildDir: string
   let fake: string
 
   before(async () => {
-    buildDir = await mkdtemp(path.join(tmpdir(), 'nyanpasu-fake-'))
-    fake = path.join(buildDir, 'fake')
-    await writeFile(`${fake}.c`, FAKE_SOURCE)
-    execFileSync('cc', ['-o', fake, `${fake}.c`])
+    fake = await buildFakeDaemon()
   })
-  after(() => rm(buildDir, { recursive: true, force: true }))
+  after(() => rm(path.dirname(fake), { recursive: true, force: true }))
 
   async function installBinaries(moduleDir: string) {
     for (const binary of ['bin/nyanpasu-service', 'core/mihomo']) {

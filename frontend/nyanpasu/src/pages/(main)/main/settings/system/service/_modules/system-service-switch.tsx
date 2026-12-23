@@ -25,33 +25,12 @@ import {
 } from './service-mode-enable-dialog'
 import { useServiceOperation } from './service-operation-context'
 
-const getModuleRequirement = (kind: ServiceViewKind): string | null => {
-  switch (kind) {
-    case 'not_installed':
-      return m.settings_system_proxy_service_mode_needs_module()
-    case 'stopped':
-    case 'exhausted':
-      return m.settings_system_proxy_service_mode_needs_start()
-    case 'incompatible':
-      return m.settings_system_proxy_service_mode_needs_module_update()
-    default:
-      return null
-  }
-}
-
 const getSwitchDescription = (
   kind: ServiceViewKind,
   management: ServiceManagement,
 ) => {
   if (management === 'none') {
     return m.settings_system_proxy_service_mode_desktop_only_tooltip()
-  }
-
-  const requirement =
-    management === 'external' ? getModuleRequirement(kind) : null
-
-  if (requirement) {
-    return requirement
   }
 
   if (kind === 'incompatible') {
@@ -72,12 +51,6 @@ const isSwitchDisabled = (
   loading: boolean,
 ) => {
   if (management === 'none' || kind === 'loading' || loading) {
-    return true
-  }
-
-  // The app cannot bring an externally managed service up, so only a ready one
-  // can take the core.
-  if (!checked && management === 'external' && kind !== 'ready') {
     return true
   }
 

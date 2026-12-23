@@ -1,4 +1,4 @@
-//! A service daemon that something else installs and supervises, observed over its IPC socket.
+//! A service daemon observed over its IPC socket, without a way to install or run it.
 
 use std::{borrow::Cow, io::ErrorKind, time::Duration};
 
@@ -14,12 +14,12 @@ mod tests;
 /// The bound the service's own status command puts on the same request.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
-pub(crate) struct IpcServiceProcessControl {
+pub struct IpcServiceProcessControl {
     client: Client,
 }
 
 impl IpcServiceProcessControl {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         Self { client }
     }
 }

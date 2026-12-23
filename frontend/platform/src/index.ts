@@ -141,6 +141,12 @@ export const SHELL_INSETS_EVENT = 'nyanpasu:insets'
  */
 export const SHELL_BACK_EVENT = 'nyanpasu:back'
 
+/** Object the mobile shell's activity adds to the webview for Android's VPN. */
+export const SHELL_VPN_GLOBAL = '__NYANPASU_VPN__'
+
+/** Fired on the window with the user's answer to the VPN consent dialog. */
+export const SHELL_VPN_CONSENT_EVENT = 'nyanpasu:vpn-consent'
+
 export type SafeAreaInsets = Readonly<{
   top: number
   right: number
@@ -171,6 +177,43 @@ export function createSystemBarsAdapter(): SystemBarsAdapter | null {
       return { top, right, bottom, left }
     },
     setDarkTheme: (dark) => bars.setDarkTheme(dark),
+  }
+}
+
+export interface VpnAdapter {
+  /** Whether the user allows the VPN, after asking them if they have not yet. */
+  requestConsent: () => Promise<boolean>
+}
+
+export function createVpnAdapter(): VpnAdapter | null {
+  if (typeof window === 'undefined') return null
+  const vpn = (window as unknown as Record<string, unknown>)[
+    SHELL_VPN_GLOBAL
+  ] as { prepare: () => boolean } | undefined
+  if (!vpn) return null
+
+  return {
+    requestConsent: () =>
+      new Promise((resolve, reject) => {
+        const onAnswer = (event: Event) => {
+          resolve((event as CustomEvent<boolean>).detail === true)
+        }
+        // The answer may arrive at any time after `prepare` opens the dialog.
+        window.addEventListener(SHELL_VPN_CONSENT_EVENT, onAnswer, {
+          once: true,
+        })
+        const stopWaiting = () =>
+          window.removeEventListener(SHELL_VPN_CONSENT_EVENT, onAnswer)
+        try {
+          if (vpn.prepare()) {
+            stopWaiting()
+            resolve(true)
+          }
+        } catch (error) {
+          stopWaiting()
+          reject(error)
+        }
+      }),
   }
 }
 

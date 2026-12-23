@@ -119,6 +119,10 @@ pub enum ServiceHostManagement {
     /// the host probes and adopts it, but never installs, updates, starts, stops, or uninstalls it
     /// in-process.
     ExternallyManaged,
+    /// The application may install and run the daemon, but something else may do so as well (on
+    /// Android, a root module): the application keeps watching for it, and leaves it running when
+    /// the core moves back.
+    Shared,
     /// This host has no privileged service daemon at all.
     Absent,
 }

@@ -48,6 +48,9 @@ export default defineConfig({
           environment: 'node',
           include: ['frontend/*/tests/**/*.test.{ts,tsx}'],
           exclude: browserTests,
+          // The package publishes relative imports without extensions, which
+          // Node cannot load unless Vite bundles it.
+          server: { deps: { inline: [/material-color-utilities/] } },
         },
       },
       {

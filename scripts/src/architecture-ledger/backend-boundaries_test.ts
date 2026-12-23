@@ -634,6 +634,57 @@ test('single instance stands on libraries only, with no workspace or GUI package
   )
 })
 
+test('the color library stands on libraries only, with no workspace or GUI package', () => {
+  const workspaceMembers = ['nyanpasu-color', 'nyanpasu-config']
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-color',
+      'nyanpasu-color v0.1.0\nlibm v0.2.16\nserde v1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-color',
+      'nyanpasu-color v0.1.0\nnyanpasu-config v0.1.0\ntauri v2.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [
+      'nyanpasu-color must not depend on nyanpasu-config',
+      'nyanpasu-color must not depend on tauri',
+    ],
+  )
+})
+
+test('the theme library stands on the color library alone among workspace packages', () => {
+  const workspaceMembers = [
+    'nyanpasu-theme',
+    'nyanpasu-color',
+    'nyanpasu-config',
+  ]
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme',
+      'nyanpasu-theme v0.1.0\nnyanpasu-color v0.1.0\nserde v1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme',
+      'nyanpasu-theme v0.1.0\nnyanpasu-config v0.1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    ['nyanpasu-theme must not depend on nyanpasu-config'],
+  )
+})
+
 test('the RPC macro stands on syntax libraries only, with no workspace package', () => {
   const workspaceMembers = [
     'nyanpasu-rpc-macro',

@@ -16,6 +16,10 @@ snapshot-persistence = ['dep:rmp-serde', 'dep:zstd']
 
 [dependencies]
 regex = '1'
+nyanpasu-color = { path = '../nyanpasu-color', features = [
+  'serde',
+  'specta',
+] }
 nyanpasu-helper = { path = '../nyanpasu-helper' }
 nyanpasu-macro = { path = '../nyanpasu-macro' }
 nyanpasu-widget-protocol = { path = '../nyanpasu-widget-protocol' }

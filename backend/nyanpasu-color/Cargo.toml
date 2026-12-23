@@ -1,0 +1,22 @@
+[package]
+name = 'nyanpasu-color'
+version = '0.1.0'
+description = 'Port of Material Color Utilities: HCT, dynamic color schemes and source color extraction'
+repository.workspace = true
+edition.workspace = true
+# A port of Google's Apache-2.0 sources; see NOTICE.
+license = 'Apache-2.0'
+authors.workspace = true
+
+[features]
+default = []
+serde = ['dep:serde']
+specta = ['dep:specta']
+
+[dependencies]
+# The same results on every platform: the system math libraries differ in the
+# last bit, which can move a rounded color channel.
+libm = '0.2'
+serde = { version = '1', features = ['derive'], optional = true }
+specta = { version = '^2.0.0-rc.28', features = ['derive'], optional = true }
+strum = { workspace = true }

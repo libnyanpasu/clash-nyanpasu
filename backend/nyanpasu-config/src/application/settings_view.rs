@@ -11,6 +11,7 @@
 //! A flag is not a placeholder: a form that needs the real URL reads the full config, a
 //! sensitive query, and a flag is never a valid thing to write back.
 
+use nyanpasu_color::{ThemeSpecVersion, ThemeVariant};
 use serde::Serialize;
 use specta::Type;
 
@@ -18,8 +19,8 @@ use super::{
     ClashCore, CoreLogSettings, CoreRunIntent, I18nLanguage, IpLookupProvider, LoggingLevel,
     NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogo, NyanpasuAppConfig,
     ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, StunServer, ThemeMode,
-    ThemeSpecVersion, ThemeVariant, TrafficRetention, TrayLeftClickAction, TrayMenuMode,
-    TrayNormalIconTone, UpdateSource, WindowCloseSettings,
+    TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, UpdateSource,
+    WindowCloseSettings,
 };
 
 /// The secret-free view of [`NyanpasuAppConfig`].

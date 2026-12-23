@@ -1,2 +1,6 @@
 *.yml  text eol=lf
 *.yaml text eol=lf
+
+# Snapshot tests compare these byte for byte.
+backend/nyanpasu-color/tests/fixtures/*.txt text eol=lf
+backend/nyanpasu-theme/tests/fixtures/*.txt text eol=lf

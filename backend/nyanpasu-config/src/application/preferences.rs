@@ -15,6 +15,7 @@
 //! permitted ones.
 
 use csscolorparser::Color as CssColor;
+use nyanpasu_color::{ThemeSpecVersion, ThemeVariant};
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 
@@ -23,8 +24,8 @@ use crate::request::{FieldsRejected, reject_present};
 use super::{
     CoreLogSettings, I18nLanguage, IpLookupProvider, LoggingLevel, NetworkStatisticWidgetConfig,
     NetworkStatisticWidgetLogo, NyanpasuAppConfigPatch, ProxiesSelectorMode, ReleaseChannel,
-    StunServer, ThemeMode, ThemeSpecVersion, ThemeVariant, TrafficRetention, TrayLeftClickAction,
-    TrayMenuMode, TrayNormalIconTone, UpdateSource, WindowCloseSettingsPatch,
+    StunServer, ThemeMode, TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+    UpdateSource, WindowCloseSettingsPatch,
 };
 
 /// A patch of the ordinary preferences.

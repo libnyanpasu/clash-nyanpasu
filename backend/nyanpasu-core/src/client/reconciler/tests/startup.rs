@@ -310,8 +310,7 @@ pub(super) struct Setup {
     pub(super) owner_on_service: bool,
     /// The daemon was installed by another instance of the app.
     pub(super) foreign_daemon: bool,
-    /// Something outside the application installs and supervises the daemon.
-    pub(super) externally_managed: bool,
+    pub(super) management: ServiceHostManagement,
 }
 
 impl Default for Setup {
@@ -328,7 +327,7 @@ impl Default for Setup {
             handoff_budget: None,
             owner_on_service: false,
             foreign_daemon: false,
-            externally_managed: false,
+            management: ServiceHostManagement::Installable,
         }
     }
 }
@@ -390,16 +389,11 @@ pub(super) async fn graph(setup: Setup) -> Graph {
         core.change_host(service_host.clone()).await.unwrap();
         log.lock().unwrap().clear();
     }
-    let service = if setup.externally_managed {
-        ServiceClient::spawn_with_management(
-            daemon.clone(),
-            daemon.clone(),
-            0,
-            ServiceHostManagement::ExternallyManaged,
-        )
-        .await
-    } else {
+    let service = if setup.management == ServiceHostManagement::Installable {
         ServiceClient::spawn_bounded(daemon.clone(), daemon.clone(), 0, setup.command_timeout).await
+    } else {
+        ServiceClient::spawn_with_management(daemon.clone(), daemon.clone(), 0, setup.management)
+            .await
     }
     .unwrap();
     let application = application_manager(
@@ -1465,71 +1459,81 @@ async fn leaving_service_mode_releases_daemon_after_confirming_the_handoff() {
     assert!(g.ports.confirmed().is_some());
 }
 
-/// An external supervisor keeps its daemon running: leaving service mode takes
-/// the core back and owes that daemon no stop.
+/// A daemon that something else runs, or may run, stays up: leaving service mode
+/// takes the core back and owes that daemon no stop.
 #[tokio::test]
-async fn leaving_service_mode_leaves_an_externally_managed_daemon_running() {
-    let g = graph(Setup {
-        service_mode: true,
-        daemon: DaemonState::Running,
-        externally_managed: true,
-        ..Setup::default()
-    })
-    .await;
-    g.start().await;
-    assert_eq!(g.host(), ExecutionHost::Service);
-    let before = g.log().len();
-
-    let committed = g
-        .application
-        .patch(nyanpasu_config::application::NyanpasuAppConfigPatch {
-            enable_service_mode: Some(false),
-            ..Default::default()
+async fn leaving_service_mode_leaves_a_daemon_others_may_run_alone() {
+    for management in [
+        ServiceHostManagement::ExternallyManaged,
+        ServiceHostManagement::Shared,
+    ] {
+        let g = graph(Setup {
+            service_mode: true,
+            daemon: DaemonState::Running,
+            management,
+            ..Setup::default()
         })
-        .await
-        .unwrap();
-    let status = g
-        .client
-        .settled(
-            nyanpasu_runtime_values::mutation::ConfigDomain::Application,
-            committed.version,
-        )
         .await;
+        g.start().await;
+        assert_eq!(g.host(), ExecutionHost::Service);
+        let before = g.log().len();
 
-    assert_eq!(status.conclusion.label(), "Converged");
-    assert_eq!(&g.log()[before..], ["service:stop", "local:reconcile"]);
-    assert_eq!(g.host(), ExecutionHost::Local);
-    assert_eq!(*g.daemon.state.lock().unwrap(), DaemonState::Running);
-    let status = g.client.reconciler_status();
-    assert!(status.degradations.is_empty(), "{:?}", status.degradations);
-    assert_eq!(status.maintenance, None);
+        let committed = g
+            .application
+            .patch(nyanpasu_config::application::NyanpasuAppConfigPatch {
+                enable_service_mode: Some(false),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let status = g
+            .client
+            .settled(
+                nyanpasu_runtime_values::mutation::ConfigDomain::Application,
+                committed.version,
+            )
+            .await;
+
+        assert_eq!(status.conclusion.label(), "Converged");
+        assert_eq!(&g.log()[before..], ["service:stop", "local:reconcile"]);
+        assert_eq!(g.host(), ExecutionHost::Local);
+        assert_eq!(*g.daemon.state.lock().unwrap(), DaemonState::Running);
+        let status = g.client.reconciler_status();
+        assert!(status.degradations.is_empty(), "{:?}", status.degradations);
+        assert_eq!(status.maintenance, None);
+    }
 }
 
-/// The supervisor may start its daemon after the application, and service mode
+/// A supervisor may start its daemon after the application, and service mode
 /// can only be turned on once the daemon is seen running.
 #[tokio::test(start_paused = true)]
-async fn an_externally_managed_daemon_is_noticed_with_service_mode_off() {
-    let g = graph(Setup {
-        daemon: DaemonState::NotInstalled,
-        externally_managed: true,
-        schedule_ticks: true,
-        ..Setup::default()
-    })
-    .await;
-    g.start().await;
-    let mut status = g.service.subscribe();
-    assert_eq!(status.borrow().phase, ServicePhase::NotInstalled);
+async fn a_daemon_others_may_run_is_noticed_with_service_mode_off() {
+    for management in [
+        ServiceHostManagement::ExternallyManaged,
+        ServiceHostManagement::Shared,
+    ] {
+        let g = graph(Setup {
+            daemon: DaemonState::NotInstalled,
+            management,
+            schedule_ticks: true,
+            ..Setup::default()
+        })
+        .await;
+        g.start().await;
+        let mut status = g.service.subscribe();
+        assert_eq!(status.borrow().phase, ServicePhase::NotInstalled);
 
-    *g.daemon.state.lock().unwrap() = DaemonState::Running;
+        *g.daemon.state.lock().unwrap() = DaemonState::Running;
 
-    tokio::time::timeout(
-        Duration::from_secs(60),
-        status.wait_for(|status| status.phase == ServicePhase::Ready),
-    )
-    .await
-    .expect("the daemon was not noticed")
-    .unwrap();
-    assert_eq!(g.host(), ExecutionHost::Local);
+        tokio::time::timeout(
+            Duration::from_secs(60),
+            status.wait_for(|status| status.phase == ServicePhase::Ready),
+        )
+        .await
+        .expect("the daemon was not noticed")
+        .unwrap();
+        assert_eq!(g.host(), ExecutionHost::Local);
+    }
 }
 
 /// A probe that failed only delays the start: ticks probe again while the
@@ -1543,7 +1547,7 @@ async fn a_tick_starts_the_core_once_an_unreadable_service_answers_again() {
     ] {
         let g = graph(Setup {
             daemon,
-            externally_managed: true,
+            management: ServiceHostManagement::ExternallyManaged,
             ..Setup::default()
         })
         .await;

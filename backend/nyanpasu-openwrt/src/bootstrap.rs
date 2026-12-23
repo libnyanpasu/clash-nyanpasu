@@ -15,7 +15,7 @@ use nyanpasu_persistence::write::write_document;
 use snafu::{ResultExt as _, Snafu};
 
 /// Must match `nyanpasu_migration::modules::application::ApplicationDocument::SCHEMA_REVISION`.
-pub const APPLICATION_SCHEMA_REVISION: u64 = 4;
+pub const APPLICATION_SCHEMA_REVISION: u64 = 5;
 
 /// Default HTTPS LAN port seeded on OpenWrt cold boot.
 pub const DEFAULT_OPENWRT_HTTP_PORT: u16 = 7899;

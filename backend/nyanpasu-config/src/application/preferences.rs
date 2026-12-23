@@ -49,8 +49,12 @@ pub struct ApplicationPreferencesPatch {
     pub enable_memory_usage: Option<bool>,
     pub lighten_animation_effects: Option<bool>,
     pub enable_silent_start: Option<bool>,
-    #[specta(type = Option<String>)]
-    pub theme_color: Option<CssColor>,
+    #[serde(
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[specta(type = Option<Option<String>>)]
+    pub theme_color: Option<Option<CssColor>>,
     pub theme_variant: Option<ThemeVariant>,
     pub theme_contrast_level: Option<f64>,
     pub theme_spec_version: Option<ThemeSpecVersion>,
@@ -442,11 +446,11 @@ mod tests {
         assert!(full.hotkeys.is_none() && full.enable_service_mode.is_none());
         assert!(full.remote_access.is_none() && full.core.is_none());
         // Ordinary null is a no-op ...
-        assert!(full.theme_color.is_none());
         assert!(full.theme_variant.is_none());
         assert!(full.theme_contrast_level.is_none());
         assert!(full.theme_spec_version.is_none());
-        // ... while the clearable preference clears on an explicit null.
+        // ... while the clearable preferences clear on an explicit null.
+        assert_eq!(full.theme_color, Some(None));
         assert_eq!(full.release_channel, Some(None));
         // The nested patch carries only the window kinds that were named.
         assert!(full.window_close.global.is_some() && full.window_close.main.is_none());

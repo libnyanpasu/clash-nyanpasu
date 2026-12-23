@@ -11,10 +11,14 @@ import {
 
 const settings = vi.hoisted(() => ({
   theme_mode: 'light' as string | undefined,
-  theme_color: '#ff0000' as string | undefined,
+  theme_color: '#ff0000' as string | null | undefined,
   theme_variant: undefined as string | undefined,
   theme_contrast_level: undefined as number | undefined,
   theme_spec_version: undefined as string | undefined,
+}))
+const accent = vi.hoisted(() => ({
+  systemAccentColor: undefined as string | null | undefined,
+  isFetched: false,
 }))
 const upsert = vi.hoisted(() => vi.fn(async () => {}))
 const patch = vi.hoisted(() =>
@@ -27,6 +31,7 @@ vi.mock('@nyanpasu/query', () => ({
     upsert,
   }),
   useSettings: () => ({ upsert: { mutateAsync: patch } }),
+  useSystemAccentColor: () => accent,
 }))
 const themes = vi.hoisted(() => ({ created: 0 }))
 vi.mock('@nyanpasu/theme', async (importOriginal) => {
@@ -191,4 +196,27 @@ test('ignores legacy v1 cache and invalid v2 cache on startup', async ({
   await expect
     .poll(() => customStyle())
     .toContain('--color-md-surface-container-lowest:')
+})
+
+test('following the system uses its accent color, or blue without one', async ({
+  onTestFinished,
+}) => {
+  localStorage.clear()
+  settings.theme_color = null
+  onTestFinished(() => {
+    accent.systemAccentColor = undefined
+    accent.isFetched = false
+  })
+  const view = await render(<Harness />)
+  onTestFinished(() => view.unmount())
+
+  accent.systemAccentColor = '#00FF00'
+  accent.isFetched = true
+  rerender()
+  await expect.poll(() => customStyle()).toBe(createTheme('#00ff00').cssVars)
+
+  accent.systemAccentColor = null
+  rerender()
+  await expect.poll(() => customStyle()).toBe(createTheme('#1867c0').cssVars)
+  expect(context!.themeOptions.color).toBeNull()
 })

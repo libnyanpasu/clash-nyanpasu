@@ -4,7 +4,7 @@ import { SettingsLinkRow } from '../../../_modules/settings-link-row'
 import { THEME_STYLE_MESSAGES } from './theme-style-messages'
 
 export default function ThemeColorEntry() {
-  const { themeOptions } = useExperimentalThemeContext()
+  const { themeOptions, sourceColor } = useExperimentalThemeContext()
 
   const style = THEME_STYLE_MESSAGES.find(
     (entry) => entry.variant === themeOptions.variant,
@@ -17,12 +17,14 @@ export default function ThemeColorEntry() {
         <span
           data-slot="theme-color-entry-swatch"
           className="border-outline-variant size-6 rounded-full border"
-          style={{ backgroundColor: themeOptions.color }}
+          style={{ backgroundColor: sourceColor }}
         />
       }
       title={m.settings_user_interface_theme_color_label()}
       description={m.settings_user_interface_theme_color_entry_description({
-        color: themeOptions.color,
+        color:
+          themeOptions.color ??
+          m.settings_user_interface_theme_color_system_accent(),
         style: style?.label() ?? themeOptions.variant,
       })}
       data-slot="theme-color-entry"

@@ -3,7 +3,7 @@ import {
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
 } from '@nyanpasu/ui/color-scheme-swatch'
-import type { ThemeOptions } from '@/components/providers/theme-provider'
+import type { ResolvedThemeOptions } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
 import type { ResolvedThemeMode, ThemeVariant } from '@nyanpasu/theme'
 import { THEME_STYLE_MESSAGES } from '../../_modules/theme-style-messages'
@@ -17,7 +17,7 @@ export function ThemeStyleSection({
   onChange,
 }: {
   className?: string
-  draft: ThemeOptions
+  draft: ResolvedThemeOptions
   swatchMode: ResolvedThemeMode
   onChange: (variant: ThemeVariant) => void
 }) {

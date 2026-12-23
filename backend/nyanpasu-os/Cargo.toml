@@ -7,6 +7,8 @@ license.workspace = true
 authors.workspace = true
 
 [features]
+# The desktop accent color reader; a shell that shows it enables this.
+accent-color = ['dep:zbus']
 # The network automation observer; a shell that offers it enables this.
 network-environment = [
   'dep:netdev',

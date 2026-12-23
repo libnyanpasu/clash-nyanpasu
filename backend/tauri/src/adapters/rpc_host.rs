@@ -99,9 +99,19 @@ impl ServiceInstallPrompt for OsServiceInstallPrompt {
     }
 }
 
-pub struct DesktopAccentColor;
+#[derive(Default)]
+pub struct DesktopAccentColor {
+    #[cfg(target_os = "linux")]
+    portal: nyanpasu_os::accent_color::PortalAccentColor,
+}
+
+#[async_trait::async_trait]
 impl AccentColorQuery for DesktopAccentColor {
-    fn accent_color(&self) -> Option<String> {
+    async fn accent_color(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        return self.portal.read().await;
+
+        #[cfg(not(target_os = "linux"))]
         crate::utils::color::get_system_accent_color()
     }
 }

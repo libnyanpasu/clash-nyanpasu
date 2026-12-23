@@ -33,11 +33,13 @@ static WINDOW_CLOSE: MigrateWindowClose = MigrateWindowClose;
 static DNSPOD_CONSENT: MigrateDnspodConsent = MigrateDnspodConsent;
 static SCRIPT_HOTKEYS: MigrateScriptHotkeys = MigrateScriptHotkeys;
 static PREMIUM_CORE: MigratePremiumCore = MigratePremiumCore;
-static STEPS: [&dyn MigrationStep; 4] = [
+static SYSTEM_THEME_COLOR: MigrateSystemThemeColor = MigrateSystemThemeColor;
+static STEPS: [&dyn MigrationStep; 5] = [
     &WINDOW_CLOSE,
     &DNSPOD_CONSENT,
     &SCRIPT_HOTKEYS,
     &PREMIUM_CORE,
+    &SYSTEM_THEME_COLOR,
 ];
 
 /// Revisions up to here were written without a stamp. Frozen: nothing before
@@ -49,7 +51,7 @@ pub struct ApplicationDocument;
 
 impl StampedDocument for ApplicationDocument {
     const DOCUMENT: &'static str = "application";
-    const SCHEMA_REVISION: u64 = 4;
+    const SCHEMA_REVISION: u64 = 5;
 }
 
 /// How the running app reads and writes `application.yaml`.
@@ -337,6 +339,70 @@ pub(crate) fn normalize_premium_core(payload: &mut Mapping) {
     }
 }
 
+const THEME_COLOR_KEY: &str = "theme_color";
+
+/// The theme color every configuration stored before following the system
+/// accent color became the default.
+pub(crate) const LEGACY_DEFAULT_THEME_COLOR: &str = "#1867c0";
+
+/// Makes configurations that still hold the former default theme color follow
+/// the system accent color. A chosen color is kept.
+#[derive(Debug, Clone, Copy)]
+pub struct MigrateSystemThemeColor;
+
+impl MigrationStep for MigrateSystemThemeColor {
+    fn id(&self) -> &'static str {
+        "application/system_theme_color"
+    }
+
+    fn module(&self) -> &'static str {
+        "application"
+    }
+
+    fn revision(&self) -> u64 {
+        5
+    }
+
+    // The app version is not bumped until release, so a later version here
+    // would leave development builds unable to read their stamped file.
+    fn introduced_in(&self) -> &'static Version {
+        &VERSION_2_0_0
+    }
+
+    fn name(&self) -> &'static str {
+        "MigrateSystemThemeColor"
+    }
+
+    fn run(&self, ctx: &mut Ctx) -> Result<(), super::super::OperationError> {
+        (|| -> Result<(), Error> {
+            let path = ctx.application_config_path();
+            let file = read_document(&path, ApplicationDocument::DOCUMENT)?
+                .context(FindDocumentSnafu { path: &path })?;
+            let mut payload = file.payload;
+            follow_system_over_default_color(&mut payload);
+            write::write_document(
+                &path,
+                ApplicationDocument::DOCUMENT,
+                self.revision(),
+                payload,
+                None,
+            )
+            .map_err(Into::into)
+        })()
+        .map_err(Into::into)
+    }
+}
+
+fn follow_system_over_default_color(payload: &mut Mapping) {
+    if let Some(color) = payload.get_mut(THEME_COLOR_KEY)
+        && color
+            .as_str()
+            .is_some_and(|color| color.eq_ignore_ascii_case(LEGACY_DEFAULT_THEME_COLOR))
+    {
+        *color = Value::Null;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -433,6 +499,20 @@ mod tests {
                 .payload,
                 payload(expected)
             );
+        }
+    }
+
+    #[test]
+    fn system_theme_color_step_replaces_only_the_former_default() {
+        for (source, expected) in [
+            ("theme_color: '#1867c0'\n", "theme_color: null\n"),
+            ("theme_color: '#1867C0'\n", "theme_color: null\n"),
+            ("theme_color: '#3e64a7'\n", "theme_color: '#3e64a7'\n"),
+            ("language: en\n", "language: en\n"),
+        ] {
+            let mut migrated = payload(source);
+            follow_system_over_default_color(&mut migrated);
+            assert_eq!(migrated, payload(expected));
         }
     }
 

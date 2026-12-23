@@ -88,7 +88,7 @@ the config must be classified before it compiles; a present field of another cla
 whatever its value, refuses the whole patch and names the field the way the wire spells it
 (for example `allow-lan`). Converting a request back to the full patch sets only its own
 fields. For an ordinary field `null` is a no-op; only the double-option fields
-(`release_channel`, `pac_url` and the optional Clash ports) clear on `null`. A generated
+(`theme_color`, `release_channel`, `pac_url` and the optional Clash ports) clear on `null`. A generated
 schema is derived from the fields of the request type and never advertises a field of
 another class.
 

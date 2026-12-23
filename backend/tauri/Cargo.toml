@@ -43,6 +43,7 @@ nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = 
 nyanpasu-single-instance = { path = '../nyanpasu-single-instance' }
 nyanpasu-runtime-values = { path = '../nyanpasu-runtime-values', default-features = false }
 nyanpasu-os = { path = '../nyanpasu-os', default-features = false, features = [
+  'accent-color',
   'network-environment'
 ] }
 nyanpasu-updater = { path = '../nyanpasu-updater', default-features = false }

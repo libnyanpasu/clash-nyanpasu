@@ -650,7 +650,7 @@ mod tests {
                 field: "theme_color",
                 // Mutated in place: the color type is re-exported by neither
                 // crate, so a case cannot name it to build one.
-                mutate: |app| app.theme_color.r = 1.0,
+                mutate: |app| app.theme_color = Some(Default::default()),
                 impact: false,
                 owners: &[],
             },

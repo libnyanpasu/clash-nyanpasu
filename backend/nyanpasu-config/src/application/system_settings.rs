@@ -339,8 +339,8 @@ mod tests {
         let mut body = json!({"enable_system_proxy": false, "pac_url": null});
         // A null field of another class writes nothing, so it is accepted.
         for (field, _) in refused_fields() {
-            // A nested patch is an object, never null.
-            if field != "release_channel" && field != "window_close" {
+            // These clear on null; a nested patch is an object, never null.
+            if !["theme_color", "release_channel", "window_close"].contains(&field) {
                 body[field] = Value::Null;
             }
         }

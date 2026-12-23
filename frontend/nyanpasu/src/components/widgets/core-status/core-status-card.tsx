@@ -1,20 +1,20 @@
 import './core-status.css'
+import { StatusShape } from '@nyanpasu/ui/status-shape'
+import TextMarquee from '@nyanpasu/ui/text-marquee'
 import type { CoreView } from '@nyanpasu/query'
-import { cn } from '@nyanpasu/utils'
-import { Widget, WidgetContent, WidgetHeader, WidgetTitle } from '../core'
+import { useWidgetContext, Widget, WidgetContent, WidgetHeader } from '../core'
 import type { WidgetConfigs, WidgetId } from '../widget-config'
-import { CoreChannelRow } from './core-channel-row'
 import { CoreHostChip } from './core-host-chip'
-import { CoreIdentity } from './core-identity'
+import { CoreIdentity, formatCoreUptime } from './core-identity'
 import { CoreIssueRow } from './core-issue-row'
-import { resolveCoreIssue } from './core-presentation'
+import { CORE_PRESENTATION, resolveCoreIssue } from './core-presentation'
+import { CoreRunningRow } from './core-running-row'
 
 export interface CoreStatusCardProps {
   view: CoreView
   config: WidgetConfigs[WidgetId.CoreShortcuts]
   coreName: string | undefined
   coreVersion: string | undefined
-  coreIcon: string
   now: number
   interactive: boolean
   canRestartCore?: boolean
@@ -28,7 +28,7 @@ export interface CoreStatusCardProps {
 
 function CoreTileFooter({
   view,
-  showChannel,
+  now,
   interactive,
   canRestartCore,
   summaryError,
@@ -39,7 +39,7 @@ function CoreTileFooter({
   onRetryStatus,
 }: {
   view: CoreView
-  showChannel: boolean
+  now: number
   interactive: boolean
   canRestartCore: boolean
   summaryError: unknown
@@ -54,12 +54,15 @@ function CoreTileFooter({
   }
 
   if (view.kind === 'running') {
-    if (!showChannel) {
-      return null
-    }
-
     return (
-      <CoreChannelRow controller={view.controller} interactive={interactive} />
+      <CoreRunningRow
+        uptime={formatCoreUptime(view, now)}
+        interactive={interactive}
+        canRestartCore={canRestartCore}
+        restartPending={restartPending}
+        restartFailed={restartFailed}
+        onRestartCore={onRestartCore}
+      />
     )
   }
 
@@ -87,7 +90,6 @@ export function CoreStatusCard({
   config,
   coreName,
   coreVersion,
-  coreIcon,
   now,
   interactive,
   canRestartCore = true,
@@ -99,21 +101,35 @@ export function CoreStatusCard({
   onRetryStatus,
 }: CoreStatusCardProps) {
   const isRunning = view.kind === 'running' || view.kind === 'fallback'
+  const { definition } = useWidgetContext()
+
+  const shapeState = restartPending
+    ? 'running'
+    : restartFailed
+      ? 'error'
+      : CORE_PRESENTATION[view.kind].shapeState
 
   return (
     <Widget scaling="proportional" data-widget-kind="core-shortcuts">
+      <StatusShape
+        state={shapeState}
+        className={shapeState === 'error' ? 'text-error' : 'text-primary'}
+      />
+
       <WidgetHeader>
-        <WidgetTitle />
+        <div
+          className="text-on-surface-variant min-w-0 flex-1 text-[13px] leading-4 font-medium"
+          data-slot="widget-title"
+        >
+          <TextMarquee className="min-w-0">{definition.title()}</TextMarquee>
+        </div>
 
         <CoreHostChip view={view} />
       </WidgetHeader>
 
-      <WidgetContent className="pt-2 pb-3">
+      <WidgetContent className="gap-0.5 pt-0.5">
         <div
-          className={cn(
-            'flex min-h-0 flex-1 flex-col gap-1.5 overflow-hidden rounded-[20px] p-2',
-            'bg-surface-container-high text-on-surface',
-          )}
+          className="text-on-surface flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden"
           data-running={String(isRunning)}
           data-core-kind={view.kind}
           data-slot="current-core-card"
@@ -122,15 +138,15 @@ export function CoreStatusCard({
             view={view}
             coreName={coreName}
             coreVersion={coreVersion}
-            coreIcon={coreIcon}
             showVersion={config.showVersion}
+            showChannel={config.showChannel}
             now={now}
             interactive={interactive}
           />
 
           <CoreTileFooter
             view={view}
-            showChannel={config.showChannel}
+            now={now}
             interactive={interactive}
             canRestartCore={canRestartCore}
             summaryError={summaryError}

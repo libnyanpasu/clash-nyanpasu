@@ -1,9 +1,6 @@
 import ArrowDropDownRounded from '~icons/material-symbols/arrow-drop-down-rounded'
-import NetworkPingRounded from '~icons/material-symbols/network-ping-rounded'
 import SettingsEthernetRounded from '~icons/material-symbols/settings-ethernet-rounded'
-import ShieldRounded from '~icons/material-symbols/shield-rounded'
-import { Fragment, useMemo, type ReactNode } from 'react'
-import { Button } from '@nyanpasu/ui/button'
+import { Fragment } from 'react'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -11,48 +8,26 @@ import {
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { LauncherMenuChipButton } from '@nyanpasu/ui/launcher-menu'
-import { ShapeToggle } from '@nyanpasu/ui/shape-toggle'
-import TextMarquee from '@nyanpasu/ui/text-marquee'
-import {
-  SystemProxyButton,
-  TransparentProxyButton,
-  TunModeButton,
-} from '@/components/settings/system-proxy'
-import { useTransparentProxy } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { PlatformLinux, useMatchesPlatform } from '@nyanpasu/platform/react'
-import {
-  useClashConfig,
-  useClashSetting,
-  useCoreView,
-  useSetting,
-  useSystemProxy,
-} from '@nyanpasu/query'
-import { cn } from '@nyanpasu/utils'
-import { Link } from '@tanstack/react-router'
 import {
   defineWidget,
   useWidgetConfig,
   useWidgetConfigActions,
+  useWidgetContext,
   useWidgetInteractive,
   Widget,
   WidgetContent,
-  WidgetControls,
-  WidgetHeader,
-  WidgetTitle,
 } from './core'
+import {
+  ProxyStatusPreviewTile,
+  SystemProxyStatusTile,
+  TransparentProxyStatusTile,
+  TunModeStatusTile,
+} from './proxy-status-tile'
 import { DEFAULT_WIDGET_CONFIGS, WidgetId } from './widget-config'
 import { ConfigChoice } from './widget-config-fields'
 import { ConfigGroup, ConfigRow } from './widget-config-row'
-
-enum ProxyStatus {
-  SYSTEM = 'system',
-  TUN = 'tun',
-  TUN_INACTIVE = 'tun_inactive',
-  TRANSPARENT = 'transparent',
-  OCCUPIED = 'occupied',
-  DISABLED = 'disabled',
-}
 
 const proxyShortcutButtons = [
   {
@@ -65,232 +40,68 @@ const proxyShortcutButtons = [
   },
 ] as const
 
-const proxyStatusMessages = {
-  [ProxyStatus.SYSTEM]: m.dashboard_widget_proxy_status_success_system,
-  [ProxyStatus.TUN]: m.dashboard_widget_proxy_status_success_tun,
-  [ProxyStatus.TUN_INACTIVE]: m.dashboard_widget_proxy_status_tun_inactive,
-  [ProxyStatus.TRANSPARENT]: m.settings_clash_transparent_proxy_label,
-  [ProxyStatus.OCCUPIED]: m.dashboard_widget_proxy_status_occupied,
-  [ProxyStatus.DISABLED]: m.dashboard_widget_proxy_status_disabled,
-}
+function ProxyShortcutsTiles({ preview }: { preview: boolean }) {
+  const config = useWidgetConfig(WidgetId.ProxyShortcuts)
+  const interactive = useWidgetInteractive()
+  const { definition } = useWidgetContext()
+  const elastic = config.layout === 'flex'
+  const buttons = [
+    ...(config.order === 'system-first'
+      ? (['system', 'tun'] as const)
+      : (['tun', 'system'] as const)),
+    'transparent' as const,
+  ]
 
-function ProxyShortcutsFrame({
-  header,
-  content,
-}: {
-  header: ReactNode
-  content: ReactNode
-}) {
   return (
-    <Widget scaling="proportional" data-widget-kind="proxy-shortcuts">
-      {header}
-
+    // The tiles are the surface, so the widget card paints none of its own.
+    <Widget
+      scaling="proportional"
+      data-widget-kind="proxy-shortcuts"
+      className="bg-transparent! dark:bg-transparent!"
+    >
       <WidgetContent
-        className="flex-row items-stretch justify-center gap-[var(--w-gap-sm)] py-[var(--w-pad-y)]"
+        layout="flush"
+        role="group"
+        aria-label={definition.title()}
+        className="group/tiles flex-row items-stretch"
         data-slot="proxy-shortcut-buttons"
       >
-        {content}
+        {buttons
+          .filter((button) => config.buttons.includes(button))
+          .map((button) => {
+            const content = preview ? (
+              <ProxyStatusPreviewTile kind={button} elastic={elastic} />
+            ) : button === 'system' ? (
+              <SystemProxyStatusTile
+                elastic={elastic}
+                interactive={interactive}
+              />
+            ) : button === 'tun' ? (
+              <TunModeStatusTile elastic={elastic} interactive={interactive} />
+            ) : (
+              <TransparentProxyStatusTile
+                elastic={elastic}
+                interactive={interactive}
+              />
+            )
+
+            return button === 'transparent' ? (
+              <PlatformLinux key={button}>{content}</PlatformLinux>
+            ) : (
+              <Fragment key={button}>{content}</Fragment>
+            )
+          })}
       </WidgetContent>
     </Widget>
   )
 }
 
-const ProxyTitleRow = () => {
-  const { value: enableSystemProxy } = useSetting('enable_system_proxy')
-
-  const { value: enableTunMode } = useClashSetting('enable_tun_mode')
-
-  const {
-    view: { tunInactive },
-  } = useCoreView()
-
-  const transparentProxy = useTransparentProxy()
-
-  const { data: systemProxyStatus } = useSystemProxy()
-
-  const {
-    query: { data: clashConfigs },
-  } = useClashConfig()
-
-  const interactive = useWidgetInteractive()
-
-  const status = useMemo<ProxyStatus>(() => {
-    if (enableTunMode && !tunInactive) {
-      return ProxyStatus.TUN
-    }
-
-    if (
-      transparentProxy.visible &&
-      transparentProxy.isActive &&
-      transparentProxy.status?.active
-    ) {
-      return ProxyStatus.TRANSPARENT
-    }
-
-    if (enableSystemProxy) {
-      if (systemProxyStatus?.enable) {
-        const port = Number(systemProxyStatus.server.split(':')[1])
-
-        if (port === clashConfigs?.['mixed-port']) {
-          return ProxyStatus.SYSTEM
-        }
-
-        return ProxyStatus.OCCUPIED
-      }
-    }
-
-    return enableTunMode ? ProxyStatus.TUN_INACTIVE : ProxyStatus.DISABLED
-  }, [
-    enableSystemProxy,
-    enableTunMode,
-    tunInactive,
-    systemProxyStatus,
-    clashConfigs,
-    transparentProxy.visible,
-    transparentProxy.isActive,
-    transparentProxy.status?.active,
-  ])
-
-  return (
-    <WidgetHeader>
-      <WidgetTitle />
-
-      <WidgetControls>
-        <Button
-          variant="raised"
-          className={cn(
-            'flex h-6 min-w-0 items-center px-0',
-            status === ProxyStatus.DISABLED &&
-              'bg-secondary-container hover:bg-on-secondary',
-            (status === ProxyStatus.OCCUPIED ||
-              status === ProxyStatus.TUN_INACTIVE) &&
-              'bg-error-container hover:bg-on-error',
-            status === ProxyStatus.SYSTEM &&
-              'bg-primary-container hover:bg-on-primary',
-            status === ProxyStatus.TRANSPARENT &&
-              'bg-tertiary-container hover:bg-on-tertiary',
-            status === ProxyStatus.TUN &&
-              'bg-tertiary-container hover:bg-on-tertiary',
-          )}
-          asChild
-        >
-          <Link
-            aria-disabled={!interactive}
-            tabIndex={interactive ? 0 : -1}
-            onClick={(event) => {
-              if (!interactive) event.preventDefault()
-            }}
-            to="/main/settings/system/proxy"
-          >
-            <TextMarquee className="px-2" fadeEdges fadeWidth={8}>
-              {proxyStatusMessages[status]()}
-            </TextMarquee>
-          </Link>
-        </Button>
-      </WidgetControls>
-    </WidgetHeader>
-  )
-}
-
-function ProxyShortcutsPreviewHeader() {
-  return (
-    <WidgetHeader>
-      <WidgetTitle />
-
-      <WidgetControls>
-        <Button
-          variant="raised"
-          disabled
-          className="bg-primary-container text-on-primary-container flex h-6 min-w-0 items-center px-2 text-xs"
-        >
-          {m.dashboard_widget_proxy_status_success_system()}
-        </Button>
-      </WidgetControls>
-    </WidgetHeader>
-  )
-}
-
-function ProxyShortcutsButtons({ preview }: { preview: boolean }) {
-  const config = useWidgetConfig(WidgetId.ProxyShortcuts)
-  const interactive = useWidgetInteractive()
-  const buttons = [
-    ...(config.order === 'system-first'
-      ? ['system', 'tun']
-      : ['tun', 'system']),
-    'transparent',
-  ]
-
-  return (
-    <>
-      {buttons
-        .filter((button) =>
-          config.buttons.includes(button as 'system' | 'tun' | 'transparent'),
-        )
-        .map((button) => {
-          const content = preview ? (
-            <ShapeToggle
-              disabled
-              active={button === 'system'}
-              elastic={config.layout === 'flex'}
-              icon={
-                button === 'system' ? (
-                  <NetworkPingRounded />
-                ) : button === 'tun' ? (
-                  <SettingsEthernetRounded />
-                ) : (
-                  <ShieldRounded />
-                )
-              }
-              label={
-                button === 'system'
-                  ? m.settings_system_proxy_system_proxy_label()
-                  : button === 'tun'
-                    ? m.settings_system_proxy_tun_mode_label()
-                    : m.settings_clash_transparent_proxy_label()
-              }
-            />
-          ) : button === 'system' ? (
-            <SystemProxyButton
-              elastic={config.layout === 'flex'}
-              disabled={!interactive}
-            />
-          ) : button === 'tun' ? (
-            <TunModeButton
-              elastic={config.layout === 'flex'}
-              disabled={!interactive}
-            />
-          ) : (
-            <TransparentProxyButton
-              elastic={config.layout === 'flex'}
-              disabled={!interactive}
-            />
-          )
-          return button === 'transparent' ? (
-            <PlatformLinux key={button}>{content}</PlatformLinux>
-          ) : (
-            <Fragment key={button}>{content}</Fragment>
-          )
-        })}
-    </>
-  )
-}
-
 function ProxyShortcutsLive() {
-  return (
-    <ProxyShortcutsFrame
-      header={<ProxyTitleRow />}
-      content={<ProxyShortcutsButtons preview={false} />}
-    />
-  )
+  return <ProxyShortcutsTiles preview={false} />
 }
 
 function ProxyShortcutsPreview() {
-  return (
-    <ProxyShortcutsFrame
-      header={<ProxyShortcutsPreviewHeader />}
-      content={<ProxyShortcutsButtons preview />}
-    />
-  )
+  return <ProxyShortcutsTiles preview />
 }
 
 function ProxyShortcutsConfigForm() {

@@ -5,41 +5,43 @@ import { formatElapsedDuration } from '@/utils/date'
 import type { CoreView } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { Link } from '@tanstack/react-router'
+import { CoreChannelRow } from './core-channel-row'
 import { CoreStatusPill } from './core-status-pill'
 
 export interface CoreIdentityProps {
   view: CoreView
   coreName: string | undefined
   coreVersion: string | undefined
-  coreIcon: string
   showVersion: boolean
+  showChannel: boolean
   now: number
   interactive: boolean
 }
 
+export function formatCoreUptime(view: CoreView, now: number): string | null {
+  const duration =
+    view.runningSince != null
+      ? formatElapsedDuration(view.runningSince, now, getLocale())
+      : null
+
+  return duration ? m.dashboard_widget_core_status_uptime({ duration }) : null
+}
+
 function CoreSubtitle({
-  showVersion,
-  coreVersion,
+  versionText,
   uptime,
 }: {
-  showVersion: boolean
-  coreVersion: string | undefined
+  versionText: string | null
   uptime: string | null
 }) {
-  const versionText = coreVersion ?? '—'
-
-  if (!showVersion && !uptime) {
-    return null
-  }
-
-  if (showVersion && uptime) {
+  if (versionText && uptime) {
     const fullText = `${versionText} · ${uptime}`
 
     // Keep version intact on line 1; if uptime does not fit alongside it,
     // flex-wrap drops uptime as a whole unit instead of clipping mid-character.
     return (
       <div
-        className="text-on-surface-variant flex max-h-4 flex-wrap items-center gap-x-1 overflow-hidden text-[11px] leading-4 font-normal"
+        className="flex max-h-4 min-w-0 flex-wrap items-center gap-x-1 overflow-hidden"
         title={fullText}
         data-slot="core-version"
       >
@@ -57,11 +59,15 @@ function CoreSubtitle({
     )
   }
 
-  const singleText = showVersion ? versionText : (uptime ?? '')
+  const singleText = versionText ?? uptime
+
+  if (!singleText) {
+    return null
+  }
 
   return (
     <div
-      className="text-on-surface-variant truncate text-[11px] leading-4 font-normal"
+      className="min-w-0 truncate"
       title={singleText}
       data-slot="core-version"
     >
@@ -74,73 +80,70 @@ export function CoreIdentity({
   view,
   coreName,
   coreVersion,
-  coreIcon,
   showVersion,
+  showChannel,
   now,
   interactive,
 }: CoreIdentityProps) {
-  const duration =
-    view.runningSince != null
-      ? formatElapsedDuration(view.runningSince, now, getLocale())
-      : null
-  const uptime = duration
-    ? m.dashboard_widget_core_status_uptime({ duration })
-    : null
+  // A simply running core states its uptime on the bottom line, and needs no
+  // status pill: the shape and that line already say it runs.
+  const isHealthy = view.kind === 'running'
+  const versionText = showVersion ? (coreVersion ?? '—') : null
+  const uptime = isHealthy ? null : formatCoreUptime(view, now)
+  const hasSubtitle = versionText != null || uptime != null
 
-  const content = (
-    <>
-      <div className="bg-surface/60 rounded-medium grid size-10 shrink-0 place-items-center">
-        <img
-          src={coreIcon}
-          alt=""
-          className="size-8 object-contain"
-          data-slot="core-icon"
-        />
-      </div>
-
-      <div className="min-w-0 flex-1" data-slot="core-info">
-        <div
-          className="flex min-w-0 items-center gap-2 text-base leading-5 font-semibold"
-          title={coreName || undefined}
-          data-slot="core-name"
-        >
-          <TextMarquee className="min-w-0">{coreName || '—'}</TextMarquee>
-        </div>
-
-        <CoreSubtitle
-          showVersion={showVersion}
-          coreVersion={coreVersion}
-          uptime={uptime}
-        />
-      </div>
-
-      <CoreStatusPill kind={view.kind} />
-    </>
+  const name = (
+    <div
+      className={cn(
+        'flex min-w-0 flex-1 items-center',
+        'text-[length:clamp(1.75rem,var(--w-text-metric),2.75rem)] leading-[1.15] font-medium tracking-tight',
+      )}
+      title={coreName || undefined}
+      data-slot="core-name"
+    >
+      <TextMarquee className="min-w-0">{coreName || '—'}</TextMarquee>
+    </div>
   )
-
-  const containerClass = cn(
-    'flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 rounded-medium px-0.5 py-0.5 text-left',
-    'text-on-surface transition-colors duration-150',
-  )
-
-  if (!interactive) {
-    return (
-      <div className={containerClass} data-slot="core-identity">
-        {content}
-      </div>
-    )
-  }
 
   return (
-    <Link
-      to="/main/settings/clash/core-manager"
-      className={cn(
-        containerClass,
-        'hover:bg-on-surface/8 focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
-      )}
-      data-slot="core-identity"
-    >
-      {content}
-    </Link>
+    // The identity link stretches over this block; the channel link sits above it.
+    <div className="relative min-w-0 shrink-0" data-slot="core-info">
+      <div className="flex min-w-0 items-center gap-2">
+        {interactive ? (
+          <Link
+            to="/main/settings/clash/core-manager"
+            className={cn(
+              'flex min-w-0 flex-1 outline-none',
+              'after:rounded-medium after:absolute after:inset-0 after:transition-colors after:duration-150',
+              'hover:after:bg-on-surface/8 focus-visible:after:outline-primary focus-visible:after:outline-2 focus-visible:after:-outline-offset-2',
+            )}
+            data-slot="core-identity"
+          >
+            {name}
+          </Link>
+        ) : (
+          <div className="flex min-w-0 flex-1" data-slot="core-identity">
+            {name}
+          </div>
+        )}
+
+        {!isHealthy && <CoreStatusPill kind={view.kind} />}
+      </div>
+
+      <div className="text-on-surface-variant flex min-w-0 items-center gap-1 text-[13px] leading-4 font-normal">
+        <CoreSubtitle versionText={versionText} uptime={uptime} />
+
+        {isHealthy && showChannel && (
+          <>
+            {hasSubtitle && <span aria-hidden="true">·</span>}
+
+            <CoreChannelRow
+              controller={view.controller}
+              interactive={interactive}
+            />
+          </>
+        )}
+      </div>
+    </div>
   )
 }

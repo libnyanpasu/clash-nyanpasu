@@ -169,6 +169,26 @@ Tie continuous interactions (scrolling, dragging, swiping, resizing, pressing) *
 - **Keep an accessible fallback:** Under `prefers-reduced-motion`, replace continuous scaling, sliding, and feathered motion with crisp static clipping and discrete state switches (e.g. swapping at the `0.5` midpoint).
 - **Reference specimens in gallery:** `#patterns/activity-center` (`NotificationShelf` scroll-driven tuck & icon handoff) and `#components/navigation` (scroll-driven collapsing Settings / `PageTitle` header: one title scaling `30px → 20px` while fading in the sticky glass bar surface across `0..88px`).
 
+## Dashboard widgets and Android home-screen widgets
+
+Dashboard widgets share one restrained language that also has to carry over to Android home-screen widgets. Judge the result by how it looks, not by how many M3E features it uses.
+
+- **Base color:** In light mode a card is either neutral (`surface-container-lowest`) or solid `primary`. Do not use `primary-container` or a grey-lavender surface (`surface-dim`, `surface-container-*`) as the base of a whole card or of the home-screen backdrop; they turn muddy. `primary-container` is for local fills only: a water level, the selected option, the area under a curve.
+- **Accent:** `primary` marks what is on, selected or measured, never decoration. An error is a neutral card with a red shape and red status text, not a red card.
+- **Charts:** Use the filled smooth `Sparkline` and thin progress bars. No bar charts, dotted lines or dashed "full" lines.
+- **Tap target:** The whole card is the button. Do not put an oversized button inside it.
+- **State shape:** A corner shape that reports a state is a `StatusShape` from `@nyanpasu/ui`, not a hand-driven `MaterialShape`. Its motion follows the state and never runs on its own:
+
+| State     | Use                               | Motion                                                  |
+| --------- | --------------------------------- | ------------------------------------------------------- |
+| `idle`    | Off, disconnected                 | Small and still                                         |
+| `active`  | On, connected, running normally   | One slow turn in `16s`                                  |
+| `running` | Connecting, restarting, switching | One turn in `6s`, deeper petals                         |
+| `error`   | Crashed, failed                   | Stops and shakes once; fewer, deeper petals; red ripple |
+
+- When work finishes, one ripple spreads from the shape over the card, as in the delay test; turning something off does not ripple. A tile that is being turned on keeps its neutral surface and turns `primary` on success.
+- A home-screen widget cannot run the endless turn or the ripple shader. Show the still shape of the state there and leave press feedback to the system.
+
 ## Data overview grids and filter docks
 
 Dashboard overview pages (proposed in gallery under `#patterns/traffic-overview`) keep KPI cards, breakdowns, sidebar navigation, and floating filters on one coherent grid:

@@ -1,5 +1,3 @@
-import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
-import { BadgeDot } from '@nyanpasu/ui/badge'
 import { m } from '@/paraglide/messages'
 import type { ControllerKind } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
@@ -11,37 +9,30 @@ export interface CoreChannelRowProps {
   interactive: boolean
 }
 
+/** The control channel, as compact text joined to the version line. */
 export function CoreChannelRow({
   controller,
   interactive,
 }: CoreChannelRowProps) {
   const label = formatControllerLabel(controller)
+  const title = `${m.settings_clash_control_channel_label()}: ${label}`
 
   const content = (
     <>
-      <span className="min-w-0 truncate">
+      <span className="sr-only">
         {m.settings_clash_control_channel_label()}
-      </span>
-
-      <span className="text-on-surface ml-auto inline-flex shrink-0 items-center gap-1.5 font-medium">
-        <BadgeDot variant={controller ? 'primary' : 'neutral'} />
-        <span>{label}</span>
-      </span>
-
-      <ChevronRightRounded className="size-4 shrink-0" aria-hidden="true" />
+      </span>{' '}
+      {label}
     </>
   )
 
-  const rowClass = cn(
-    'border-outline-variant/40 text-on-surface-variant mt-auto flex min-h-7.5 w-full min-w-0 shrink-0 items-center gap-2 border-t px-1 pt-1.5 text-xs leading-4 font-normal',
-    'rounded-b-medium transition-colors duration-150',
-  )
+  const rowClass = 'min-w-0 flex-1 truncate'
 
   if (!interactive) {
     return (
-      <div className={rowClass} data-slot="core-control-channel">
+      <span className={rowClass} title={title} data-slot="core-control-channel">
         {content}
-      </div>
+      </span>
     )
   }
 
@@ -50,8 +41,10 @@ export function CoreChannelRow({
       to="/main/settings/clash/control"
       className={cn(
         rowClass,
-        'hover:bg-on-surface/8 focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
+        'rounded-extra-small relative z-10 hover:underline hover:underline-offset-2',
+        'focus-visible:outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2',
       )}
+      title={title}
       data-slot="core-control-channel"
     >
       {content}

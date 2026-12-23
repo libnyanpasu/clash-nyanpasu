@@ -10,14 +10,10 @@ const primaryButtonVariants = cva(
     variants: {
       tone: {
         error: 'bg-error text-on-error hover:brightness-95',
-        tertiary: [
-          'bg-surface text-on-surface hover:bg-surface-container-lowest',
-          'dark:bg-tertiary dark:text-on-tertiary dark:hover:brightness-95',
-        ],
-        secondary:
-          'bg-surface text-on-surface hover:bg-surface-container-lowest',
-        neutral: 'bg-surface text-on-surface hover:bg-surface-container-lowest',
-        primary: 'bg-primary text-on-primary hover:brightness-95',
+        tertiary: '',
+        secondary: '',
+        neutral: '',
+        primary: '',
       },
     },
     defaultVariants: {

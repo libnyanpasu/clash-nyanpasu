@@ -8,20 +8,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { CoreIssueActions } from './core-issue-actions'
 import type { CoreIssueIcon, ResolvedCoreIssue } from './core-presentation'
 
+// The card stays neutral: only the text, the icon and the corner shape take the
+// tone, so a failure never turns into a block of color.
 const issueRowVariants = cva(
-  [
-    'mt-auto flex min-h-9 w-full min-w-0 shrink-0 items-center gap-2',
-    'rounded-medium py-1.5 pr-1.5 pl-2.5 text-xs',
-  ],
+  'mt-auto flex min-h-8 w-full min-w-0 shrink-0 items-center gap-2 text-[13px]',
   {
     variants: {
       tone: {
-        error: 'bg-error-container text-on-error-container',
-        tertiary:
-          'bg-tertiary-container text-on-tertiary-container dark:bg-tertiary/18 dark:text-tertiary',
-        secondary: 'bg-secondary-container/70 text-on-secondary-container',
-        neutral: 'bg-surface-container-highest text-on-surface',
-        primary: 'bg-primary-container text-on-primary-container',
+        error: 'text-error',
+        tertiary: 'text-tertiary',
+        secondary: 'text-secondary',
+        neutral: 'text-on-surface',
+        primary: 'text-primary',
       },
     },
     defaultVariants: {
@@ -88,7 +86,7 @@ export function CoreIssueRow({
         <TooltipTrigger asChild>
           <div className="min-w-0 flex-1" data-slot="core-issue-text">
             <div
-              className="truncate leading-4 font-semibold"
+              className="truncate leading-4 font-medium"
               aria-live={issue.announce ? 'polite' : undefined}
               title={issue.headline}
               data-slot="core-issue-headline"
@@ -98,7 +96,7 @@ export function CoreIssueRow({
 
             {issue.detail && (
               <div
-                className="text-[11px] leading-4 opacity-90"
+                className="text-on-surface-variant text-xs leading-4"
                 title={issue.detail}
                 data-slot="core-issue-detail"
               >

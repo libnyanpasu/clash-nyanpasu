@@ -353,12 +353,13 @@ test('the current core cannot be selected again', async ({
 })
 
 test.for([
-  { kind: 'running', tone: 'primary', spinning: true },
-  { kind: 'restarting', tone: 'tertiary', spinning: false },
-  { kind: 'stopped', tone: 'neutral', spinning: false },
+  { kind: 'running', tone: 'primary', shape: 'active' },
+  { kind: 'restarting', tone: 'tertiary', shape: 'running' },
+  { kind: 'stopped', tone: 'neutral', shape: 'idle' },
+  { kind: 'stopped_error', tone: 'error', shape: 'error' },
 ])(
   'the current core panel is tinted and animated by a $kind core',
-  async ({ kind, tone, spinning }, { onTestFinished }) => {
+  async ({ kind, tone, shape }, { onTestFinished }) => {
     state.coreKind = kind
     const view = await render(
       <TooltipProvider>
@@ -383,11 +384,10 @@ test.for([
       '[data-slot="core-manager-current-core"]',
     )!
     expect(panel).toHaveAttribute('data-tone', tone)
-    expect(
-      panel.querySelector(
-        '[data-slot="material-shape"][data-spinning="true"]',
-      ) !== null,
-    ).toBe(spinning)
+    expect(panel.querySelector('[data-slot="status-shape"]')).toHaveAttribute(
+      'data-state',
+      shape,
+    )
   },
 )
 

@@ -123,10 +123,15 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
     id: 'components/expressive',
     section: 'components',
     title: 'Expressive Primitives',
-    subtitle: 'ExpressiveChoice, ShapeToggle & MaterialShape',
+    subtitle: 'ExpressiveChoice, ShapeToggle, MaterialShape & StatusShape',
     color: 'pink',
     keywords: ['expressive', 'choice', 'shape', 'toggle', 'cookie', 'morph'],
-    uiModules: ['expressive-choice', 'shape-toggle', 'material-shape'],
+    uiModules: [
+      'expressive-choice',
+      'shape-toggle',
+      'material-shape',
+      'status-shape',
+    ],
   },
   {
     id: 'components/inputs',

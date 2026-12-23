@@ -2,7 +2,6 @@ import MemoryOutlineRounded from '~icons/material-symbols/memory-outline-rounded
 import { useContext, useEffect, useState } from 'react'
 import { CapabilitiesContext, permits } from '@/components/auth/capabilities'
 import { useBlockTask } from '@/components/providers/block-task-provider'
-import useCoreIcon from '@/hooks/use-core-icon'
 import { m } from '@/paraglide/messages'
 import {
   ClashCores,
@@ -79,7 +78,6 @@ function CoreShortcutsLive() {
 
   const { value: currentCoreKey } = useSetting('core')
   const { data: currentVersion } = useClashCoreVersion(currentCoreKey)
-  const currentCoreIcon = useCoreIcon(currentCoreKey)
   const currentCoreName = currentCoreKey
     ? ClashCores[currentCoreKey]
     : undefined
@@ -116,7 +114,6 @@ function CoreShortcutsLive() {
       config={config}
       coreName={currentCoreName}
       coreVersion={currentVersion}
-      coreIcon={currentCoreIcon}
       now={now}
       interactive={interactive}
       canRestartCore={canRestartCore}
@@ -136,15 +133,12 @@ function CoreShortcutsLive() {
 
 function CoreShortcutsPreview() {
   const config = useWidgetConfig(WidgetId.CoreShortcuts)
-  const previewCoreIcon = useCoreIcon('mihomo')
-
   return (
     <CoreStatusCard
       view={PREVIEW_CORE_VIEW}
       config={config}
       coreName="Mihomo"
       coreVersion="v1.19.12"
-      coreIcon={previewCoreIcon}
       now={PREVIEW_NOW}
       interactive={false}
     />

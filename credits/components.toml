@@ -27,6 +27,13 @@ bundles = ['sidecar/mihomo', 'sidecar/mihomo-alpha']
 notes = 'License of the Meta and Alpha release branches.'
 
 [[component]]
+name = 'material-color-utilities (Rust port)'
+kind = 'data'
+homepage = 'https://github.com/material-foundation/material-color-utilities'
+license = 'Apache-2.0'
+notes = 'Release 0.4.0, ported to Rust in backend/nyanpasu-color.'
+
+[[component]]
 name = 'clash-rs'
 kind = 'sidecar'
 homepage = 'https://github.com/oxi-proxy/clash-rs'

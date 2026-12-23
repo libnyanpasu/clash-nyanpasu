@@ -19,6 +19,7 @@ members = [
   'nyanpasu-updater',
   'nyanpasu-paths',
   'nyanpasu-helper',
+  'nyanpasu-color',
   'nyanpasu-config',
   'nyanpasu-contracts',
   'nyanpasu-persistence',

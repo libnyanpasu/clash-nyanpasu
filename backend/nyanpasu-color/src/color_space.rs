@@ -8,6 +8,20 @@ const SRGB_TO_XYZ: [[f64; 3]; 3] = [
     [0.01932141, 0.11916382, 0.95034478],
 ];
 
+const XYZ_TO_SRGB: [[f64; 3]; 3] = [
+    [
+        3.2413774792388685,
+        -1.5376652402851851,
+        -0.49885366846268053,
+    ],
+    [-0.9691452513005321, 1.8758853451067872, 0.04156585616912061],
+    [
+        0.05562093689691305,
+        -0.20395524564742123,
+        1.0571799111220335,
+    ],
+];
+
 pub(crate) const WHITE_POINT_D65: [f64; 3] = [95.047, 100.0, 108.883];
 
 /// The linear value, in `0..=100`, of an sRGB channel.
@@ -90,4 +104,11 @@ pub(crate) fn lab_from_argb(argb: Argb) -> [f64; 3] {
     let xyz = xyz_from_argb(argb);
     let [fx, fy, fz] = [0, 1, 2].map(|axis| lab_f(xyz[axis] / WHITE_POINT_D65[axis]));
     [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+}
+
+pub(crate) fn argb_from_lab([l, a, b]: [f64; 3]) -> Argb {
+    let fy = (l + 16.0) / 116.0;
+    let f = [a / 500.0 + fy, fy, fy - b / 200.0];
+    let xyz = [0, 1, 2].map(|axis| lab_inverse_f(f[axis]) * WHITE_POINT_D65[axis]);
+    argb_from_linrgb(math::matrix_multiply(xyz, &XYZ_TO_SRGB))
 }

@@ -2,7 +2,8 @@
 
 use nyanpasu_color::{
     Argb, DynamicScheme, Hct, Mode, Role, ThemeSpecVersion, ThemeVariant, TonalPalette, blend,
-    contrast,
+    contrast, quantize,
+    score::{self, ScoreOptions},
 };
 use strum::VariantArray;
 
@@ -128,5 +129,74 @@ fn dynamic_schemes_match_upstream() {
         "{} colors differ, first ones:\n{}",
         mismatches.len(),
         mismatches[..mismatches.len().min(30)].join("\n")
+    );
+}
+
+/// `argb:population` pairs, as the quantizer returns and the scorer takes them.
+fn populations(fields: &[&str]) -> Vec<(Argb, u32)> {
+    fields
+        .iter()
+        .map(|field| {
+            let (color, population) = field.split_once(':').expect("color:population");
+            (full_argb(color), population.parse().expect("population"))
+        })
+        .collect()
+}
+
+/// A color with its alpha, as eight hex digits.
+fn full_argb(hex: &str) -> Argb {
+    Argb(u32::from_str_radix(hex, 16).expect("hex color"))
+}
+
+#[test]
+fn quantize_and_score_match_upstream() {
+    for line in include_str!("fixtures/quantize.txt").lines() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let arrow = fields
+            .iter()
+            .position(|&field| field == "=>")
+            .expect("result");
+        let (input, expected) = (&fields[..arrow], &fields[arrow + 1..]);
+        match input[..] {
+            ["quantize", max_colors, ref pixels @ ..] => {
+                let pixels: Vec<Argb> = pixels.iter().map(|&pixel| full_argb(pixel)).collect();
+                let max_colors = max_colors.parse().expect("max colors");
+                assert_eq!(
+                    quantize::celebi(&pixels, max_colors),
+                    populations(expected),
+                    "{line}"
+                );
+            }
+            ["score", desired, fallback, filter, ref colors @ ..] => {
+                let options = ScoreOptions {
+                    desired: desired.parse().expect("desired"),
+                    fallback: (fallback != "none").then(|| full_argb(fallback)),
+                    filter: filter == "true",
+                };
+                let expected: Vec<Argb> = expected.iter().map(|&color| full_argb(color)).collect();
+                assert_eq!(
+                    score::score(&populations(colors), options),
+                    expected,
+                    "{line}"
+                );
+            }
+            _ => panic!("unknown vector: {line}"),
+        }
+    }
+}
+
+#[test]
+fn degenerate_inputs_do_not_panic() {
+    assert!(quantize::celebi(&[Argb::from_rgb(1, 2, 3)], 0).is_empty());
+    assert!(quantize::celebi(&[], usize::MAX).is_empty());
+    let nothing = ScoreOptions {
+        desired: 0,
+        fallback: None,
+        filter: true,
+    };
+    assert!(score::score(&[(Argb::from_rgb(1, 2, 3), 0)], nothing).is_empty());
+    assert_eq!(
+        Hct::new(f64::NAN, f64::INFINITY, f64::NAN).argb(),
+        argb("000000")
     );
 }

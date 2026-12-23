@@ -7,6 +7,5 @@ pub mod icons;
 pub mod logo;
 pub mod network;
 pub mod os;
-pub mod service;
 pub mod update;
 pub mod window;

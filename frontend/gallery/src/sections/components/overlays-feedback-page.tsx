@@ -1,3 +1,4 @@
+import AppsRounded from '~icons/material-symbols/apps'
 import CheckCircleRounded from '~icons/material-symbols/check-circle-rounded'
 import DeleteRounded from '~icons/material-symbols/delete-rounded'
 import DescriptionRounded from '~icons/material-symbols/description-rounded'
@@ -14,7 +15,14 @@ import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import ShareRounded from '~icons/material-symbols/share-rounded'
 import TuneRounded from '~icons/material-symbols/tune-rounded'
 import WarningRounded from '~icons/material-symbols/warning-rounded'
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import WidgetsRounded from '~icons/material-symbols/widgets-outline-rounded'
+import {
+  useRef,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import {
   ActivityEntryButton,
   AdaptiveDialog,
@@ -43,10 +51,14 @@ import {
   Button,
   CircularProgress,
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
   Dialog,
   DialogBody,
@@ -117,6 +129,81 @@ import {
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
+
+function LauncherContextMenuDemo({
+  title,
+  description,
+  density,
+}: {
+  title: string
+  description: string
+  density?: ComponentProps<typeof ContextMenu>['density']
+}) {
+  const [showLabels, setShowLabels] = useState(true)
+
+  return (
+    <ContextMenu density={density}>
+      <ContextMenuTrigger asChild>
+        <div
+          className={cn(
+            'bg-surface-container-low border-outline-variant/40',
+            'text-on-surface-variant rounded-extra-large border',
+            'flex min-h-24 cursor-context-menu flex-col justify-center gap-1 p-4 select-none',
+          )}
+        >
+          <span className="text-on-surface text-sm font-medium">{title}</span>
+          <span className="text-xs">{description}</span>
+        </div>
+      </ContextMenuTrigger>
+
+      <ContextMenuContent>
+        <ContextMenuItem>
+          <PaletteRounded />
+          <span>Wallpaper & style</span>
+        </ContextMenuItem>
+
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <WidgetsRounded />
+            <span>Widgets</span>
+          </ContextMenuSubTrigger>
+
+          <ContextMenuSubContent>
+            <ContextMenuItem>
+              <NotificationsRounded />
+              <span>Notifications</span>
+            </ContextMenuItem>
+
+            <ContextMenuItem>
+              <LanguageRounded />
+              <span>Network</span>
+            </ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+
+        <ContextMenuItem disabled>
+          <AppsRounded />
+          <span>All apps</span>
+        </ContextMenuItem>
+
+        <ContextMenuItem>
+          <SettingsRounded />
+          <span>Home settings</span>
+          <ContextMenuShortcut>Ctrl+,</ContextMenuShortcut>
+        </ContextMenuItem>
+
+        <ContextMenuSeparator />
+
+        <ContextMenuCheckboxItem
+          checked={showLabels}
+          onCheckedChange={setShowLabels}
+        >
+          Show labels
+        </ContextMenuCheckboxItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
 
 function DeviceNameEditRow() {
   const { setOpen } = useDialog()
@@ -854,7 +941,7 @@ export function OverlaysFeedbackPage() {
                   Right-click for ContextMenu
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent surface="glass">
+              <ContextMenuContent>
                 <ContextMenuItem>
                   <EditRounded />
                   <span>Inspect node</span>
@@ -872,8 +959,46 @@ export function OverlaysFeedbackPage() {
       </div>
 
       <SpecimenCard
+        title="ContextMenu (AOSP launcher standard)"
+        description="The one context menu style: an opaque surface-container-high panel whose rows span its full width, icon first and then the label. Density follows the pointer that opens it. A mouse gets 36px rows in a 20px-corner panel; touch and pen get 52px rows in a 28px-corner panel."
+        slots={[
+          'context-menu-content',
+          'context-menu-item',
+          'context-menu-sub-content',
+        ]}
+        code={`<ContextMenu>
+  <ContextMenuTrigger asChild>...</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>
+      <PaletteRounded />
+      <span>Wallpaper & style</span>
+    </ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>`}
+      >
+        <div className="grid gap-4 md:grid-cols-3">
+          <LauncherContextMenuDemo
+            title="Automatic"
+            description="Right-click for compact, long-press for comfortable."
+          />
+
+          <LauncherContextMenuDemo
+            density="compact"
+            title="Compact"
+            description="What a mouse opens."
+          />
+
+          <LauncherContextMenuDemo
+            density="comfortable"
+            title="Comfortable"
+            description="What touch and pen open."
+          />
+        </div>
+      </SpecimenCard>
+
+      <SpecimenCard
         title="Touch ContextMenu & Native Text Selection"
-        description="On non-selectable chrome, mouse right-click, touch/pen long-press, keyboard Shift+F10, and macOS Ctrl+click open an Android 17 frosted-glass ContextMenu. On selectable text and text inputs, touch long-press yields to native selection handles and callout (-webkit-touch-callout: default) using semantic primary-container highlights."
+        description="On non-selectable chrome, mouse right-click, touch/pen long-press, keyboard Shift+F10, and macOS Ctrl+click open the ContextMenu. On selectable text and text inputs, touch long-press yields to native selection handles and callout (-webkit-touch-callout: default) using semantic primary-container highlights."
         slots={['context-menu-trigger', 'context-menu-content']}
         code={`<ContextMenu open={open} onOpenChange={handleOpenChange}>
   <ContextMenuTrigger
@@ -885,7 +1010,7 @@ export function OverlaysFeedbackPage() {
   >
     {children}
   </ContextMenuTrigger>
-  <ContextMenuContent surface="glass">...</ContextMenuContent>
+  <ContextMenuContent>...</ContextMenuContent>
 </ContextMenu>`}
       >
         <div className="grid gap-4 md:grid-cols-2">
@@ -906,11 +1031,11 @@ export function OverlaysFeedbackPage() {
                     Dashboard widget tile
                   </span>
                   <span className="text-xs">
-                    Right-click or long-press to open the frosted glass menu.
+                    Right-click or long-press to open the menu.
                   </span>
                 </div>
               </ContextMenuTrigger>
-              <ContextMenuContent surface="glass">
+              <ContextMenuContent>
                 <ContextMenuItem>
                   <EditRounded />
                   <span>Edit widgets</span>

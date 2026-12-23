@@ -297,7 +297,7 @@ export const GridViewProfile = memo(function GridViewProfile({
               disabled={isPending}
               onClick={activeProfile.handleClick}
             >
-              <DragClickRounded className="size-4" />
+              <DragClickRounded />
               <span>{m.profile_active_title()}</span>
             </ContextMenuItem>
           )}
@@ -324,7 +324,7 @@ export const GridViewProfile = memo(function GridViewProfile({
             disabled={isPending}
             onClick={deleteProfile.handleClick}
           >
-            <DeleteForeverOutlineRounded className="size-4" />
+            <DeleteForeverOutlineRounded />
             <span>{m.profile_delete_title()}</span>
           </ContextMenuItem>
         </RegisterContextMenuContent>

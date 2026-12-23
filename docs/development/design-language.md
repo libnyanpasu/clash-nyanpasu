@@ -132,6 +132,20 @@ The bottom bar is the floating glass pill with icon-only items: `64px` high, `16
 
 Below `900px`, a page's filter and sort choices go into one bottom drawer opened by a filter button; search and actions on the whole list stay outside it. A choice applies at once and the drawer stays open. The button is marked when a filter narrows the list. `connections`, the nodes of a proxy group, the rules list, the logs lists and traffic use this.
 
+## Context menus
+
+`ContextMenu` has one style, modeled on the menu the AOSP launcher opens on a long press of the home screen: an opaque `surface-container-high` panel whose rows span its full width, with no inner padding, gaps or per-item cards. It has no `variant` or `surface` prop; do not restyle it per page. The live specimen is in gallery under `#components/overlays`.
+
+| Density       | Opened with    | Row height | Panel corner | Icon | Minimum width |
+| ------------- | -------------- | ---------- | ------------ | ---- | ------------- |
+| `compact`     | Mouse          | `36px`     | `20px`       | `18` | `176px`       |
+| `comfortable` | Touch or a pen | `52px`     | `28px`       | `20` | `216px`       |
+
+- The density follows the pointer that opens the menu, not the window width or the OS, so a touchscreen laptop gets the right one each time. Do not pass `density` in the app; the prop exists to pin one in a specimen or test.
+- Put the icon and the label directly in the item (`<EditRounded /><span>Edit</span>`). The menu sizes the icons, so do not give them a size class.
+- The menu grows from the pointer without the slide other popups have, because a row that passes under the pointer is selected when the button is released.
+- Separate groups of actions with `ContextMenuSeparator`, not with extra spacing.
+
 ## Popup reveal motion
 
 Floating overlays (`Popover`, `DropdownMenu`, `ContextMenu`, `Menubar`, `SplitButton`, `Select`, and `HoverCard`) share `getPopupRevealMotion()` from `@nyanpasu/ui/m3e-motion`. It animates GPU-composited `scaleX` / `scaleY`, directional `x` / `y`, and `opacity` from the collision-resolved `data-side` transform-origin, intentionally avoiding `clip-path: inset(... round ...)` so `corner-shape: superellipse(1.25)` borders and outer drop shadows are never clipped.

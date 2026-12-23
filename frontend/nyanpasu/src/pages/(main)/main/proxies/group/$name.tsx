@@ -593,7 +593,7 @@ function RouteComponent() {
                         <ContextMenuItem
                           onSelect={() => handleInspectProxy(proxy)}
                         >
-                          <InfoOutlineRounded className="size-4" />
+                          <InfoOutlineRounded />
                           <span>{m.proxies_node_action_inspect()}</span>
                         </ContextMenuItem>
 
@@ -603,7 +603,7 @@ function RouteComponent() {
                             handleDelayTest(proxy)
                           }}
                         >
-                          <FlashOnRounded className="size-4" />
+                          <FlashOnRounded />
                           <span>{m.proxies_node_action_test_delay()}</span>
                         </ContextMenuItem>
 
@@ -612,7 +612,7 @@ function RouteComponent() {
                             handleCopyNodeName(proxy.name)
                           }}
                         >
-                          <ContentCopyRounded className="size-4" />
+                          <ContentCopyRounded />
                           <span>{m.proxies_node_action_copy_name()}</span>
                         </ContextMenuItem>
                       </RegisterContextMenuContent>

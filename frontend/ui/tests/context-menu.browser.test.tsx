@@ -19,7 +19,7 @@ import {
   ContextMenuTrigger,
 } from '@nyanpasu/ui/context-menu'
 
-test('ContextMenu supports default and launcher variants with shared menu slots', async () => {
+test('ContextMenu renders every item kind with its menu slot', async () => {
   const onEdit = vi.fn()
 
   function Example() {
@@ -27,7 +27,7 @@ test('ContextMenu supports default and launcher variants with shared menu slots'
     const [mode, setMode] = useState('rule')
 
     return (
-      <ContextMenu variant="launcher">
+      <ContextMenu>
         <ContextMenuTrigger asChild>
           <div data-testid="ctx-target">Right click target</div>
         </ContextMenuTrigger>
@@ -76,7 +76,6 @@ test('ContextMenu supports default and launcher variants with shared menu slots'
 
   const content = document.querySelector('[data-slot="context-menu-content"]')
   expect(content).not.toBeNull()
-  expect(content?.className).toContain('bg-transparent')
 
   const editItem = page.getByRole('menuitem', { name: /Edit/ })
   await expect.element(editItem).toBeVisible()
@@ -106,28 +105,90 @@ test('ContextMenu supports default and launcher variants with shared menu slots'
   await expect.element(content as HTMLElement).not.toBeInTheDocument()
 })
 
-test('ContextMenu supports glass surface and compact density', async () => {
+test('ContextMenu is compact for a mouse and comfortable for touch', async () => {
   await render(
-    <ContextMenu surface="glass" density="compact">
+    <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div data-testid="glass-target">Glass target</div>
+        <div data-testid="density-target">Density target</div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem>Compact Glass Item</ContextMenuItem>
+        <ContextMenuItem>Edit</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>,
   )
 
-  await userEvent.click(page.getByTestId('glass-target'), { button: 'right' })
+  const target = page.getByTestId('density-target')
+  const item = page.getByRole('menuitem', { name: 'Edit' })
 
-  const content = document.querySelector('[data-slot="context-menu-content"]')
-  expect(content).not.toBeNull()
-  expect(content?.className).toContain('rounded-large')
-  expect(content?.className).toContain('backdrop-blur-xl')
+  await userEvent.click(target, { button: 'right' })
+  await expect.element(item).toHaveClass('min-h-9')
 
-  const item = page.getByRole('menuitem', { name: 'Compact Glass Item' })
-  expect(item.element().className).toContain('min-h-10')
-  expect(item.element().className).toContain('rounded-medium')
+  await userEvent.keyboard('{Escape}')
+  await expect.element(item).not.toBeInTheDocument()
+
+  target.element().dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+    }),
+  )
+  await expect.element(item).toHaveClass('min-h-13')
+
+  await userEvent.keyboard('{Escape}')
+  await expect.element(item).not.toBeInTheDocument()
+
+  await userEvent.click(target, { button: 'right' })
+  await expect.element(item).toHaveClass('min-h-9')
+})
+
+test('opening ContextMenu never covers the pointer', async () => {
+  await render(
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div data-testid="pointer-target" style={{ width: 96, height: 96 }} />
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem>Edit</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>,
+  )
+
+  const target = page.getByTestId('pointer-target').element()
+  const rect = target.getBoundingClientRect()
+  const clientX = rect.left + 48
+  target.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      clientX,
+      clientY: rect.top + 48,
+    }),
+  )
+
+  const lefts: number[] = []
+  await expect
+    .poll(
+      () => {
+        const content = document.querySelector<HTMLElement>(
+          '[data-slot="context-menu-content"]',
+        )
+        // Radix parks the content off screen until it has a position.
+        if (content?.dataset.side) {
+          lefts.push(content.getBoundingClientRect().left)
+        }
+        return content && getComputedStyle(content).transform
+      },
+      { interval: 5 },
+    )
+    .toBe('none')
+
+  const visible = lefts.filter((left) => left > 0)
+  expect(visible.length).toBeGreaterThan(0)
+  expect(Math.min(...visible)).toBeGreaterThan(clientX)
 })
 
 test('flipped ContextMenu submenu stays interactive when pointer moves directly into it', async () => {

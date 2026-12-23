@@ -7,8 +7,8 @@ import { cva } from 'class-variance-authority'
 import { motion } from 'motion/react'
 import { Button } from '@nyanpasu/ui/button'
 import { Card } from '@nyanpasu/ui/card'
-import { MaterialShape } from '@nyanpasu/ui/material-shape'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
+import { StatusShape } from '@nyanpasu/ui/status-shape'
 import { useToast } from '@nyanpasu/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
@@ -90,6 +90,16 @@ const currentCorePanelVariants = cva(
     },
   },
 )
+
+// The shape takes the panel's on-container color, so it reads at low opacity on
+// every tint.
+const CURRENT_CORE_SHAPE_COLORS = {
+  primary: 'text-on-primary-container',
+  secondary: 'text-on-secondary-container',
+  tertiary: 'text-on-tertiary-container',
+  error: 'text-on-error-container',
+  neutral: 'text-on-surface',
+} as const
 
 const CoreVersion = ({
   core,
@@ -341,7 +351,7 @@ export default function CoreManagerCard() {
 
   const { view: coreView } = useCoreView()
 
-  const panelTone = CORE_PRESENTATION[coreView.kind].pillTone
+  const { pillTone: panelTone, shapeState } = CORE_PRESENTATION[coreView.kind]
 
   const currentCore = currentCoreKey && clashCores.data?.[currentCoreKey]
 
@@ -445,13 +455,9 @@ export default function CoreManagerCard() {
         data-tone={panelTone}
         className={currentCorePanelVariants({ tone: panelTone })}
       >
-        <MaterialShape
-          spinning={panelTone === 'primary'}
-          petals={12}
-          depth={5}
-          spinDuration={16}
-          aria-hidden
-          className="pointer-events-none absolute -top-10 -right-10 size-36 bg-current/10"
+        <StatusShape
+          state={shapeState}
+          className={CURRENT_CORE_SHAPE_COLORS[panelTone]}
         />
 
         <UpdateProgressBar

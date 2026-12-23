@@ -1,3 +1,4 @@
+import type { StatusShapeState } from '@nyanpasu/ui/status-shape'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import type { CoreView, CoreViewKind, ServiceView } from '@nyanpasu/query'
@@ -32,6 +33,7 @@ export interface CorePresentationSpec {
   issueTone: CoreTone | null
   issueIcon: CoreIssueIcon | null
   announceIssue: boolean
+  shapeState: StatusShapeState
 }
 
 /**
@@ -46,6 +48,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: null,
     issueIcon: null,
     announceIssue: false,
+    shapeState: 'idle',
   },
   unreadable: {
     pillTone: 'neutral',
@@ -54,6 +57,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'error',
     issueIcon: 'error',
     announceIssue: true,
+    shapeState: 'idle',
   },
   host_unreachable: {
     pillTone: 'neutral',
@@ -62,6 +66,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'error',
     issueIcon: 'error',
     announceIssue: true,
+    shapeState: 'idle',
   },
   handing_off: {
     pillTone: 'secondary',
@@ -70,6 +75,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'secondary',
     issueIcon: 'spinner',
     announceIssue: false,
+    shapeState: 'running',
   },
   starting: {
     pillTone: 'secondary',
@@ -78,6 +84,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'secondary',
     issueIcon: 'spinner',
     announceIssue: false,
+    shapeState: 'running',
   },
   switching: {
     pillTone: 'secondary',
@@ -86,6 +93,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'secondary',
     issueIcon: 'spinner',
     announceIssue: false,
+    shapeState: 'running',
   },
   restarting: {
     pillTone: 'tertiary',
@@ -94,6 +102,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'tertiary',
     issueIcon: 'warning',
     announceIssue: true,
+    shapeState: 'running',
   },
   stopping: {
     pillTone: 'secondary',
@@ -102,6 +111,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'secondary',
     issueIcon: 'spinner',
     announceIssue: false,
+    shapeState: 'running',
   },
   stopped_error: {
     pillTone: 'error',
@@ -110,6 +120,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'error',
     issueIcon: 'error',
     announceIssue: true,
+    shapeState: 'error',
   },
   stopped: {
     pillTone: 'neutral',
@@ -118,6 +129,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'neutral',
     issueIcon: 'pause',
     announceIssue: true,
+    shapeState: 'idle',
   },
   unknown: {
     pillTone: 'neutral',
@@ -126,6 +138,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'neutral',
     issueIcon: 'help',
     announceIssue: true,
+    shapeState: 'idle',
   },
   unresponsive: {
     pillTone: 'error',
@@ -134,6 +147,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'error',
     issueIcon: 'error',
     announceIssue: true,
+    shapeState: 'error',
   },
   fallback: {
     pillTone: 'primary',
@@ -142,6 +156,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: 'tertiary',
     issueIcon: 'warning',
     announceIssue: true,
+    shapeState: 'active',
   },
   running: {
     pillTone: 'primary',
@@ -150,6 +165,7 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
     issueTone: null,
     issueIcon: null,
     announceIssue: false,
+    shapeState: 'active',
   },
 }
 

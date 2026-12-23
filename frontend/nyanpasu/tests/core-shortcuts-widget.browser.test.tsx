@@ -74,6 +74,7 @@ function mountWidget(
     appSettings?: Record<string, unknown>
     clashSettings?: Record<string, unknown>
     restartError?: Error
+    restartGate?: Promise<void>
   },
   size: { w: number; h: number; width: number; height: number } = {
     w: 4,
@@ -106,6 +107,7 @@ function mountWidget(
       case 'get_core_version':
         return 'alpha-8800161'
       case 'restart_sidecar':
+        await summaries.restartGate
         if (summaries.restartError) {
           throw summaries.restartError
         }
@@ -127,6 +129,9 @@ function mountWidget(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const container = document.createElement('div')
+  // The widget is a size container, so its host must give it a definite size.
+  container.style.width = `${size.width}px`
+  container.style.height = `${size.height}px`
   document.body.append(container)
   const root = createRoot(container)
   root.render(
@@ -192,6 +197,12 @@ function mountWidget(
       container
         .querySelector('[data-slot="core-issue-headline"]')
         ?.textContent?.trim(),
+    shapeState: () =>
+      container
+        .querySelector('[data-slot="status-shape"]')
+        ?.getAttribute('data-state'),
+    restartButton: () =>
+      container.querySelector<HTMLButtonElement>('[data-slot="core-restart"]'),
     detail: () =>
       container
         .querySelector('[data-slot="core-issue-detail"]')
@@ -413,3 +424,90 @@ test('restarting core shows attempt count and links to core logs', async ({
     '/main/logs/list?source=core',
   )
 })
+
+test('a healthy core restarts from its bottom line, turning the shape faster meanwhile', async ({
+  onTestFinished,
+}) => {
+  let release = () => {}
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', { Running: { epoch: 1 } }),
+    service: service('not_installed', 'not_installed'),
+    restartGate: new Promise<void>((resolve) => {
+      release = resolve
+    }),
+  })
+
+  await expect.poll(widget.shapeState).toBe('active')
+  expect(widget.restartButton()?.textContent?.trim()).toBe(
+    m.dashboard_widget_core_action_restart_again(),
+  )
+  expect(widget.headline()).toBeUndefined()
+
+  widget.restartButton()!.click()
+
+  await expect.poll(widget.shapeState).toBe('running')
+  expect(widget.restartButton()?.disabled).toBe(true)
+  await expect
+    .poll(() =>
+      widget.invoke.mock.calls.some(([method]) => method === 'restart_sidecar'),
+    )
+    .toBe(true)
+
+  release()
+
+  await expect.poll(widget.shapeState).toBe('active')
+})
+
+test('a crashed core shows the error shape', async ({ onTestFinished }) => {
+  const widget = mountWidget(onTestFinished, {
+    core: core('local', {
+      Stopped: { has_reason: true, reason_kind: 'error' },
+    }),
+    service: service('not_installed', 'not_installed'),
+  })
+
+  await expect.poll(widget.shapeState).toBe('error')
+})
+
+test.for([
+  { name: 'healthy', state: { Running: { epoch: 1 } } },
+  {
+    name: 'crashed',
+    state: { Stopped: { has_reason: true, reason_kind: 'error' } },
+  },
+  { name: 'restarting', state: { Restarting: { epoch: 2, attempt: 2 } } },
+])(
+  'a $name core fits the minimum size without clipping',
+  async ({ state }, { onTestFinished }) => {
+    const widget = mountWidget(
+      onTestFinished,
+      {
+        core: core('local', state),
+        service: service('not_installed', 'not_installed'),
+      },
+      { w: 4, h: 2, width: 304, height: 144 },
+    )
+
+    await expect
+      .poll(() => widget.badge())
+      .toBe(m.dashboard_widget_core_status_host_local())
+
+    const root = widget.container.querySelector('[data-slot="widget-root"]')!
+    const card = root.querySelector('[data-slot="current-core-card"]')!
+    expect(card.scrollHeight).toBeLessThanOrEqual(card.clientHeight)
+    const bounds = root.getBoundingClientRect()
+    for (const slot of [
+      'core-name',
+      'core-version',
+      'core-running-row',
+      'core-issue-row',
+    ]) {
+      const element = root.querySelector(`[data-slot="${slot}"]`)
+      if (!element) continue
+      const rect = element.getBoundingClientRect()
+      expect(rect.height, slot).toBeGreaterThan(0)
+      expect(rect.right, slot).toBeLessThanOrEqual(bounds.right)
+      expect(rect.bottom, slot).toBeLessThanOrEqual(bounds.bottom)
+    }
+  },
+)

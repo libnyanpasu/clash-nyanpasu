@@ -174,6 +174,38 @@ const profileQuery = {
   })),
 }
 
+const subscriptionListing = (
+  subscription: Record<string, number>,
+  name = 'Remote plan',
+) => ({
+  ...profileQuery,
+  data: {
+    current: 'remote',
+    items: [
+      profile('remote', name, {
+        type: 'file',
+        source: { type: 'remote', subscription },
+      }),
+    ],
+  },
+})
+
+const quotaSlot = (name: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-slot="subscription-quota-${name}"]`,
+  )
+
+const expiryText = (timestamp: number) =>
+  m.dashboard_widget_subscription_quota_expires({
+    date: formatDate(timestamp, 'yyyy-MM-dd'),
+  })
+
+const remainingText = (remaining: number, total: number) =>
+  m.dashboard_widget_subscription_quota_remaining({
+    remaining: filesize(remaining, { standard: 'iec' }),
+    total: filesize(total, { standard: 'iec' }),
+  })
+
 function setupHooks() {
   hooks.useProfileListing.mockReturnValue(profileQuery)
   hooks.useProfileMutations.mockReturnValue({
@@ -237,6 +269,7 @@ function mount(
     id?: string
     width?: number
     height?: number
+    pixelWidth?: number
     pixelHeight?: number
     sourceOnly?: boolean
     gridDisabled?: boolean
@@ -270,7 +303,7 @@ function mount(
                       getItemRect: () => ({
                         left: 0,
                         top: 0,
-                        width: 320,
+                        width: options.pixelWidth ?? 320,
                         height: options.pixelHeight ?? 220,
                       }),
                       dropInfoMap: {},
@@ -350,13 +383,14 @@ test('quota display keeps the remaining amount when progress is hidden', async (
     .not.toBeInTheDocument()
   await expect
     .element(
-      page.getByText(filesize(7_000_000, { standard: 'iec' }), { exact: true }),
+      page.getByText(remainingText(7_000_000, 10_000_000), { exact: true }),
     )
     .toBeVisible()
   expect(document.querySelector('a[aria-disabled="true"]')).not.toBeNull()
   expect(
     document.querySelector('[data-slot="subscription-quota-progress"]'),
   ).toBeNull()
+  expect(quotaSlot('wave')).toBeNull()
 })
 
 test('quota uses the profile title, remaining water level, and a full-card details link', async ({
@@ -387,141 +421,204 @@ test('quota uses the profile title, remaining water level, and a full-card detai
     document.elementFromPoint(bounds.left + 24, bounds.top + bounds.height / 2),
   ).toBe(link)
   expect(link.getAttribute('to')).toBe('/main/profiles/$type/detail/$uid')
-  expect(
-    document.querySelector(
-      '[data-slot="subscription-quota-summary"] [data-slot="action-swap"]',
-    ),
-  ).not.toBeNull()
 })
 
-for (const { upload, download, percent } of [
-  { upload: 0, download: 0, percent: 100 },
-  { upload: 12_000_000, download: 0, percent: 0 },
-]) {
-  test(`quota renders the boundary water level ${percent} without a running wave`, async ({
+for (const waveStyle of ['filled', 'outline'] as const) {
+  test(`quota keeps the ${waveStyle} wave moving below the header when full`, async ({
     onTestFinished,
   }) => {
-    hooks.useProfileListing.mockReturnValue({
-      ...profileQuery,
-      data: {
-        current: 'remote',
-        items: [
-          profile('remote', 'Boundary plan', {
-            type: 'file',
-            source: {
-              type: 'remote',
-              subscription: { upload, download, total: 10_000_000 },
-            },
-          }),
-        ],
-      },
+    hooks.useProfileListing.mockReturnValue(
+      subscriptionListing({ upload: 0, download: 0, total: 10_000_000 }),
+    )
+    cacheWidgetConfig({
+      ...DEFAULT_WIDGET_CONFIGS[WidgetId.SubscriptionQuota],
+      waveStyle,
     })
     mount(onTestFinished, SubscriptionQuotaWidget)
-    await expect.element(page.getByText(`${percent}%`)).toBeVisible()
-    const wave = document.querySelector(
-      '[data-slot="subscription-quota-wave"]',
-    )!
-    expect(wave.getAttribute('data-percent')).toBe(String(percent))
-    expect(wave.getAnimations({ subtree: true })).toHaveLength(0)
+    await expect.element(page.getByText('100%')).toBeVisible()
+
+    const wave = quotaSlot('wave')!
+    const header = document.querySelector('[data-slot="widget-header"]')!
+    const waterline = wave.getBoundingClientRect().top
+    expect(waterline).toBeGreaterThan(header.getBoundingClientRect().bottom)
+
+    await expect
+      .poll(() => wave.getAnimations({ subtree: true }).length)
+      .toBe(2)
+    // The crests rise above the line without reaching the header.
+    await expect
+      .poll(() =>
+        Math.min(
+          ...Array.from(
+            wave.querySelectorAll('path'),
+            (path) => path.getBoundingClientRect().top,
+          ),
+        ),
+      )
+      .toBeLessThan(waterline - 2)
+    for (const path of wave.querySelectorAll('path')) {
+      expect(path.getBoundingClientRect().top).toBeGreaterThan(
+        header.getBoundingClientRect().bottom,
+      )
+    }
   })
 }
 
-test('quota summary swaps to expiry and scrolls overflowing text', async ({
+test('quota draws no water and runs no animation when exhausted', async ({
   onTestFinished,
 }) => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  const intervals = vi.spyOn(window, 'setInterval')
-  onTestFinished(() => {
-    intervals.mockRestore()
-    vi.useRealTimers()
-  })
+  hooks.useProfileListing.mockReturnValue(
+    subscriptionListing({ upload: 10_000_000, download: 0, total: 10_000_000 }),
+  )
   mount(onTestFinished, SubscriptionQuotaWidget)
-  await expect.element(page.getByText('70%')).toBeVisible()
-  const summary = document.querySelector<HTMLElement>(
-    '[data-slot="subscription-quota-summary"]',
-  )!
-  summary.style.width = '100px'
-  const delay = Number(intervals.mock.calls.at(-1)?.[1])
-  expect(delay).toBeGreaterThanOrEqual(8000)
-  await vi.advanceTimersByTimeAsync(delay + 1)
-  await expect
-    .poll(() => summary.textContent)
-    .toContain(formatDate(1_900_000_000 * 1000))
-  await expect
-    .poll(
-      () =>
-        summary.querySelectorAll('[data-slot="text-marquee-content-item"]')
-          .length,
-    )
-    .toBe(2)
-  expect(summary.scrollWidth).toBe(summary.clientWidth)
+  await expect.element(page.getByText('0%')).toBeVisible()
+  const wave = quotaSlot('wave')!
+  expect(wave.getAttribute('data-percent')).toBe('0')
+  expect(wave.querySelectorAll('path')).toHaveLength(0)
+  expect(wave.getAnimations({ subtree: true })).toHaveLength(0)
+  expect(quotaSlot('chip')?.textContent).toBe(
+    m.dashboard_widget_subscription_quota_low_chip(),
+  )
 })
 
-test('quota warnings join the footer rotation while the profile title stays fixed', async ({
+test('quota shows the remaining amount and the expiry date together', async ({
   onTestFinished,
 }) => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  onTestFinished(() => {
-    vi.useRealTimers()
+  mount(onTestFinished, SubscriptionQuotaWidget)
+  await expect
+    .element(page.getByText(remainingText(7_000_000, 10_000_000)))
+    .toBeVisible()
+  await expect
+    .element(page.getByText(expiryText(1_900_000_000 * 1000)))
+    .toBeVisible()
+  expect(
+    quotaSlot('summary')!.querySelector('[data-slot="text-marquee"]'),
+  ).toBeNull()
+  expect(quotaSlot('chip')).toBeNull()
+  expect(quotaSlot('notice')).toBeNull()
+})
+
+test('quota flags a low quota with a chip and tints the water', async ({
+  onTestFinished,
+}) => {
+  cacheWidgetConfig({
+    ...DEFAULT_WIDGET_CONFIGS[WidgetId.SubscriptionQuota],
+    quotaWarningPercent: 80,
+    // The expiry also falls inside the window, and the quota chip wins.
+    expiryWarningDays: 365,
   })
+  hooks.useProfileListing.mockReturnValue(
+    subscriptionListing({
+      upload: 1_000_000,
+      download: 2_000_000,
+      total: 10_000_000,
+      expire: Math.floor(Date.now() / 1000) + 86_400,
+    }),
+  )
+  mount(onTestFinished, SubscriptionQuotaWidget)
+  await expect
+    .element(page.getByRole('alert'))
+    .toHaveTextContent(m.dashboard_widget_subscription_quota_low_chip())
+  expect(
+    document.querySelectorAll('[data-slot="subscription-quota-chip"]'),
+  ).toHaveLength(1)
+  expect(
+    quotaSlot('wave')!.querySelector('path')!.getAttribute('class'),
+  ).toContain('error-container')
+  await expect
+    .element(page.getByText(remainingText(7_000_000, 10_000_000)))
+    .toBeVisible()
+})
+
+test('quota flags a near expiry without recoloring the water', async ({
+  onTestFinished,
+}) => {
+  const expire = Math.floor(Date.now() / 1000) + 86_400
+  hooks.useProfileListing.mockReturnValue(
+    subscriptionListing({
+      upload: 0,
+      download: 0,
+      total: 10_000_000,
+      expire,
+    }),
+  )
+  mount(onTestFinished, SubscriptionQuotaWidget)
+  await expect
+    .element(page.getByRole('alert'))
+    .toHaveTextContent(m.dashboard_widget_subscription_quota_expiring_chip())
+  expect(
+    quotaSlot('wave')!.querySelector('path')!.getAttribute('class'),
+  ).toContain('primary-container')
+  await expect.element(page.getByText(expiryText(expire * 1000))).toBeVisible()
+})
+
+test('quota reports the overage amount in its chip', async ({
+  onTestFinished,
+}) => {
+  hooks.useProfileListing.mockReturnValue(
+    subscriptionListing({ upload: 12_000_000, download: 0, total: 10_000_000 }),
+  )
+  mount(onTestFinished, SubscriptionQuotaWidget)
+  await expect.element(page.getByRole('alert')).toHaveTextContent(
+    m.dashboard_widget_subscription_quota_overage({
+      value: filesize(2_000_000, { standard: 'iec' }),
+    }),
+  )
+})
+
+test('quota shows an operational notice in place of the footer row', async ({
+  onTestFinished,
+}) => {
+  hooks.useProfileListing.mockReturnValue({ ...profileQuery, isError: true })
+  mount(onTestFinished, SubscriptionQuotaWidget)
+  const notice = m.dashboard_widget_subscription_quota_stale_error()
+  await expect.element(page.getByRole('alert', { name: notice })).toBeVisible()
+  expect(quotaSlot('remaining')).toBeNull()
+  expect(quotaSlot('expiry')).toBeNull()
+  await expect.element(page.getByText('70%')).toBeVisible()
+})
+
+test('quota fits its content at the minimum widget size', async ({
+  onTestFinished,
+}) => {
   cacheWidgetConfig({
     ...DEFAULT_WIDGET_CONFIGS[WidgetId.SubscriptionQuota],
     quotaWarningPercent: 80,
   })
-  mount(onTestFinished, SubscriptionQuotaWidget)
-  const warning = m.dashboard_widget_subscription_quota_warning()
-  await expect
-    .element(page.getByText(warning, { exact: true }).first())
-    .toBeVisible()
-  const title = document.querySelector(
-    '[data-slot="subscription-quota-title"]',
-  )!
-  const content = document.querySelector(
-    '[data-slot="subscription-quota-content"]',
-  )!
-  const summary = document.querySelector(
-    '[data-slot="subscription-quota-summary"]',
-  )!
-  expect(title.textContent).toBe('Remote plan')
-  expect(title.querySelector('[data-slot="action-swap"]')).toBeNull()
-  expect(summary.textContent).toContain(warning)
-  expect(
-    content.querySelectorAll('[data-slot="subscription-quota-summary"]'),
-  ).toHaveLength(1)
-  await expect
-    .poll(
-      async () => {
-        await vi.advanceTimersByTimeAsync(1000)
-        return summary.textContent?.includes(
-          filesize(7_000_000, { standard: 'iec' }),
-        )
+  hooks.useProfileListing.mockReturnValue(
+    subscriptionListing(
+      {
+        upload: 1_000_000_000,
+        download: 188_000_000_000,
+        total: 214_748_364_800,
+        expire: 1_900_000_000,
       },
-      { interval: 10, timeout: 5000 },
-    )
-    .toBe(true)
-  await expect
-    .element(page.getByText('Remote plan', { exact: true }))
-    .toBeVisible()
-  await expect
-    .poll(
-      async () => {
-        await vi.advanceTimersByTimeAsync(1000)
-        return summary.textContent?.includes(formatDate(1_900_000_000 * 1000))
-      },
-      { interval: 10, timeout: 5000 },
-    )
-    .toBe(true)
-  await expect
-    .poll(
-      async () => {
-        await vi.advanceTimersByTimeAsync(1000)
-        return summary.textContent?.includes(warning)
-      },
-      { interval: 10, timeout: 5000 },
-    )
-    .toBe(true)
-  expect(title.textContent).toBe('Remote plan')
-  await expect.element(page.getByText('70%')).toBeVisible()
+      'A remote profile with a rather long name.yaml',
+    ),
+  )
+  mount(onTestFinished, SubscriptionQuotaWidget, {
+    width: 3,
+    height: 2,
+    pixelWidth: 216,
+    pixelHeight: 140,
+  })
+  await expect.element(page.getByRole('alert')).toBeVisible()
+
+  const card = quotaSlot('card')!
+  const bounds = card.getBoundingClientRect()
+  expect(bounds.width).toBe(216)
+  expect(bounds.height).toBe(140)
+  for (const name of ['percent', 'chip', 'remaining', 'expiry']) {
+    const part = quotaSlot(name)!.getBoundingClientRect()
+    expect(part.left, name).toBeGreaterThanOrEqual(bounds.left)
+    expect(part.right, name).toBeLessThanOrEqual(bounds.right)
+    expect(part.bottom, name).toBeLessThanOrEqual(bounds.bottom)
+  }
+  const content = quotaSlot('content')!
+  expect(content.scrollHeight).toBeLessThanOrEqual(content.clientHeight)
+  expect(content.scrollWidth).toBeLessThanOrEqual(content.clientWidth)
+  const remaining = quotaSlot('remaining')!
+  expect(remaining.scrollWidth).toBeLessThanOrEqual(remaining.clientWidth)
 })
 
 test('quota renders a straight waterline when animation is disabled', async ({
@@ -902,3 +999,177 @@ test('proxy mode selection follows the confirmed runtime value with the three su
     document.querySelector('[data-slot="widget-config-trigger"]'),
   ).toBeNull()
 })
+
+for (const display of ['progress', 'tank'] as const) {
+  const mountDisplay = (
+    onTestFinished: (fn: () => void) => void,
+    config: Record<string, unknown> = {},
+    options: Parameters<typeof mount>[2] = {},
+  ) => {
+    cacheWidgetConfig({
+      ...DEFAULT_WIDGET_CONFIGS[WidgetId.SubscriptionQuota],
+      display,
+      ...config,
+    })
+    mount(onTestFinished, SubscriptionQuotaWidget, options)
+  }
+  const graphic = () => quotaSlot(display)
+  const use = (used: number) =>
+    hooks.useProfileListing.mockReturnValue(
+      subscriptionListing({ upload: used, download: 0, total: 10_000_000 }),
+    )
+  const running = () =>
+    graphic()!
+      .getAnimations({ subtree: true })
+      .filter((animation) => animation.effect instanceof KeyframeEffect)
+      .filter((animation) => !('transitionProperty' in animation))
+
+  test(`quota ${display} shows a moving full graphic`, async ({
+    onTestFinished,
+  }) => {
+    use(0)
+    mountDisplay(onTestFinished)
+    await expect.element(page.getByText('100%')).toBeVisible()
+    await expect.poll(() => running().length).toBeGreaterThan(0)
+
+    if (display === 'progress') {
+      expect(quotaSlot('progress-track')).toBeNull()
+      expect(
+        quotaSlot('progress-indicator')!.getBoundingClientRect().width,
+      ).toBeCloseTo(graphic()!.getBoundingClientRect().width, 0)
+    } else {
+      expect(quotaSlot('wave')!.getBoundingClientRect().top).toBeGreaterThan(
+        graphic()!.getBoundingClientRect().top,
+      )
+    }
+  })
+
+  test(`quota ${display} does not look full at 99%`, async ({
+    onTestFinished,
+  }) => {
+    use(100_000)
+    mountDisplay(onTestFinished)
+    await expect.element(page.getByText('99%')).toBeVisible()
+
+    if (display === 'progress') {
+      const indicator = quotaSlot('progress-indicator')!
+      const track = quotaSlot('progress-track')!
+      await expect
+        .poll(
+          () =>
+            track.getBoundingClientRect().left -
+            indicator.getBoundingClientRect().right,
+        )
+        .toBeGreaterThanOrEqual(5)
+      expect(
+        quotaSlot('progress-stop')!.getBoundingClientRect().width,
+      ).toBeGreaterThan(0)
+    } else {
+      expect(quotaSlot('wave')!.getAttribute('data-percent')).toBe('99')
+    }
+  })
+
+  test(`quota ${display} is empty and still when exhausted`, async ({
+    onTestFinished,
+  }) => {
+    use(10_000_000)
+    mountDisplay(onTestFinished)
+    await expect.element(page.getByText('0%')).toBeVisible()
+    expect(running()).toHaveLength(0)
+
+    if (display === 'progress') {
+      expect(quotaSlot('progress-indicator')).toBeNull()
+      expect(quotaSlot('progress-track')).not.toBeNull()
+      expect(quotaSlot('progress-stop')).not.toBeNull()
+    } else {
+      expect(quotaSlot('wave')!.querySelectorAll('path')).toHaveLength(0)
+    }
+  })
+
+  test(`quota ${display} pairs the error color with a warning`, async ({
+    onTestFinished,
+  }) => {
+    use(9_000_000)
+    mountDisplay(onTestFinished)
+    await expect
+      .element(page.getByRole('alert'))
+      .toHaveTextContent(m.dashboard_widget_subscription_quota_low_chip())
+    expect(graphic()!.querySelector('path')!.getAttribute('class')).toContain(
+      'error',
+    )
+  })
+
+  test(`quota ${display} keeps an operational notice readable`, async ({
+    onTestFinished,
+  }) => {
+    hooks.useProfileListing.mockReturnValue({ ...profileQuery, isError: true })
+    mountDisplay(onTestFinished)
+    const notice = m.dashboard_widget_subscription_quota_stale_error()
+    await expect
+      .element(page.getByRole('alert', { name: notice }))
+      .toBeVisible()
+    expect(quotaSlot('remaining')).toBeNull()
+    expect(quotaSlot('expiry')).toBeNull()
+    expect(quotaSlot('notice')!.getBoundingClientRect().width).toBeGreaterThan(
+      quotaSlot('content')!.clientWidth / 2,
+    )
+  })
+
+  test(`quota ${display} draws no graphic when progress is off`, async ({
+    onTestFinished,
+  }) => {
+    mountDisplay(onTestFinished, { showProgress: false })
+    await expect.element(page.getByText('70%')).toBeVisible()
+    expect(graphic()).toBeNull()
+    expect(quotaSlot('wave')).toBeNull()
+  })
+
+  test(`quota ${display} rests flat when animation is off`, async ({
+    onTestFinished,
+  }) => {
+    mountDisplay(onTestFinished, { animateWave: false })
+    await expect.element(page.getByText('70%')).toBeVisible()
+    expect(running()).toHaveLength(0)
+    const path = graphic()!.querySelector('path')!
+    if (display === 'progress') expect(path.getBBox().height).toBe(0)
+    else expect(path.getBBox().y).toBe(0)
+  })
+
+  test(`quota ${display} fits the minimum widget size`, async ({
+    onTestFinished,
+  }) => {
+    hooks.useProfileListing.mockReturnValue(
+      subscriptionListing(
+        {
+          upload: 1_000_000_000,
+          download: 188_000_000_000,
+          total: 214_748_364_800,
+          expire: 1_900_000_000,
+        },
+        'A remote profile with a rather long name.yaml',
+      ),
+    )
+    mountDisplay(
+      onTestFinished,
+      {},
+      { width: 3, height: 2, pixelWidth: 216, pixelHeight: 140 },
+    )
+    await expect.element(page.getByRole('alert')).toBeVisible()
+
+    const bounds = quotaSlot('card')!.getBoundingClientRect()
+    const content = quotaSlot('content')!
+    expect(content.scrollHeight).toBeLessThanOrEqual(content.clientHeight)
+    expect(content.scrollWidth).toBeLessThanOrEqual(content.clientWidth)
+    for (const part of content.querySelectorAll('[data-slot]')) {
+      const rect = part.getBoundingClientRect()
+      const name = part.getAttribute('data-slot')!
+      // The wave is wider than its box by design and is clipped.
+      if (part.closest('[data-slot="subscription-quota-wave"]')) continue
+      expect(rect.right, name).toBeLessThanOrEqual(bounds.right)
+      expect(rect.bottom, name).toBeLessThanOrEqual(bounds.bottom)
+      expect(rect.top, name).toBeGreaterThanOrEqual(
+        content.getBoundingClientRect().top,
+      )
+    }
+  })
+}

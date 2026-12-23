@@ -658,10 +658,22 @@ mod tests {
             .unwrap();
         assert!(matches!(reply, Reply::Result(v) if v == json!("drained")));
 
-        let reenabled = socket
-            .configure(&LocalSocketAccessConfig { enabled: true })
-            .await
-            .unwrap();
+        // Windows releases the pipe name only after the drained streams' pending I/O ends.
+        let reenabled = tokio::time::timeout(WATCHDOG, async {
+            let mut retry = tokio::time::interval(Duration::from_millis(10));
+            loop {
+                retry.tick().await;
+                let status = socket
+                    .configure(&LocalSocketAccessConfig { enabled: true })
+                    .await
+                    .unwrap();
+                if status.fault != Some(LocalSocketFault::BindFailed) {
+                    break status;
+                }
+            }
+        })
+        .await
+        .expect("the endpoint must become available after the drain");
         assert!(reenabled.enabled);
         assert_eq!(reenabled.fault, None);
 

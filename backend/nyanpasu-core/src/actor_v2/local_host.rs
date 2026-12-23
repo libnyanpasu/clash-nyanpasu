@@ -50,16 +50,11 @@ pub async fn build(
     let native_store = Arc::new(native_store);
     let manager = CoreManager::builder(options)
         .native_store(native_store)
-        .stop_strategy(stop_strategy);
-
-    #[cfg(target_os = "macos")]
-    let manager = manager.dns_controller(Arc::new(
-        nyanpasu_core_manager::dns::macos::MacosDnsController::new(
-            "State:/Network/Service/nyanpasu-dns/DNS".into(),
-        ),
-    ));
-
-    let manager = manager.build().await.context(BuildManagerSnafu)?;
+        .stop_strategy(stop_strategy)
+        .platform_dns_controller()
+        .build()
+        .await
+        .context(BuildManagerSnafu)?;
     let source_dir = runtime_root.join("staging");
 
     Ok(CoreControl::spawn(

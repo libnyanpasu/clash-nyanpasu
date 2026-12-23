@@ -1,7 +1,7 @@
 # 后端主题 crates：`nyanpasu-color` 与 `nyanpasu-theme`
 
 **日期：** 2026-12-23
-**状态：** r3（r2 按 Gemini Neon 评审修订：B1–B7、S1–S3；r3 记录实施中的调整），实施中。
+**状态：** r3（r2 按 Gemini Neon 评审修订：B1–B7、S1–S3；r3 记录实施中的调整），已实施。
 **基线：** `main` @ `efd7a2b7e`。上游参照 `@material/material-color-utilities@0.4.0`（下称 MCU）。
 
 ## 1. 目标与非目标

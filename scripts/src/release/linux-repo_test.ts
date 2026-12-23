@@ -46,12 +46,12 @@ test('selectLinuxAssets matches stable, beta, and nightly packages', () => {
   assert.equal(beta.version, '2.0.2-beta.1')
 
   const nightly = selectLinuxAssets('nightly', [
-    asset('Clash.Nyanpasu_2.0.2+alpha.9cc7baf_amd64.deb'),
-    asset('Clash.Nyanpasu_2.0.2+alpha.9cc7baf_arm64.deb'),
-    asset('Clash.Nyanpasu-2.0.2+alpha.9cc7baf-1.x86_64.rpm'),
-    asset('Clash.Nyanpasu-2.0.2+alpha.9cc7baf-1.aarch64.rpm'),
+    asset('Clash.Nyanpasu_2.1.0-alpha.20261223154338.g9cc7baf_amd64.deb'),
+    asset('Clash.Nyanpasu_2.1.0-alpha.20261223154338.g9cc7baf_arm64.deb'),
+    asset('Clash.Nyanpasu-2.1.0-0.alpha.20261223154338.g9cc7baf.x86_64.rpm'),
+    asset('Clash.Nyanpasu-2.1.0-0.alpha.20261223154338.g9cc7baf.aarch64.rpm'),
   ])
-  assert.equal(nightly.version, '2.0.2+alpha.9cc7baf')
+  assert.equal(nightly.version, '2.1.0-alpha.20261223154338.g9cc7baf')
 })
 
 test('selectLinuxAssets rejects mismatched versions or missing arch', () => {

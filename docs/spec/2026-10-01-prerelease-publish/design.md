@@ -90,7 +90,7 @@ deb/rpm 排序实测（WSL Ubuntu，`dpkg --compare-versions` 与 `rpm.vercmp`�
 
 ### 1.3 nightly 基准
 
-`nightly.conf.json` 的 `version` 在每次发布时设为发布版本的 `major.minor.(patch+1)`：发布 `2.0.0-beta.1` 或 `2.0.0` 时都写 `2.0.1`。nightly 实际版本为 `2.0.1-alpha+<hash>`，大于 `2.0.0` 及其所有 prerelease。
+`nightly.conf.json` 的 `version` 在每次发布时设为发布版本的 `major.minor.(patch+1)`：发布 `2.0.0-beta.1` 或 `2.0.0` 时都写 `2.0.1`。现值更高时保留现值（2026-12-23 起），基准不回退。nightly 实际版本为 `2.0.1-alpha+<hash>`，大于 `2.0.0` 及其所有 prerelease。
 
 影响：
 
@@ -185,6 +185,7 @@ Tauri 无法单独设置 deb 版本，因此在 `tauri build` 之后、"Calc the
 ## 7. 待决问题
 
 - **Q1 nightly 在 deb/rpm 上的内部排序**（既有问题）：nightly 版本是 `X.Y.Z+alpha.<hash>`，hash 无序，nightly 之间用 apt/dnf 升级可能被判为降级。可选修法：Linux nightly 复用 §3 的机制，deb 用 `X.Y.Z~alpha.<UTC 时间戳>`，rpm 用 Version `X.Y.Z`、Release `0.alpha.<UTC 时间戳>`；App 内版本与签名仍是 `-alpha+<hash>`。时间戳版本仍小于 `X.Y.Z` 正式版、大于上一个正式版。建议：本次不做，单独跟进。
+  - 已修复（2026-12-23）：时间戳取提交时间（UTC，同一提交的各打包任务一致），hash 只作构建标识：deb `X.Y.Z~alpha.<时间戳>.g<hash>`，rpm Release `0.alpha.<时间戳>.g<hash>`。已装的 `X.Y.Z+alpha.<hash>` 高于 `X.Y.Z` 正式版，所以 nightly 基准同时提到 `2.1.0`，让旧包能直接升级。
 - **Q2 AppImage 文件名**：已裁定，一起改名（§3.4）。
 - **Q3 自由输入的 `version` 参数**：已裁定，不加（§1.2）。
 

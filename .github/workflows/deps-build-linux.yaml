@@ -215,11 +215,10 @@ jobs:
               ${{ inputs.nightly == true && 'pnpm build:nightly -r cross --target aarch64-unknown-linux-gnu -b "rpm,deb"' || 'pnpm build -r cross --target aarch64-unknown-linux-gnu -b "rpm,deb" -c ''{"bundle":{"createUpdaterArtifacts":false}}''' }} ;;
           esac
 
-      - name: Finalize release packages
-        if: ${{ inputs.nightly == false }}
+      - name: Finalize Linux packages
         run: |
           pnpm run ops test release/finalize-linux-release
-          pnpm run ops release finalize-linux
+          pnpm run ops release finalize-linux ${{ inputs.nightly == true && '--nightly' || '' }}
 
       - name: Calc the archive signature
         run: |

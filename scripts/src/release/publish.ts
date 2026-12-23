@@ -29,6 +29,7 @@ export function resolveNextVersions(
   current: string,
   releaseType: ReleaseType,
   preid: PrereleaseId,
+  currentNightly = '0.0.0',
 ) {
   if (!RELEASE_TYPES.includes(releaseType)) {
     throw new Error(`invalid release type "${releaseType}"`)
@@ -46,7 +47,12 @@ export function resolveNextVersions(
   }
   const { major, minor, patch } = semver.parse(version)!
   // Nightly builds sort after the release they follow, including its betas.
-  return { version, nightlyVersion: `${major}.${minor}.${patch + 1}` }
+  // The base never goes back: installed nightlies could not upgrade past it.
+  const following = `${major}.${minor}.${patch + 1}`
+  const nightlyVersion = semver.gt(currentNightly, following)
+    ? currentNightly
+    : following
+  return { version, nightlyVersion }
 }
 
 async function resolvePublish() {
@@ -59,7 +65,12 @@ async function resolvePublish() {
   )
 
   const { version: nextVersion, nightlyVersion: nextNightlyVersion } =
-    resolveNextVersions(packageJson.version, releaseType, preid)
+    resolveNextVersions(
+      packageJson.version,
+      releaseType,
+      preid,
+      tauriNightlyJson.version,
+    )
 
   packageJson.version = nextVersion
   tauriJson.version = nextVersion

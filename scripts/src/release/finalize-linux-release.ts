@@ -13,10 +13,11 @@ import { runCommand } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
 import { linuxPackageVersions } from './prepare-release.ts'
 
-// Release builds bundle Linux packages as `X.Y.Z` (see prepare-release.ts).
-// This sets the deb Version to its prerelease form and puts the release
-// version back into the deb and AppImage file names. Run it after the updater
-// archive has been re-signed and before checksums are computed.
+// Release and nightly builds bundle Linux packages as `X.Y.Z` (see
+// prepare-release.ts and prepare-nightly.ts). This sets the deb Version to its
+// prerelease form and puts the prerelease back into the deb and AppImage file
+// names. Run it after the updater archive has been re-signed and before
+// checksums are computed. Pass `--nightly` for a nightly build.
 
 const decoder = new TextDecoder()
 
@@ -60,6 +61,18 @@ function tarCompression(member: string) {
   if (member.endsWith('.zst')) return ['--zstd']
   if (member.endsWith('.tar')) return []
   throw new Error(`unsupported deb control member ${member}`)
+}
+
+/** The prerelease `prepare-nightly --linux` split into the bundled config. */
+export function nightlyPackageVersion(config: {
+  version: string
+  bundle: { linux: { rpm: { release: string } } }
+}) {
+  const { release } = config.bundle.linux.rpm
+  if (!release.startsWith('0.alpha.')) {
+    throw new Error(`rpm release "${release}" is not a nightly release`)
+  }
+  return `${config.version}-${release.slice('0.'.length)}`
 }
 
 export async function debVersion(deb: string) {
@@ -115,9 +128,13 @@ export async function setDebVersion(deb: string, version: string) {
 
 async function main() {
   const root = process.cwd()
-  const { version } = JSON.parse(
-    await readFile(path.join(root, 'package.json'), 'utf8'),
-  )
+  const readJson = async (file: string) =>
+    JSON.parse(await readFile(path.join(root, file), 'utf8'))
+  const version = process.argv.slice(2).includes('--nightly')
+    ? nightlyPackageVersion(
+        await readJson('backend/tauri/tauri.nightly.conf.json'),
+      )
+    : (await readJson('package.json')).version
   const { tauriVersion, debVersion: expected } = linuxPackageVersions(version)
 
   const debs = await globby('backend/target/**/bundle/deb/*.deb', {

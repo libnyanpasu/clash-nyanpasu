@@ -45,14 +45,14 @@ const STABLE_DEB_RE = /^Clash\.Nyanpasu_(\d+\.\d+\.\d+)_(amd64|arm64)\.deb$/
 const BETA_DEB_RE =
   /^Clash\.Nyanpasu_(\d+\.\d+\.\d+-[0-9A-Za-z.-]+)_(amd64|arm64)\.deb$/
 const NIGHTLY_DEB_RE =
-  /^Clash\.Nyanpasu_(\d+\.\d+\.\d+\+alpha\.[0-9a-f]+)_(amd64|arm64)\.deb$/i
+  /^Clash\.Nyanpasu_(\d+\.\d+\.\d+-alpha\.\d{14}\.g[0-9a-f]+)_(amd64|arm64)\.deb$/
 
 const STABLE_RPM_RE =
   /^Clash\.Nyanpasu-(\d+\.\d+\.\d+)-1\.(x86_64|aarch64)\.rpm$/
 const BETA_RPM_RE =
   /^Clash\.Nyanpasu-(\d+\.\d+\.\d+)-0\.([0-9A-Za-z.-]+)\.(x86_64|aarch64)\.rpm$/
 const NIGHTLY_RPM_RE =
-  /^Clash\.Nyanpasu-(\d+\.\d+\.\d+\+alpha\.[0-9a-f]+)-1\.(x86_64|aarch64)\.rpm$/i
+  /^Clash\.Nyanpasu-(\d+\.\d+\.\d+)-0\.(alpha\.\d{14}\.g[0-9a-f]+)\.(x86_64|aarch64)\.rpm$/
 
 export interface ReleaseAssetLike {
   name: string
@@ -169,7 +169,7 @@ function matchDebAsset(
   }
   const match = NIGHTLY_DEB_RE.exec(name)
   if (!match) return undefined
-  return { version: match[1].toLowerCase(), arch: match[2] as AptArch }
+  return { version: match[1], arch: match[2] as AptArch }
 }
 
 function matchRpmAsset(
@@ -181,16 +181,12 @@ function matchRpmAsset(
     if (!match || !semver.valid(match[1])) return undefined
     return { version: match[1], arch: match[2] as RpmArch }
   }
-  if (channel === 'beta') {
-    const match = BETA_RPM_RE.exec(name)
-    if (!match) return undefined
-    const version = `${match[1]}-${match[2]}`
-    if (!semver.valid(version)) return undefined
-    return { version, arch: match[3] as RpmArch }
-  }
-  const match = NIGHTLY_RPM_RE.exec(name)
+  const pattern = channel === 'beta' ? BETA_RPM_RE : NIGHTLY_RPM_RE
+  const match = pattern.exec(name)
   if (!match) return undefined
-  return { version: match[1].toLowerCase(), arch: match[2] as RpmArch }
+  const version = `${match[1]}-${match[2]}`
+  if (!semver.valid(version)) return undefined
+  return { version, arch: match[3] as RpmArch }
 }
 
 export function updateChannelHistory(

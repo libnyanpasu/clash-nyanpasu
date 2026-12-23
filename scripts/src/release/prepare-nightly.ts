@@ -3,6 +3,7 @@ import * as path from 'node:path'
 import { merge } from 'es-toolkit'
 import { runCommand } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
+import { linuxPackageVersions } from './prepare-release.ts'
 
 const cwd = process.cwd()
 const TAURI_APP_DIR = path.join(cwd, 'backend/tauri')
@@ -25,6 +26,21 @@ const isNSIS = process.argv.slice(2).includes('--nsis')
 const isMSI = process.argv.slice(2).includes('--msi')
 const isLinux = process.argv.slice(2).includes('--linux')
 const disableUpdater = process.argv.slice(2).includes('--disable-updater')
+
+/**
+ * The version Linux packages are built from. A commit hash has no order, so
+ * dpkg and rpm order nightlies by the commit time, which every build job of one
+ * commit agrees on. The hash only identifies the build; `g` keeps an all-digit
+ * hash with a leading zero valid semver.
+ */
+export function nightlyLinuxVersion(
+  baseVersion: string,
+  commitTime: Date,
+  shortHash: string,
+) {
+  const timestamp = commitTime.toISOString().replace(/\D/g, '').slice(0, 14)
+  return `${baseVersion}-alpha.${timestamp}.g${shortHash}`
+}
 
 async function main() {
   consola.debug('Read config...')
@@ -50,23 +66,35 @@ async function main() {
 
   consola.debug('Get current git short hash')
   const gitResult = await runCommand('git', {
-    args: ['rev-parse', 'HEAD'],
+    args: ['log', '-1', '--format=%H %ct', 'HEAD'],
     stdout: 'piped',
   })
+  const [commitHash, commitSeconds] = gitResult.stdout
+    .toString('utf8')
+    .trim()
+    .split(' ')
   // `--short` scales with the clone's object count, so shallow build jobs and
   // the full-history updater job disagree; the signed version must match both.
-  const GIT_SHORT_HASH = gitResult.stdout.toString('utf8').trim().slice(0, 7)
+  const GIT_SHORT_HASH = commitHash.slice(0, 7)
   consola.debug(`Current git short hash: ${GIT_SHORT_HASH}`)
 
   const version = `${tauriConf.version}-alpha+${GIT_SHORT_HASH}`
-  // RPM/DEB forbid `-` in the version string (#3850), but tauri requires
-  // `version` to be valid semver, so `~` is not usable here. `+` is legal in
-  // semver (build metadata) and in RPM/DEB version strings, so use it instead.
-  const linuxVersion = `${tauriConf.version}+alpha.${GIT_SHORT_HASH}`
-
   consola.debug('Write tauri version to tauri.nightly.conf.json')
   if (isLinux) {
-    tauriConf.version = linuxVersion
+    // Packaged like a prerelease; `finalize-linux --nightly` sets the deb
+    // Version and file names afterwards.
+    const { tauriVersion, rpmRelease } = linuxPackageVersions(
+      nightlyLinuxVersion(
+        tauriConf.version,
+        new Date(Number(commitSeconds) * 1000),
+        GIT_SHORT_HASH,
+      ),
+    )
+    tauriConf.version = tauriVersion
+    tauriConf.bundle.linux.rpm = {
+      ...tauriConf.bundle.linux.rpm,
+      release: rpmRelease,
+    }
   } else if (!isNSIS && !isMSI) {
     tauriConf.version = version
   }
@@ -87,4 +115,6 @@ async function main() {
   consola.debug('package.json updated')
 }
 
-main()
+if (import.meta.main) {
+  main()
+}

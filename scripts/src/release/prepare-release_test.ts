@@ -34,15 +34,15 @@ test('release versions must be plain semver', () => {
 
 test('nightlies are ordered by commit time and finalize from their config', () => {
   // Orderings checked with `rpm.vercmp` and `dpkg --compare-versions`:
-  // 2.0.2+alpha.<hash> < 2.0.3~alpha.<older> < 2.0.3~alpha.<newer> < 2.0.3.
+  // 2.0.2+alpha.<hash> < 2.1.0~alpha.<older> < 2.1.0~alpha.<newer> < 2.1.0.
   const version = nightlyLinuxVersion(
-    '2.0.3',
+    '2.1.0',
     new Date('2026-12-23T15:43:38Z'),
     '0123456',
   )
-  assert.deepStrictEqual(version, '2.0.3-alpha.20261223154338.g0123456')
+  assert.deepStrictEqual(version, '2.1.0-alpha.20261223154338.g0123456')
   const { tauriVersion, rpmRelease, debVersion } = linuxPackageVersions(version)
-  assert.deepStrictEqual(debVersion, '2.0.3~alpha.20261223154338.g0123456')
+  assert.deepStrictEqual(debVersion, '2.1.0~alpha.20261223154338.g0123456')
   assert.deepStrictEqual(
     nightlyPackageVersion({
       version: tauriVersion,

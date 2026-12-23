@@ -73,6 +73,17 @@ test('the 2.0.0 manifest publishes 2.0.0-beta.1 first', () => {
   })
 })
 
+test('a publish never lowers the nightly base', () => {
+  assert.deepStrictEqual(
+    resolveNextVersions('2.0.1', 'patch', 'beta', '2.1.0').nightlyVersion,
+    '2.1.0',
+  )
+  assert.deepStrictEqual(
+    resolveNextVersions('2.0.2', 'minor', 'beta', '2.1.0').nightlyVersion,
+    '2.1.1',
+  )
+})
+
 test('versions never go backwards', () => {
   assert.throws(() => resolveNextVersions('2.0.0-rc.1', 'prerelease', 'beta'), {
     message: /does not advance/,

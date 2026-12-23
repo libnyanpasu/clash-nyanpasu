@@ -74,7 +74,11 @@ const toastActionVariants = cva(
 export interface ToastOptions {
   /** Primary toast message content. */
   message: ReactNode
-  /** Optional compact title rendered inline before the message (or above on multi-line). */
+  /**
+   * Optional compact title rendered inline before the message (or above on
+   * multi-line). Omit it unless it adds information the message lacks; see
+   * "Toast copy" in docs/development/design-language.md.
+   */
   title?: ReactNode
   /** Optional small leading icon. */
   icon?: ReactNode

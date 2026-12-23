@@ -52,7 +52,6 @@ export const useActiveProfile = (profile: ProfileItem_Serialize) => {
   const handleClick = useLockFn(async () => {
     if (isActive) {
       toast.show({
-        title: m.profile_active_title(),
         message: m.profile_is_active_description(),
         duration: 'long',
       })

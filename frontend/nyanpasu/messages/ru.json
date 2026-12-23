@@ -927,7 +927,6 @@
   "settings_debug_visibility_show_title": "Показывать отладочные инструменты",
   "settings_debug_visibility_show_description": "Показывать «Отладочные инструменты» в меню настроек. При выключении раздел будет скрыт до повторной разблокировки в разделе «О программе».",
   "settings_debug_unlocked_toast": "Отладочные инструменты разблокированы",
-  "settings_developer_mode_enabled_title": "Режим разработчика",
   "settings_developer_mode_enabled_message": "Режим разработчика включён.",
   "settings_developer_options_enable_title": "Включить параметры разработчика",
   "settings_remote_access_http_label": "Доступ из браузера",

@@ -10,10 +10,6 @@ import {
 import { RequireCapability } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
-import {
-  SystemProxyButton,
-  TunModeButton,
-} from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -28,16 +24,45 @@ import {
   SettingsCard,
   SettingsCardContent,
 } from '../../../_modules/settings-card'
+import CaptureTileGrid from './_modules/capture-tile-grid'
 import CurrentSystemProxy from './_modules/current-system-proxy'
 import ProxyModeSelector from './_modules/proxy-mode-selector'
-import TransparentProxyButton from './_modules/transparent-proxy-button'
+import SystemProxyTile from './_modules/system-proxy-tile'
 import TransparentProxyDiagnostics from './_modules/transparent-proxy-diagnostics'
+import TransparentProxyTile from './_modules/transparent-proxy-tile'
+import TunModeTile from './_modules/tun-mode-tile'
 
 export const Route = createFileRoute('/(main)/main/settings/system/proxy/')({
   component: RouteComponent,
 })
 
-const ProxyMode = () => {
+const ProxyCapture = () => {
+  return (
+    <ItemSection data-slot="proxy-capture-container">
+      <ItemSectionHeader>
+        <ItemSectionTitle>
+          {m.settings_system_proxy_capture_label()}
+        </ItemSectionTitle>
+      </ItemSectionHeader>
+
+      <ReadOnlyScope permissions={['system:write']}>
+        <ItemGroup>
+          <CaptureTileGrid>
+            <SystemProxyTile />
+
+            <TunModeTile />
+
+            <PlatformLinux>
+              <TransparentProxyTile />
+            </PlatformLinux>
+          </CaptureTileGrid>
+        </ItemGroup>
+      </ReadOnlyScope>
+    </ItemSection>
+  )
+}
+
+const ProxyRouting = () => {
   return (
     <ItemSection data-slot="proxy-mode-container">
       <ItemSectionHeader>
@@ -45,20 +70,6 @@ const ProxyMode = () => {
           {m.settings_system_proxy_proxy_mode_label()}
         </ItemSectionTitle>
       </ItemSectionHeader>
-
-      <ReadOnlyScope permissions={['system:write']}>
-        <ItemGroup className="pb-4">
-          <div className="grid grid-cols-2 gap-2">
-            <SystemProxyButton />
-
-            <TunModeButton />
-
-            <PlatformLinux>
-              <TransparentProxyButton />
-            </PlatformLinux>
-          </div>
-        </ItemGroup>
-      </ReadOnlyScope>
 
       <ProxyModeSelector />
     </ItemSection>
@@ -189,7 +200,9 @@ function RouteComponent() {
       <PageTitle />
 
       <div className="space-y-4 px-4 pb-4">
-        <ProxyMode />
+        <ProxyCapture />
+
+        <ProxyRouting />
 
         <RequireCapability command="patch_system_settings">
           <ProxyGuardEntry />

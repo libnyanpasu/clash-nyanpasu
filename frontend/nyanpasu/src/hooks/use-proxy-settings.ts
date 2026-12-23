@@ -48,11 +48,10 @@ export const useTunMode = () => {
   })
   const tunValue = canControl ? tunMode.value : tunSafe.value
   const transparentProxy = useClashSetting('transparent_proxy')
-  const disabled =
-    !canControl ||
-    (!tunValue &&
-      transparentProxy.value?.mode != null &&
-      transparentProxy.value.mode !== 'disabled')
+  const conflict =
+    !tunValue &&
+    transparentProxy.value?.mode != null &&
+    transparentProxy.value.mode !== 'disabled'
 
   const blockTask = useBlockTask('tun-mode', async () => {
     await tunMode.upsert(!tunValue)
@@ -61,7 +60,8 @@ export const useTunMode = () => {
   return {
     ...blockTask,
     isActive: Boolean(tunValue),
-    disabled,
+    disabled: !canControl || conflict,
+    reason: conflict ? m.error_transparent_proxy_tun_conflict() : undefined,
   }
 }
 

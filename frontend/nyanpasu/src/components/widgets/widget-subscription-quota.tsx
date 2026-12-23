@@ -1,14 +1,10 @@
 import DataUsageRounded from '~icons/material-symbols/data-usage-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
-import { useReducedMotion } from 'motion/react'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActionSwap } from '@nyanpasu/ui/action-swap-text'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
-import { getLocale } from '@/paraglide/runtime'
-import { formatDate, formatRelativeTime } from '@/utils/date'
+import { formatDate } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
 import {
   MutationUnconfirmedError,
@@ -23,11 +19,8 @@ import {
   useWidgetContext,
   useWidgetInteractive,
   Widget,
-  WidgetContent,
   WidgetControls,
   WidgetHeader,
-  WidgetMeta,
-  WidgetMetric,
   WidgetTitle,
 } from './core'
 import {
@@ -37,7 +30,10 @@ import {
   resolveProfileTarget,
   subscriptionExpiryTimestamp,
 } from './dashboard-daily-utils'
-import { SubscriptionQuotaWave } from './subscription-quota-wave'
+import {
+  SubscriptionQuotaLayout,
+  type SubscriptionQuotaWarning,
+} from './subscription-quota-layouts'
 import {
   DEFAULT_WIDGET_CONFIGS,
   WIDGET_CONFIG_NUMBER_RANGES,
@@ -52,12 +48,10 @@ import { ConfigGroup } from './widget-config-row'
 import { SubscriptionTargetField } from './widget-reference-fields'
 
 function SubscriptionQuotaView({
-  chart,
   overlay,
   header,
   children,
 }: {
-  chart?: ReactNode
   overlay?: ReactNode
   header: ReactNode
   children: ReactNode
@@ -68,122 +62,21 @@ function SubscriptionQuotaView({
       data-widget-kind="subscription-quota"
       data-slot="subscription-quota-card"
     >
-      {chart}
-
       {overlay}
 
       <WidgetHeader className="pointer-events-none relative flex-row items-center justify-between gap-2">
         {header}
       </WidgetHeader>
 
-      <WidgetContent
-        className="pointer-events-none relative justify-start gap-0"
-        data-slot="subscription-quota-content"
-      >
-        {children}
-      </WidgetContent>
+      {children}
     </Widget>
   )
 }
 
-function QuotaSummary({
-  remaining,
-  total,
-  expiryText,
-  notice,
-  isError,
-}: {
-  remaining: string | null
-  total: string | null
-  expiryText: string | null
-  notice: string | null
-  isError: boolean
-}) {
-  const quotaText =
-    remaining && total
-      ? `${remaining} ${m.dashboard_widget_subscription_quota_remaining_of({ total })}`
-      : null
-  const texts = useMemo(
-    () => [notice, quotaText, expiryText].filter((text) => text !== null),
-    [notice, quotaText, expiryText],
-  )
-  const [index, setIndex] = useState(0)
-  const ref = useRef<HTMLDivElement>(null)
-  const reducedMotion = useReducedMotion()
-  const text = texts[reducedMotion ? 0 : index % texts.length] ?? null
-  const isNotice = notice !== null && text === notice
-
-  useEffect(() => {
-    setIndex(0)
-  }, [texts])
-
-  useEffect(() => {
-    if (texts.length < 2 || reducedMotion) return
-
-    const root = ref.current
-    if (!root) return
-    let interval: number
-    const schedule = () => {
-      window.clearInterval(interval)
-      const marquee = Array.from(
-        root.querySelectorAll('[data-slot="text-marquee"]'),
-      ).at(-1)
-      const content = marquee?.querySelector<HTMLElement>(
-        '[data-slot="text-marquee-content-item"], [data-slot="text-marquee-content"]',
-      )
-      const duration = Math.max(
-        8000,
-        (((content?.scrollWidth ?? 0) + 32) / 30) * 1000 + 2000,
-      )
-      interval = window.setInterval(() => {
-        if (!document.hidden)
-          setIndex((current) => (current + 1) % texts.length)
-      }, duration)
-    }
-    const observer = new ResizeObserver(schedule)
-    observer.observe(root)
-    schedule()
-
-    return () => {
-      observer.disconnect()
-      window.clearInterval(interval)
-    }
-  }, [texts, reducedMotion, text])
-
-  const content =
-    text === quotaText ? (
-      <>
-        <span data-slot="subscription-quota-remaining">{remaining}</span>{' '}
-        {total && m.dashboard_widget_subscription_quota_remaining_of({ total })}
-      </>
-    ) : (
-      text
-    )
-
-  return (
-    <WidgetMeta
-      ref={ref}
-      className="min-w-0 shrink-0 tabular-nums"
-      data-slot="subscription-quota-summary"
-      role={isNotice ? (isError ? 'alert' : 'status') : undefined}
-      aria-label={isNotice ? notice : undefined}
-      title={reducedMotion ? texts.join(' · ') : undefined}
-    >
-      {reducedMotion ? (
-        <div className="truncate">{content}</div>
-      ) : (
-        <ActionSwap
-          contentKey={text}
-          className="min-w-0 grid-cols-[minmax(0,1fr)] [&>div]:min-w-0"
-        >
-          <TextMarquee className="w-full" speed={30}>
-            {content}
-          </TextMarquee>
-        </ActionSwap>
-      )}
-    </WidgetMeta>
-  )
-}
+const expiryDateText = (expiry: number | Date) =>
+  m.dashboard_widget_subscription_quota_expires({
+    date: formatDate(expiry, 'yyyy-MM-dd'),
+  })
 
 type ActionState = 'idle' | 'degraded' | 'unconfirmed' | 'failed'
 
@@ -191,34 +84,29 @@ function SubscriptionQuotaPreview() {
   const config = useWidgetConfig(WidgetId.SubscriptionQuota)
 
   return (
-    <SubscriptionQuotaView
-      chart={
-        config.showProgress ? (
-          <SubscriptionQuotaWave
-            percent={68}
-            waveStyle="filled"
-            animateWave={config.animateWave}
-          />
-        ) : undefined
-      }
-      header={<WidgetTitle />}
-    >
-      <div className="flex min-h-0 flex-1 flex-col gap-1">
-        <div className="flex min-h-0 flex-1 items-center">
-          <WidgetMetric data-slot="subscription-quota-percent">
-            {config.showProgress ? '68%' : '—'}
-          </WidgetMetric>
-        </div>
-        <WidgetMeta data-slot="subscription-quota-summary">
-          {config.showProgress
-            ? `${formatBytes(6.8 * 1024 ** 3)} ${m.dashboard_widget_subscription_quota_remaining_of(
-                {
-                  total: formatBytes(10 * 1024 ** 3),
-                },
-              )}`
-            : m.dashboard_widget_subscription_quota_unknown()}
-        </WidgetMeta>
-      </div>
+    <SubscriptionQuotaView header={<WidgetTitle />}>
+      <SubscriptionQuotaLayout
+        display={config.display}
+        waveStyle={config.waveStyle}
+        animateWave={config.animateWave}
+        state={{
+          value: config.showProgress ? '68%' : '—',
+          percent: config.showProgress ? 68 : null,
+          isLow: false,
+          warning: null,
+          remaining: config.showProgress
+            ? m.dashboard_widget_subscription_quota_remaining({
+                remaining: formatBytes(6.8 * 1024 ** 3),
+                total: formatBytes(10 * 1024 ** 3),
+              })
+            : m.dashboard_widget_subscription_quota_unknown(),
+          expiryText: config.showExpiry
+            ? expiryDateText(new Date(2027, 11, 12))
+            : null,
+          notice: null,
+          isError: false,
+        }}
+      />
     </SubscriptionQuotaView>
   )
 }
@@ -246,9 +134,12 @@ function SubscriptionQuotaLive() {
       : undefined
   const quota = calculateSubscriptionQuota(subscription)
   const expiry = subscriptionExpiryTimestamp(subscription?.expire)
-  const isWarning =
-    isQuotaWarning(quota, config.quotaWarningPercent) ||
-    isExpiryWarning(expiry, config.expiryWarningDays, Date.now())
+  const isQuotaLow = isQuotaWarning(quota, config.quotaWarningPercent)
+  const isExpiring = isExpiryWarning(
+    expiry,
+    config.expiryWarningDays,
+    Date.now(),
+  )
 
   const refresh = async () => {
     if (
@@ -322,7 +213,7 @@ function SubscriptionQuotaLive() {
 
   const targetMessage = statusText()
   const needsCheck = actionState === 'unconfirmed' && !checkedAfterUnconfirmed
-  const summaryNotice = () => {
+  const footerNotice = () => {
     if (targetMessage) return targetMessage
     if (checkFailed) return m.dashboard_widget_operation_check_failed()
     if (actionState === 'failed')
@@ -333,17 +224,51 @@ function SubscriptionQuotaLive() {
       return m.dashboard_widget_subscription_quota_committed_degraded()
     if (query.isError && query.data)
       return m.dashboard_widget_subscription_quota_stale_error()
-    if (quota && quota.overage > 0)
-      return m.dashboard_widget_subscription_quota_overage({
-        value: formatBytes(quota.overage),
-      })
-    if (isWarning) return m.dashboard_widget_subscription_quota_warning()
-    if (profile && !quota)
-      return m.dashboard_widget_subscription_quota_unknown()
     return null
   }
-  const noticeIsError =
-    query.isError || checkFailed || actionState === 'failed' || isWarning
+  const noticeIsError = query.isError || checkFailed || actionState === 'failed'
+  const warning = (): SubscriptionQuotaWarning | null => {
+    if (quota && quota.overage > 0)
+      return {
+        tone: 'quota',
+        text: m.dashboard_widget_subscription_quota_overage({
+          value: formatBytes(quota.overage),
+        }),
+      }
+    if (isQuotaLow)
+      return {
+        tone: 'quota',
+        text: m.dashboard_widget_subscription_quota_low_chip(),
+      }
+    if (isExpiring)
+      return {
+        tone: 'expiry',
+        text: m.dashboard_widget_subscription_quota_expiring_chip(),
+      }
+    return null
+  }
+  const metricValue = () => {
+    if (targetMessage || !profile) return null
+    return quota ? `${Math.round(quota.remainingPercent)}%` : '—'
+  }
+  const remainingText = () => {
+    if (quota)
+      return m.dashboard_widget_subscription_quota_remaining({
+        remaining: formatBytes(quota.remaining),
+        total: formatBytes(quota.total),
+      })
+    return profile ? m.dashboard_widget_subscription_quota_unknown() : null
+  }
+  const expiryText = () => {
+    if (!profile || !config.showExpiry) return null
+    return expiry
+      ? expiryDateText(expiry)
+      : m.dashboard_widget_subscription_quota_expiry_unknown()
+  }
+  const needsTarget =
+    resolution?.kind === 'needs_selection' ||
+    resolution?.kind === 'missing' ||
+    resolution?.kind === 'unsupported'
   const refreshLabel = needsCheck
     ? m.dashboard_widget_operation_check()
     : m.dashboard_widget_subscription_quota_refresh()
@@ -378,15 +303,6 @@ function SubscriptionQuotaLive() {
 
   return (
     <SubscriptionQuotaView
-      chart={
-        quota && config.showProgress && !targetMessage ? (
-          <SubscriptionQuotaWave
-            percent={quota.remainingPercent}
-            waveStyle={config.waveStyle}
-            animateWave={config.animateWave}
-          />
-        ) : undefined
-      }
       overlay={
         profile &&
         !targetMessage && (
@@ -406,64 +322,33 @@ function SubscriptionQuotaLive() {
       }
       header={header}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-1">
-        {targetMessage ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center text-[length:var(--w-text-body)]">
-            {(resolution?.kind === 'needs_selection' ||
-              resolution?.kind === 'missing' ||
-              resolution?.kind === 'unsupported') && (
-              <Button
-                variant="raised"
-                className="pointer-events-auto relative z-20 h-8 min-w-0 px-3 text-xs"
-                onClick={enterEditMode}
-              >
-                {m.dashboard_widget_subscription_quota_configure()}
-              </Button>
-            )}
-          </div>
-        ) : profile ? (
-          quota ? (
-            <div
-              className="flex min-h-0 flex-1 items-center"
-              data-slot="subscription-quota-metric"
+      <SubscriptionQuotaLayout
+        display={config.display}
+        waveStyle={config.waveStyle}
+        animateWave={config.animateWave}
+        state={{
+          value: metricValue(),
+          percent:
+            quota && config.showProgress && !targetMessage
+              ? quota.remainingPercent
+              : null,
+          isLow: isQuotaLow,
+          warning: warning(),
+          remaining: remainingText(),
+          expiryText: expiryText(),
+          notice: footerNotice(),
+          isError: noticeIsError,
+          action: needsTarget && (
+            <Button
+              variant="raised"
+              className="pointer-events-auto relative z-20 h-8 min-w-0 px-3 text-xs"
+              onClick={enterEditMode}
             >
-              <WidgetMetric
-                className="tabular-nums"
-                data-slot="subscription-quota-percent"
-              >
-                {Math.round(quota.remainingPercent)}%
-              </WidgetMetric>
-            </div>
-          ) : (
-            <WidgetMetric className="flex min-h-0 flex-1 items-center">
-              &mdash;
-            </WidgetMetric>
-          )
-        ) : (
-          <div className="flex-1" />
-        )}
-
-        <QuotaSummary
-          notice={summaryNotice()}
-          isError={noticeIsError}
-          remaining={quota ? formatBytes(quota.remaining) : null}
-          total={quota ? formatBytes(quota.total) : null}
-          expiryText={
-            profile && config.showExpiry
-              ? expiry
-                ? m.dashboard_widget_subscription_quota_expires({
-                    relative: formatRelativeTime(
-                      expiry,
-                      Date.now(),
-                      getLocale(),
-                    ),
-                    date: formatDate(expiry),
-                  })
-                : m.dashboard_widget_subscription_quota_expiry_unknown()
-              : null
-          }
-        />
-      </div>
+              {m.dashboard_widget_subscription_quota_configure()}
+            </Button>
+          ),
+        }}
+      />
     </SubscriptionQuotaView>
   )
 }
@@ -497,6 +382,29 @@ function SubscriptionQuotaConfigForm() {
           onChange={(showProgress) => updateConfig({ showProgress })}
         />
         <ConfigChoice
+          label={m.dashboard_widget_subscription_quota_config_display()}
+          value={config.display}
+          options={[
+            {
+              value: 'water',
+              label:
+                m.dashboard_widget_subscription_quota_config_display_water(),
+            },
+            {
+              value: 'progress',
+              label:
+                m.dashboard_widget_subscription_quota_config_display_progress(),
+            },
+            {
+              value: 'tank',
+              label:
+                m.dashboard_widget_subscription_quota_config_display_tank(),
+            },
+          ]}
+          disabled={disabled || !config.showProgress}
+          onChange={(display) => updateConfig({ display })}
+        />
+        <ConfigChoice
           label={m.dashboard_widget_subscription_quota_config_wave_style()}
           value={config.waveStyle}
           options={[
@@ -510,7 +418,9 @@ function SubscriptionQuotaConfigForm() {
                 m.dashboard_widget_subscription_quota_config_wave_outline(),
             },
           ]}
-          disabled={disabled || !config.showProgress}
+          disabled={
+            disabled || !config.showProgress || config.display !== 'water'
+          }
           onChange={(waveStyle) => updateConfig({ waveStyle })}
         />
         <ConfigToggle

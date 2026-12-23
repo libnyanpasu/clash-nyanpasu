@@ -215,7 +215,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
       ),
       script(
         'android-mobile-core',
-        'Place mihomo in the Android app as its bundled core',
+        'Place mihomo and nyanpasu-service in the Android app',
         'android/mobile-core.ts',
       ),
       script(

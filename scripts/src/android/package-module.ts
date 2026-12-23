@@ -67,16 +67,30 @@ export function versionCode(version: string): number {
   return major! * 1_000_000 + minor! * 1000 + patch!
 }
 
+/** Where the runtime's release build leaves the Android binaries. */
+export const DEFAULT_BIN_DIR = path.join(
+  WORKSPACE_ROOT,
+  'backend/nyanpasu-runtime/target/aarch64-linux-android/release',
+)
+
+export async function readService(binDir: string): Promise<Buffer> {
+  const service = await readFile(path.join(binDir, 'nyanpasu-service'))
+  verifyAndroidElf(service, 'nyanpasu-service')
+  return service
+}
+
+/** The official mihomo release for `target`, at the version the manifest pins. */
 export async function fetchCore(
   workspaceRoot: string,
   download: typeof downloadFile,
+  target: 'android-arm64-v8' | 'linux-arm64' = 'android-arm64-v8',
 ): Promise<Buffer> {
   const manifest = JSON.parse(
     await readFile(path.join(workspaceRoot, 'manifest/version.json'), 'utf8'),
   ) as { latest: { mihomo: string } }
   const version = manifest.latest.mihomo
   // Not in the manifest's `arch_template`, which lists desktop sidecar hosts only.
-  const asset = `mihomo-android-arm64-v8-${version}.gz`
+  const asset = `mihomo-${target}-${version}.gz`
   const cacheDir = path.join(
     workspaceRoot,
     'node_modules/.verge/android-module',
@@ -130,9 +144,7 @@ export async function packageModule({
     add(name, data, name.endsWith('.sh') ? 0o755 : 0o644)
   }
 
-  const service = await readFile(path.join(binDir, 'nyanpasu-service'))
-  verifyAndroidElf(service, 'nyanpasu-service')
-  add('bin/nyanpasu-service', service, 0o755)
+  add('bin/nyanpasu-service', await readService(binDir), 0o755)
 
   // The daemon takes both the core and its geodata from this directory.
   for (const name of GEODATA_FILES) {
@@ -158,10 +170,7 @@ export const packageModuleCommand = defineCommand({
   options: {
     'bin-dir': {
       type: 'string',
-      default: path.join(
-        WORKSPACE_ROOT,
-        'backend/nyanpasu-runtime/target/aarch64-linux-android/release',
-      ),
+      default: DEFAULT_BIN_DIR,
       placeholder: 'dir',
       description: 'Directory holding nyanpasu-service',
     },

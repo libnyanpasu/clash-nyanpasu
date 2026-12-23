@@ -1937,6 +1937,7 @@ name = "clash-nyanpasu-mobile"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "camino",
  "libc",
  "nyanpasu-config",
@@ -1947,12 +1948,14 @@ dependencies = [
  "nyanpasu-paths",
  "nyanpasu-rpc",
  "nyanpasu-rpc-protocol",
+ "nyanpasu-runtime-values",
  "nyanpasu-server",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",

@@ -4,10 +4,12 @@ use std::{path::PathBuf, sync::Arc};
 
 use anyhow::Context as _;
 use nyanpasu_contracts::{net::OutboundPolicy, service::ServiceHostManagement};
+use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_core_manager::HostTun;
 use nyanpasu_paths::{PathOverrides, PathResolver};
 use nyanpasu_rpc::events::EventBus;
 use nyanpasu_rpc_protocol::{ServerInfo, ShellCapability, permission::HostTransportPolicy};
+use nyanpasu_runtime_values::core_status::ServicePhase;
 use nyanpasu_server::{
     compose::{HostProfile, Server, ServerSetupArgs, TrafficDbMode},
     ipc_service::IpcServiceProcessControl,
@@ -15,7 +17,7 @@ use nyanpasu_server::{
 };
 use tauri::Manager as _;
 
-use crate::{events::WebviewEvents, ipc::Ipc};
+use crate::{events::WebviewEvents, ipc::Ipc, root_service::RootServiceControl};
 
 /// Composes and activates the application, then manages the webview's binding to it.
 pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
@@ -28,9 +30,17 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
     ));
     #[cfg(not(target_os = "android"))]
     let host_tun: Option<Arc<dyn HostTun>> = None;
-    let service_control = IpcServiceProcessControl::new(
-        nyanpasu_ipc::client::Client::new(nyanpasu_ipc::SERVICE_PLACEHOLDER)
-            .context("build the service's IPC client")?,
+    let library_dir = executable
+        .parent()
+        .context("locate the native library directory")?
+        .to_owned();
+    let service_control = RootServiceControl::new(
+        IpcServiceProcessControl::new(
+            nyanpasu_ipc::client::Client::new(nyanpasu_ipc::SERVICE_PLACEHOLDER)
+                .context("build the service's IPC client")?,
+        ),
+        library_dir,
+        app.path().app_data_dir()?.join("root-service-deployed"),
     );
     paths.create_base_dirs()?;
     let jobs_capture = nyanpasu_core::client::jobs::capture();
@@ -43,7 +53,7 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         jobs_capture,
         events: EventBus::new_with_native(Arc::new(WebviewEvents(app.handle().clone()))),
         server_info: ServerInfo::desktop(app.package_info().version.to_string()),
-        shell_capabilities: vec![ShellCapability::CallerWebview],
+        shell_capabilities: vec![ShellCapability::CallerWebview, ShellCapability::Elevation],
         enable_http_server: false,
         frontend: None,
         traffic_db: TrafficDbMode::File,
@@ -51,7 +61,7 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         transport_policy: HostTransportPolicy::default(),
         allow_external_profiles: true,
         outbound_policy: OutboundPolicy::Unrestricted,
-        service_management: ServiceHostManagement::ExternallyManaged,
+        service_management: ServiceHostManagement::Shared,
         service_control: Some(Arc::new(service_control)),
         host_tun,
         enable_os_proxy: false,
@@ -69,8 +79,26 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
     })?;
     #[cfg(target_os = "android")]
     crate::vpn::follow_revocation(app, ipc.client.clone())?;
+    resume_service(&ipc.client);
     app.manage(ipc);
     Ok(())
+}
+
+/// Starts the daemon that service mode left stopped. Nothing else does after a reboot unless the
+/// root module is installed. The core runs in the app until the daemon answers.
+fn resume_service(client: &NyanpasuClient) {
+    if !client.app_config_snapshot().enable_service_mode
+        || client.service_status().phase != ServicePhase::DaemonStopped
+    {
+        return;
+    }
+    let task = client.clone();
+    let token = client.shutdown_child_token();
+    tauri::async_runtime::spawn(client.track_until_shutdown(&token, async move {
+        if let Err(error) = task.start_service().await {
+            tracing::warn!(%error, "failed to start the root service again");
+        }
+    }));
 }
 
 fn paths(app: &tauri::App, library: &std::path::Path) -> anyhow::Result<PathResolver> {

@@ -6,6 +6,7 @@
 mod events;
 mod icons;
 mod ipc;
+mod root_service;
 mod setup;
 #[cfg(target_os = "android")]
 mod vpn;

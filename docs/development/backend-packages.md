@@ -178,20 +178,21 @@ Planned E2a closes shared signatures before extraction: four response definition
 (`compose::Server`, the logger, the forwarders and the startup order), so the two
 shells share one graph. It adds only what its transport needs: the `call_rpc`
 binding, native event delivery, the connection-detail channel and the icon
-scheme. It advertises `CallerWebview` and no other shell capability, and composes
+scheme. It advertises `CallerWebview` and `Elevation` (for the service commands), and composes
 no HTTP server. Commands that need another capability report `unsupported`.
 
 To build the Android app, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set:
 
 ```sh
 pnpm run web:build
-pnpm run ops release android-mobile-core   # mihomo as the bundled core
+pnpm run ops release android-mobile-core   # mihomo and nyanpasu-service
 cd backend/mobile
 ../../node_modules/.bin/tauri android build --apk --target aarch64
 ```
 
-Without the second step the app starts and reports that no core can run. The
-release APK is unsigned.
+The second step takes `nyanpasu-service` from its release build, which
+[service mode](#service-mode-on-android) describes. Without that step the app
+starts and reports that no core can run. The release APK is unsigned.
 
 ### VPN mode on Android
 
@@ -214,10 +215,20 @@ a child process: it inherits the device's descriptor.
 
 ### Service mode on Android
 
-`nyanpasu-service` runs as root from a KernelSU module, whose scripts are in
-`android/kernelsu`. KernelSU installs, starts and updates it; the app only probes
-it over IPC (`ServiceHostManagement::ExternallyManaged`) and moves the core there
-while service mode is on. To build the module, with `ANDROID_NDK_HOME` set:
+`nyanpasu-service` runs as root, and the app moves the core there while service mode
+is on. The app probes it over IPC, without root. Two things can install it
+(`ServiceHostManagement::Shared`):
+
+- **The app**, from the copy in the APK. `backend/mobile/src/root_service.rs` runs
+  `android/root/nyanpasu-root.sh` through `su`, which deploys to
+  `/data/adb/nyanpasu-service/app`. Nothing starts this daemon at boot; the app does
+  when it opens.
+- **The KernelSU module**, whose scripts are in `android/kernelsu`, and which also
+  starts at boot. While it is enabled the app starts and stops the module's daemon
+  but does not install, update or uninstall it.
+
+Both run the same control script. To build the daemon and the module, with
+`ANDROID_NDK_HOME` set:
 
 ```sh
 cd backend/nyanpasu-runtime

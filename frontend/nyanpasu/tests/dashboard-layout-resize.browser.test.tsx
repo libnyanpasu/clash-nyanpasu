@@ -58,7 +58,7 @@ type StoredItem = {
 const smallLayout: StoredItem[] = [
   {
     id: 'small-down',
-    type: WidgetId.TrafficDown,
+    type: WidgetId.Traffic,
     x: 0,
     y: 0,
     w: 2,
@@ -66,7 +66,7 @@ const smallLayout: StoredItem[] = [
   },
   {
     id: 'small-up',
-    type: WidgetId.TrafficUp,
+    type: WidgetId.Traffic,
     x: 2,
     y: 0,
     w: 2,

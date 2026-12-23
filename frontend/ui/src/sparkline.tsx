@@ -22,15 +22,40 @@ const ACTIVE_TOP_FACTOR = 0.35
 /** Vertical mapping of the chart: y = 0 at the bottom, y = yMax at topFactor. */
 type Scale = { yMax: number; topFactor: number }
 
-const computeScale = (points: number[]): Scale => {
+export type SparklineSeriesTone = 'primary' | 'secondary' | 'tertiary'
+
+const SERIES_TONE_CLASSES: Record<
+  SparklineSeriesTone,
+  { area: string; line: string }
+> = {
+  primary: { area: 'fill-primary/10', line: 'stroke-primary' },
+  secondary: { area: 'fill-secondary/10', line: 'stroke-secondary' },
+  tertiary: { area: 'fill-tertiary/10', line: 'stroke-tertiary' },
+}
+
+const topFactorForSeries = (points: number[]) => {
   const mean = d3.mean(points) ?? 0
   const std = d3.deviation(points) ?? 0
   const cv = mean > 0 ? std / mean : 0
 
-  return {
-    yMax: Math.max(d3.max(points) ?? 0, 1),
-    topFactor: cv < STABLE_CV_THRESHOLD ? STABLE_TOP_FACTOR : ACTIVE_TOP_FACTOR,
-  }
+  return cv < STABLE_CV_THRESHOLD ? STABLE_TOP_FACTOR : ACTIVE_TOP_FACTOR
+}
+
+const computeScale = (
+  points: number[],
+  secondaryPoints?: number[] | null,
+): Scale => {
+  const hasSecondary = secondaryPoints != null && secondaryPoints.length >= 2
+  const yMax = Math.max(
+    d3.max(points) ?? 0,
+    hasSecondary ? (d3.max(secondaryPoints) ?? 0) : 0,
+    1,
+  )
+  const topFactor = hasSecondary
+    ? Math.min(topFactorForSeries(points), topFactorForSeries(secondaryPoints))
+    : topFactorForSeries(points)
+
+  return { yMax, topFactor }
 }
 
 /**
@@ -107,15 +132,20 @@ type Chart = {
   stretch: HTMLDivElement
   area: SVGPathElement
   line: SVGPathElement
+  secondaryArea: SVGPathElement
+  secondaryLine: SVGPathElement
   // Tracked by a ResizeObserver, so drawing never reads layout.
   size: { width: number; height: number } | null
   data: number[] | null
+  secondaryData: number[] | null
   // Every point currently drawn; its last N points always equal the latest
   // series, and the ones before them are still scrolling off to the left.
   buf: number[] | null
+  secondaryBuf: number[] | null
   // The point just before buf[0], so the curve shape at the left edge stays
   // the same when scrolled-off points are dropped from the buffer.
   leftGuard: number | null
+  secondaryLeftGuard: number | null
   // The scale the paths are drawn with.
   scale: Scale | null
   slideAnim: { animation: Animation; from: number; to: number } | null
@@ -146,7 +176,12 @@ const stopAnimations = (chart: Chart) => {
   chart.stretchAnim = null
 }
 
-const drawPaths = (chart: Chart, points: number[], scale: Scale) => {
+const drawPaths = (
+  chart: Chart,
+  points: number[],
+  scale: Scale,
+  secondaryPoints?: number[] | null,
+) => {
   const { size, data } = chart
   if (!size || !data) {
     return
@@ -165,25 +200,50 @@ const drawPaths = (chart: Chart, points: number[], scale: Scale) => {
   chart.slide.style.width = `${Math.max(size.width, stepWidth * (points.length - 1))}px`
   chart.area.setAttribute('d', area)
   chart.line.setAttribute('d', line)
+
+  if (secondaryPoints && secondaryPoints.length >= 2) {
+    const secondary = buildPaths(
+      secondaryPoints,
+      stepWidth,
+      size.height,
+      scale,
+      chart.secondaryLeftGuard ?? undefined,
+    )
+    chart.secondaryArea.setAttribute('d', secondary.area)
+    chart.secondaryLine.setAttribute('d', secondary.line)
+  } else {
+    chart.secondaryArea.removeAttribute('d')
+    chart.secondaryLine.removeAttribute('d')
+  }
 }
 
 // Draw the latest series at rest.
 const drawSettled = (chart: Chart) => {
   stopAnimations(chart)
 
-  const { data } = chart
+  const { data, secondaryData } = chart
   if (!data || data.length < 2) {
     chart.area.removeAttribute('d')
     chart.line.removeAttribute('d')
+    chart.secondaryArea.removeAttribute('d')
+    chart.secondaryLine.removeAttribute('d')
     chart.buf = null
+    chart.secondaryBuf = null
     chart.leftGuard = null
+    chart.secondaryLeftGuard = null
     chart.scale = null
     return
   }
 
+  const hasSecondary =
+    secondaryData != null && secondaryData.length === data.length
   chart.buf = data.slice()
-  chart.scale = computeScale(data)
-  drawPaths(chart, data, chart.scale)
+  chart.secondaryBuf = hasSecondary ? secondaryData.slice() : null
+  if (!hasSecondary) {
+    chart.secondaryLeftGuard = null
+  }
+  chart.scale = computeScale(data, chart.secondaryBuf)
+  drawPaths(chart, data, chart.scale, chart.secondaryBuf)
 }
 
 // Scroll in the samples `data` has over the previous series. Each sample draws
@@ -195,9 +255,11 @@ const scrollIn = (
   data: number[],
   shift: number,
   duration: number,
+  secondaryData: number[] | null,
 ) => {
   const { size } = chart
   let buf = chart.buf
+  let secondaryBuf = chart.secondaryBuf
   if (!size || !buf) {
     return
   }
@@ -213,16 +275,27 @@ const scrollIn = (
   if (scrolled > 0) {
     chart.leftGuard = buf[scrolled - 1]
     buf = buf.slice(scrolled)
+    if (secondaryBuf) {
+      chart.secondaryLeftGuard = secondaryBuf[scrolled - 1]
+      secondaryBuf = secondaryBuf.slice(scrolled)
+    }
   }
   buf = [...buf, ...data.slice(-shift)]
   chart.buf = buf
+  if (secondaryData && secondaryBuf) {
+    secondaryBuf = [...secondaryBuf, ...secondaryData.slice(-shift)]
+    chart.secondaryBuf = secondaryBuf
+  } else {
+    secondaryBuf = null
+    chart.secondaryBuf = null
+  }
 
   const fromOffset = offset - scrolled
   const toOffset = buf.length - data.length
   const stepWidth = size.width / (data.length - 1)
 
   // Continue an in-flight rescale from the scale currently on screen.
-  const toScale = computeScale(data)
+  const toScale = computeScale(data, secondaryData)
   const previousScale = chart.scale ?? toScale
   // A new peak cannot be displayed at the old scale without overflowing the
   // chart, especially when the first nonzero sample follows an empty history.
@@ -231,7 +304,7 @@ const scrollIn = (
       ? 1
       : (stretch * yDensity(previousScale)) / yDensity(toScale)
   chart.scale = toScale
-  drawPaths(chart, buf, toScale)
+  drawPaths(chart, buf, toScale, secondaryBuf)
 
   if (Math.abs(fromStretch - 1) > 1e-3) {
     const animation = chart.stretch.animate(
@@ -263,17 +336,27 @@ const scrollIn = (
     // N-point path at x=0 occupy identical visual coordinates, so the swap
     // is seamless.
     chart.leftGuard = buf[toOffset - 1]
+    if (secondaryBuf) {
+      chart.secondaryLeftGuard = secondaryBuf[toOffset - 1]
+    }
     drawSettled(chart)
   }
 }
 
 export const Sparkline = ({
   data,
+  secondaryData,
+  tone = 'primary',
+  secondaryTone = 'tertiary',
   animationDuration = 1,
   className,
   ...props
 }: ComponentPropsWithoutRef<'div'> & {
   data: number[]
+  /** Optional second series rendered as a solid line sharing the same Y-axis scale. */
+  secondaryData?: number[]
+  tone?: SparklineSeriesTone
+  secondaryTone?: SparklineSeriesTone
   animationDuration?: number
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -281,7 +364,12 @@ export const Sparkline = ({
   const stretchRef = useRef<HTMLDivElement | null>(null)
   const areaRef = useRef<SVGPathElement | null>(null)
   const lineRef = useRef<SVGPathElement | null>(null)
+  const secondaryAreaRef = useRef<SVGPathElement | null>(null)
+  const secondaryLineRef = useRef<SVGPathElement | null>(null)
   const chartRef = useRef<Chart | null>(null)
+
+  const primaryClasses = SERIES_TONE_CLASSES[tone]
+  const secondaryClasses = SERIES_TONE_CLASSES[secondaryTone]
 
   // Declared before the data effect so the chart exists when that runs.
   useEffect(() => {
@@ -290,10 +378,15 @@ export const Sparkline = ({
       stretch: stretchRef.current!,
       area: areaRef.current!,
       line: lineRef.current!,
+      secondaryArea: secondaryAreaRef.current!,
+      secondaryLine: secondaryLineRef.current!,
       size: null,
       data: null,
+      secondaryData: null,
       buf: null,
+      secondaryBuf: null,
       leftGuard: null,
+      secondaryLeftGuard: null,
       scale: null,
       slideAnim: null,
       stretchAnim: null,
@@ -321,23 +414,46 @@ export const Sparkline = ({
   useEffect(() => {
     const chart = chartRef.current!
     const prevData = chart.data
+    const prevSecondary = chart.secondaryData
+    const nextSecondary =
+      secondaryData && secondaryData.length === data.length
+        ? secondaryData
+        : null
     // Widgets re-render on every clash ws event and pass a freshly built array,
     // so only a change in content means a new sample arrived. Leave the running
     // animation untouched otherwise.
-    if (prevData && isEqual(prevData, data)) {
+    if (
+      prevData &&
+      isEqual(prevData, data) &&
+      isEqual(prevSecondary, nextSecondary)
+    ) {
       return
     }
     chart.data = data.slice()
+    chart.secondaryData = nextSecondary ? nextSecondary.slice() : null
 
-    const shift =
+    const primaryShift =
       prevData && chart.buf && data.length >= 2 ? findShift(prevData, data) : 0
+    const secondaryAligned =
+      nextSecondary === null
+        ? prevSecondary === null
+        : prevSecondary !== null &&
+          chart.secondaryBuf !== null &&
+          (findShift(prevSecondary, nextSecondary) === primaryShift ||
+            (isEqual(prevSecondary, nextSecondary) && primaryShift === 0))
 
-    if (shift) {
-      scrollIn(chart, data, shift, animationDuration * 1000)
+    if (primaryShift && secondaryAligned) {
+      scrollIn(
+        chart,
+        data,
+        primaryShift,
+        animationDuration * 1000,
+        nextSecondary,
+      )
     } else {
       drawSettled(chart)
     }
-  }, [data, animationDuration])
+  }, [data, secondaryData, animationDuration])
 
   return (
     <div
@@ -352,10 +468,27 @@ export const Sparkline = ({
           className="size-full origin-bottom will-change-transform"
         >
           <svg className="size-full overflow-visible">
-            <path ref={areaRef} className="area fill-primary/10" />
+            <path
+              ref={areaRef}
+              className={cn('area', primaryClasses.area)}
+              data-tone={tone}
+            />
+            <path
+              ref={secondaryAreaRef}
+              className={cn('secondary-area', secondaryClasses.area)}
+              data-tone={secondaryTone}
+            />
             <path
               ref={lineRef}
-              className="line stroke-primary"
+              className={cn('line', primaryClasses.line)}
+              data-tone={tone}
+              fill="none"
+              strokeWidth={2}
+            />
+            <path
+              ref={secondaryLineRef}
+              className={cn('secondary-line', secondaryClasses.line)}
+              data-tone={secondaryTone}
               fill="none"
               strokeWidth={2}
             />

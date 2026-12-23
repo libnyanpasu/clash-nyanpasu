@@ -3,7 +3,11 @@ import type {
   DashboardItem,
   LayoutStorage,
 } from '../src/components/widgets/consts'
-import { WidgetId } from '../src/components/widgets/widget-config'
+import {
+  LEGACY_TRAFFIC_DOWN_ID,
+  LEGACY_TRAFFIC_UP_ID,
+  WidgetId,
+} from '../src/components/widgets/widget-config'
 import { adaptLayout } from '../src/pages/(main)/main/dashboard/_modules/layout-adapt'
 import {
   effectiveLayoutSize,
@@ -13,20 +17,23 @@ import {
 } from '../src/pages/(main)/main/dashboard/_modules/layout-storage'
 
 const item = (
-  id: WidgetId,
+  id: string,
   x: number,
   y: number,
   w: number,
   h: number,
-): DashboardItem => ({ id, type: id, x, y, w, h })
+  type: WidgetId = id === LEGACY_TRAFFIC_DOWN_ID || id === LEGACY_TRAFFIC_UP_ID
+    ? WidgetId.Traffic
+    : (id as WidgetId),
+): DashboardItem => ({ id, type, x, y, w, h })
 
 const defaults: LayoutStorage = {
-  '4x5': [item(WidgetId.TrafficDown, 0, 0, 2, 2)],
+  '4x5': [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2)],
 }
 
 test('migration retains legacy layouts that share an effective footprint', () => {
-  const first = [item(WidgetId.TrafficDown, 0, 0, 2, 2)]
-  const second = [item(WidgetId.TrafficUp, 0, 0, 2, 2)]
+  const first = [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2)]
+  const second = [item(LEGACY_TRAFFIC_UP_ID, 0, 0, 2, 2)]
 
   const storage = normalizeLayoutStorage(
     { '4x5': first, '12x6': second },
@@ -40,7 +47,7 @@ test('migration retains legacy layouts that share an effective footprint', () =>
 })
 
 test('effective size ignores unused rows and columns in the legacy viewport key', () => {
-  const items = [item(WidgetId.TrafficDown, 1, 2, 3, 2)]
+  const items = [item(LEGACY_TRAFFIC_DOWN_ID, 1, 2, 3, 2)]
 
   expect(effectiveLayoutSize(items)).toEqual({ cols: 4, rows: 4 })
   expect(
@@ -49,8 +56,8 @@ test('effective size ignores unused rows and columns in the legacy viewport key'
 })
 
 test('selection honors the preferred edited entry', () => {
-  const edited = [item(WidgetId.TrafficDown, 0, 0, 2, 2)]
-  const other = [item(WidgetId.TrafficUp, 0, 0, 4, 4)]
+  const edited = [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2)]
+  const other = [item(LEGACY_TRAFFIC_UP_ID, 0, 0, 4, 4)]
   const storage = normalizeLayoutStorage(
     { '2x2': edited, '4x4': other },
     defaults,
@@ -63,13 +70,13 @@ test('selection honors the preferred edited entry', () => {
 })
 
 test('saving a colliding legacy entry preserves its sibling and round-trips preference', () => {
-  const first = [item(WidgetId.TrafficDown, 0, 0, 2, 2)]
-  const second = [item(WidgetId.TrafficUp, 0, 0, 2, 2)]
+  const first = [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2)]
+  const second = [item(LEGACY_TRAFFIC_UP_ID, 0, 0, 2, 2)]
   const storage = normalizeLayoutStorage(
     { '4x5': first, '12x6': second },
     defaults,
   )
-  const edited = [item(WidgetId.TrafficDown, 0, 0, 1, 2)]
+  const edited = [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 1, 2)]
   const saved = saveLayout(storage, 'legacy:4x5', edited)
   const roundTripped = normalizeLayoutStorage(saved, defaults)
 
@@ -89,7 +96,7 @@ test('saving a colliding legacy entry preserves its sibling and round-trips pref
 })
 
 test('v2 storage recomputes stale size and keeps its preferred entry even when it cannot fit', () => {
-  const edited = [item(WidgetId.TrafficDown, 0, 0, 4, 3)]
+  const edited = [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 4, 3)]
   const storage = normalizeLayoutStorage(
     {
       version: 2,
@@ -103,7 +110,7 @@ test('v2 storage recomputes stale size and keeps its preferred entry even when i
         {
           id: 'fitting',
           size: { cols: 1, rows: 1 },
-          items: [item(WidgetId.TrafficUp, 0, 0, 1, 1)],
+          items: [item(LEGACY_TRAFFIC_UP_ID, 0, 0, 1, 1)],
         },
       ],
     },
@@ -168,7 +175,7 @@ test('migration restores id-only items and excludes removed types from the exten
   const storage = normalizeLayoutStorage(
     {
       '12x8': [
-        { id: WidgetId.TrafficDown, x: 0, y: 0, w: 2, h: 2 },
+        { id: LEGACY_TRAFFIC_DOWN_ID, x: 0, y: 0, w: 2, h: 2 },
         {
           id: 'removed-widget',
           type: 'removed-widget',
@@ -185,20 +192,20 @@ test('migration restores id-only items and excludes removed types from the exten
   expect(storage.entries[0]).toEqual({
     id: 'legacy:12x8',
     size: { cols: 2, rows: 2 },
-    items: [item(WidgetId.TrafficDown, 0, 0, 2, 2)],
+    items: [item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2)],
   })
 })
 
 test('a narrow projection does not replace its source layout before growing again', () => {
   const sourceItems = [
-    item(WidgetId.TrafficDown, 0, 0, 4, 2),
-    item(WidgetId.TrafficUp, 4, 0, 2, 2),
+    item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 4, 2),
+    item(LEGACY_TRAFFIC_UP_ID, 4, 0, 2, 2),
   ]
   const storage = normalizeLayoutStorage({ '6x2': sourceItems }, defaults)
   const selected = selectLayoutEntry(storage, { cols: 2, rows: 2 })!
   const constraints = {
-    [WidgetId.TrafficDown]: { minW: 2, minH: 2 },
-    [WidgetId.TrafficUp]: { minW: 2, minH: 2 },
+    [LEGACY_TRAFFIC_DOWN_ID]: { minW: 2, minH: 2 },
+    [LEGACY_TRAFFIC_UP_ID]: { minW: 2, minH: 2 },
   }
   const narrowProjection = adaptLayout(
     selected.items,
@@ -221,16 +228,16 @@ test('a narrow projection does not replace its source layout before growing agai
 
 test('adaptation relocates collisions without overlap or out-of-bounds items', () => {
   const source = [
-    item(WidgetId.TrafficDown, 0, 0, 2, 2),
-    item(WidgetId.TrafficUp, 0, 0, 2, 2),
+    item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2),
+    item(LEGACY_TRAFFIC_UP_ID, 0, 0, 2, 2),
     item(WidgetId.Memory, 0, 0, 2, 2),
   ]
   const adapted = adaptLayout(
     source,
     { cols: 4, rows: 2 },
     {
-      [WidgetId.TrafficDown]: { minW: 2, minH: 2 },
-      [WidgetId.TrafficUp]: { minW: 2, minH: 2 },
+      [LEGACY_TRAFFIC_DOWN_ID]: { minW: 2, minH: 2 },
+      [LEGACY_TRAFFIC_UP_ID]: { minW: 2, minH: 2 },
       [WidgetId.Memory]: { minW: 2, minH: 2 },
     },
   )
@@ -253,8 +260,8 @@ test('adaptation relocates collisions without overlap or out-of-bounds items', (
     }
   }
   expect(source).toEqual([
-    item(WidgetId.TrafficDown, 0, 0, 2, 2),
-    item(WidgetId.TrafficUp, 0, 0, 2, 2),
+    item(LEGACY_TRAFFIC_DOWN_ID, 0, 0, 2, 2),
+    item(LEGACY_TRAFFIC_UP_ID, 0, 0, 2, 2),
     item(WidgetId.Memory, 0, 0, 2, 2),
   ])
 })

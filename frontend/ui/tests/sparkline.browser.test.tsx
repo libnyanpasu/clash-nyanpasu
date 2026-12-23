@@ -132,3 +132,65 @@ test('the first traffic peak does not stretch the chart from zero', async ({
     (animations[0].effect as KeyframeEffect).getKeyframes()[0].transform,
   ).toContain('translateX')
 })
+
+test('dual series renders two solid lines sharing one Y-axis scale and scrolling together', async ({
+  onTestFinished,
+}) => {
+  const style = document.createElement('style')
+  style.textContent = STYLES
+  document.head.append(style)
+  const container = document.createElement('div')
+  container.style.cssText = 'width: 300px; height: 100px'
+  document.body.append(container)
+  const root = createRoot(container)
+  onTestFinished(() => {
+    root.unmount()
+    container.remove()
+    style.remove()
+  })
+
+  const down = [0, 20, 40, 60, 80, 100, 80, 60, 40, 100]
+  const up = down.map((v) => v / 2)
+  flushSync(() =>
+    root.render(
+      <Sparkline
+        data={down}
+        secondaryData={up}
+        tone="primary"
+        secondaryTone="tertiary"
+        animationDuration={0.4}
+      />,
+    ),
+  )
+
+  await expect.poll(() => linePath(container)).toBeTruthy()
+  const secondaryLine = container.querySelector('path.secondary-line')
+  expect(secondaryLine?.getAttribute('d')).toBeTruthy()
+  expect(secondaryLine?.getAttribute('data-tone')).toBe('tertiary')
+  expect(secondaryLine?.getAttribute('stroke-dasharray')).toBeNull()
+
+  // Compare bounding boxes: secondary series peaks at half the height of primary.
+  const primaryBox = container
+    .querySelector<SVGPathElement>('path.line')!
+    .getBBox()
+  const secondaryBox = container
+    .querySelector<SVGPathElement>('path.secondary-line')!
+    .getBBox()
+  expect(secondaryBox.height).toBeCloseTo(primaryBox.height / 2, 0)
+
+  flushSync(() =>
+    root.render(
+      <Sparkline
+        data={[...down.slice(1), 50]}
+        secondaryData={[...up.slice(1), 25]}
+        tone="primary"
+        secondaryTone="tertiary"
+        animationDuration={0.4}
+      />,
+    ),
+  )
+  const chart = container.querySelector('[data-slot="sparkline"]')!
+  expect(chart.getAnimations({ subtree: true }).length).toBeGreaterThanOrEqual(
+    1,
+  )
+})

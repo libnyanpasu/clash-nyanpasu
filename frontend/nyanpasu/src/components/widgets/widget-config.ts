@@ -1,8 +1,7 @@
 import type { TrafficRange } from '@nyanpasu/rpc/types'
 
 export enum WidgetId {
-  TrafficDown = 'traffic-down',
-  TrafficUp = 'traffic-up',
+  Traffic = 'traffic',
   Connections = 'connections',
   Memory = 'memory',
   ProxyShortcuts = 'proxy-shortcuts',
@@ -20,10 +19,20 @@ export enum WidgetId {
   NetworkInfo = 'network-info',
 }
 
+/** Preserved instance IDs so default presets keep separate download/upload cards. */
+export const LEGACY_TRAFFIC_DOWN_ID = 'traffic-down'
+export const LEGACY_TRAFFIC_UP_ID = 'traffic-up'
+
+export type TrafficMode = 'both' | 'down' | 'up'
+export type TrafficLayout = 'auto' | 'vertical' | 'horizontal'
+export type TrafficUnit = 'bytes' | 'bits'
+
 type TrafficConfig = {
+  mode: TrafficMode
+  layout: TrafficLayout
   showChart: boolean
   showTotal: boolean
-  unit: 'bytes' | 'bits'
+  unit: TrafficUnit
 }
 
 type HistoryConfig = { showChart: boolean; samples: number }
@@ -93,8 +102,7 @@ export type WidgetConfigs = {
     type: WidgetId.NetworkInfo
     hideAddresses: boolean
   }
-  [WidgetId.TrafficDown]: TrafficConfig & { type: WidgetId.TrafficDown }
-  [WidgetId.TrafficUp]: TrafficConfig & { type: WidgetId.TrafficUp }
+  [WidgetId.Traffic]: TrafficConfig & { type: WidgetId.Traffic }
   [WidgetId.Memory]: HistoryConfig & { type: WidgetId.Memory }
   [WidgetId.Connections]: HistoryConfig & { type: WidgetId.Connections }
   [WidgetId.ProxyShortcuts]: {
@@ -169,14 +177,10 @@ export const DEFAULT_WIDGET_CONFIGS: WidgetConfigs = {
     type: WidgetId.NetworkInfo,
     hideAddresses: false,
   },
-  [WidgetId.TrafficDown]: {
-    type: WidgetId.TrafficDown,
-    showChart: true,
-    showTotal: true,
-    unit: 'bytes',
-  },
-  [WidgetId.TrafficUp]: {
-    type: WidgetId.TrafficUp,
+  [WidgetId.Traffic]: {
+    type: WidgetId.Traffic,
+    mode: 'both',
+    layout: 'auto',
     showChart: true,
     showTotal: true,
     unit: 'bytes',
@@ -221,6 +225,42 @@ export const WIDGET_CONFIG_NUMBER_RANGES = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** Default config for an instance; preset traffic IDs keep their direction. */
+export function getDefaultWidgetConfig<T extends WidgetId>(
+  id: string,
+  type: T,
+): WidgetConfigs[T] {
+  if (type === WidgetId.Traffic) {
+    if (id === LEGACY_TRAFFIC_DOWN_ID) {
+      return {
+        ...DEFAULT_WIDGET_CONFIGS[WidgetId.Traffic],
+        mode: 'down',
+      } as WidgetConfigs[T]
+    }
+    if (id === LEGACY_TRAFFIC_UP_ID) {
+      return {
+        ...DEFAULT_WIDGET_CONFIGS[WidgetId.Traffic],
+        mode: 'up',
+      } as WidgetConfigs[T]
+    }
+  }
+
+  return DEFAULT_WIDGET_CONFIGS[type]
+}
+
+const migrateTrafficType = (
+  type: unknown,
+): { type: unknown; mode?: TrafficMode } => {
+  if (type === LEGACY_TRAFFIC_DOWN_ID) {
+    return { type: WidgetId.Traffic, mode: 'down' }
+  }
+  if (type === LEGACY_TRAFFIC_UP_ID) {
+    return { type: WidgetId.Traffic, mode: 'up' }
+  }
+
+  return { type }
+}
+
 /** Validate cached and persisted options without changing the layout schema. */
 export function normalizeWidgetConfigStorage(
   raw: unknown,
@@ -232,8 +272,9 @@ export function normalizeWidgetConfigStorage(
   const byInstance: Record<string, WidgetConfig> = {}
   for (const [id, value] of Object.entries(raw.byInstance)) {
     if (!isRecord(value)) continue
+    const migrated = migrateTrafficType(value.type)
     const defaults = Object.values(DEFAULT_WIDGET_CONFIGS).find(
-      (config) => config.type === value.type,
+      (config) => config.type === migrated.type,
     )
     if (!defaults) continue
     // Only accept known keys and values. Missing fields keep their defaults.
@@ -315,6 +356,10 @@ export function normalizeWidgetConfigStorage(
           typeof candidate === 'string' &&
           ['both', 'proxy', 'rule'].includes(candidate)) ||
         (key === 'unit' && (candidate === 'bytes' || candidate === 'bits')) ||
+        (key === 'mode' &&
+          (candidate === 'both' ||
+            candidate === 'down' ||
+            candidate === 'up')) ||
         (key === 'display' &&
           (candidate === 'water' ||
             candidate === 'progress' ||
@@ -324,10 +369,14 @@ export function normalizeWidgetConfigStorage(
         (key === 'order' &&
           (candidate === 'system-first' || candidate === 'tun-first')) ||
         (key === 'layout' &&
-          (candidate === 'flex' ||
-            (config.type === WidgetId.ProxyShortcuts
-              ? candidate === 'equal'
-              : candidate === 'focus')))
+          (config.type === WidgetId.Traffic
+            ? candidate === 'auto' ||
+              candidate === 'vertical' ||
+              candidate === 'horizontal'
+            : candidate === 'flex' ||
+              (config.type === WidgetId.ProxyShortcuts
+                ? candidate === 'equal'
+                : candidate === 'focus')))
       ) {
         Object.assign(config, { [key]: candidate })
       } else if (
@@ -343,6 +392,9 @@ export function normalizeWidgetConfigStorage(
           [key]: Math.min(max, Math.max(min, candidate)),
         })
       }
+    }
+    if (migrated.mode && config.type === WidgetId.Traffic) {
+      Object.assign(config, { mode: migrated.mode })
     }
     Object.defineProperty(byInstance, id, {
       value: config,
@@ -364,6 +416,6 @@ export function getWidgetConfig<T extends WidgetId>(
 ): WidgetConfigs[T] {
   const saved = storage.byInstance[id]
   return (
-    saved?.type === type ? saved : DEFAULT_WIDGET_CONFIGS[type]
+    saved?.type === type ? saved : getDefaultWidgetConfig(id, type)
   ) as WidgetConfigs[T]
 }

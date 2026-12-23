@@ -30,13 +30,13 @@ vi.mock('@/components/widgets/registry', async (importOriginal) => {
 
   return {
     ...original,
-    WIDGET_LIST: [original.getWidgetDefinition(WidgetId.TrafficDown)],
+    WIDGET_LIST: [original.getWidgetDefinition(WidgetId.Traffic)],
   }
 })
 
 const entryName = () =>
   m.dashboard_widget_library_add_entry({
-    name: m.dashboard_widget_traffic_download(),
+    name: m.dashboard_widget_traffic(),
   })
 
 const libraryEntry = () =>
@@ -107,7 +107,7 @@ function Harness({
         </RegisterContextMenuContent>
       </RegisterContextMenu>
       <WidgetSheet
-        placedTypes={new Set(placed ? [WidgetId.TrafficDown] : [])}
+        placedTypes={new Set(placed ? [WidgetId.Traffic] : [])}
         onAdd={() => setDrops((value) => value + 1)}
       />
     </>
@@ -237,11 +237,11 @@ test('search filters localized widget names and adding closes the library', asyn
   })
   await expect.element(search).toBeVisible()
 
-  await userEvent.type(search, m.dashboard_widget_traffic_download())
+  await userEvent.type(search, m.dashboard_widget_traffic())
   const add = page.getByRole('button', { name: entryName() })
   await expect.element(add).toBeVisible()
   await expect
-    .element(page.getByText(m.dashboard_widget_traffic_download()).first())
+    .element(page.getByText(m.dashboard_widget_traffic()).first())
     .toBeVisible()
 
   await userEvent.type(search, ' no match')

@@ -17,8 +17,7 @@ import { proxyShortcutsWidget } from './widget-shortcut'
 import {
   connectionsWidget,
   memoryWidget,
-  trafficDownWidget,
-  trafficUpWidget,
+  trafficWidget,
 } from './widget-sparkline'
 import { subscriptionQuotaWidget } from './widget-subscription-quota'
 import { subscriptionScheduleWidget } from './widget-subscription-schedule'
@@ -32,8 +31,7 @@ import {
 
 /** The catalog order is the order the library and layouts have always used. */
 export const WIDGET_LIST: readonly WidgetDefinition[] = [
-  trafficDownWidget,
-  trafficUpWidget,
+  trafficWidget,
   connectionsWidget,
   memoryWidget,
   proxyShortcutsWidget,

@@ -27,7 +27,7 @@ device; its service mode (§6) is in progress.
 
    | Platform | Unprivileged mode (`Local`)           | Privileged mode (`Service`)                                     |
    | -------- | ------------------------------------- | --------------------------------------------------------------- |
-   | Android  | `VpnService`, core started by the app | Root daemon installed as a KernelSU, Magisk or APatch module    |
+   | Android  | `VpnService`, core started by the app | Root daemon, installed by the app through `su` or as a module   |
    | iOS      | NetworkExtension packet tunnel        | Root daemon on a jailbroken device, or a TrollStore root helper |
 
 3. The privileged modes reuse the existing service path: `ServiceEndpoint`
@@ -41,7 +41,8 @@ device; its service mode (§6) is in progress.
 5. **KernelSU on Android 17 is the first target.** The KernelSU module has one
    purpose: to run `nyanpasu-service` as root for the app, the Android analogue of
    desktop service mode (§6). It contains no `nyanpasu-server`, CLI or WebUI.
-   `VpnService` mode comes next and the iOS modes last. Magisk and APatch are
+   The app can also install the same daemon through `su` without a module (§6.6).
+   `VpnService` mode (§8) comes next and the iOS modes last. Magisk and APatch are
    verified after KernelSU and do not block it.
 6. iOS on a stock device, including the Simulator and development builds, has
    no privileged mode. The sandbox allows neither daemons nor root helpers, so
@@ -110,9 +111,9 @@ followed by a gitlink update on a released tag.
 - The two modes never capture traffic at the same time. Switching to root mode
   stops the `VpnService` or NetworkExtension tunnel before the daemon starts
   capture; switching back stops the daemon's capture first.
-- Without a running daemon, as on a device without root, enabling service mode
-  fails with a structured refusal and the core stays in the app. The app never
-  calls `su`.
+- Without root, enabling service mode fails with a structured refusal and the core
+  stays in the app. The app calls `su` only to install, start, stop, update or
+  uninstall the daemon, never to probe it.
 
 ## 5. Android app
 
@@ -122,7 +123,8 @@ followed by a gitlink update on a released tag.
   `HostProfile::Android`: no OS proxy, autostart or PAC.
 - In unprivileged mode the core is a child process of the app, started through
   `LocalEndpoint`. The APK carries mihomo as `libmihomo.so`, because Android runs a
-  packaged executable only from the app's native library directory.
+  packaged executable only from the app's native library directory. It also carries
+  `libmihomo_vpn.so` (§8) and `libnyanpasu_service.so` (§6.6).
 - The app and the daemon link against bionic (`aarch64-linux-android`), not musl:
   Android has no `/etc/resolv.conf` (_measured_), and only bionic's resolver
   reaches the system DNS service.
@@ -187,12 +189,13 @@ and the client is the desktop one.
 
 ### 6.3 Management and consent
 
-- The host is `ServiceHostManagement::ExternallyManaged`. The app probes the daemon
-  over IPC and switches the core host; it never installs, starts, stops, updates or
-  uninstalls the daemon. KernelSU does, and an incompatible daemon is reported as
-  needing a module update.
-- `probe` returns the daemon's real status or an error, never a synthesized
-  "stopped". Core probes every 10 s in service mode, and no probe uses `su`.
+- The host is `ServiceHostManagement::Shared`: the app may install and run the daemon,
+  and so may the module. The app probes the daemon over IPC, keeps watching for one it
+  did not start, and leaves it running when the core moves back.
+- An enabled module wins. The app then only starts and stops the module's daemon;
+  installing, updating and uninstalling it are refused and stay with KernelSU.
+- `probe` returns the daemon's real status or an error. The one exception is a daemon the
+  app deployed itself (§6.6). Core probes every 10 s in service mode, and no probe uses `su`.
 - `DnsFlush` and `CoreBinaryCopy` are refused on Android: there is no DNS cache
   to flush from the app, and core binaries are updated with the module or the app.
 
@@ -250,6 +253,21 @@ reason. The choice and its detection are not implemented yet (M4).
 - Interaction with Android Private DNS and with other VPN apps is recorded as a
   known limitation, not handled in the first version.
 
+### 6.6 Without a module
+
+The app can install the daemon itself, for users who do not want a module.
+
+- It feeds a script to `su` on stdin. The script copies the daemon and mihomo from the
+  app's native library directory to `/data/adb/nyanpasu-service/app` and runs the
+  module's control script there, so supervision, state and the socket are the same.
+- Files are staged and swapped after the old daemon has stopped; a failed swap puts the
+  old ones back. The daemon never runs a file the app can still write.
+- A refused `su` is reported as a denied authorization, not as a failed command.
+- A daemon that does not run is invisible without root. The app therefore records in its
+  data directory that it deployed one, and reports a silent daemon as stopped instead of
+  not installed. A script run that finds nothing deployed clears the record.
+- Nothing starts this daemon at boot. The app starts it when it opens in service mode.
+
 ## 7. iOS privileged mode
 
 - **Rootless jailbreak (for example Dopamine, palera1n):** the daemon ships as a
@@ -266,19 +284,30 @@ reason. The choice and its detection are not implemented yet (M4).
   lifecycle (TrollStore); `install` and `uninstall` are package-manager
   operations the user performs, so the shell reports them as unsupported.
 
-## 8. Unprivileged modes (outline)
+## 8. Unprivileged modes
 
-These need their own refined spec before implementation; this section records
-the constraints that affect package design now.
+iOS needs its own refined spec before implementation; this section records the
+constraints that affect package design now.
 
-- **Android `VpnService`:** a Kotlin plugin establishes the VPN, excludes the
-  app's own package, and hands the TUN file descriptor to the core
-  (`tun.file-descriptor`). Android permits executing binaries packaged in the
-  app's native library directory, so the core may stay a child process started
-  by `LocalEndpoint`, given a fd-passing hook in the core manager. The adopted
-  [core manager design](../../design/2026-08-08-core-manager-control-plane-runtime-backend-design.md)
-  chose an embedded backend for Android instead (D10, §21); O-2 decides between
-  them, and the losing document is amended.
+- **Android `VpnService`:** the core stays a child process of the app and inherits the
+  TUN descriptor (`tun.file-descriptor`); O-2 is decided this way.
+  - The core manager opens the device through its `HostTun` port at the head of a
+    transaction and closes it once no live core uses it. A changed device starts a new
+    core process, because a descriptor is inherited only at spawn.
+  - A Tauri plugin in the shell creates the device and holds a foreground service. The
+    app's own package is excluded, so the core's connections leave the VPN.
+  - While the device is open the app runs the `linux-arm64` build of mihomo. The
+    `android` build reads `/data/system/packages.xml` before it opens any TUN and fails
+    in the app domain (_measured_).
+  - The core uses the `gvisor` stack; `mixed` receives no traffic there (_measured_).
+  - Only a core that uses the device inherits it. Any other child process would keep the
+    VPN up after the app closed it (_measured_).
+  - When the user or another VPN ends the VPN, the app turns TUN mode off. Swiping the
+    app away keeps the VPN and its core running.
+  - Limits: `PROCESS-NAME` rules do not match, the `system` nameserver does not work, a
+    core that died leaves the VPN up without a way out, and always-on VPN is not
+    supported. Without an activity no new device can be opened, so a background update
+    that changes the fake-IP range or the MTU turns TUN off until the app is opened.
 - **iOS NetworkExtension:** the extension is a separate process that cannot
   spawn children and has a tight memory limit. The core must run in process
   inside the extension, and the app talks to it across the app/extension
@@ -295,8 +324,7 @@ own dependencies in [tasks](tasks.md).
 ## 10. Open questions
 
 - **O-1:** Can a sandboxed iOS app reach the jailbreak daemon's socket?
-- **O-2:** Child process with a passed TUN fd, or an in-process core library,
-  for Android `VpnService` mode?
+- **O-2:** Decided on 2026-12-23: a child process with a passed TUN descriptor (§8).
 - **O-3:** Distribution: GitHub releases and F-Droid for Android; whether a
   Play Store build without root mode is in scope.
 

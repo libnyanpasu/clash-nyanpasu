@@ -7,11 +7,11 @@ import { render } from 'vitest-browser-react'
 import {
   SystemProxyButton,
   TunModeButton,
-  TunModeInactiveNotice,
   TransparentProxyButton as WidgetTransparentProxyButton,
 } from '@/components/settings/system-proxy'
 import { m } from '@/paraglide/messages'
 import { message } from '@/utils/notification'
+import { SHELL_VPN_CONSENT_EVENT, SHELL_VPN_GLOBAL } from '@nyanpasu/platform'
 import TransparentProxyButton from '../src/pages/(main)/main/settings/system/proxy/_modules/transparent-proxy-button'
 import { AllPermissions } from './all-permissions'
 
@@ -397,92 +397,94 @@ test('the dashboard shortcut uses the same capture action', async ({
   await expect.element(button).toHaveAttribute('aria-checked', 'true')
 })
 
-test('mobile TUN asks for the module while the app runs the core', async ({
-  onTestFinished,
-}) => {
+const setupTun = async (
+  onTestFinished: (fn: () => Promise<void>) => void,
+  {
+    enabled = false,
+    mobile = true,
+    coreHost = 'local' as string | null,
+    allowed = false,
+  },
+) => {
   backend.values = {
-    enable_tun_mode: false,
-    transparent_proxy: { mode: 'disabled' },
-  }
-  backend.mobile = true
-  backend.coreHost = 'local'
-  const view = await render(<TunModeButton />, { wrapper: AllPermissions })
-  onTestFinished(async () => {
-    await view.unmount()
-    vi.clearAllMocks()
-    backend.mobile = false
-    backend.coreHost = 'service'
-  })
-  await view
-    .getByRole('button', { name: m.settings_system_proxy_tun_mode_label() })
-    .click()
-  await expect
-    .poll(() => vi.mocked(message).mock.calls[0]?.[0])
-    .toBe(
-      m.settings_system_proxy_tun_mode_requires_service({
-        hint: m.service_module_hint_install(),
-      }),
-    )
-  expect(backend.upsert).not.toHaveBeenCalled()
-})
-
-test('mobile shows a saved TUN mode as not in effect and lets it be turned off', async ({
-  onTestFinished,
-}) => {
-  backend.values = {
-    enable_tun_mode: true,
-    transparent_proxy: { mode: 'disabled' },
-  }
-  backend.mobile = true
-  backend.coreHost = 'local'
-  const view = await render(
-    <>
-      <TunModeButton />
-      <TunModeInactiveNotice />
-    </>,
-    { wrapper: AllPermissions },
-  )
-  onTestFinished(async () => {
-    await view.unmount()
-    vi.clearAllMocks()
-    backend.mobile = false
-    backend.coreHost = 'service'
-  })
-  await expect
-    .element(
-      view.getByText(
-        m.settings_system_proxy_tun_mode_not_in_effect_reason({
-          hint: m.service_module_hint_install(),
-        }),
-      ),
-    )
-    .toBeVisible()
-  const button = view.getByRole('button', {
-    name: m.settings_system_proxy_tun_mode_not_in_effect(),
-  })
-  await button.click()
-  await expect.poll(() => backend.tunUpsert.mock.calls).toEqual([[false]])
-})
-
-test.each([
-  { name: 'on desktop', mobile: false, coreHost: 'local' },
-  { name: 'while the host is unknown', mobile: true, coreHost: null },
-])('TUN keeps its plain on state $name', async ({ mobile, coreHost }) => {
-  backend.values = {
-    enable_tun_mode: true,
+    enable_tun_mode: enabled,
     transparent_proxy: { mode: 'disabled' },
   }
   backend.mobile = mobile
   backend.coreHost = coreHost
+  const prepare = vi.fn(() => allowed)
+  vi.stubGlobal(SHELL_VPN_GLOBAL, { prepare })
   const view = await render(<TunModeButton />, { wrapper: AllPermissions })
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+    backend.mobile = false
+    backend.coreHost = 'service'
+  })
+  const toggle = () =>
+    view
+      .getByRole('button', { name: m.settings_system_proxy_tun_mode_label() })
+      .click()
+
+  return { prepare, toggle }
+}
+
+const answerVpnConsent = (allowed: boolean) =>
+  window.dispatchEvent(
+    new CustomEvent(SHELL_VPN_CONSENT_EVENT, { detail: allowed }),
+  )
+
+test('mobile TUN saves nothing until the VPN is allowed', async ({
+  onTestFinished,
+}) => {
+  const { prepare, toggle } = await setupTun(onTestFinished, {})
+
+  await toggle()
+  await expect.poll(() => prepare.mock.calls.length).toBe(1)
+  expect(backend.tunUpsert).not.toHaveBeenCalled()
+
+  answerVpnConsent(true)
+  await expect.poll(() => backend.tunUpsert.mock.calls).toEqual([[true]])
+  expect(message).not.toHaveBeenCalled()
+})
+
+test('mobile TUN says so and saves nothing when the VPN is refused', async ({
+  onTestFinished,
+}) => {
+  const { prepare, toggle } = await setupTun(onTestFinished, {})
+
+  await toggle()
+  await expect.poll(() => prepare.mock.calls.length).toBe(1)
+  answerVpnConsent(false)
+
   await expect
-    .element(
-      view.getByRole('button', {
-        name: m.settings_system_proxy_tun_mode_label(),
-      }),
-    )
-    .toHaveAttribute('data-active', 'true')
-  await view.unmount()
-  backend.mobile = false
-  backend.coreHost = 'service'
+    .poll(() => vi.mocked(message).mock.calls[0]?.[0])
+    .toBe(m.settings_system_proxy_tun_mode_vpn_refused())
+  expect(backend.tunUpsert).not.toHaveBeenCalled()
+})
+
+test.for([
+  { name: 'the VPN is already allowed', options: { allowed: true }, asks: 1 },
+  { name: 'the service runs the core', options: { coreHost: 'service' } },
+  { name: 'on desktop', options: { mobile: false } },
+])(
+  'TUN is saved without waiting when $name',
+  async ({ options, asks }, { onTestFinished }) => {
+    const { prepare, toggle } = await setupTun(onTestFinished, options)
+
+    await toggle()
+    await expect.poll(() => backend.tunUpsert.mock.calls).toEqual([[true]])
+    expect(prepare).toHaveBeenCalledTimes(asks ?? 0)
+  },
+)
+
+test('mobile TUN turns off without asking for the VPN', async ({
+  onTestFinished,
+}) => {
+  const { prepare, toggle } = await setupTun(onTestFinished, { enabled: true })
+
+  await toggle()
+  await expect.poll(() => backend.tunUpsert.mock.calls).toEqual([[false]])
+  expect(prepare).not.toHaveBeenCalled()
 })

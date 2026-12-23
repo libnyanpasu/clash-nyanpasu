@@ -8,6 +8,7 @@ import {
   AlertDialogTitle,
 } from '@nyanpasu/ui/alert-dialog'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 
 /** Confirms uninstalling. Must be rendered inside the `AlertDialog` that opens it. */
 export function ServiceUninstallDialog({
@@ -15,6 +16,8 @@ export function ServiceUninstallDialog({
 }: {
   onConfirm: () => void
 }) {
+  const isMobileApp = useMatchesPlatform('mobile')
+
   return (
     <AlertDialogContent tone="destructive">
       <AlertDialogHeader>
@@ -23,7 +26,9 @@ export function ServiceUninstallDialog({
         </AlertDialogTitle>
 
         <AlertDialogDescription>
-          {m.settings_system_proxy_system_service_ctrl_uninstall_dialog_body()}
+          {isMobileApp
+            ? m.settings_system_proxy_system_service_ctrl_uninstall_dialog_body_mobile()
+            : m.settings_system_proxy_system_service_ctrl_uninstall_dialog_body()}
         </AlertDialogDescription>
       </AlertDialogHeader>
 

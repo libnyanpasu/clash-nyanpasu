@@ -1,10 +1,7 @@
 import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
-import {
-  getServiceModuleHint,
-  useServiceManagement,
-} from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useServiceView, type ServiceViewKind } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 
@@ -22,26 +19,19 @@ const getAppReason = (kind: ServiceViewKind) => {
   }
 }
 
-const getExternalReason = (kind: ServiceViewKind) => {
-  const hint = getServiceModuleHint(kind)
-
-  const getState = () => {
-    switch (kind) {
-      case 'not_installed':
-        return m.settings_system_proxy_system_service_ctrl_fallback_not_installed()
-      case 'incompatible':
-        return m.settings_system_proxy_system_service_ctrl_fallback_incompatible()
-      case 'stopped':
-      case 'exhausted':
-        return m.settings_system_proxy_system_service_ctrl_fallback_stopped()
-      default:
-        return m.settings_system_proxy_system_service_ctrl_fallback_unavailable()
-    }
+/** A phone's settings page has another name, so this only states the fact. */
+const getMobileReason = (kind: ServiceViewKind) => {
+  switch (kind) {
+    case 'not_installed':
+      return m.settings_system_proxy_system_service_ctrl_fallback_not_installed()
+    case 'incompatible':
+      return m.settings_system_proxy_system_service_ctrl_fallback_incompatible()
+    case 'stopped':
+    case 'exhausted':
+      return m.settings_system_proxy_system_service_ctrl_fallback_stopped()
+    default:
+      return m.settings_system_proxy_system_service_ctrl_fallback_unavailable()
   }
-
-  return hint
-    ? m.service_module_state_with_hint({ state: getState(), hint })
-    : getState()
 }
 
 /**
@@ -52,15 +42,13 @@ const getExternalReason = (kind: ServiceViewKind) => {
  */
 export const useServiceFallbackReason = () => {
   const view = useServiceView()
-  const management = useServiceManagement()
+  const isMobileApp = useMatchesPlatform('mobile')
 
   if (!view.fallback || view.kind === 'loading') {
     return null
   }
 
-  return management === 'external'
-    ? getExternalReason(view.kind)
-    : getAppReason(view.kind)
+  return isMobileApp ? getMobileReason(view.kind) : getAppReason(view.kind)
 }
 
 export default function ServiceFallbackWarning({

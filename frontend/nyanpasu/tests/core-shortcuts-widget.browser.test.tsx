@@ -402,7 +402,7 @@ test('incompatible service fallback shows tertiary host badge and navigates to s
   )
 })
 
-test('mobile fallback says to install the module instead of offering install', async ({
+test('mobile fallback offers the same install action as desktop', async ({
   onTestFinished,
 }) => {
   const widget = mountWidget(onTestFinished, {
@@ -415,8 +415,10 @@ test('mobile fallback says to install the module instead of offering install', a
   await expect
     .poll(widget.headline)
     .toBe(m.dashboard_widget_core_issue_fallback_not_installed())
-  expect(widget.detail()).toBe(m.service_module_hint_install())
-  expect(widget.primaryAction()).toBeNull()
+  expect(widget.detail()).toBe(m.dashboard_widget_core_issue_fallback_detail())
+  expect(widget.primaryAction()?.textContent?.trim()).toBe(
+    m.dashboard_widget_core_action_go_install(),
+  )
   expect(widget.secondaryAction()?.getAttribute('href')).toBe(
     '/main/settings/system/service',
   )

@@ -58,6 +58,7 @@ vi.mock('@nyanpasu/query', () => ({
     hostSwitching: false,
     canUninstall: false,
   }),
+  useClashSystemSetting: () => ({ value: false, upsert: vi.fn() }),
   useServiceMode: () => ({
     value: true,
     mutate: vi.fn(),

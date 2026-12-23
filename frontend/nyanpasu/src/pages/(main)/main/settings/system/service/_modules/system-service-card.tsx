@@ -21,12 +21,12 @@ import { CircularProgress } from '@nyanpasu/ui/progress'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import {
-  getServiceModuleHint,
   useServiceManagement,
   type ServiceManagement,
 } from '@/hooks/use-service-management'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   useServiceView,
   type ServiceBusyPhase,
@@ -174,26 +174,7 @@ const getBadgeDescriptor = (
   }
 }
 
-const getExternalSummaryText = (view: ServiceView): string | null => {
-  switch (view.kind) {
-    case 'not_installed':
-      return m.settings_system_proxy_system_service_ctrl_summary_module_not_installed()
-    case 'stopped':
-    case 'exhausted':
-      return getServiceModuleHint(view.kind)
-    case 'incompatible':
-      return m.service_module_state_with_hint({
-        state: getDesktopSummaryText(view),
-        hint: m.service_module_hint_update(),
-      })
-    case 'busy':
-      return m.settings_system_proxy_system_service_ctrl_summary_module_busy()
-    default:
-      return null
-  }
-}
-
-const getDesktopSummaryText = (view: ServiceView) => {
+const getAppSummaryText = (view: ServiceView) => {
   switch (view.kind) {
     case 'not_installed':
       return m.settings_system_proxy_system_service_ctrl_summary_not_installed()
@@ -229,15 +210,35 @@ const getDesktopSummaryText = (view: ServiceView) => {
   }
 }
 
-const getSummaryText = (view: ServiceView, management: ServiceManagement) => {
+/** What differs where the app manages the service through root. */
+const getMobileSummaryText = (view: ServiceView): string | null => {
+  switch (view.kind) {
+    case 'not_installed':
+      return m.settings_system_proxy_system_service_ctrl_summary_not_installed_mobile()
+    case 'incompatible':
+      return m.service_module_state_with_hint({
+        state: getAppSummaryText(view),
+        hint: m.service_module_hint_update(),
+      })
+    case 'busy':
+      return m.settings_system_proxy_system_service_ctrl_summary_busy_mobile()
+    default:
+      return null
+  }
+}
+
+const getSummaryText = (
+  view: ServiceView,
+  management: ServiceManagement,
+  isMobileApp: boolean,
+) => {
   if (management === 'none') {
     return m.settings_system_proxy_system_service_ctrl_summary_desktop_only()
   }
 
-  const external =
-    management === 'external' ? getExternalSummaryText(view) : null
+  const mobile = isMobileApp ? getMobileSummaryText(view) : null
 
-  return external ?? getDesktopSummaryText(view)
+  return mobile ?? getAppSummaryText(view)
 }
 
 const getFallbackText = (view: ServiceView): string | null => {
@@ -407,12 +408,13 @@ const ServiceFacts = ({ view }: { view: ServiceView }) => {
 
 const ServiceNotice = ({
   view,
-  managedByApp,
+  showManualCommands,
 }: {
   view: ServiceView
-  managedByApp: boolean
+  showManualCommands: boolean
 }) => {
   const { failure } = useServiceOperation()
+  const isMobileApp = useMatchesPlatform('mobile')
 
   if (failure) {
     return (
@@ -428,7 +430,13 @@ const ServiceNotice = ({
           <AlertDescription className="flex flex-col items-start gap-2">
             <span className="break-words">{formatError(failure.error)}</span>
 
-            {managedByApp && (
+            {isMobileApp && (
+              <span>
+                {m.settings_system_proxy_system_service_ctrl_failure_hint_mobile()}
+              </span>
+            )}
+
+            {showManualCommands && (
               <DialogTrigger asChild>
                 <button
                   type="button"
@@ -535,6 +543,9 @@ export default function SystemServiceCard() {
   const view = useServiceView()
   const management = useServiceManagement()
   const managedByApp = management === 'app'
+  // A phone has no terminal to run the commands in.
+  const isMobileApp = useMatchesPlatform('mobile')
+  const showManualCommands = managedByApp && !isMobileApp
   const tone = resolveBadgeTone(view)
 
   // The manual commands open from the error notice and from the menu.
@@ -563,7 +574,7 @@ export default function SystemServiceCard() {
                 <Skeleton variant="text" className="h-4 w-48 max-w-full" />
               ) : (
                 <p className="text-on-surface-variant text-sm leading-snug">
-                  {getSummaryText(view, management)}
+                  {getSummaryText(view, management, isMobileApp)}
                 </p>
               )}
             </div>
@@ -571,7 +582,7 @@ export default function SystemServiceCard() {
 
           <ServiceFacts view={view} />
 
-          <ServiceNotice view={view} managedByApp={managedByApp} />
+          <ServiceNotice view={view} showManualCommands={showManualCommands} />
         </SettingsCardContent>
 
         {view.kind !== 'loading' && (
@@ -585,7 +596,7 @@ export default function SystemServiceCard() {
         )}
       </SettingsCard>
 
-      {managedByApp && <ServiceManualCommandDialog />}
+      {showManualCommands && <ServiceManualCommandDialog />}
     </Dialog>
   )
 }

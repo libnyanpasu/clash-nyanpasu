@@ -332,7 +332,7 @@ function RouteComponent() {
                         <ContextMenuItem
                           onSelect={() => handleCloseAllConnections()}
                         >
-                          <CloseRounded className="size-4" />
+                          <CloseRounded />
                           <span>{m.connections_close_all_connections()}</span>
                         </ContextMenuItem>
                       </RegisterContextMenuContent>

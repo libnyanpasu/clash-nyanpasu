@@ -228,11 +228,6 @@ test('mouse right-click preserves text selection captured on pointerdown', async
   await expect.element(copyItem).toBeVisible()
   expect(copyItem.element().getAttribute('data-disabled')).toBeNull()
 
-  const menuContent = document.querySelector<HTMLElement>(
-    '[data-slot="context-menu-content"]',
-  )
-  expect(menuContent?.className).toContain('backdrop-blur-xl')
-
   const highlight = document.querySelector<HTMLElement>(
     '[aria-hidden="true"] .bg-primary-container\\/55',
   )

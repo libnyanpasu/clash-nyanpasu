@@ -104,10 +104,8 @@ export function ProfileMoveContextMenu({
   return (
     <ContextMenuSub>
       <ContextMenuSubTrigger disabled={disabled}>
-        <span className="flex items-center gap-2">
-          <DriveFileMoveOutlineRounded className="size-4" />
-          {m.profile_move_to_folder()}
-        </span>
+        <DriveFileMoveOutlineRounded />
+        <span>{m.profile_move_to_folder()}</span>
       </ContextMenuSubTrigger>
 
       <ContextMenuSubContent>
@@ -117,7 +115,7 @@ export function ProfileMoveContextMenu({
               {separated && <ContextMenuSeparator />}
 
               <ContextMenuItem disabled={disabled} onSelect={select}>
-                <Icon className="size-4" />
+                <Icon />
                 <span className="truncate">{label}</span>
               </ContextMenuItem>
             </Fragment>

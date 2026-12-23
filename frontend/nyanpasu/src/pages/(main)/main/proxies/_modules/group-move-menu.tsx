@@ -49,10 +49,8 @@ export function GroupMoveContextMenu({ move }: { move: GroupMove }) {
   return (
     <ContextMenuSub>
       <ContextMenuSubTrigger>
-        <span className="flex items-center gap-2">
-          <DriveFileMoveOutlineRounded className="size-4" />
-          {m.profile_move_to_folder()}
-        </span>
+        <DriveFileMoveOutlineRounded />
+        <span>{m.profile_move_to_folder()}</span>
       </ContextMenuSubTrigger>
 
       <ContextMenuSubContent>
@@ -62,11 +60,7 @@ export function GroupMoveContextMenu({ move }: { move: GroupMove }) {
             disabled={item.id === folder?.id}
             onSelect={() => handleMove(item.id)}
           >
-            {item.id === folder?.id ? (
-              <CheckRounded className="size-4" />
-            ) : (
-              <FolderRounded className="size-4" />
-            )}
+            {item.id === folder?.id ? <CheckRounded /> : <FolderRounded />}
             <span className="truncate">{item.name}</span>
           </ContextMenuItem>
         ))}
@@ -74,13 +68,13 @@ export function GroupMoveContextMenu({ move }: { move: GroupMove }) {
         {folders.length > 0 && <ContextMenuSeparator />}
 
         <ContextMenuItem onSelect={handleCreate}>
-          <AddRounded className="size-4" />
+          <AddRounded />
           <span className="truncate">{m.profile_move_new_folder()}</span>
         </ContextMenuItem>
 
         {folder && (
           <ContextMenuItem onSelect={() => handleMove(null)}>
-            <FolderOffOutlineRounded className="size-4" />
+            <FolderOffOutlineRounded />
             <span className="truncate">
               {m.profile_move_remove_from_folder()}
             </span>

@@ -431,7 +431,7 @@ function KernelLogs({
           </RegisterContextMenuTrigger>
           <RegisterContextMenuContent>
             <ContextMenuItem disabled={!canClear} onClick={clear}>
-              <DeleteForeverOutlineRounded className="size-4" />
+              <DeleteForeverOutlineRounded />
               <span>{m.logs_core_clear_history()}</span>
             </ContextMenuItem>
           </RegisterContextMenuContent>

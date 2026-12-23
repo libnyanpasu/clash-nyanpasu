@@ -746,7 +746,7 @@ export function ScriptOptionsContextMenuItem({
       onClick={onSelect}
       data-slot="profile-context-script-options"
     >
-      <TuneRounded className="size-4" aria-hidden />
+      <TuneRounded aria-hidden />
       <span>{m.profile_script_options_title()}</span>
     </ContextMenuItem>
   )

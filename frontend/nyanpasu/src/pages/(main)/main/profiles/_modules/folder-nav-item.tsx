@@ -84,12 +84,12 @@ export default function FolderNavItem({
 
       <RegisterContextMenuContent>
         <ContextMenuItem onClick={() => openRenameFolder(folder.id)}>
-          <EditSquareOutlineRounded className="size-4" />
+          <EditSquareOutlineRounded />
           <span>{m.profile_folder_rename_title()}</span>
         </ContextMenuItem>
 
         <ContextMenuItem disabled={index === 0} onClick={() => moveBy(-1)}>
-          <ArrowUpwardRounded className="size-4" />
+          <ArrowUpwardRounded />
           <span>{m.profile_folder_move_up()}</span>
         </ContextMenuItem>
 
@@ -97,12 +97,12 @@ export default function FolderNavItem({
           disabled={index === count - 1}
           onClick={() => moveBy(1)}
         >
-          <ArrowDownwardRounded className="size-4" />
+          <ArrowDownwardRounded />
           <span>{m.profile_folder_move_down()}</span>
         </ContextMenuItem>
 
         <ContextMenuItem onClick={() => deleteFolder(folder.id)}>
-          <DeleteForeverOutlineRounded className="size-4" />
+          <DeleteForeverOutlineRounded />
           <span>{m.profile_folder_delete_title()}</span>
         </ContextMenuItem>
       </RegisterContextMenuContent>

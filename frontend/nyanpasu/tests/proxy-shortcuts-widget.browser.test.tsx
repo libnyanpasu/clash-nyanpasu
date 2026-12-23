@@ -12,7 +12,9 @@ import type { DashboardItem } from '@/components/widgets/consts'
 import { ProxyShortcutsWidget } from '@/components/widgets/legacy-widgets'
 import { DashboardProvider } from '@/components/widgets/provider'
 import { WidgetId } from '@/components/widgets/widget-config'
+import { m } from '@/paraglide/messages'
 import { DndContext } from '@dnd-kit/core'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
   createIconTransport,
   createRpcClient,
@@ -33,9 +35,11 @@ const items: DashboardItem[] = [
   { id: 'p', type: WidgetId.ProxyShortcuts, x: 0, y: 0, w: 3, h: 2 },
 ]
 const ctl: { setW: (width: number) => void } = { setW: () => {} }
+const size = { height: 190 }
 
 function Scene() {
   const [w, setW] = useState(255)
+  const { height } = size
   ctl.setW = setW
   return (
     <BlockTaskProvider>
@@ -44,7 +48,7 @@ function Scene() {
           <DndGridProvider
             value={{
               displayItems: items,
-              getItemRect: () => ({ left: 0, top: 0, width: w, height: 190 }),
+              getItemRect: () => ({ left: 0, top: 0, width: w, height }),
               dropInfoMap: {},
               activeItemId: null,
               resizingItemId: null,
@@ -60,7 +64,7 @@ function Scene() {
           >
             <TooltipProvider>
               <div
-                style={{ width: 600, height: 190, position: 'relative' }}
+                style={{ width: 600, height, position: 'relative' }}
                 id="host"
               >
                 <ProxyShortcutsWidget id="p" />
@@ -78,7 +82,10 @@ async function renderWidget(
   responses: Record<string, unknown> = {},
 ) {
   const invoke = async (method: string) => {
-    if (method in responses) return responses[method]
+    if (method in responses) {
+      const response = responses[method]
+      return typeof response === 'function' ? await response() : response
+    }
     switch (method) {
       case 'get_app_settings':
         return { enable_system_proxy: false }
@@ -118,9 +125,11 @@ async function renderWidget(
     history: createMemoryHistory({ initialEntries: ['/main/dashboard'] }),
   })
   const screen = await render(
-    <TestQueryProvider client={queryClient} rpc={rpc}>
-      <RouterProvider router={router} />
-    </TestQueryProvider>,
+    <PlatformProvider platform={{ surface: 'desktop', clientOs: 'linux' }}>
+      <TestQueryProvider client={queryClient} rpc={rpc}>
+        <RouterProvider router={router} />
+      </TestQueryProvider>
+    </PlatformProvider>,
   )
   onTestFinished(async () => {
     await screen.unmount()
@@ -128,21 +137,32 @@ async function renderWidget(
   })
 }
 
-test('the proxy status header settles instead of flickering in a narrow widget', async ({
+const tile = (label: string) =>
+  document.querySelector<HTMLElement>(
+    `#host [data-slot="proxy-status-tile"][aria-label="${label}"]`,
+  )
+
+const tileState = (label: string) => tile(label)?.dataset.state
+
+const tileText = (label: string) =>
+  tile(label)?.querySelector('[data-slot="proxy-status-tile-state"]')
+    ?.textContent
+
+const systemLabel = m.settings_system_proxy_system_proxy_label()
+const tunLabel = m.settings_system_proxy_tun_mode_label()
+
+test('the proxy tiles settle instead of flickering in a narrow widget', async ({
   onTestFinished,
 }) => {
   await renderWidget(onTestFinished)
   await expect
-    .poll(() => document.getElementById('host')?.textContent)
-    .toContain('Disabled')
+    .poll(() => tileText(systemLabel))
+    .toBe(m.dashboard_widget_proxy_shortcuts_state_off())
   await document.fonts.load('700 16px "Inter Variable"')
   const host = document.getElementById('host')!
   let mutations = 0
   const observer = new MutationObserver((records) => {
-    mutations += records.filter((record) => {
-      const slot = (record.target as HTMLElement).dataset?.slot
-      return slot !== 'shape-toggle' && slot !== 'material-shape'
-    }).length
+    mutations += records.length
   })
   observer.observe(host, {
     subtree: true,
@@ -152,8 +172,6 @@ test('the proxy status header settles instead of flickering in a narrow widget',
   })
   onTestFinished(() => observer.disconnect())
 
-  // The header's two marquees compete for the width below 282 px, which once
-  // switched them between scrolling and static on every frame.
   for (const width of [190, 220, 255]) {
     ctl.setW(width)
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -164,13 +182,10 @@ test('the proxy status header settles instead of flickering in a narrow widget',
   }
 })
 
-test.for([
-  { systemProxy: true, expected: 'Sys. Proxy' },
-  { systemProxy: false, expected: 'TUN Not Running' },
-])(
-  'a failed TUN listener with system proxy $systemProxy shows $expected',
+test.for([{ systemProxy: true }, { systemProxy: false }])(
+  'a failed TUN listener with system proxy $systemProxy shows it is not running',
   { timeout: 20_000 },
-  async ({ systemProxy, expected }, { onTestFinished }) => {
+  async ({ systemProxy }, { onTestFinished }) => {
     await renderWidget(onTestFinished, {
       get_app_settings: { enable_system_proxy: systemProxy },
       get_clash_settings: { enable_tun_mode: true },
@@ -180,7 +195,7 @@ test.for([
         bypass: '',
       },
       clash_api_get_settings: { 'mixed-port': 7890, 'tun-enabled': false },
-      get_clash_config: { mixed_port: 7890 },
+      get_clash_config: { mixed_port: 7890, enable_tun_mode: true },
       get_core_status_summary: {
         controller: 'NamedPipe',
         host: 'local',
@@ -193,12 +208,98 @@ test.for([
       },
     })
     await expect
-      .poll(
-        () =>
-          document.querySelector('#host a[href="/main/settings/system/proxy"]')
-            ?.textContent,
-        { timeout: 12_000 },
+      .poll(() => tileText(tunLabel), { timeout: 12_000 })
+      .toBe(m.dashboard_widget_proxy_status_tun_inactive())
+    expect(tileState(tunLabel)).toBe('error')
+    await expect
+      .poll(() => tileText(systemLabel))
+      .toBe(
+        systemProxy
+          ? m.dashboard_widget_proxy_shortcuts_state_on()
+          : m.dashboard_widget_proxy_shortcuts_state_off(),
       )
-      .toContain(expected)
   },
 )
+
+test('toggling a tile shows the work running and then the proxy on', async ({
+  onTestFinished,
+}) => {
+  let enabled = false
+  const patch = Promise.withResolvers<void>()
+  await renderWidget(onTestFinished, {
+    get_app_settings: () => ({ enable_system_proxy: enabled }),
+    patch_system_settings: async () => {
+      await patch.promise
+      enabled = true
+      return null
+    },
+  })
+  await expect.poll(() => tileState(systemLabel)).toBe('idle')
+  await expect.poll(() => tile(systemLabel)?.matches(':disabled')).toBe(false)
+
+  tile(systemLabel)!.click()
+
+  await expect.poll(() => tileState(systemLabel)).toBe('running')
+  expect(tileText(systemLabel)).toBe(
+    m.dashboard_widget_proxy_shortcuts_state_turning_on(),
+  )
+  expect(tile(systemLabel)!.getAttribute('aria-busy')).toBe('true')
+
+  patch.resolve()
+
+  await expect.poll(() => tileState(systemLabel)).toBe('active')
+  expect(tile(systemLabel)!.getAttribute('aria-checked')).toBe('true')
+})
+
+test('a system proxy taken by another program shows an error', async ({
+  onTestFinished,
+}) => {
+  await renderWidget(onTestFinished, {
+    get_app_settings: { enable_system_proxy: true },
+    get_sys_proxy: { enable: true, server: '127.0.0.1:9999', bypass: '' },
+  })
+
+  await expect.poll(() => tileState(systemLabel)).toBe('error')
+  expect(tileText(systemLabel)).toBe(m.dashboard_widget_proxy_status_occupied())
+})
+
+test('three tiles fit the smallest widget', async ({ onTestFinished }) => {
+  size.height = 144
+  onTestFinished(() => {
+    size.height = 190
+  })
+  await renderWidget(onTestFinished, {
+    get_app_settings: { enable_system_proxy: true, core: 'mihomo' },
+    get_sys_proxy: { enable: true, server: '127.0.0.1:9999', bypass: '' },
+  })
+  ctl.setW(224)
+
+  await expect.poll(() => tileState(systemLabel)).toBe('error')
+  await expect
+    .poll(
+      () =>
+        document.querySelectorAll('#host [data-slot="proxy-status-tile"]')
+          .length,
+    )
+    .toBe(3)
+  await document.fonts.load('600 16px "Inter Variable"')
+
+  const group = document.querySelector<HTMLElement>(
+    '#host [data-slot="proxy-shortcut-buttons"]',
+  )!
+  await expect.poll(() => group.getBoundingClientRect().width).toBe(224)
+  expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth)
+  for (const element of group.querySelectorAll<HTMLElement>(
+    '[data-slot="proxy-status-tile"]',
+  )) {
+    const bounds = element.getBoundingClientRect()
+    for (const part of element.querySelectorAll(
+      '[data-slot="proxy-status-tile-icon"], [data-slot="proxy-status-tile-label"], [data-slot="proxy-status-tile-state"]',
+    )) {
+      const rect = part.getBoundingClientRect()
+      expect(rect.top).toBeGreaterThanOrEqual(bounds.top)
+      expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom)
+      expect(rect.right).toBeLessThanOrEqual(bounds.right)
+    }
+  }
+})

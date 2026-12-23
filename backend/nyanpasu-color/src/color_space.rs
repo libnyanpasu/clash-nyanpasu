@@ -8,7 +8,6 @@ const SRGB_TO_XYZ: [[f64; 3]; 3] = [
     [0.01932141, 0.11916382, 0.95034478],
 ];
 
-#[cfg(test)]
 pub(crate) const WHITE_POINT_D65: [f64; 3] = [95.047, 100.0, 108.883];
 
 /// The linear value, in `0..=100`, of an sRGB channel.
@@ -72,6 +71,10 @@ pub(crate) fn y_from_lstar(lstar: f64) -> f64 {
     100.0 * lab_inverse_f((lstar + 16.0) / 116.0)
 }
 
+pub(crate) fn lstar_from_y(y: f64) -> f64 {
+    lab_f(y / 100.0) * 116.0 - 16.0
+}
+
 /// The gray with this L* tone.
 pub(crate) fn argb_from_lstar(lstar: f64) -> Argb {
     let component = delinearized(y_from_lstar(lstar));
@@ -81,4 +84,10 @@ pub(crate) fn argb_from_lstar(lstar: f64) -> Argb {
 pub(crate) fn lstar_from_argb(argb: Argb) -> f64 {
     let y = xyz_from_argb(argb)[1];
     116.0 * lab_f(y / 100.0) - 16.0
+}
+
+pub(crate) fn lab_from_argb(argb: Argb) -> [f64; 3] {
+    let xyz = xyz_from_argb(argb);
+    let [fx, fy, fz] = [0, 1, 2].map(|axis| lab_f(xyz[axis] / WHITE_POINT_D65[axis]));
+    [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }

@@ -1,6 +1,10 @@
 //! Compares the port with the vectors the upstream package wrote.
 
-use nyanpasu_color::{Argb, Hct, TonalPalette, blend, contrast};
+use nyanpasu_color::{
+    Argb, DynamicScheme, Hct, Mode, Role, ThemeSpecVersion, ThemeVariant, TonalPalette, blend,
+    contrast,
+};
+use strum::VariantArray;
 
 fn argb(hex: &str) -> Argb {
     Argb(0xff00_0000 | u32::from_str_radix(hex, 16).expect("hex color"))
@@ -63,4 +67,66 @@ fn palette_blend_and_contrast_match_upstream() {
             _ => panic!("unknown vector: {line}"),
         }
     }
+}
+
+#[test]
+fn dynamic_schemes_match_upstream() {
+    let mut lines = include_str!("fixtures/scheme.txt").lines();
+    let roles: Vec<String> = Role::VARIANTS
+        .iter()
+        .map(|role| format!("{role:?}"))
+        .collect();
+    assert_eq!(
+        lines.next(),
+        Some(format!("roles {}", roles.join(" ")).as_str())
+    );
+
+    let mut mismatches = Vec::new();
+    for line in lines {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let [
+            seed,
+            variant,
+            mode,
+            spec_version,
+            contrast_level,
+            ref colors @ ..,
+        ] = fields[..]
+        else {
+            panic!("unknown vector: {line}");
+        };
+        let scheme = DynamicScheme::new(
+            Hct::from_argb(argb(seed)),
+            *ThemeVariant::VARIANTS
+                .iter()
+                .find(|candidate| format!("{candidate:?}") == variant)
+                .expect("variant"),
+            if mode == "Dark" {
+                Mode::Dark
+            } else {
+                Mode::Light
+            },
+            number(contrast_level),
+            match spec_version {
+                "2025" => ThemeSpecVersion::V2025,
+                _ => ThemeSpecVersion::V2021,
+            },
+        );
+        assert_eq!(colors.len(), Role::VARIANTS.len(), "{line}");
+        for (&role, &color) in Role::VARIANTS.iter().zip(colors) {
+            if scheme.argb(role) != argb(color) {
+                mismatches.push(format!(
+                    "{seed} {variant} {mode} {spec_version} {contrast_level} {role:?}: \
+                     {:06x} != {color}",
+                    scheme.argb(role).0 & 0x00ff_ffff
+                ));
+            }
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "{} colors differ, first ones:\n{}",
+        mismatches.len(),
+        mismatches[..mismatches.len().min(30)].join("\n")
+    );
 }

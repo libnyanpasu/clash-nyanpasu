@@ -11,10 +11,18 @@ import {
   hexFromArgb,
   TonalPalette,
 } from '@material/material-color-utilities'
+import {
+  createTheme,
+  THEME_COLOR_ROLES,
+  type ThemeSpecVersion,
+  type ThemeVariant,
+} from '../src'
 
 const FIXTURES = '../../../backend/nyanpasu-color/tests/fixtures'
 
 const hex = (argb: number) => hexFromArgb(argb).slice(1)
+// The Rust side names variants and roles in PascalCase.
+const pascal = (name: string) => name[0].toUpperCase() + name.slice(1)
 
 const HUES = [
   ...Array.from({ length: 30 }, (_, index) => index * 12),
@@ -27,6 +35,39 @@ const HUES = [
 const CHROMAS = [0, 4, 16, 36, 48, 84, 120, 200]
 const TONES = [0, 1, 5, 10, 25, 40, 50, 60, 75, 90, 95, 98, 99, 99.5, 100]
 const CHANNELS = [0, 51, 102, 153, 204, 255]
+
+const VARIANTS: ThemeVariant[] = [
+  'tonalSpot',
+  'expressive',
+  'fidelity',
+  'content',
+  'neutral',
+  'monochrome',
+  'vibrant',
+  'rainbow',
+  'fruitSalad',
+]
+// The other variants fall back to 2021, which the 2025 rows already cover.
+const HAS_2025: ThemeVariant[] = [
+  'tonalSpot',
+  'neutral',
+  'vibrant',
+  'expressive',
+]
+const SEEDS = [
+  // The default, which is also a blue hue.
+  '#1867c0',
+  '#808080',
+  '#000000',
+  '#ffffff',
+  '#ff0000',
+  // Yellow, cyan and a disliked dark yellow-green.
+  '#ffff00',
+  '#00897b',
+  '#7a6a00',
+  // A hue that rounds to 360.
+  '#ff008b',
+]
 
 test('HCT vectors', async () => {
   const lines: string[] = []
@@ -96,5 +137,51 @@ test('tonal palette, harmonize and contrast vectors', async () => {
 
   await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot(
     `${FIXTURES}/primitives.txt`,
+  )
+})
+
+test('dynamic scheme vectors', { timeout: 60_000 }, async () => {
+  const lines = [`roles ${THEME_COLOR_ROLES.map(pascal).join(' ')}`]
+
+  const add = (seed: string, contrasts: number[]) => {
+    for (const variant of VARIANTS) {
+      const specVersions: ThemeSpecVersion[] = HAS_2025.includes(variant)
+        ? ['2025', '2021']
+        : ['2025']
+
+      for (const specVersion of specVersions) {
+        for (const contrastLevel of contrasts) {
+          const { schemes } = createTheme(seed, {
+            variant,
+            specVersion,
+            contrastLevel,
+          }).palette
+
+          for (const mode of ['light', 'dark'] as const) {
+            const colors = THEME_COLOR_ROLES.map((role) =>
+              hex(schemes[mode][role]),
+            )
+
+            lines.push(
+              `${seed.slice(1)} ${pascal(variant)} ${pascal(mode)} ${specVersion} ${contrastLevel} ${colors.join(' ')}`,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  for (const seed of SEEDS) {
+    add(seed, [0])
+  }
+
+  // The contrast curves depend on the variant far more than on the seed, so
+  // the other levels, between and at the curves' points, take three seeds.
+  for (const seed of ['#1867c0', '#ffff00', '#ff008b']) {
+    add(seed, [-1, -0.5, 0.25, 0.5, 0.75, 1])
+  }
+
+  await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot(
+    `${FIXTURES}/scheme.txt`,
   )
 })

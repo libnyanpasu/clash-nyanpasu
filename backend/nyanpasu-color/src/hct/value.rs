@@ -57,6 +57,14 @@ impl Hct {
     }
 }
 
+pub(crate) fn is_blue(hue: f64) -> bool {
+    (250.0..270.0).contains(&hue)
+}
+
 pub(crate) fn is_yellow(hue: f64) -> bool {
     (105.0..125.0).contains(&hue)
+}
+
+pub(crate) fn is_cyan(hue: f64) -> bool {
+    (170.0..207.0).contains(&hue)
 }

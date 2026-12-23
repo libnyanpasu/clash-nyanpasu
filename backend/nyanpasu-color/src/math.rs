@@ -22,6 +22,22 @@ pub(crate) fn signum(value: f64) -> f64 {
     }
 }
 
+pub(crate) fn lerp(start: f64, stop: f64, amount: f64) -> f64 {
+    (1.0 - amount) * start + amount * stop
+}
+
+/// `clampDouble`: unlike [`f64::clamp`], it accepts `min > max`, which the
+/// tone delta constraints can produce.
+pub(crate) fn clamp(min: f64, max: f64, value: f64) -> f64 {
+    if value < min {
+        min
+    } else if value > max {
+        max
+    } else {
+        value
+    }
+}
+
 /// Wraps an angle into `0..=360`. A tiny negative input gives exactly 360.
 pub(crate) fn sanitize_degrees(degrees: f64) -> f64 {
     let degrees = degrees % 360.0;

@@ -6789,6 +6789,7 @@ dependencies = [
  "libm",
  "serde",
  "specta",
+ "strum",
 ]
 
 [[package]]

@@ -81,7 +81,7 @@ pub fn syntax_colors(theme: &Theme, mode: Mode) -> SyntaxColors;
 pub fn source_colors_from_image(bytes: &[u8]) -> Result<Vec<Argb>, ImageSourceError>;
 ```
 
-- `Role` 与 `ColorScheme` 在 `nyanpasu-color` 由同一份声明宏生成，角色列表只写一次；serde 名为 camelCase，按声明顺序序列化。`Theme` 的 JSON 与 TS `Theme` 同形（颜色为数字）。`SyntaxColors` 也用数字，TS 现有的 `#rrggbb` 字符串在前端适配层转换。
+- `Role` 与 `ColorScheme` 在 `nyanpasu-color` 由同一份声明宏生成，角色列表只写一次；`ColorScheme` 的 serde 名为 camelCase，按声明顺序序列化。`Theme` 的 JSON 与 TS `Theme` 同形（颜色为数字）。`SyntaxColors` 也用数字，TS 现有的 `#rrggbb` 字符串在前端适配层转换。
 - `ThemeOptions::default()`：`DEFAULT_SOURCE`、`TonalSpot`、`0.0`、`V2025`（MCU 自己的默认 spec 是 2021，不沿用）。
 - `contrast_level` 非有限值按 0 处理，其余原样传入（YAML 可以写出 `.nan`）。
 - `DEFAULT_SOURCE` 取配置默认值，使原生窗口与全新安装的主界面一致；`core` 加一条测试断言两者相等。
@@ -111,7 +111,7 @@ pub fn source_colors_from_image(bytes: &[u8]) -> Result<Vec<Argb>, ImageSourceEr
 
 **temperature**
 
-12. `hctsByHue` 是 0..=360 共 361 项，按 `round(hue)` 索引（`#ff008b` 会取到 360）。`hctsByTemp` 依赖稳定排序；`analogous` 中上游的重复递增原样保留。
+12. `hctsByHue` 是 0..=360 共 361 项，按 `round(hue)` 索引（`#ff008b` 会取到 360）。冷暖两端取稳定排序的首尾：`min_by` 取首个最小值，`max_by` 取末个最大值。`analogous` 只有 content 用到 `analogous(3, 6)[2]`，只移植这一项。
 
 **quantize / score**
 
@@ -148,7 +148,7 @@ pub fn source_colors_from_image(bytes: &[u8]) -> Result<Vec<Argb>, ImageSourceEr
 
 向量内容：
 
-- `scheme`：种子覆盖默认、灰、黑、白、高饱和，以及黄 [105,125)、青 [170,207)、蓝 [250,270)、dislike [90,111]、hue ≥ 359.5（`#ff008b`）；× 9 变体 × 2 模式 × 对比度 {-1, 0, 0.5, 1}，每行 49 色。spec 2025 对全部变体生成（回退变体借此验证回退），spec 2021 只对支持 2025 的 4 个变体生成。另取少数种子测中间值 {-0.5, 0.25, 0.75}，覆盖插值分支。
+- `scheme`：种子覆盖默认、灰、黑、白、高饱和，以及黄 [105,125)、青 [170,207)、dislike [90,111]、hue ≥ 359.5（`#ff008b`），默认种子本身落在蓝 [250,270)；× 9 变体 × 2 模式，每行 49 色。spec 2025 对全部变体生成（回退变体借此验证回退），spec 2021 只对支持 2025 的 4 个变体生成。全部种子取对比度 0；{-1, -0.5, 0.25, 0.5, 0.75, 1} 只取默认、黄、`#ff008b` 三个种子，因为对比度曲线主要取决于变体而非种子。
 - `hct`：色相/彩度/色调网格的正解与 `Argb` 反解。
 - `primitives`：`TonalPalette::tone`（含黄色 tone 99，`scheme` 向量覆盖不到它）、`harmonize`（含 180° 与跨 0°）、`ratio_of_tones`（含越界）。
 - `quantize`/`score`：合成像素数组，运行时以 §5.15 的 PRNG 替换 `Math.random`。须含唯一色数超过 `max_colors`、`filter` 开和关、色相间隔从 90° 退到 15° 的用例。

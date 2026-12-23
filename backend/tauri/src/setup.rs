@@ -733,7 +733,9 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
         service_prompt: Some(Arc::new(crate::adapters::rpc_host::OsServiceInstallPrompt)),
-        accent_color: Some(Arc::new(crate::adapters::rpc_host::DesktopAccentColor)),
+        accent_color: Some(Arc::new(
+            crate::adapters::rpc_host::DesktopAccentColor::default(),
+        )),
         host_environment: nyanpasu_rpc::ports::HostEnvironment {
             is_appimage: *crate::consts::IS_APPIMAGE,
         },

@@ -244,10 +244,16 @@ pub struct NyanpasuAppConfig {
     #[patch(attribute(serde(alias = "proxy_guard_duration")))]
     pub proxy_guard_interval: u64,
 
-    /// theme setting
-    #[specta(type = String)]
-    #[patch(attribute(specta(type = String)))]
-    pub theme_color: CssColor,
+    /// Source color of the theme; `None` follows the system accent color.
+    #[serde(default)]
+    #[specta(type = Option<String>)]
+    #[patch(attribute(serde(
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )))]
+    #[patch(attribute(specta(type = Option<Option<String>>)))]
+    pub theme_color: Option<CssColor>,
 
     /// Material color scheme variant the theme is built from.
     #[serde(default)]
@@ -457,7 +463,7 @@ impl Default for NyanpasuAppConfig {
             enable_proxy_guard: false,
             system_proxy_bypass: String::new(),
             proxy_guard_interval: 30,
-            theme_color: CssColor::from_rgba8(24, 103, 192, 255),
+            theme_color: None,
             theme_variant: ThemeVariant::default(),
             theme_contrast_level: 0.0,
             theme_spec_version: ThemeSpecVersion::default(),

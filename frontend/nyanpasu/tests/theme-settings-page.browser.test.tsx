@@ -110,20 +110,11 @@ async function renderPage(
 test('editing previews on the mockups and leaves the app theme alone', async ({
   onTestFinished,
 }) => {
-  const { view, hex, apply, dockVisible } = await renderPage(onTestFinished)
+  const { hex, apply, dockVisible } = await renderPage(onTestFinished)
 
   // The saved color differs from the picker's lowercase hex only in case,
   // so there is nothing to save and no dock.
   expect(dockVisible()).toBe(false)
-  expect(
-    view
-      .getByRole('radio', {
-        name: m.settings_user_interface_theme_color_system_accent(),
-      })
-      .element()
-      .getAttribute('aria-checked'),
-  ).toBe('true')
-
   const mockup = () =>
     document.querySelector('[data-slot="theme-mockup"] style')?.textContent
 
@@ -215,4 +206,26 @@ test('a failed save reports the error and keeps the draft', async ({
   await expect.poll(dockVisible).toBe(true)
   expect((hex.element() as HTMLInputElement).value).toBe('#00ff00')
   expect(customStyle()).toBe(createTheme(SAVED).cssVars)
+})
+
+test('picking the system accent saves following the system', async ({
+  onTestFinished,
+}) => {
+  const { view, apply } = await renderPage(onTestFinished)
+  const system = view.getByRole('radio', {
+    name: m.settings_user_interface_theme_color_system_accent(),
+  })
+
+  // The saved color equals the accent, but it was chosen, not followed.
+  expect(system.element().getAttribute('aria-checked')).toBe('false')
+
+  press(system)
+  await apply.click()
+
+  await expect
+    .poll(() => backend.save.mock.calls)
+    .toEqual([[{ theme_color: null }]])
+  await expect
+    .poll(() => system.element().getAttribute('aria-checked'))
+    .toBe('true')
 })

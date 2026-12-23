@@ -3163,7 +3163,7 @@ export type ApplicationPreferencesPatch_Serialize = {
   enable_memory_usage?: boolean
   lighten_animation_effects?: boolean
   enable_silent_start?: boolean
-  theme_color?: string
+  theme_color?: string | null
   theme_variant?: ThemeVariant
   theme_contrast_level?: number | null
   theme_spec_version?: ThemeSpecVersion
@@ -3226,7 +3226,7 @@ export type ApplicationSettings_Deserialize = {
   enable_proxy_guard: boolean
   system_proxy_bypass: string
   proxy_guard_interval: number
-  theme_color: string
+  theme_color?: string | null
   theme_variant: ThemeVariant
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
@@ -3295,7 +3295,7 @@ export type ApplicationSettings_Serialize = {
   enable_proxy_guard: boolean
   system_proxy_bypass: string
   proxy_guard_interval: number
-  theme_color: string
+  theme_color: string | null
   theme_variant: ThemeVariant
   theme_contrast_level: number | null
   theme_spec_version: ThemeSpecVersion
@@ -8815,8 +8815,8 @@ export type NyanpasuAppConfig_Deserialize = {
   system_proxy_bypass: string
   /**  proxy guard interval */
   proxy_guard_interval: number
-  /**  theme setting */
-  theme_color: string
+  /**  Source color of the theme; `None` follows the system accent color. */
+  theme_color?: string | null
   /**  Material color scheme variant the theme is built from. */
   theme_variant?: ThemeVariant
   /**  Material contrast level, from -1.0 to 1.0. */
@@ -8976,8 +8976,8 @@ export type NyanpasuAppConfig_Serialize = {
   system_proxy_bypass: string
   /**  proxy guard interval */
   proxy_guard_interval: number
-  /**  theme setting */
-  theme_color: string
+  /**  Source color of the theme; `None` follows the system accent color. */
+  theme_color: string | null
   /**  Material color scheme variant the theme is built from. */
   theme_variant: ThemeVariant
   /**  Material contrast level, from -1.0 to 1.0. */

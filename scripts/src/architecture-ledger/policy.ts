@@ -206,6 +206,7 @@ export const STATIC_ALLOWLIST: ReadonlyArray<StaticAllowlistEntry> = [
     'DNSPOD_CONSENT',
     'SCRIPT_HOTKEYS',
     'PREMIUM_CORE',
+    'SYSTEM_THEME_COLOR',
   ]),
   ...migrationModuleStatics('clash_config', [
     'MANAGEABLE_GUARD_FIELDS',

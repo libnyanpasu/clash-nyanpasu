@@ -608,7 +608,7 @@ async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
     .await
     .unwrap();
 
-    // Cold-boot seeder materialized rev-4 `application.yaml` with `http.enabled = false`
+    // Cold-boot seeder materialized `application.yaml` at the head revision with `http.enabled = false`
     // and local socket always enabled.
     assert!(paths.application_config_path().as_std_path().is_file());
     let app = server.client().get_app_config().await.unwrap();

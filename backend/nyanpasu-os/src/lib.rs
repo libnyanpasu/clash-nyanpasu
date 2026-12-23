@@ -1,5 +1,7 @@
 //! OS mechanisms implementing neutral application contracts.
 
+#[cfg(all(target_os = "linux", feature = "accent-color"))]
+pub mod accent_color;
 pub mod autostart;
 mod blocking;
 pub mod core_install;

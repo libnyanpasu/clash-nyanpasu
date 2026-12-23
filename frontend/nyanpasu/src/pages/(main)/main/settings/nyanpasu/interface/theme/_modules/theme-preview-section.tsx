@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react'
 import { ThemeMockup } from '@nyanpasu/ui/theme-mockup'
-import type { ThemeOptions } from '@/components/providers/theme-provider'
+import type { ResolvedThemeOptions } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
 import { createTheme, ThemeMode, type ResolvedThemeMode } from '@nyanpasu/theme'
 
@@ -13,7 +13,11 @@ const PREVIEW_MODES: readonly {
 ]
 
 /** The draft painted on the app skeleton, light and dark side by side. */
-export function ThemePreviewSection({ draft }: { draft: ThemeOptions }) {
+export function ThemePreviewSection({
+  draft,
+}: {
+  draft: ResolvedThemeOptions
+}) {
   // Dragging a slider changes the draft faster than themes rebuild; let
   // React skip the intermediate ones.
   const { color, variant, contrastLevel, specVersion } = useDeferredValue(draft)

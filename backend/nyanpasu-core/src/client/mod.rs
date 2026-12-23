@@ -3831,7 +3831,10 @@ pub(crate) mod tests {
             .await
             .expect("typed clients should load persisted state");
 
-            assert_eq!(loaded.snapshot().state.theme_color.to_string(), "#123456");
+            assert_eq!(
+                loaded.snapshot().state.theme_color,
+                Some(yaml_serde::from_str("\"#123456\"").unwrap())
+            );
         })
         .await;
     }

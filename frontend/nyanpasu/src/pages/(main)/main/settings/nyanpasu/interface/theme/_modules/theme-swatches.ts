@@ -1,5 +1,5 @@
 import type { ColorSchemeSwatchColors } from '@nyanpasu/ui/color-scheme-swatch'
-import type { ThemeOptions } from '@/components/providers/theme-provider'
+import type { ResolvedThemeOptions } from '@/components/providers/theme-provider'
 import {
   createTheme,
   getThemeScheme,
@@ -9,7 +9,7 @@ import {
 
 /** The swatch colors of the scheme `options` generate in `mode`. */
 export const themeSwatchColors = (
-  { color, variant, contrastLevel, specVersion }: ThemeOptions,
+  { color, variant, contrastLevel, specVersion }: ResolvedThemeOptions,
   mode: ResolvedThemeMode,
 ): ColorSchemeSwatchColors => {
   const scheme = getThemeScheme(

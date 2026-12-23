@@ -13,10 +13,10 @@ nyanpasu_rpc::resource!(event "scheme-request-received-event", targets = [deskto
 
 #[nyanpasu_rpc::rpc(capabilities(accent_color), query, expose = [http])]
 #[specta::specta]
-pub fn get_system_accent_color(
+pub async fn get_system_accent_color(
     accent: RpcState<'_, dyn AccentColorQuery>,
 ) -> Result<Option<String>> {
-    Ok(accent.accent_color())
+    Ok(accent.accent_color().await)
 }
 
 #[nyanpasu_rpc::rpc(query)]

@@ -42,8 +42,10 @@ pub trait ServiceInstallPrompt: Send + Sync {
 
 /// Read the host accent without requiring a native webview.
 #[cfg_attr(test, mockall::automock)]
+#[async_trait::async_trait]
 pub trait AccentColorQuery: Send + Sync {
-    fn accent_color(&self) -> Option<String>;
+    /// `#RRGGBB`, or `None` when the host exposes no accent color.
+    async fn accent_color(&self) -> Option<String>;
 }
 
 /// Process facts computed by the composing shell.

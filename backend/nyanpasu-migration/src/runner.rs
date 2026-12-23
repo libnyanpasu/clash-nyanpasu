@@ -1719,17 +1719,17 @@ schema_revision: {revision}
         let mut runner = case.runner();
         // No file yet, so the module starts at head: no step may run on a file
         // that `typed_config` is about to create at head.
-        assert_eq!(application_state(&runner), at_revision(4, false));
+        assert_eq!(application_state(&runner), at_revision(5, false));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         assert_eq!(
             runner.store.task_state("application/window_close"),
             None,
             "nothing to convert in a file created at head"
         );
         let state = MigrationStore::load(&case.ctx.state_path()).unwrap();
-        assert_eq!(state.module_state("application"), at_revision(4, true));
+        assert_eq!(state.module_state("application"), at_revision(5, true));
         assert_application_loads(&case);
     }
 
@@ -1739,9 +1739,9 @@ schema_revision: {revision}
 
         case.runner().run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         let state = MigrationStore::load(&case.ctx.state_path()).unwrap();
-        assert_eq!(state.module_state("application"), at_revision(4, true));
+        assert_eq!(state.module_state("application"), at_revision(5, true));
         assert_application_loads(&case);
     }
 
@@ -1783,7 +1783,7 @@ tray_menu_close_behavior: hide
         assert_eq!(application_state(&runner), at_revision(0, false));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         let payload = application_config_payload(&case);
         assert!(!payload.contains_key("tray_menu_close_behavior"));
         assert_eq!(payload["window_close"]["tray_menu"], "hide");
@@ -1797,7 +1797,7 @@ tray_menu_close_behavior: hide
         assert_eq!(
             state.module_state("application"),
             ModuleState {
-                applied_revision: 4,
+                applied_revision: 5,
                 baseline_revision: 0,
                 stamped: true,
             }
@@ -1818,7 +1818,7 @@ tray_menu_close_behavior: hide
         assert_eq!(application_state(&runner), at_revision(0, true));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         assert_eq!(
             application_config_payload(&case)["window_close"]["tray_menu"],
             "destroy"
@@ -1830,14 +1830,14 @@ tray_menu_close_behavior: hide
         let case = LegacyCase::empty();
         seed_typed_files(
             &case,
-            Some(4),
+            Some(5),
             "language: en
 ",
         );
         let before = std::fs::read_to_string(case.ctx.application_config_path()).unwrap();
 
         let mut runner = case.runner();
-        assert_eq!(application_state(&runner), at_revision(4, true));
+        assert_eq!(application_state(&runner), at_revision(5, true));
         runner.run_pending().unwrap();
 
         assert_eq!(
@@ -2157,7 +2157,7 @@ tray_menu_close_behavior: hide
             case.runner().run_pending().unwrap();
 
             assert_eq!(application_config_payload(&case)["core"], "mihomo");
-            assert_eq!(application_stamp(&case), Some(4));
+            assert_eq!(application_stamp(&case), Some(5));
             assert_application_loads(&case);
             case.runner().run_pending().unwrap();
             assert_eq!(application_config_payload(&case)["core"], "mihomo");
@@ -2177,7 +2177,7 @@ tray_menu_close_behavior: hide
             let payload = application_config_payload(&case);
             assert_eq!(payload["core"], "mihomo");
             assert_eq!(payload["language"], "en");
-            assert_eq!(application_stamp(&case), Some(4));
+            assert_eq!(application_stamp(&case), Some(5));
             assert_eq!(
                 runner.store.task_state("application/premium_core"),
                 Some(MigrationState::Completed)
@@ -2205,7 +2205,7 @@ tray_menu_close_behavior: hide
             application_config_payload(&case)["hotkeys"],
             yaml_serde::to_value(vec!["clash_mode_rule,Ctrl+R"]).unwrap()
         );
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         assert_eq!(clash_config_stamp(&case), Some(6));
         assert_application_loads(&case);
         assert_clash_config_loads(&case);
@@ -2235,7 +2235,7 @@ tray_menu_close_behavior: hide
             yaml_serde::to_value(vec!["clash_mode_direct,Ctrl+D"]).unwrap()
         );
         assert_eq!(storage.read().unwrap(), None);
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         assert_application_loads(&case);
         case.runner().run_pending().unwrap();
         assert_eq!(
@@ -2280,7 +2280,7 @@ tray_menu_close_behavior: hide
             application_config_payload(&case)["hotkeys"],
             yaml_serde::to_value(vec!["clash_mode_global,Ctrl+G"]).unwrap()
         );
-        assert_eq!(application_stamp(&case), Some(4));
+        assert_eq!(application_stamp(&case), Some(5));
         assert_eq!(clash_config_stamp(&case), Some(6));
         for step in ["application/script_hotkeys", "clash_config/script_mode"] {
             assert_eq!(

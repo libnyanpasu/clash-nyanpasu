@@ -43,8 +43,8 @@ pub struct ApplicationSettings {
     pub enable_proxy_guard: bool,
     pub system_proxy_bypass: String,
     pub proxy_guard_interval: u64,
-    #[specta(type = String)]
-    pub theme_color: csscolorparser::Color,
+    #[specta(type = Option<String>)]
+    pub theme_color: Option<csscolorparser::Color>,
     pub theme_variant: ThemeVariant,
     pub theme_contrast_level: f64,
     pub theme_spec_version: ThemeSpecVersion,

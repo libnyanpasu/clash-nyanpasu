@@ -59,10 +59,12 @@ pub(super) fn application_from_legacy(legacy: &IVerge) -> Result<NyanpasuAppConf
     if let Some(value) = legacy.proxy_guard_interval {
         next.proxy_guard_interval = value;
     }
+    // The former default blue now means the user never chose a color.
     if let Some(value) = &legacy.theme_color
+        && !value.eq_ignore_ascii_case(crate::modules::application::LEGACY_DEFAULT_THEME_COLOR)
         && let Ok(value) = super::yaml_convert(value)
     {
-        next.theme_color = value;
+        next.theme_color = Some(value);
     }
     if let Some(value) = &legacy.clash_core {
         next.core = match value {

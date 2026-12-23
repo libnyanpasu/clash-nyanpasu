@@ -11,7 +11,6 @@ import {
 } from '@nyanpasu/ui/hct-color-picker'
 import type { ThemeOptions } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
-import { useSystemAccentColor } from '@nyanpasu/query'
 import type { ResolvedThemeMode } from '@nyanpasu/theme'
 import { ThemeSection } from './theme-section'
 import { themeSwatchColors } from './theme-swatches'
@@ -33,49 +32,49 @@ const PRESETS = [
   '#ff9565',
 ]
 
+// The swatch value of "follow the system"; every other value is a hex color.
+const SYSTEM_PRESET = 'system'
+
 export function ThemeSourceColorSection({
   className,
   draft,
+  systemColor,
   swatchMode,
   onChange,
 }: {
   className?: string
   draft: ThemeOptions
+  /** The color "follow the system" currently stands for. */
+  systemColor: string
   swatchMode: ResolvedThemeMode
-  onChange: (color: string) => void
+  onChange: (color: string | null) => void
 }) {
-  const { systemAccentColor } = useSystemAccentColor()
-
   // Each preset is shown as the scheme it generates with the other options.
   const { variant, contrastLevel, specVersion } = useDeferredValue(draft)
 
-  const presets = useMemo(() => {
-    // The system accent color arrives as uppercase `#RRGGBB`; the picker
-    // emits lowercase.
-    const accent = systemAccentColor?.toLowerCase()
-
-    return [
-      ...PRESETS.map((color) => ({ color, label: color })),
-      ...(accent
-        ? [
-            {
-              color: accent,
-              label: m.settings_user_interface_theme_color_system_accent(),
-            },
-          ]
-        : []),
-    ].map((preset) => ({
-      ...preset,
-      colors: themeSwatchColors(
-        { color: preset.color, variant, contrastLevel, specVersion },
-        swatchMode,
-      ),
-    }))
-  }, [systemAccentColor, variant, contrastLevel, specVersion, swatchMode])
+  const presets = useMemo(
+    () =>
+      [
+        ...PRESETS.map((color) => ({ value: color, color, label: color })),
+        {
+          value: SYSTEM_PRESET,
+          color: systemColor,
+          label: m.settings_user_interface_theme_color_system_accent(),
+        },
+      ].map((preset) => ({
+        ...preset,
+        colors: themeSwatchColors(
+          { color: preset.color, variant, contrastLevel, specVersion },
+          swatchMode,
+        ),
+      })),
+    [systemColor, variant, contrastLevel, specVersion, swatchMode],
+  )
 
   const selectedPreset =
-    presets.find((preset) => preset.color === draft.color.toLowerCase())
-      ?.color ?? ''
+    draft.color === null
+      ? SYSTEM_PRESET
+      : (PRESETS.find((color) => color === draft.color?.toLowerCase()) ?? '')
 
   return (
     <ThemeSection
@@ -88,12 +87,14 @@ export function ThemeSourceColorSection({
       <ColorSchemeSwatchGroup
         aria-label={m.settings_user_interface_theme_color_presets()}
         value={selectedPreset}
-        onValueChange={onChange}
+        onValueChange={(value) =>
+          onChange(value === SYSTEM_PRESET ? null : value)
+        }
       >
         {presets.map((preset) => (
           <ColorSchemeSwatch
-            key={preset.color}
-            value={preset.color}
+            key={preset.value}
+            value={preset.value}
             label={preset.label}
             colors={preset.colors}
           />
@@ -102,7 +103,7 @@ export function ThemeSourceColorSection({
 
       <HctColorPicker
         className="gap-3"
-        value={draft.color}
+        value={draft.color ?? systemColor}
         onValueChange={onChange}
       >
         <HctColorPickerHexField

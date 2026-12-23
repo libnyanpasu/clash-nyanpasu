@@ -297,3 +297,33 @@ test('proxy shortcut combinations survive normalization and invalid arrays use d
     getWidgetConfig(storage, 'invalid', WidgetId.ProxyShortcuts).buttons,
   ).toEqual(['system', 'tun', 'transparent'])
 })
+
+test('the quota display style accepts known values and otherwise stays water', () => {
+  const quota = (display?: string) => ({
+    type: WidgetId.SubscriptionQuota,
+    waveStyle: 'outline',
+    ...(display === undefined ? {} : { display }),
+  })
+  const storage = normalizeWidgetConfigStorage({
+    version: 1,
+    byInstance: {
+      water: quota('water'),
+      progress: quota('progress'),
+      tank: quota('tank'),
+      unknown: quota('ring'),
+      missing: quota(),
+    },
+  })
+
+  for (const [id, display] of [
+    ['water', 'water'],
+    ['progress', 'progress'],
+    ['tank', 'tank'],
+    ['unknown', 'water'],
+    ['missing', 'water'],
+  ]) {
+    expect(
+      getWidgetConfig(storage, id, WidgetId.SubscriptionQuota),
+    ).toMatchObject({ display, waveStyle: 'outline' })
+  }
+})

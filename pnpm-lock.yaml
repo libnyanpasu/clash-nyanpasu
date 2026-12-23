@@ -784,8 +784,8 @@ importers:
         specifier: 1.54.0
         version: 1.54.0
       figlet:
-        specifier: 1.13.0
-        version: 1.13.0
+        specifier: 1.13.2
+        version: 1.13.2
       globby:
         specifier: 17.0.0
         version: 17.0.0
@@ -5362,8 +5362,8 @@ packages:
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
-  figlet@1.13.0:
-    resolution: {integrity: sha512-gtv594/YXiGqBNyxnz7OcJkFwJ8VHv8nKPQpg6lKNvkAj3tBVI5rP+sapaTQ96EsBl063MNZMGwCjB80ymcnXA==}
+  figlet@1.13.2:
+    resolution: {integrity: sha512-8ZIa2T1vkK5eyt7CfJbJmoixdhiQ0XoYplCoR0sU/vINkNdCzxTVKH7nYECzMeP9hHF7D4Qb/BFcPMbwcdx1/g==}
     engines: {node: '>= 17.0.0'}
     hasBin: true
 
@@ -10749,7 +10749,7 @@ snapshots:
 
   '@types/figlet@1.12.0':
     dependencies:
-      figlet: 1.13.0
+      figlet: 1.13.2
 
   '@types/geojson@7946.0.14': {}
 
@@ -11755,7 +11755,7 @@ snapshots:
 
   fflate@0.8.3: {}
 
-  figlet@1.13.0:
+  figlet@1.13.2:
     dependencies:
       commander: 14.0.3
 

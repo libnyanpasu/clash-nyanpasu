@@ -876,7 +876,6 @@
   "settings_debug_visibility_show_title": "顯示除錯工具",
   "settings_debug_visibility_show_description": "在設定選單中顯示除錯工具。關閉後將隱藏，需在「關於」頁面重新連點圖示解鎖。",
   "settings_debug_unlocked_toast": "已顯示除錯工具",
-  "settings_developer_mode_enabled_title": "開發人員模式",
   "settings_developer_mode_enabled_message": "已啟用開發人員模式。",
   "settings_developer_options_enable_title": "開啟開發人員選項",
   "settings_remote_access_http_label": "瀏覽器存取",

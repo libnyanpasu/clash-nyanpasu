@@ -196,6 +196,27 @@ Prefer `@nyanpasu/ui` `ScrollArea` (and `AppContentScrollArea` for full-page out
 - **Compatibility alias:** `@nyanpasu/ui/snackbar` (`SnackbarProvider`, `useSnackbar`, `Snackbar`) forwards directly to `ToastProvider` / `useToast` with zero legacy Snackbar styling or extra viewports.
 - **Anti-spam contract (`ToastProvider`):** At most one `Toast` is visible at once. Duplicate `key` / `message` calls refresh the active timer and play a subtle tactile pulse (or no-op when queued). Queue depth is capped (`maxQueue = 3` by default), dropping burst overflow silently.
 
+### Toast copy
+
+**A toast is one sentence: pass `message` only.** The pill is small and draws `title`
+on the same line as `message`, so a title that names the feature or the action makes
+the user read it twice:
+
+| Toast                       | Renders as                                          |
+| --------------------------- | --------------------------------------------------- |
+| `title` + `message` (wrong) | **Developer Mode** Developer mode has been enabled. |
+| `message` only (correct)    | Developer mode has been enabled.                    |
+
+Pass `title` only when it carries information the message does not, and the message
+cannot be read without it. Activity notices are the example: the title says what
+happened (or how many items are grouped) and the message names the affected source.
+A title that repeats the message, names the control the user just used, or is a
+generic word such as "Success" or "Notice" adds nothing.
+
+When a dialog or native notification becomes a toast, do not carry its title over:
+those surfaces need a heading, a pill does not. Rewrite the message so it stands
+alone, and delete the title's i18n key from every locale if nothing else uses it.
+
 ## Floating layer stacking and automatic bottom clearance
 
 Viewport-fixed bottom chrome registers with **`FloatingInsetProvider`** (`useFloatingObstacle(id, ref, { tier, gap })` in `@nyanpasu/ui/floating-inset`) so higher layers dynamically clear whatever is currently mounted, visible, or wrapped across lines:

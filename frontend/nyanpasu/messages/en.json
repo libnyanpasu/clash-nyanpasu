@@ -948,7 +948,6 @@
   "settings_debug_visibility_show_title": "Show Debug Tools",
   "settings_debug_visibility_show_description": "Keep Debug Tools visible in Settings. Turn off to hide it until unlocked again from About.",
   "settings_debug_unlocked_toast": "Debug tools unlocked",
-  "settings_developer_mode_enabled_title": "Developer Mode",
   "settings_developer_mode_enabled_message": "Developer mode has been enabled.",
   "settings_developer_options_enable_title": "Enable Developer Options",
   "settings_remote_access_http_label": "Browser access",

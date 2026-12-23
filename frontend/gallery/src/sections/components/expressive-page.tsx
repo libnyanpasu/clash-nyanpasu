@@ -14,6 +14,7 @@ import {
   Switch,
 } from '@nyanpasu/ui'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
+import { StatusShapeSpecimen } from './status-shape-specimen'
 
 export function ExpressivePage() {
   const [choice, setChoice] = useState('rule')
@@ -30,7 +31,12 @@ export function ExpressivePage() {
         eyebrow="Components · Expressive"
         title="M3 Expressive Signature Primitives"
         description="Clash Nyanpasu's signature tactile controls combining container-query scaling, elastic flex proportions, and scalloped MaterialShape morphing."
-        badges={['ExpressiveChoice', 'ShapeToggle', 'MaterialShape']}
+        badges={[
+          'ExpressiveChoice',
+          'ShapeToggle',
+          'MaterialShape',
+          'StatusShape',
+        ]}
       />
 
       <SpecimenCard
@@ -252,6 +258,8 @@ export function ExpressivePage() {
           ))}
         </div>
       </SpecimenCard>
+
+      <StatusShapeSpecimen />
     </div>
   )
 }

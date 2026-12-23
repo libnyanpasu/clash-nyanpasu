@@ -4,7 +4,7 @@ import { WidgetGridHost, WidgetOverlayHost, WidgetPreview } from './core'
 import { useDashboardContext } from './provider'
 import { getWidgetDefinition } from './registry'
 import {
-  DEFAULT_WIDGET_CONFIGS,
+  getDefaultWidgetConfig,
   getWidgetConfig,
   WidgetConfig,
   WidgetId,
@@ -60,7 +60,7 @@ function WidgetRenderer({
       updateConfig={(patch) =>
         saveConfig(id, { ...config, ...patch } as WidgetConfig)
       }
-      resetConfig={() => saveConfig(id, DEFAULT_WIDGET_CONFIGS[type])}
+      resetConfig={() => saveConfig(id, getDefaultWidgetConfig(id, type))}
       enterEditMode={() => setIsEditing(true)}
       onRemove={onCloseClick}
     >
@@ -85,8 +85,7 @@ function createLegacyWidget(type: WidgetId) {
   return LegacyWidget
 }
 
-export const TrafficDownWidget = createLegacyWidget(WidgetId.TrafficDown)
-export const TrafficUpWidget = createLegacyWidget(WidgetId.TrafficUp)
+export const TrafficWidget = createLegacyWidget(WidgetId.Traffic)
 export const ConnectionsWidget = createLegacyWidget(WidgetId.Connections)
 export const MemoryWidget = createLegacyWidget(WidgetId.Memory)
 export const ProxyShortcutsWidget = createLegacyWidget(WidgetId.ProxyShortcuts)

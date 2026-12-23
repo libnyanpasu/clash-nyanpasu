@@ -2,7 +2,10 @@ import { expect, test } from 'vitest'
 import {
   DEFAULT_WIDGET_CONFIGS,
   EMPTY_WIDGET_CONFIG_STORAGE,
+  getDefaultWidgetConfig,
   getWidgetConfig,
+  LEGACY_TRAFFIC_DOWN_ID,
+  LEGACY_TRAFFIC_UP_ID,
   normalizeWidgetConfigStorage,
   WidgetId,
 } from '@/components/widgets/widget-config'
@@ -33,17 +36,57 @@ test('cached options accept known values and default invalid or missing fields',
         unit: 'unknown',
         extra: true,
       },
+      upload: {
+        type: 'traffic-up',
+        showChart: true,
+        showTotal: false,
+        unit: 'bits',
+      },
+      unified: {
+        type: 'traffic',
+        mode: 'both',
+        layout: 'horizontal',
+        showChart: true,
+        showTotal: false,
+        unit: 'bytes',
+      },
+      invalidTraffic: {
+        type: 'traffic',
+        mode: 'sideways',
+        layout: 'flex',
+      },
       memory: { type: 'memory', samples: 16 },
       invalidSamples: { type: 'connections', samples: '8' },
       unknown: { type: 'unknown', showChart: false },
     },
   })
   expect(storage.byInstance.download).toEqual({
-    type: WidgetId.TrafficDown,
+    type: WidgetId.Traffic,
+    mode: 'down',
+    layout: 'auto',
     showChart: false,
     showTotal: true,
     unit: 'bytes',
   })
+  expect(storage.byInstance.upload).toEqual({
+    type: WidgetId.Traffic,
+    mode: 'up',
+    layout: 'auto',
+    showChart: true,
+    showTotal: false,
+    unit: 'bits',
+  })
+  expect(storage.byInstance.unified).toEqual({
+    type: WidgetId.Traffic,
+    mode: 'both',
+    layout: 'horizontal',
+    showChart: true,
+    showTotal: false,
+    unit: 'bytes',
+  })
+  expect(storage.byInstance.invalidTraffic).toEqual(
+    DEFAULT_WIDGET_CONFIGS[WidgetId.Traffic],
+  )
   expect(storage.byInstance.memory).toEqual({
     type: WidgetId.Memory,
     showChart: true,
@@ -134,7 +177,7 @@ test('new references are validated and isolated while version 1 stays readable',
         profileUid: 'deleted-profile',
         hideNames: true,
       },
-      old: { type: WidgetId.TrafficDown, unit: 'bits' },
+      old: { type: LEGACY_TRAFFIC_DOWN_ID, unit: 'bits' },
     },
   })
   expect(
@@ -163,9 +206,10 @@ test('new references are validated and isolated while version 1 stays readable',
     profileUid: 'deleted-profile',
     hideNames: true,
   })
-  expect(getWidgetConfig(storage, 'old', WidgetId.TrafficDown).unit).toBe(
-    'bits',
-  )
+  expect(getWidgetConfig(storage, 'old', WidgetId.Traffic)).toMatchObject({
+    mode: 'down',
+    unit: 'bits',
+  })
 })
 
 test('numeric options clamp to their supported ranges and malformed values default per field', () => {
@@ -280,6 +324,39 @@ test('transparent proxy shortcut selection survives storage normalization', () =
   expect(
     getWidgetConfig(storage, 'proxy', WidgetId.ProxyShortcuts).buttons,
   ).toEqual(['transparent'])
+})
+
+test('preset traffic IDs default to separate directions while new instances default to both', () => {
+  expect(
+    getWidgetConfig(
+      EMPTY_WIDGET_CONFIG_STORAGE,
+      LEGACY_TRAFFIC_DOWN_ID,
+      WidgetId.Traffic,
+    ),
+  ).toMatchObject({ type: WidgetId.Traffic, mode: 'down', layout: 'auto' })
+  expect(
+    getWidgetConfig(
+      EMPTY_WIDGET_CONFIG_STORAGE,
+      LEGACY_TRAFFIC_UP_ID,
+      WidgetId.Traffic,
+    ),
+  ).toMatchObject({ type: WidgetId.Traffic, mode: 'up', layout: 'auto' })
+  expect(
+    getWidgetConfig(
+      EMPTY_WIDGET_CONFIG_STORAGE,
+      'custom-traffic-uuid',
+      WidgetId.Traffic,
+    ),
+  ).toMatchObject({ type: WidgetId.Traffic, mode: 'both', layout: 'auto' })
+  expect(
+    getDefaultWidgetConfig(LEGACY_TRAFFIC_DOWN_ID, WidgetId.Traffic).mode,
+  ).toBe('down')
+  expect(
+    getDefaultWidgetConfig(LEGACY_TRAFFIC_UP_ID, WidgetId.Traffic).mode,
+  ).toBe('up')
+  expect(
+    getDefaultWidgetConfig('custom-traffic-uuid', WidgetId.Traffic).mode,
+  ).toBe('both')
 })
 
 test('proxy shortcut combinations survive normalization and invalid arrays use defaults', () => {

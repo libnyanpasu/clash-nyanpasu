@@ -1,5 +1,9 @@
 import type { DndGridItemType } from '@nyanpasu/ui/dnd-grid'
-import { WidgetId } from './widget-config'
+import {
+  LEGACY_TRAFFIC_DOWN_ID,
+  LEGACY_TRAFFIC_UP_ID,
+  WidgetId,
+} from './widget-config'
 
 export { WidgetId } from './widget-config'
 
@@ -13,16 +17,16 @@ export type WidgetComponentProps = {
 /** Default layout, designed for a 12-column grid. */
 export const DEFAULT_ITEMS: DashboardItem[] = [
   {
-    id: WidgetId.TrafficDown,
-    type: WidgetId.TrafficDown,
+    id: LEGACY_TRAFFIC_DOWN_ID,
+    type: WidgetId.Traffic,
     x: 0,
     y: 0,
     w: 3,
     h: 2,
   },
   {
-    id: WidgetId.TrafficUp,
-    type: WidgetId.TrafficUp,
+    id: LEGACY_TRAFFIC_UP_ID,
+    type: WidgetId.Traffic,
     x: 3,
     y: 0,
     w: 3,
@@ -68,16 +72,16 @@ export type LayoutStorage = Record<string, DashboardItem[]>
 export const DEFAULT_LAYOUTS: LayoutStorage = {
   '4x5': [
     {
-      id: WidgetId.TrafficDown,
-      type: WidgetId.TrafficDown,
+      id: LEGACY_TRAFFIC_DOWN_ID,
+      type: WidgetId.Traffic,
       x: 0,
       y: 0,
       w: 2,
       h: 2,
     },
     {
-      id: WidgetId.TrafficUp,
-      type: WidgetId.TrafficUp,
+      id: LEGACY_TRAFFIC_UP_ID,
+      type: WidgetId.Traffic,
       x: 2,
       y: 0,
       w: 2,
@@ -102,16 +106,16 @@ export const DEFAULT_LAYOUTS: LayoutStorage = {
   ],
   '8x6': [
     {
-      id: WidgetId.TrafficDown,
-      type: WidgetId.TrafficDown,
+      id: LEGACY_TRAFFIC_DOWN_ID,
+      type: WidgetId.Traffic,
       x: 0,
       y: 0,
       w: 2,
       h: 2,
     },
     {
-      id: WidgetId.TrafficUp,
-      type: WidgetId.TrafficUp,
+      id: LEGACY_TRAFFIC_UP_ID,
+      type: WidgetId.Traffic,
       x: 2,
       y: 0,
       w: 2,
@@ -152,16 +156,16 @@ export const DEFAULT_LAYOUTS: LayoutStorage = {
   ],
   '12x6': [
     {
-      id: WidgetId.TrafficDown,
-      type: WidgetId.TrafficDown,
+      id: LEGACY_TRAFFIC_DOWN_ID,
+      type: WidgetId.Traffic,
       x: 0,
       y: 0,
       w: 3,
       h: 2,
     },
     {
-      id: WidgetId.TrafficUp,
-      type: WidgetId.TrafficUp,
+      id: LEGACY_TRAFFIC_UP_ID,
+      type: WidgetId.Traffic,
       x: 3,
       y: 0,
       w: 3,
@@ -202,16 +206,16 @@ export const DEFAULT_LAYOUTS: LayoutStorage = {
   ],
   '16x6': [
     {
-      id: WidgetId.TrafficDown,
-      type: WidgetId.TrafficDown,
+      id: LEGACY_TRAFFIC_DOWN_ID,
+      type: WidgetId.Traffic,
       x: 0,
       y: 0,
       w: 4,
       h: 2,
     },
     {
-      id: WidgetId.TrafficUp,
-      type: WidgetId.TrafficUp,
+      id: LEGACY_TRAFFIC_UP_ID,
+      type: WidgetId.Traffic,
       x: 4,
       y: 0,
       w: 4,
@@ -252,16 +256,16 @@ export const DEFAULT_LAYOUTS: LayoutStorage = {
   ],
   '20x6': [
     {
-      id: WidgetId.TrafficDown,
-      type: WidgetId.TrafficDown,
+      id: LEGACY_TRAFFIC_DOWN_ID,
+      type: WidgetId.Traffic,
       x: 0,
       y: 0,
       w: 5,
       h: 2,
     },
     {
-      id: WidgetId.TrafficUp,
-      type: WidgetId.TrafficUp,
+      id: LEGACY_TRAFFIC_UP_ID,
+      type: WidgetId.Traffic,
       x: 5,
       y: 0,
       w: 5,

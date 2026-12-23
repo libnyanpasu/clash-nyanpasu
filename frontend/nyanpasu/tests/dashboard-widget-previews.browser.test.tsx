@@ -144,8 +144,7 @@ test.each(['library', 'overlay'] as const)(
       ),
     ).not.toBeNull()
     for (const type of [
-      WidgetId.TrafficDown,
-      WidgetId.TrafficUp,
+      WidgetId.Traffic,
       WidgetId.Connections,
       WidgetId.Memory,
     ]) {
@@ -154,9 +153,18 @@ test.each(['library', 'overlay'] as const)(
         preview?.querySelector('[data-slot="widget-sparkline-card"]'),
       ).not.toBeNull()
       await expect
-        .poll(() => preview?.querySelector('svg path[d]:not([d=""])'))
+        .poll(() => preview?.querySelector('svg path.line[d]:not([d=""])'))
         .not.toBeNull()
     }
+    const trafficPreview = container.querySelector('[data-preview="traffic"]')
+    expect(
+      trafficPreview?.querySelectorAll('[data-slot="widget-traffic-entry"]'),
+    ).toHaveLength(2)
+    await expect
+      .poll(() =>
+        trafficPreview?.querySelector('svg path.secondary-line[d]:not([d=""])'),
+      )
+      .not.toBeNull()
     expect(queried).not.toHaveBeenCalled()
     expect(
       container.querySelector('[data-slot="widget-config-trigger"]'),

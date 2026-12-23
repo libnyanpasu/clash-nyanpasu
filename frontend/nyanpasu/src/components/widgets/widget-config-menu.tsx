@@ -17,7 +17,7 @@ import { WidgetInstanceProvider } from './core/widget-context'
 import { useDashboardContext } from './provider'
 import { getWidgetDefinition } from './registry'
 import {
-  DEFAULT_WIDGET_CONFIGS,
+  getDefaultWidgetConfig,
   getWidgetConfig,
   WidgetConfig,
   WidgetId,
@@ -132,7 +132,7 @@ export default function WidgetConfigMenu({
                 aria-label={m.dashboard_widget_config_reset()}
                 title={m.dashboard_widget_config_reset()}
                 disabled={disabled}
-                onClick={() => saveConfig(id, DEFAULT_WIDGET_CONFIGS[type])}
+                onClick={() => saveConfig(id, getDefaultWidgetConfig(id, type))}
               >
                 <RestartAltRounded className="size-5" aria-hidden="true" />
               </LauncherMenuIconButton>
@@ -160,7 +160,9 @@ export default function WidgetConfigMenu({
                 updateConfig={(patch) =>
                   saveConfig(id, { ...config, ...patch } as WidgetConfig)
                 }
-                resetConfig={() => saveConfig(id, DEFAULT_WIDGET_CONFIGS[type])}
+                resetConfig={() =>
+                  saveConfig(id, getDefaultWidgetConfig(id, type))
+                }
               >
                 <ConfigForm />
               </WidgetInstanceProvider>

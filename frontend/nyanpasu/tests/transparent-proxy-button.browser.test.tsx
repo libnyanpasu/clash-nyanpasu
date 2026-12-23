@@ -324,10 +324,10 @@ test('keeps the same tile shape and surface when activation is unavailable', asy
     transparent_proxy: { mode: 'disabled' },
   }
   const view = await render(
-    <>
+    <CaptureTileGrid>
       <SystemProxyTile />
       <TransparentProxyTile />
-    </>,
+    </CaptureTileGrid>,
 
     { wrapper: AllPermissions },
   )

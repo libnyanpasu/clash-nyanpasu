@@ -248,6 +248,22 @@ Viewport-fixed bottom chrome registers with **`FloatingInsetProvider`** (`useFlo
 | `dock`  | Centered floating docks (`FloatingStudioDock`, `FloatingSaveDock`) | `40`      | Clears active `bar` obstacles                                                                           |
 | `toast` | Unified `Toast` pill host (`ToastProvider`)                        | `50`      | `max(calc(var(--app-bottom-inset, 0px) + 24px), maxObstacleTop + 12px)` with smooth `bottom` transition |
 
+## Native windows
+
+The statistic widget, the native tray menu, the shortcut toast and the startup
+and crash windows are drawn with Slint, outside the webview. They follow the
+same color engine, corner scale and component states, with these differences:
+
+- Components and color roles come from `backend/nyanpasu-ui-slint`. Extend it
+  instead of styling a control in one window. Custom CSS does not reach these
+  windows.
+- Overlays have no shadow and no blur. A 1 px `outline-variant` border and the
+  tonal steps separate them from what is behind.
+- Submenus cascade in windows of their own. They never replace the menu they
+  open from.
+- The startup and crash windows may open while the settings cannot be read, so
+  they always use the default colors.
+
 ## Permitted non-dynamic color exceptions
 
 The following colors intentionally stay outside the dynamic surface ladder:

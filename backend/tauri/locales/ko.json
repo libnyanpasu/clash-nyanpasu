@@ -188,6 +188,7 @@
       }
     },
     "storage_location": {
+      "heading": "저장 위치를 사용할 수 없습니다",
       "config_dir": "설정 디렉터리",
       "data_dir": "데이터 디렉터리",
       "unavailable": "%{dir} %{path}을(를) 사용할 수 없습니다. %{file}에서 지정되었습니다.\n\n이동식 드라이브에 있다면 드라이브를 연결한 뒤 \"다시 시도\"를 선택하세요. Clash Nyanpasu는 빈 디렉터리로 대신 시작하지 않습니다.",

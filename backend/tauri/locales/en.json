@@ -188,6 +188,7 @@
       }
     },
     "storage_location": {
+      "heading": "Storage Location Unavailable",
       "config_dir": "config directory",
       "data_dir": "data directory",
       "unavailable": "The %{dir} %{path} is not available. It was set in %{file}.\n\nIf it is on a removable drive, connect the drive and choose Retry. Clash Nyanpasu does not start with an empty directory in its place.",

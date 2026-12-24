@@ -109,6 +109,7 @@ pub enum TaskStatus {
 pub enum Origin {
     User,
     Schedule,
+    Resolution,
     System,
     Remote,
 }
@@ -220,6 +221,10 @@ pub enum ActivityMessage {
     UpdateAvailable,
     UpdateChecking,
     UpdateDownloading,
+    UpdateInstalling,
+    UpdateInstalled,
+    UpdateCancelled,
+    UpToDate,
     UpdateReady,
     UpdateFailed,
     InstallFailed,

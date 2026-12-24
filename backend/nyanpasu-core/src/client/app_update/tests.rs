@@ -198,6 +198,7 @@ async fn test_client(
         AppUpdateArgs {
             backend: backend.clone(),
             events: Arc::new(Events(events_tx)),
+            activity: None,
             settings: AppUpdateSettings {
                 channel: ReleaseChannel::Stable,
                 sources: vec![UpdateSource::Github],
@@ -242,7 +243,10 @@ async fn cancellation_ack_is_separate_from_download_cleanup_completion() {
     );
 
     assert_eq!(
-        client.cancel_download().await.unwrap().phase,
+        {
+            assert!(client.cancel_run(1).await.is_err());
+            client.cancel_run(2).await.unwrap().phase
+        },
         AppUpdatePhase::Cancelling
     );
     backend.cancellation_seen.notified().await;
@@ -330,6 +334,27 @@ async fn failed_verification_does_not_install_but_manual_retry_does() {
     assert_eq!(backend.install_count.load(Ordering::SeqCst), 1);
     backend.continue_install.notify_one();
     wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+}
+
+#[tokio::test]
+async fn targeted_retry_cannot_install_or_cancel_a_newer_download() {
+    let (client, mut events, backend, _, _) = test_client(false, false, false).await;
+    client.check().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    backend.fail_next_download.store(true, Ordering::SeqCst);
+    client.download().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert!(client.retry_run(1).await.is_err());
+    assert_eq!(
+        client.retry_run(2).await.unwrap().phase,
+        AppUpdatePhase::Downloading
+    );
+    assert!(client.cancel_run(2).await.is_err());
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    assert!(client.retry_run(2).await.is_err());
+    assert!(client.retry_run(3).await.is_err());
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 2);
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

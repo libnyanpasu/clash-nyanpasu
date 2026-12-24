@@ -3018,6 +3018,10 @@ export type ActivityMessage =
   | { kind: 'update_available' }
   | { kind: 'update_checking' }
   | { kind: 'update_downloading' }
+  | { kind: 'update_installing' }
+  | { kind: 'update_installed' }
+  | { kind: 'update_cancelled' }
+  | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
   | { kind: 'install_failed' }
@@ -9675,7 +9679,7 @@ export type OperatorTag_Serialize =
     }
 
 /**  Trigger of the operation, independent of its current viewer. */
-export type Origin = 'user' | 'schedule' | 'system' | 'remote'
+export type Origin = 'user' | 'schedule' | 'resolution' | 'system' | 'remote'
 
 /**
  *  Why the platform proxy settings could not be read or written. The platform's

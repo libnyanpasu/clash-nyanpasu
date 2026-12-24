@@ -10,9 +10,12 @@ use std::sync::Arc;
 use nyanpasu_contracts::sync::{
     ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
 };
-use nyanpasu_runtime_values::sync::{
-    SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice, SyncError, SyncOutcome,
-    SyncPhase, SyncResolution, SyncStatus,
+use nyanpasu_runtime_values::{
+    activity::Origin,
+    sync::{
+        SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice, SyncError, SyncOutcome,
+        SyncPhase, SyncResolution, SyncStatus,
+    },
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
@@ -148,14 +151,33 @@ impl SyncActor {
     /// Runs a cycle. An exclusive generation claimed elsewhere, or an owner
     /// that moved during the cycle, is retried once: nothing local is
     /// discarded, so replanning against the current state converges.
-    async fn cycle(state: &mut State, retry_blocked: bool) -> Result<CycleReport, SyncFailure> {
-        state.retry_blocked = retry_blocked;
-        let report = Self::run_once(state).await?;
-        if !report.contended && !report.replan {
-            return Ok(report);
+    async fn cycle(state: &mut State, origin: Origin) -> Result<CycleReport, SyncFailure> {
+        state.ports.status.started(origin);
+        state.retry_blocked = origin == Origin::User;
+        let mut result = Self::run_once(state).await;
+        if result
+            .as_ref()
+            .is_ok_and(|report| report.contended || report.replan)
+        {
+            state.retry_blocked = false;
+            result = Self::run_once(state).await;
         }
-        state.retry_blocked = false;
-        Self::run_once(state).await
+        let failed = match &result {
+            Err(_) => true,
+            Ok(report) => {
+                report.contended
+                    || report.replan
+                    || matches!(
+                        report.outcome,
+                        Some(SyncOutcome::Failed | SyncOutcome::Degraded)
+                    )
+            }
+        };
+        state
+            .ports
+            .status
+            .finished(failed, state.status.open_conflicts);
+        result
     }
 
     async fn run_once(state: &mut State) -> Result<CycleReport, SyncFailure> {
@@ -384,7 +406,7 @@ impl Actor for SyncActor {
                 state.settings = settings.clone();
                 state.status.availability = Self::availability(state);
                 let result = match state.ports.settings.save(&settings) {
-                    Ok(()) => Self::cycle(state, true).await,
+                    Ok(()) => Self::cycle(state, Origin::User).await,
                     Err(error) => Err(SyncFailure::Failed {
                         reason: error.to_string(),
                     }),
@@ -412,14 +434,14 @@ impl Actor for SyncActor {
                 let _ = reply.send(result);
             }
             Message::SyncNow(reply) => {
-                let result = Self::cycle(state, true).await;
+                let result = Self::cycle(state, Origin::User).await;
                 if let Err(failure) = &result {
                     state.fail(failure);
                 }
                 let _ = reply.send(result);
             }
             Message::SyncScheduled(reply) => {
-                let result = Self::cycle(state, false).await;
+                let result = Self::cycle(state, Origin::Schedule).await;
                 if let Err(failure) = &result {
                     state.fail(failure);
                 }
@@ -481,7 +503,7 @@ impl Actor for SyncActor {
                     return Ok(());
                 }
                 state.publish();
-                let result = Self::cycle(state, false).await;
+                let result = Self::cycle(state, Origin::Resolution).await;
                 if let Err(failure) = &result {
                     state.fail(failure);
                 }

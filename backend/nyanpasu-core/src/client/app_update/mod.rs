@@ -7,7 +7,10 @@ use std::{any::Any, sync::Arc};
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use nyanpasu_config::application::{ReleaseChannel, UpdateSource};
-use nyanpasu_runtime_values::app_update::{AppUpdatePhase, AppUpdateRelease, AppUpdateSnapshot};
+use nyanpasu_runtime_values::{
+    activity::TaskStep,
+    app_update::{AppUpdatePhase, AppUpdateRelease, AppUpdateSnapshot},
+};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
@@ -83,6 +86,8 @@ pub mod changelog;
 pub mod endpoints;
 mod progress;
 
+use super::activity::{ActivityReporter, UpdateRun};
+
 use progress::{ProgressSample, ProgressSampler, SAMPLE_INTERVAL};
 
 pub struct NoopAppUpdateEventSink;
@@ -117,6 +122,7 @@ impl AppUpdateBackend for UnavailableAppUpdateBackend {
 pub struct AppUpdateArgs {
     pub backend: Arc<dyn AppUpdateBackend>,
     pub events: Arc<dyn AppUpdateEventSink>,
+    pub activity: Option<ActivityReporter>,
     pub settings: AppUpdateSettings,
     pub supported: bool,
     pub endpoints: Vec<String>,
@@ -253,7 +259,8 @@ enum Message {
         automatic: bool,
         reply: Option<RpcReplyPort<Result<AppUpdateSnapshot>>>,
     },
-    Cancel(RpcReplyPort<Result<AppUpdateSnapshot>>),
+    Cancel(Option<u64>, RpcReplyPort<Result<AppUpdateSnapshot>>),
+    Retry(u64, RpcReplyPort<Result<AppUpdateSnapshot>>),
     Install(RpcReplyPort<Result<AppUpdateSnapshot>>),
     Discard(RpcReplyPort<Result<AppUpdateSnapshot>>),
 }
@@ -312,8 +319,15 @@ struct State {
     package: Option<VerifiedAppUpdate>,
     operation: Option<Operation>,
     next_id: u64,
+    activity_run: Option<UpdateRun>,
     cancelled_release: Option<String>,
     pending_auto_check: bool,
+}
+
+enum DownloadIntent {
+    Automatic,
+    DownloadAndInstall,
+    RetryDownload,
 }
 
 struct AppUpdateActor;
@@ -323,6 +337,13 @@ impl AppUpdateActor {
         change(&mut state.snapshot);
         state.snapshot.revision = state.snapshot.revision.saturating_add(1);
         state.args.events.publish(state.snapshot.clone());
+        if let Some(run) = &mut state.activity_run {
+            run.publish(
+                state.args.activity.as_ref(),
+                &state.snapshot,
+                state.operation.is_some(),
+            );
+        }
     }
 
     fn set_phase(state: &mut State, phase: AppUpdatePhase) {
@@ -410,6 +431,7 @@ impl AppUpdateActor {
             install_after_download: false,
             settings_revision: state.settings_revision,
         });
+        state.activity_run = Some(UpdateRun::new(id, TaskStep::Checking, automatic, false));
         Self::set_phase(state, AppUpdatePhase::Checking);
         if let Some(reply) = reply {
             let _ = reply.send(Ok(state.snapshot.clone()));
@@ -420,9 +442,11 @@ impl AppUpdateActor {
     async fn start_download(
         myself: ActorRef<Message>,
         state: &mut State,
-        automatic: bool,
+        intent: DownloadIntent,
         reply: Option<RpcReplyPort<Result<AppUpdateSnapshot>>>,
     ) -> Result<(), ActorProcessingErr> {
+        let automatic = matches!(intent, DownloadIntent::Automatic);
+        let install_after_download = matches!(intent, DownloadIntent::DownloadAndInstall);
         if !state.snapshot.supported || state.args.shutdown.is_cancelled() {
             if let Some(reply) = reply {
                 let _ = reply.send(Err(anyhow!(
@@ -444,7 +468,7 @@ impl AppUpdateActor {
             return Ok(());
         };
         if let Some(package) = state.package.clone() {
-            if !automatic {
+            if install_after_download {
                 Self::start_install(myself, state, offer, package).await?;
             }
             if let Some(reply) = reply {
@@ -480,9 +504,15 @@ impl AppUpdateActor {
             child,
             monitor: Some(monitor),
             installing: false,
-            install_after_download: !automatic,
+            install_after_download,
             settings_revision: state.settings_revision,
         });
+        state.activity_run = Some(UpdateRun::new(
+            id,
+            TaskStep::Downloading,
+            automatic,
+            install_after_download,
+        ));
         Self::update_snapshot(state, |snapshot| {
             snapshot.phase = AppUpdatePhase::Downloading;
             snapshot.downloaded = 0;
@@ -524,6 +554,13 @@ impl AppUpdateActor {
             install_after_download: false,
             settings_revision: state.settings_revision,
         });
+        if !state
+            .activity_run
+            .as_ref()
+            .is_some_and(UpdateRun::continues_install)
+        {
+            state.activity_run = Some(UpdateRun::new(id, TaskStep::Installing, false, false));
+        }
         Self::set_phase(state, AppUpdatePhase::Installing);
         Ok(())
     }
@@ -561,6 +598,7 @@ impl Actor for AppUpdateActor {
             package: None,
             operation: None,
             next_id: 0,
+            activity_run: None,
             cancelled_release: None,
             pending_auto_check: false,
         };
@@ -691,8 +729,13 @@ impl Actor for AppUpdateActor {
                                                 .map(|offer| offer.identity.as_str())
                                         && state.package.is_none()
                                     {
-                                        Self::start_download(myself.clone(), state, true, None)
-                                            .await?;
+                                        Self::start_download(
+                                            myself.clone(),
+                                            state,
+                                            DownloadIntent::Automatic,
+                                            None,
+                                        )
+                                        .await?;
                                     }
                                 }
                                 Ok(None) => {
@@ -868,11 +911,33 @@ impl Actor for AppUpdateActor {
                 });
             }
             Message::Download { automatic, reply } => {
-                Self::start_download(myself.clone(), state, automatic, reply).await?;
+                let intent = if automatic {
+                    DownloadIntent::Automatic
+                } else {
+                    DownloadIntent::DownloadAndInstall
+                };
+                Self::start_download(myself.clone(), state, intent, reply).await?;
             }
-            Message::Cancel(reply) => match state.operation.as_ref() {
+            Message::Retry(expected, reply) => {
+                if state.operation.is_none()
+                    && state.snapshot.phase == AppUpdatePhase::Failed
+                    && state.offer.is_some()
+                    && state.package.is_none()
+                    && state
+                        .activity_run
+                        .as_ref()
+                        .is_some_and(|run| run.can_retry(expected))
+                {
+                    Self::start_download(myself, state, DownloadIntent::RetryDownload, Some(reply))
+                        .await?;
+                } else {
+                    let _ = reply.send(Err(anyhow!("application update changed")));
+                }
+            }
+            Message::Cancel(expected, reply) => match state.operation.as_ref() {
                 Some(operation)
-                    if !operation.installing
+                    if expected.is_none_or(|id| id == operation.id)
+                        && !operation.installing
                         && matches!(
                             state.snapshot.phase,
                             AppUpdatePhase::Downloading
@@ -1033,7 +1098,15 @@ impl AppUpdateClient {
         .await
     }
     pub async fn cancel_download(&self) -> Result<AppUpdateSnapshot> {
-        self.call(Message::Cancel).await
+        self.call(|reply| Message::Cancel(None, reply)).await
+    }
+    /// Cancel only if this operation is still the active download.
+    pub async fn cancel_run(&self, id: u64) -> Result<AppUpdateSnapshot> {
+        self.call(|reply| Message::Cancel(Some(id), reply)).await
+    }
+    /// Retry a failed download without attempting install, even if initiated manually.
+    pub async fn retry_run(&self, id: u64) -> Result<AppUpdateSnapshot> {
+        self.call(|reply| Message::Retry(id, reply)).await
     }
     pub async fn install(&self) -> Result<AppUpdateSnapshot> {
         self.call(Message::Install).await

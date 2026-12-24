@@ -190,6 +190,10 @@ export type ActivityMessage =
   | { kind: 'update_available' }
   | { kind: 'update_checking' }
   | { kind: 'update_downloading' }
+  | { kind: 'update_installing' }
+  | { kind: 'update_installed' }
+  | { kind: 'update_cancelled' }
+  | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
   | { kind: 'install_failed' }
@@ -1592,7 +1596,7 @@ export type OperationSummary = {
 }
 
 /**  Trigger of the operation, independent of its current viewer. */
-export type Origin = 'user' | 'schedule' | 'system' | 'remote'
+export type Origin = 'user' | 'schedule' | 'resolution' | 'system' | 'remote'
 
 /**  Stable profile identifier. It is also the key used by [`Profiles::items`]. */
 export type ProfileId = string

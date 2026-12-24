@@ -58,19 +58,29 @@ pub struct SyncAdapters {
 }
 
 /// Publishes status to whoever subscribes, such as the RPC event bridge.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SyncStatusHub {
+    activity: Option<super::activity::ActivityReporter>,
     sender: tokio::sync::watch::Sender<SyncStatus>,
 }
 
 impl Default for SyncStatusHub {
     fn default() -> Self {
         let (sender, _) = tokio::sync::watch::channel(SyncStatus::default());
-        Self { sender }
+        Self {
+            sender,
+            activity: None,
+        }
     }
 }
 
 impl SyncStatusHub {
+    pub(super) fn observed(activity: super::activity::ActivityReporter) -> Self {
+        Self {
+            activity: Some(activity),
+            ..Self::default()
+        }
+    }
     #[must_use]
     pub fn subscribe(&self) -> tokio::sync::watch::Receiver<SyncStatus> {
         self.sender.subscribe()
@@ -83,6 +93,21 @@ impl SyncStatusHub {
 }
 
 impl SyncStatusSink for SyncStatusHub {
+    fn started(&self, origin: nyanpasu_runtime_values::activity::Origin) {
+        if let Some(activity) = &self.activity {
+            activity.cycle(super::activity::Cycle::Started(origin))
+        }
+    }
+    fn progress(&self, status: &SyncStatus) {
+        if let Some(activity) = &self.activity {
+            activity.sync_progress(status)
+        }
+    }
+    fn finished(&self, failed: bool, conflicts: u32) {
+        if let Some(activity) = &self.activity {
+            activity.cycle(super::activity::Cycle::Finished { failed, conflicts })
+        }
+    }
     fn publish(&self, status: &SyncStatus) {
         self.sender.send_replace(status.clone());
     }

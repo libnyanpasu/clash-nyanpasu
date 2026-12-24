@@ -298,11 +298,6 @@ export function generateScopedThemeCssVars(
     vars += `--color-${kebabCase(key)}: ${hexFromArgb(value)};`
   }
 
-  vars +=
-    mode === ThemeMode.DARK
-      ? '--color-tc: #8e9099;--color-ok: #7bdc95;--color-warn: #ffb870;'
-      : '--color-tc: #74777f;--color-ok: #1b6d3b;--color-warn: #8a5100;'
-
   return `${scopeSelector}{${vars}}`
 }
 

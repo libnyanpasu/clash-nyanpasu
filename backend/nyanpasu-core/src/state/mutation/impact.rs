@@ -561,6 +561,12 @@ mod tests {
                 owners: &[],
             },
             AppCase {
+                field: "hotkey_toast",
+                mutate: |app| app.hotkey_toast = false,
+                impact: false,
+                owners: &[],
+            },
+            AppCase {
                 field: "traffic_retention",
                 mutate: |app| {
                     app.traffic_retention = nyanpasu_config::application::TrafficRetention::Forever

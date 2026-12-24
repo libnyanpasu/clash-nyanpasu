@@ -3645,6 +3645,7 @@ export type ApplicationPreferencesPatch_Deserialize = {
   theme_variant?: ThemeVariant | null
   theme_contrast_level?: number | null
   theme_spec_version?: ThemeSpecVersion | null
+  hotkey_toast?: boolean | null
   default_latency_test?: string | null
   default_latency_timeout_ms?: number | null
   enable_builtin_enhanced?: boolean | null
@@ -3700,6 +3701,7 @@ export type ApplicationPreferencesPatch_Serialize = {
   theme_variant?: ThemeVariant
   theme_contrast_level?: number | null
   theme_spec_version?: ThemeSpecVersion
+  hotkey_toast?: boolean
   default_latency_test?: string
   default_latency_timeout_ms?: number
   enable_builtin_enhanced?: boolean
@@ -3769,6 +3771,7 @@ export type ApplicationSettings_Deserialize = {
   core: ClashCore_Deserialize
   core_run_intent: CoreRunIntent
   hotkeys: string[]
+  hotkey_toast: boolean
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
    *  probe that omits its URL uses it on the backend.
@@ -3841,6 +3844,7 @@ export type ApplicationSettings_Serialize = {
   core: ClashCore_Serialize
   core_run_intent: CoreRunIntent
   hotkeys: string[]
+  hotkey_toast: boolean
   /**
    *  Whether a default latency test URL is set. The URL itself is only in the full config; a
    *  probe that omits its URL uses it on the backend.
@@ -9647,6 +9651,11 @@ export type NyanpasuAppConfig_Deserialize = {
    *  Format: `{function},{key}`.
    */
   hotkeys: string[]
+  /**
+   *  Whether a shortcut shows what it did while the main window is not in
+   *  front.
+   */
+  hotkey_toast?: boolean
   /**  默认的延迟测试连接 */
   default_latency_test: string
   /**  Latency test timeout in milliseconds. */
@@ -9814,6 +9823,11 @@ export type NyanpasuAppConfig_Serialize = {
    *  Format: `{function},{key}`.
    */
   hotkeys: string[]
+  /**
+   *  Whether a shortcut shows what it did while the main window is not in
+   *  front.
+   */
+  hotkey_toast: boolean
   /**  默认的延迟测试连接 */
   default_latency_test: string
   /**  Latency test timeout in milliseconds. */

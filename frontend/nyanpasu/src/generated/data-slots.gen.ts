@@ -559,6 +559,7 @@ export const DATA_SLOTS = [
   'hotkey-manager',
   'hotkey-row',
   'hotkey-section',
+  'hotkey-toast-switch',
   'hover-card-content',
   'hover-card-trigger',
   'icon-plate',

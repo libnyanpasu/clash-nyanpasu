@@ -12,13 +12,16 @@ use nyanpasu_material::{
     WindowTheme, configure_fonts,
     menu::{Menu, MenuEvent},
     set_font_language,
+    toast::Toast,
 };
 use slint::PlatformError;
 use snafu::ResultExt as _;
 
 use crate::{
     RunEventLoopSnafu, ScheduleMessagesSnafu, ShellUiError, SpawnThreadSnafu,
-    protocol::{HostMessage, HostReceiver, MenuNumber, ShellEvent, ShellEventSender, ShowMenu},
+    protocol::{
+        HostMessage, HostReceiver, MenuNumber, ShellEvent, ShellEventSender, ShowMenu, ShowToast,
+    },
 };
 
 /// How long the process may take to end after [`HostMessage::Stop`] before it
@@ -30,7 +33,7 @@ pub(crate) fn run(messages: HostReceiver, events: ShellEventSender) -> Result<()
     let (queue, queued) = unbounded();
     receive(messages, queue)?;
     slint::spawn_local(handle_messages(shell, queued)).context(ScheduleMessagesSnafu)?;
-    // No window exists between two menus, and that must not end the loop.
+    // No window exists most of the time, and that must not end the loop.
     slint::run_event_loop_until_quit().context(RunEventLoopSnafu)
 }
 
@@ -103,6 +106,7 @@ async fn handle_messages(shell: Shell, mut messages: UnboundedReceiver<HostMessa
 pub(crate) struct Shell {
     /// Created with the first menu, whose message brings the theme.
     menu: RefCell<Option<Rc<Menu>>>,
+    toast: Toast,
     /// The menu that is open or was last.
     number: Rc<Cell<MenuNumber>>,
     language: RefCell<Option<String>>,
@@ -113,6 +117,7 @@ impl Shell {
     pub(crate) fn new(events: mpsc::Sender<ShellEvent>) -> Self {
         Self {
             menu: RefCell::default(),
+            toast: Toast::new("Clash Nyanpasu Toast"),
             number: Rc::default(),
             language: RefCell::default(),
             events,
@@ -122,6 +127,7 @@ impl Shell {
     pub(crate) fn handle(&self, message: HostMessage) {
         match message {
             HostMessage::ShowMenu(show) => {
+                self.toast.hide();
                 let number = show.number;
                 if let Err(error) = self.show_menu(*show) {
                     eprintln!("Failed to show the menu: {error}");
@@ -142,6 +148,11 @@ impl Shell {
                     && let Err(error) = menu.update(page)
                 {
                     eprintln!("Failed to update the menu: {error}");
+                }
+            }
+            HostMessage::ShowToast(show) => {
+                if let Err(error) = self.show_toast(*show) {
+                    eprintln!("Failed to show the toast: {error}");
                 }
             }
             // The receiving thread ends the queue instead.
@@ -172,6 +183,12 @@ impl Shell {
         menu.show(show.page, show.anchor)
     }
 
+    fn show_toast(&self, show: ShowToast) -> Result<(), PlatformError> {
+        self.use_language(show.language);
+        let theme = WindowTheme::new(&show.appearance);
+        self.toast.show(&theme, &show.content, show.place)
+    }
+
     fn create_menu(&self, theme: WindowTheme) -> Menu {
         let events = self.events.clone();
         let number = self.number.clone();
@@ -200,9 +217,10 @@ impl Shell {
 mod tests {
     use nyanpasu_material::{
         Appearance,
-        menu::{MenuAnchor, MenuItem, MenuPage},
+        menu::{MenuAnchor, MenuIcon, MenuItem, MenuPage},
         placement::{Point, Rect},
         testing::install_headless_platform,
+        toast::{ToastContent, ToastPlace},
     };
 
     use super::*;
@@ -242,12 +260,34 @@ mod tests {
             page: MenuPage::default(),
         };
 
+        shell.handle(HostMessage::ShowToast(Box::new(ShowToast {
+            content: ToastContent {
+                icon: MenuIcon::SettingsEthernet,
+                label: "TUN".to_owned(),
+                detail: String::new(),
+                failed: false,
+            },
+            place: ToastPlace {
+                work_area: Rect {
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                },
+                scale: 1.0,
+            },
+            appearance: Appearance::default(),
+            language: "en".to_owned(),
+        })));
+        assert!(shell.toast.is_shown());
+
         // Nothing is open yet.
         shell.handle(update(1));
         assert!(shell.menu().is_none());
 
         shell.handle(show(1));
         assert!(shell.menu().unwrap().is_open());
+        assert!(!shell.toast.is_shown(), "the menu takes its place");
         // The second menu takes the place of the first, which was not closed.
         shell.handle(show(2));
         shell.handle(update(1));

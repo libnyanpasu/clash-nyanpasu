@@ -11,12 +11,23 @@ use nyanpasu_runtime_values::{
 /// failure is logged.
 pub(super) async fn took_effect(client: &NyanpasuClient, action: HotkeyAction) -> bool {
     match client.dispatch_hotkey_action(action).await {
-        Ok(degradations) if left_unapplied(&degradations) => return false,
-        Ok(_) => {}
+        Ok(degradations) => is_in_effect(client, action, &degradations).await,
         Err(error) => {
             tracing::warn!(%error, %action, "a proxy switch failed");
-            return false;
+            false
         }
+    }
+}
+
+/// Whether the committed change of `action` is in effect, once that is known.
+/// `degradations` is what did not follow the commit.
+pub(super) async fn is_in_effect(
+    client: &NyanpasuClient,
+    action: HotkeyAction,
+    degradations: &[Degradation],
+) -> bool {
+    if left_unapplied(degradations) {
+        return false;
     }
     let Some(kind) = effect_after_commit(action) else {
         return true;

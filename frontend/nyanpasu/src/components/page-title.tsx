@@ -1,12 +1,6 @@
 import ArrowBackIosNewRounded from '~icons/material-symbols/arrow-back-ios-new-rounded'
 import { useReducedMotion } from 'motion/react'
-import {
-  ComponentProps,
-  ReactNode,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-} from 'react'
+import { ComponentProps, ReactNode, useLayoutEffect, useRef } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
@@ -22,6 +16,29 @@ const HEADER_COLLAPSE_DISTANCE = 88
 const EXPANDED_TITLE_LEFT_PX = 24
 const EXPANDED_TITLE_OFFSET_Y_PX = 64
 const COLLAPSED_TITLE_SCALE = 0.6667
+
+const supportsScrollRange = () =>
+  typeof ScrollTimeline === 'function' && 'rangeStart' in Animation.prototype
+
+/**
+ * Pads a page that scrolls by less than the collapse distance, so that the
+ * title can always finish collapsing instead of resting halfway.
+ */
+function ensureCollapseRoom(viewport: HTMLElement) {
+  const content = viewport.firstElementChild
+  if (!(content instanceof HTMLElement)) return
+
+  const padding = parseFloat(content.style.paddingBottom) || 0
+  const overflow = viewport.scrollHeight - viewport.clientHeight - padding
+  const needed =
+    overflow > 0 && overflow < HEADER_COLLAPSE_DISTANCE
+      ? HEADER_COLLAPSE_DISTANCE - overflow
+      : 0
+
+  if (needed !== padding) {
+    content.style.paddingBottom = needed ? `${needed}px` : ''
+  }
+}
 
 export const BackButton = ({
   to,
@@ -140,60 +157,80 @@ export function PageTitle({
       ? leaf.crumb.title({ params: leaf.params, search: leaf.search })
       : null)
 
-  // Drives the collapsing large title and bar backdrop directly in rAF using
-  // untransformed layout coordinates (`offsetLeft`, `scrollTop`) so scrolling
-  // never triggers React re-renders.
-  const applyScroll = useCallback(
-    (scrollTop: number) => {
-      const header = headerRef.current
-      const barBg = barBgRef.current
-      const titleEl = titleRef.current
-      const raw = Math.min(1, Math.max(0, scrollTop / HEADER_COLLAPSE_DISTANCE))
-      const inv = 1 - raw
-      const collapsed = raw >= 0.5
-
-      if (header) {
-        header.dataset.showTitle = String(collapsed)
-      }
-
-      if (barBg) {
-        const bgAlpha = Math.min(1, Math.max(0, (raw - 0.3) / 0.7))
-        barBg.style.opacity = String(
-          reducedMotion ? Number(collapsed) : bgAlpha,
-        )
-      }
-
-      if (titleEl) {
-        const restOffsetX = EXPANDED_TITLE_LEFT_PX - titleEl.offsetLeft
-        if (reducedMotion) {
-          titleEl.style.transform = collapsed
-            ? `translate3d(0px, 0px, 0) scale(${COLLAPSED_TITLE_SCALE})`
-            : `translate3d(${restOffsetX}px, ${EXPANDED_TITLE_OFFSET_Y_PX}px, 0) scale(1)`
-        } else {
-          const scale =
-            COLLAPSED_TITLE_SCALE + inv * (1 - COLLAPSED_TITLE_SCALE)
-          const y = inv * EXPANDED_TITLE_OFFSET_Y_PX
-          const x = inv * restOffsetX
-          titleEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`
-        }
-      }
-    },
-    [reducedMotion],
-  )
-
+  // Collapses the large title and fades the bar backdrop as the page scrolls,
+  // without React re-renders. A native scroll timeline keeps them in step with
+  // touch scrolling; elsewhere the scroll listener writes the same styles.
   useLayoutEffect(() => {
     const header = headerRef.current
-    if (!viewport || !header) {
-      applyScroll(0)
-      return
+    const barBg = barBgRef.current
+    const titleEl = titleRef.current
+    if (!header || !barBg || !titleEl) return
+
+    const timeline =
+      viewport && !reducedMotion && supportsScrollRange()
+        ? new ScrollTimeline({ source: viewport })
+        : null
+    const range = {
+      fill: 'both',
+      rangeStart: '0px',
+      rangeEnd: `${HEADER_COLLAPSE_DISTANCE}px`,
+    } as const
+    const titleAnimation = timeline
+      ? titleEl.animate([], { ...range, timeline })
+      : null
+    const barAnimation = timeline
+      ? barBg.animate(
+          [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }],
+          { ...range, timeline },
+        )
+      : null
+
+    // `offsetLeft` ignores transforms, so it is safe to read while scrolled.
+    let restOffsetX = 0
+    const titleTransform = (progress: number) => {
+      const rest = 1 - progress
+      const scale = COLLAPSED_TITLE_SCALE + rest * (1 - COLLAPSED_TITLE_SCALE)
+      return `translate3d(${rest * restOffsetX}px, ${rest * EXPANDED_TITLE_OFFSET_Y_PX}px, 0) scale(${scale})`
     }
 
+    const applyScroll = () => {
+      const scrollTop = viewport?.scrollTop ?? 0
+      const raw = Math.min(1, Math.max(0, scrollTop / HEADER_COLLAPSE_DISTANCE))
+      const collapsed = raw >= 0.5
+
+      header.dataset.showTitle = String(collapsed)
+
+      // The timeline animations override the inline styles, which then only
+      // show while the page cannot scroll, so they stay at rest.
+      const progress = timeline ? 0 : reducedMotion ? Number(collapsed) : raw
+      barBg.style.opacity = String(
+        reducedMotion
+          ? progress
+          : Math.min(1, Math.max(0, (progress - 0.3) / 0.7)),
+      )
+      titleEl.style.transform = titleTransform(progress)
+    }
+
+    const measure = () => {
+      if (viewport) ensureCollapseRoom(viewport)
+      restOffsetX = EXPANDED_TITLE_LEFT_PX - titleEl.offsetLeft
+      const effect = titleAnimation?.effect as KeyframeEffect | undefined
+      effect?.setKeyframes([
+        { transform: titleTransform(0) },
+        { transform: titleTransform(1) },
+      ])
+      applyScroll()
+    }
+
+    measure()
+    if (!viewport) return
+
     let rafId = 0
-    const schedule = () => {
+    const scheduleMeasure = () => {
       if (rafId) return
       rafId = requestAnimationFrame(() => {
         rafId = 0
-        applyScroll(viewport.scrollTop)
+        measure()
       })
     }
 
@@ -202,21 +239,27 @@ export function PageTitle({
       viewport.scrollBy({ top: event.deltaY })
     }
 
-    applyScroll(viewport.scrollTop)
-    viewport.addEventListener('scroll', schedule, { passive: true })
+    // Scroll events already fire once per frame; deferring them to another
+    // frame would leave the title trailing the content.
+    viewport.addEventListener('scroll', applyScroll, { passive: true })
     header.addEventListener('wheel', forwardWheel, { passive: false })
 
-    const observer = new ResizeObserver(schedule)
+    const observer = new ResizeObserver(scheduleMeasure)
     observer.observe(viewport)
     observer.observe(header)
+    const content = viewport.firstElementChild
+    if (content) observer.observe(content)
 
     return () => {
       cancelAnimationFrame(rafId)
-      viewport.removeEventListener('scroll', schedule)
+      viewport.removeEventListener('scroll', applyScroll)
       header.removeEventListener('wheel', forwardWheel)
       observer.disconnect()
+      titleAnimation?.cancel()
+      barAnimation?.cancel()
+      if (content instanceof HTMLElement) content.style.paddingBottom = ''
     }
-  }, [applyScroll, viewport, shownTitle])
+  }, [reducedMotion, viewport, shownTitle])
 
   return (
     <>

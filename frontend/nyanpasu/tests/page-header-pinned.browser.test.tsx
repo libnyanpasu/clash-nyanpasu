@@ -365,8 +365,8 @@ async function scrollToEnd(selector: string) {
     top: rect.top,
     covered: !bar!.contains(centre),
     collapsed: bar!.getAttribute('data-show-title') === 'true',
-    headingTransform: heading?.style.transform ?? '',
-    backdropOpacity: backdrop?.style.opacity ?? '',
+    headingTransform: heading ? getComputedStyle(heading).transform : '',
+    backdropOpacity: backdrop ? getComputedStyle(backdrop).opacity : '',
   }
 }
 
@@ -490,7 +490,7 @@ test('the settings hub collapses and pins its header while it scrolls', async ({
   expect(top).toBe(0)
   expect(covered).toBe(false)
   expect(collapsed).toBe(true)
-  expect(headingTransform).toBe('translate3d(0px, 0px, 0px) scale(0.6667)')
+  expect(headingTransform).toBe('matrix(0.6667, 0, 0, 0.6667, 0, 0)')
   expect(backdropOpacity).toBe('1')
 })
 
@@ -518,4 +518,34 @@ test('the proxies hub collapses and pins its header while it scrolls', async ({
   expect(top).toBe(0)
   expect(covered).toBe(false)
   expect(collapsed).toBe(true)
+})
+
+test('a page that barely overflows can still finish collapsing its title', async ({
+  onTestFinished,
+}) => {
+  const { view, queries } = await open(414, '/main/more')
+  onTestFinished(async () => {
+    await view.unmount()
+    queries.clear()
+  })
+
+  await expect
+    .poll(() =>
+      document.querySelector(
+        '[data-slot="more-scroll-area"] [data-slot="page-title"]',
+      ),
+    )
+    .not.toBeNull()
+
+  const viewport = document
+    .querySelector('[data-slot="page-title"]')!
+    .closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!
+  const content = viewport.firstElementChild as HTMLElement
+
+  // Leave the page 20px taller than the window.
+  await page.viewport(414, content.scrollHeight - 20)
+
+  await expect
+    .poll(() => viewport.scrollHeight - viewport.clientHeight)
+    .toBe(88)
 })

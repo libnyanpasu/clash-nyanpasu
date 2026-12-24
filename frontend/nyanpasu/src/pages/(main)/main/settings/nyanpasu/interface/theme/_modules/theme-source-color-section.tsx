@@ -14,6 +14,7 @@ import { m } from '@/paraglide/messages'
 import type { ResolvedThemeMode } from '@nyanpasu/theme'
 import { ThemeSection } from './theme-section'
 import { themeSwatchColors } from './theme-swatches'
+import { useHctColorEngine } from './use-hct-color-engine'
 
 const PRESETS = [
   '#fa89af',
@@ -51,6 +52,7 @@ export function ThemeSourceColorSection({
 }) {
   // Each preset is shown as the scheme it generates with the other options.
   const { variant, contrastLevel, specVersion } = useDeferredValue(draft)
+  const hctColorEngine = useHctColorEngine()
 
   const presets = useMemo(
     () =>
@@ -102,6 +104,7 @@ export function ThemeSourceColorSection({
       </ColorSchemeSwatchGroup>
 
       <HctColorPicker
+        engine={hctColorEngine}
         className="gap-3"
         value={draft.color ?? systemColor}
         onValueChange={onChange}

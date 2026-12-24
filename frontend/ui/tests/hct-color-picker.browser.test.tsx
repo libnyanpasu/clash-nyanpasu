@@ -10,6 +10,8 @@ import {
   HctColorPickerSlider,
   HctColorPickerSliders,
   parseHexColor,
+  type HctColorEngine,
+  type HctValue,
 } from '@nyanpasu/ui/hct-color-picker'
 import {
   argbFromHex,
@@ -21,6 +23,18 @@ const hctOf = (hex: string) => Hct.fromInt(argbFromHex(hex))
 
 const hexOf = (hue: number, chroma: number, tone: number) =>
   hexFromArgb(Hct.from(hue, chroma, tone).toInt())
+
+const engine: HctColorEngine = {
+  toHct: async (argb) => {
+    const { hue, chroma, tone } = Hct.fromInt(argb)
+
+    return { hue, chroma, tone }
+  },
+  fromHct: async (channels) =>
+    channels.map(({ hue, chroma, tone }) =>
+      Hct.from(hue, chroma, tone).toInt(),
+    ),
+}
 
 const PAGE = '{PageUp}'
 
@@ -35,9 +49,11 @@ const controls = { setValue: (_hex: string) => {} }
 
 function Picker({
   initial,
+  colorEngine,
   onValueChange,
 }: {
   initial: string
+  colorEngine: HctColorEngine
   onValueChange: (hex: string) => void
 }) {
   const [value, setValue] = useState(initial)
@@ -45,6 +61,7 @@ function Picker({
 
   return (
     <HctColorPicker
+      engine={colorEngine}
       value={value}
       onValueChange={(hex) => {
         setValue(hex)
@@ -71,10 +88,15 @@ function Picker({
 async function mount(
   onTestFinished: (fn: () => void | Promise<void>) => void,
   initial = '#1867c0',
+  colorEngine = engine,
 ) {
   const onValueChange = vi.fn<(hex: string) => void>()
   const view = await render(
-    <Picker initial={initial} onValueChange={onValueChange} />,
+    <Picker
+      initial={initial}
+      colorEngine={colorEngine}
+      onValueChange={onValueChange}
+    />,
   )
   onTestFinished(() => view.unmount())
 
@@ -84,6 +106,10 @@ async function mount(
     Math.round(Number(slider(name).getAttribute('aria-valuenow')))
   const hex = view.getByRole('textbox', { name: 'Hex' })
   const hexInput = () => hex.element() as HTMLInputElement
+
+  await expect
+    .poll(() => slider('Hue').hasAttribute('data-disabled'))
+    .toBe(false)
 
   return { view, onValueChange, slider, value, hex, hexInput }
 }
@@ -152,7 +178,7 @@ test('typing a valid hex emits it normalized and moves the sliders', async ({
 
   await expect.poll(() => onValueChange.mock.lastCall).toEqual(['#aabbcc'])
   const target = hctOf('#aabbcc')
-  expect(value('Hue')).toBe(Math.round(target.hue))
+  await expect.poll(() => value('Hue')).toBe(Math.round(target.hue))
   expect(value('Tone')).toBe(Math.round(target.tone))
 })
 
@@ -233,4 +259,62 @@ test('presets emit their color and report the checked one', async ({
     .poll(() => plum.element().getAttribute('aria-checked'))
     .toBe('true')
   expect(accent.element().getAttribute('aria-checked')).toBe('false')
+})
+
+test('a late answer does not undo a later one', async ({ onTestFinished }) => {
+  // Answers slider moves only when told to.
+  const pending: (() => void)[] = []
+  const slow: HctColorEngine = {
+    toHct: engine.toHct,
+    fromHct: (channels: HctValue[]) =>
+      channels.length > 1
+        ? engine.fromHct(channels)
+        : new Promise((resolve) => {
+            pending.push(() => resolve(engine.fromHct(channels)))
+          }),
+  }
+  const { onValueChange, slider, value } = await mount(
+    onTestFinished,
+    '#1867c0',
+    slow,
+  )
+  const start = hctOf('#1867c0')
+
+  await press(slider('Hue'), `{Home}${PAGE}`)
+  await expect.poll(() => pending.length).toBe(2)
+  // The sliders move before the engine has answered.
+  expect(value('Hue')).toBe(10)
+  expect(onValueChange).not.toHaveBeenCalled()
+
+  pending[1]()
+  await expect
+    .poll(() => onValueChange.mock.lastCall)
+    .toEqual([hexOf(10, start.chroma, start.tone)])
+
+  pending[0]()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(onValueChange).toHaveBeenCalledOnce()
+  expect(value('Hue')).toBe(10)
+})
+
+test('an answer arriving after the picker is gone changes nothing', async () => {
+  const pending: (() => void)[] = []
+  const slow: HctColorEngine = {
+    toHct: engine.toHct,
+    fromHct: (channels: HctValue[]) =>
+      channels.length > 1
+        ? engine.fromHct(channels)
+        : new Promise((resolve) => {
+            pending.push(() => resolve(engine.fromHct(channels)))
+          }),
+  }
+  const { view, onValueChange, slider } = await mount(() => {}, '#1867c0', slow)
+
+  await press(slider('Hue'), '{End}')
+  await expect.poll(() => pending.length).toBe(1)
+  await view.unmount()
+  pending[0]()
+  await new Promise((resolve) => setTimeout(resolve))
+
+  expect(onValueChange).not.toHaveBeenCalled()
 })

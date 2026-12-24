@@ -6,21 +6,31 @@ import {
   createContext,
   MouseEvent,
   useContext,
+  useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
-import {
-  argbFromHex,
-  Hct,
-  hexFromArgb,
-} from '@material/material-color-utilities'
+import { argbFromHex, hexFromArgb } from '@nyanpasu/theme'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
 import { Input } from './input'
 
 export type HctChannel = 'hue' | 'chroma' | 'tone'
 
-type HctValue = Record<HctChannel, number>
+export type HctValue = Record<HctChannel, number>
+
+/**
+ * The color math behind the picker, which computes none itself: the application
+ * answers from its backend and a page without one from WebAssembly.
+ */
+export type HctColorEngine = {
+  /** The channels of an opaque `0xAARRGGBB` color. */
+  toHct: (argb: number) => Promise<HctValue>
+  /** The `0xAARRGGBB` color of each of `channels`, in order. */
+  fromHct: (channels: HctValue[]) => Promise<number[]>
+}
 
 const CHANNEL_MAX = {
   hue: 360,
@@ -60,24 +70,64 @@ export function parseHexColor(input: string): string | null {
   return `#${full.toLowerCase()}`
 }
 
-const hexFromHct = ({ hue, chroma, tone }: HctValue) =>
-  hexFromArgb(Hct.from(hue, chroma, tone).toInt())
+// Tone 60 as a relative luminance: above it black reads better than white.
+const LIGHT_LUMINANCE = ((60 + 16) / 116) ** 3
 
-const hctFromHex = (hex: string, previous?: HctValue): HctValue => {
-  const hct = Hct.fromInt(argbFromHex(hex))
+const isLightColor = (hex: string) => {
+  const argb = argbFromHex(hex)
+  const [red, green, blue] = [16, 8, 0].map((shift) => {
+    const value = ((argb >> shift) & 0xff) / 255
 
-  return {
-    hue: previous && hct.chroma < ACHROMATIC_CHROMA ? previous.hue : hct.hue,
-    chroma: hct.chroma,
-    tone: hct.tone,
-  }
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > LIGHT_LUMINANCE
 }
 
-const buildGradient = (colorAt: (ratio: number) => string) => {
-  const stops = Array.from(
-    { length: GRADIENT_STOPS },
-    (_, index) =>
-      `${colorAt(index / GRADIENT_STOPS)} calc(${HANDLE_WIDTH_PX / 2}px + (100% - ${HANDLE_WIDTH_PX}px) * ${index / GRADIENT_STOPS})`,
+// A gray has no hue of its own, so it keeps the one the user chose.
+const keepHue = (next: HctValue, previous: HctValue | null): HctValue =>
+  previous && next.chroma < ACHROMATIC_CHROMA
+    ? { ...next, hue: previous.hue }
+    : next
+
+// Applies the engine's answers in the order they were asked for, so that a slow
+// engine still moves the picker while a slider is dragged and a late answer
+// never undoes a later one. None is applied once the component is gone.
+function useInOrder() {
+  const order = useRef({ asked: 0, applied: 0 })
+
+  const answers = useMemo(
+    () => ({
+      ask<T>(answer: Promise<T>, apply: (value: T) => void) {
+        const request = ++order.current.asked
+
+        answer.then(
+          (value) => {
+            if (request > order.current.applied) {
+              order.current.applied = request
+              apply(value)
+            }
+          },
+          (error: unknown) => console.error(error),
+        )
+      },
+      /** Drops the answers that are still on their way. */
+      forget() {
+        order.current.applied = order.current.asked
+      },
+    }),
+    [],
+  )
+
+  useEffect(() => () => answers.forget(), [answers])
+
+  return answers
+}
+
+const buildGradient = (colors: number[]) => {
+  const stops = colors.map(
+    (argb, index) =>
+      `${hexFromArgb(argb)} calc(${HANDLE_WIDTH_PX / 2}px + (100% - ${HANDLE_WIDTH_PX}px) * ${index / GRADIENT_STOPS})`,
   )
 
   return `linear-gradient(to right, ${stops.join(', ')})`
@@ -85,22 +135,25 @@ const buildGradient = (colorAt: (ratio: number) => string) => {
 
 // Mirrors material-web's catalog hct-slider: a saturated mid-tone hue
 // strip, the current hue's chroma at mid tone, and a gray tone ramp.
-const buildChannelGradient = (channel: HctChannel, hue: number) => {
+const gradientColor = (
+  channel: HctChannel,
+  hue: number,
+  ratio: number,
+): HctValue => {
   switch (channel) {
     case 'hue':
-      return buildGradient((ratio) =>
-        hexFromHct({ hue: CHANNEL_MAX.hue * ratio, chroma: 100, tone: 50 }),
-      )
+      return { hue: CHANNEL_MAX.hue * ratio, chroma: 100, tone: 50 }
     case 'chroma':
-      return buildGradient((ratio) =>
-        hexFromHct({ hue, chroma: CHANNEL_MAX.chroma * ratio, tone: 50 }),
-      )
+      return { hue, chroma: CHANNEL_MAX.chroma * ratio, tone: 50 }
     case 'tone':
-      return buildGradient((ratio) =>
-        hexFromHct({ hue: 0, chroma: 0, tone: CHANNEL_MAX.tone * ratio }),
-      )
+      return { hue: 0, chroma: 0, tone: CHANNEL_MAX.tone * ratio }
   }
 }
+
+const gradientColors = (channel: HctChannel, hue: number) =>
+  Array.from({ length: GRADIENT_STOPS }, (_, index) =>
+    gradientColor(channel, hue, index / GRADIENT_STOPS),
+  )
 
 const presetVariants = cva([
   'grid size-11 shrink-0 cursor-pointer place-items-center',
@@ -143,8 +196,10 @@ const sliderBubbleVariants = cva([
 ])
 
 type HctColorPickerContextValue = {
+  engine: HctColorEngine
   hex: string
-  hct: HctValue
+  /** Null until the engine has read the first color. */
+  hct: HctValue | null
   setChannel: (channel: HctChannel, value: number) => void
   setHex: (hex: string) => void
 }
@@ -166,12 +221,15 @@ const useHctColorPickerContext = () => {
 }
 
 export function HctColorPicker({
+  engine,
   value,
   defaultValue,
   onValueChange,
   className,
   ...props
 }: Omit<ComponentProps<'div'>, 'defaultValue' | 'onChange'> & {
+  /** Keep it the same object between renders. */
+  engine: HctColorEngine
   value?: string
   defaultValue?: string
   onValueChange?: (hex: string) => void
@@ -185,30 +243,54 @@ export function HctColorPicker({
 
   // HCT is wider than sRGB and a gray has no hue, so the channels cannot be
   // recovered from the hex; keep them, and follow the hex only when it
-  // changes from outside.
-  const [state, setState] = useState(() => ({ hex, hct: hctFromHex(hex) }))
+  // changes from outside. `channels.hex` is the color `channels.hct` is for.
+  const [channels, setChannels] = useState<{
+    hex: string | null
+    hct: HctValue | null
+  }>({ hex: null, hct: null })
+  const order = useInOrder()
+  const setHexRef = useRef(setHexValue)
 
-  const hct = state.hex === hex ? state.hct : hctFromHex(hex, state.hct)
+  useLayoutEffect(() => {
+    setHexRef.current = setHexValue
+  })
 
-  if (state.hex !== hex) {
-    setState({ hex, hct })
-  }
+  useEffect(() => {
+    if (channels.hex === hex) {
+      return
+    }
+
+    order.forget()
+    order.ask(engine.toHct(argbFromHex(hex)), (next) =>
+      setChannels(({ hct }) => ({ hex, hct: keepHue(next, hct) })),
+    )
+  }, [channels.hex, engine, hex, order])
 
   const setChannel = (channel: HctChannel, channelValue: number) => {
-    const nextHct = { ...hct, [channel]: channelValue }
-    const nextHex = hexFromHct(nextHct)
+    if (channels.hct === null) {
+      return
+    }
 
-    setState({ hex: nextHex, hct: nextHct })
-    setHexValue(nextHex)
-  }
+    const nextHct = { ...channels.hct, [channel]: channelValue }
+    setChannels((previous) => ({ ...previous, hct: nextHct }))
 
-  const setHex = (nextHex: string) => {
-    setState({ hex: nextHex, hct: hctFromHex(nextHex, hct) })
-    setHexValue(nextHex)
+    order.ask(engine.fromHct([nextHct]), ([argb]) => {
+      const nextHex = hexFromArgb(argb)
+      setChannels((previous) => ({ ...previous, hex: nextHex }))
+      setHexRef.current(nextHex)
+    })
   }
 
   return (
-    <HctColorPickerContext.Provider value={{ hex, hct, setChannel, setHex }}>
+    <HctColorPickerContext.Provider
+      value={{
+        engine,
+        hex,
+        hct: channels.hct,
+        setChannel,
+        setHex: setHexValue,
+      }}
+    >
       <div
         data-slot="hct-color-picker"
         className={cn('flex flex-col gap-4', className)}
@@ -253,7 +335,7 @@ export function HctColorPickerPreset({
 
   const checked = color === hex
   const name = label ?? color
-  const isLight = Hct.fromInt(argbFromHex(color)).tone > 60
+  const isLight = isLightColor(color)
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     onClick?.(event)
@@ -364,17 +446,21 @@ export function HctColorPickerSlider({
   channel: HctChannel
   label: string
 }) {
-  const { hct, setChannel } = useHctColorPickerContext()
+  const { engine, hct, setChannel } = useHctColorPickerContext()
 
   // Only the chroma strip depends on the color (its hue).
-  const gradientHue = channel === 'chroma' ? hct.hue : 0
+  const gradientHue = channel === 'chroma' ? (hct?.hue ?? 0) : 0
 
-  const gradient = useMemo(
-    () => buildChannelGradient(channel, gradientHue),
-    [channel, gradientHue],
-  )
+  const [gradient, setGradient] = useState<string>()
+  const order = useInOrder()
 
-  const current = Math.round(hct[channel])
+  useEffect(() => {
+    order.ask(engine.fromHct(gradientColors(channel, gradientHue)), (colors) =>
+      setGradient(buildGradient(colors)),
+    )
+  }, [channel, engine, gradientHue, order])
+
+  const current = Math.round(hct?.[channel] ?? 0)
 
   return (
     <div
@@ -403,7 +489,8 @@ export function HctColorPickerSlider({
       <SliderPrimitive.Root
         data-slot="hct-color-picker-slider-root"
         className="relative flex h-11 w-full touch-none items-center select-none"
-        value={[hct[channel]]}
+        value={[hct?.[channel] ?? 0]}
+        disabled={hct === null}
         min={0}
         max={CHANNEL_MAX[channel]}
         step={1}

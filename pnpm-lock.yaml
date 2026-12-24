@@ -692,9 +692,6 @@ importers:
       '@internationalized/date':
         specifier: 3.12.4
         version: 3.12.4
-      '@material/material-color-utilities':
-        specifier: 0.4.0
-        version: 0.4.0
       '@nyanpasu/hooks':
         specifier: workspace:^
         version: link:../hooks
@@ -738,6 +735,9 @@ importers:
       '@iconify/json':
         specifier: 2.2.573
         version: 2.2.573
+      '@material/material-color-utilities':
+        specifier: 0.4.0
+        version: 0.4.0
       '@types/d3':
         specifier: 7.4.3
         version: 7.4.3

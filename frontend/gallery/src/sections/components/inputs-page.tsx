@@ -80,6 +80,7 @@ import {
   type JsonSchemaDraftValues,
   type UiSchemaElement,
 } from '@nyanpasu/ui'
+import { hctColorEngine } from '../../studio/hct-color-engine'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
 
 const INITIAL_INPUT_CHIPS = ['DIRECT', 'HK-Edge-01', 'geosite:cn'] as const
@@ -1041,8 +1042,8 @@ export function InputsPage() {
 
       <SpecimenCard
         title="HctColorPicker (Standalone Sandbox)"
-        description="Perceptually uniform Hue, Chroma, and Tone picker built on Material Color Utilities."
-        code={`<HctColorPicker value={color} onValueChange={setColor}>
+        description="Perceptually uniform Hue, Chroma, and Tone picker. Its color math is injected."
+        code={`<HctColorPicker engine={engine} value={color} onValueChange={setColor}>
   <HctColorPickerPresets>...</HctColorPickerPresets>
   <HctColorPickerSliders>
     <HctColorPickerSlider channel="hue" label="Hue" />
@@ -1053,7 +1054,11 @@ export function InputsPage() {
 </HctColorPicker>`}
       >
         <div className="max-w-md">
-          <HctColorPicker value={pickerColor} onValueChange={setPickerColor}>
+          <HctColorPicker
+            engine={hctColorEngine}
+            value={pickerColor}
+            onValueChange={setPickerColor}
+          >
             <HctColorPickerPresets className="flex flex-wrap gap-2">
               {THEME_PRESET_SEEDS.map((preset) => (
                 <HctColorPickerPreset

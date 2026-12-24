@@ -83,7 +83,6 @@ export const DATA_SLOTS = [
   'allow-lan-addresses-disabled-notice',
   'allow-lan-addresses-empty',
   'allow-lan-addresses-empty-ports',
-  'allow-lan-addresses-entry',
   'allow-lan-addresses-group',
   'allow-lan-addresses-groups',
   'allow-lan-addresses-page',

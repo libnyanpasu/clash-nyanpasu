@@ -42,7 +42,11 @@ export const normalizeLanguage = (value: unknown): Language | null => {
 }
 
 export const setCachedLanguage = (locale: Language) => {
-  localStorage.setItem(CACHED_LANGUAGE_STORAGE_KEY, locale)
+  try {
+    localStorage.setItem(CACHED_LANGUAGE_STORAGE_KEY, locale)
+  } catch {
+    // ignore quota / security errors
+  }
 }
 
 /**
@@ -54,8 +58,13 @@ export const setCachedLanguage = (locale: Language) => {
  * Reporting a cached `en` here would be indistinguishable from a user who
  * actually picked English.
  */
-export const getCachedLanguage = (): Language | null =>
-  normalizeLanguage(localStorage.getItem(CACHED_LANGUAGE_STORAGE_KEY))
+export const getCachedLanguage = (): Language | null => {
+  try {
+    return normalizeLanguage(localStorage.getItem(CACHED_LANGUAGE_STORAGE_KEY))
+  } catch {
+    return null
+  }
+}
 
 const applyDocumentLanguage = (locale: string) => {
   if (typeof document !== 'undefined') {

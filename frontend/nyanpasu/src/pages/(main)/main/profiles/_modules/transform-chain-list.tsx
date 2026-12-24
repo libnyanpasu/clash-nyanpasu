@@ -91,7 +91,7 @@ function ItemContent({
         title={profile.name}
         sub={
           <>
-            {PROFILE_TYPE_NAMES[profileTypeOf(profile)]}
+            {PROFILE_TYPE_NAMES[profileTypeOf(profile)]()}
 
             {unapplied && (
               <span

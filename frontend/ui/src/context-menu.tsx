@@ -8,6 +8,7 @@ import { ContextMenu as ContextMenuPrimitive, Slot } from 'radix-ui'
 import { ComponentProps, createContext, useContext, useState } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { useFloatingBoundary } from './floating-boundary'
 import {
   MenuSurface,
@@ -113,6 +114,7 @@ export const ContextMenu = ({
     defaultProp: false,
     onChange: onOpenChange,
   })
+  useBackGestureLayer(open)
   const [inputDensity, setInputDensity] = useState<MenuDensity>('compact')
 
   return (

@@ -16,6 +16,7 @@ import {
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { useFloatingBoundary } from './floating-boundary'
 import {
   floatingSurfaceVariants,
@@ -410,6 +411,7 @@ export const Select = ({
     defaultProp: defaultOpen ?? false,
     onChange: onOpenChange,
   })
+  useBackGestureLayer(open)
 
   const [value, setValue] = useControllableState({
     prop: inputValue,

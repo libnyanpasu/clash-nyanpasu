@@ -12,12 +12,14 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type RefObject,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { Button, type ButtonProps } from './button'
 
 export const ModalPortal = DialogPrimitive.Portal
@@ -328,6 +330,75 @@ export function ModalOverlay({
   )
 }
 
+const BACK_PREVIEW_SHRINK = 0.1
+const BACK_REST_DURATION_MS = 200
+
+/**
+ * Shrinks the dialog under the back gesture. It drives the individual `scale`
+ * property, which composes with the `transform` Motion animates.
+ */
+function useBackScalePreview(open: boolean, reducedMotion: boolean) {
+  const surfaceRef = useRef<HTMLDivElement>(null)
+  const openRef = useRef(open)
+  const restRef = useRef<Animation | null>(null)
+  const frameRef = useRef<number | null>(null)
+
+  const stop = useCallback(() => {
+    restRef.current?.cancel()
+    restRef.current = null
+    if (frameRef.current != null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+  }, [])
+
+  const rest = () => {
+    const surface = surfaceRef.current
+    const scale = surface?.style.scale
+    if (!surface || !scale) return
+
+    stop()
+    surface.style.scale = ''
+    restRef.current = surface.animate([{ scale }, { scale: '1' }], {
+      duration: BACK_REST_DURATION_MS,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    })
+  }
+
+  // A dialog reopened while it was exiting starts at rest again.
+  useLayoutEffect(() => {
+    openRef.current = open
+    if (!open) return
+
+    stop()
+    if (surfaceRef.current) surfaceRef.current.style.scale = ''
+  }, [open, stop])
+
+  useEffect(() => stop, [stop])
+
+  useBackGestureLayer(open, {
+    progress: (progress) => {
+      const surface = surfaceRef.current
+      if (!surface || !openRef.current || reducedMotion) return
+
+      stop()
+      const eased = 1 - (1 - progress) ** 2
+      surface.style.scale = String(1 - BACK_PREVIEW_SHRINK * eased)
+    },
+    cancel: rest,
+    commit: () => {
+      // The exit keeps the previewed scale. An overlay which refused to close
+      // is still open a frame later and returns to rest.
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = null
+        if (openRef.current) rest()
+      })
+    },
+  })
+
+  return surfaceRef
+}
+
 export function ModalContent({
   className,
   surfaceClassName,
@@ -356,6 +427,7 @@ export function ModalContent({
   const { open, layoutId, originRef, primitive } = useModalContext()
   const reducedMotion = Boolean(useReducedMotion())
   const returnFocusRef = useRef<HTMLElement | null>(null)
+  const surfaceRef = useBackScalePreview(open, reducedMotion)
   const isAlert = primitive === 'alert'
   const PortalPrimitive = isAlert
     ? AlertDialogPrimitive.Portal
@@ -392,6 +464,7 @@ export function ModalContent({
 
   const surfaceMotionNode = (
     <motion.div
+      ref={surfaceRef}
       // A constant keeps the open dialog from being re-measured each
       // time its content re-renders. It must differ from the
       // placeholder's dependency: motion hands a shared layout over

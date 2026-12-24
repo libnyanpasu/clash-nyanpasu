@@ -23,6 +23,7 @@ import { Label } from 'react-aria-components/Label'
 import { Popover } from 'react-aria-components/Popover'
 import { parseDateTime, toCalendarDateTime } from '@internationalized/date'
 import { cn } from '@nyanpasu/utils'
+import { useBackGestureLayer } from './back-gesture'
 import { buttonVariants } from './button'
 
 const iconButtonClass = cn(
@@ -47,6 +48,7 @@ export default function DateTimeField({
 }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [open, setOpen] = useState(false)
+  useBackGestureLayer(open)
   const trigger = useRef<HTMLButtonElement>(null)
   const wasOpen = useRef(false)
   useEffect(() => {

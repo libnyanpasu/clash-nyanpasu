@@ -25,6 +25,7 @@ import {
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 
 const DRAWER_SPRING = { type: 'spring', stiffness: 380, damping: 40 } as const
 const OVERLAY_FADE_DURATION_S = 0.18
@@ -35,6 +36,8 @@ const DRAG_VELOCITY_THRESHOLD_PX_S = 500
 const DRAG_VELOCITY_MIN_DISTANCE_PX = 16
 const VELOCITY_WINDOW_MS = 120
 const VELOCITY_STALE_MS = 80
+/** How far the back gesture pulls the sheet down, as a share of its height. */
+const BACK_PREVIEW_RATIO = 0.15
 
 const drawerHandleVariants = cva([
   'group relative mx-auto flex h-7 w-14 shrink-0 items-center justify-center self-center rounded-full pt-1',
@@ -360,6 +363,34 @@ function DrawerSurface({
       }
     }
   }, [isPresent, measureHeight, opacity, reducedMotion, y])
+
+  // A drag in progress owns the sheet, so the back gesture leaves it alone.
+  useBackGestureLayer(open, {
+    progress: (progress) => {
+      if (!isPresentRef.current || dragCleanupRef.current || reducedMotion) {
+        return
+      }
+
+      stopMotion()
+      y.stop()
+      overlayOpacity.stop()
+
+      const offset = BACK_PREVIEW_RATIO * (1 - (1 - progress) ** 2)
+      y.set(measureHeight() * offset)
+      overlayOpacity.set(1 - offset)
+    },
+    cancel: () => {
+      if (isPresentRef.current && !dragCleanupRef.current) snapBack()
+    },
+    commit: () => {
+      // The exit continues from the current position. Snap back if the drawer
+      // refused to close.
+      snapBackRafRef.current = requestAnimationFrame(() => {
+        snapBackRafRef.current = null
+        if (isPresentRef.current && !dragCleanupRef.current) snapBack()
+      })
+    },
+  })
 
   useEffect(() => {
     return () => {

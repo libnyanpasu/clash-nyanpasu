@@ -795,12 +795,13 @@ async fn network_rules_reach_a_read_caller_only_as_a_flag() {
     let (status, settings) = fixture.call("get_app_settings", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{settings}");
     let wire = settings.to_string();
+    // `section_open.rules` is the rules page's choice; the rules are a list.
     for private in [
         "sentinel",
         "aa:bb:cc",
         "wifi_ssid",
         "gateway_mac",
-        "\"rules\"",
+        "\"rules\":[",
     ] {
         assert!(!wire.contains(private), "{private}: {wire}");
     }

@@ -14,6 +14,7 @@ import {
   getCachedTheme,
   setCachedTheme,
 } from '@/utils/theme-cache'
+import { windowBoot } from '@/utils/window-boot'
 import { useWindowAdapter } from '@nyanpasu/platform/react'
 import {
   useSetting,
@@ -136,7 +137,8 @@ export function ExperimentalThemeProvider({
   const [resolvedThemeMode, setResolvedThemeMode] =
     useState<ResolvedThemeMode>(getSystemThemeMode())
 
-  const effectiveMode = themeMode.value
+  // The shell's mode stands in until the setting loads.
+  const effectiveMode = themeMode.value ?? windowBoot?.theme?.mode
 
   const savedColor = themeColor.value
   const { systemAccentColor, isFetched } = useSystemAccentColor({
@@ -157,14 +159,17 @@ export function ExperimentalThemeProvider({
   )
 
   // Nothing is asked until the settings and, if followed, the accent are
-  // known; the theme of the last session paints the window until then.
+  // known; the shell's theme, or that of the last session, paints the window
+  // until then. The cache alone would not do: a new principal clears it.
   const isKnown = savedColor !== undefined && (savedColor !== null || isFetched)
   const themes = useThemes(
     isKnown ? [toThemeRequest(themeOptions, systemAccentColor)] : undefined,
   )
   const theme = themes?.[0]
-  const [cachedPalette] = useState(getCachedTheme)
-  const palette: Theme | undefined = theme ?? cachedPalette
+  const [initialPalette] = useState(
+    () => windowBoot?.theme?.palette ?? getCachedTheme(),
+  )
+  const palette: Theme | undefined = theme ?? initialPalette
   const cssVars = useMemo(
     () => (palette ? generateThemeCssVars(palette) : ''),
     [palette],

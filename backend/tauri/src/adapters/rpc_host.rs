@@ -1,5 +1,6 @@
 //! Desktop implementations of the shared RPC layer's host facilities.
 
+use nyanpasu_color::Argb;
 use nyanpasu_paths::PathResolver;
 use nyanpasu_rpc_protocol::values::TrayIcon;
 
@@ -99,17 +100,43 @@ impl ServiceInstallPrompt for OsServiceInstallPrompt {
     }
 }
 
+/// The color of `#RRGGBB`, as [`AccentColorQuery`] reports it.
+pub(crate) fn accent_argb(hex: &str) -> Option<Argb> {
+    let digits = hex.strip_prefix('#').filter(|digits| digits.len() == 6)?;
+    let [_, red, green, blue] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+    Some(Argb::from_rgb(red, green, blue))
+}
+
 #[derive(Default)]
 pub struct DesktopAccentColor {
     #[cfg(target_os = "linux")]
     portal: nyanpasu_os::accent_color::PortalAccentColor,
+    /// What the last read found: asking the portal is a bus round trip.
+    #[cfg(target_os = "linux")]
+    last_read: parking_lot::Mutex<Option<Option<String>>>,
+}
+
+impl DesktopAccentColor {
+    /// The accent color without waiting for it: `None` while it has not been
+    /// read yet.
+    pub(crate) fn known(&self) -> Option<Option<String>> {
+        #[cfg(target_os = "linux")]
+        return self.last_read.lock().clone();
+
+        #[cfg(not(target_os = "linux"))]
+        Some(crate::utils::color::get_system_accent_color())
+    }
 }
 
 #[async_trait::async_trait]
 impl AccentColorQuery for DesktopAccentColor {
     async fn accent_color(&self) -> Option<String> {
         #[cfg(target_os = "linux")]
-        return self.portal.read().await;
+        {
+            let color = self.portal.read().await;
+            *self.last_read.lock() = Some(color.clone());
+            color
+        }
 
         #[cfg(not(target_os = "linux"))]
         crate::utils::color::get_system_accent_color()

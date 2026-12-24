@@ -12,6 +12,7 @@ mod core;
 mod desktop;
 mod event_handler;
 mod ipc;
+mod native_dialog;
 mod setup;
 mod specta_export;
 mod startup_failure;
@@ -214,6 +215,9 @@ fn relocate_storage(
 pub fn run() -> std::process::ExitCode {
     // Nothing before the logger reaches a trace, so its share is logged.
     let started = std::time::Instant::now();
+    if let Some(code) = native_dialog::run_if_asked(std::env::args_os()) {
+        return code;
+    }
     rust_i18n::set_locale(utils::help::detect_system_i18n_key());
     // The one resolver: every later stage is given it, none looks the directories up again.
     // Every stage needs both roots, so a host that has none ends the process here.

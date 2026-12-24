@@ -1,0 +1,78 @@
+import { Button, ButtonKind, IconName, StatusKind, Theme } from "@nyanpasu-material";
+import { Header } from "parts.slint";
+
+// A question with two answers. Rust sizes the window to `opening-width` and
+// `opening-height`.
+export component DialogWindow inherits Window {
+    in property <string> heading;
+    in property <string> message;
+    in property <string> confirm-label;
+    in property <string> dismiss-label;
+    callback confirm;
+    callback dismiss;
+
+    out property <length> opening-width: 400px;
+    out property <length> opening-height: content.preferred-height;
+    title: "Clash Nyanpasu";
+    icon: @image-url("../../tauri/icons/128x128.png");
+    min-width: opening-width;
+    max-width: opening-width;
+    preferred-width: opening-width;
+    min-height: opening-height;
+    max-height: opening-height;
+    preferred-height: opening-height;
+    background: Theme.colors.surface;
+    default-font-family: Theme.font-family;
+    default-font-size: 14px;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        forward-focus: confirm-button;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+
+        content := VerticalLayout {
+            width: root.opening-width;
+            padding: 24px;
+            spacing: 16px;
+
+            Header {
+                kind: StatusKind.warning;
+                symbol: IconName.folder-open;
+                heading: root.heading;
+            }
+
+            Text {
+                text: root.message;
+                color: Theme.colors.on-surface-variant;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                padding-top: 8px;
+                spacing: 8px;
+                alignment: end;
+
+                Button {
+                    text: root.dismiss-label;
+                    kind: ButtonKind.text;
+                    clicked => {
+                        root.dismiss();
+                    }
+                }
+
+                confirm-button := Button {
+                    text: root.confirm-label;
+                    clicked => {
+                        root.confirm();
+                    }
+                }
+            }
+        }
+    }
+}

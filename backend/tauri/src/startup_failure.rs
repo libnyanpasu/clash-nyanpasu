@@ -6,6 +6,7 @@ use std::{
     process::{Command, Stdio},
 };
 
+use nyanpasu_crash_reporter::{DialogAnswer, DialogText};
 use nyanpasu_migration::child_result::{Failure, FailureStage, RevisionFailure};
 use nyanpasu_paths::PathResolver;
 use nyanpasu_utils::io::IoFailure;
@@ -387,6 +388,21 @@ pub(crate) fn ask_retry_unavailable_dir(
     eprintln!("{message}");
     let retry = t!("dialog.storage_location.retry").into_owned();
     let exit = t!("dialog.startup_failure.exit").into_owned();
+    let text = DialogText {
+        language: rust_i18n::locale().to_string(),
+        heading: t!("dialog.storage_location.heading").into_owned(),
+        message: message.clone().into_owned(),
+        confirm: retry.clone(),
+        dismiss: exit.clone(),
+    };
+    match crate::native_dialog::ask(&text) {
+        Ok(answer) => return answer == DialogAnswer::Confirmed,
+        Err(error) => {
+            let error = snafu::Report::from_error(&error);
+            tracing::error!(%error, "the storage location dialog is unavailable");
+            eprintln!("{error}");
+        }
+    }
     match MessageDialog::new()
         .set_level(MessageLevel::Error)
         .set_title("Clash Nyanpasu")

@@ -2,16 +2,23 @@ import type { ReactNode } from 'react'
 import {
   matchesAppWindow,
   resolveAppWindowKind,
+  sectionOfWindow,
   type AppWindowCondition,
   type AppWindowKind,
   type EditorWindowKind,
 } from '@/utils/app-window'
 import { useWindowLabel } from '@nyanpasu/platform/react'
+import type { NavigationSection } from '@nyanpasu/rpc/types'
 
 export type { AppWindowCondition, AppWindowKind, EditorWindowKind }
 
 export function useAppWindowKind(): AppWindowKind | null {
   return resolveAppWindowKind(useWindowLabel())
+}
+
+/** The page this window was opened for, or null in every other window. */
+export function useWindowSection(): NavigationSection | null {
+  return sectionOfWindow(useWindowLabel())
 }
 
 export function useMatchesAppWindow(when: AppWindowCondition): boolean {

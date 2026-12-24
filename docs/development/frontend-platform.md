@@ -29,12 +29,13 @@ Keep window classification and render gates in the application layer rather than
 Pure helpers live in `frontend/nyanpasu/src/utils/app-window.ts` (`@/utils/app-window`):
 
 - `EditorWindowKind` is `'editor-profile' | 'editor-css' | 'editor-dns-hosts'`.
-- `AppWindowKind` is `'main' | 'first-run' | 'tray-menu' | 'editor' | EditorWindowKind | 'unknown'`.
+- `AppWindowKind` is `'main' | 'first-run' | 'tray-menu' | 'section' | 'editor' | EditorWindowKind | 'unknown'`.
 - `resolveAppWindowKind(label)` maps backend window labels (from `backend/tauri/src/consts.rs` and `backend/tauri/src/window/kinds.rs`) to `AppWindowKind | null`:
   - `null` (browser or non-native runtime) stays `null`, orthogonal to `PlatformInfo.surface`. Use `PlatformBrowser` or `usePlatform()` for browser checks.
   - `'main'`, `'first-run'`, and `'tray-menu'` map directly.
   - `'editor-profile'` or `'editor-profile-*'` maps to `'editor-profile'`; `'editor-css'` or `'editor-css-*'` maps to `'editor-css'`; `'editor-dns-hosts'` maps to `'editor-dns-hosts'`.
   - `'editor'` or any other `'editor-*'` label maps to `'editor'`.
+  - `'section-<name>'` maps to `'section'` when `<name>` is a `NavigationSection`; `sectionOfWindow(label)` returns that page.
   - Any other non-null label maps to `'unknown'`.
 - `isEditorWindowKind(kind)` returns `true` for `'editor'` and all `EditorWindowKind` subtypes.
 - `matchesAppWindow(kind, condition)` accepts a single `AppWindowKind` or a non-empty OR array. `null` never matches. Matching `'editor'` matches `'editor'` as well as `'editor-profile'`, `'editor-css'`, and `'editor-dns-hosts'`.
@@ -42,11 +43,19 @@ Pure helpers live in `frontend/nyanpasu/src/utils/app-window.ts` (`@/utils/app-w
 
 React bindings live in `frontend/nyanpasu/src/components/window/app-window.tsx` (`@/components/window/app-window`):
 
-- Hooks: `useAppWindowKind()` (`AppWindowKind | null`) and `useMatchesAppWindow(when)`.
+- Hooks: `useAppWindowKind()` (`AppWindowKind | null`) `useMatchesAppWindow(when)`, and `useWindowSection()` (the page a `'section'` window was opened for, or `null`).
 - Generic render gate: `<AppWindow when={...} fallback={...}>`.
 - Short-named render gates: `<MainWindow>`, `<FirstRunWindow>`, `<TrayMenuWindow>`, `<EditorWindow>`, `<ProfileEditorWindow>`, `<CssEditorWindow>`, and `<DnsHostsEditorWindow>`.
 
 Do not compare `appWindow?.label() === '...'` directly in components or repeat `useState(createWindowAdapter)` across React hooks and components; read `useWindowAdapter()`, `useWindowLabel()`, `useAppWindowKind()`, or the window render gates instead.
+
+### Pages in their own window
+
+Each page of the navigation bar can move to a window of its own. The backend owns which pages have done so (`desktop/section_windows.rs`); the frontend reads the list with `useDetachedSections()` and never keeps a copy.
+
+- `SectionWindowsProvider` decides which window every navigation goes to, through one history blocker. Link to pages with ordinary router links; do not call `openSectionWindow` from a page.
+- A page that holds changes the user has not saved reports them with `useUnsavedDraft(hasDraft)`. `FloatingSaveDock` already does. The window asks before a draft is lost by moving the page or closing its window.
+- `src/utils/sections.ts` lists the pages. A new page of the navigation bar needs an entry there and in `NavigationSection` in `nyanpasu-config`.
 
 ## Transport and local adapters
 

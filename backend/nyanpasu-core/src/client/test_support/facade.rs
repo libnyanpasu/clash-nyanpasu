@@ -101,7 +101,10 @@ pub(crate) async fn test_client_from_typed_clients(
         backup_paths.script_storage_path().as_std_path(),
     )
     .expect("test script storage");
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let tasks = tokio_util::task::TaskTracker::new();
     let client = NyanpasuClient::with_parts(
+        super::test_activity(&shutdown, &tasks).await,
         None,
         BundleMetadata {
             is_portable: false,
@@ -155,8 +158,8 @@ pub(crate) async fn test_client_from_typed_clients(
         Some(Arc::new(crate::client::test_support::AnyAccelerator)),
         None,
         None,
-        tokio_util::sync::CancellationToken::new(),
-        tokio_util::task::TaskTracker::new(),
+        shutdown,
+        tasks,
     )
     .await
     .unwrap();
@@ -218,7 +221,10 @@ pub async fn test_client_with_profile_ports(
         backup_paths.script_storage_path().as_std_path(),
     )
     .expect("test script storage");
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let tasks = tokio_util::task::TaskTracker::new();
     let client = NyanpasuClient::with_parts(
+        super::test_activity(&shutdown, &tasks).await,
         None,
         BundleMetadata {
             is_portable: false,
@@ -264,8 +270,8 @@ pub async fn test_client_with_profile_ports(
         Some(Arc::new(crate::client::test_support::AnyAccelerator)),
         None,
         None,
-        tokio_util::sync::CancellationToken::new(),
-        tokio_util::task::TaskTracker::new(),
+        shutdown,
+        tasks,
     )
     .await
     .unwrap();
@@ -343,7 +349,10 @@ pub async fn test_client_with_materialization(
         backup_paths.script_storage_path().as_std_path(),
     )
     .expect("test script storage");
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let tasks = tokio_util::task::TaskTracker::new();
     let client = NyanpasuClient::with_parts(
+        super::test_activity(&shutdown, &tasks).await,
         None,
         BundleMetadata {
             is_portable: false,
@@ -397,8 +406,8 @@ pub async fn test_client_with_materialization(
         Some(Arc::new(crate::client::test_support::AnyAccelerator)),
         None,
         None,
-        tokio_util::sync::CancellationToken::new(),
-        tokio_util::task::TaskTracker::new(),
+        shutdown,
+        tasks,
     )
     .await
     .unwrap();

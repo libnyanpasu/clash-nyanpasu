@@ -41,7 +41,7 @@ export function EditorStatus({
     >
       <ActionButton
         className={cn(
-          'flex items-center gap-1.5 px-2 text-xs',
+          'flex min-w-0 items-center gap-1.5 px-2 text-xs',
           errors > 0 && 'text-error dark:text-error',
         )}
         disabled={!hasProblems}
@@ -66,7 +66,7 @@ export function EditorStatus({
       </ActionButton>
 
       <span
-        className="font-mono text-nowrap tabular-nums"
+        className="font-mono text-nowrap tabular-nums @max-md:hidden"
         data-slot="editor-status-position"
       >
         {m.editor_status_position({ line, column })}

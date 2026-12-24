@@ -38,6 +38,7 @@ export type {
   KvStoragePersistence,
   KvStorageProviderProps,
 } from './kv-storage-provider'
+export { useActivityFeed } from './activity-provider'
 export { KvStorageProvider, MutationProvider }
 export { ConfigurationStatusProvider, useConfigurationStatus }
 

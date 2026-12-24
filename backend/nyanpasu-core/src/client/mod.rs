@@ -724,6 +724,9 @@ impl NyanpasuClient {
             mutations.profiles.connect(notifications, gate, outcomes);
         }
         let updater = nyanpasu_updater::UpdaterClient::spawn(
+            Some(Arc::new(
+                activity.reporter(activity::Producer::CoreDownload),
+            )),
             updater_backend_factory(ports.clone()).map_err(|error| match error {
                 BackendFactoryError::LocateExecutable { source } => {
                     SetupError::LocateExecutable { source }

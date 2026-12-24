@@ -3,6 +3,7 @@
 
 mod actor;
 mod configuration;
+mod core_download;
 mod model;
 mod runtime;
 mod summary;

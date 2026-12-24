@@ -129,6 +129,7 @@ async fn setup() -> (
     });
     let shutdown = Shutdown::new();
     let client = UpdaterClient::spawn(
+        None,
         backend.clone(),
         Arc::new(UnusedInstaller),
         shutdown.token.clone(),
@@ -286,6 +287,7 @@ async fn the_shutdown_waits_for_an_install_in_progress() {
     });
     let shutdown = Shutdown::new();
     let client = UpdaterClient::spawn(
+        None,
         Arc::new(ReadyBackend),
         installer.clone(),
         shutdown.token.clone(),
@@ -350,6 +352,7 @@ async fn the_shutdown_waits_for_an_extraction_in_progress() {
     });
     let shutdown = Shutdown::new();
     let client = UpdaterClient::spawn(
+        None,
         backend.clone(),
         Arc::new(UnusedInstaller),
         shutdown.token.clone(),
@@ -382,6 +385,7 @@ struct RecordingInstaller {
 impl CoreUpdateInstaller for RecordingInstaller {
     async fn install(&self, artifact: PreparedCoreBinary) -> Result<()> {
         artifact.progress.restarting();
+        artifact.progress.finished(None);
         self.installed
             .send(artifact)
             .map_err(|_| anyhow!("test installation receiver dropped"))?;
@@ -392,11 +396,24 @@ impl CoreUpdateInstaller for RecordingInstaller {
     }
 }
 
+struct Updates(mpsc::UnboundedSender<UpdaterProgressState>);
+impl UpdaterObserver for Updates {
+    fn changed(&self, _: ClashCore, summary: UpdaterProgressSummary) {
+        let _ = self.0.send(summary.state);
+    }
+}
+
 async fn installing_client(
     error: Option<&'static str>,
-) -> (UpdaterClient, mpsc::UnboundedReceiver<PreparedCoreBinary>) {
+) -> (
+    UpdaterClient,
+    mpsc::UnboundedReceiver<PreparedCoreBinary>,
+    mpsc::UnboundedReceiver<UpdaterProgressState>,
+) {
+    let (tx, rx) = mpsc::unbounded_channel();
     let (installed, receiver) = mpsc::unbounded_channel();
     let client = UpdaterClient::spawn(
+        Some(Arc::new(Updates(tx))),
         Arc::new(ReadyBackend),
         Arc::new(RecordingInstaller { installed, error }),
         CancellationToken::new(),
@@ -404,12 +421,12 @@ async fn installing_client(
     )
     .await
     .unwrap();
-    (client, receiver)
+    (client, receiver, rx)
 }
 
 #[tokio::test]
 async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
-    let (client, mut installed) = installing_client(None).await;
+    let (client, mut installed, _updates) = installing_client(None).await;
     client.fetch_latest().await.unwrap();
     let id = client.update(ClashCore::Mihomo).await.unwrap();
     assert!(matches!(
@@ -425,14 +442,33 @@ async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
 
 #[tokio::test]
 async fn definitive_install_failure_allows_fresh_admission() {
-    let (client, mut installed) = installing_client(Some("permission denied")).await;
+    let (client, mut installed, mut updates) = installing_client(Some("permission denied")).await;
     client.fetch_latest().await.unwrap();
     let id = client.update(ClashCore::Mihomo).await.unwrap();
     assert!(
         matches!(settled_report(&client, id).await.state, UpdaterState::Failed(reason) if reason.contains("permission denied"))
     );
     let prepared = installed.try_recv().unwrap();
-    prepared.progress.finished(Some("permission denied"));
+    prepared.progress.finished(None);
+    prepared.progress.restarting();
+    assert!(matches!(
+        client.inspect(id).await.unwrap().state,
+        UpdaterState::Failed(_)
+    ));
+    let mut states = vec![];
+    while let Ok(state) = updates.try_recv() {
+        states.push(state)
+    }
+    assert_eq!(states.first(), Some(&UpdaterProgressState::Idle));
+    assert_eq!(states.last(), Some(&UpdaterProgressState::Failed));
+    assert!(!states.contains(&UpdaterProgressState::Done));
+    assert_eq!(
+        states
+            .iter()
+            .filter(|s| **s == UpdaterProgressState::Failed)
+            .count(),
+        1
+    );
     let retry = client.update(ClashCore::Mihomo).await.unwrap();
     assert_ne!(id, retry);
 }

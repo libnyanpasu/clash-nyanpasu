@@ -8,14 +8,14 @@ authors.workspace = true
 
 [dependencies]
 nyanpasu-diagnose = { path = '../nyanpasu-diagnose' }
-# Fluent log view, monospace font and window centring shared with the
+# Log view, monospace font and window centring shared with the
 # installer. It pins the same exact Slint version as below.
 nyanpasu-slint = { workspace = true }
+nyanpasu-material = { workspace = true }
 slint = { version = '=1.19.0', default-features = false, features = [
   'std',
   'compat-1-2',
   'renderer-software',
-  'unstable-fontique-012',
 ] }
 # Use the backend directly: Slint's selector enables muda 0.21, whose
 # Objective-C classes clash with Tauri's muda 0.22 on macOS. Internal Slint
@@ -41,6 +41,10 @@ i-slint-backend-winit = { version = '=1.19.0', default-features = false, feature
 ] }
 
 [dev-dependencies]
+nyanpasu-material = { workspace = true, features = ['testing'] }
+slint = { version = '=1.19.0', default-features = false, features = [
+  'unstable-fontique-012',
+] }
 nyanpasu-slint = { workspace = true, features = [
   'testing',
 ] }

@@ -14,6 +14,7 @@ use std::{
     },
 };
 
+use nyanpasu_material::{WindowTheme, apply_theme};
 use slint::{CloseRequestResponse, ComponentHandle as _, ModelRc, VecModel};
 use snafu::ResultExt as _;
 
@@ -86,6 +87,8 @@ pub enum RelocationProgress {
 /// Localized strings supplied by the host, independently of the OS language.
 #[derive(Debug, Clone)]
 pub struct RelocationText {
+    /// The language tag of the text, which chooses the form of Han characters.
+    pub language: String,
     pub heading_config: String,
     pub heading_data: String,
     pub heading_both: String,
@@ -175,7 +178,7 @@ pub fn show_relocation(
         }
     })
     .context(SelectBackendSnafu)?;
-    platform::configure_fonts();
+    platform::configure_fonts(&text.language);
     let window = ui::RelocationWindow::new().context(CreateWindowSnafu)?;
     opening.set(Some(window.as_weak()));
     fill_window(&window, &text, &plan);
@@ -249,6 +252,7 @@ pub(crate) fn fill_window(
     text: &RelocationText,
     plan: &RelocationPlan,
 ) {
+    apply_theme!(window, ui, &WindowTheme::default());
     window.set_heading(text.heading(&plan.moves).into());
     let rows: Vec<_> = plan
         .moves
@@ -265,7 +269,7 @@ pub(crate) fn fill_window(
         .iter()
         .map(|step| ui::RelocationStepRow {
             label: text.step(*step).into(),
-            state: StepState::Pending as i32,
+            state: ui::StepState::Waiting,
         })
         .collect();
     window.set_steps(ModelRc::new(VecModel::from(steps)));
@@ -339,14 +343,6 @@ pub(crate) fn bind_actions(
     });
 }
 
-/// How a step row is drawn; the values are the Slint `state` codes.
-#[derive(Debug, Clone, Copy)]
-enum StepState {
-    Pending = 0,
-    Running = 1,
-    Done = 2,
-}
-
 /// What the event loop does after an event.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
@@ -371,11 +367,11 @@ pub(crate) fn apply_event(
                 .enumerate()
                 .map(|(index, value)| ui::RelocationStepRow {
                     label: text.step(*value).into(),
-                    state: (match running {
-                        Some(running) if index < running => StepState::Done,
-                        Some(running) if index == running => StepState::Running,
-                        _ => StepState::Pending,
-                    }) as i32,
+                    state: match running {
+                        Some(running) if index < running => ui::StepState::Done,
+                        Some(running) if index == running => ui::StepState::Running,
+                        _ => ui::StepState::Waiting,
+                    },
                 })
                 .collect();
             window.set_steps(ModelRc::new(VecModel::from(rows)));

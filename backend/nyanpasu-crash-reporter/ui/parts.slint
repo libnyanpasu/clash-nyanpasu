@@ -1,0 +1,74 @@
+import { IconName, StatusKind, StatusShape, Theme } from "@nyanpasu-material";
+import { LogView } from "@nyanpasu-slint";
+
+// What the window is about: its icon, a title and what happened.
+export component Header inherits HorizontalLayout {
+    in property <StatusKind> kind;
+    in property <IconName> symbol;
+    in property <string> heading;
+    in property <string> description;
+    spacing: 16px;
+
+    VerticalLayout {
+        alignment: start;
+        StatusShape {
+            kind: root.kind;
+            icon: root.symbol;
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 4px;
+
+        Text {
+            text: root.heading;
+            color: Theme.colors.on-surface;
+            font-size: 22px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.colors.on-surface-variant;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component Caption inherits Text {
+    color: Theme.colors.on-surface-variant;
+    font-size: 12px;
+}
+
+export component Path inherits Text {
+    color: Theme.colors.on-surface;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+// Selectable text that opens at its top-left corner.
+export component Report inherits Rectangle {
+    in property <string> text;
+    in property <string> monospace-font;
+    // Lines a wheel notch scrolls the text: `nyanpasu_slint::wheel_lines()`.
+    in property <int> wheel-lines: 3;
+    // Characters a sideways notch scrolls it: `nyanpasu_slint::wheel_chars()`.
+    in property <int> wheel-chars: 3;
+    border-radius: 16px;
+    background: Theme.colors.card;
+    clip: true;
+    vertical-stretch: 1;
+
+    LogView {
+        text: root.text;
+        font-family: root.monospace-font;
+        selectable: true;
+        wrap: false;
+        follow-end: false;
+        wheel-lines: root.wheel-lines;
+        wheel-chars: root.wheel-chars;
+    }
+}

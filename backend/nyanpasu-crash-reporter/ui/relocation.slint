@@ -1,4 +1,5 @@
-import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
+import { Button, ButtonKind, IconName, Progress, StatusKind, StepMark, StepState, Theme } from "@nyanpasu-material";
+import { Caption, Header, Path } from "parts.slint";
 
 // One "from → to" line of the plan: a directory's label and its two locations.
 export struct RelocationRow {
@@ -7,37 +8,10 @@ export struct RelocationRow {
     target: string,
 }
 
-// One step of the plan. `state` is 0 pending, 1 running, 2 done.
+// One step of the plan.
 export struct RelocationStepRow {
     label: string,
-    state: int,
-}
-
-component StepMark inherits Rectangle {
-    in property <int> state;
-    width: 18px;
-    height: 18px;
-    border-radius: 9px;
-    border-width: root.state == 0 ? 1.5px : 0;
-    border-color: Palette.foreground.with-alpha(0.45);
-    background: root.state == 0 ? transparent : Palette.accent-background;
-    // Drawn, not a glyph: the check must not depend on the fallback fonts.
-    if root.state == 2: Path {
-        width: 12px;
-        height: 12px;
-        viewbox-width: 12;
-        viewbox-height: 12;
-        commands: "M 2 6.5 L 5 9.5 L 10.5 3";
-        stroke: Palette.accent-foreground;
-        stroke-width: 1.75px;
-        fill: transparent;
-    }
-    if root.state == 1: Rectangle {
-        width: 6px;
-        height: 6px;
-        border-radius: 3px;
-        background: Palette.accent-foreground;
-    }
+    state: StepState,
 }
 
 export component RelocationWindow inherits Window {
@@ -48,8 +22,9 @@ export component RelocationWindow inherits Window {
     preferred-width: opening-width;
     preferred-height: opening-height;
     min-width: 520px;
-    min-height: 480px;
-    background: Palette.background;
+    min-height: 500px;
+    background: Theme.colors.surface-low;
+    default-font-family: Theme.font-family;
     default-font-size: 14px;
 
     in property <string> heading;
@@ -85,53 +60,32 @@ export component RelocationWindow inherits Window {
     VerticalLayout {
         padding: 24px;
         spacing: 16px;
-        HorizontalLayout {
-            spacing: 12px;
-            if root.failed: Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: 16px;
-                background: Palette.color-scheme == ColorScheme.dark ? #FF99A4 : #C42B1C;
-                Text {
-                    text: "!";
-                    font-size: 24px;
-                    font-weight: 700;
-                    color: Palette.color-scheme == ColorScheme.dark ? black : white;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-            Text {
-                text: root.failed ? root.failed-heading : root.heading;
-                color: Palette.foreground;
-                font-size: 20px;
-                font-weight: 600;
-                wrap: word-wrap;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
+        Header {
+            kind: root.failed ? StatusKind.error : StatusKind.info;
+            symbol: root.failed ? IconName.priority-high : IconName.drive-file-move;
+            heading: root.failed ? root.failed-heading : root.heading;
         }
         VerticalLayout {
             spacing: 8px;
             for row in root.rows: VerticalLayout {
                 spacing: 2px;
-                Text { text: row.label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
-                Text { text: row.source; color: Palette.foreground; font-family: root.monospace-font; font-size: 12px; wrap: word-wrap; }
-                Text { text: "→ " + row.target; color: Palette.foreground; font-family: root.monospace-font; font-size: 12px; wrap: word-wrap; }
+                Caption { text: row.label; }
+                Path { text: row.source; font-family: root.monospace-font; }
+                Path { text: "→ " + row.target; font-family: root.monospace-font; }
             }
         }
         if !root.failed: VerticalLayout {
-            spacing: 10px;
+            spacing: 6px;
             for step in root.steps: HorizontalLayout {
-                spacing: 10px;
+                spacing: 12px;
                 VerticalLayout {
                     alignment: center;
-                    StepMark { state: step.state; }
+                    StepMark { width: 18px; height: 18px; state: step.state; }
                 }
                 Text {
                     text: step.label;
-                    color: step.state == 0 ? Palette.foreground.with-alpha(0.55) : Palette.foreground;
-                    font-weight: step.state == 1 ? 600 : 400;
+                    color: step.state == StepState.waiting ? Theme.colors.on-surface-variant : Theme.colors.on-surface;
+                    font-weight: step.state == StepState.running ? 600 : 400;
                     vertical-alignment: center;
                     wrap: word-wrap;
                     horizontal-stretch: 1;
@@ -140,25 +94,24 @@ export component RelocationWindow inherits Window {
         }
         if !root.failed: VerticalLayout {
             spacing: 6px;
-            if root.progress >= 0: ProgressIndicator { progress: root.progress; }
-            if root.progress < 0: ProgressIndicator { indeterminate: true; }
+            Progress { value: root.progress; indeterminate: root.progress < 0; label: root.heading; }
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: root.progress-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; horizontal-stretch: 0; }
-                Text { text: root.current-file; color: Palette.foreground.with-alpha(0.65); font-family: root.monospace-font; font-size: 12px; overflow: elide; horizontal-stretch: 1; }
+                Caption { text: root.progress-label; horizontal-stretch: 0; }
+                Caption { text: root.current-file; font-family: root.monospace-font; overflow: elide; horizontal-stretch: 1; }
             }
         }
         if root.failed: VerticalLayout {
             spacing: 12px;
             VerticalLayout {
                 spacing: 4px;
-                Text { text: root.reason-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
-                Text { text: root.reason; color: Palette.foreground; wrap: word-wrap; }
+                Caption { text: root.reason-label; }
+                Text { text: root.reason; color: Theme.colors.on-surface; wrap: word-wrap; }
             }
             if root.cleanup != "": VerticalLayout {
                 spacing: 4px;
-                Text { text: root.cleanup-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
-                Text { text: root.cleanup; color: Palette.foreground; wrap: word-wrap; }
+                Caption { text: root.cleanup-label; }
+                Text { text: root.cleanup; color: Theme.colors.on-surface; wrap: word-wrap; }
             }
         }
         // Takes the remaining height so the buttons stay at the bottom.
@@ -168,7 +121,7 @@ export component RelocationWindow inherits Window {
             Text {
                 text: root.status != "" ? root.status
                     : (!root.failed && !root.can-cancel && !root.cancelling) ? root.no-cancel-note : "";
-                color: root.status != "" ? (Palette.color-scheme == ColorScheme.dark ? #FFCC66 : #8A5700) : Palette.foreground.with-alpha(0.65);
+                color: root.status != "" ? Theme.colors.error : Theme.colors.on-surface-variant;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
@@ -176,11 +129,12 @@ export component RelocationWindow inherits Window {
             }
             if !root.failed: Button {
                 text: root.cancelling ? root.cancelling-label : root.cancel-label;
+                kind: ButtonKind.tonal;
                 enabled: root.can-cancel && !root.cancelling;
                 clicked => { root.cancel(); }
             }
-            if root.failed && root.has-log: Button { text: root.view-log-label; clicked => { root.view-log(); } }
-            if root.failed: Button { text: root.continue-label; primary: true; clicked => { root.continue-startup(); } }
+            if root.failed && root.has-log: Button { text: root.view-log-label; kind: ButtonKind.text; clicked => { root.view-log(); } }
+            if root.failed: Button { text: root.continue-label; clicked => { root.continue-startup(); } }
         }
     }
 }

@@ -40,6 +40,7 @@ pub(super) fn show(
         panic: details,
     };
     let text = ReporterText {
+        language: locale.into(),
         manual_heading: t!("dialog.crash_reporter.manual_heading").into_owned(),
         manual_description: t!("dialog.crash_reporter.manual_description").into_owned(),
         collecting: t!("dialog.crash_reporter.collecting").into_owned(),

@@ -1,8 +1,9 @@
-import { Button, Palette, ProgressIndicator } from "std-widgets.slint";
-import { Fluent, LogView } from "@nyanpasu-slint";
+import { Button, ButtonKind, IconName, Progress, Segmented, StatusKind, Theme } from "@nyanpasu-material";
+import { Caption, Header, Report } from "parts.slint";
 export { Palette } from "std-widgets.slint";
 export { StartupFailureWindow } from "startup-failure.slint";
 export { RelocationWindow } from "relocation.slint";
+export { StepState, Theme, ThemeMode, Tokens } from "@nyanpasu-material";
 
 // The host supplies its locale before showing the window.
 export global ReporterStrings {
@@ -21,59 +22,13 @@ export global ReporterStrings {
     in property <string> show-in-folder;
 }
 
-// Fluent has no segmented control in Slint's widget set: a pill of options in a
-// tinted track, the current one raised on the control fill.
-component Segmented {
-    in property <[string]> options;
-    in-out property <int> current;
-    height: 32px;
-
-    Rectangle {
-        border-radius: 6px;
-        background: Palette.alternate-background;
-        border-width: 1px;
-        border-color: Palette.border;
-    }
-    HorizontalLayout {
-        padding: 2px;
-        spacing: 2px;
-        for option[index] in root.options: Rectangle {
-            accessible-role: tab;
-            accessible-label: option;
-            accessible-item-selected: index == root.current;
-            accessible-action-default => { root.current = index; }
-            border-radius: 4px;
-            background: index == root.current ? Palette.control-background
-                : touch.has-hover ? Palette.control-background.with-alpha(0.5) : transparent;
-            border-width: index == root.current ? 1px : 0;
-            border-color: Palette.border;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                Text {
-                    text: option;
-                    color: Palette.foreground;
-                    font-size: 12px;
-                    font-weight: index == root.current ? 600 : 400;
-                    vertical-alignment: center;
-                }
-            }
-            touch := TouchArea {
-                clicked => { root.current = index; }
-            }
-        }
-    }
-}
-
-component DetailLabel inherits Text {
-    color: Palette.foreground.with-alpha(0.65);
-    font-size: 12px;
+component DetailLabel inherits Caption {
     vertical-alignment: top;
     horizontal-stretch: 0;
 }
 
 component DetailValue inherits Text {
-    color: Palette.foreground;
+    color: Theme.colors.on-surface;
     font-size: 12px;
     wrap: word-wrap;
     horizontal-stretch: 1;
@@ -89,7 +44,8 @@ export component ReporterWindow inherits Window {
     preferred-height: opening-height;
     min-width: 520px;
     min-height: 480px;
-    background: Palette.background;
+    background: Theme.colors.surface-low;
+    default-font-family: Theme.font-family;
     default-font-size: 14px;
     forward-focus: keys;
 
@@ -137,40 +93,12 @@ export component ReporterWindow inherits Window {
             padding: 24px;
             spacing: 16px;
 
-            HorizontalLayout {
-                spacing: 12px;
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    border-radius: 16px;
-                    // A crash is an error; a manual report only asks for one.
-                    background: !root.is-crash ? Palette.accent-background
-                        : Palette.color-scheme == ColorScheme.dark ? #FF99A4 : #C42B1C;
-                    Text {
-                        text: root.is-crash ? "!" : "?";
-                        font-size: 24px;
-                        font-weight: 700;
-                        color: !root.is-crash ? Palette.accent-foreground
-                            : Palette.color-scheme == ColorScheme.dark ? black : white;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-                VerticalLayout {
-                    spacing: 4px;
-                    Text {
-                        text: ReporterStrings.heading;
-                        font-size: 20px;
-                        font-weight: 600;
-                        color: Palette.foreground;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        text: ReporterStrings.description;
-                        color: Palette.foreground.with-alpha(0.65);
-                        wrap: word-wrap;
-                    }
-                }
+            // A crash is an error; a manual report only asks for one.
+            Header {
+                kind: root.is-crash ? StatusKind.error : StatusKind.info;
+                symbol: IconName.bug-report;
+                heading: ReporterStrings.heading;
+                description: ReporterStrings.description;
             }
 
             GridLayout {
@@ -201,15 +129,20 @@ export component ReporterWindow inherits Window {
                     spacing: 8px;
                     Text {
                         text: root.progress-label;
-                        color: root.has-problems ? (Palette.color-scheme == ColorScheme.dark ? #FFCC66 : #8A5700) : Palette.foreground;
+                        color: root.has-problems ? Theme.colors.error : Theme.colors.on-surface;
                         wrap: word-wrap;
                         horizontal-stretch: 1;
                         vertical-alignment: center;
                         font-size: 12px;
                     }
-                    if root.finished && root.archive-path != "": Button { text: ReporterStrings.show-in-folder; clicked => { root.show-archive(); } }
+                    if root.finished && root.archive-path != "": Button {
+                        text: ReporterStrings.show-in-folder;
+                        kind: ButtonKind.tonal;
+                        icon: IconName.folder-open;
+                        clicked => { root.show-archive(); }
+                    }
                 }
-                if !root.finished: ProgressIndicator { progress: root.progress; }
+                if !root.finished: Progress { value: root.progress; label: root.progress-label; }
             }
 
             VerticalLayout {
@@ -217,13 +150,14 @@ export component ReporterWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     if root.is-crash: Segmented {
+                        width: 320px;
                         options: [ReporterStrings.backtrace, ReporterStrings.environment];
-                        current <=> root.pane;
+                        selected: root.pane;
+                        takes-focus: true;
+                        picked(index) => { root.pane = index; }
                     }
-                    if !root.is-crash: Text {
+                    if !root.is-crash: Caption {
                         text: ReporterStrings.environment;
-                        color: Palette.foreground;
-                        font-size: 12px;
                         font-weight: 600;
                         vertical-alignment: center;
                     }
@@ -236,39 +170,17 @@ export component ReporterWindow inherits Window {
                     // A view per pane, so that each pane opens at its top-left
                     // corner instead of where the other one was scrolled to;
                     // within a pane the scroll position stays as text arrives.
-                    if root.shows-backtrace: LogView {
+                    if root.shows-backtrace: Report {
                         text: root.backtrace-text;
-                        font-family: root.monospace-font;
-                        selectable: true;
-                        wrap: false;
-                        follow-end: false;
+                        monospace-font: root.monospace-font;
                         wheel-lines: root.wheel-lines;
                         wheel-chars: root.wheel-chars;
                     }
-                    if !root.shows-backtrace: LogView {
+                    if !root.shows-backtrace: Report {
                         text: root.environment-text;
-                        font-family: root.monospace-font;
-                        selectable: true;
-                        wrap: false;
-                        follow-end: false;
+                        monospace-font: root.monospace-font;
                         wheel-lines: root.wheel-lines;
                         wheel-chars: root.wheel-chars;
-                    }
-                    // Fluent's button fill is translucent: an opaque backing in
-                    // the report card's colour keeps long lines from showing
-                    // through.
-                    Rectangle {
-                        x: section-copy.x;
-                        y: section-copy.y;
-                        width: section-copy.width;
-                        height: section-copy.height;
-                        visible: section-copy.visible;
-                        border-radius: 4px;
-                        background: Palette.background;
-                        Rectangle {
-                            border-radius: 4px;
-                            background: Fluent.card;
-                        }
                     }
                     // Clear of the vertical scroll bar; shown while the pointer
                     // is over the report or the keyboard is on the button.
@@ -276,6 +188,7 @@ export component ReporterWindow inherits Window {
                         x: parent.width - self.width - 20px;
                         y: 8px;
                         text: ReporterStrings.copy-section;
+                        kind: ButtonKind.tonal;
                         visible: report-hover.has-hover || self.has-focus;
                         clicked => { root.copy-section(root.shown-text); }
                     }
@@ -286,23 +199,24 @@ export component ReporterWindow inherits Window {
                 spacing: 8px;
                 Button {
                     text: ReporterStrings.copy;
+                    kind: ButtonKind.tonal;
                     clicked => { root.copy-report(); }
                 }
                 Text {
                     text: root.status;
                     wrap: word-wrap;
-                    color: Palette.foreground.with-alpha(0.65);
+                    color: Theme.colors.on-surface-variant;
                     font-size: 12px;
                     horizontal-stretch: 1;
                     vertical-alignment: center;
                 }
                 Button {
                     text: ReporterStrings.close;
+                    kind: ButtonKind.text;
                     clicked => { root.close-report(); }
                 }
                 issue-button := Button {
                     text: ReporterStrings.report-issue;
-                    primary: true;
                     enabled: root.finished;
                     clicked => { root.report-issue(); }
                 }

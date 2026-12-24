@@ -5,6 +5,7 @@ use std::{
     rc::Rc,
 };
 
+use nyanpasu_material::{WindowTheme, apply_theme};
 use slint::ComponentHandle as _;
 use snafu::ResultExt as _;
 
@@ -24,6 +25,8 @@ pub struct StartupFailureInput {
 
 /// Localized startup text supplied by the host, independently of the OS language.
 pub struct StartupFailureText {
+    /// The language tag of the text, which chooses the form of Han characters.
+    pub language: String,
     pub heading: String,
     pub description: String,
     pub recovery: String,
@@ -64,7 +67,7 @@ pub fn show_startup_failure(
         }
     })
     .context(SelectBackendSnafu)?;
-    platform::configure_fonts();
+    platform::configure_fonts(&text.language);
     let window = ui::StartupFailureWindow::new().context(CreateWindowSnafu)?;
     opening.set(Some(window.as_weak()));
     fill_window(&window, &input, text);
@@ -93,6 +96,7 @@ pub(crate) fn fill_window(
     input: &StartupFailureInput,
     text: &StartupFailureText,
 ) {
+    apply_theme!(window, ui, &WindowTheme::default());
     window.set_heading(text.heading.as_str().into());
     window.set_description(text.description.as_str().into());
     window.set_recovery(text.recovery.as_str().into());

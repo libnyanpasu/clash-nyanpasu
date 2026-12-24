@@ -1,0 +1,171 @@
+import { Curve, DownloadReading, Ink, Logo, Reading, UploadReading } from "parts.slint";
+import { Statistic } from "state.slint";
+
+// The content of one widget layout. Rust and the window read the metrics.
+component Content inherits Rectangle {
+    in property <Ink> ink;
+    in property <bool> pressed;
+    // Whether every value is drawn whole, for the render tests. Linked to the
+    // window, which creates the content on condition and cannot read it.
+    in-out property <bool> values-fit;
+    in property <bool> fits;
+    init => {
+        values-fit = fits;
+    }
+    changed fits => {
+        values-fit = fits;
+    }
+}
+
+// Speeds over totals, one column per direction.
+export component NumbersLarge inherits Content {
+    fits: download.fits && upload.fits && download-total.fits && upload-total.fits;
+
+    Logo {
+        x: 14px;
+        height: 34px;
+        ink: root.ink;
+        pressed: root.pressed;
+    }
+
+    download := DownloadReading { x: 56px; y: 11px; room: 84px; font-size: 17px; ink: root.ink; }
+    upload := UploadReading { x: 142px; y: 11px; room: 84px; font-size: 17px; ink: root.ink; }
+
+    download-total := Reading {
+        x: 71px;
+        y: 35px;
+        room: 66px;
+        font-size: 10px;
+        font-weight: 400;
+        has-icon: false;
+        amount: Statistic.download-total;
+        ink: root.ink;
+        text-color: root.ink.muted;
+    }
+    upload-total := Reading {
+        x: 157px;
+        y: 35px;
+        room: 66px;
+        font-size: 10px;
+        font-weight: 400;
+        has-icon: false;
+        amount: Statistic.upload-total;
+        ink: root.ink;
+        text-color: root.ink.muted;
+    }
+}
+
+export component NumbersSmall inherits Content {
+    fits: download.fits && upload.fits;
+
+    Logo {
+        x: 9px;
+        height: 22px;
+        ink: root.ink;
+        pressed: root.pressed;
+    }
+
+    download := DownloadReading { x: 34px; y: 4px; room: 66px; font-size: 11px; icon-size: 10px; ink: root.ink; }
+    upload := UploadReading { x: 34px; y: 18px; room: 66px; font-size: 11px; icon-size: 10px; ink: root.ink; }
+}
+
+export component CurveLarge inherits Content {
+    fits: download.fits && upload.fits && download-total.fits;
+
+    Curve {
+        y: parent.height - self.height;
+        height: 28px;
+        ink: root.ink;
+    }
+
+    Logo {
+        x: parent.width - self.width - 14px;
+        y: 12px;
+        height: 38px;
+        ink: root.ink;
+        pressed: root.pressed;
+    }
+
+    download := DownloadReading { x: 14px; y: 9px; room: 142px; font-size: 24px; unit-size: 12px; icon-size: 16px; ink: root.ink; }
+    upload := UploadReading { x: 16px; y: 42px; room: 74px; font-size: 12px; ink: root.ink; }
+    download-total := Reading {
+        x: 96px;
+        y: 44px;
+        room: 64px;
+        font-size: 10px;
+        font-weight: 400;
+        has-icon: false;
+        amount: Statistic.download-total;
+        ink: root.ink;
+        text-color: root.ink.muted;
+    }
+}
+
+export component CurveSmall inherits Content {
+    fits: download.fits;
+
+    Curve {
+        y: parent.height - self.height;
+        height: 14px;
+        ink: root.ink;
+    }
+
+    download := DownloadReading { x: 10px; y: 4px; room: 96px; font-size: 15px; ink: root.ink; }
+}
+
+export component TintedLarge inherits Content {
+    in property <bool> monochrome;
+    fits: download.fits && upload.fits && download-total.fits && upload-total.fits;
+
+    // Looks out of the bottom edge.
+    Logo {
+        x: parent.width - self.width - 14px;
+        y: 14px;
+        height: 56px;
+        ink: root.ink;
+        monochrome: root.monochrome;
+        pressed: root.pressed;
+    }
+
+    download := DownloadReading { x: 16px; y: 12px; room: 82px; font-size: 15px; ink: root.ink; }
+    upload := UploadReading { x: 16px; y: 34px; room: 82px; font-size: 15px; ink: root.ink; }
+
+    download-total := Reading {
+        x: 102px;
+        y: 16px;
+        room: 48px;
+        font-size: 10px;
+        font-weight: 400;
+        has-icon: false;
+        amount: Statistic.download-total;
+        ink: root.ink;
+        text-color: root.ink.muted;
+    }
+    upload-total := Reading {
+        x: 102px;
+        y: 38px;
+        room: 48px;
+        font-size: 10px;
+        font-weight: 400;
+        has-icon: false;
+        amount: Statistic.upload-total;
+        ink: root.ink;
+        text-color: root.ink.muted;
+    }
+}
+
+export component TintedSmall inherits Content {
+    in property <bool> monochrome;
+    fits: download.fits && upload.fits;
+
+    Logo {
+        x: 12px;
+        height: 18px;
+        ink: root.ink;
+        monochrome: root.monochrome;
+        pressed: root.pressed;
+    }
+
+    download := DownloadReading { x: 35px; room: 68px; font-size: 11px; icon-size: 10px; ink: root.ink; }
+    upload := UploadReading { x: 106px; room: 68px; font-size: 11px; icon-size: 10px; ink: root.ink; }
+}

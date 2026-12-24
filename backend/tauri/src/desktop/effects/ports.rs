@@ -1,9 +1,7 @@
 //! Locale, tray and widget capabilities consumed by presentation execution.
 
-use nyanpasu_config::application::{
-    I18nLanguage, NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogoSource,
-};
-use nyanpasu_core::client::effects::plan::{TrayView, WidgetLogoState};
+use nyanpasu_config::application::{I18nLanguage, NetworkStatisticWidgetLogoSource};
+use nyanpasu_core::client::effects::plan::{TrayView, WidgetDesired, WidgetLogoState};
 use nyanpasu_runtime_values::configuration::EffectFailureCode;
 use nyanpasu_widget_protocol::ipc::WidgetIpcError;
 use snafu::Snafu;
@@ -68,13 +66,16 @@ pub enum WidgetError {
     CreateIpcServer { source: WidgetIpcError },
     #[snafu(display("could not hand the app's output to the widget"))]
     DuplicateStdio { source: std::io::Error },
-    #[snafu(display("could not spawn the {variant} widget"))]
-    SpawnWidget {
-        variant: String,
-        source: std::io::Error,
-    },
+    #[snafu(display("could not spawn the widget"))]
+    SpawnWidget { source: std::io::Error },
     #[snafu(display("the widget did not connect back"))]
     ConnectWidget { source: WidgetIpcError },
+    #[snafu(display("could not send the message to the widget"))]
+    SendToWidget { source: WidgetIpcError },
+    #[snafu(display("the widget did not take the message in time"))]
+    SendTimedOut,
+    #[snafu(display("no widget is running"))]
+    NotRunning,
     #[snafu(display("the widget process exited before it connected: {status}"))]
     WidgetExited { status: String },
     #[snafu(display("could not wait for the widget process"))]
@@ -94,11 +95,11 @@ impl WidgetError {
     }
 }
 
-/// Drives the network statistic widget towards a desired configuration.
+/// Drives the network statistic widget towards what it should show.
 #[async_trait::async_trait]
 #[cfg_attr(test, mockall::automock)]
 pub trait WidgetController: Send + Sync + 'static {
-    async fn apply(&self, config: NetworkStatisticWidgetConfig) -> Result<(), WidgetError>;
+    async fn apply(&self, desired: WidgetDesired) -> Result<(), WidgetError>;
     /// Shows the icon of `state` from `source`: in the running widget now,
     /// and in every widget started later.
     async fn show_logo(

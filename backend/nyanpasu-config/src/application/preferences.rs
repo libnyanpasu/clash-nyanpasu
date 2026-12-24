@@ -24,8 +24,8 @@ use crate::request::{FieldsRejected, reject_present};
 use super::{
     CoreLogSettings, I18nLanguage, IpLookupProvider, LoggingLevel, NetworkStatisticWidgetConfig,
     NetworkStatisticWidgetLogo, NyanpasuAppConfigPatch, ProxiesSelectorMode, ReleaseChannel,
-    SectionOpenSettingsPatch, StunServer, ThemeMode, TrafficRetention, TrayLeftClickAction,
-    TrayMenuMode, TrayNormalIconTone, UpdateSource, WindowCloseSettingsPatch,
+    SectionOpenSettingsPatch, StatisticWidgetStyle, StunServer, ThemeMode, TrafficRetention,
+    TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, UpdateSource, WindowCloseSettingsPatch,
 };
 
 /// A patch of the ordinary preferences.
@@ -79,6 +79,7 @@ pub struct ApplicationPreferencesPatch {
     pub window_close: WindowCloseSettingsPatch,
     pub section_open: SectionOpenSettingsPatch,
     pub network_statistic_widget: Option<NetworkStatisticWidgetConfig>,
+    pub network_statistic_widget_style: Option<StatisticWidgetStyle>,
     pub network_statistic_widget_logo: Option<NetworkStatisticWidgetLogo>,
     pub traffic_retention: Option<TrafficRetention>,
     pub enable_local_ip_probe: Option<bool>,
@@ -143,6 +144,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             window_close,
             section_open,
             network_statistic_widget,
+            network_statistic_widget_style,
             network_statistic_widget_logo,
             traffic_retention,
             remote_access,
@@ -208,6 +210,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             window_close,
             section_open,
             network_statistic_widget,
+            network_statistic_widget_style,
             network_statistic_widget_logo,
             traffic_retention,
             enable_local_ip_probe,
@@ -256,6 +259,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             window_close,
             section_open,
             network_statistic_widget,
+            network_statistic_widget_style,
             network_statistic_widget_logo,
             traffic_retention,
             enable_local_ip_probe,
@@ -299,6 +303,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             window_close,
             section_open,
             network_statistic_widget,
+            network_statistic_widget_style,
             network_statistic_widget_logo,
             traffic_retention,
             enable_local_ip_probe,

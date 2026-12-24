@@ -31,10 +31,12 @@ use crate::{
             TauriWindowControl,
         },
         main_thread::TauriMainThread,
+        rpc_host::DesktopAccentColor,
         script_extensions::DesktopScriptExtensions,
         ui_effects::adapters::{
             RustI18nLocaleSink, TauriTrayRefresher, TauriWidgetController, TracingLoggerRefresher,
         },
+        widget_commands::ClientWidgetCommands,
     },
     desktop::{
         effects::{ports::LocaleSink, presentation::PresentationEffectExecutor},
@@ -360,12 +362,15 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // read of the OS settings.
     let os_proxy: Arc<dyn OsProxyPort> = Arc::new(SysproxyOsProxy);
     let span = tracing::info_span!("spawn_effect_owners").entered();
+    // One reader, so a new window can be handed what the last read found.
+    let accent_color = Arc::new(DesktopAccentColor::default());
     let (effects, widget_controller) = build_application_effects(
         activity.reporter(nyanpasu_core::client::activity::Producer::Guard),
         &app_handle,
         main_thread.clone(),
         os_proxy.clone(),
         &paths,
+        accent_color.clone(),
         hotkey_tx,
         logger_reload,
         &shutdown,
@@ -660,8 +665,6 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         &shutdown,
         crate::desktop::logo_easter_egg::follow_days(app_handle.clone()),
     ));
-    // One reader, so a new window can be handed what the last read found.
-    let accent_color = Arc::new(crate::adapters::rpc_host::DesktopAccentColor::default());
     app.manage(accent_color.clone());
     // Read once before the first window asks for it.
     #[cfg(target_os = "linux")]
@@ -695,6 +698,10 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // startup effect reconcile like every other effect.
     let span = tracing::info_span!("setup_widget").entered();
     let widget_manager = tauri::async_runtime::block_on(crate::widget::setup(
+        Arc::new(ClientWidgetCommands::new(
+            client.clone(),
+            app_handle.clone(),
+        )),
         client.subscribe_clash_connections(),
         shutdown.child_token(),
         &tasks,
@@ -702,6 +709,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     widget_controller
         .install(Arc::new(widget_manager))
         .context(InstallWidgetSnafu)?;
+    tauri::async_runtime::spawn(track_until_shutdown(&tasks, &shutdown, async move {
+        widget_controller.follow_accent().await;
+    }));
     drop(span);
     app.manage(client);
 
@@ -789,11 +799,7 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
         service_prompt: Some(Arc::new(crate::adapters::rpc_host::OsServiceInstallPrompt)),
-        accent_color: Some(
-            app.state::<Arc<crate::adapters::rpc_host::DesktopAccentColor>>()
-                .inner()
-                .clone(),
-        ),
+        accent_color: Some(app.state::<Arc<DesktopAccentColor>>().inner().clone()),
         host_environment: nyanpasu_rpc::ports::HostEnvironment {
             is_appimage: *crate::consts::IS_APPIMAGE,
         },
@@ -976,6 +982,7 @@ fn build_application_effects(
     main_thread: Arc<dyn MainThreadExecutor>,
     os_proxy: Arc<dyn OsProxyPort>,
     paths: &PathResolver,
+    accent_color: Arc<DesktopAccentColor>,
     hotkey_tx: tokio::sync::mpsc::UnboundedSender<HotkeyAction>,
     logger_reload: std::sync::mpsc::Sender<ReloadSignal>,
     shutdown: &CancellationToken,
@@ -1026,7 +1033,7 @@ fn build_application_effects(
     ))
     .context(SpawnHotkeysSnafu)?;
 
-    let widget = Arc::new(TauriWidgetController::new(paths.clone()));
+    let widget = Arc::new(TauriWidgetController::new(paths.clone(), accent_color));
     let presentation = Arc::new(PresentationEffectExecutor::new(
         hotkeys,
         Arc::new(PlatformAcceleratorValidator),

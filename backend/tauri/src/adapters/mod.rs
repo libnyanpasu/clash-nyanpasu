@@ -14,5 +14,6 @@ pub(crate) mod main_thread;
 pub(crate) mod os_notification;
 pub(crate) mod script_extensions;
 pub(crate) mod ui_effects;
+pub(crate) mod widget_commands;
 
 pub mod rpc_host;

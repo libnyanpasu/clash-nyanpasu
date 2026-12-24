@@ -57,6 +57,23 @@
     "tun_mode": "TUN 모드",
     "transparent_proxy": "투명 프록시"
   },
+  "widget": {
+    "rule": "규칙",
+    "global": "글로벌",
+    "direct": "다이렉트",
+    "switch_to_small": "간략하게 전환",
+    "switch_to_large": "상세하게 전환",
+    "settings": "위젯 설정",
+    "hide": "위젯 숨기기",
+    "view_reason": "클릭하여 이유 보기",
+    "failed": {
+      "system_proxy": "시스템 프록시를 전환하지 못했습니다",
+      "tun_mode": "TUN 모드를 전환하지 못했습니다",
+      "mode": "모드를 전환하지 못했습니다",
+      "widget": "위젯을 변경하지 못했습니다",
+      "window": "창을 열지 못했습니다"
+    }
+  },
   "dialog": {
     "crash_reporter": {
       "heading": "Clash Nyanpasu에 문제가 발생하여 종료되었습니다",

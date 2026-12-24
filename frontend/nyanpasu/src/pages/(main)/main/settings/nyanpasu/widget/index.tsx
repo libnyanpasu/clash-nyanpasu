@@ -8,6 +8,7 @@ import NetworkStatisticWidgetIconConfig from './_modules/network-statistic-widge
 import NetworkStatisticWidgetLogoFollowStateSwitch from './_modules/network-statistic-widget-logo-follow-state-switch'
 import NetworkStatisticWidgetLogoSourceSelector from './_modules/network-statistic-widget-logo-source-selector'
 import NetworkStatisticWidgetSelector from './_modules/network-statistic-widget-selector'
+import NetworkStatisticWidgetStyleSelector from './_modules/network-statistic-widget-style-selector'
 
 export const Route = createFileRoute('/(main)/main/settings/nyanpasu/widget/')({
   component: RouteComponent,
@@ -18,7 +19,7 @@ function RouteComponent() {
   const { value: widget } = useSetting('network_statistic_widget')
   const { value: logo } = useSetting('network_statistic_widget_logo')
 
-  // The logo settings only matter while a widget shows.
+  // The style and logo settings only matter while a widget shows.
   const enabled = widget?.kind === 'enabled'
 
   return (
@@ -34,6 +35,8 @@ function RouteComponent() {
 
             <SettingsGroup>
               <NetworkStatisticWidgetSelector />
+
+              {enabled && <NetworkStatisticWidgetStyleSelector />}
 
               {enabled && <NetworkStatisticWidgetLogoFollowStateSwitch />}
 

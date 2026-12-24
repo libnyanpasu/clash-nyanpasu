@@ -88,6 +88,9 @@ nyanpasu-log-preview = { path = 'nyanpasu-runtime/crates/nyanpasu-utils/log-prev
 # projects. One `rev` for all: they depend on each other, and Slint is pinned
 # to one version across them.
 nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-material = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657', features = [
+  'ripple'
+] }
 nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 

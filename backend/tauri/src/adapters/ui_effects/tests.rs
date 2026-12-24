@@ -1,6 +1,9 @@
 //! Concrete adapter and host shutdown tests over injected capabilities.
 
-use super::{adapters::TauriWidgetController, ports::MockWidgetRuntime};
+use super::{
+    adapters::TauriWidgetController,
+    ports::{MockWidgetCommands, MockWidgetRuntime},
+};
 use crate::desktop::{
     effects::{
         ports::{
@@ -13,33 +16,60 @@ use crate::desktop::{
     },
     hotkey::ports::{HotkeyActionSink, ShortcutError, ShortcutRegistrar},
 };
-use nyanpasu_config::application::{LoggingLevel, NetworkStatisticWidgetConfig, NyanpasuAppConfig};
+use nyanpasu_color::Argb;
+use nyanpasu_config::application::{
+    I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NyanpasuAppConfig,
+};
 use nyanpasu_contracts::system_proxy::{
     MockOsProxyPort, MockPacPort, OsProxyConfig, OsProxyError, OsProxyPort, PacError, PacPort,
 };
 use nyanpasu_core::client::effects::{
-    plan::ApplicationEffectPlan,
+    plan::{ApplicationEffectPlan, WidgetDesired, WidgetView},
     ports::{ApplicationEffectsPort, LogRotation, LoggerRefresher, MockLoggerRefresher},
     status::{EffectHealth, EffectRevision, EffectStatus},
 };
+use nyanpasu_rpc::ports::AccentColorQuery;
 use nyanpasu_runtime_values::{
     configuration::{EffectFailureCode, EffectKind},
     hotkey::{HotkeyAction, HotkeyParseError},
 };
-use nyanpasu_widget_protocol::StatisticWidgetVariant;
+use nyanpasu_widget_protocol::{Message, StatisticWidgetVariant};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
+/// Counts how often the accent color is read.
+struct FakeAccentColor {
+    reads: AtomicUsize,
+    color: Mutex<&'static str>,
+}
+
+impl Default for FakeAccentColor {
+    fn default() -> Self {
+        Self {
+            reads: AtomicUsize::new(0),
+            color: Mutex::new("#0A141E"),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl AccentColorQuery for FakeAccentColor {
+    async fn accent_color(&self) -> Option<String> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Some((*self.color.lock().unwrap()).to_owned())
+    }
+}
+
 /// A controller whose icon paths lead nowhere: the widget logo is the bundled
 /// cat.
 fn widget_controller() -> TauriWidgetController {
-    TauriWidgetController::new(nyanpasu_core::utils::test_support::test_paths(
-        "/nonexistent/config",
-        "/nonexistent/data",
-    ))
+    TauriWidgetController::new(
+        nyanpasu_core::utils::test_support::test_paths("/nonexistent/config", "/nonexistent/data"),
+        Arc::new(FakeAccentColor::default()),
+    )
 }
 
 fn controller_with(runtime: MockWidgetRuntime) -> TauriWidgetController {
@@ -84,7 +114,7 @@ async fn widget_logo_hands_the_resolved_icon_to_the_runtime() {
         &mascot,
     )
     .unwrap();
-    let controller = TauriWidgetController::new(paths);
+    let controller = TauriWidgetController::new(paths, Arc::new(FakeAccentColor::default()));
     let mut runtime = MockWidgetRuntime::new();
     let expected = nyanpasu_widget_protocol::Logo::Image(mascot);
     runtime
@@ -115,8 +145,12 @@ async fn widget_logo_before_the_runtime_is_installed_is_unavailable() {
     assert!(matches!(error, WidgetError::Unavailable));
 }
 
+fn desired_view() -> WidgetView {
+    super::widget_content::tests::view(I18nLanguage::English)
+}
+
 #[tokio::test]
-async fn widget_same_variant_is_a_noop() {
+async fn an_unchanged_widget_is_left_alone() {
     let mut runtime = MockWidgetRuntime::new();
     runtime
         .expect_start()
@@ -125,19 +159,90 @@ async fn widget_same_variant_is_a_noop() {
     runtime
         .expect_is_running()
         .returning(|| Box::pin(async { true }));
+    runtime.expect_send().never();
     runtime.expect_stop().never();
     let controller = controller_with(runtime);
 
-    let desired = NetworkStatisticWidgetConfig::Enabled(StatisticWidgetVariant::Small);
-    controller.apply(desired).await.expect("first apply starts");
+    let desired = WidgetDesired::Enabled(desired_view());
+    controller
+        .apply(desired.clone())
+        .await
+        .expect("first apply starts");
     controller
         .apply(desired)
         .await
         .expect("a repeated apply is accepted");
 }
 
+/// The widget stays where the user put it: a new layout reaches the running
+/// process instead of a new one.
 #[tokio::test]
-async fn widget_variant_change_restarts_the_widget() {
+async fn a_change_is_sent_to_the_running_widget() {
+    let mut runtime = MockWidgetRuntime::new();
+    runtime
+        .expect_start()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    runtime
+        .expect_is_running()
+        .returning(|| Box::pin(async { true }));
+    runtime
+        .expect_send()
+        .withf(|message| {
+            matches!(message, Message::UpdateLayout(layout)
+                if layout.variant == StatisticWidgetVariant::Small)
+        })
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    let controller = controller_with(runtime);
+
+    let mut view = desired_view();
+    controller
+        .apply(WidgetDesired::Enabled(view.clone()))
+        .await
+        .expect("first apply starts");
+    view.variant = StatisticWidgetVariant::Small;
+    controller
+        .apply(WidgetDesired::Enabled(view))
+        .await
+        .expect("the running widget takes the change");
+}
+
+#[tokio::test]
+async fn a_widget_that_missed_a_change_is_started_with_it() {
+    let mut runtime = MockWidgetRuntime::new();
+    let mut in_order = mockall::Sequence::new();
+    for tun in [false, true] {
+        runtime
+            .expect_start()
+            .withf(move |content| content.state.tun == tun)
+            .times(1)
+            .in_sequence(&mut in_order)
+            .returning(|_| Box::pin(async { Ok(()) }));
+    }
+    runtime
+        .expect_is_running()
+        .returning(|| Box::pin(async { true }));
+    runtime
+        .expect_send()
+        .times(1)
+        .returning(|_| Box::pin(async { Err(WidgetError::SendTimedOut) }));
+    let controller = controller_with(runtime);
+
+    let mut view = desired_view();
+    controller
+        .apply(WidgetDesired::Enabled(view.clone()))
+        .await
+        .expect("first apply starts");
+    view.tun = true;
+    controller
+        .apply(WidgetDesired::Enabled(view))
+        .await
+        .expect("the widget is started again");
+}
+
+#[tokio::test]
+async fn a_widget_that_is_gone_is_started_again() {
     let mut runtime = MockWidgetRuntime::new();
     runtime
         .expect_start()
@@ -145,21 +250,128 @@ async fn widget_variant_change_restarts_the_widget() {
         .returning(|_| Box::pin(async { Ok(()) }));
     runtime
         .expect_is_running()
-        .returning(|| Box::pin(async { true }));
+        .returning(|| Box::pin(async { false }));
+    runtime.expect_send().never();
     let controller = controller_with(runtime);
 
+    for _ in 0..2 {
+        controller
+            .apply(WidgetDesired::Enabled(desired_view()))
+            .await
+            .expect("a widget starts");
+    }
+}
+
+/// Reading the accent color asks the desktop, so a change of anything but the
+/// theme keeps the color the widget already has.
+#[tokio::test]
+async fn the_accent_color_is_read_only_for_a_theme_without_a_color() {
+    let mut runtime = MockWidgetRuntime::new();
+    runtime
+        .expect_start()
+        .withf(|content| content.appearance.options.source == Some(Argb::from_rgb(10, 20, 30)))
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    runtime
+        .expect_is_running()
+        .returning(|| Box::pin(async { true }));
+    let own = Argb::from_rgb(1, 2, 3);
+    runtime
+        .expect_send()
+        .withf(|message| matches!(message, Message::UpdateState(_)))
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    runtime
+        .expect_send()
+        .withf(move |message| {
+            matches!(message, Message::UpdateAppearance(appearance)
+                if appearance.options.source == Some(own))
+        })
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    let accent = Arc::new(FakeAccentColor::default());
+    let controller = TauriWidgetController::new(
+        nyanpasu_core::utils::test_support::test_paths("/nonexistent/config", "/nonexistent/data"),
+        accent.clone(),
+    );
+    controller.install(Arc::new(runtime)).unwrap();
+
+    let mut view = desired_view();
     controller
-        .apply(NetworkStatisticWidgetConfig::Enabled(
-            StatisticWidgetVariant::Small,
-        ))
+        .apply(WidgetDesired::Enabled(view.clone()))
         .await
-        .expect("first apply starts");
+        .unwrap();
+    view.tun = true;
     controller
-        .apply(NetworkStatisticWidgetConfig::Enabled(
-            StatisticWidgetVariant::Large,
-        ))
+        .apply(WidgetDesired::Enabled(view.clone()))
         .await
-        .expect("a different variant restarts");
+        .unwrap();
+    view.theme.options.source = Some(own);
+    controller
+        .apply(WidgetDesired::Enabled(view))
+        .await
+        .unwrap();
+
+    assert_eq!(accent.reads.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_widget_follows_the_accent_color_until_it_has_its_own() {
+    let mut runtime = MockWidgetRuntime::new();
+    runtime
+        .expect_start()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    runtime
+        .expect_is_running()
+        .returning(|| Box::pin(async { true }));
+    let (sent, mut messages) = tokio::sync::mpsc::unbounded_channel();
+    runtime.expect_send().returning(move |message| {
+        let Message::UpdateAppearance(appearance) = message else {
+            panic!("only the appearance changes: {message:?}");
+        };
+        sent.send(appearance.options.source).unwrap();
+        Box::pin(async { Ok(()) })
+    });
+    let accent = Arc::new(FakeAccentColor::default());
+    let controller = TauriWidgetController::new(
+        nyanpasu_core::utils::test_support::test_paths("/nonexistent/config", "/nonexistent/data"),
+        accent.clone(),
+    );
+    controller.install(Arc::new(runtime)).unwrap();
+    let mut view = desired_view();
+    controller
+        .apply(WidgetDesired::Enabled(view.clone()))
+        .await
+        .unwrap();
+    // The clock is paused, so this passes several polls at once.
+    let polls = async || {
+        tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            controller.follow_accent(),
+        )
+        .await
+        .unwrap_err();
+    };
+
+    polls().await;
+    assert!(messages.try_recv().is_err(), "nothing changed");
+
+    *accent.color.lock().unwrap() = "#010203";
+    polls().await;
+    assert_eq!(messages.try_recv(), Ok(Some(Argb::from_rgb(1, 2, 3))));
+    assert!(messages.try_recv().is_err(), "it is sent once");
+
+    let own = Some(Argb::from_rgb(4, 5, 6));
+    view.theme.options.source = own;
+    controller
+        .apply(WidgetDesired::Enabled(view))
+        .await
+        .unwrap();
+    assert_eq!(messages.try_recv(), Ok(own));
+    *accent.color.lock().unwrap() = "#070809";
+    polls().await;
+    assert!(messages.try_recv().is_err(), "its own color stays");
 }
 
 #[tokio::test]
@@ -173,9 +385,33 @@ async fn disabled_config_stops_a_running_widget() {
     let controller = controller_with(runtime);
 
     controller
-        .apply(NetworkStatisticWidgetConfig::Disabled)
+        .apply(WidgetDesired::Disabled)
         .await
         .expect("disabling stops the widget");
+}
+
+/// A widget whose stop ran out of time was still told to leave. Enabling it
+/// again must not take it for a widget that already shows everything.
+#[tokio::test]
+async fn a_widget_that_did_not_stop_in_time_is_started_again() {
+    let mut runtime = MockWidgetRuntime::new();
+    runtime
+        .expect_start()
+        .times(2)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    runtime
+        .expect_is_running()
+        .returning(|| Box::pin(async { true }));
+    runtime
+        .expect_stop()
+        .times(1)
+        .returning(|_| Box::pin(async { Err(WidgetError::StillOwned) }));
+    let controller = controller_with(runtime);
+    let enabled = WidgetDesired::Enabled(desired_view());
+
+    controller.apply(enabled.clone()).await.unwrap();
+    controller.apply(WidgetDesired::Disabled).await.unwrap_err();
+    controller.apply(enabled).await.unwrap();
 }
 
 /// Whether the widget runs is not asked: one that is owned without running
@@ -192,7 +428,7 @@ async fn disabled_config_stops_without_asking_whether_the_widget_runs() {
     let controller = controller_with(runtime);
 
     controller
-        .apply(NetworkStatisticWidgetConfig::Disabled)
+        .apply(WidgetDesired::Disabled)
         .await
         .expect("there is nothing to stop");
 }
@@ -202,9 +438,7 @@ async fn widget_before_install_degrades() {
     let controller = widget_controller();
 
     let error = controller
-        .apply(NetworkStatisticWidgetConfig::Enabled(
-            StatisticWidgetVariant::Small,
-        ))
+        .apply(WidgetDesired::Enabled(desired_view()))
         .await
         .expect_err("no runtime is installed yet");
 
@@ -226,9 +460,7 @@ async fn widget_start_failure_surfaces_as_a_widget_failure() {
     let controller = controller_with(runtime);
 
     let error = controller
-        .apply(NetworkStatisticWidgetConfig::Enabled(
-            StatisticWidgetVariant::Small,
-        ))
+        .apply(WidgetDesired::Enabled(desired_view()))
         .await
         .expect_err("a failing spawn is a failure");
 
@@ -252,6 +484,7 @@ async fn a_widget_that_never_started_leaves_nothing_for_the_disable() {
     let host = crate::widget::tests::FakeWidgetHost::blocking();
     let manager = crate::widget::WidgetManager::new(
         host.clone(),
+        Arc::new(MockWidgetCommands::new()),
         CancellationToken::new(),
         &TaskTracker::new(),
     );
@@ -846,6 +1079,7 @@ async fn effects_with_a_widget_starting(
 
     let manager = crate::widget::WidgetManager::new(
         host.clone(),
+        Arc::new(MockWidgetCommands::new()),
         shutdown.token.child_token(),
         &shutdown.tasks,
     );

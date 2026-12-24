@@ -8,17 +8,22 @@ authors.workspace = true
 
 [features]
 # The widget's end of the channel to the application. Crates that only need
-# the message and variant types, such as nyanpasu-config, leave it off.
-ipc = ['dep:nyanpasu-local-channel', 'dep:snafu']
+# the layout types, such as nyanpasu-config, leave it off.
+ipc = [
+  'dep:nyanpasu-local-channel',
+  'dep:nyanpasu-log-preview',
+  'dep:nyanpasu-theme',
+  'dep:snafu',
+]
 # The application's end as well. It needs nyanpasu-local-channel's Tokio
 # server, which the widget, a blocking client, does not link.
 ipc-host = ['ipc', 'nyanpasu-local-channel/tokio']
 
 [dependencies]
-clap = { version = '4', features = ['derive'] }
 serde = { version = '1', features = ['derive'] }
 specta = { version = '^2.0.0-rc.28', features = ['derive'] }
-nyanpasu-log-preview = { workspace = true }
+nyanpasu-log-preview = { workspace = true, optional = true }
+nyanpasu-theme = { workspace = true, optional = true }
 nyanpasu-local-channel = { path = '../nyanpasu-local-channel', optional = true }
 snafu = { workspace = true, optional = true }
 

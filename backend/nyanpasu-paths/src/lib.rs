@@ -41,6 +41,8 @@ pub mod registry;
 #[cfg(feature = "test-support")]
 pub mod test_support;
 pub mod usage;
+#[cfg(any(windows, test))]
+pub mod windows_path;
 
 pub const CLASH_CFG_GUARD_OVERRIDES: &str = "clash-guard-overrides.yaml";
 pub const NYANPASU_CONFIG: &str = "nyanpasu-config.yaml";

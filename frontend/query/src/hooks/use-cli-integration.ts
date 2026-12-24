@@ -4,9 +4,8 @@ import { invokeMutation } from '../ipc/query-options'
 import { useQueryApi } from '../provider/rpc-provider'
 
 /**
- * What the bundled `nyanpasu-cli` reports about itself and the agent skill: whether it can be
- * called by name, and where each agent stands with the skill. The user fixes `PATH` and agent
- * folders outside the app, so it refreshes when the window regains focus. Desktop only.
+ * Checks the bundled CLI and agent skill. Refresh on focus to pick up manual edits
+ * to PATH or the agents' folders outside the app. Desktop only.
  */
 export function useCliIntegration({
   enabled = true,
@@ -17,6 +16,25 @@ export function useCliIntegration({
     ...api.queries.getCliIntegration(),
     enabled,
     refetchOnWindowFocus: true,
+  })
+}
+
+/** Only the backend chooses the directory. Re-read both scopes after each Windows edit. */
+export function useSetCliUserPath() {
+  const api = useQueryApi()
+  const queryClient = useQueryClient()
+
+  const command = api.mutations.setCliUserPath()
+
+  return useMutation({
+    mutationKey: command.mutationKey,
+    mutationFn: async (enabled: boolean) =>
+      await invokeMutation(command, { enabled }),
+    // A lost reply can still mean the registry write committed.
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: api.queries.getCliIntegration().queryKey,
+      }),
   })
 }
 

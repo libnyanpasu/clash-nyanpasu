@@ -1111,6 +1111,9 @@ export function createRpcClient(
     /**  Links the bundled `nyanpasu-cli` onto the user's `PATH`, for the macOS app and the AppImage. */
     installCli: (options?: InvokeOptions) =>
       __RPC_INVOKE<CliInstallation>('install_cli', undefined, options),
+    /**  Adds or removes only the bundled CLI's directory in the current Windows user's PATH. */
+    setCliUserPath: (enabled: boolean, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('set_cli_user_path', { enabled }, options),
     /**  Links (or, where links are refused, copies) the agent skill into one agent's folder. */
     installAgentSkill: (
       agent: SkillAgent,
@@ -4582,10 +4585,10 @@ export type CliIntegration_Serialize = {
   skill: SkillReport_Serialize
 }
 
-/**  What `nyanpasu-cli --json install --check` reports. */
+/**  The persisted Windows PATH status or the CLI installation report on Unix. */
 export type CliPathReport = CliPathReport_Serialize | CliPathReport_Deserialize
 
-/**  What `nyanpasu-cli --json install --check` reports. */
+/**  The persisted Windows PATH status or the CLI installation report on Unix. */
 export type CliPathReport_Deserialize = {
   /**  The bundled executable. */
   executable: string
@@ -4607,7 +4610,7 @@ export type CliPathReport_Deserialize = {
   system_command?: string | null
 }
 
-/**  What `nyanpasu-cli --json install --check` reports. */
+/**  The persisted Windows PATH status or the CLI installation report on Unix. */
 export type CliPathReport_Serialize = {
   /**  The bundled executable. */
   executable: string
@@ -4633,6 +4636,8 @@ export type CliPathReport_Serialize = {
 export type CliPathState =
   /**  The executable's own directory is on `PATH`: an installer or package put it there. */
   | 'on_path'
+  /**  The current Windows user has this directory on their persisted PATH. */
+  | 'user_path'
   /**  `~/.local/bin/nyanpasu-cli` links to this app's executable. */
   | 'linked'
   /**  The link or the AppImage copy belongs to an app that was moved or updated. */

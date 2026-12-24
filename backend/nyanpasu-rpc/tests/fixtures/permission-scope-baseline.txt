@@ -214,6 +214,7 @@ command | save_window_size_state | system | mutation | desktop | window |
 command | schedule_storage_relocation | system | mutation | desktop | lifecycle |
 command | select_proxy | proxy | mutation | desktop,http,local |  | presentation
 command | set_clash_ws_recording | settings | mutation | desktop,http,local |  |
+command | set_cli_user_path | system | mutation | desktop | os_integration |
 command | set_global_transforms | profile | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | set_hotkeys | system | mutation | desktop |  | hotkey
 command | set_logo_easter_egg_preview | system | mutation | desktop | presentation |

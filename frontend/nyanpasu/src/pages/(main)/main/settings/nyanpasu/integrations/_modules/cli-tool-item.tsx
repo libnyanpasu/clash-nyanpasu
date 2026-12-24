@@ -17,6 +17,7 @@ import {
   useCliIntegration,
   useInstallCli,
   useIsAppImage,
+  useSetCliUserPath,
 } from '@nyanpasu/query'
 
 export type CliInstall = ReturnType<typeof useInstallCli>
@@ -29,12 +30,12 @@ function CliToolRow({
   children?: ReactNode
 }) {
   return (
-    <Item data-slot="integrations-cli-tool">
+    <Item data-slot="integrations-cli-tool" className="flex-wrap">
       <ItemLeading variant="tonal">
         <TerminalRounded />
       </ItemLeading>
 
-      <ItemContent>
+      <ItemContent className="basis-44">
         <ItemTitle>nyanpasu-cli</ItemTitle>
 
         <ItemDescription className="wrap-anywhere select-text">
@@ -42,7 +43,9 @@ function CliToolRow({
         </ItemDescription>
       </ItemContent>
 
-      {children != null && <ItemTrailing>{children}</ItemTrailing>}
+      {children != null && (
+        <ItemTrailing className="ml-auto">{children}</ItemTrailing>
+      )}
     </Item>
   )
 }
@@ -50,7 +53,7 @@ function CliToolRow({
 function ErrorText({ children }: { children: ReactNode }) {
   return (
     <span
-      className="text-error"
+      className="text-error block"
       data-slot="integrations-cli-error"
       role="alert"
     >
@@ -59,10 +62,56 @@ function ErrorText({ children }: { children: ReactNode }) {
   )
 }
 
-/**
- * The bundled `nyanpasu-cli` and whether a terminal can call it by name. Only the macOS app and the
- * AppImage link it onto `PATH` from here; on Windows the card below gives the command instead.
- */
+function WindowsPathItem({
+  added,
+  executable,
+}: {
+  added: boolean
+  executable: string
+}) {
+  const canWrite = useCapabilities().hasPermission('system:write')
+  const change = useSetCliUserPath()
+
+  const status = added
+    ? m.settings_integrations_cli_user_path({ path: executable })
+    : m.settings_integrations_cli_not_on_path_windows()
+  const label = added
+    ? m.settings_integrations_cli_remove_path()
+    : m.settings_integrations_cli_add_to_path_title()
+
+  return (
+    <CliToolRow
+      description={
+        <>
+          {status}
+          {change.isSuccess && (
+            <span className="block" role="status">
+              {m.settings_integrations_cli_restart_terminal()}
+            </span>
+          )}
+          {change.error && (
+            <ErrorText>
+              {m.settings_integrations_cli_path_failed({
+                error: formatError(change.error),
+              })}
+            </ErrorText>
+          )}
+        </>
+      }
+    >
+      <Button
+        variant="tonal"
+        disabled={!canWrite}
+        loading={change.isPending}
+        onClick={() => change.mutate(!added)}
+      >
+        {label}
+      </Button>
+    </CliToolRow>
+  )
+}
+
+/** Only a persisted user entry can be removed here. System entries stay read-only. */
 export default function CliToolItem({
   install,
   integration,
@@ -136,6 +185,15 @@ export default function CliToolItem({
     )
   }
 
+  if (isWindows) {
+    return (
+      <WindowsPathItem
+        added={report.state === 'user_path'}
+        executable={report.executable}
+      />
+    )
+  }
+
   if (report.state === 'linked') {
     return (
       <CliToolRow
@@ -169,14 +227,6 @@ export default function CliToolItem({
       <CliToolRow description={m.settings_integrations_cli_not_linked()}>
         {installButton(m.settings_integrations_cli_install())}
       </CliToolRow>
-    )
-  }
-
-  if (isWindows) {
-    return (
-      <CliToolRow
-        description={m.settings_integrations_cli_not_on_path_windows()}
-      />
     )
   }
 

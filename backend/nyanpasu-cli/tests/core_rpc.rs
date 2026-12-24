@@ -249,9 +249,9 @@ async fn an_uncurated_command_outside_the_allowlist_is_refused_by_the_shell() {
         "get_network_automation_status",
         "apply_network_automation",
         "request_wifi_name_access",
-        // The settings actions that link the CLI onto `PATH`, report it and place the agent
-        // skill run the bundled executable.
+        // The CLI, its search path and skill installation belong to the desktop.
         "install_cli",
+        "set_cli_user_path",
         "get_cli_integration",
         "install_agent_skill",
     ] {

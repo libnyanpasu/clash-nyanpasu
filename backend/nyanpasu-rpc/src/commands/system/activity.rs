@@ -96,6 +96,16 @@ pub async fn retry_task(
     client.retry_task(request).await
 }
 
+/// Commit the host preference through its dedicated desktop command.
+#[nyanpasu_rpc::rpc(privacy, expose = [], capabilities(notification))]
+#[specta::specta]
+pub async fn set_activity_notifications(
+    client: RpcState<'_, NyanpasuClient>,
+    enabled: bool,
+) -> crate::error::Result<nyanpasu_rpc_protocol::types::RpcUnitMutationOutcome> {
+    Ok(client.set_activity_notifications(enabled).await?.into())
+}
+
 #[cfg(test)]
 mod tests {
     use nyanpasu_config::application::{Access, Permissions, Resource, Role};

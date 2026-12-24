@@ -781,6 +781,8 @@ impl NyanpasuClient {
         let mut application_settings = application.subscribe_settings_changes();
         let mode = activity.reporter(activity::Producer::Mode);
         mode.service_mode(application_settings.borrow().enable_service_mode);
+        let preference = activity.clone();
+        preference.notifications(application_settings.borrow().enable_activity_notifications);
         let settings_updater = app_updater.clone();
         let settings_shutdown = shutdown.child_token();
         let installed_channel = bundle_metadata.release_channel;
@@ -794,6 +796,7 @@ impl NyanpasuClient {
                         }
                         let config = application_settings.borrow_and_update().clone();
                         mode.service_mode(config.enable_service_mode);
+                        preference.notifications(config.enable_activity_notifications);
                         settings_updater.configure(app_update::AppUpdateSettings {
                             channel: config.release_channel.unwrap_or(installed_channel),
                             sources: config.update_sources,
@@ -1628,6 +1631,27 @@ impl NyanpasuClient {
     /// routed by rule like any other.
     pub async fn test_stun_server(&self, host: &str, port: u16) -> StunServerTest {
         self.inner.direct_egress.test_stun_server(host, port).await
+    }
+
+    /// Dedicated host setting. General and system patches both reject this field.
+    pub async fn set_activity_notifications(
+        &self,
+        enabled: bool,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let outcome = self
+            .patch_app_config(NyanpasuAppConfigPatch {
+                enable_activity_notifications: Some(enabled),
+                ..Default::default()
+            })
+            .await?;
+        self.inner.activity.notifications(
+            self.inner
+                .application
+                .snapshot()
+                .state
+                .enable_activity_notifications,
+        );
+        Ok(outcome)
     }
 
     pub async fn patch_app_config(
@@ -3834,6 +3858,7 @@ pub(crate) mod tests {
             .await;
             let mut patch = NyanpasuAppConfig::new_empty_patch();
             patch.theme_color = Some(yaml_serde::from_str("\"#123456\"").unwrap());
+            patch.enable_activity_notifications = Some(false);
             application
                 .patch(patch)
                 .await
@@ -3857,6 +3882,7 @@ pub(crate) mod tests {
                 loaded.snapshot().state.theme_color,
                 Some(yaml_serde::from_str("\"#123456\"").unwrap())
             );
+            assert!(!loaded.snapshot().state.enable_activity_notifications);
         })
         .await;
     }

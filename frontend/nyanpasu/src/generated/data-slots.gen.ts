@@ -31,6 +31,7 @@ export const DATA_SLOTS = [
   'activity-event',
   'activity-event-icon',
   'activity-notification-shelf',
+  'activity-notification-switch',
   'activity-panel',
   'activity-section',
   'activity-task',

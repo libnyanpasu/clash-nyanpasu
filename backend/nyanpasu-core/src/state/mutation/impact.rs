@@ -502,6 +502,12 @@ mod tests {
             },
             // Fields no runtime build and no effect owner reads.
             AppCase {
+                field: "enable_activity_notifications",
+                mutate: |app| app.enable_activity_notifications = false,
+                impact: false,
+                owners: &[],
+            },
+            AppCase {
                 field: "update_sources",
                 mutate: |app| {
                     app.update_sources = vec![nyanpasu_config::application::UpdateSource::Github]

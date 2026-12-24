@@ -30,6 +30,12 @@ pub(crate) const LOGIN_CSP: &str = concat!(
     "form-action 'none'"
 );
 
+/// Opens the app after a launch code was exchanged. The page navigates by itself because Chrome on
+/// Android treats a link opened by another app as cross-site, redirects included, and then
+/// withholds the `SameSite=Strict` session cookie.
+pub(crate) const LAUNCHED_HTML: &str =
+    r#"<!doctype html><meta http-equiv="refresh" content="0; url=/"><title>Clash Nyanpasu</title>"#;
+
 pub(crate) const SESSION_COOKIE_NAME: &str = "nyanpasu_session";
 
 #[derive(Clone)]

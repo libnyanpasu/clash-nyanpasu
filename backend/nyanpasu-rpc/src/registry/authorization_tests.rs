@@ -802,7 +802,7 @@ async fn real_bootstrap_http_session_assigns_non_secret_session_principal() {
         .build()
         .unwrap();
     let bootstrap = http_client.get(&launch_url).send().await.unwrap();
-    assert_eq!(bootstrap.status(), reqwest::StatusCode::SEE_OTHER);
+    assert_eq!(bootstrap.status(), reqwest::StatusCode::OK);
     let cookies = bootstrap
         .headers()
         .get_all("set-cookie")
@@ -928,7 +928,7 @@ async fn headless_loopback_middleware_enforces_401_and_assigns_non_secret_sessio
     assert_eq!(unauthenticated.status(), reqwest::StatusCode::UNAUTHORIZED);
 
     let bootstrap = http_client.get(&launch_url).send().await.unwrap();
-    assert_eq!(bootstrap.status(), reqwest::StatusCode::SEE_OTHER);
+    assert_eq!(bootstrap.status(), reqwest::StatusCode::OK);
     let cookies = bootstrap
         .headers()
         .get_all("set-cookie")
@@ -1473,7 +1473,7 @@ async fn remote_admin_commands_are_never_http_and_work_on_desktop() {
 
     // Launch URL exchanges for a session cookie and opens an SSE stream.
     let exchange = http.get(&launch_url).send().await.unwrap();
-    assert_eq!(exchange.status(), reqwest::StatusCode::SEE_OTHER);
+    assert_eq!(exchange.status(), reqwest::StatusCode::OK);
     let cookie_pair = exchange
         .headers()
         .get("set-cookie")

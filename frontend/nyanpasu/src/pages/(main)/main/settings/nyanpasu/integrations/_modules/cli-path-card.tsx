@@ -1,3 +1,10 @@
+import ExpandMoreRounded from '~icons/material-symbols/expand-more-rounded'
+import type { ReactNode } from 'react'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@nyanpasu/ui/collapsible'
 import { ItemDescription } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import type { CliPathReport } from '@nyanpasu/rpc/types'
@@ -26,12 +33,23 @@ function PathNote({ report }: { report: CliPathReport }) {
   )
 }
 
-/**
- * What makes the tool callable by name when it is not yet: on Windows the PowerShell line that adds
- * the app's folder to the user `PATH` (the app never changes `PATH` itself); after linking
- * elsewhere, the line that puts the link's folder on `PATH` and the command that links it for every
- * user instead.
- */
+function ManualPath({ children }: { children: ReactNode }) {
+  return (
+    <Collapsible data-slot="integrations-cli-manual-path">
+      <CollapsibleTrigger className="group text-primary min-h-12 justify-start text-sm font-medium">
+        <ExpandMoreRounded
+          aria-hidden="true"
+          className="size-5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+        />
+        {m.settings_integrations_cli_manual_path()}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-2">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 export default function CliPathCards({
   report,
 }: {
@@ -43,13 +61,15 @@ export default function CliPathCards({
 
   if (report.state === 'not_installed' && report.link == null) {
     return (
-      <CommandCard
-        data-slot="integrations-cli-path-card"
-        title={m.settings_integrations_cli_add_to_path_title()}
-        description={m.settings_integrations_cli_path_windows()}
-        command={report.path_command ?? ''}
-        copiedMessage={m.settings_integrations_cli_copied()}
-      />
+      <ManualPath>
+        <CommandCard
+          data-slot="integrations-cli-path-card"
+          title={m.settings_integrations_cli_add_to_path_title()}
+          description={m.settings_integrations_cli_path_windows()}
+          command={report.path_command ?? ''}
+          copiedMessage={m.settings_integrations_cli_copied()}
+        />
+      </ManualPath>
     )
   }
 
@@ -58,7 +78,7 @@ export default function CliPathCards({
   }
 
   return (
-    <>
+    <ManualPath>
       {report.path_command != null && (
         <CommandCard
           data-slot="integrations-cli-path-card"
@@ -79,6 +99,6 @@ export default function CliPathCards({
           copiedMessage={m.settings_integrations_cli_copied()}
         />
       )}
-    </>
+    </ManualPath>
   )
 }

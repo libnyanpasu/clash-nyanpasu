@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
+import { RpcFailure } from '@nyanpasu/rpc'
 import type {
   AgentSkillState,
   CliPathReport,
@@ -53,7 +54,7 @@ const onPath: CliPathReport = {
 const windowsPath =
   "[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';C:\\Program Files\\Clash Nyanpasu', 'User')"
 
-// What `install --check` reports for the Windows app installed without "Add to PATH".
+// Neither persisted Windows PATH contains the app directory.
 const windowsNotOnPath: CliPathReport = {
   ...onPath,
   state: 'not_installed',
@@ -156,6 +157,11 @@ async function mount(
       skill: { skill: SKILL, digest: 'sha256:ab', agents: state.agents },
     }),
     // The CLI links the tool or the skill; the page learns the result from the next report.
+    set_cli_user_path: (params) => {
+      state.cli = params?.enabled
+        ? { ...onPath, state: 'user_path' }
+        : windowsNotOnPath
+    },
     install_cli: () => {
       state.cli = { ...state.cli, state: 'linked' }
       return {}
@@ -250,7 +256,89 @@ test('a tool already on PATH shows where it is and offers nothing', async ({
   ).toBeNull()
 })
 
-test('Windows without PATH gives the reason and the PowerShell command', async ({
+test('Windows edits only the user PATH on request and refreshes after each change', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, <CliSection />)
+  const add = view.getByRole('button', {
+    name: m.settings_integrations_cli_add_to_path_title(),
+  })
+  const remove = view.getByRole('button', {
+    name: m.settings_integrations_cli_remove_path(),
+  })
+
+  await expect.element(add).toBeEnabled()
+  expect(testRpc.invoke).not.toHaveBeenCalledWith(
+    'set_cli_user_path',
+    expect.anything(),
+  )
+  await add.click()
+  await expect.element(remove).toBeEnabled()
+  await expect
+    .element(view.getByText(m.settings_integrations_cli_restart_terminal()))
+    .toHaveAttribute('role', 'status')
+  expect(testRpc.invoke).toHaveBeenCalledWith('set_cli_user_path', {
+    enabled: true,
+  })
+  expect(
+    view.getByText(m.settings_integrations_cli_manual_path()).query(),
+  ).toBeNull()
+
+  await remove.click()
+  await expect.element(add).toBeEnabled()
+  expect(testRpc.invoke).toHaveBeenCalledWith('set_cli_user_path', {
+    enabled: false,
+  })
+})
+
+test('Windows user PATH respects read-only access', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(onTestFinished, <CliSection />, {
+    wrapper: withPermissions({ system: 'read', settings: 'read' }),
+  })
+  await expect
+    .element(
+      view.getByRole('button', {
+        name: m.settings_integrations_cli_add_to_path_title(),
+      }),
+    )
+    .toBeDisabled()
+})
+
+test('Windows keeps manual setup available when automatic editing fails', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(onTestFinished, <CliSection />, {
+    handlers: {
+      set_cli_user_path: () => {
+        throw new RpcFailure('set_cli_user_path', {
+          kind: 'forbidden',
+          message: 'denied',
+        })
+      },
+    },
+  })
+  const add = view.getByRole('button', {
+    name: m.settings_integrations_cli_add_to_path_title(),
+  })
+  await add.click()
+  await expect
+    .element(view.getByRole('alert'))
+    .toHaveTextContent(
+      m.settings_integrations_cli_path_failed({ error: 'denied' }),
+    )
+  await expect.element(add).toBeEnabled()
+  await expect
+    .element(
+      view.getByRole('button', {
+        name: m.settings_integrations_cli_manual_path(),
+      }),
+    )
+    .toBeEnabled()
+})
+
+test('Windows hides the PowerShell command until manual setup is expanded', async ({
   onTestFinished,
 }) => {
   const { view } = await mount(onTestFinished, <CliSection />)
@@ -258,10 +346,14 @@ test('Windows without PATH gives the reason and the PowerShell command', async (
   await expect
     .element(view.getByText(m.settings_integrations_cli_not_on_path_windows()))
     .toBeVisible()
-  expect(cliRow(view)!.querySelector('button')).toBeNull()
-  await expect
-    .element(view.getByText(m.settings_integrations_cli_add_to_path_title()))
-    .toBeVisible()
+  const manual = view.getByRole('button', {
+    name: m.settings_integrations_cli_manual_path(),
+  })
+  await expect.element(manual).toHaveAttribute('aria-expanded', 'false')
+  expect(view.getByText(windowsPath).query()).toBeNull()
+  await manual.click()
+  await expect.element(manual).toHaveAttribute('aria-expanded', 'true')
+  await expect.element(view.getByText(windowsPath)).toBeVisible()
 
   const card = view.container.querySelector(
     '[data-slot="integrations-cli-path-card"]',
@@ -291,6 +383,9 @@ test('the macOS app links the tool, then offers PATH and the system-wide command
     .toBeVisible()
   expect(testRpc.invoke).toHaveBeenCalledWith('install_cli', undefined)
   expect(installButton(view).query()).toBeNull()
+  await view
+    .getByRole('button', { name: m.settings_integrations_cli_manual_path() })
+    .click()
   // A Finder-started app cannot see the terminal's PATH, so it says so instead of warning.
   await expect
     .element(view.getByText(m.settings_integrations_cli_path_unknown()))
@@ -314,6 +409,9 @@ test('a link outside PATH is explained, and none is needed once it is on PATH', 
     appImage: true,
     initial: { cli: { ...macosLinked, on_path: false } },
   })
+  await outside.view
+    .getByRole('button', { name: m.settings_integrations_cli_manual_path() })
+    .click()
   await expect
     .element(
       outside.view.getByText(

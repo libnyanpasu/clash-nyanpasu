@@ -170,10 +170,16 @@ preferences DTO's schema. Their dedicated commands use the internal domain patch
 
 `install_cli` is a Desktop-only native `system` mutation (capability `os_integration`) behind the
 settings action that puts `nyanpasu-cli` on `PATH` for the macOS app and the AppImage; packages and
-the Windows installer already provide it. The command starts the bundled
+the Windows installer can provide it. The command starts the bundled
 `nyanpasu-cli --json install` (`adapters/cli_install.rs`) rather than linking in the shell, so the
 CLI alone owns the link and the standalone copy an AppImage needs, because its mount disappears
 with the app.
+
+On Windows the desktop checks the persisted user and system `PATH` directly.
+`set_cli_user_path` is a Desktop-only `system:write` mutation with `os_integration`.
+It accepts only `enabled` and uses the bundled CLI directory. It edits only the
+current user's entry, and broadcasts the environment change after committing it.
+The CLI sidecar still reports and installs agent skills, with its console suppressed.
 
 HTTP retains `retry_configuration_effect(Hotkeys)` and profile mutations;
 conditional elevation follows the injected shell policy. Desktop, including

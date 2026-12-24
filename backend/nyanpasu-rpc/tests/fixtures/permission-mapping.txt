@@ -214,6 +214,7 @@ command | save_window_size_state | system:write | system.window |  |  | desktop 
 command | schedule_storage_relocation | system:write | system.app_dirs |  |  | desktop | tauri/src/ipc/system/app_dirs.rs
 command | select_proxy | proxy:write | proxy.groups |  |  | desktop,http,local | nyanpasu-rpc/src/commands/clash.rs
 command | set_clash_ws_recording | traffic:write | traffic.connections |  |  | desktop,http,local | nyanpasu-rpc/src/commands/traffic.rs
+command | set_cli_user_path | system:write | system.os |  |  | desktop | tauri/src/ipc/system/os.rs
 command | set_global_transforms | profile:write | profile.store |  |  | desktop,http,local | nyanpasu-rpc/src/commands/profiles.rs
 command | set_hotkeys | system:write | system.hotkeys |  |  | desktop | nyanpasu-rpc/src/commands/storage.rs
 command | set_logo_easter_egg_preview | system:write | system.logo |  |  | desktop | tauri/src/ipc/system/logo.rs

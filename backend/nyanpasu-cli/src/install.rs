@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
+use nyanpasu_paths::windows_path;
 use serde::Serialize;
 
 #[cfg(unix)]
@@ -160,8 +162,10 @@ pub fn check(
     let directory = executable.parent().unwrap_or(executable);
     let mut lists = registry::stored_paths();
     lists.extend(search_path.map(|paths| paths.to_string_lossy().into_owned()));
-    let on_path = path_lists_contain(&lists, &directory.to_string_lossy(), |name| {
-        std::env::var(name).ok()
+    let on_path = lists.iter().any(|list| {
+        windows_path::contains(list, &directory.to_string_lossy(), |name| {
+            std::env::var(name).ok()
+        })
     });
     let state = if on_path {
         CliPathState::OnPath
@@ -173,7 +177,7 @@ pub fn check(
         state,
         link: None,
         on_path,
-        path_command: (!on_path).then(|| powershell_path_command(directory)),
+        path_command: (!on_path).then(|| windows_path::powershell_path_command(directory)),
         system_command: None,
     })
 }
@@ -254,68 +258,6 @@ fn link_state(
         return Ok(CliPathState::Stale);
     }
     Ok(CliPathState::Linked)
-}
-
-/// Whether one of the `;`-separated `PATH` lists names `directory`, as Windows compares
-/// them: `%NAME%` expanded through `lookup`, quotes and a trailing separator dropped, case
-/// ignored.
-#[cfg(any(windows, test))]
-fn path_lists_contain(
-    lists: &[String],
-    directory: &str,
-    lookup: impl Fn(&str) -> Option<String>,
-) -> bool {
-    let normalize = |entry: &str| {
-        expand_variables(entry.trim().trim_matches('"'), &lookup)
-            .trim_end_matches(['\\', '/'])
-            .to_lowercase()
-    };
-    let wanted = normalize(directory);
-    lists
-        .iter()
-        .flat_map(|list| list.split(';'))
-        .filter(|entry| !entry.trim().is_empty())
-        .any(|entry| normalize(entry) == wanted)
-}
-
-/// Expands `%NAME%` references through `lookup`; an unknown name stays as written, as
-/// Windows leaves it.
-#[cfg(any(windows, test))]
-fn expand_variables(text: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
-    let mut expanded = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find('%') {
-        expanded.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-        let Some(end) = after.find('%') else {
-            expanded.push_str(&rest[start..]);
-            return expanded;
-        };
-        let name = &after[..end];
-        match lookup(name).filter(|_| !name.is_empty()) {
-            Some(value) => {
-                expanded.push_str(&value);
-                rest = &after[end + 1..];
-            }
-            None => {
-                expanded.push('%');
-                expanded.push_str(name);
-                rest = &after[end..];
-            }
-        }
-    }
-    expanded.push_str(rest);
-    expanded
-}
-
-/// The PowerShell line that appends `directory` to the user `PATH`.
-#[cfg(any(windows, test))]
-fn powershell_path_command(directory: &Path) -> String {
-    let directory = directory.to_string_lossy().replace('\'', "''");
-    format!(
-        "[Environment]::SetEnvironmentVariable('Path', \
-         [Environment]::GetEnvironmentVariable('Path', 'User') + ';{directory}', 'User')"
-    )
 }
 
 /// The stored `PATH` values, read without the app's environment.
@@ -437,64 +379,6 @@ mod tests {
             mount: root.join("mount"),
             standalone_dir: root.join("data/nyanpasu-cli"),
         }
-    }
-
-    #[test]
-    fn a_windows_path_entry_matches_ignoring_case_separators_quotes_and_variables() {
-        let lookup = |name: &str| {
-            name.eq_ignore_ascii_case("ProgramFiles")
-                .then(|| r"C:\Program Files".to_owned())
-        };
-        let directory = r"C:\Program Files\Clash Nyanpasu";
-        for list in [
-            r"C:\Windows;C:\Program Files\Clash Nyanpasu",
-            r"c:\program files\clash nyanpasu\",
-            r"%ProgramFiles%\Clash Nyanpasu",
-            r#"C:\Windows;"C:\Program Files\Clash Nyanpasu";"#,
-        ] {
-            assert!(
-                path_lists_contain(&[list.to_owned()], directory, lookup),
-                "{list}"
-            );
-        }
-        for list in [
-            r"C:\Program Files\Clash Nyanpasu Old",
-            r"%Missing%\Clash Nyanpasu",
-            "",
-        ] {
-            assert!(
-                !path_lists_contain(&[list.to_owned()], directory, lookup),
-                "{list}"
-            );
-        }
-        // The user, the system and the process lists are searched alike.
-        assert!(path_lists_contain(
-            &[r"C:\Tools".to_owned(), directory.to_owned()],
-            directory,
-            lookup
-        ));
-    }
-
-    #[test]
-    fn unknown_variables_stay_as_written() {
-        assert_eq!(
-            expand_variables(r"%A%\x;%B%;50%", |name| (name == "A")
-                .then(|| "a".to_owned())),
-            r"a\x;%B%;50%"
-        );
-    }
-
-    #[test]
-    fn the_powershell_command_appends_the_directory_to_the_user_path() {
-        assert_eq!(
-            powershell_path_command(Path::new(r"C:\Program Files\Clash Nyanpasu")),
-            r"[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';C:\Program Files\Clash Nyanpasu', 'User')"
-        );
-        assert!(
-            powershell_path_command(Path::new(r"C:\Users\O'Brien\Apps"))
-                .contains(r"';C:\Users\O''Brien\Apps'"),
-            "a single quote is doubled inside the PowerShell string"
-        );
     }
 
     #[test]

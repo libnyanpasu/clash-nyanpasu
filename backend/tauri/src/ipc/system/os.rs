@@ -183,6 +183,16 @@ pub async fn install_cli(paths: State<'_, PathResolver>) -> Result<CliInstallati
         .map_err(IpcError::unknown)
 }
 
+/// Adds or removes only the bundled CLI's directory in the current Windows user's PATH.
+#[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub async fn set_cli_user_path(paths: State<'_, PathResolver>, enabled: bool) -> Result {
+    cli_install::set_cli_user_path(paths, enabled)
+        .await
+        .map_err(IpcError::unknown)
+}
+
 /// What the bundled `nyanpasu-cli` reports about itself and the agent skill. The paths are on
 /// this computer, so only the desktop asks.
 #[nyanpasu_rpc::rpc(query, capabilities(os_integration), expose = [], sensitive)]

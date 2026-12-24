@@ -3,7 +3,8 @@
 //! The CLI owns how it is linked onto `PATH` and how the skill is placed in an agent's
 //! folder, including the standalone copy an AppImage needs because its mount disappears
 //! with the app, so the GUI starts the sidecar and reads its `--json` output instead of
-//! repeating that logic. The types here mirror that output field for field. This is a
+//! repeating that logic. Windows checks and edits the persisted PATH directly so it can
+//! distinguish a removable user entry from system and inherited entries. This is a
 //! desktop adapter: it is reachable only from the native desktop dispatcher.
 
 use std::{
@@ -42,6 +43,8 @@ pub struct CliInstallation {
 pub enum CliPathState {
     /// The executable's own directory is on `PATH`: an installer or package put it there.
     OnPath,
+    /// The current Windows user has this directory on their persisted PATH.
+    UserPath,
     /// `~/.local/bin/nyanpasu-cli` links to this app's executable.
     Linked,
     /// The link or the AppImage copy belongs to an app that was moved or updated.
@@ -52,7 +55,7 @@ pub enum CliPathState {
     Conflict,
 }
 
-/// What `nyanpasu-cli --json install --check` reports.
+/// The persisted Windows PATH status or the CLI installation report on Unix.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct CliPathReport {
     /// The bundled executable.
@@ -164,7 +167,10 @@ pub struct AgentSkillInstallation {
 
 #[derive(Debug, Snafu)]
 pub enum InstallCliError {
-    #[snafu(display("the Windows installer puts nyanpasu-cli on PATH"))]
+    #[cfg(windows)]
+    #[snafu(display("cannot access the Windows PATH: {source}"))]
+    WindowsPath { source: io::Error },
+    #[snafu(display("this installation method is unavailable on this platform"))]
     UnsupportedPlatform,
     #[snafu(display("cannot find the application's install directory"))]
     InstallDir { source: InstallDirError },
@@ -190,6 +196,60 @@ pub async fn install_cli(paths: &PathResolver) -> Result<CliInstallation, Instal
     run(&sidecar(paths)?, &["--json", "install"]).await
 }
 
+/// Changes only the current user's Windows PATH, using the same directory as the sidecar.
+#[cfg(windows)]
+pub async fn set_cli_user_path(paths: &PathResolver, enabled: bool) -> Result<(), InstallCliError> {
+    let directory = paths.app_install_dir().context(InstallDirSnafu)?;
+    nyanpasu_os::user_path::set_enabled(directory.to_string(), enabled)
+        .await
+        .context(WindowsPathSnafu)
+}
+
+#[cfg(not(windows))]
+pub async fn set_cli_user_path(
+    _paths: &PathResolver,
+    _enabled: bool,
+) -> Result<(), InstallCliError> {
+    Err(InstallCliError::UnsupportedPlatform)
+}
+
+#[cfg(windows)]
+async fn path_report(cli: &Path) -> Result<CliPathReport, InstallCliError> {
+    use nyanpasu_os::user_path::{self, Scope};
+
+    let directory = cli
+        .parent()
+        .expect("the sidecar is joined to the install directory");
+    let state = match user_path::scope(directory.to_string_lossy().into_owned())
+        .await
+        .context(WindowsPathSnafu)?
+    {
+        Scope::User => CliPathState::UserPath,
+        Scope::System => CliPathState::OnPath,
+        Scope::Missing => CliPathState::NotInstalled,
+    };
+    let on_path = state != CliPathState::NotInstalled;
+    Ok(CliPathReport {
+        executable: cli.to_string_lossy().into_owned(),
+        state,
+        link: None,
+        on_path: Some(on_path),
+        path_command: (!on_path)
+            .then(|| nyanpasu_paths::windows_path::powershell_path_command(directory)),
+        system_command: None,
+    })
+}
+
+#[cfg(not(windows))]
+async fn path_report(cli: &Path) -> Result<CliPathReport, InstallCliError> {
+    let mut path: CliPathReport = run(cli, &["--json", "install", "--check"]).await?;
+    if cfg!(target_os = "macos") {
+        // An app started from Finder inherits launchd's minimal PATH.
+        path.on_path = None;
+    }
+    Ok(path)
+}
+
 /// Reports whether the tool can be called by name and where each agent stands with the
 /// skill. Changes nothing, except that in an AppImage the CLI refreshes the skill's copy
 /// in the app's own data folder.
@@ -199,16 +259,11 @@ pub async fn install_cli(paths: &PathResolver) -> Result<CliInstallation, Instal
 pub async fn cli_integration(paths: &PathResolver) -> Result<CliIntegration, InstallCliError> {
     let cli = sidecar(paths)?;
     let (path, skill) = tokio::join!(
-        run::<CliPathReport>(&cli, &["--json", "install", "--check"]),
+        path_report(&cli),
         run::<SkillReport>(&cli, &["--json", "skill", "status"]),
     );
-    let mut path = path?;
-    if cfg!(target_os = "macos") {
-        // An app started from Finder inherits launchd's minimal `PATH`.
-        path.on_path = None;
-    }
     Ok(CliIntegration {
-        cli: path,
+        cli: path?,
         skill: skill?,
     })
 }
@@ -240,17 +295,20 @@ fn sidecar(paths: &PathResolver) -> Result<PathBuf, InstallCliError> {
         .into_std_path_buf())
 }
 
+fn sidecar_command(cli: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(cli);
+    // Piping output alone still lets Windows create a console for a GUI-launched sidecar.
+    #[cfg(windows)]
+    command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    command.args(args).stdin(Stdio::null()).kill_on_drop(true);
+    command
+}
+
 /// Runs the sidecar with `args` and decodes the JSON it prints.
 async fn run<T: DeserializeOwned>(cli: &Path, args: &[&str]) -> Result<T, InstallCliError> {
     let mut attempts = 0;
     let output = loop {
-        match Command::new(cli)
-            .args(args)
-            .stdin(Stdio::null())
-            .kill_on_drop(true)
-            .output()
-            .await
-        {
+        match sidecar_command(cli, args).output().await {
             Ok(output) => break output,
             Err(err)
                 if (err.kind() == io::ErrorKind::ExecutableFileBusy
@@ -270,6 +328,36 @@ async fn run<T: DeserializeOwned>(cli: &Path, args: &[&str]) -> Result<T, Instal
         });
     }
     serde_json::from_slice(&output.stdout).context(ResultSnafu)
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use windows_sys::Win32::System::Console::GetConsoleWindow;
+
+    #[tokio::test]
+    async fn sidecar_has_no_console() {
+        const PROBE: &str = "NYANPASU_TEST_SIDECAR_CONSOLE";
+        if std::env::var_os(PROBE).is_some() {
+            // SAFETY: GetConsoleWindow has no preconditions and only queries this process.
+            assert!(unsafe { GetConsoleWindow() }.is_null());
+            return;
+        }
+
+        let name = format!(
+            "{}::sidecar_has_no_console",
+            module_path!().split_once("::").unwrap().1
+        );
+        let output = super::sidecar_command(&std::env::current_exe().unwrap(), &["--exact", &name])
+            .env(PROBE, "1")
+            .output()
+            .await
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+    }
 }
 
 #[cfg(all(test, unix))]

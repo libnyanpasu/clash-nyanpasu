@@ -223,6 +223,7 @@ command | schedule_storage_relocation | system:write |  | mutation | desktop | l
 command | select_proxy | proxy:write |  | mutation | desktop,http,local |  | presentation
 command | set_activity_notifications | system:write |  | mutation | desktop | notification |
 command | set_clash_ws_recording | traffic:write |  | mutation | desktop,http,local |  |
+command | set_cli_user_path | system:write |  | mutation | desktop | os_integration |
 command | set_global_transforms | profile:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | set_hotkeys | system:write |  | mutation | desktop |  | hotkey
 command | set_logo_easter_egg_preview | system:write |  | mutation | desktop | presentation |

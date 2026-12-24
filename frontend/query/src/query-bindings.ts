@@ -1436,6 +1436,13 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['installCli'],
         mutationFn: () => commands.installCli(),
       }),
+    setCliUserPath: () =>
+      mutationOptions({
+        mutationKey: ['setCliUserPath'],
+        mutationFn: (input: {
+          enabled: Parameters<typeof commands.setCliUserPath>[0]
+        }) => commands.setCliUserPath(input.enabled),
+      }),
     installAgentSkill: () =>
       mutationOptions({
         mutationKey: ['installAgentSkill'],
@@ -2170,6 +2177,7 @@ export function createQueryBindings(rpc: RpcClient) {
     exportRemoteAccessAuthority: () => ['exportRemoteAccessAuthority'],
     openCoreDir: () => ['openCoreDir'],
     installCli: () => ['installCli'],
+    setCliUserPath: () => ['setCliUserPath'],
     installAgentSkill: () => ['installAgentSkill'],
     restartSidecar: () => ['restartSidecar'],
     stopCore: () => ['stopCore'],

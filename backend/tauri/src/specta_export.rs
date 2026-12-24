@@ -224,6 +224,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::remote::export_remote_access_authority,
             ipc::system::core::open_core_dir,
             ipc::system::os::install_cli,
+            ipc::system::os::set_cli_user_path,
             ipc::system::os::install_agent_skill,
             commands::system::core::restart_sidecar,
             commands::system::core::stop_core,

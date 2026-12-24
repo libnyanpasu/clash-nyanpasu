@@ -74,6 +74,8 @@ nyanpasu-logging = { path = '../nyanpasu-runtime/crates/nyanpasu-logging', featu
 nyanpasu-core-manager = { workspace = true }
 clash-api = { workspace = true }
 nyanpasu-core = { path = '../nyanpasu-core', default-features = false }
+nyanpasu-color = { path = '../nyanpasu-color' }
+nyanpasu-theme = { path = '../nyanpasu-theme' }
 nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-config = { path = '../nyanpasu-config', default-features = false, features = [
   'nesting'

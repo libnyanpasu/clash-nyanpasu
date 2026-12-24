@@ -18,9 +18,9 @@ use specta::Type;
 use super::{
     ClashCore, CoreLogSettings, CoreRunIntent, I18nLanguage, IpLookupProvider, LoggingLevel,
     NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogo, NyanpasuAppConfig,
-    ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, StunServer, ThemeMode,
-    TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, UpdateSource,
-    WindowCloseSettings,
+    ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, StatisticWidgetStyle, StunServer,
+    ThemeMode, TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+    UpdateSource, WindowCloseSettings,
 };
 
 /// The secret-free view of [`NyanpasuAppConfig`].
@@ -72,6 +72,7 @@ pub struct ApplicationSettings {
     pub tray_normal_icon_tone: TrayNormalIconTone,
     pub window_close: WindowCloseSettings,
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
+    pub network_statistic_widget_style: StatisticWidgetStyle,
     pub network_statistic_widget_logo: NetworkStatisticWidgetLogo,
     pub traffic_retention: TrafficRetention,
     pub remote_access: RemoteAccessConfig,
@@ -134,6 +135,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             tray_normal_icon_tone,
             window_close,
             network_statistic_widget,
+            network_statistic_widget_style,
             network_statistic_widget_logo,
             traffic_retention,
             remote_access,
@@ -189,6 +191,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             tray_normal_icon_tone: *tray_normal_icon_tone,
             window_close: window_close.clone(),
             network_statistic_widget: *network_statistic_widget,
+            network_statistic_widget_style: *network_statistic_widget_style,
             network_statistic_widget_logo: *network_statistic_widget_logo,
             traffic_retention: *traffic_retention,
             remote_access: remote_access.clone(),

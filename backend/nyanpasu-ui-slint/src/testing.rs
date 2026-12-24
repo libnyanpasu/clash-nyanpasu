@@ -1,6 +1,6 @@
 //! Render tests without an OS window.
 
-use std::path::Path;
+use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 
 pub use nyanpasu_slint::testing::HeadlessPlatform;
 use slint::{LogicalSize, Rgba8Pixel, SharedPixelBuffer, Window, platform::WindowEvent};
@@ -10,11 +10,18 @@ use slint::{LogicalSize, Rgba8Pixel, SharedPixelBuffer, Window, platform::Window
 const SNAPSHOT_DIR: &str = "NYANPASU_UI_SNAPSHOT_DIR";
 
 /// Makes the software renderer the platform of this test process, with the
-/// application's fonts. Call it once per process.
-pub fn install_headless_platform() {
-    slint::platform::set_platform(Box::new(HeadlessPlatform::default()))
-        .expect("no platform is set yet");
+/// application's fonts, and returns its clock, which drives timers and
+/// animations and stands still on its own. Call it once per process.
+///
+/// # Panics
+///
+/// If the process has a platform already.
+pub fn install_headless_platform() -> Rc<Cell<Duration>> {
+    let platform = HeadlessPlatform::default();
+    let clock = platform.clock();
+    slint::platform::set_platform(Box::new(platform)).expect("no platform is set yet");
     crate::configure_fonts("zh-cn");
+    clock
 }
 
 /// What a window looks like.

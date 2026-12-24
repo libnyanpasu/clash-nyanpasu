@@ -3,11 +3,13 @@
 
 use std::time::Duration;
 
+use nyanpasu_color::{Argb, ThemeSpecVersion, ThemeVariant};
 use nyanpasu_config::{
     application::{
         ClashCore, CoreLogSettings, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
         NetworkStatisticWidgetLogo, NetworkStatisticWidgetLogoSource, NyanpasuAppConfig,
-        ProxiesSelectorMode, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+        ProxiesSelectorMode, StatisticWidgetStyle, StatisticWidgetVariant, ThemeMode,
+        TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
     },
     clash::config::{
         ClashConfig,
@@ -56,7 +58,9 @@ pub struct ApplicationEffectFields {
     pub enable_tray_text: bool,
     pub enable_tray_traffic: bool,
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
+    pub network_statistic_widget_style: StatisticWidgetStyle,
     pub network_statistic_widget_logo: NetworkStatisticWidgetLogo,
+    pub theme: ThemeDesired,
     pub core: ClashCore,
 }
 
@@ -93,7 +97,18 @@ impl From<&NyanpasuAppConfig> for ApplicationEffectFields {
             enable_tray_text: app.enable_tray_text,
             enable_tray_traffic: app.enable_tray_traffic,
             network_statistic_widget: app.network_statistic_widget,
+            network_statistic_widget_style: app.network_statistic_widget_style,
             network_statistic_widget_logo: app.network_statistic_widget_logo,
+            theme: ThemeDesired {
+                mode: app.theme_mode,
+                color: app.theme_color.as_ref().map(|color| {
+                    let [red, green, blue, _] = color.to_rgba8();
+                    Argb::from_rgb(red, green, blue)
+                }),
+                variant: app.theme_variant,
+                contrast_level: app.theme_contrast_level,
+                spec_version: app.theme_spec_version,
+            },
             core: app.core,
         }
     }
@@ -168,7 +183,20 @@ impl ApplicationEffectInputs {
                 interval: Duration::from_secs(app.proxy_guard_interval),
             },
             hotkeys: app.hotkeys.clone(),
-            widget: app.network_statistic_widget,
+            widget: match app.network_statistic_widget {
+                NetworkStatisticWidgetConfig::Disabled => WidgetDesired::Disabled,
+                NetworkStatisticWidgetConfig::Enabled(variant) => {
+                    WidgetDesired::Enabled(WidgetView {
+                        variant,
+                        style: app.network_statistic_widget_style,
+                        theme: app.theme.clone(),
+                        language: app.language,
+                        mode: self.clash.mode,
+                        system_proxy: app.enable_system_proxy,
+                        tun: self.clash.enable_tun_mode,
+                    })
+                }
+            },
             widget_logo: WidgetLogoDesired {
                 source: app.network_statistic_widget_logo.source,
                 state: if !app.network_statistic_widget_logo.follow_state {
@@ -240,6 +268,37 @@ pub struct LoggerDesired {
     pub level: LoggingLevel,
     pub max_files: usize,
     pub max_file_size: u64,
+}
+
+/// The theme settings a native window follows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThemeDesired {
+    pub mode: ThemeMode,
+    /// `None` follows the system's accent color.
+    pub color: Option<Argb>,
+    pub variant: ThemeVariant,
+    pub contrast_level: f64,
+    pub spec_version: ThemeSpecVersion,
+}
+
+/// The statistic widget. What a shown widget depends on is only part of this
+/// while it is shown, so none of it triggers anything for a widget that is off.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WidgetDesired {
+    Disabled,
+    Enabled(WidgetView),
+}
+
+/// Everything a shown widget depends on, apart from its logo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WidgetView {
+    pub variant: StatisticWidgetVariant,
+    pub style: StatisticWidgetStyle,
+    pub theme: ThemeDesired,
+    pub language: I18nLanguage,
+    pub mode: Mode,
+    pub system_proxy: bool,
+    pub tun: bool,
 }
 
 /// Which proxy state's icon the widget logo shows, in the tray's order: TUN
@@ -324,7 +383,7 @@ struct ApplicationDesired {
     /// restart the guard timer.
     proxy_guard: ProxyGuardDesired,
     hotkeys: Vec<String>,
-    widget: NetworkStatisticWidgetConfig,
+    widget: WidgetDesired,
     widget_logo: WidgetLogoDesired,
     /// `locale` is deliberately not repeated here; "a locale change implies a
     /// full tray refresh" is written out in the mapping instead.
@@ -355,7 +414,7 @@ pub enum ApplicationEffect {
     SystemProxy(SystemProxyDesired),
     ProxyGuard(ProxyGuardDesired),
     Hotkeys(Vec<String>),
-    Widget(NetworkStatisticWidgetConfig),
+    Widget(WidgetDesired),
     WidgetLogo(WidgetLogoDesired),
     Tray(TrayRefresh, TrayView),
 }
@@ -447,8 +506,8 @@ impl ApplicationEffectPlan {
         effects.extend(system_proxy.map(ApplicationEffect::SystemProxy));
         effects.extend(proxy_guard.map(ApplicationEffect::ProxyGuard));
         effects.extend(hotkeys.map(ApplicationEffect::Hotkeys));
-        effects.extend(widget.map(ApplicationEffect::Widget));
         effects.extend(widget_logo.map(ApplicationEffect::WidgetLogo));
+        effects.extend(widget.map(ApplicationEffect::Widget));
         // The menu is rendered with the locale, so a locale change is a menu
         // change. A full refresh rebuilds the menu and refreshes the parts on
         // its way out, so it subsumes a part refresh.
@@ -478,6 +537,16 @@ mod tests {
         runtime::executor::ResolvedPortBindings,
     };
 
+    fn theme() -> ThemeDesired {
+        ThemeDesired {
+            mode: ThemeMode::System,
+            color: None,
+            variant: ThemeVariant::default(),
+            contrast_level: 0.0,
+            spec_version: ThemeSpecVersion::default(),
+        }
+    }
+
     fn inputs() -> ApplicationEffectInputs {
         ApplicationEffectInputs {
             app: ApplicationEffectFields {
@@ -501,7 +570,9 @@ mod tests {
                 enable_tray_text: false,
                 enable_tray_traffic: false,
                 network_statistic_widget: NetworkStatisticWidgetConfig::Disabled,
+                network_statistic_widget_style: StatisticWidgetStyle::default(),
                 network_statistic_widget_logo: NetworkStatisticWidgetLogo::default(),
+                theme: theme(),
                 core: ClashCore::Mihomo,
             },
             clash: ClashEffectFields {
@@ -766,10 +837,54 @@ mod tests {
 
         assert_eq!(
             plan.effects(),
-            [ApplicationEffect::Widget(
-                NetworkStatisticWidgetConfig::Enabled(StatisticWidgetVariant::Small)
-            )]
+            [ApplicationEffect::Widget(WidgetDesired::Enabled(
+                WidgetView {
+                    variant: StatisticWidgetVariant::Small,
+                    style: StatisticWidgetStyle::Numbers,
+                    theme: theme(),
+                    language: I18nLanguage::English,
+                    mode: Mode::Rule,
+                    system_proxy: false,
+                    tun: false,
+                }
+            ))]
         );
+    }
+
+    /// What a shown widget displays reaches it; a widget that is off is left
+    /// alone.
+    #[test]
+    fn only_a_shown_widget_follows_the_state_and_the_looks() {
+        let changes: [fn(&mut ApplicationEffectInputs); 6] = [
+            |inputs| inputs.app.network_statistic_widget_style = StatisticWidgetStyle::Curve,
+            |inputs| inputs.app.theme.mode = ThemeMode::Dark,
+            |inputs| inputs.app.language = I18nLanguage::Russian,
+            |inputs| inputs.app.enable_system_proxy = true,
+            |inputs| inputs.clash.enable_tun_mode = true,
+            |inputs| inputs.clash.mode = Mode::Global,
+        ];
+        for (index, change) in changes.into_iter().enumerate() {
+            for (config, follows) in [
+                (NetworkStatisticWidgetConfig::Disabled, false),
+                (
+                    NetworkStatisticWidgetConfig::Enabled(StatisticWidgetVariant::Large),
+                    true,
+                ),
+            ] {
+                let mut before = inputs();
+                before.app.network_statistic_widget = config;
+                let mut after = before.clone();
+                change(&mut after);
+
+                let plan = ApplicationEffectPlan::diff(&before, &after);
+
+                assert_eq!(
+                    kinds(&plan).contains(&EffectKind::Widget),
+                    follows,
+                    "change {index} with {config:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -903,8 +1018,8 @@ mod tests {
                 EffectKind::SystemProxy,
                 EffectKind::ProxyGuard,
                 EffectKind::Hotkeys,
-                EffectKind::Widget,
                 EffectKind::WidgetLogo,
+                EffectKind::Widget,
                 EffectKind::Tray,
             ]
         );
@@ -1159,7 +1274,7 @@ pub(crate) fn requested_owners(
     if patch.core_logs.is_some() {
         kinds.push(EffectKind::CoreLogStorage);
     }
-    if patch.network_statistic_widget.is_some() {
+    if patch.network_statistic_widget.is_some() || patch.network_statistic_widget_style.is_some() {
         kinds.push(EffectKind::Widget);
     }
     if patch.network_statistic_widget_logo.is_some() {

@@ -75,6 +75,7 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("tray_normal_icon_tone", Device),
     ("window_close", Device),
     ("network_statistic_widget", Device),
+    ("network_statistic_widget_style", Device),
     ("network_statistic_widget_logo", Device),
     ("traffic_retention", Portable),
     // Who may reach this installation over the network is a property of the installation.

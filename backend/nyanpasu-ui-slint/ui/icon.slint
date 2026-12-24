@@ -8,6 +8,7 @@ export enum IconName {
     check,
     chevron-right,
     close,
+    close-fullscreen,
     content-copy,
     dashboard,
     drive-file-move,
@@ -17,6 +18,7 @@ export enum IconName {
     keep,
     keep-off,
     network-ping,
+    open-in-full,
     priority-high,
     public,
     restart-alt,
@@ -40,6 +42,7 @@ export component Icon inherits Image {
         : name == IconName.check ? @image-url("../assets/icons/check.svg")
         : name == IconName.chevron-right ? @image-url("../assets/icons/chevron-right.svg")
         : name == IconName.close ? @image-url("../assets/icons/close.svg")
+        : name == IconName.close-fullscreen ? @image-url("../assets/icons/close-fullscreen.svg")
         : name == IconName.content-copy ? @image-url("../assets/icons/content-copy.svg")
         : name == IconName.dashboard ? @image-url("../assets/icons/dashboard.svg")
         : name == IconName.drive-file-move ? @image-url("../assets/icons/drive-file-move.svg")
@@ -49,6 +52,7 @@ export component Icon inherits Image {
         : name == IconName.keep ? @image-url("../assets/icons/keep.svg")
         : name == IconName.keep-off ? @image-url("../assets/icons/keep-off.svg")
         : name == IconName.network-ping ? @image-url("../assets/icons/network-ping.svg")
+        : name == IconName.open-in-full ? @image-url("../assets/icons/open-in-full.svg")
         : name == IconName.priority-high ? @image-url("../assets/icons/priority-high.svg")
         : name == IconName.public ? @image-url("../assets/icons/public.svg")
         : name == IconName.restart-alt ? @image-url("../assets/icons/restart-alt.svg")

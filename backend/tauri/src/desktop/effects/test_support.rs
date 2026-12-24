@@ -199,7 +199,6 @@ pub(crate) async fn executor_with_owners(
 
 pub(crate) fn spawn_refused(reason: &str) -> WidgetError {
     WidgetError::SpawnWidget {
-        variant: "small".into(),
         source: std::io::Error::other(reason.to_owned()),
     }
 }

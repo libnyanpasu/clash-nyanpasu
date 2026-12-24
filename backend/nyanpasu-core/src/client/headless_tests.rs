@@ -29,8 +29,8 @@ use nyanpasu_contracts::system_proxy::{MockAutoLaunchPort, MockOsProxyPort, Mock
 const PRESENTATION_KINDS: [EffectKind; 5] = [
     EffectKind::Locale,
     EffectKind::Hotkeys,
-    EffectKind::Widget,
     EffectKind::WidgetLogo,
+    EffectKind::Widget,
     EffectKind::Tray,
 ];
 

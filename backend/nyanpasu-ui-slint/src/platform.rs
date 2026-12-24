@@ -171,6 +171,25 @@ fn windows_handle(
     }
 }
 
+/// Whether `window` is a Wayland window, which can neither read nor choose its
+/// position.
+pub fn is_wayland(window: &i_slint_backend_winit::winit::window::Window) -> bool {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use i_slint_backend_winit::winit::raw_window_handle::{
+            HasWindowHandle as _, RawWindowHandle,
+        };
+        window
+            .window_handle()
+            .is_ok_and(|handle| matches!(handle.as_raw(), RawWindowHandle::Wayland(_)))
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 /// The usable area and the scale factor of the monitor that shows `point`, or
 /// of `window`'s own if none does. Only Windows leaves out the task bar: winit
 /// reports whole monitors.

@@ -672,5 +672,7 @@ fn icon_name(icon: MenuIcon) -> ui::IconName {
         MenuIcon::Unpin => ui::IconName::KeepOff,
         MenuIcon::Settings => ui::IconName::Tune,
         MenuIcon::Hide => ui::IconName::Close,
+        MenuIcon::Shrink => ui::IconName::CloseFullscreen,
+        MenuIcon::Expand => ui::IconName::OpenInFull,
     }
 }

@@ -134,6 +134,8 @@ pub enum MenuIcon {
     Unpin,
     Settings,
     Hide,
+    Shrink,
+    Expand,
 }
 
 /// The padding of a panel, on every side.

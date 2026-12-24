@@ -326,6 +326,10 @@ pub struct NyanpasuAppConfig {
     /// 是否启用网络统计信息浮窗
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
 
+    /// What the network statistic widget looks like
+    #[serde(default)]
+    pub network_statistic_widget_style: StatisticWidgetStyle,
+
     /// Which logo the network statistic widget shows
     #[serde(default)]
     pub network_statistic_widget_logo: NetworkStatisticWidgetLogo,
@@ -471,6 +475,7 @@ impl Default for NyanpasuAppConfig {
             tray_normal_icon_tone: TrayNormalIconTone::default(),
             window_close: WindowCloseSettings::default(),
             network_statistic_widget: NetworkStatisticWidgetConfig::default(),
+            network_statistic_widget_style: StatisticWidgetStyle::default(),
             network_statistic_widget_logo: NetworkStatisticWidgetLogo::default(),
             traffic_retention: TrafficRetention::default(),
             remote_access: RemoteAccessConfig::default(),
@@ -853,16 +858,19 @@ mod patch_tests {
     }
 
     #[test]
-    fn widget_logo_defaults_for_existing_configurations() {
+    fn widget_looks_default_for_existing_configurations() {
         let mut value = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
-        value
-            .as_object_mut()
-            .unwrap()
-            .remove("network_statistic_widget_logo");
+        let settings = value.as_object_mut().unwrap();
+        settings.remove("network_statistic_widget_logo");
+        settings.remove("network_statistic_widget_style");
         let config: NyanpasuAppConfig = serde_json::from_value(value).unwrap();
         assert_eq!(
             config.network_statistic_widget_logo,
             NetworkStatisticWidgetLogo::default()
+        );
+        assert_eq!(
+            config.network_statistic_widget_style,
+            StatisticWidgetStyle::Numbers
         );
     }
 

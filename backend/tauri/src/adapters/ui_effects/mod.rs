@@ -9,6 +9,7 @@
 
 pub mod adapters;
 pub mod ports;
+pub mod widget_content;
 
 #[cfg(test)]
 mod tests;

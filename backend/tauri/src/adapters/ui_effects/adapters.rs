@@ -4,14 +4,17 @@
 use nyanpasu_rpc_protocol::values::TrayIcon;
 use std::sync::Arc;
 
-use nyanpasu_config::application::{
-    I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogoSource,
-};
+use nyanpasu_color::Argb;
+use nyanpasu_config::application::{I18nLanguage, LoggingLevel, NetworkStatisticWidgetLogoSource};
 use nyanpasu_paths::PathResolver;
-use nyanpasu_widget_protocol::{Logo, StatisticWidgetVariant};
+use nyanpasu_rpc::ports::AccentColorQuery;
+use nyanpasu_widget_protocol::{Logo, Message};
 use snafu::{OptionExt as _, ResultExt as _};
 
-use super::ports::{WIDGET_STOP_BOUND, WidgetRuntime};
+use super::{
+    ports::{WIDGET_STOP_BOUND, WidgetRuntime},
+    widget_content::{self, WidgetContent},
+};
 use crate::{
     core::tray::{Tray, TrayWork},
     desktop::effects::ports::{
@@ -20,8 +23,9 @@ use crate::{
     utils::init::logging::ReloadSignal,
 };
 use nyanpasu_core::client::effects::{
-    plan::{TrayView, WidgetLogoState},
+    plan::{ThemeDesired, TrayView, WidgetDesired, WidgetLogoState, WidgetView},
     ports::{LogRotation, LoggerError, LoggerRefresher, ReloadThreadStoppedSnafu},
+    status::failure_text,
 };
 
 #[derive(Debug, snafu::Snafu)]
@@ -118,19 +122,27 @@ impl LoggerRefresher for TracingLoggerRefresher {
 pub struct TauriWidgetController {
     /// Where the icons the logo shows are stored.
     paths: PathResolver,
+    /// The system's accent color, for a theme without a color of its own.
+    accent: Arc<dyn AccentColorQuery>,
     runtime: tokio::sync::OnceCell<Arc<dyn WidgetRuntime>>,
-    /// The variant this controller last started. Narrow implementation detail,
-    /// not shared state: only `apply` touches it, and it exists so a repeated
-    /// configuration does not tear the widget down and build it again.
-    started: tokio::sync::Mutex<Option<StatisticWidgetVariant>>,
+    /// What the running widget was last told. Only `apply` touches it, to
+    /// send a widget the user is looking at nothing but what changed.
+    shown: tokio::sync::Mutex<Option<ShownWidget>>,
+}
+
+struct ShownWidget {
+    /// The settings `content.appearance` was made from.
+    theme: ThemeDesired,
+    content: WidgetContent,
 }
 
 impl TauriWidgetController {
-    pub fn new(paths: PathResolver) -> Self {
+    pub fn new(paths: PathResolver, accent: Arc<dyn AccentColorQuery>) -> Self {
         Self {
             paths,
+            accent,
             runtime: tokio::sync::OnceCell::new(),
-            started: tokio::sync::Mutex::new(None),
+            shown: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -144,36 +156,98 @@ impl TauriWidgetController {
     fn runtime(&self) -> Result<&Arc<dyn WidgetRuntime>, WidgetError> {
         self.runtime.get().ok_or(WidgetError::Unavailable)
     }
+
+    async fn accent_color(&self) -> Option<Argb> {
+        let color = self.accent.accent_color().await?;
+        let parsed = parse_rgb(&color);
+        if parsed.is_none() {
+            tracing::warn!(%color, "the system's accent color is not #RRGGBB");
+        }
+        parsed
+    }
+
+    async fn show(
+        &self,
+        runtime: &dyn WidgetRuntime,
+        shown: &mut Option<ShownWidget>,
+        view: WidgetView,
+    ) -> Result<(), WidgetError> {
+        // Whatever fails below, the widget no longer shows a known content.
+        let current = shown.take();
+        let current = match current {
+            Some(current) if runtime.is_running().await => Some(current),
+            _ => None,
+        };
+        let appearance = match &current {
+            Some(current) if current.theme == view.theme => current.content.appearance,
+            _ => {
+                let accent = match view.theme.color {
+                    Some(_) => None,
+                    None => self.accent_color().await,
+                };
+                widget_content::appearance(&view.theme, accent)
+            }
+        };
+        let content = WidgetContent::new(&view, appearance);
+        let updated = match &current {
+            Some(current) => update(runtime, &current.content, &content).await,
+            None => false,
+        };
+        if !updated {
+            runtime.start(content.clone()).await?;
+        }
+        *shown = Some(ShownWidget {
+            theme: view.theme,
+            content,
+        });
+        Ok(())
+    }
+}
+
+/// Tells the running widget what differs between `current` and `next`, and
+/// says whether it now shows `next`.
+async fn update(
+    runtime: &dyn WidgetRuntime,
+    current: &WidgetContent,
+    next: &WidgetContent,
+) -> bool {
+    for message in current.changes(next) {
+        if let Err(error) = runtime.send(message).await {
+            tracing::warn!(
+                "the widget missed a change and is started again: {}",
+                failure_text(&error)
+            );
+            return false;
+        }
+    }
+    true
+}
+
+fn parse_rgb(color: &str) -> Option<Argb> {
+    let hex = color.strip_prefix('#').filter(|hex| hex.len() == 6)?;
+    let [_, red, green, blue] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+    Some(Argb::from_rgb(red, green, blue))
 }
 
 #[async_trait::async_trait]
 impl WidgetController for TauriWidgetController {
-    async fn apply(&self, config: NetworkStatisticWidgetConfig) -> Result<(), WidgetError> {
+    async fn apply(&self, desired: WidgetDesired) -> Result<(), WidgetError> {
         let runtime = self.runtime()?;
-        let mut started = self.started.lock().await;
-        match config {
-            NetworkStatisticWidgetConfig::Disabled => {
+        let mut shown = self.shown.lock().await;
+        match desired {
+            WidgetDesired::Disabled => {
+                // First: a widget whose stop ran out of time may still leave,
+                // so the next start must not take it for the one shown.
+                *shown = None;
                 // Unconditional: a start that failed and could not clean up
                 // keeps its widget owned without running. With nothing owned
                 // the stop is a no-op.
                 runtime
                     .stop(tokio::time::Instant::now() + WIDGET_STOP_BOUND)
-                    .await?;
-                *started = None;
+                    .await
             }
-            NetworkStatisticWidgetConfig::Enabled(variant) => {
-                // A reconcile repeats the whole desired state, so the same
-                // variant arrives on every unrelated settings change. Starting
-                // it again would stop and respawn a widget the user is looking
-                // at.
-                if *started == Some(variant) && runtime.is_running().await {
-                    return Ok(());
-                }
-                runtime.start(variant).await?;
-                *started = Some(variant);
-            }
+            WidgetDesired::Enabled(view) => self.show(runtime.as_ref(), &mut shown, view).await,
         }
-        Ok(())
     }
 
     async fn show_logo(
@@ -195,8 +269,8 @@ impl WidgetController for TauriWidgetController {
 
 #[async_trait::async_trait]
 impl WidgetRuntime for crate::widget::WidgetManager {
-    async fn start(&self, variant: StatisticWidgetVariant) -> Result<(), WidgetError> {
-        crate::widget::WidgetManager::start(self, variant).await
+    async fn start(&self, content: WidgetContent) -> Result<(), WidgetError> {
+        crate::widget::WidgetManager::start(self, content).await
     }
 
     async fn stop(&self, deadline: tokio::time::Instant) -> Result<(), WidgetError> {
@@ -205,6 +279,10 @@ impl WidgetRuntime for crate::widget::WidgetManager {
 
     async fn is_running(&self) -> bool {
         crate::widget::WidgetManager::is_running(self).await
+    }
+
+    async fn send(&self, message: Message) -> Result<(), WidgetError> {
+        crate::widget::WidgetManager::send(self, message).await
     }
 
     async fn set_logo(&self, logo: Logo) {

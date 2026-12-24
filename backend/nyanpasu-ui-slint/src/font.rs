@@ -63,6 +63,12 @@ pub fn configure_fonts(language: &str) {
     for font in INTER {
         collection.register_fonts(Blob::from(font.to_vec()), None);
     }
+    set_font_language(language);
+}
+
+/// Changes the language [`configure_fonts`] chose the CJK fallbacks by.
+pub fn set_font_language(language: &str) {
+    let mut collection = slint::fontique_012::shared_collection();
     let (preferred, others) = cjk_families(language);
     set_cjk_fallbacks(&mut collection, &preferred, &others);
 }

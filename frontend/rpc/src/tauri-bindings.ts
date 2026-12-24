@@ -1330,8 +1330,9 @@ export type EffectKind =
   | 'system_proxy'
   | 'proxy_guard'
   | 'hotkeys'
-  | 'widget'
+  /**  Before the widget, so one that starts has its logo from the first frame. */
   | 'widget_logo'
+  | 'widget'
   | 'tray'
 
 export type EndpointConnectivity =

@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest'
-import { receiveDeepLinks } from '../src/utils/deep-link.ts'
+import {
+  parseSettingsDeepLink,
+  receiveDeepLinks,
+} from '../src/utils/deep-link.ts'
 
 /** A backend queue whose listener registration the test completes by hand. */
 const fakeQueue = () => {
@@ -427,4 +430,21 @@ test('a caller gone during an unanswered take still handles that batch and takes
 
   expect(handled).toEqual(['a', 'b'])
   expect(backend.takes).toHaveLength(1)
+})
+
+test('a settings link opens only the pages listed for it', () => {
+  expect(parseSettingsDeepLink('clash-nyanpasu://settings/widget')).toBe(
+    '/main/settings/nyanpasu/widget',
+  )
+
+  for (const link of [
+    'clash://settings/widget',
+    'clash-nyanpasu://settings/debug',
+    'clash-nyanpasu://settings/widget/../debug',
+    'clash-nyanpasu://settings',
+    'clash-nyanpasu://install-config?url=https%3A%2F%2Fexample.com',
+    'not a link',
+  ]) {
+    expect(parseSettingsDeepLink(link)).toBeNull()
+  }
 })

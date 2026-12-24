@@ -1,0 +1,144 @@
+import { Amount, LogoPreset, Statistic } from "state.slint";
+
+// The colors of a widget's content on its surface.
+export struct Ink {
+    text: color,
+    muted: color,
+    accent: color,
+    cat: color,
+    cat-face: color,
+}
+
+// The application logo. The cat has no plate behind it: its body and face are
+// two layers, so it takes the colors of any surface. An image is cropped to a
+// circle.
+export component Logo inherits Rectangle {
+    in property <Ink> ink;
+    // Whether the surface already shows the proxy state, so the cat does not.
+    in property <bool> monochrome;
+    in property <bool> pressed;
+
+    property <color> body: monochrome || Statistic.logo == LogoPreset.default ? ink.cat
+        : Statistic.logo == LogoPreset.tun ? #1867c0 : #e91e63;
+    property <color> face: monochrome || Statistic.logo == LogoPreset.default ? ink.cat-face : #ffffff;
+    property <length> sunk: pressed ? 7px : 0px;
+    animate sunk { duration: pressed ? 100ms : 450ms; easing: pressed ? ease-out : ease-out-back; }
+    width: Statistic.logo-image-shown ? self.height : self.height * 6 / 7;
+
+    if !Statistic.logo-image-shown: Image {
+        y: root.sunk;
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/logo-body.svg");
+        colorize: root.body;
+    }
+    if !Statistic.logo-image-shown: Image {
+        y: root.sunk;
+        width: root.width;
+        height: root.height;
+        source: @image-url("../assets/logo-face.svg");
+        colorize: root.face;
+    }
+    if Statistic.logo-image-shown: Rectangle {
+        y: root.sunk;
+        width: root.width;
+        height: root.height;
+        border-radius: self.width / 2;
+        clip: true;
+
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Statistic.logo-image;
+        }
+    }
+}
+
+// A number with its unit, and the direction it belongs to in front.
+export component Reading inherits Rectangle {
+    in property <Amount> amount;
+    in property <Ink> ink;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <length> icon-size: 12px;
+    in property <length> font-size;
+    in property <length> unit-size: 10px;
+    in property <int> font-weight: 600;
+    in property <color> text-color: ink.text;
+    // The widest the reading may get.
+    in property <length> room;
+    // Whether it does, for the render tests.
+    out property <bool> fits: start + number.preferred-width + 2px + unit.preferred-width <= room;
+
+    property <length> start: has-icon ? icon-size + 3px : 0px;
+    width: room;
+    height: number.preferred-height;
+
+    if has-icon: Image {
+        x: 0px;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        colorize: root.ink.accent;
+    }
+
+    number := Text {
+        x: root.start;
+        text: root.amount.value;
+        color: root.text-color;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+    }
+
+    unit := Text {
+        x: root.start + number.preferred-width + 2px;
+        // On the number's baseline: Inter's descent is about 0.24 em.
+        y: number.y + number.preferred-height - self.preferred-height - (root.font-size - root.unit-size) * 0.24;
+        text: root.amount.unit;
+        color: root.ink.muted;
+        font-size: root.unit-size;
+    }
+}
+
+export component DownloadReading inherits Reading {
+    amount: Statistic.download-speed;
+    icon: @image-url("../assets/down.svg");
+}
+
+export component UploadReading inherits Reading {
+    amount: Statistic.upload-speed;
+    icon: @image-url("../assets/up.svg");
+}
+
+// Commands in logical pixels of an area of `area-width` × `area-height`.
+component UnscaledPath inherits Path {
+    in property <length> area-width;
+    in property <length> area-height;
+    // Slint fits a path into its element less the stroke, so the element
+    // makes up for it.
+    x: -self.stroke-width / 2;
+    y: -self.stroke-width / 2;
+    width: area-width + self.stroke-width;
+    height: area-height + self.stroke-width;
+    viewbox-width: area-width / 1px;
+    viewbox-height: area-height / 1px;
+}
+
+// The download speed of the last minute, filled down to the bottom edge.
+export component Curve inherits Rectangle {
+    in property <Ink> ink;
+
+    UnscaledPath {
+        area-width: root.width;
+        area-height: root.height;
+        commands: Statistic.curve-area;
+        fill: root.ink.accent.with-alpha(0.2);
+    }
+    UnscaledPath {
+        area-width: root.width;
+        area-height: root.height;
+        commands: Statistic.curve-line;
+        stroke: root.ink.accent;
+        stroke-width: 1.5px;
+    }
+}

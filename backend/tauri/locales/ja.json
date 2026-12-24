@@ -46,6 +46,23 @@
     "tun_mode": "TUN モード",
     "transparent_proxy": "透過プロキシ"
   },
+  "widget": {
+    "rule": "ルール",
+    "global": "グローバル",
+    "direct": "ダイレクト",
+    "switch_to_small": "コンパクトに切り替え",
+    "switch_to_large": "詳細に切り替え",
+    "settings": "ウィジェットの設定",
+    "hide": "ウィジェットを隠す",
+    "view_reason": "クリックして理由を確認",
+    "failed": {
+      "system_proxy": "システムプロキシを切り替えられませんでした",
+      "tun_mode": "TUN モードを切り替えられませんでした",
+      "mode": "モードを切り替えられませんでした",
+      "widget": "ウィジェットを変更できませんでした",
+      "window": "ウィンドウを開けませんでした"
+    }
+  },
   "dialog": {
     "crash_reporter": {
       "heading": "Clash Nyanpasu で問題が発生し、終了しました",

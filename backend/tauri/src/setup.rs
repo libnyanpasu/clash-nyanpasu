@@ -31,10 +31,12 @@ use crate::{
             TauriWindowControl,
         },
         main_thread::TauriMainThread,
+        rpc_host::DesktopAccentColor,
         script_extensions::DesktopScriptExtensions,
         ui_effects::adapters::{
             RustI18nLocaleSink, TauriTrayRefresher, TauriWidgetController, TracingLoggerRefresher,
         },
+        widget_commands::ClientWidgetCommands,
     },
     desktop::{
         effects::{ports::LocaleSink, presentation::PresentationEffectExecutor},
@@ -680,6 +682,10 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // startup effect reconcile like every other effect.
     let span = tracing::info_span!("setup_widget").entered();
     let widget_manager = tauri::async_runtime::block_on(crate::widget::setup(
+        Arc::new(ClientWidgetCommands::new(
+            client.clone(),
+            app_handle.clone(),
+        )),
         client.subscribe_clash_connections(),
         shutdown.child_token(),
         &tasks,
@@ -774,9 +780,7 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
         service_prompt: Some(Arc::new(crate::adapters::rpc_host::OsServiceInstallPrompt)),
-        accent_color: Some(Arc::new(
-            crate::adapters::rpc_host::DesktopAccentColor::default(),
-        )),
+        accent_color: Some(Arc::new(DesktopAccentColor::default())),
         host_environment: nyanpasu_rpc::ports::HostEnvironment {
             is_appimage: *crate::consts::IS_APPIMAGE,
         },
@@ -1009,7 +1013,10 @@ fn build_application_effects(
     ))
     .context(SpawnHotkeysSnafu)?;
 
-    let widget = Arc::new(TauriWidgetController::new(paths.clone()));
+    let widget = Arc::new(TauriWidgetController::new(
+        paths.clone(),
+        Arc::new(DesktopAccentColor::default()),
+    ));
     let presentation = Arc::new(PresentationEffectExecutor::new(
         hotkeys,
         Arc::new(PlatformAcceleratorValidator),

@@ -21,7 +21,7 @@ pub(crate) mod ui {
     slint::include_modules!();
 }
 
-pub use font::configure_fonts;
+pub use font::{configure_fonts, set_font_language};
 #[cfg(feature = "testing")]
 pub use gallery::Gallery;
 pub use nyanpasu_theme::{Appearance, AppearanceMode};

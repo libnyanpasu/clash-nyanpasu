@@ -19,6 +19,7 @@ use crate::{
 fn text(locale: &str) -> RelocationText {
     let pick = |en: &str, zh: &str| if locale == "en" { en } else { zh }.to_owned();
     RelocationText {
+        language: locale.into(),
         heading_config: pick("Moving the config directory", "正在移动配置目录"),
         heading_data: pick("Moving the data directory", "正在移动数据目录"),
         heading_both: pick(
@@ -127,7 +128,11 @@ fn events(state: &str, plan: &RelocationPlan) -> Vec<RelocationProgress> {
 }
 
 fn step_states(window: &ui::RelocationWindow) -> Vec<i32> {
-    window.get_steps().iter().map(|row| row.state).collect()
+    window
+        .get_steps()
+        .iter()
+        .map(|row| row.state as i32)
+        .collect()
 }
 
 /// Whether every pixel within `margin` of the right and bottom edges is background,
@@ -218,7 +223,7 @@ pub(crate) fn render_relocation_states(clock: &Cell<Duration>) {
                         slint::language::ColorScheme::Light
                     });
                     for (width, height, scale) in
-                        [(600, 520, 1.0), (600, 520, 2.0), (520, 480, 1.0)]
+                        [(600, 520, 1.0), (600, 520, 2.0), (520, 500, 1.0)]
                     {
                         window
                             .window()

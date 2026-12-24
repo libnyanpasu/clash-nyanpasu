@@ -272,6 +272,7 @@ fn failure_reason(failure: &RelocationFailure) -> String {
 
 fn relocation_text() -> RelocationText {
     RelocationText {
+        language: rust_i18n::locale().to_string(),
         heading_config: t!("dialog.relocation.heading_config").into_owned(),
         heading_data: t!("dialog.relocation.heading_data").into_owned(),
         heading_both: t!("dialog.relocation.heading_both").into_owned(),

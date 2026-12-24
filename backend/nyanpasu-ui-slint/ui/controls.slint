@@ -22,9 +22,11 @@ export component Button {
     in property <ButtonKind> kind;
     in property <IconName> icon;
     in property <bool> enabled: true;
+    out property <bool> has-focus: focus.has-focus;
     callback clicked;
 
-    property <color> foreground: kind == ButtonKind.filled ? Theme.colors.on-primary
+    property <color> foreground: !enabled ? Theme.colors.on-surface.with-alpha(0.38)
+        : kind == ButtonKind.filled ? Theme.colors.on-primary
         : kind == ButtonKind.tonal ? Theme.colors.on-secondary-container
         : kind == ButtonKind.danger ? Theme.colors.on-error
         : Theme.colors.primary;
@@ -33,7 +35,6 @@ export component Button {
     min-width: 64px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
-    opacity: enabled ? 1 : 0.38;
     forward-focus: focus;
 
     accessible-role: button;
@@ -47,10 +48,11 @@ export component Button {
 
     container := Rectangle {
         border-radius: touch.pressed ? 12px : self.height / 2;
-        background: kind == ButtonKind.filled ? Theme.colors.primary
+        background: kind == ButtonKind.text ? transparent
+            : !enabled ? Theme.colors.on-surface.with-alpha(0.12)
+            : kind == ButtonKind.filled ? Theme.colors.primary
             : kind == ButtonKind.tonal ? Theme.colors.secondary-container
-            : kind == ButtonKind.danger ? Theme.colors.error
-            : transparent;
+            : Theme.colors.error;
         animate border-radius { duration: Motion.short; easing: Motion.emphasized; }
 
         StateLayer {
@@ -153,17 +155,34 @@ export component IconButton {
 }
 
 // One of a few choices on a shared track. `focused` is the option the keyboard
-// is on; the owner of the keyboard focus sets it.
+// is on; the owner of the keyboard focus sets it, unless the control
+// `takes-focus` itself, and then the left and right keys pick.
 export component Segmented inherits Rectangle {
     in property <[string]> options;
     in property <int> selected: -1;
     in property <int> focused: -1;
+    in property <bool> takes-focus;
     callback picked(index: int);
     callback hovered(index: int);
 
     height: 36px;
     border-radius: self.height / 2;
     background: Theme.colors.surface-highest;
+
+    keys := FocusScope {
+        enabled: root.takes-focus;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow && root.selected > 0) {
+                root.picked(root.selected - 1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow && root.selected < root.options.length - 1) {
+                root.picked(root.selected + 1);
+                return accept;
+            }
+            reject
+        }
+    }
 
     HorizontalLayout {
         padding: 3px;
@@ -189,7 +208,7 @@ export component Segmented inherits Rectangle {
                 tint: Theme.colors.on-surface;
                 hovered: segment.has-hover;
                 pressed: segment.pressed;
-                focused: index == root.focused;
+                focused: index == (keys.has-focus ? root.selected : root.focused);
             }
 
             Text {

@@ -1,7 +1,8 @@
 use slint::fontique_012::fontique::{Blob, Collection, FallbackKey, Script};
 
 /// Inter 4 at its 18pt optical size, whose family name `Theme.font-family`
-/// names. SemiBold covers Latin; other scripts take a system font either way.
+/// names. SemiBold covers Latin and Cyrillic; other scripts take a system font either
+/// way.
 const INTER: [&[u8]; 2] = [
     include_bytes!("../assets/Inter-Regular.ttf"),
     include_bytes!("../assets/Inter-SemiBold.ttf"),
@@ -93,7 +94,7 @@ fn cjk_families(language: &str) -> (Vec<&'static str>, Vec<&'static str>) {
 /// `others` after them. Han characters look different by language, and a
 /// system often picks the Japanese or Korean form for Chinese text; one family
 /// also does not cover all of CJK.
-fn set_cjk_fallbacks(collection: &mut Collection, preferred: &[&str], others: &[&str]) {
+pub fn set_cjk_fallbacks(collection: &mut Collection, preferred: &[&str], others: &[&str]) {
     let mut ids = |families: &[&str]| -> Vec<_> {
         families
             .iter()

@@ -1,4 +1,5 @@
-//! A scrollable crash report window, run in a process separate from the panic.
+//! The windows that report on the application while it cannot show its
+//! own, each run in a process separate from it.
 
 mod platform;
 mod relocation;
@@ -29,6 +30,7 @@ use std::{
 };
 
 use nyanpasu_diagnose::{Event, Step};
+use nyanpasu_ui_slint::{WindowTheme, apply_theme};
 pub use report::{CrashReport, PanicDetails, ReporterInput};
 use slint::ComponentHandle as _;
 use snafu::{ResultExt as _, Snafu};
@@ -36,6 +38,8 @@ use std::{path::PathBuf, sync::mpsc::Receiver};
 
 /// The window's localized strings and the issue template for the locale.
 pub struct ReporterText {
+    /// The language tag of the text, which chooses the form of Han characters.
+    pub language: String,
     pub heading: String,
     pub description: String,
     pub version: String,
@@ -96,7 +100,7 @@ pub fn show_report(
         }
     })
     .context(SelectBackendSnafu)?;
-    platform::configure_fonts();
+    platform::configure_fonts(&text.language);
     let window = ui::ReporterWindow::new().context(CreateWindowSnafu)?;
     opening.set(Some(window.as_weak()));
     fill_window(&window, &input, text);
@@ -240,6 +244,7 @@ fn fill_window(window: &ui::ReporterWindow, input: &ReporterInput, text: &Report
         ReporterInput::Crash(report) => (&report.app, &report.os),
         ReporterInput::Manual { app, os } => (app, os),
     };
+    apply_theme!(window, ui, &WindowTheme::default());
     window.set_app(app.as_str().into());
     window.set_os(os.as_str().into());
     window.set_is_crash(matches!(input, ReporterInput::Crash(_)));

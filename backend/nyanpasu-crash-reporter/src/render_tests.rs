@@ -56,8 +56,9 @@ fn cjk_glyphs_survive_a_sparse_system_fallback() {
     for generic in [GenericFamily::SansSerif, GenericFamily::SystemUi] {
         collection.set_generic_families(generic, std::iter::once(sparse));
     }
-    crate::platform::extend_cjk_fallbacks(
+    nyanpasu_ui_slint::testing::set_cjk_fallbacks(
         &mut collection,
+        &[],
         &["Nyanpasu Missing Font", "Nyanpasu Test CJK"],
     );
 
@@ -109,6 +110,7 @@ fn text(locale: &str) -> ReporterText {
     let strings = &json["dialog"]["crash_reporter"];
     let get = |key: &str| strings[key].as_str().unwrap().to_owned();
     ReporterText {
+        language: locale.into(),
         manual_heading: get("manual_heading"),
         manual_description: get("manual_description"),
         collecting: get("collecting"),
@@ -183,6 +185,14 @@ fn report_pane_scrolls_selects_and_copies(
         move || closed.set(true)
     });
     window.show().unwrap();
+    // Its first button is disabled until the diagnosis is done.
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    window.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Escape.into(),
+    });
+    assert!(closed.take(), "Escape closes while the diagnosis runs");
     window
         .window()
         .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1. });
@@ -254,7 +264,7 @@ fn window_renders_in_both_schemes_and_scales() {
     let clock = platform.clock();
     let clipboard = platform.clipboard();
     slint::platform::set_platform(Box::new(platform)).unwrap();
-    crate::platform::configure_fonts();
+    crate::platform::configure_fonts("");
     let window = ui::ReporterWindow::new().unwrap();
     for locale in ["en", "zh-cn", "zh-tw", "ja", "ko", "ru"] {
         fill_window(&window, &ReporterInput::Crash(sample()), &text(locale));

@@ -3,6 +3,8 @@
 use std::{cell::Cell, path::Path, rc::Rc, time::Duration};
 
 pub use nyanpasu_slint::testing::HeadlessPlatform;
+
+pub use crate::font::set_cjk_fallbacks;
 use slint::{LogicalSize, Rgba8Pixel, SharedPixelBuffer, Window, platform::WindowEvent};
 
 /// Names a directory that [`Snapshot::save`] writes to, for looking at what

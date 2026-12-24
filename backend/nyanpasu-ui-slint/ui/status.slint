@@ -5,29 +5,46 @@ export enum StepState { waiting, running, done, failed }
 
 export enum StatusKind { info, warning, error }
 
-// A determinate bar with M3's gap between the active track and the rest.
+// A bar with M3's gap between the active track and the rest.
 export component Progress {
     // From 0 to 1.
     in property <float> value;
     in property <string> label;
-    property <float> shown: clamp(value, 0, 1);
+    // Whether how much is left is unknown; `value` is ignored then.
+    in property <bool> indeterminate;
+    property <float> shown: indeterminate ? 0.3 : clamp(value, 0, 1);
     property <length> gap: shown > 0 && shown < 1 ? 4px : 0px;
+    property <float> phase: indeterminate ? mod(animation-tick(), 1.6s) / 1.6s : 0;
     height: 6px;
     horizontal-stretch: 1;
+    vertical-stretch: 0;
 
     accessible-role: progress-indicator;
     accessible-label: root.label;
-    accessible-value: Math.round(root.shown * 100) + "%";
+    accessible-value: root.indeterminate ? "" : Math.round(root.shown * 100) + "%";
     animate shown { duration: Motion.medium; easing: Motion.emphasized; }
+
+    if root.indeterminate: Rectangle {
+        border-radius: self.height / 2;
+        background: Theme.colors.secondary-container;
+        clip: true;
+
+        Rectangle {
+            x: parent.width * (root.phase * (1 + root.shown) - root.shown);
+            width: parent.width * root.shown;
+            border-radius: self.height / 2;
+            background: Theme.colors.primary;
+        }
+    }
 
     active := Rectangle {
         x: 0px;
-        width: parent.width * root.shown;
+        width: root.indeterminate ? 0px : parent.width * root.shown;
         border-radius: self.height / 2;
         background: Theme.colors.primary;
     }
 
-    Rectangle {
+    if !root.indeterminate: Rectangle {
         x: active.width + root.gap;
         width: max(0px, parent.width - self.x);
         border-radius: self.height / 2;

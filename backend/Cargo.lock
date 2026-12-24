@@ -6987,6 +6987,7 @@ dependencies = [
  "i-slint-backend-winit",
  "nyanpasu-diagnose",
  "nyanpasu-slint",
+ "nyanpasu-ui-slint",
  "open",
  "opener",
  "png",

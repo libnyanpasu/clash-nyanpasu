@@ -59,6 +59,7 @@ pub(crate) fn text(kind: FailureKind, locale: &str) -> StartupFailureText {
         t!(&key, locale = locale).into_owned()
     };
     StartupFailureText {
+        language: locale.into(),
         heading: get("heading"),
         description: get(&format!("{key}.description")),
         recovery: get(&format!("{key}.recovery")),

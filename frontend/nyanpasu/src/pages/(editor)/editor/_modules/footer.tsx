@@ -20,7 +20,7 @@ export function EditorFooter({
 
       {/* The actions wrap as one, so no button is left on a line of its own. */}
       <div
-        className="ml-auto flex items-center gap-2"
+        className="ml-auto flex items-center gap-2 max-sm:gap-1 max-sm:[&>button]:px-2"
         data-slot="editor-footer-buttons"
       >
         {children}

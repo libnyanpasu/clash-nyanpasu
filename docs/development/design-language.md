@@ -17,10 +17,10 @@ Clash Nyanpasu follows **Material 3 Expressive (2025 spec)** and the **Android 1
 
 `@nyanpasu/theme` generates palettes via `@material/material-color-utilities` `DynamicScheme` rather than the legacy `themeFromSourceColor` helper:
 
-- **Default scheme:** `SchemeTonalSpot` with `specVersion: '2025'` and `contrastLevel: 0` (default seed `#3e64a7`). `SchemeTonalSpot` stays faithful to the user's seed color and keeps neutral surfaces calm for dense productivity screens (tables, logs, settings, editors).
+- **Default scheme:** `SchemeTonalSpot` with `specVersion: '2025'` and `contrastLevel: 0` (default seed `#1867c0`, `DEFAULT_COLOR`). `SchemeTonalSpot` stays faithful to the user's seed color and keeps neutral surfaces calm for dense productivity screens (tables, logs, settings, editors).
 - **Extensible options:** `createTheme(color, { variant, contrastLevel, specVersion })` accepts all MCU variants (`tonalSpot`, `expressive`, `fidelity`, `content`, `neutral`, `monochrome`, `vibrant`, `rainbow`, `fruitSalad`), contrast levels, and `'2025' | '2021'` specs so future appearance settings can expose them without changing the theme contract.
 - **Emitted roles:** All 49 M3E color roles are generated for both `light` and `dark`, including `surface-dim`, `surface-bright`, the 5-level `surface-container-{lowest,low,default,high,highest}` scale, `surface-tint`, and all `primary`/`secondary`/`tertiary` `*-fixed*` roles.
-- **Fallback and caching:** `frontend/theme/src/styles/theme.css` ships the exact `DEFAULT_COLOR` 2025 fallback values for first paint and tests. `theme-provider.tsx` validates cached palettes with `isValidThemePalette()` so stale or incomplete caches fall back safely.
+- **Fallback and caching:** `frontend/theme/src/styles/default-theme.css` ships the exact `DEFAULT_COLOR` 2025 fallback values for first paint and tests; `default-theme.test.ts` generates it. `theme-provider.tsx` validates cached palettes with `isValidThemePalette()` so stale or incomplete caches fall back safely.
 
 ## Standardized A17 tonal surface ladder
 

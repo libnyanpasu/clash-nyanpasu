@@ -156,7 +156,8 @@ function RouteComponent() {
       {/* The panel covers the column when there is no room for both. */}
       <ScrollArea
         data-slot="profile-detail-scroll-area"
-        className="min-h-0 min-w-0 flex-1"
+        // Isolated so the sticky page title stays below the panel.
+        className="isolate min-h-0 min-w-0 flex-1"
         inert={!!openPanel && layout === 'narrow'}
       >
         <div

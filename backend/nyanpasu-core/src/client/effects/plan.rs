@@ -9,7 +9,7 @@ use nyanpasu_config::{
         ClashCore, CoreLogSettings, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
         NetworkStatisticWidgetLogo, NetworkStatisticWidgetLogoSource, NyanpasuAppConfig,
         ProxiesSelectorMode, StatisticWidgetStyle, StatisticWidgetVariant, ThemeMode,
-        TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+        TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, WindowCloseBehavior,
     },
     clash::config::{
         ClashConfig,
@@ -53,6 +53,7 @@ pub struct ApplicationEffectFields {
     pub core_logs: CoreLogSettings,
     pub tray_selector_mode: ProxiesSelectorMode,
     pub tray_menu_mode: TrayMenuMode,
+    pub tray_menu_close: WindowCloseBehavior,
     pub tray_left_click_action: TrayLeftClickAction,
     pub tray_normal_icon_tone: TrayNormalIconTone,
     pub enable_tray_text: bool,
@@ -92,6 +93,7 @@ impl From<&NyanpasuAppConfig> for ApplicationEffectFields {
             core_logs: app.core_logs,
             tray_selector_mode: app.tray_selector_mode,
             tray_menu_mode: app.tray_menu_mode,
+            tray_menu_close: app.window_close.tray_menu.resolve(app.window_close.global),
             tray_left_click_action: app.tray_left_click_action,
             tray_normal_icon_tone: app.tray_normal_icon_tone,
             enable_tray_text: app.enable_tray_text,
@@ -212,6 +214,8 @@ impl ApplicationEffectInputs {
             },
             tray_menu: TrayMenuDesired {
                 menu_mode: app.tray_menu_mode,
+                keeps_process: app.tray_menu_mode == TrayMenuMode::Slint
+                    && app.tray_menu_close == WindowCloseBehavior::Hide,
                 selector_mode: app.tray_selector_mode,
                 core: app.core,
             },
@@ -325,6 +329,8 @@ pub struct WidgetLogoDesired {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrayMenuDesired {
     pub menu_mode: TrayMenuMode,
+    /// Whether the process of the Slint menu outlives the closed menu.
+    pub keeps_process: bool,
     pub selector_mode: ProxiesSelectorMode,
     /// The core determines whether the transparent-proxy item is available.
     pub core: ClashCore,
@@ -565,6 +571,7 @@ mod tests {
                 core_logs: CoreLogSettings::default(),
                 tray_selector_mode: ProxiesSelectorMode::Normal,
                 tray_menu_mode: TrayMenuMode::Native,
+                tray_menu_close: WindowCloseBehavior::Destroy,
                 tray_left_click_action: TrayLeftClickAction::OpenApp,
                 tray_normal_icon_tone: TrayNormalIconTone::Auto,
                 enable_tray_text: false,
@@ -1140,6 +1147,25 @@ mod tests {
     }
 
     #[test]
+    fn keeping_the_menu_process_matters_only_to_the_slint_menu() {
+        let kept = |menu_mode| {
+            let mut before = inputs();
+            before.app.tray_menu_mode = menu_mode;
+            let mut after = before.clone();
+            after.app.tray_menu_close = WindowCloseBehavior::Hide;
+            assert!(!before.tray_view().menu.keeps_process);
+            (
+                after.tray_view().menu.keeps_process,
+                kinds(&ApplicationEffectPlan::diff(&before, &after)),
+            )
+        };
+
+        assert_eq!(kept(TrayMenuMode::Slint), (true, vec![EffectKind::Tray]));
+        assert_eq!(kept(TrayMenuMode::Webview), (false, Vec::new()));
+        assert_eq!(kept(TrayMenuMode::Native), (false, Vec::new()));
+    }
+
+    #[test]
     fn tray_menu_mode_change_produces_full_tray_only() {
         let before = inputs();
         let mut after = inputs();
@@ -1223,6 +1249,7 @@ mod tests {
             TrayView {
                 menu: TrayMenuDesired {
                     menu_mode: TrayMenuMode::Webview,
+                    keeps_process: false,
                     selector_mode: ProxiesSelectorMode::Submenu,
                     core: ClashCore::ClashRs,
                 },
@@ -1282,6 +1309,8 @@ pub(crate) fn requested_owners(
     }
     if patch.language.is_some()
         || patch.tray_menu_mode.is_some()
+        || patch.window_close.global.is_some()
+        || patch.window_close.tray_menu.is_some()
         || patch.tray_selector_mode.is_some()
         || patch.enable_tray_text.is_some()
         || patch.enable_tray_traffic.is_some()

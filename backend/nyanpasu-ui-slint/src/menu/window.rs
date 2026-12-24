@@ -65,7 +65,13 @@ struct LevelWindow {
     fixed: Rc<VecModel<ui::MenuRow>>,
     scroll: Rc<VecModel<ui::MenuRow>>,
     /// What the models were filled from, to leave unchanged rows alone.
-    page: RefCell<MenuPage>,
+    page: RefCell<Rc<MenuPage>>,
+    /// Where it is and the scale of its size, as last asked for.
+    place: Cell<Option<(Rect, f32)>>,
+    /// Whether it takes the focus once winit has created its window.
+    takes_focus: Cell<bool>,
+    /// Whether it was put back where it belongs since it was shown.
+    put_back: Cell<bool>,
     shown: Cell<bool>,
     focused: Cell<bool>,
 }
@@ -242,6 +248,16 @@ impl Inner {
         if !self.had_focus.get() {
             self.focus_timer.stop();
         }
+        let (has_left_row, is_keyboard) = {
+            let mut session = self.session.borrow_mut();
+            let session = session.as_mut().expect("the menu is open, as seen above");
+            self.read_scroll(session);
+            let y = y as f32 / session.scale();
+            (session.has_left_row(level, y), session.is_keyboard())
+        };
+        if has_left_row {
+            self.handle(Input::PointerLeft);
+        }
         let now = Instant::now();
         let mut trail = self.trail.borrow_mut();
         while trail
@@ -258,7 +274,11 @@ impl Inner {
             },
         ));
         drop(trail);
-        self.handle(Input::PointerMoved);
+        // Only the highlight of the keyboard reacts to it, and the pointer
+        // moves often.
+        if is_keyboard {
+            self.handle(Input::PointerMoved);
+        }
     }
 
     fn focus_changed(self: &Rc<Self>, level: &LevelWindow, focused: bool) {
@@ -272,6 +292,7 @@ impl Inner {
     }
 
     fn pointer_left(self: &Rc<Self>) {
+        self.handle(Input::PointerLeft);
         if !self.had_focus.get() {
             self.close_unless_focused(UNFOCUSED_LINGER);
         }
@@ -355,6 +376,9 @@ impl Inner {
             fixed: Rc::default(),
             scroll: Rc::default(),
             page: RefCell::default(),
+            place: Cell::new(None),
+            takes_focus: Cell::new(false),
+            put_back: Cell::new(false),
             shown: Cell::new(false),
             focused: Cell::new(false),
             window,
@@ -396,6 +420,7 @@ impl Inner {
             .window()
             .on_winit_window_event(move |_, event| {
                 if let (Some(inner), Some(level)) = (inner.upgrade(), weak_level.upgrade()) {
+                    level.settle(event);
                     match event {
                         WindowEvent::Focused(focused) => inner.focus_changed(&level, *focused),
                         WindowEvent::CursorMoved { position, .. } => {
@@ -422,7 +447,12 @@ struct LevelView {
 impl LevelWindow {
     /// Updates the rows that changed. Replacing them all would end a press
     /// that is on one.
-    fn fill(&self, page: &MenuPage) {
+    fn fill(&self, page: &Rc<MenuPage>) {
+        // A page holds the pages of all its submenus, which take long to
+        // compare.
+        if Rc::ptr_eq(&self.page.borrow(), page) {
+            return;
+        }
         let previous = self.page.replace(page.clone());
         self.window.set_fixed_height(page.fixed_height());
         update_rows(&self.fixed, &previous.fixed, &page.fixed);
@@ -442,23 +472,48 @@ impl LevelWindow {
         window.set_keyboard(view.keyboard);
         window.set_scroll_y(-view.scrolled);
 
-        let position = slint::PhysicalPosition::new(view.rect.x, view.rect.y);
-        window.window().set_position(position);
-        window
-            .window()
-            .set_size(slint::LogicalSize::new(width, height));
-        if !self.shown.replace(true) {
+        if self.place.replace(Some((view.rect, view.scale))) != Some((view.rect, view.scale)) {
+            window
+                .window()
+                .set_position(slint::PhysicalPosition::new(view.rect.x, view.rect.y));
+            window
+                .window()
+                .set_size(slint::LogicalSize::new(width, height));
+        }
+        if !self.shown.get() {
+            self.put_back.set(false);
             window.show()?;
-            // Some X11 window managers only place a window that is mapped.
-            window.window().set_position(position);
+            self.shown.set(true);
             window.invoke_take_focus();
         }
         Ok(())
     }
 
+    /// Finishes showing the window: Slint has winit create it only after
+    /// `show`, and its first event is the earliest sign of it.
+    fn settle(&self, event: &WindowEvent) {
+        if !self.shown.get() {
+            return;
+        }
+        if self.takes_focus.take() {
+            self.focus();
+        }
+        // Some X11 window managers only place a window that is mapped.
+        if let (WindowEvent::Moved(position), Some((rect, _))) = (event, self.place.get())
+            && (position.x, position.y) != (rect.x, rect.y)
+            && !self.put_back.replace(true)
+        {
+            self.window
+                .window()
+                .set_position(slint::PhysicalPosition::new(rect.x, rect.y));
+        }
+    }
+
     fn hide(&self) {
         if self.shown.replace(false) {
             self.focused.set(false);
+            self.takes_focus.set(false);
+            self.place.set(None);
             if let Err(error) = self.window.hide() {
                 eprintln!("Failed to hide a menu level: {error}");
             }
@@ -466,7 +521,8 @@ impl LevelWindow {
     }
 
     fn focus(&self) {
-        self.window.window().with_winit_window(activate);
+        let activated = self.window.window().with_winit_window(activate);
+        self.takes_focus.set(activated.is_none());
     }
 }
 
@@ -611,6 +667,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
             label,
             selected,
             detail,
+            enabled,
             ..
         } => {
             let (value, value_icon, tone) = match detail {
@@ -624,6 +681,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
                 kind: ui::MenuRowKind::Choice,
                 label: label.into(),
                 checked: *selected,
+                enabled: *enabled,
                 value,
                 value_icon,
                 tone: match tone {

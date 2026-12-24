@@ -301,6 +301,7 @@ for (const dependency of [
   'nyanpasu-egui',
   'nyanpasu-ui-slint',
   'nyanpasu-widget',
+  'nyanpasu-shell-ui',
   'nyanpasu-crash-reporter',
   'slint',
   'slint-build',
@@ -363,6 +364,7 @@ for (const dependency of [
   'nyanpasu-egui',
   'nyanpasu-ui-slint',
   'nyanpasu-widget',
+  'nyanpasu-shell-ui',
   'nyanpasu-crash-reporter',
   'slint',
   'slint-build',
@@ -411,6 +413,7 @@ const CLI_FORBIDDEN = [
   'tauri',
   'tauri-runtime',
   'nyanpasu-widget',
+  'nyanpasu-shell-ui',
 ]
 
 test('the CLI stands on the wire and transport layer only', () => {
@@ -577,6 +580,7 @@ for (const dependency of [
   'nyanpasu-widget-protocol',
   'nyanpasu-ui-slint',
   'nyanpasu-widget',
+  'nyanpasu-shell-ui',
   'nyanpasu-crash-reporter',
   'nyanpasu-diagnose',
   'fake-core',
@@ -714,6 +718,36 @@ test('the component library stands on the theme crates alone among workspace pac
     [
       'nyanpasu-ui-slint must not depend on nyanpasu-config',
       'nyanpasu-ui-slint must not depend on tauri',
+    ],
+  )
+})
+
+test('the tray menu process reaches the application through its channel alone', () => {
+  const workspaceMembers = [
+    'nyanpasu-shell-ui',
+    'nyanpasu-ui-slint',
+    'nyanpasu-local-channel',
+    'nyanpasu-core',
+  ]
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-shell-ui',
+      'nyanpasu-shell-ui v0.1.0\nnyanpasu-ui-slint v0.1.0\nnyanpasu-local-channel v0.1.0\nslint v1.19.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-shell-ui',
+      'nyanpasu-shell-ui v0.1.0\nnyanpasu-core v0.1.0\ntauri v2.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [
+      'nyanpasu-shell-ui must not depend on nyanpasu-core',
+      'nyanpasu-shell-ui must not depend on tauri',
     ],
   )
 })

@@ -16,10 +16,30 @@ pub(super) const AIM_GRACE: Duration = Duration::from_millis(260);
 pub(super) enum RowRole {
     /// A separator, a note or a disabled row.
     Inert,
-    /// Side by side cells, each clickable.
-    Cells(usize),
+    /// Side by side cells. Bit `n` is set if cell `n` is clickable; one is.
+    Cells(u32),
     Command,
     Submenu,
+}
+
+impl RowRole {
+    /// The cell nearest to `from`, which counts too, that takes the highlight.
+    fn cell(self, from: usize, forward: bool) -> Option<usize> {
+        let takes = |&cell: &usize| match self {
+            Self::Inert => false,
+            Self::Cells(cells) => cells & (1 << cell) != 0,
+            Self::Command | Self::Submenu => cell == 0,
+        };
+        if forward {
+            (from..u32::BITS as usize).find(takes)
+        } else {
+            (0..=from).rev().find(takes)
+        }
+    }
+
+    pub fn takes(self, cell: usize) -> bool {
+        self.cell(cell, true) == Some(cell)
+    }
 }
 
 /// A row, and the cell in it: 0 unless the row has [`RowRole::Cells`].
@@ -50,6 +70,8 @@ pub(super) enum Input {
     },
     /// The pointer moved without entering another row.
     PointerMoved,
+    /// The pointer left the row or cell it was on.
+    PointerLeft,
     Click {
         level: usize,
         spot: Spot,
@@ -96,6 +118,9 @@ pub(super) struct Cascade {
     /// Where the pointer is, which may differ from the highlight.
     hovered: Option<(usize, Spot)>,
     keyboard: bool,
+    /// The level the keyboard acts on. It may have no highlight: its rows may
+    /// all be inert, or the highlighted one may have become so.
+    focus: usize,
 }
 
 impl Cascade {
@@ -104,6 +129,7 @@ impl Cascade {
             levels: Vec::new(),
             hovered: None,
             keyboard: false,
+            focus: 0,
         };
         cascade.opened(rows, rect, false);
         cascade
@@ -133,6 +159,11 @@ impl Cascade {
     /// The row of `level` whose submenu is open.
     pub fn expanded(&self, level: usize) -> Option<usize> {
         self.levels[level].expanded
+    }
+
+    /// The row or cell the pointer is on.
+    pub fn hovered(&self) -> Option<(usize, Spot)> {
+        self.hovered
     }
 
     /// Whether the last highlight came from the keyboard.
@@ -167,6 +198,7 @@ impl Cascade {
         if let Some(last) = self.levels.last_mut() {
             last.expanded = None;
         }
+        self.focus = self.focus.min(self.levels.len() - 1);
         if self.hovered.is_some_and(|(hovered, _)| hovered >= level) {
             self.hovered = None;
         }
@@ -191,6 +223,7 @@ impl Cascade {
                 }
                 Vec::new()
             }
+            Input::PointerLeft => self.left(),
             Input::Click { level, spot } => self.click(level, spot),
             Input::Key(key) => self.key(key),
             Input::TimerElapsed => match self.hovered {
@@ -210,6 +243,7 @@ impl Cascade {
 
     /// Highlights `spot`, and in the levels above it the rows that lead there.
     fn highlight_only(&mut self, level: usize, spot: Spot) {
+        self.focus = level;
         for (index, parent) in self.levels.iter_mut().enumerate() {
             parent.highlight = if index == level {
                 Some(spot)
@@ -220,7 +254,7 @@ impl Cascade {
     }
 
     fn hover(&mut self, level: usize, spot: Spot, from: Point, to: Point) -> Vec<Effect> {
-        if level >= self.levels.len() || self.role(level, spot.row) == RowRole::Inert {
+        if level >= self.levels.len() || !self.role(level, spot.row).takes(spot.cell) {
             return Vec::new();
         }
         self.keyboard = false;
@@ -237,6 +271,19 @@ impl Cascade {
         }
         self.highlight_only(level, spot);
         self.settle_later(level, spot, OPEN_DELAY)
+    }
+
+    /// Drops what resting on the row would have done.
+    fn left(&mut self) -> Vec<Effect> {
+        let Some((level, _)) = self.hovered.take() else {
+            return Vec::new();
+        };
+        if !self.keyboard
+            && let Some(row) = self.levels[level].expanded
+        {
+            self.highlight_only(level, Spot { row, cell: 0 });
+        }
+        vec![Effect::StopTimer]
     }
 
     /// Starts the timer if resting on `spot` opens or closes a submenu.
@@ -267,7 +314,13 @@ impl Cascade {
         if self.levels[level].expanded == Some(spot.row) {
             self.highlight_only(level, spot);
             if focus {
-                self.step(level + 1, true);
+                let submenu = level + 1;
+                self.keyboard = true;
+                self.focus = submenu;
+                // The row that leads to a deeper level keeps the highlight.
+                if self.levels[submenu].highlight.is_none() {
+                    self.step(submenu, true);
+                }
             }
             return vec![Effect::StopTimer];
         }
@@ -295,17 +348,10 @@ impl Cascade {
         }
     }
 
-    /// The level the keyboard acts on: the deepest one with a highlight.
-    fn active(&self) -> usize {
-        self.levels
-            .iter()
-            .rposition(|level| level.highlight.is_some())
-            .unwrap_or(0)
-    }
-
     /// Moves the highlight of `level` to the next row that takes it.
     fn step(&mut self, level: usize, down: bool) {
         self.keyboard = true;
+        self.focus = level;
         let rows = &self.levels[level].rows;
         let count = rows.len();
         let current = self.levels[level].highlight.map(|spot| spot.row);
@@ -316,15 +362,20 @@ impl Cascade {
                 (None, true) => offset - 1,
                 (None, false) => count - offset,
             })
-            .find(|&row| rows[row] != RowRole::Inert);
-        if let Some(row) = next {
-            self.levels[level].highlight = Some(Spot { row, cell: 0 });
+            .find_map(|row| {
+                Some(Spot {
+                    row,
+                    cell: rows[row].cell(0, true)?,
+                })
+            });
+        if next.is_some() {
+            self.levels[level].highlight = next;
         }
     }
 
     fn key(&mut self, key: Key) -> Vec<Effect> {
         self.keyboard = true;
-        let level = self.active();
+        let level = self.focus;
         let highlight = self.levels[level].highlight;
         let role = highlight.map(|spot| self.role(level, spot.row));
         match key {
@@ -334,10 +385,13 @@ impl Cascade {
                 vec![Effect::StopTimer]
             }
             Key::Left | Key::Right => {
-                if let (Some(spot), Some(RowRole::Cells(cells))) = (highlight, role) {
+                if let (Some(spot), Some(role @ RowRole::Cells(_))) = (highlight, role) {
                     let cell = match key {
-                        Key::Left => spot.cell.checked_sub(1),
-                        _ => Some(spot.cell + 1).filter(|&cell| cell < cells),
+                        Key::Left => spot
+                            .cell
+                            .checked_sub(1)
+                            .and_then(|cell| role.cell(cell, false)),
+                        _ => role.cell(spot.cell + 1, true),
                     };
                     if let Some(cell) = cell {
                         self.levels[level].highlight = Some(Spot { cell, ..spot });
@@ -348,8 +402,8 @@ impl Cascade {
                     (Key::Right, Some(spot), Some(RowRole::Submenu)) => {
                         self.expand(level, spot, true)
                     }
-                    (Key::Left, ..) if level > 0 => {
-                        self.close_from(level);
+                    (Key::Left, ..) if self.levels.len() > 1 => {
+                        self.close_from(self.levels.len() - 1);
                         vec![Effect::StopTimer]
                     }
                     _ => Vec::new(),
@@ -392,7 +446,7 @@ mod tests {
     fn root() -> Cascade {
         Cascade::new(
             vec![
-                RowRole::Cells(2),
+                RowRole::Cells(0b11),
                 RowRole::Inert,
                 RowRole::Submenu,
                 RowRole::Submenu,
@@ -560,11 +614,97 @@ mod tests {
     }
 
     #[test]
+    fn disabled_cells_take_no_highlight() {
+        let mut cascade = Cascade::new(vec![RowRole::Cells(0b1010)], ROOT);
+        let press = |cascade: &mut Cascade, key| {
+            cascade.handle(Input::Key(key));
+            cascade.highlight(0).map(|spot| spot.cell)
+        };
+        cascade.handle(hover(0, 0));
+        assert_eq!(cascade.highlight(0), None);
+        assert_eq!(press(&mut cascade, Key::Down), Some(1));
+        assert_eq!(press(&mut cascade, Key::Left), Some(1));
+        assert_eq!(press(&mut cascade, Key::Right), Some(3));
+        assert_eq!(press(&mut cascade, Key::Right), Some(3));
+        assert_eq!(press(&mut cascade, Key::Left), Some(1));
+    }
+
+    #[test]
     fn right_enters_a_submenu_the_pointer_opened() {
         let mut cascade = root();
         open(&mut cascade, 2);
         cascade.handle(Input::Key(Key::Right));
         assert_eq!(cascade.highlight(1), Some(spot(0)));
+    }
+
+    #[test]
+    fn right_keeps_the_row_that_leads_to_a_deeper_level() {
+        let mut cascade = root();
+        open(&mut cascade, 2);
+        cascade.handle(Input::Click {
+            level: 1,
+            spot: spot(1),
+        });
+        cascade.opened(vec![RowRole::Command], SUBMENU, false);
+        cascade.handle(hover(0, 2));
+        cascade.handle(Input::Key(Key::Right));
+        assert_eq!(cascade.depth(), 3);
+        assert_eq!(cascade.highlight(1), Some(spot(1)));
+        cascade.handle(Input::Key(Key::Down));
+        assert_eq!(cascade.highlight(1), Some(spot(0)), "level 1 has the keys");
+    }
+
+    #[test]
+    fn leaving_a_row_drops_what_it_was_about_to_do() {
+        let mut cascade = root();
+        cascade.handle(hover(0, 2));
+        assert_eq!(cascade.handle(Input::PointerLeft), [Effect::StopTimer]);
+        assert_eq!(cascade.handle(Input::TimerElapsed), []);
+
+        // The keyboard keeps the highlight when the pointer moves elsewhere.
+        cascade.handle(Input::Key(Key::Down));
+        let highlight = cascade.highlight(0);
+        assert_eq!(cascade.handle(Input::PointerMoved), []);
+        assert_eq!(cascade.highlight(0), highlight);
+    }
+
+    #[test]
+    fn leaving_a_row_returns_to_the_open_submenu() {
+        let mut cascade = root();
+        open(&mut cascade, 2);
+        cascade.handle(hover(0, 4));
+        assert_eq!(cascade.highlight(0), Some(spot(4)));
+        cascade.handle(Input::PointerLeft);
+        assert_eq!(cascade.highlight(0), Some(spot(2)));
+        assert_eq!(cascade.depth(), 2);
+    }
+
+    #[test]
+    fn left_leaves_a_submenu_without_selectable_rows() {
+        let mut cascade = root();
+        cascade.handle(Input::Key(Key::Down));
+        cascade.handle(Input::Key(Key::Down));
+        cascade.handle(Input::Key(Key::Right));
+        cascade.opened(vec![RowRole::Inert], SUBMENU, true);
+        cascade.handle(Input::Key(Key::Down));
+        assert_eq!(cascade.depth(), 2);
+        cascade.handle(Input::Key(Key::Left));
+        assert_eq!(cascade.depth(), 1);
+        assert_eq!(cascade.highlight(0), Some(spot(2)));
+    }
+
+    #[test]
+    fn left_closes_only_the_deepest_level() {
+        let mut cascade = root();
+        open(&mut cascade, 2);
+        cascade.handle(Input::Click {
+            level: 1,
+            spot: spot(1),
+        });
+        cascade.opened(vec![RowRole::Inert], SUBMENU, false);
+        cascade.handle(Input::Key(Key::Left));
+        assert_eq!(cascade.depth(), 2);
+        assert_eq!(cascade.highlight(1), Some(spot(1)));
     }
 
     #[test]

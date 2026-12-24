@@ -46,6 +46,26 @@
     "tun_mode": "TUN 模式",
     "transparent_proxy": "透明代理"
   },
+  "tray_menu": {
+    "copy_env": "复制环境变量",
+    "shell": "Shell",
+    "cmd": "Cmd",
+    "pwsh": "PowerShell",
+    "restart": "重启",
+    "test_delay": "测试延迟",
+    "timeout": "超时",
+    "direct_note": "直连模式不使用代理节点",
+    "failed": {
+      "transparent_proxy": "透明代理没有切换成功",
+      "select_node": "无法选择该节点",
+      "clear_fixed": "无法恢复自动选择",
+      "test_delay": "延迟测试失败",
+      "copy_env": "无法复制环境变量",
+      "open_dir": "无法打开目录",
+      "restart_core": "无法重启内核",
+      "menu": "无法显示托盘菜单"
+    }
+  },
   "widget": {
     "rule": "规则",
     "global": "全局",

@@ -47,14 +47,18 @@ pub enum ProxiesSelectorMode {
     Submenu,
 }
 
-/// Whether the tray menu uses the system-native menu or the WebView menu.
+/// What draws the tray menu.
 ///
 /// Platform-dependent default: `Webview` on Windows, `Native` elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum TrayMenuMode {
+    /// The system's own menu.
     Native,
     Webview,
+    /// The application's native windows. Wayland gives a client no way to place
+    /// them, so the system's menu stands in there.
+    Slint,
 }
 
 impl Default for TrayMenuMode {

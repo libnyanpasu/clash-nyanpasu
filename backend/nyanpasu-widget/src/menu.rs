@@ -7,6 +7,8 @@ use nyanpasu_widget_protocol::{
 
 /// The width of the panel in logical pixels.
 const WIDTH: u16 = 196;
+/// How wide it gets for the labels of a language that needs more.
+const MAX_WIDTH: u16 = 300;
 
 const OPEN: &str = "open";
 const SYSTEM_PROXY: &str = "system-proxy";
@@ -75,6 +77,7 @@ pub(crate) fn page(
         fixed,
         scroll: Vec::new(),
     }
+    .widened(MAX_WIDTH)
 }
 
 /// What the entry `id` of [`page`] asks the application for.

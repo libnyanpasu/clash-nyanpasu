@@ -13,6 +13,8 @@ pub(crate) mod legacy_config_dir;
 pub(crate) mod main_thread;
 pub(crate) mod os_notification;
 pub(crate) mod script_extensions;
+pub(crate) mod shell_ui;
+pub(crate) mod switches;
 pub(crate) mod ui_effects;
 pub(crate) mod widget_commands;
 

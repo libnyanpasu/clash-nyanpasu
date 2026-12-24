@@ -4,7 +4,7 @@ use strum::EnumString;
 use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
-#[derive(Debug, Clone, Serialize, Deserialize, EnumString, specta::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, EnumString, specta::Type)]
 #[strum(serialize_all = "kebab-case")]
 pub enum CopyEnvOption {
     #[serde(rename = "shell")]

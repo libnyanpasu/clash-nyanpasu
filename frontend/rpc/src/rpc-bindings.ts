@@ -16107,11 +16107,19 @@ export type TrayIcon =
 export type TrayLeftClickAction = 'open_app' | 'open_menu'
 
 /**
- *  Whether the tray menu uses the system-native menu or the WebView menu.
+ *  What draws the tray menu.
  *
  *  Platform-dependent default: `Webview` on Windows, `Native` elsewhere.
  */
-export type TrayMenuMode = 'native' | 'webview'
+export type TrayMenuMode =
+  /**  The system's own menu. */
+  | 'native'
+  | 'webview'
+  /**
+   *  The application's native windows. Wayland gives a client no way to place
+   *  them, so the system's menu stands in there.
+   */
+  | 'slint'
 
 /**
  *  Which bundled cat the tray shows while no proxy is on. A normal icon the

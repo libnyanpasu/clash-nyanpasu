@@ -211,7 +211,7 @@ pub fn work_area_at(
         .available_monitors()
         .find(|monitor| {
             let area = bounds(monitor);
-            (area.x..area.right()).contains(&point.x) && (area.y..area.bottom()).contains(&point.y)
+            area.contains(point)
         })
         .or_else(|| window.current_monitor())?;
     let area = bounds(&monitor);

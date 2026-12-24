@@ -7,3 +7,5 @@ pub mod hotkey;
 pub mod instance;
 pub mod logo_easter_egg;
 pub mod main_thread;
+pub mod shell_ui;
+pub(crate) mod window_process;

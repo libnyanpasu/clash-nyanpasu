@@ -3,7 +3,7 @@ import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { TrayImage } from '@/components/ui/image'
 import { m } from '@/paraglide/messages'
-import { Platform } from '@nyanpasu/platform/react'
+import { Platform, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { SettingsLinkRow } from '../../_modules/settings-link-row'
@@ -21,6 +21,12 @@ export const Route = createFileRoute('/(main)/main/settings/nyanpasu/tray/')({
 
 function RouteComponent() {
   const { value: trayMenuMode } = useSetting('tray_menu_mode')
+
+  const linux = useMatchesPlatform({ surface: 'desktop', clientOs: 'linux' })
+
+  // On Wayland the system menu stands in for the Slint menu.
+  const showsSystemMenu =
+    trayMenuMode === 'native' || (linux && trayMenuMode === 'slint')
 
   return (
     <>
@@ -44,7 +50,7 @@ function RouteComponent() {
 
               <TrayLeftClickActionSelector />
 
-              {trayMenuMode === 'native' && <TrayProxiesSelector />}
+              {showsSystemMenu && <TrayProxiesSelector />}
 
               <Platform when={['macos', 'linux']}>
                 <TrayTextSwitch />
@@ -57,7 +63,9 @@ function RouteComponent() {
 
             <SettingsGroup>
               <WindowCloseBehaviorCards
-                showTrayMenu={trayMenuMode === 'webview'}
+                showTrayMenu={
+                  trayMenuMode === 'webview' || trayMenuMode === 'slint'
+                }
               />
             </SettingsGroup>
           </div>

@@ -1,6 +1,8 @@
 //! An open menu: its content, the levels that are open and where they are.
 
-use std::time::Duration;
+use std::{rc::Rc, time::Duration};
+
+use serde::{Deserialize, Serialize};
 
 use super::{
     cascade::{Cascade, Effect, Input, Spot},
@@ -14,7 +16,7 @@ const SCREEN_MARGIN: f32 = 8.0;
 const SUBMENU_GAP: f32 = 2.0;
 
 /// Where a menu opens.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MenuAnchor {
     /// The pointer, in physical desktop pixels.
     pub pointer: Point,
@@ -33,7 +35,7 @@ pub(super) enum Outcome {
 }
 
 struct Level {
-    page: MenuPage,
+    page: Rc<MenuPage>,
     rect: Rect,
     /// The logical distance the rows are scrolled by.
     scrolled: f32,
@@ -54,7 +56,7 @@ impl MenuSession {
             cascade: Cascade::new(page.roles(), rect),
             levels: vec![Level {
                 scrolled: initial_scroll(&page, rect, anchor.scale),
-                page,
+                page: Rc::new(page),
                 rect,
             }],
         }
@@ -64,7 +66,7 @@ impl MenuSession {
         self.levels.len()
     }
 
-    pub fn page(&self, level: usize) -> &MenuPage {
+    pub fn page(&self, level: usize) -> &Rc<MenuPage> {
         &self.levels[level].page
     }
 
@@ -89,6 +91,28 @@ impl MenuSession {
 
     pub fn highlight(&self, level: usize) -> Option<Spot> {
         self.cascade.highlight(level)
+    }
+
+    /// Whether the pointer, at the logical height `y` of `level`, is no longer
+    /// on the row it entered last.
+    pub fn has_left_row(&self, level: usize, y: f32) -> bool {
+        let Some((hovered, spot)) = self.cascade.hovered() else {
+            return false;
+        };
+        if hovered != level {
+            return true;
+        }
+        let Level { page, scrolled, .. } = &self.levels[level];
+        let Some(item) = page.item(spot.row) else {
+            return true;
+        };
+        let scrolled = if spot.row < page.fixed.len() {
+            0.0
+        } else {
+            *scrolled
+        };
+        let top = page.row_top(spot.row) - scrolled;
+        !(top..top + item.height()).contains(&y)
     }
 
     pub fn is_keyboard(&self) -> bool {
@@ -165,7 +189,7 @@ impl MenuSession {
             self.cascade
                 .replace(level, next.roles(), rect, highlight, expanded);
             self.levels[level] = Level {
-                page: next,
+                page: Rc::new(next),
                 rect,
                 scrolled,
             };
@@ -196,7 +220,7 @@ impl MenuSession {
         self.cascade.opened(page.roles(), rect, focus);
         self.levels.push(Level {
             scrolled: initial_scroll(&page, rect, scale),
-            page,
+            page: Rc::new(page),
             rect,
         });
     }
@@ -306,6 +330,7 @@ mod tests {
             fixed: vec![action("test")],
             scroll: (0..count)
                 .map(|index| MenuItem::Choice {
+                    enabled: true,
                     id: format!("node-{index}"),
                     label: format!("Node {index}"),
                     selected: index == selected,
@@ -383,6 +408,25 @@ mod tests {
     }
 
     #[test]
+    fn the_pointer_leaves_a_row_at_its_edges() {
+        let mut session = session(root(vec![submenu("nodes", nodes(3, 0))]), 2.0);
+        assert!(!session.has_left_row(0, 0.0), "it is on none");
+        let row = session.page(0).items().count() - 1;
+        let top = session.page(0).row_top(row);
+        let point = Point { x: 0, y: 0 };
+        session.handle(Input::Hover {
+            level: 0,
+            spot: Spot { row, cell: 0 },
+            from: point,
+            to: point,
+        });
+        assert!(!session.has_left_row(0, top));
+        assert!(!session.has_left_row(0, top + 35.0));
+        assert!(session.has_left_row(0, top - 1.0));
+        assert!(session.has_left_row(0, top + 36.0));
+    }
+
+    #[test]
     fn commands_close_the_menu_unless_they_keep_it_open() {
         let mut menu = session(root(vec![action("exit")]), 1.0);
         assert_eq!(
@@ -435,6 +479,31 @@ mod tests {
 
         session.update(root(vec![action("a")]));
         assert_eq!(session.depth(), 1);
+    }
+
+    #[test]
+    fn the_keyboard_stays_in_a_list_whose_highlighted_row_is_disabled() {
+        let page = |testing: bool| {
+            let mut nodes = nodes(3, 0);
+            nodes.fixed = vec![MenuItem::Action {
+                id: "test".into(),
+                label: String::new(),
+                icon: MenuIcon::DelayTest,
+                keeps_open: true,
+                enabled: !testing,
+            }];
+            root(vec![submenu("group", nodes)])
+        };
+        let mut session = session(page(false), 1.0);
+        session.handle(Input::Key(Key::Down));
+        session.handle(Input::Key(Key::Enter));
+        assert_eq!(session.highlight(1), Some(Spot { row: 0, cell: 0 }));
+
+        session.update(page(true));
+        assert_eq!(session.highlight(1), None);
+        session.handle(Input::Key(Key::Down));
+        assert_eq!(session.depth(), 2);
+        assert_eq!(session.highlight(1), Some(Spot { row: 1, cell: 0 }));
     }
 
     #[test]

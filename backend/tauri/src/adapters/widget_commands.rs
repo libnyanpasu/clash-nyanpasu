@@ -1,16 +1,15 @@
 //! Carries out what the user asks for in the statistic widget.
 
 use nyanpasu_config::application::{NetworkStatisticWidgetConfig, NyanpasuAppConfigPatch};
-use nyanpasu_core::client::{NyanpasuClient, effects::status::failure_text};
-use nyanpasu_runtime_values::{
-    configuration::EffectKind,
-    hotkey::HotkeyAction,
-    runtime::{Degradation, DegradationReason},
-};
+use nyanpasu_core::client::NyanpasuClient;
+use nyanpasu_runtime_values::hotkey::HotkeyAction;
 use nyanpasu_widget_protocol::{ProxyMode, WidgetEvent};
 use url::Url;
 
-use super::ui_effects::ports::{WidgetActionFailure, WidgetCommands};
+use super::{
+    switches,
+    ui_effects::ports::{WidgetActionFailure, WidgetCommands},
+};
 use crate::desktop::{
     deep_link,
     first_run::{EntryTrigger, open_app_entry},
@@ -49,45 +48,15 @@ impl ClientWidgetCommands {
             })
     }
 
-    /// Runs `action`, whose failure and whose change left for later are both
-    /// `failure` to the user.
-    async fn dispatch(
+    async fn switch(
         &self,
         action: HotkeyAction,
         failure: WidgetActionFailure,
     ) -> Result<(), WidgetActionFailure> {
-        match self.client.dispatch_hotkey_action(action).await {
-            Ok(degradations) if left_unapplied(&degradations) => Err(failure),
-            Ok(_) => Ok(()),
-            Err(error) => {
-                tracing::warn!(%error, %action, "a widget action failed");
-                Err(failure)
-            }
-        }
-    }
-
-    /// The system proxy is set after the commit, so its outcome is waited for
-    /// apart.
-    async fn toggle_system_proxy(&self) -> Result<(), WidgetActionFailure> {
-        let failure = WidgetActionFailure::SystemProxy;
-        self.dispatch(HotkeyAction::ToggleSystemProxy, failure)
-            .await?;
-        match self
-            .client
-            .settled_effect_failure(EffectKind::SystemProxy)
+        switches::took_effect(&self.client, action)
             .await
-        {
-            Ok(None) => Ok(()),
-            // Logged by the effects owner.
-            Ok(Some(_)) => Err(failure),
-            Err(error) => {
-                tracing::warn!(
-                    "the outcome of the system proxy change is unknown: {}",
-                    failure_text(&error)
-                );
-                Err(failure)
-            }
-        }
+            .then_some(())
+            .ok_or(failure)
     }
 }
 
@@ -110,9 +79,15 @@ impl WidgetCommands for ClientWidgetCommands {
                 self.configure(NetworkStatisticWidgetConfig::Enabled(variant))
                     .await
             }
-            WidgetEvent::ToggleSystemProxy => self.toggle_system_proxy().await,
+            WidgetEvent::ToggleSystemProxy => {
+                self.switch(
+                    HotkeyAction::ToggleSystemProxy,
+                    WidgetActionFailure::SystemProxy,
+                )
+                .await
+            }
             WidgetEvent::ToggleTunMode => {
-                self.dispatch(HotkeyAction::ToggleTunMode, WidgetActionFailure::TunMode)
+                self.switch(HotkeyAction::ToggleTunMode, WidgetActionFailure::TunMode)
                     .await
             }
             WidgetEvent::SetMode(mode) => {
@@ -121,28 +96,14 @@ impl WidgetCommands for ClientWidgetCommands {
                     ProxyMode::Global => HotkeyAction::ClashModeGlobal,
                     ProxyMode::Direct => HotkeyAction::ClashModeDirect,
                 };
-                self.dispatch(action, WidgetActionFailure::Mode).await
+                self.switch(action, WidgetActionFailure::Mode).await
             }
         }
     }
 }
 
-/// Whether the running core does not follow the committed change yet. The
-/// other degradations, such as connections left open, come after the switch
-/// itself worked.
-fn left_unapplied(degradations: &[Degradation]) -> bool {
-    degradations.iter().any(|degradation| {
-        matches!(
-            degradation.reason,
-            DegradationReason::RuntimeDeferred { .. }
-        )
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use nyanpasu_runtime_values::runtime::{DegradationPhase, InterruptFailure};
-
     use super::*;
     use crate::desktop::deep_link::SCHEMES;
 
@@ -150,18 +111,5 @@ mod tests {
     fn the_settings_link_uses_a_scheme_the_app_handles() {
         let link = Url::parse(WIDGET_SETTINGS_LINK).unwrap();
         assert!(SCHEMES.contains(&link.scheme()));
-    }
-
-    #[test]
-    fn connections_left_open_do_not_fail_the_switch() {
-        let degradation = Degradation {
-            phase: DegradationPhase::RuntimeApply,
-            reason: DegradationReason::ModeInterruptionFailed {
-                cause: InterruptFailure::Timeout,
-            },
-            message: String::new(),
-            retryable: false,
-        };
-        assert!(!left_unapplied(&[degradation]));
     }
 }

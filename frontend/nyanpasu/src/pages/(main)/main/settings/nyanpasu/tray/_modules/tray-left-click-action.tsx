@@ -27,6 +27,9 @@ export default function TrayLeftClickActionSelector() {
   // A Linux panel decides itself what a left click on a system menu does.
   const panelDecides = linux && menuMode === 'native'
 
+  // It reports no right clicks, which open the menus drawn by the application.
+  const menuUnreachable = linux && menuMode !== 'native' && value === 'open_app'
+
   const handleChange = useLockFn(async (action: TrayLeftClickAction) => {
     await upsert(action)
   })
@@ -43,6 +46,11 @@ export default function TrayLeftClickActionSelector() {
         {panelDecides ? (
           <ItemDescription>
             {m.settings_nyanpasu_tray_left_click_action_linux_native()}
+          </ItemDescription>
+        ) : null}
+        {menuUnreachable ? (
+          <ItemDescription>
+            {m.settings_nyanpasu_tray_left_click_action_linux_drawn()}
           </ItemDescription>
         ) : null}
       </ItemContent>

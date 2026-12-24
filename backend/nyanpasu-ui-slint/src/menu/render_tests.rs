@@ -39,6 +39,7 @@ fn tile(id: &str, label: &str, icon: MenuIcon, checked: bool, accent: TileAccent
 
 fn nodes() -> MenuPage {
     let node = |index: usize| MenuItem::Choice {
+        enabled: true,
         id: format!("node-{index}"),
         label: match index % 3 {
             0 => format!("香港 {index:02}"),
@@ -118,6 +119,89 @@ fn root() -> MenuPage {
     }
 }
 
+/// A menu whose labels are the longest among the languages.
+fn long_labels() -> MenuPage {
+    MenuPage {
+        width: 272,
+        fixed: vec![
+            MenuItem::Tiles(
+                ["Системный прокси", "システムプロキシ"]
+                    .into_iter()
+                    .map(|label| tile(label, label, MenuIcon::Tun, false, TileAccent::Primary))
+                    .collect(),
+            ),
+            MenuItem::Segments(
+                ["Глобальный", "グローバル", "ダイレクト"]
+                    .into_iter()
+                    .map(|label| Segment {
+                        id: label.into(),
+                        label: label.into(),
+                        selected: false,
+                    })
+                    .collect(),
+            ),
+            action("ja", "Clash Nyanpasu を再起動", MenuIcon::None),
+            action("ru", "Перезапустить приложение", MenuIcon::None),
+        ],
+        scroll: Vec::new(),
+    }
+}
+
+/// A cut label has other glyphs than one with room to spare.
+fn long_labels_are_whole(theme: &WindowTheme, name: &str) {
+    let menu = Menu::new(theme.clone(), |_| {});
+    let draw = |page: MenuPage| {
+        let width = f32::from(page.width);
+        let work_area = Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let anchor = MenuAnchor {
+            pointer: Point { x: 100, y: 100 },
+            work_area,
+            scale: 2.0,
+        };
+        menu.show(page, anchor).unwrap();
+        let window = menu.level(0);
+        let size = (width, window.get_panel_height());
+        let shot = Snapshot::take(window.window(), size, 2.0);
+        // Per tile and per segment, then per action.
+        let columns = |count: usize, spacing: f32, inset: f32, y: (f32, f32)| {
+            let cell = (width - 20.0 + spacing) / count as f32;
+            (0..count)
+                .map(|index| {
+                    let left = 10.0 + cell * index as f32;
+                    let background = shot.at(left + cell / 2.0, y.0);
+                    shot.marks((left + inset, left + cell - spacing - 6.0), y, background)
+                })
+                .collect::<Vec<_>>()
+        };
+        let marks = [
+            columns(2, 8.0, 40.0, (18.0, 54.0)),
+            columns(3, 2.0, 6.0, (76.0, 100.0)),
+            columns(1, 0.0, 6.0, (112.0, 142.0)),
+            columns(1, 0.0, 6.0, (148.0, 178.0)),
+        ]
+        .concat();
+        (shot, marks)
+    };
+    let (shot, fitted) = draw(long_labels().widened(384));
+    shot.save(&format!("menu-long-labels-{name}"));
+    let mut roomy = long_labels();
+    roomy.width = 600;
+    let (_, whole) = draw(roomy);
+    for (index, (fitted, whole)) in fitted.iter().zip(&whole).enumerate() {
+        assert!(*whole > 100, "label {index} is drawn");
+        // The glyphs land on other fractions of a pixel.
+        assert!(
+            fitted.abs_diff(*whole) * 20 <= *whole,
+            "label {index} is cut: {fitted} pixels instead of {whole}"
+        );
+    }
+}
+
 /// One test: the Slint platform is per process and the components belong to
 /// the thread that created them.
 #[test]
@@ -139,6 +223,8 @@ fn menus_cascade_and_render_in_both_modes() {
 
         let gallery = Gallery::new(&theme).unwrap();
         Snapshot::take(gallery.window(), (560.0, 400.0), 1.5).save(&format!("gallery-{name}"));
+
+        long_labels_are_whole(&theme, name);
 
         let events = Rc::new(RefCell::new(Vec::new()));
         let menu = Menu::new(theme, {

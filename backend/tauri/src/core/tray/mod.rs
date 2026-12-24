@@ -1,7 +1,10 @@
 use std::{borrow::Cow, ops::ControlFlow};
 
 use crate::{
-    desktop::first_run::{self, EntryTrigger},
+    desktop::{
+        first_run::{self, EntryTrigger},
+        shell_ui::ShellUiClient,
+    },
     ipc, log_err,
     utils::{help, proxy_env, proxy_env::CopyEnvOption},
     window::kinds::show_tray_menu_window,
@@ -17,10 +20,14 @@ use nyanpasu_core::client::{
 };
 use nyanpasu_rpc_protocol::values::TrayIcon as TrayIconMode;
 use nyanpasu_runtime_values::hotkey::HotkeyAction;
+use nyanpasu_ui_slint::{
+    menu::MenuAnchor,
+    placement::{Point, Rect},
+};
 use parking_lot::Mutex;
 use rust_i18n::t;
 use tauri::{
-    AppHandle, Manager, Runtime,
+    AppHandle, Manager, PhysicalPosition, Runtime,
     menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, SubmenuBuilder},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
@@ -79,7 +86,7 @@ impl<R: Runtime> Clone for Attached<R> {
 impl<R: Runtime> TrayState<R> {
     pub fn new(view: TrayView) -> Self {
         Self {
-            view: Mutex::new(view),
+            view: Mutex::new(shown_here(view)),
             queue: Mutex::new(TrayQueue::default()),
             display: Mutex::new(TrayDisplay::new()),
         }
@@ -95,7 +102,85 @@ fn tray_view<R: Runtime>(app_handle: &AppHandle<R>) -> Option<TrayView> {
 
 pub struct Tray {}
 
-fn has_transparent_proxy(core: ClashCore) -> bool {
+/// `view` with the menu this session can show.
+fn shown_here(mut view: TrayView) -> TrayView {
+    view.menu.menu_mode = shown_menu_mode(view.menu.menu_mode, is_wayland_session());
+    view
+}
+
+/// A Wayland client can neither place its windows nor learn where the pointer
+/// is, so the Slint menu gives way to the panel's own there.
+fn shown_menu_mode(mode: TrayMenuMode, wayland: bool) -> TrayMenuMode {
+    match mode {
+        TrayMenuMode::Slint if wayland => TrayMenuMode::Native,
+        mode => mode,
+    }
+}
+
+/// Whether the windows of the Slint menu would be Wayland windows, decided as
+/// winit decides it.
+fn is_wayland_session() -> bool {
+    cfg!(target_os = "linux")
+        && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
+            .into_iter()
+            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+/// Brings an open Slint menu up to date.
+fn refresh_slint_menu<R: Runtime>(app_handle: &AppHandle<R>) {
+    // Absent until the composition root has built it, and nothing is open then.
+    if let Some(shell_ui) = app_handle.try_state::<ShellUiClient>() {
+        shell_ui.refresh();
+    }
+}
+
+fn open_slint_menu(app_handle: &AppHandle, cursor: PhysicalPosition<f64>) {
+    let Some(shell_ui) = app_handle.try_state::<ShellUiClient>() else {
+        tracing::warn!("the tray was clicked before its menu was ready");
+        return;
+    };
+    match menu_anchor(app_handle, cursor) {
+        Some(anchor) => shell_ui.show_tray_menu(anchor),
+        None => tracing::error!("no monitor to show the tray menu on"),
+    }
+}
+
+/// The place for a menu at `cursor`, on the monitor it is on or else the
+/// first one.
+fn menu_anchor(app_handle: &AppHandle, cursor: PhysicalPosition<f64>) -> Option<MenuAnchor> {
+    let monitors = app_handle.available_monitors().ok()?;
+    let pointer = Point {
+        x: cursor.x.round() as i32,
+        y: cursor.y.round() as i32,
+    };
+    let area = |monitor: &tauri::Monitor| area(*monitor.position(), *monitor.size());
+    let monitor = monitors
+        .iter()
+        .find(|monitor| area(monitor).contains(pointer))
+        .or_else(|| monitors.first())?;
+    let work_area = monitor.work_area();
+    let usable = work_area.size.width > 0 && work_area.size.height > 0;
+    Some(MenuAnchor {
+        pointer,
+        work_area: if usable {
+            self::area(work_area.position, work_area.size)
+        } else {
+            area(monitor)
+        },
+        scale: monitor.scale_factor() as f32,
+    })
+}
+
+fn area(position: PhysicalPosition<i32>, size: tauri::PhysicalSize<u32>) -> Rect {
+    Rect {
+        x: position.x,
+        y: position.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    }
+}
+
+pub(crate) fn has_transparent_proxy(core: ClashCore) -> bool {
     cfg!(target_os = "linux") && matches!(core, ClashCore::Mihomo | ClashCore::MihomoAlpha)
 }
 
@@ -132,6 +217,7 @@ fn normal_cat(tone: TrayNormalIconTone, bar: BarAppearance) -> NormalCat {
 enum TrayClickEffect {
     OpenMainWindow,
     OpenWebviewMenu,
+    OpenSlintMenu,
     /// The system shows the native menu, or the button does nothing.
     None,
 }
@@ -150,6 +236,7 @@ fn click_effect(
     match (opens_menu, menu_mode) {
         (false, _) => TrayClickEffect::OpenMainWindow,
         (true, TrayMenuMode::Webview) => TrayClickEffect::OpenWebviewMenu,
+        (true, TrayMenuMode::Slint) => TrayClickEffect::OpenSlintMenu,
         (true, TrayMenuMode::Native) => TrayClickEffect::None,
     }
 }
@@ -293,7 +380,10 @@ impl Tray {
     /// Stores the view that every later build and repaint renders.
     pub fn store_view<R: Runtime>(app_handle: &AppHandle<R>, view: TrayView) {
         match app_handle.try_state::<TrayState<R>>() {
-            Some(state) => *state.view.lock() = view,
+            Some(state) => {
+                *state.view.lock() = shown_here(view);
+                refresh_slint_menu(app_handle);
+            }
             None => tracing::warn!("a tray view arrived before the tray state was seeded"),
         }
     }
@@ -679,6 +769,12 @@ impl Tray {
                     );
                 });
             }
+            TrayClickEffect::OpenSlintMenu => {
+                // Not on the main thread, which the monitor query waits for.
+                tauri::async_runtime::spawn(async move {
+                    open_slint_menu(&app_handle, position);
+                });
+            }
             TrayClickEffect::None => {}
         }
     }
@@ -818,10 +914,14 @@ mod tests {
     #[test]
     fn a_right_click_opens_the_menu_and_a_left_click_follows_the_setting() {
         use MouseButton::{Left, Middle, Right};
-        use TrayClickEffect::{None as Nothing, OpenMainWindow, OpenWebviewMenu};
+        use TrayClickEffect::{None as Nothing, OpenMainWindow, OpenSlintMenu, OpenWebviewMenu};
         use TrayLeftClickAction::{OpenApp, OpenMenu};
-        use TrayMenuMode::{Native, Webview};
+        use TrayMenuMode::{Native, Slint, Webview};
         let cases = [
+            (Left, OpenApp, Slint, OpenMainWindow),
+            (Left, OpenMenu, Slint, OpenSlintMenu),
+            (Right, OpenApp, Slint, OpenSlintMenu),
+            (Middle, OpenMenu, Slint, Nothing),
             (Left, OpenApp, Native, OpenMainWindow),
             (Left, OpenApp, Webview, OpenMainWindow),
             (Left, OpenMenu, Native, Nothing),
@@ -839,6 +939,15 @@ mod tests {
                 "{button:?} click, left {left_action:?}, {menu_mode:?} menu"
             );
         }
+    }
+
+    #[test]
+    fn only_the_slint_menu_gives_way_on_wayland() {
+        use TrayMenuMode::{Native, Slint, Webview};
+        assert_eq!(shown_menu_mode(Slint, false), Slint);
+        assert_eq!(shown_menu_mode(Slint, true), Native);
+        assert_eq!(shown_menu_mode(Webview, true), Webview);
+        assert_eq!(shown_menu_mode(Native, true), Native);
     }
 
     #[test]

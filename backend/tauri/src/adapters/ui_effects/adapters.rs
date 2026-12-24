@@ -8,6 +8,7 @@ use nyanpasu_color::Argb;
 use nyanpasu_config::application::{I18nLanguage, LoggingLevel, NetworkStatisticWidgetLogoSource};
 use nyanpasu_paths::PathResolver;
 use nyanpasu_rpc::ports::AccentColorQuery;
+use nyanpasu_theme::Appearance;
 use nyanpasu_widget_protocol::{Logo, Message};
 use snafu::{OptionExt as _, ResultExt as _};
 
@@ -157,15 +158,6 @@ impl TauriWidgetController {
         self.runtime.get().ok_or(WidgetError::Unavailable)
     }
 
-    async fn accent_color(&self) -> Option<Argb> {
-        let color = self.accent.accent_color().await?;
-        let parsed = parse_rgb(&color);
-        if parsed.is_none() {
-            tracing::warn!(%color, "the system's accent color is not #RRGGBB");
-        }
-        parsed
-    }
-
     async fn show(
         &self,
         runtime: &dyn WidgetRuntime,
@@ -180,13 +172,7 @@ impl TauriWidgetController {
         };
         let appearance = match &current {
             Some(current) if current.theme == view.theme => current.content.appearance,
-            _ => {
-                let accent = match view.theme.color {
-                    Some(_) => None,
-                    None => self.accent_color().await,
-                };
-                widget_content::appearance(&view.theme, accent)
-            }
+            _ => current_appearance(&view.theme, self.accent.as_ref()).await,
         };
         let content = WidgetContent::new(&view, appearance);
         let updated = match &current {
@@ -221,6 +207,28 @@ async fn update(
         }
     }
     true
+}
+
+/// The appearance `theme` asks for now, with the system's accent color read
+/// for a theme without a color of its own.
+pub(in crate::adapters) async fn current_appearance(
+    theme: &ThemeDesired,
+    accent: &dyn AccentColorQuery,
+) -> Appearance {
+    let accent = match theme.color {
+        Some(_) => None,
+        None => accent_color(accent).await,
+    };
+    widget_content::appearance(theme, accent)
+}
+
+async fn accent_color(accent: &dyn AccentColorQuery) -> Option<Argb> {
+    let color = accent.accent_color().await?;
+    let parsed = parse_rgb(&color);
+    if parsed.is_none() {
+        tracing::warn!(%color, "the system's accent color is not #RRGGBB");
+    }
+    parsed
 }
 
 fn parse_rgb(color: &str) -> Option<Argb> {

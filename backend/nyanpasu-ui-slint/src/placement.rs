@@ -1,7 +1,9 @@
 //! Where menu windows go, in physical desktop pixels.
 
+use serde::{Deserialize, Serialize};
+
 /// A point on the desktop.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point {
     pub x: i32,
     pub y: i32,
@@ -15,7 +17,7 @@ pub struct Size {
 }
 
 /// An area of the desktop, such as a window or a monitor's work area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,
@@ -30,6 +32,10 @@ impl Rect {
 
     pub fn bottom(self) -> i32 {
         self.y + self.height
+    }
+
+    pub fn contains(self, point: Point) -> bool {
+        (self.x..self.right()).contains(&point.x) && (self.y..self.bottom()).contains(&point.y)
     }
 
     /// This area without a border of `margin` on each side.

@@ -46,6 +46,26 @@
     "tun_mode": "TUN 모드",
     "transparent_proxy": "투명 프록시"
   },
+  "tray_menu": {
+    "copy_env": "환경 변수 복사",
+    "shell": "Shell",
+    "cmd": "Cmd",
+    "pwsh": "PowerShell",
+    "restart": "재시작",
+    "test_delay": "지연 시간 테스트",
+    "timeout": "시간 초과",
+    "direct_note": "다이렉트 모드에서는 프록시를 사용하지 않습니다",
+    "failed": {
+      "transparent_proxy": "투명 프록시를 전환하지 못했습니다",
+      "select_node": "노드를 선택하지 못했습니다",
+      "clear_fixed": "자동 선택을 복원하지 못했습니다",
+      "test_delay": "지연 시간 테스트에 실패했습니다",
+      "copy_env": "환경 변수를 복사하지 못했습니다",
+      "open_dir": "디렉터리를 열지 못했습니다",
+      "restart_core": "코어를 재시작하지 못했습니다",
+      "menu": "트레이 메뉴를 표시하지 못했습니다"
+    }
+  },
   "widget": {
     "rule": "규칙",
     "global": "글로벌",

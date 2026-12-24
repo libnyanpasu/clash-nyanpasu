@@ -136,8 +136,8 @@ component MenuRowItem inherits Rectangle {
             spacing: 10px;
             opacity: entry.enabled ? 1 : 0.38;
 
-            // Rows of a list without icons keep a column for the check mark.
-            VerticalLayout {
+            // Choices keep a column for the check mark.
+            if entry.kind == MenuRowKind.choice || entry.icon != IconName.none: VerticalLayout {
                 alignment: center;
                 Icon {
                     name: entry.kind == MenuRowKind.choice ? (entry.checked ? IconName.check : IconName.none) : entry.icon;

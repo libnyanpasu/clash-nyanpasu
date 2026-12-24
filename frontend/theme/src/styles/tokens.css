@@ -174,11 +174,35 @@
   --color-on-pink-container: var(--color-md-on-pink-container);
 }
 
-/* Status palette colors that stay fixed across the tonal surface ladder. */
-@theme {
-  --color-tc: #74777f;
-  --color-ok: #1b6d3b;
-  --color-warn: #8a5100;
+/*
+ * Status palette colors that stay fixed across the tonal surface ladder.
+ * `.light` and `.dark` also scope a preview of one mode inside a page of the
+ * other, so `inline` makes each utility read the value where it is used.
+ */
+:root,
+.light {
+  --status-tc: #74777f;
+  --status-ok: #1b6d3b;
+  --status-warn: #8a5100;
+}
+
+.dark {
+  --status-tc: #8e9099;
+  --status-ok: #7bdc95;
+  --status-warn: #ffb870;
+
+  /* The dark steps of the categorical data colors below. */
+  --color-series-1: #338ced;
+  --color-series-2: #e76624;
+  --color-series-3: #00a888;
+  --color-series-4: #d28e05;
+  --color-series-5: #e24d8b;
+}
+
+@theme inline {
+  --color-tc: var(--status-tc);
+  --color-ok: var(--status-ok);
+  --color-warn: var(--status-warn);
 }
 
 /*
@@ -192,17 +216,6 @@
   --color-series-3: #00b894;
   --color-series-4: #f2a600;
   --color-series-5: #ee7fac;
-}
-
-.dark {
-  --color-tc: #8e9099;
-  --color-ok: #7bdc95;
-  --color-warn: #ffb870;
-  --color-series-1: #338ced;
-  --color-series-2: #e76624;
-  --color-series-3: #00a888;
-  --color-series-4: #d28e05;
-  --color-series-5: #e24d8b;
 }
 
 @utility text-shadow-* {

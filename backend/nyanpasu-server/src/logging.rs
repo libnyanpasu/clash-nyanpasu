@@ -1,4 +1,4 @@
-//! The executable's reloadable file logger; its thread is explicitly joined at exit.
+//! A shell's reloadable file logger; its thread is explicitly joined at exit.
 
 use std::{path::Path, sync::mpsc, thread};
 
@@ -13,8 +13,14 @@ enum Message {
     Finish,
 }
 
-pub(crate) struct Logger(mpsc::Sender<Message>);
-pub(crate) struct Logging {
+/// The reload port the application's configuration effects use.
+pub struct Logger {
+    sender: mpsc::Sender<Message>,
+    on_refresh: fn(Option<&LogRotation>),
+}
+
+/// The logging thread, owned by the shell.
+pub struct Logging {
     sender: mpsc::Sender<Message>,
     thread: thread::JoinHandle<()>,
 }
@@ -25,16 +31,16 @@ impl LoggerRefresher for Logger {
         level: Option<LoggingLevel>,
         rotation: Option<LogRotation>,
     ) -> Result<(), LoggerError> {
-        #[cfg(feature = "panic-injection")]
-        crate::panic_injection::logger_refresh(rotation.as_ref());
-        self.0
+        (self.on_refresh)(rotation.as_ref());
+        self.sender
             .send(Message::Reload(level, rotation))
             .map_err(|_| LoggerError::ReloadThreadStopped)
     }
 }
 
 impl Logging {
-    pub(crate) fn finish(self) {
+    /// Flushes and joins the logging thread.
+    pub fn finish(self) {
         let _ = self.sender.send(Message::Finish);
         if let Err(payload) = self.thread.join() {
             std::panic::resume_unwind(payload);
@@ -77,9 +83,15 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Writer {
     }
 }
 
-pub(crate) fn start(
+/// Installs the process-wide subscriber that writes JSON logs under the application's log
+/// directory. `on_refresh` observes every reload request.
+///
+/// # Errors
+/// Fails when the log directory or file cannot be opened, or a subscriber is already installed.
+pub fn start(
     paths: &PathResolver,
     jobs: nyanpasu_jobs::LogCapture,
+    on_refresh: fn(Option<&LogRotation>),
 ) -> anyhow::Result<(Logger, Logging)> {
     let directory = paths.app_logs_dir().into_std_path_buf();
     std::fs::create_dir_all(&directory)?;
@@ -128,5 +140,9 @@ pub(crate) fn start(
             }
             drop(guard);
         })?;
-    Ok((Logger(sender.clone()), Logging { sender, thread }))
+    let logger = Logger {
+        sender: sender.clone(),
+        on_refresh,
+    };
+    Ok((logger, Logging { sender, thread }))
 }

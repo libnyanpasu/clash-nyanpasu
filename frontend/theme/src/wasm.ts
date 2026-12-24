@@ -3,7 +3,7 @@
  * gallery. The application asks its backend over RPC instead, so it never loads
  * this module. `pnpm run ops gen theme-wasm` builds what it imports.
  */
-import type { ThemeColorRole, ThemeSpecVersion } from '.'
+import type { Theme, ThemeRequest } from '.'
 import init, {
   argb_of,
   contrast_ratio,
@@ -12,48 +12,6 @@ import init, {
   theme,
   type SyncInitInput,
 } from '../wasm/nyanpasu_theme_wasm'
-
-export type WasmThemeVariant =
-  | 'tonal_spot'
-  | 'expressive'
-  | 'fidelity'
-  | 'content'
-  | 'neutral'
-  | 'monochrome'
-  | 'vibrant'
-  | 'rainbow'
-  | 'fruit_salad'
-
-export type WasmThemeOptions = {
-  /** `null` takes the generator's default source color. */
-  source: number | null
-  variant: WasmThemeVariant
-  contrastLevel: number
-  specVersion: ThemeSpecVersion
-}
-
-export type WasmSyntaxColors = Record<
-  | 'foreground'
-  | 'comment'
-  | 'keyword'
-  | 'function'
-  | 'constant'
-  | 'string'
-  | 'stringExpression'
-  | 'parameter'
-  | 'punctuation'
-  | 'link'
-  | 'inserted'
-  | 'deleted'
-  | 'changed',
-  number
->
-
-export type WasmTheme = {
-  source: number
-  schemes: Record<'light' | 'dark', Record<ThemeColorRole, number>>
-  syntax: Record<'light' | 'dark', WasmSyntaxColors>
-}
 
 export type HctColor = {
   hue: number
@@ -71,8 +29,8 @@ export function loadThemeWasmSync(module: SyncInitInput) {
   initSync({ module })
 }
 
-export function generateTheme(options: WasmThemeOptions): WasmTheme {
-  return JSON.parse(theme(JSON.stringify(options))) as WasmTheme
+export function generateTheme(request: ThemeRequest): Theme {
+  return JSON.parse(theme(JSON.stringify(request))) as Theme
 }
 
 export function hctOf(argb: number): HctColor {

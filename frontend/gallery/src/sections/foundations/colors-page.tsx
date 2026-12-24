@@ -1,6 +1,4 @@
 import {
-  getContrastRatio,
-  getHctTone,
   getSyntaxColors,
   getThemeScheme,
   hexFromArgb,
@@ -12,9 +10,11 @@ import {
   CONTRAST_PAIRS,
   FIXED_ICON_HUES,
 } from '@nyanpasu/theme/spec'
+import { contrastRatio } from '@nyanpasu/theme/wasm'
 import { Card, CardContent, CardHeader } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import { PageHeader } from '../../studio/stage'
+import { getHctTone } from '../../studio/theme'
 import { useThemeStudio } from '../../studio/theme-studio-context'
 
 export function ColorsPage() {
@@ -31,7 +31,7 @@ export function ColorsPage() {
   const syntax = getSyntaxColors(palette, resolvedMode)
 
   const contrastResults = CONTRAST_PAIRS.map((pair) => {
-    const ratio = getContrastRatio(
+    const ratio = contrastRatio(
       scheme[pair.background],
       scheme[pair.foreground],
     )
@@ -58,7 +58,7 @@ export function ColorsPage() {
       : tone > 55
         ? scheme.onSurface
         : scheme.surface
-    const ratio = onRole ? getContrastRatio(argb, textArgb) : null
+    const ratio = onRole ? contrastRatio(argb, textArgb) : null
 
     return (
       <div
@@ -87,7 +87,7 @@ export function ColorsPage() {
       <PageHeader
         eyebrow="Foundations · Color"
         title="M3E 2025 Dynamic Color System"
-        description="All 49 semantic color roles generated live by @nyanpasu/theme via Material Color Utilities DynamicScheme, paired with automated WCAG contrast auditing, fixed per-item icon hues, and seed-harmonized syntax tokens."
+        description="All 49 semantic color roles generated live by @nyanpasu/theme from Material 3 DynamicScheme styles, paired with automated WCAG contrast auditing, fixed per-item icon hues, and seed-harmonized syntax tokens."
         badges={[
           seedColor,
           variant,
@@ -208,8 +208,8 @@ export function ColorsPage() {
             Harmonized Syntax Palette
           </h2>
           <p className="text-on-surface-variant text-xs">
-            Computed by getSyntaxColors() with Blend.harmonize() toward the
-            active seed color.
+            Computed by the theme generator, with green and orange harmonized
+            toward the active seed color.
           </p>
         </CardHeader>
 
@@ -221,7 +221,7 @@ export function ColorsPage() {
               </span>
               {'\n'}
               <span style={{ color: syntax.keyword }}>export const</span>{' '}
-              <span style={{ color: syntax.function }}>createTheme</span>
+              <span style={{ color: syntax.function }}>generateTheme</span>
               <span style={{ color: syntax.punctuation }}>(</span>
               <span style={{ color: syntax.parameter }}>seed</span>
               <span style={{ color: syntax.punctuation }}>: string) {'{'}</span>

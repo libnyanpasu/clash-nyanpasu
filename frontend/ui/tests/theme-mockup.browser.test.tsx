@@ -3,12 +3,19 @@ import '@/assets/styles/tailwind.css'
 import { expect, test } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { ThemeMockup } from '@nyanpasu/ui/theme-mockup'
-import { createTheme, ThemeMode } from '@nyanpasu/theme'
+import { argbFromHex, ThemeMode } from '@nyanpasu/theme'
+import { generateTheme, loadThemeWasm } from '@nyanpasu/theme/wasm'
 
 test('paints the mockup with its own scheme, not the page theme', async ({
   onTestFinished,
 }) => {
-  const { palette } = createTheme('#3e64a7')
+  await loadThemeWasm()
+  const palette = generateTheme({
+    source: argbFromHex('#3e64a7'),
+    variant: 'tonal_spot',
+    contrastLevel: 0,
+    specVersion: '2025',
+  })
 
   const view = await render(
     <div className="dark">

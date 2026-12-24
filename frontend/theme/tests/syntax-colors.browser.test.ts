@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import {
-  createTheme,
+  argbFromHex,
+  generateThemeCssVars,
   getSyntaxColors,
   getThemeScheme,
   isValidThemePalette,
@@ -8,12 +9,14 @@ import {
   THEME_COLOR_ROLES,
   ThemeMode,
 } from '../src'
+import { oracleTheme } from './mcu-oracle'
+
+const palette = oracleTheme({ source: argbFromHex('#3e64a7') })
+const cssVars = generateThemeCssVars(palette)
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/
 
 test('every syntax color is a hex color in both modes', () => {
-  const { palette } = createTheme('#3e64a7')
-
   for (const mode of [ThemeMode.LIGHT, ThemeMode.DARK] as const) {
     for (const color of Object.values(getSyntaxColors(palette, mode))) {
       expect(color).toMatch(HEX_COLOR)
@@ -21,20 +24,7 @@ test('every syntax color is a hex color in both modes', () => {
   }
 })
 
-test('the syntax colors follow the theme color and the mode', () => {
-  const blue = createTheme('#3e64a7').palette
-  const red = createTheme('#a73e3e').palette
-
-  expect(getSyntaxColors(blue, ThemeMode.DARK).keyword).not.toBe(
-    getSyntaxColors(red, ThemeMode.DARK).keyword,
-  )
-  expect(getSyntaxColors(blue, ThemeMode.DARK).string).not.toBe(
-    getSyntaxColors(blue, ThemeMode.LIGHT).string,
-  )
-})
-
 test('the theme CSS carries each mode its syntax colors', () => {
-  const { palette, cssVars } = createTheme('#3e64a7')
   const [light, dark] = cssVars.split(':root.dark{')
 
   expect(light).toContain(
@@ -48,8 +38,7 @@ test('the theme CSS carries each mode its syntax colors', () => {
   )
 })
 
-test('createTheme emits all M3E surface container and fixed color roles in both modes', () => {
-  const { palette, cssVars } = createTheme('#3e64a7')
+test('the theme CSS emits all M3E surface container and fixed color roles in both modes', () => {
   const [lightCss, darkCss] = cssVars.split(':root.dark{')
 
   expect(isValidThemePalette(palette)).toBe(true)
@@ -81,22 +70,10 @@ test('createTheme emits all M3E surface container and fixed color roles in both 
   }
 })
 
-test('createTheme supports variant and contrastLevel options', () => {
-  const tonal = createTheme('#3e64a7')
-  const expressive = createTheme('#3e64a7', { variant: 'expressive' })
-  const highContrast = createTheme('#3e64a7', { contrastLevel: 1 })
-
-  expect(expressive.palette.schemes.light.tertiary).not.toBe(
-    tonal.palette.schemes.light.tertiary,
-  )
-  expect(highContrast.palette.schemes.light.primary).not.toBe(
-    tonal.palette.schemes.light.primary,
-  )
-})
-
 test('isValidThemePalette rejects legacy v1 palettes missing surface container roles', () => {
   expect(isValidThemePalette(null)).toBe(false)
   expect(isValidThemePalette({})).toBe(false)
+  expect(isValidThemePalette({ ...palette, syntax: undefined })).toBe(false)
   expect(
     isValidThemePalette({
       source: 0xff3e64a7,

@@ -13,8 +13,11 @@ import {
   Score,
   TonalPalette,
 } from '@material/material-color-utilities'
-import { THEME_COLOR_ROLES, type ThemeSpecVersion } from '../src'
-import type { WasmThemeVariant } from '../src/wasm'
+import {
+  THEME_COLOR_ROLES,
+  type ThemeSpecVersion,
+  type ThemeVariant,
+} from '../src'
 import { mulberry32, oracleTheme, VARIANTS } from './mcu-oracle'
 
 const FIXTURES = '../../../backend/nyanpasu-color/tests/fixtures'
@@ -41,7 +44,7 @@ const TONES = [0, 1, 5, 10, 25, 40, 50, 60, 75, 90, 95, 98, 99, 99.5, 100]
 const CHANNELS = [0, 51, 102, 153, 204, 255]
 
 // The other variants fall back to 2021, which the 2025 rows already cover.
-const HAS_2025: WasmThemeVariant[] = [
+const HAS_2025: ThemeVariant[] = [
   'tonal_spot',
   'neutral',
   'vibrant',

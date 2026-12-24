@@ -4,13 +4,13 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, expect, test } from 'vitest'
 import { Contrast, Hct } from '@material/material-color-utilities'
+import type { ThemeRequest } from '../src'
 import {
   argbOf,
   contrastRatio,
   generateTheme,
   hctOf,
   loadThemeWasmSync,
-  type WasmThemeOptions,
 } from '../src/wasm'
 import { mulberry32, oracleTheme, VARIANTS } from './mcu-oracle'
 
@@ -32,7 +32,7 @@ test('themes match', { timeout: 120_000 }, () => {
   for (const source of sources) {
     for (const variant of VARIANTS) {
       for (const specVersion of ['2025', '2021'] as const) {
-        const options: WasmThemeOptions = {
+        const options: ThemeRequest = {
           source,
           variant,
           specVersion,

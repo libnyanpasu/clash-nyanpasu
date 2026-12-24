@@ -104,6 +104,13 @@ fn typed_setup_and_rpc_sources_select_failure_kinds_and_paths() {
             FailureKind::Busy,
             Some("runtime/control".into()),
         ),
+        (
+            setup::Error::RegisterRpc {
+                source: setup::UnifiedRpcError::RegisterState,
+            },
+            FailureKind::Internal,
+            None,
+        ),
     ];
     for (error, kind, path) in cases {
         let failure = StartupFailure::from_setup(&error, &paths);
@@ -111,10 +118,6 @@ fn typed_setup_and_rpc_sources_select_failure_kinds_and_paths() {
         assert_eq!(failure.path, path, "{error:?}");
         assert!(!failure.detail.is_empty());
     }
-    assert_eq!(
-        StartupFailure::from_rpc(&setup::UnifiedRpcError::RegisterState).kind,
-        FailureKind::Internal
-    );
     // A5 owns the pre-builder caller; A4 provides its presentation kind.
     let path = PathBuf::from("WebView2");
     let error = crate::bundle::Error::ValidateWebview { path: path.clone() };

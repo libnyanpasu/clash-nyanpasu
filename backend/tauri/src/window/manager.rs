@@ -14,6 +14,7 @@ use crate::{
 };
 use anyhow::Result;
 use nyanpasu_config::application::WindowCloseBehavior;
+use nyanpasu_core::client::NyanpasuClient;
 use parking_lot::Mutex;
 use std::{sync::Arc, time::Duration};
 use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
@@ -29,14 +30,20 @@ type Table = WindowTable<Arc<dyn WindowHooks>>;
 /// while calling Tauri or queueing an apply.
 pub struct WindowManager {
     app_handle: AppHandle,
+    client: NyanpasuClient,
     accent: Arc<DesktopAccentColor>,
     table: Mutex<Table>,
 }
 
 impl WindowManager {
-    pub fn new(app_handle: AppHandle, accent: Arc<DesktopAccentColor>) -> Self {
+    pub fn new(
+        app_handle: AppHandle,
+        client: NyanpasuClient,
+        accent: Arc<DesktopAccentColor>,
+    ) -> Self {
         Self {
             app_handle,
+            client,
             accent,
             table: Mutex::new(Table::default()),
         }
@@ -215,13 +222,8 @@ impl WindowManager {
         let config = kind.config();
         let base_label = kind.label();
 
-        let client = app_handle.try_state::<nyanpasu_core::client::NyanpasuClient>();
-        let app_config = client.as_ref().map(|client| client.app_config_snapshot());
-        let always_on_top = config.always_on_top.unwrap_or_else(|| {
-            app_config
-                .as_ref()
-                .is_some_and(|app_config| app_config.always_on_top)
-        });
+        let app_config = self.client.app_config_snapshot();
+        let always_on_top = config.always_on_top.unwrap_or(app_config.always_on_top);
 
         // Build URL with params
         let url = kind.url_with_params(params.as_ref());
@@ -278,15 +280,13 @@ impl WindowManager {
             }
         };
 
-        if let (Some(client), Some(app_config)) = (&client, &app_config) {
-            let accent = self
-                .accent
-                .known()
-                .map(|color| color.as_deref().and_then(accent_argb));
-            match WindowBoot::new(client, app_config, accent).script() {
-                Ok(script) => builder = builder.initialization_script(script),
-                Err(error) => tracing::warn!(%error, %label, "failed to write the boot data"),
-            }
+        let accent = self
+            .accent
+            .known()
+            .map(|color| color.as_deref().and_then(accent_argb));
+        match WindowBoot::new(&self.client, &app_config, accent).script() {
+            Ok(script) => builder = builder.initialization_script(script),
+            Err(error) => tracing::warn!(%error, %label, "failed to write the boot data"),
         }
 
         if let Some(icon) = crate::desktop::logo_easter_egg::window_icon(app_handle) {

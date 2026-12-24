@@ -346,6 +346,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let os_proxy: Arc<dyn OsProxyPort> = Arc::new(SysproxyOsProxy);
     let span = tracing::info_span!("spawn_effect_owners").entered();
     let (effects, widget_controller) = build_application_effects(
+        activity.reporter(nyanpasu_core::client::activity::Producer::Guard),
         &app_handle,
         main_thread.clone(),
         os_proxy.clone(),
@@ -937,6 +938,7 @@ async fn hotkey_action_pump(
 /// adapters, and a test still injects a single port.
 #[allow(clippy::too_many_arguments)]
 fn build_application_effects(
+    activity: nyanpasu_core::client::activity::ActivityReporter,
     app_handle: &tauri::AppHandle,
     main_thread: Arc<dyn MainThreadExecutor>,
     os_proxy: Arc<dyn OsProxyPort>,
@@ -975,6 +977,7 @@ fn build_application_effects(
             auto_launch: Arc::new(auto_launch),
             pac: Arc::new(pac),
             schedule_guard_ticks: true,
+            activity: Some(activity),
             shutdown: shutdown.child_token(),
         },
         tasks,

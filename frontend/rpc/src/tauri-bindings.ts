@@ -196,7 +196,11 @@ export type ActivityMessage =
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
   | { kind: 'core_download_failed' }
-  | { kind: 'network_switched' }
+  | {
+      kind: 'network_switched'
+      explicit: boolean
+      outcomes: MechanismOutcomeKinds
+    }
 
 /**  Domain used for filtering and diagnostic correlation. */
 export type ActivitySource =
@@ -1458,6 +1462,17 @@ export type LogPathsInfo_Serialize = {
    *  which case no such directory exists at all.
    */
   core_dir?: string
+}
+
+/**  What applying one action did to its mechanism's switch, without the refusal text. */
+export type MechanismOutcomeKind =
+  'unchanged' | 'enabled' | 'disabled' | 'failed'
+
+/**  One outcome kind per capture mechanism. */
+export type MechanismOutcomeKinds = {
+  system_proxy: MechanismOutcomeKind
+  tun: MechanismOutcomeKind
+  transparent_proxy: MechanismOutcomeKind
 }
 
 /**  One incident, updated in place until archived. */

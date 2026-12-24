@@ -15,6 +15,7 @@ use super::{
 type Reply<T> = RpcReplyPort<Result<T, ActivityError>>;
 
 pub(super) enum Observation {
+    Configuration(super::configuration::Input),
     Facts(Vec<Fact>),
     Runtime(super::runtime::Input),
 }
@@ -42,6 +43,7 @@ pub(super) enum Message {
 
 pub(super) struct ActivityActor;
 pub(super) struct State {
+    configuration: super::configuration::Configuration,
     args: ActivityArgs,
     log: Log,
     runtime: super::runtime::Runtime,
@@ -91,6 +93,7 @@ impl Actor for ActivityActor {
         args: ActivityArgs,
     ) -> Result<State, ActorProcessingErr> {
         Ok(State {
+            configuration: super::configuration::Configuration::default(),
             log: Log::new(Epoch(nanoid::nanoid!()), args.notifications_enabled),
             args,
             runtime: super::runtime::Runtime::default(),
@@ -123,6 +126,9 @@ impl Actor for ActivityActor {
             } => {
                 if log.accept(source, &instance, sequence) {
                     match observation {
+                        Observation::Configuration(input) => {
+                            state.configuration.apply(input, log, now)
+                        }
                         Observation::Facts(facts) => {
                             for fact in facts {
                                 log.apply(fact, now)

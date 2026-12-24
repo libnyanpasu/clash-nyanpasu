@@ -127,6 +127,7 @@ impl ProfilesClient {
             true,
             shutdown,
             tasks,
+            None,
         )
         .await
     }
@@ -143,6 +144,7 @@ impl ProfilesClient {
         allow_external_profiles: bool,
         shutdown: CancellationToken,
         tasks: &TaskTracker,
+        source_observer: Option<Arc<dyn crate::state::profiles::sources::SourceObserver>>,
     ) -> Result<Self, Error> {
         let jobs = crate::state::profiles::jobs::ProfileJobs::new(jobs);
         let should_load =
@@ -219,6 +221,7 @@ impl ProfilesClient {
                 fetcher: Arc::clone(&fetcher),
                 materialization,
                 sources,
+                source_observer,
                 jobs: jobs.clone(),
                 allow_external_profiles,
                 shutdown: shutdown.clone(),

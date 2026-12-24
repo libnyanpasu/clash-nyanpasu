@@ -3,10 +3,20 @@
 //! ProfilesActor keeps the latest result per profile and publishes the whole
 //! set through the injected watch sender; readers never reach actor state.
 
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use nyanpasu_config::profile::{ProfileId, Profiles};
 use nyanpasu_runtime_values::configuration::{SourceOrigin, SourceOutcome, SourceStatus};
 use tokio::sync::watch;
+
+/// Domain observer invoked after the committed receipt has been recorded.
+pub trait SourceObserver: Send + Sync + 'static {
+    /// Report only the attempt that actually reached this ledger.
+    fn receipt(&self, profile: &ProfileId, origin: SourceOrigin, outcome: &SourceOutcome);
+    /// Drop streaks for a profile that no longer exists.
+    fn removed(&self, profile: &ProfileId);
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourcesSnapshot {
@@ -17,16 +27,21 @@ pub struct SourcesSnapshot {
 /// The actor-owned ledger behind [`SourcesSnapshot`]. It only holds entries
 /// for profiles that exist, so a deleted profile leaves no row behind.
 pub(super) struct SourceLedger {
+    observer: Option<Arc<dyn SourceObserver>>,
     entries: IndexMap<ProfileId, SourceStatus>,
     event_seq: u64,
     publish: watch::Sender<SourcesSnapshot>,
 }
 
 impl SourceLedger {
-    pub(super) fn new(publish: watch::Sender<SourcesSnapshot>) -> Self {
+    pub(super) fn new(
+        publish: watch::Sender<SourcesSnapshot>,
+        observer: Option<Arc<dyn SourceObserver>>,
+    ) -> Self {
         Self {
             entries: IndexMap::new(),
             event_seq: 0,
+            observer,
             publish,
         }
     }
@@ -53,6 +68,10 @@ impl SourceLedger {
             },
         );
         self.publish();
+        if let Some(observer) = &self.observer {
+            let row = &self.entries[profile];
+            observer.receipt(profile, row.origin, &row.outcome);
+        }
     }
 
     /// Every deferred profile file was completed: the rows that waited on
@@ -78,6 +97,9 @@ impl SourceLedger {
         self.entries
             .retain(|uid, status| match profiles.items.get(uid) {
                 None => {
+                    if let Some(observer) = &self.observer {
+                        observer.removed(uid)
+                    }
                     changed = true;
                     false
                 }
@@ -154,9 +176,43 @@ mod tests {
     }
 
     #[test]
+    fn observer_sees_each_committed_attempt_once_before_deletion() {
+        struct Observer(tokio::sync::mpsc::UnboundedSender<Option<SourceOrigin>>);
+        impl SourceObserver for Observer {
+            fn receipt(&self, _: &ProfileId, origin: SourceOrigin, _: &SourceOutcome) {
+                self.0.send(Some(origin)).unwrap();
+            }
+            fn removed(&self, _: &ProfileId) {
+                self.0.send(None).unwrap();
+            }
+        }
+        let (sink, mut reports) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, _) = watch::channel(SourcesSnapshot::default());
+        let mut ledger = SourceLedger::new(tx, Some(Arc::new(Observer(sink))));
+        let profiles = profiles(&["a"]);
+        let uid = ProfileId("a".into());
+        for _ in 0..2 {
+            ledger.record(&profiles, &uid, SourceOrigin::ScheduledRefresh, failed());
+        }
+        let empty = Profiles::default();
+        ledger.reconcile(&empty);
+        ledger.record(&empty, &uid, SourceOrigin::ScheduledRefresh, failed());
+        assert_eq!(
+            reports.try_recv().unwrap(),
+            Some(SourceOrigin::ScheduledRefresh)
+        );
+        assert_eq!(
+            reports.try_recv().unwrap(),
+            Some(SourceOrigin::ScheduledRefresh)
+        );
+        assert_eq!(reports.try_recv().unwrap(), None);
+        assert!(reports.try_recv().is_err());
+    }
+
+    #[test]
     fn ledger_keeps_the_latest_result_per_profile_and_advances_its_sequence() {
         let (tx, rx) = watch::channel(SourcesSnapshot::default());
-        let mut ledger = SourceLedger::new(tx);
+        let mut ledger = SourceLedger::new(tx, None);
         let profiles = profiles(&["r1", "r2"]);
         let r1 = ProfileId("r1".into());
 
@@ -189,7 +245,7 @@ mod tests {
     #[test]
     fn ledger_ignores_unknown_profiles_and_prunes_deleted_ones() {
         let (tx, rx) = watch::channel(SourcesSnapshot::default());
-        let mut ledger = SourceLedger::new(tx);
+        let mut ledger = SourceLedger::new(tx, None);
         let before = profiles(&["r1", "r2"]);
 
         ledger.record(

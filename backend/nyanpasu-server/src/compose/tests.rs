@@ -212,6 +212,7 @@ async fn fixture(running: bool) -> Fixture {
             auto_launch: Arc::new(auto),
             pac: Arc::new(MockPacPort::new()),
             schedule_guard_ticks: false,
+            activity: None,
             shutdown: args.shutdown.child_token(),
         },
         &args.tasks,

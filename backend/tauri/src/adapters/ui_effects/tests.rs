@@ -373,6 +373,7 @@ async fn a_held_pac_keeps_its_group_until_the_owner_settles() {
     .await;
     let effects = EffectsClient::spawn(
         EffectsArgs {
+            activity: None,
             port: Arc::new(executor),
             initial: proxied_inputs(NyanpasuAppConfig::default()),
             shutdown: shutdown.token.child_token(),
@@ -518,6 +519,7 @@ async fn the_shutdown_ends_a_pac_download_before_the_restore_runs() {
     .await;
     let effects = EffectsClient::spawn(
         EffectsArgs {
+            activity: None,
             port: Arc::new(executor),
             initial: proxied_inputs(NyanpasuAppConfig::default()),
             shutdown: shutdown.token.child_token(),
@@ -795,6 +797,7 @@ async fn the_owners_clean_up_independently_and_the_shutdown_waits_for_all() {
     let held = Arc::new(HeldEffects::default());
     let effects = EffectsClient::spawn(
         EffectsArgs {
+            activity: None,
             port: held.clone(),
             initial: inputs(NyanpasuAppConfig::default()),
             shutdown: shutdown.token.child_token(),
@@ -861,6 +864,7 @@ async fn effects_with_a_widget_starting(
     .await;
     let effects = EffectsClient::spawn(
         EffectsArgs {
+            activity: None,
             port: Arc::new(executor),
             initial: inputs(NyanpasuAppConfig::default()),
             shutdown: shutdown.token.child_token(),

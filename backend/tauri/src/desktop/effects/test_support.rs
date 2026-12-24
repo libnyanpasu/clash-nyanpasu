@@ -170,6 +170,7 @@ pub(crate) async fn executor_with_owners(
             auto_launch: Arc::new(MockAutoLaunchPort::new()),
             pac,
             schedule_guard_ticks: false,
+            activity: None,
             shutdown: shutdown.token.child_token(),
         },
         &shutdown.tasks,

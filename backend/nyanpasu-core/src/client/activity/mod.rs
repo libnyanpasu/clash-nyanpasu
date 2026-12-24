@@ -2,6 +2,7 @@
 //! history edits, independently of webview and event-delivery lifetimes.
 
 mod actor;
+mod configuration;
 mod model;
 mod runtime;
 mod summary;

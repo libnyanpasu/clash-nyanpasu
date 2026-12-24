@@ -486,6 +486,7 @@ impl NyanpasuClient {
             host_adapters.allow_external_profiles,
             shutdown.child_token(),
             &tasks,
+            Some(Arc::new(activity.reporter(activity::Producer::Profiles))),
         )
         .await
         .context(LoadProfilesSnafu)?;
@@ -636,6 +637,7 @@ impl NyanpasuClient {
         let frontend_log = logging.frontend;
         let effects = effects::actor::EffectsClient::spawn(
             effects::actor::EffectsArgs {
+                activity: Some(activity.reporter(activity::Producer::Effects)),
                 port: Arc::new(effects::executor::CoreRuntimeEffects::new(
                     effects,
                     streams.clone(),
@@ -878,6 +880,7 @@ impl NyanpasuClient {
         let network_automation = match host_adapters.network_environment {
             Some(environment) => Some(
                 Self::spawn_network_automation(
+                    activity.reporter(activity::Producer::Network),
                     environment,
                     &application,
                     &clash_config,
@@ -959,6 +962,7 @@ impl NyanpasuClient {
     /// policy to it. The owner writes the capture switches through the same
     /// config owners a settings change uses.
     async fn spawn_network_automation(
+        activity: activity::ActivityReporter,
         environment: Arc<dyn nyanpasu_contracts::network_environment::NetworkEnvironmentPort>,
         application: &ApplicationClient,
         clash_config: &ClashConfigClient,
@@ -971,6 +975,7 @@ impl NyanpasuClient {
         let policy = settings.borrow_and_update().network_automation.clone();
         let automation = network_automation::NetworkAutomationClient::spawn(
             network_automation::NetworkAutomationArgs {
+                activity: Some(activity),
                 environment,
                 switches: Arc::new(network_automation::ConfigCaptureSwitches {
                     application: application.clone(),

@@ -55,6 +55,7 @@ pub(super) enum Message {
 }
 
 pub struct Args {
+    pub activity: Option<crate::client::activity::ActivityReporter>,
     pub os: Arc<dyn OsProxyPort>,
     pub auto_launch: Arc<dyn AutoLaunchPort>,
     pub pac: Arc<dyn PacPort>,
@@ -68,6 +69,7 @@ pub struct Args {
 }
 
 pub(super) struct State {
+    activity: Option<crate::client::activity::ActivityReporter>,
     os: Arc<dyn OsProxyPort>,
     auto_launch: Arc<dyn AutoLaunchPort>,
     pac: Arc<dyn PacPort>,
@@ -146,6 +148,7 @@ impl Actor for SystemProxyActor {
             pac: args.pac,
             shutdown: args.shutdown,
             schedule_guard_ticks: args.schedule_guard_ticks,
+            activity: args.activity,
             applied: AppliedRevisions::default(),
             health: EffectHealth::Healthy,
             original: None,
@@ -618,6 +621,11 @@ impl State {
         // job instead of letting a last tick land.
         self.stop_guard();
         self.guard_running = interval;
+        if interval.is_none()
+            && let Some(activity) = &self.activity
+        {
+            activity.guard_disabled()
+        }
         if let Some(interval) = interval
             && self.schedule_guard_ticks
         {
@@ -657,8 +665,13 @@ impl State {
         if self.current.as_ref() != Some(&config) {
             return;
         }
-        if let Err(error) = self.write_os_proxy(config).await {
+        let result = self.write_os_proxy(config).await;
+        if let Some(activity) = &self.activity {
+            activity.guard_write(result.is_ok())
+        }
+        if let Err(error) = result {
             tracing::warn!(
+                activity_source="effect",notice_key="proxy_guard_write",
                 error = %failure_text(&error),
                 "the proxy guard could not re-apply the system proxy"
             );

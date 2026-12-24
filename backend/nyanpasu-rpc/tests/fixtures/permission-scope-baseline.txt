@@ -53,6 +53,7 @@ command | enhance_profiles | profile | mutation | desktop,http,local |  | elevat
 command | export_remote_access_authority | remote_admin | mutation | desktop | dialog |
 command | fetch_latest_core_versions | read | query | desktop,http |  |
 command | flush_system_dns_cache | system | mutation | desktop | elevation |
+command | generate_themes | read | query | desktop,http |  |
 command | get_all_storage_items | sensitive_read | query | desktop,http,local |  |
 command | get_app_config | sensitive_read | query | desktop,http,local |  |
 command | get_app_settings | read | query | desktop,http,local |  |
@@ -64,6 +65,7 @@ command | get_clash_info | sensitive_read | query | desktop,http,local |  |
 command | get_clash_settings | read | query | desktop,http,local |  |
 command | get_clash_ws_snapshot | read | query | desktop,http,local |  |
 command | get_cli_integration | sensitive_read | query | desktop | os_integration |
+command | get_colors_from_hct | read | query | desktop,http |  |
 command | get_config_features | read | query | desktop,http,local |  |
 command | get_configuration_status | sensitive_read | query | desktop,http,local |  |
 command | get_configuration_status_summary | read | query | desktop,http,local |  |
@@ -77,6 +79,7 @@ command | get_core_status | sensitive_read | query | desktop,http,local |  |
 command | get_core_status_summary | read | query | desktop,http,local |  |
 command | get_core_version | read | query | desktop |  |
 command | get_first_run_status | read | query | desktop,http,local |  |
+command | get_hct_color | read | query | desktop,http |  |
 command | get_hotkey_functions | read | query | desktop,http |  |
 command | get_hotkeys | read | query | desktop,http |  |
 command | get_http_server_status | read | query | desktop,http,local | http_server |

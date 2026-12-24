@@ -679,6 +679,21 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getLogoEasterEgg', ...args],
         queryFn: () => commands.getLogoEasterEgg(...args),
       }),
+    generateThemes: (...args: Parameters<typeof commands.generateThemes>) =>
+      queryOptions({
+        queryKey: ['generateThemes', ...args],
+        queryFn: () => commands.generateThemes(...args),
+      }),
+    getHctColor: (...args: Parameters<typeof commands.getHctColor>) =>
+      queryOptions({
+        queryKey: ['getHctColor', ...args],
+        queryFn: () => commands.getHctColor(...args),
+      }),
+    getColorsFromHct: (...args: Parameters<typeof commands.getColorsFromHct>) =>
+      queryOptions({
+        queryKey: ['getColorsFromHct', ...args],
+        queryFn: () => commands.getColorsFromHct(...args),
+      }),
     getSystemAccentColor: (
       ...args: Parameters<typeof commands.getSystemAccentColor>
     ) =>
@@ -1095,6 +1110,15 @@ export function createQueryBindings(rpc: RpcClient) {
     getLogoEasterEgg: (
       ...args: Partial<Parameters<typeof commands.getLogoEasterEgg>>
     ) => ['getLogoEasterEgg', ...args],
+    generateThemes: (
+      ...args: Partial<Parameters<typeof commands.generateThemes>>
+    ) => ['generateThemes', ...args],
+    getHctColor: (
+      ...args: Partial<Parameters<typeof commands.getHctColor>>
+    ) => ['getHctColor', ...args],
+    getColorsFromHct: (
+      ...args: Partial<Parameters<typeof commands.getColorsFromHct>>
+    ) => ['getColorsFromHct', ...args],
     getSystemAccentColor: (
       ...args: Partial<Parameters<typeof commands.getSystemAccentColor>>
     ) => ['getSystemAccentColor', ...args],

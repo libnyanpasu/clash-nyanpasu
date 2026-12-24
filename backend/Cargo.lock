@@ -6911,6 +6911,7 @@ dependencies = [
  "nyanpasu-runtime-values",
  "nyanpasu-state-engine",
  "nyanpasu-sync-opendal",
+ "nyanpasu-theme",
  "nyanpasu-traffic",
  "nyanpasu-tsdb",
  "nyanpasu-updater",
@@ -7419,6 +7420,7 @@ dependencies = [
  "ipnet",
  "jiff 1.1.1",
  "mockall",
+ "nyanpasu-color",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core",
@@ -7438,6 +7440,7 @@ dependencies = [
  "nyanpasu-runtime-values",
  "nyanpasu-single-instance",
  "nyanpasu-state-engine",
+ "nyanpasu-theme",
  "nyanpasu-traffic",
  "nyanpasu-updater",
  "parking_lot 0.13.0",
@@ -7713,6 +7716,7 @@ source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b
 dependencies = [
  "nyanpasu-color",
  "serde",
+ "specta",
 ]
 
 [[package]]

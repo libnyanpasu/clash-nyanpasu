@@ -363,10 +363,10 @@ fn authorization_matches_the_baseline() {
 fn baseline_covers_every_resource_once() {
     let table = baseline();
     let count = |kind| table.keys().filter(|(other, _)| *other == kind).count();
-    assert_eq!(count(Kind::Command), 267);
+    assert_eq!(count(Kind::Command), 270);
     assert_eq!(count(Kind::Event), 20);
     assert_eq!(count(Kind::Route) + count(Kind::Stream), 3);
-    assert_eq!(table.len(), 290);
+    assert_eq!(table.len(), 293);
 
     let names = |kind| -> BTreeSet<String> {
         table

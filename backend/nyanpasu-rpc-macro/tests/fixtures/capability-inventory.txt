@@ -58,6 +58,7 @@ enhance_profiles | desktop,http,local | - | elevation,os_integration,presentatio
 export_remote_access_authority | desktop | dialog | - | mutation | remote:write
 fetch_latest_core_versions | desktop,http | - | - | query | system:read
 flush_system_dns_cache | desktop | elevation | - | mutation | system:write
+generate_themes | desktop,http | - | - | query | settings:read
 get_activity | desktop | - | - | query | system:read
 get_activity_summary | desktop,http | - | - | query | system:read
 get_all_storage_items | desktop,http,local | - | - | query | settings:read
@@ -72,6 +73,7 @@ get_clash_info | desktop,http,local | - | - | query | settings:read
 get_clash_settings | desktop,http,local | - | - | query | settings:read
 get_clash_ws_snapshot | desktop,http,local | - | - | query | traffic:read
 get_cli_integration | desktop | os_integration | - | query | system:read
+get_colors_from_hct | desktop,http | - | - | query | settings:read
 get_config_features | desktop,http,local | - | - | query | system:read
 get_configuration_status | desktop,http,local | - | - | query | system:read
 get_configuration_status_summary | desktop,http,local | - | - | query | system:read
@@ -86,6 +88,7 @@ get_core_status_summary | desktop,http,local | - | - | query | system:read
 get_core_version | desktop | - | - | query | system:read
 get_detached_sections | desktop | window | - | query | system:read
 get_first_run_status | desktop,http,local | - | - | query | settings:read
+get_hct_color | desktop,http | - | - | query | settings:read
 get_hotkey_functions | desktop,http | - | - | query | system:read
 get_hotkeys | desktop,http | - | - | query | system:read
 get_http_server_status | desktop,http,local | http_server | - | query | system:read

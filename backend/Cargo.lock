@@ -1849,6 +1849,7 @@ dependencies = [
  "nyanpasu-single-instance",
  "nyanpasu-state-engine",
  "nyanpasu-sync-opendal",
+ "nyanpasu-theme",
  "nyanpasu-traffic",
  "nyanpasu-tsdb",
  "nyanpasu-updater",

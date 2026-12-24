@@ -660,7 +660,21 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         &shutdown,
         crate::desktop::logo_easter_egg::follow_days(app_handle.clone()),
     ));
-    app.manage(crate::window::WindowManager::new(app_handle.clone()));
+    // One reader, so a new window can be handed what the last read found.
+    let accent_color = Arc::new(crate::adapters::rpc_host::DesktopAccentColor::default());
+    app.manage(accent_color.clone());
+    // Read once before the first window asks for it.
+    #[cfg(target_os = "linux")]
+    {
+        let accent_color = accent_color.clone();
+        tauri::async_runtime::spawn(track_until_shutdown(&tasks, &shutdown, async move {
+            nyanpasu_rpc::ports::AccentColorQuery::accent_color(&*accent_color).await;
+        }));
+    }
+    app.manage(crate::window::WindowManager::new(
+        app_handle.clone(),
+        accent_color.clone(),
+    ));
     notifications.activate();
     app.manage(crate::window::kinds::TrayMenuWindowController::default());
     // Construction takes all seven subscriptions before reconciliation, stream
@@ -681,7 +695,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let span = tracing::info_span!("setup_widget").entered();
     let widget_manager = tauri::async_runtime::block_on(crate::widget::setup(
         client.subscribe_clash_connections(),
-        Arc::new(crate::adapters::rpc_host::DesktopAccentColor::default()),
+        accent_color,
         shutdown.child_token(),
         &tasks,
     ));
@@ -775,9 +789,11 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
         service_prompt: Some(Arc::new(crate::adapters::rpc_host::OsServiceInstallPrompt)),
-        accent_color: Some(Arc::new(
-            crate::adapters::rpc_host::DesktopAccentColor::default(),
-        )),
+        accent_color: Some(
+            app.state::<Arc<crate::adapters::rpc_host::DesktopAccentColor>>()
+                .inner()
+                .clone(),
+        ),
         host_environment: nyanpasu_rpc::ports::HostEnvironment {
             is_appimage: *crate::consts::IS_APPIMAGE,
         },

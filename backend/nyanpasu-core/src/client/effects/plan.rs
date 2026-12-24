@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use nyanpasu_color::Argb;
 use nyanpasu_config::{
     application::{
         ClashCore, CoreLogSettings, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
@@ -18,6 +17,8 @@ use nyanpasu_config::{
 };
 use nyanpasu_runtime_values::configuration::EffectKind;
 use nyanpasu_theme::ThemeOptions;
+
+use crate::client::theme_options;
 use struct_patch::Patch;
 
 /// The only configuration an effect may depend on.
@@ -98,15 +99,7 @@ impl From<&NyanpasuAppConfig> for ApplicationEffectFields {
             enable_tray_traffic: app.enable_tray_traffic,
             network_statistic_widget: app.network_statistic_widget,
             network_statistic_widget_logo: app.network_statistic_widget_logo,
-            widget_theme: ThemeOptions {
-                source: app.theme_color.as_ref().map(|color| {
-                    let [red, green, blue, _] = color.to_rgba8();
-                    Argb::from_rgb(red, green, blue)
-                }),
-                variant: app.theme_variant,
-                contrast_level: app.theme_contrast_level,
-                spec_version: app.theme_spec_version,
-            },
+            widget_theme: theme_options(app),
             core: app.core,
         }
     }

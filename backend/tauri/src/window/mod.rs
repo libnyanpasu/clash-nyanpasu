@@ -9,6 +9,7 @@
 //! [`WindowManager`] owns every window's lifecycle: it builds windows hidden and
 //! shows them once their frontend reports ready.
 
+pub(crate) mod boot;
 mod engine;
 pub mod kinds;
 mod manager;

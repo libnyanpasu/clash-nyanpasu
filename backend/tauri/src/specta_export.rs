@@ -351,6 +351,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
     // PR-3 T01: profile domain types, add-only. Commands referencing them
     // arrive with T08; explicit registration keeps them exported (and the
     // specta nested-tagged-enum risk probed) before any command exists.
+    .typ::<crate::window::boot::WindowBoot>()
     .typ::<nyanpasu_config::profile::Profiles>()
     .typ::<nyanpasu_rpc::icons::IconRequest>()
     .typ::<nyanpasu_config::profile::FileConfig>()

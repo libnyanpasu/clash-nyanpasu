@@ -1,12 +1,11 @@
 use crate::{
-    adapters::ui_effects::ports::WIDGET_STOP_BOUND,
+    adapters::{rpc_host::accent_argb, ui_effects::ports::WIDGET_STOP_BOUND},
     desktop::effects::ports::{
         ConnectWidgetSnafu, CreateIpcServerSnafu, DuplicateStdioSnafu, LocateExecutableSnafu,
         ShutdownBeforeConnectSnafu, ShuttingDownSnafu, SpawnWidgetSnafu, StopPreviousSnafu,
         WaitWidgetSnafu, WidgetError, WidgetExitedSnafu,
     },
 };
-use nyanpasu_color::Argb;
 use nyanpasu_core::{
     clash::ws::ClashConnectionsConnectorEvent, client::effects::status::failure_text,
 };
@@ -447,13 +446,6 @@ async fn exit_confirmed(process: &mut Box<dyn WidgetProcess>, deadline: Instant)
     }
 }
 
-/// The color of `#RRGGBB`, as [`AccentColorQuery`] reports it.
-fn accent_argb(hex: &str) -> Option<Argb> {
-    let digits = hex.strip_prefix('#').filter(|digits| digits.len() == 6)?;
-    let [_, red, green, blue] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
-    Some(Argb::from_rgb(red, green, blue))
-}
-
 async fn send(link: &SharedLink, message: Message) -> Result<(), WidgetSendError> {
     #[cfg(debug_assertions)]
     tracing::debug!("Sending message to widget: {:?}", message);
@@ -555,6 +547,7 @@ pub(crate) mod tests {
     use tokio::sync::{Notify, watch};
 
     use super::*;
+    use nyanpasu_color::Argb;
 
     pub(crate) type Log = Arc<StdMutex<Vec<&'static str>>>;
 

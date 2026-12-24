@@ -32,6 +32,7 @@ import {
 } from '@/utils/in-app-navigation'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
 import { applyThemeStyle, getCachedTheme } from '@/utils/theme-cache'
+import { windowBoot } from '@/utils/window-boot'
 
 if (!window.ResizeObserver) {
   window.ResizeObserver = ResizeObserver
@@ -49,17 +50,20 @@ document.addEventListener(
 )
 
 // prepare dark mode class on root element before React hydration to avoid FOUC
+const themeMode = windowBoot?.theme?.mode ?? 'system'
 document.documentElement.classList.toggle(
   'dark',
-  window.matchMedia('(prefers-color-scheme: dark)').matches,
+  themeMode === 'system'
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : themeMode === 'dark',
 )
 
 // apply the cached font preference before the first paint to avoid a font swap
 applyDocumentFont(getCachedSystemFont())
 
-// and the last theme's colors, which also places its style element before any
-// user CSS
-applyThemeStyle(getCachedTheme())
+// and the theme's colors, the shell's or else the last ones shown, which also
+// places its style element before any user CSS
+applyThemeStyle(windowBoot?.theme?.palette ?? getCachedTheme())
 
 const runtime = detectRuntime()
 

@@ -77,11 +77,6 @@ mod traffic;
 pub(crate) mod traffic_frames;
 mod transparent_proxy;
 
-pub use self::remote_access::{
-    Error as RemoteAccessSpawnError, LaunchUrlError, MAX_SECRET_RECORD_BYTES,
-    RemoteAccessAuthClient, RemoteAccessAuthPorts, RemoteAccessCertificateError, RemoteAuthError,
-    SetRemoteAccessError,
-};
 use self::{
     application::ApplicationClient,
     clash_config::ClashConfigClient,
@@ -90,6 +85,14 @@ use self::{
     local_socket::{LocalSocketControlError, LocalSocketStatus},
     remote_access::{RemoteAccessArgs, RemoteAccessClient},
     session_state::SessionStateClient,
+};
+pub use self::{
+    remote_access::{
+        Error as RemoteAccessSpawnError, LaunchUrlError, MAX_SECRET_RECORD_BYTES,
+        RemoteAccessAuthClient, RemoteAccessAuthPorts, RemoteAccessCertificateError,
+        RemoteAuthError, SetRemoteAccessError,
+    },
+    theme::theme_options,
 };
 use crate::{
     actor_v2::{

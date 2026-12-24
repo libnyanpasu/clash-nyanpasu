@@ -145,11 +145,54 @@ export const SHELL_SYSTEM_BARS_GLOBAL = '__NYANPASU_SYSTEM_BARS__'
 /** Fired on the window when the areas the system bars cover change. */
 export const SHELL_INSETS_EVENT = 'nyanpasu:insets'
 
+/** Object the mobile shell's activity adds to the webview to drive its window. */
+export const SHELL_WINDOW_GLOBAL = '__NYANPASU_WINDOW__'
+
 /**
- * Cancelable, fired on the window for the system's back gesture. The shell goes
- * back in history unless the page cancels it.
+ * Cancelable, fired on the window when the system's back gesture is completed.
+ * The shell leaves the window unless the page cancels it.
  */
 export const SHELL_BACK_EVENT = 'nyanpasu:back'
+
+/**
+ * Fired with `ShellBackProgress` while the finger moves, from Android 14 on. A
+ * started gesture ends in either `SHELL_BACK_EVENT` or `SHELL_BACK_CANCEL_EVENT`.
+ */
+export const SHELL_BACK_START_EVENT = 'nyanpasu:back-start'
+export const SHELL_BACK_PROGRESS_EVENT = 'nyanpasu:back-progress'
+export const SHELL_BACK_CANCEL_EVENT = 'nyanpasu:back-cancel'
+
+export type ShellBackProgress = Readonly<{
+  /** How far the gesture is, from 0 to 1. */
+  progress: number
+  /** The screen edge the finger started from. */
+  edge: 'left' | 'right'
+  /** Where the finger is, in CSS pixels from the window's top. */
+  touchY: number
+  /** The corner radius of the device's screen, in CSS pixels. */
+  cornerRadius: number
+}>
+
+/** The mobile shell's window: an Android activity with its own webview. */
+export interface ShellWindowAdapter {
+  /**
+   * Whether the page handles the back gesture. While it does not, the system
+   * leaves the window and plays its own preview.
+   */
+  setBackEnabled: (enabled: boolean) => void
+}
+
+export function createShellWindowAdapter(): ShellWindowAdapter | null {
+  if (typeof window === 'undefined') return null
+  const shell = (window as unknown as Record<string, unknown>)[
+    SHELL_WINDOW_GLOBAL
+  ] as ShellWindowAdapter | undefined
+  if (!shell) return null
+
+  return {
+    setBackEnabled: (enabled) => shell.setBackEnabled(enabled),
+  }
+}
 
 export type SafeAreaInsets = Readonly<{
   top: number

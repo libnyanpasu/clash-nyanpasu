@@ -295,6 +295,25 @@ const MoreNavbarButton = () => {
   )
 }
 
+// The order the buttons below show in; the pages More leads to come after it.
+const MOBILE_NAVBAR_ORDER = [
+  ['/main/dashboard'],
+  ['/main/proxies'],
+  ['/main/connections'],
+  ['/main/settings'],
+  ['/main/more'],
+  MORE_SECTIONS,
+]
+
+export const mobileNavbarOrder = (pathname: string) => {
+  const index = MOBILE_NAVBAR_ORDER.findIndex((sections) =>
+    sections.some(
+      (section) => pathname === section || pathname.startsWith(`${section}/`),
+    ),
+  )
+  return index === -1 ? undefined : index
+}
+
 export const MobileNavbar = () => {
   const isMobileApp = useMatchesPlatform('mobile')
 

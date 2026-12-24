@@ -2,17 +2,21 @@ import {
   AnimatePresence,
   motion,
   PresenceContext,
-  useIsPresent,
+  usePresence,
   Variants,
 } from 'motion/react'
 import {
   ComponentProps,
   createContext,
   use,
+  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type Ref,
+  type RefCallback,
 } from 'react'
 import {
   ClashConnectionDetailsFreezeBoundary,
@@ -27,6 +31,12 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { historyDirection } from './cross-navigation'
+import {
+  backgroundBehind,
+  PageBackGestureContext,
+  type PageTransitionMode,
+} from './page-back-gesture'
+import { easeEmphasized } from './page-back-motion'
 
 type TransitionDirection = 1 | -1
 
@@ -68,10 +78,98 @@ const directionalSlideVariants = {
   },
 } satisfies Record<'forward' | 'backward', Variants>
 
-function getDirectionalVariant(direction: TransitionDirection) {
-  return direction === 1
-    ? directionalSlideVariants.forward
-    : directionalSlideVariants.backward
+const windowMove = { duration: 0.45, ease: easeEmphasized }
+
+// How Android opens and closes an activity (`activity_open_enter` and its
+// siblings): both pages move 96px, and the upper one, which is opaque, fades.
+const windowVariants = {
+  forward: {
+    initial: { transform: 'translateX(96px)', opacity: 0 },
+    visible: {
+      transform: 'translateX(0px)',
+      opacity: 1,
+      transition: {
+        transform: windowMove,
+        opacity: { delay: 0.05, duration: 0.083, ease: 'linear' },
+      },
+      transitionEnd: { transform: 'none' },
+    },
+    hidden: {
+      transform: 'translateX(-96px)',
+      // Out of sight as soon as it is covered: it is unmounted only after the
+      // page above has let go of its background.
+      opacity: 0,
+      transition: {
+        transform: windowMove,
+        opacity: { delay: 0.133, duration: 0.05, ease: 'linear' },
+      },
+    },
+  },
+  backward: {
+    initial: { transform: 'translateX(-96px)', opacity: 1 },
+    visible: {
+      transform: 'translateX(0px)',
+      opacity: 1,
+      transition: { transform: windowMove },
+      transitionEnd: { transform: 'none' },
+    },
+    hidden: {
+      transform: 'translateX(96px)',
+      opacity: 0,
+      transition: {
+        transform: windowMove,
+        opacity: { delay: 0.035, duration: 0.083, ease: 'linear' },
+      },
+    },
+  },
+} satisfies Record<'forward' | 'backward', Variants>
+
+/** Puts a page above the other one, and covers the gap it leaves at the left. */
+const raisePage = (page: HTMLElement) => {
+  const background = backgroundBehind(page)
+  Object.assign(page.style, {
+    zIndex: '1',
+    backgroundColor: background,
+    boxShadow: `-96px 0 0 ${background}`,
+  })
+}
+
+const lowerPage = (page: HTMLElement) => {
+  Object.assign(page.style, { zIndex: '', backgroundColor: '', boxShadow: '' })
+}
+
+function getDirectionalVariant({ direction, style }: PageTransition) {
+  const variants =
+    style === 'window' ? windowVariants : directionalSlideVariants
+  return direction === 1 ? variants.forward : variants.backward
+}
+
+type PageTransition = {
+  direction: TransitionDirection
+  mode: PageTransitionMode
+  /** `window` in the mobile shell, whose pages change as Android's windows do. */
+  style: 'slide' | 'window'
+}
+
+/** A page the back gesture moves is at rest for Motion, which leaves it alone. */
+const restVariants = {
+  initial: { transform: 'translateX(0%)', opacity: 1 },
+  hidden: {},
+} satisfies Variants
+
+function getTransitionVariants(transition: PageTransition) {
+  return transition.mode === 'slide'
+    ? getDirectionalVariant(transition)
+    : restVariants
+}
+
+function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
+  return (element) => {
+    for (const ref of refs) {
+      if (typeof ref === 'function') ref(element)
+      else if (ref) ref.current = element
+    }
+  }
 }
 
 const PageEnteredContext = createContext(true)
@@ -105,17 +203,50 @@ export function AnimatedOutlet({
   onAnimationComplete,
   ...props
 }: AnimatedOutletProps) {
-  const isPresent = useIsPresent()
-
+  const [isPresent, remove] = usePresence()
+  const backGesture = use(PageBackGestureContext)
+  const pageRef = useRef<HTMLDivElement>(null)
+  // `popLayout` passes its own ref, which has to reach the element too.
+  const composedRef = useMemo(() => mergeRefs(ref, pageRef), [ref])
   // AnimatePresence gives a leaving child a new presence with each of its
   // renders. The page is told once that it leaves, or every AnimatePresence
   // and motion component in it renders again with each render of the layout
   // during the slide.
   const presence = use(PresenceContext)
   const pagePresence = useMemo(() => presence, [presence?.isPresent])
+  const { mode, direction, style } =
+    (presence?.custom as PageTransition | undefined) ?? {}
+
+  // A page change is over once it is committed, so only the mode the page came
+  // in, left or came back with matters.
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    if (!backGesture || !page) return
+
+    const slides = mode === 'slide' && style === 'window'
+    if (remove) {
+      if (mode === 'follow') backGesture.leave(page, remove)
+      else if (slides && direction === -1) raisePage(page)
+      else lowerPage(page)
+    } else {
+      if (mode !== 'follow') backGesture.restore(page)
+      if (mode === 'none') return
+      if (presence?.initial !== false) backGesture.enter(page)
+      if (slides && direction === 1 && presence?.initial !== false) {
+        raisePage(page)
+      }
+    }
+  }, [isPresent])
+
+  // The gesture unmounts the page it moves; otherwise only Motion holds it.
+  useEffect(() => {
+    if (!isPresent && (!backGesture || mode !== 'follow')) remove?.()
+  }, [isPresent])
 
   // The page that the outlet shows with the layout does not slide in.
-  const [slidIn, setSlidIn] = useState(presence?.initial === false)
+  const [slidIn, setSlidIn] = useState(
+    presence?.initial === false || (mode ?? 'slide') !== 'slide',
+  )
   const entered = usePageEntered() && slidIn
 
   const matches = useMatches()
@@ -195,10 +326,11 @@ export function AnimatedOutlet({
 
   return (
     <motion.div
-      ref={ref}
+      ref={composedRef}
       onAnimationComplete={(definition) => {
         if (definition === 'visible') {
           setSlidIn(true)
+          if (pageRef.current && isPresent) lowerPage(pageRef.current)
         }
         onAnimationComplete?.(definition)
       }}
@@ -225,7 +357,10 @@ export function AnimatedOutlet({
 }
 
 /**
- * Renders child routes with the shared, history-aware slide transition.
+ * Renders child routes with the shared, history-aware slide transition. In the
+ * mobile shell the pages change as Android's own windows do instead: they open
+ * and close with the system's animation, follow the back gesture, and are
+ * scrolled to where they were when they are returned to.
  *
  * Layout contract: the animated page must fill the available content height,
  * including when the route contains little content. Give the parent a resolved
@@ -252,11 +387,25 @@ export function AnimatedOutlet({
  * </div>
  * ```
  */
-export function AnimatedOutletPreset(props: AnimatedOutletProps) {
+export function AnimatedOutletPreset({
+  order,
+  ...props
+}: AnimatedOutletProps & {
+  /**
+   * Where a path is among the tabs that lead to it, from left to right. A tab
+   * further left comes in from the left. Without it siblings come in from the
+   * right.
+   */
+  order?: (pathname: string) => number | undefined
+}) {
   const matches = useMatches()
   const match = useMatch({ strict: false })
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
+  })
+  // A jump that can be returned from goes forward, wherever its tab is.
+  const isJump = useRouterState({
+    select: (state) => state.location.state.returnTo !== undefined,
   })
   const historyIndex = useRouterState({
     select: (state) => state.location.state.__TSR_index,
@@ -268,6 +417,9 @@ export function AnimatedOutletPreset(props: AnimatedOutletProps) {
   const prevPathRef = useRef(pathname)
   const prevHistoryIndexRef = useRef(historyIndex)
   const directionRef = useRef<TransitionDirection>(1)
+  const backGesture = use(PageBackGestureContext)
+  const prevIdRef = useRef(id)
+  const modeRef = useRef<PageTransitionMode>('slide')
 
   if (prevPathRef.current !== pathname) {
     const prevPath = prevPathRef.current
@@ -281,8 +433,11 @@ export function AnimatedOutletPreset(props: AnimatedOutletProps) {
     } else if (prevPath.startsWith(`${nextPath}/`)) {
       directionRef.current = -1
     } else {
-      // Non-ancestor navigation (including sibling routes) uses forward animation.
-      directionRef.current = 1
+      // Other pages, siblings included, come in forward unless tabs order them.
+      const from = order?.(prevPath)
+      const to = order?.(nextPath)
+      directionRef.current =
+        !isJump && from !== undefined && to !== undefined && to < from ? -1 : 1
     }
 
     prevPathRef.current = pathname
@@ -290,23 +445,31 @@ export function AnimatedOutletPreset(props: AnimatedOutletProps) {
 
   prevHistoryIndexRef.current = historyIndex
 
-  const direction = directionRef.current
-  const selectedVariants = getDirectionalVariant(direction)
+  if (prevIdRef.current !== id) {
+    modeRef.current = backGesture?.transitionMode() ?? 'slide'
+    prevIdRef.current = id
+  }
+
+  const transition: PageTransition = {
+    direction: directionRef.current,
+    mode: modeRef.current,
+    style: backGesture ? 'window' : 'slide',
+  }
 
   return (
-    <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+    <AnimatePresence mode="popLayout" initial={false} custom={transition}>
       <AnimatedOutlet
         key={id}
-        custom={direction}
+        custom={transition}
         initial="initial"
         animate="visible"
         exit="hidden"
         variants={{
-          initial: (customDirection: TransitionDirection) =>
-            getDirectionalVariant(customDirection).initial,
-          visible: selectedVariants.visible,
-          hidden: (customDirection: TransitionDirection) =>
-            getDirectionalVariant(customDirection).hidden,
+          initial: (custom: PageTransition) =>
+            getTransitionVariants(custom).initial,
+          visible: getDirectionalVariant(transition).visible,
+          hidden: (custom: PageTransition) =>
+            getTransitionVariants(custom).hidden,
         }}
         transition={{
           type: 'spring',

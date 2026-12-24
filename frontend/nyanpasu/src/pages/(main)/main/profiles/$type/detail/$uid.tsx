@@ -1,11 +1,12 @@
 import EditSquareOutlineRounded from '~icons/material-symbols/edit-square-outline-rounded'
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
+import { PageBackGestureContext } from '@/components/router/page-back-gesture'
 import { m } from '@/paraglide/messages'
 import { type Breakpoint } from '@nyanpasu/constants'
 import { useContainerBreakpointValue } from '@nyanpasu/hooks'
@@ -138,6 +139,12 @@ function RouteComponent() {
 
   // Return to wherever the page was opened from; a page opened first in this
   // session has nothing to return to, so it goes to its list.
+  // The page is gone, so the back gesture must not return to it.
+  const pageBack = use(PageBackGestureContext)
+  const leaveDeleted = () => {
+    if (!pageBack?.leavePage()) backToList()
+  }
+
   const goBack = () => {
     if (router.history.location.state.__TSR_index > 0) {
       router.history.back()
@@ -251,7 +258,7 @@ function RouteComponent() {
 
                 <DeleteSection
                   profile={currentProfile}
-                  onDeleted={backToList}
+                  onDeleted={leaveDeleted}
                 />
               </div>
             </>

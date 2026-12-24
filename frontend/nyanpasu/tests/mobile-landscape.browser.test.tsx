@@ -42,7 +42,10 @@ vi.mock('@/components/providers/nyanpasu-update-provider', () => ({
 }))
 
 vi.mock('@/components/router/animated-outlet', () => ({
-  AnimatedOutletPreset: (props: React.ComponentProps<'div'>) => (
+  AnimatedOutletPreset: ({
+    order: _order,
+    ...props
+  }: Omit<React.ComponentProps<'div'>, 'order'> & { order?: unknown }) => (
     <div {...props} />
   ),
 }))

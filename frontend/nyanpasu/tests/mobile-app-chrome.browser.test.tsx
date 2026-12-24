@@ -171,14 +171,13 @@ test('leaving the editor past its bar asks before it drops unsaved changes', asy
 
 test('the back gesture closes an open overlay before it leaves the page', async () => {
   await renderMobileApp(
-    <>
-      <SystemBackHandler />
+    <SystemBackHandler>
       <Dialog defaultOpen>
         <DialogContent>
           <DialogTitle>overlay</DialogTitle>
         </DialogContent>
       </Dialog>
-    </>,
+    </SystemBackHandler>,
   )
   await expect.element(page.getByRole('dialog')).toBeVisible()
   const offerBack = () =>

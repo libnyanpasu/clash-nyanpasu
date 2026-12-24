@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "pnpm -w run ops gen theme-wasm && vite",
+    "build": "pnpm -w run ops gen theme-wasm && vite build",
     "preview": "vite preview --port 3001",
     "typecheck": "tsc --noEmit"
   },

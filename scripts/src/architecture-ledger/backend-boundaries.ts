@@ -221,6 +221,15 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     forbids: GUI,
     allowedWorkspace: ['nyanpasu-theme', 'nyanpasu-color'],
   },
+  {
+    package: 'nyanpasu-theme-wasm',
+    forbids: GUI,
+    allowedWorkspace: [
+      'nyanpasu-theme-wasm',
+      'nyanpasu-theme',
+      'nyanpasu-color',
+    ],
+  },
   // Shells claim it before composing anything, so it stands on no workspace package.
   {
     package: 'nyanpasu-single-instance',

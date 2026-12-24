@@ -1,7 +1,5 @@
-use nyanpasu_color::{Argb, Hct, Mode, blend};
+use nyanpasu_color::{Argb, ColorScheme, Hct, Mode, blend};
 use serde::{Deserialize, Serialize};
-
-use crate::Theme;
 
 // Hues the Material roles lack, pulled toward the theme's source color.
 const GREEN: Argb = Argb::from_rgb(0x4c, 0xaf, 0x50);
@@ -28,17 +26,16 @@ pub struct SyntaxColors {
     pub changed: Argb,
 }
 
-/// The syntax colors that go with `theme` in `mode`.
-#[must_use]
-pub fn syntax_colors(theme: &Theme, mode: Mode) -> SyntaxColors {
-    let scheme = theme.schemes.for_mode(mode);
+/// The syntax colors that go with `scheme`, the `mode` scheme built from
+/// `source`.
+pub(crate) fn syntax_colors(source: Argb, scheme: &ColorScheme, mode: Mode) -> SyntaxColors {
     // The tones of the `primary` role, so every syntax color reads alike.
     let tone = match mode {
         Mode::Light => 40.0,
         Mode::Dark => 80.0,
     };
     let harmonized = |color| {
-        let color = Hct::from_argb(blend::harmonize(color, theme.source));
+        let color = Hct::from_argb(blend::harmonize(color, source));
         Hct::new(color.hue(), color.chroma().min(MAX_CHROMA), tone).argb()
     };
     let green = harmonized(GREEN);

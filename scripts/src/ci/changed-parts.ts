@@ -54,12 +54,21 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['frontend', 'backend'],
   },
   {
-    // Color vectors: a frontend test writes them, backend tests read them.
+    // The theme generator: the frontend builds it to WebAssembly and tests it
+    // against the vectors a frontend test writes and backend tests read. Both
+    // sides build with the pinned toolchain.
     patterns: [
-      'backend/nyanpasu-color/tests/fixtures/**',
-      'backend/nyanpasu-theme/tests/fixtures/**',
+      'backend/nyanpasu-color/**',
+      'backend/nyanpasu-theme/**',
+      'backend/nyanpasu-theme-wasm/**',
+      'rust-toolchain.toml',
     ],
     parts: ['frontend', 'backend'],
+  },
+  {
+    // The frontend builds that WebAssembly with this script.
+    patterns: ['scripts/src/generate/theme-wasm/**'],
+    parts: ['frontend', 'scripts'],
   },
   {
     // The task catalog, dependency locks and lint configuration are shared
@@ -94,7 +103,6 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
       'openwrt/**',
       'skills/**',
       '.cargo/**',
-      'rust-toolchain.toml',
       '.gitmodules',
     ],
     parts: ['backend'],

@@ -1,8 +1,8 @@
 //! Compares the theme with what the web UI builds from the same settings (see
 //! `frontend/theme/tests/color-vectors.test.ts`).
 
-use nyanpasu_color::{Argb, Mode, ThemeVariant};
-use nyanpasu_theme::{ThemeOptions, generate, syntax_colors};
+use nyanpasu_color::{Argb, ThemeVariant};
+use nyanpasu_theme::{ThemeOptions, generate};
 
 fn argb(hex: &str) -> Argb {
     Argb(0xff00_0000 | u32::from_str_radix(hex, 16).expect("hex color"))
@@ -30,17 +30,16 @@ fn syntax_colors_match_the_web_ui() {
             "Monochrome" => ThemeVariant::Monochrome,
             _ => panic!("unknown variant: {line}"),
         };
-        let mode = if mode == "Dark" {
-            Mode::Dark
-        } else {
-            Mode::Light
-        };
         let theme = generate(&ThemeOptions {
-            source: argb(seed),
+            source: Some(argb(seed)),
             variant,
             ..ThemeOptions::default()
         });
-        let colors = syntax_colors(&theme, mode);
+        let colors = if mode == "Dark" {
+            theme.syntax.dark
+        } else {
+            theme.syntax.light
+        };
         let actual = [
             colors.foreground,
             colors.comment,

@@ -123,6 +123,21 @@ jobs:
         if: env.RUN == 'true'
         with:
           persist-credentials: false
+          # Cargo reads every workspace member, the submodules included.
+          submodules: recursive
+
+      # The gallery builds the theme generator to WebAssembly.
+      - name: Install Rust toolchain
+        if: env.RUN == 'true'
+        run: rustup toolchain install --profile minimal --no-self-update
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        name: Cache Rust dependencies
+        if: env.RUN == 'true'
+        with:
+          workspaces: 'backend'
+          cache-directories: node_modules/.cache/wasm-bindgen
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Install pnpm
         if: env.RUN == 'true'
@@ -197,7 +212,7 @@ jobs:
           submodules: recursive
 
       - name: Rust
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         run: |
           rustup toolchain install --profile minimal --no-self-update
           rustup component add clippy rustfmt
@@ -224,7 +239,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2.9.3
         name: Cache Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         with:
           workspaces: 'backend'
           save-if: false
@@ -234,7 +249,7 @@ jobs:
       # instead of failing the lint. Backend-boundary checks also run for
       # scripts-only changes and need these sources for offline metadata.
       - name: Fetch Rust dependencies
-        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.SCRIPTS == 'true' || env.CREDITS == 'true'))
+        if: env.BACKEND == 'true' || (startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.SCRIPTS == 'true' || env.CREDITS == 'true'))
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -482,7 +497,7 @@ jobs:
           xcode-version: 'latest-stable'
 
       - name: Install Rust toolchain
-        if: env.BACKEND == 'true' || env.SCRIPTS == 'true'
+        if: env.BACKEND == 'true' || env.SCRIPTS == 'true' || (startsWith(matrix.os, 'ubuntu-') && env.FRONTEND == 'true')
         run: |
           rustup toolchain install --profile minimal --no-self-update
           rustc --version

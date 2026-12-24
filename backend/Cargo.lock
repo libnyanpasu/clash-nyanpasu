@@ -7719,6 +7719,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nyanpasu-theme-wasm"
+version = "0.1.0"
+dependencies = [
+ "nyanpasu-color",
+ "nyanpasu-theme",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "nyanpasu-traffic"
 version = "0.1.0"
 dependencies = [

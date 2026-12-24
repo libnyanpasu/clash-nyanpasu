@@ -13,21 +13,20 @@ import {
   Score,
   TonalPalette,
 } from '@material/material-color-utilities'
-import {
-  createTheme,
-  getSyntaxColors,
-  THEME_COLOR_ROLES,
-  ThemeMode,
-  type ThemeSpecVersion,
-  type ThemeVariant,
-} from '../src'
+import { THEME_COLOR_ROLES, type ThemeSpecVersion } from '../src'
+import type { WasmThemeVariant } from '../src/wasm'
+import { mulberry32, oracleTheme, VARIANTS } from './mcu-oracle'
 
 const FIXTURES = '../../../backend/nyanpasu-color/tests/fixtures'
 const THEME_FIXTURES = '../../../backend/nyanpasu-theme/tests/fixtures'
 
 const hex = (argb: number) => hexFromArgb(argb).slice(1)
 // The Rust side names variants and roles in PascalCase.
-const pascal = (name: string) => name[0].toUpperCase() + name.slice(1)
+const pascal = (name: string) =>
+  name
+    .split('_')
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join('')
 
 const HUES = [
   ...Array.from({ length: 30 }, (_, index) => index * 12),
@@ -41,20 +40,9 @@ const CHROMAS = [0, 4, 16, 36, 48, 84, 120, 200]
 const TONES = [0, 1, 5, 10, 25, 40, 50, 60, 75, 90, 95, 98, 99, 99.5, 100]
 const CHANNELS = [0, 51, 102, 153, 204, 255]
 
-const VARIANTS: ThemeVariant[] = [
-  'tonalSpot',
-  'expressive',
-  'fidelity',
-  'content',
-  'neutral',
-  'monochrome',
-  'vibrant',
-  'rainbow',
-  'fruitSalad',
-]
 // The other variants fall back to 2021, which the 2025 rows already cover.
-const HAS_2025: ThemeVariant[] = [
-  'tonalSpot',
+const HAS_2025: WasmThemeVariant[] = [
+  'tonal_spot',
   'neutral',
   'vibrant',
   'expressive',
@@ -156,11 +144,12 @@ test('dynamic scheme vectors', { timeout: 60_000 }, async () => {
 
       for (const specVersion of specVersions) {
         for (const contrastLevel of contrasts) {
-          const { schemes } = createTheme(seed, {
+          const { schemes } = oracleTheme({
+            source: argbFromHex(seed),
             variant,
             specVersion,
             contrastLevel,
-          }).palette
+          })
 
           for (const mode of ['light', 'dark'] as const) {
             const colors = THEME_COLOR_ROLES.map((role) =>
@@ -191,17 +180,7 @@ test('dynamic scheme vectors', { timeout: 60_000 }, async () => {
   )
 })
 
-// The Rust quantizer replaces `Math.random` with this generator.
-function mulberry32(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) >>> 0
-    let t = seed
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
+// The Rust quantizer replaces `Math.random` with `mulberry32`.
 const argbText = (argb: number) => (argb >>> 0).toString(16).padStart(8, '0')
 
 function quantize(pixels: number[], maxColors: number) {
@@ -335,26 +314,25 @@ test('quantize and score vectors', async () => {
 })
 
 test('theme and syntax color vectors', async () => {
-  // The object the web UI passes around, to pin the Rust serialization to it.
-  const { palette } = createTheme('#1867c0')
-
-  await expect(`${JSON.stringify(palette)}\n`).toMatchFileSnapshot(
+  // The object the web UI receives, to pin the Rust serialization to it.
+  await expect(`${JSON.stringify(oracleTheme())}\n`).toMatchFileSnapshot(
     `${THEME_FIXTURES}/theme.txt`,
   )
 
   const lines: string[] = []
 
   for (const seed of SEEDS) {
-    for (const variant of ['tonalSpot', 'vibrant', 'monochrome'] as const) {
-      const theme = createTheme(seed, { variant }).palette
+    for (const variant of ['tonal_spot', 'vibrant', 'monochrome'] as const) {
+      const { syntax } = oracleTheme({ source: argbFromHex(seed), variant })
 
-      for (const mode of [ThemeMode.LIGHT, ThemeMode.DARK] as const) {
-        const colors = Object.values(getSyntaxColors(theme, mode))
-
+      for (const mode of ['light', 'dark'] as const) {
         lines.push(
-          [seed, pascal(variant), pascal(mode), ...colors]
-            .map((field) => field.replace('#', ''))
-            .join(' '),
+          [
+            seed.slice(1),
+            pascal(variant),
+            pascal(mode),
+            ...Object.values(syntax[mode]).map(hex),
+          ].join(' '),
         )
       }
     }

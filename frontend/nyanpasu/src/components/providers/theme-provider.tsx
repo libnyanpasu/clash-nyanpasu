@@ -12,7 +12,9 @@ import {
 import {
   applyThemeStyle,
   getCachedTheme,
+  getCachedThemeMode,
   setCachedTheme,
+  setCachedThemeMode,
 } from '@/utils/theme-cache'
 import { windowBoot } from '@/utils/window-boot'
 import { useWindowAdapter } from '@nyanpasu/platform/react'
@@ -137,8 +139,18 @@ export function ExperimentalThemeProvider({
   const [resolvedThemeMode, setResolvedThemeMode] =
     useState<ResolvedThemeMode>(getSystemThemeMode())
 
-  // The shell's mode stands in until the setting loads.
-  const effectiveMode = themeMode.value ?? windowBoot?.theme?.mode
+  // The last known mode stands in until the setting loads.
+  const [initialMode] = useState(
+    () => windowBoot?.theme?.mode ?? getCachedThemeMode(),
+  )
+  const savedMode = themeMode.value as ThemeMode | undefined
+  const effectiveMode = savedMode ?? initialMode
+
+  useEffect(() => {
+    if (savedMode) {
+      setCachedThemeMode(savedMode)
+    }
+  }, [savedMode])
 
   const savedColor = themeColor.value
   const { systemAccentColor, isFetched } = useSystemAccentColor({

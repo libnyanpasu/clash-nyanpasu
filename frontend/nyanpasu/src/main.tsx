@@ -21,17 +21,24 @@ import {
   isStandaloneLuciDirectOpen,
   LUCI_OVERVIEW_PATH,
 } from '@nyanpasu/platform'
+import type { ThemeMode } from '@nyanpasu/theme'
 import { routeTree } from './route-tree.gen'
 // installs error reporting before the app runs
 import { reactRootErrorOptions } from './services/error-reporting'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
+import { applyCachedCustomCss } from '@/utils/custom-css-cache'
 import {
   registerInAppNavigator,
   routerNavigator,
 } from '@/utils/in-app-navigation'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
-import { applyThemeStyle, getCachedTheme } from '@/utils/theme-cache'
+import {
+  applyDocumentThemeMode,
+  applyThemeStyle,
+  getCachedTheme,
+  getCachedThemeMode,
+} from '@/utils/theme-cache'
 import { windowBoot } from '@/utils/window-boot'
 
 if (!window.ResizeObserver) {
@@ -50,12 +57,8 @@ document.addEventListener(
 )
 
 // prepare dark mode class on root element before React hydration to avoid FOUC
-const themeMode = windowBoot?.theme?.mode ?? 'system'
-document.documentElement.classList.toggle(
-  'dark',
-  themeMode === 'system'
-    ? window.matchMedia('(prefers-color-scheme: dark)').matches
-    : themeMode === 'dark',
+applyDocumentThemeMode(
+  (windowBoot?.theme?.mode as ThemeMode | undefined) ?? getCachedThemeMode(),
 )
 
 // apply the cached font preference before the first paint to avoid a font swap
@@ -64,6 +67,9 @@ applyDocumentFont(getCachedSystemFont())
 // and the theme's colors, the shell's or else the last ones shown, which also
 // places its style element before any user CSS
 applyThemeStyle(windowBoot?.theme?.palette ?? getCachedTheme())
+
+// the user's CSS follows it, as last resolved
+applyCachedCustomCss()
 
 const runtime = detectRuntime()
 

@@ -1,6 +1,13 @@
-import { isCustomCssStyleId } from '@/utils/custom-css-items'
+import {
+  clearCustomCssCache,
+  removeCustomCssStyles,
+} from '@/utils/custom-css-cache'
 import { CACHED_LANGUAGE_STORAGE_KEY } from '@/utils/language'
-import { applyThemeStyle, THEME_CACHE_KEY } from '@/utils/theme-cache'
+import {
+  applyDocumentThemeMode,
+  applyThemeStyle,
+  clearThemeCache,
+} from '@/utils/theme-cache'
 import { clearKvStorageLocalCache } from '@nyanpasu/query'
 import type { QueryClient } from '@tanstack/react-query'
 import type { RpcDescribeSnapshot, RpcPrincipal } from './capabilities'
@@ -63,19 +70,16 @@ export function clearPrincipalMarker() {
  */
 export function clearPrincipalState(queryClient: QueryClient) {
   clearKvStorageLocalCache()
+  clearThemeCache()
+  clearCustomCssCache()
   try {
-    for (const key of [THEME_CACHE_KEY, CACHED_LANGUAGE_STORAGE_KEY]) {
-      localStorage.removeItem(key)
-    }
+    localStorage.removeItem(CACHED_LANGUAGE_STORAGE_KEY)
   } catch {
     // ignore security errors
   }
+  applyDocumentThemeMode()
   applyThemeStyle(undefined)
-  document.head
-    .querySelectorAll<HTMLStyleElement>('style[id]')
-    .forEach((element) => {
-      if (isCustomCssStyleId(element.id)) element.remove()
-    })
+  removeCustomCssStyles()
   queryClient.clear()
 }
 

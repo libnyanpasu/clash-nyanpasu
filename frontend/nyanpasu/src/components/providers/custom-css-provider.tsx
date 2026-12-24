@@ -5,14 +5,16 @@ import useCustomCss, {
   LEGACY_CUSTOM_CSS_KV_KEY,
 } from '@/hooks/use-custom-css'
 import { m } from '@/paraglide/messages'
+import {
+  applyCustomCssStyles,
+  setCachedCustomCss,
+} from '@/utils/custom-css-cache'
 import { compileCustomCss } from '@/utils/custom-css-compiler'
 import {
-  isCustomCssStyleId,
   migrateLegacyCustomCss,
   resolveActiveStyles,
   type CustomCssPreset,
 } from '@/utils/custom-css-items'
-import { insertStyle, removeStyle } from '@/utils/styled'
 import { useKvStorage } from '@nyanpasu/query'
 
 // A preset's source never changes while the app runs, so compile it once.
@@ -89,16 +91,8 @@ export default function CustomCssProvider({ children }: PropsWithChildren) {
         return
       }
 
-      // `insertStyle` appends, so replace every style to keep the cascade order.
-      document.head
-        .querySelectorAll<HTMLStyleElement>('style[id]')
-        .forEach((element) => {
-          if (isCustomCssStyleId(element.id)) {
-            removeStyle(element.id)
-          }
-        })
-
-      styles.forEach((style) => insertStyle(style.id, style.css))
+      applyCustomCssStyles(styles)
+      setCachedCustomCss(styles)
     })
 
     return () => {

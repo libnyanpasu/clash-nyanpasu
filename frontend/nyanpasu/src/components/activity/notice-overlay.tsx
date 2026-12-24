@@ -33,7 +33,7 @@ export function NoticeOverlay() {
       if (!activeIds.has(id)) seenRef.current.delete(id)
     }
 
-    if (state.open) {
+    if (state.open || document.hidden) {
       for (const notice of state.notices) {
         seenRef.current.set(notice.key, notice.revision)
       }

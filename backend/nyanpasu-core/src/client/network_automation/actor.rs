@@ -37,6 +37,7 @@ pub(super) enum Message {
 }
 
 pub struct Args {
+    pub(crate) activity: Option<crate::client::activity::ActivityReporter>,
     pub(crate) environment: Arc<dyn NetworkEnvironmentPort>,
     pub(crate) switches: Arc<dyn CaptureSwitches>,
     pub(crate) policy: NetworkAutomation,
@@ -48,6 +49,7 @@ pub struct Args {
 }
 
 pub(super) struct State {
+    activity: Option<crate::client::activity::ActivityReporter>,
     environment: Arc<dyn NetworkEnvironmentPort>,
     switches: Arc<dyn CaptureSwitches>,
     schedule_polls: bool,
@@ -80,6 +82,7 @@ impl Actor for NetworkAutomationActor {
             environment: args.environment,
             switches: args.switches,
             schedule_polls: args.schedule_polls,
+            activity: args.activity,
             shutdown: args.shutdown,
             policy: args.policy,
             latest: None,
@@ -212,6 +215,9 @@ impl State {
             matched: evaluation.matched.clone(),
             outcomes,
         };
+        if let Some(activity) = &self.activity {
+            activity.network_applied(trigger == Trigger::Explicit, &application)
+        }
         self.applied = Some((evaluation, application));
     }
 

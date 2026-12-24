@@ -12,7 +12,7 @@ pub use download::{
 pub use updater::test_support;
 pub use updater::{
     CoreTypeMeta, Error, HttpUpdaterBackend, ManifestVersion, ManifestVersionLatest, UpdaterClient,
-    UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
+    UpdaterObserver, UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
     artifact::{BinaryInstallProgress, PreparedCoreBinary, PreparedCoreCompanion},
     ports::{CoreUpdateInstaller, UpdaterBackend, UpdaterProgress},
 };

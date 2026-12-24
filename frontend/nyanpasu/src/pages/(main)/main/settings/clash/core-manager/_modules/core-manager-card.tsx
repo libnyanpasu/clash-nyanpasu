@@ -11,7 +11,10 @@ import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { StatusShape } from '@nyanpasu/ui/status-shape'
 import { useToast } from '@nyanpasu/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
-import { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
+import {
+  useCoreDownloadBusy,
+  useCoreUpdateTask,
+} from '@/components/activity/bridges/core-download'
 import { useCapabilities } from '@/components/auth/capabilities'
 import {
   useBlockTask,
@@ -417,10 +420,14 @@ export default function CoreManagerCard() {
 
   const { tasks } = useBlockTaskContext()
 
-  const isOperating = Object.values(tasks).some(
-    (task) =>
-      task.status === 'pending' && task.id.startsWith(CORE_MANAGER_TASK_PREFIX),
-  )
+  const downloading = useCoreDownloadBusy()
+  const isOperating =
+    downloading ||
+    Object.values(tasks).some(
+      (task) =>
+        task.status === 'pending' &&
+        task.id.startsWith(CORE_MANAGER_TASK_PREFIX),
+    )
 
   const isLoading =
     clashCores.isPending ||

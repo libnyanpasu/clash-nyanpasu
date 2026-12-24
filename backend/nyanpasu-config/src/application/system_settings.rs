@@ -57,6 +57,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             enable_memory_usage,
             lighten_animation_effects,
             enable_service_mode,
+            enable_activity_notifications,
             profile_file_opener,
             first_run,
             enable_auto_launch,
@@ -107,6 +108,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             "system settings";
             hotkeys,
             enable_service_mode,
+            enable_activity_notifications,
             profile_file_opener,
             first_run,
             remote_access,
@@ -235,6 +237,8 @@ mod tests {
             ("hotkeys", json!([])),
             ("enable_service_mode", json!(false)),
             ("enable_service_mode", json!(true)),
+            ("enable_activity_notifications", json!(true)),
+            ("enable_activity_notifications", json!(false)),
             (
                 "profile_file_opener",
                 json!({"type": "custom", "path": "editor"}),
@@ -263,9 +267,10 @@ mod tests {
         fields
     }
 
-    const REFUSED: [&str; 43] = [
+    const REFUSED: [&str; 44] = [
         "hotkeys",
         "enable_service_mode",
+        "enable_activity_notifications",
         "profile_file_opener",
         "first_run",
         "remote_access",
@@ -420,9 +425,10 @@ mod tests {
     /// the serialized default config, so a newly added field takes part automatically.
     #[test]
     fn every_config_field_has_exactly_one_request_type() {
-        const DEDICATED: [&str; 7] = [
+        const DEDICATED: [&str; 8] = [
             "hotkeys",
             "enable_service_mode",
+            "enable_activity_notifications",
             "remote_access",
             "core",
             "profile_file_opener",

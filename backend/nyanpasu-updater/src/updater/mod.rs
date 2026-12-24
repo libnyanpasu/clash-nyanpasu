@@ -157,13 +157,22 @@ enum Message {
     Prune(Instant),
 }
 
+/// Receives admitted jobs and authoritative progress without raw download errors.
+/// Implementations must not block the updater mailbox.
+pub trait UpdaterObserver: Send + Sync + 'static {
+    /// Called in owner order. Only the worker result can publish a terminal frame.
+    fn changed(&self, core: ClashCore, summary: UpdaterProgressSummary);
+}
+
 struct Task {
+    last_progress: Option<Instant>,
     core: ClashCore,
     summary: UpdaterSummary,
     worker: Option<tokio::task::JoinHandle<()>>,
     finished: Option<Instant>,
 }
 struct Args {
+    observer: Option<Arc<dyn UpdaterObserver>>,
     backend: Arc<dyn UpdaterBackend>,
     installer: Arc<dyn CoreUpdateInstaller>,
     /// Once cancelled, nothing new is admitted and fetches and downloads end;
@@ -328,9 +337,13 @@ impl Actor for UpdaterActor {
                             },
                         },
                         worker: Some(worker),
+                        last_progress: None,
                         finished: None,
                     },
                 );
+                if let Some(observer) = &state.args.observer {
+                    observer.changed(core, (&state.tasks[&id].summary).into())
+                }
                 let _ = reply.send(Ok(id));
             }
             Message::Inspect(id, reply) => {
@@ -344,29 +357,46 @@ impl Actor for UpdaterActor {
             }
             Message::Progress(id, progress, download) => {
                 if let Some(task) = state.tasks.get_mut(&id) {
-                    // A finished install stays finished, whatever reports arrive late.
-                    if matches!(task.summary.state, UpdaterState::Done) {
+                    // The worker owns installation. Ignore optimistic terminal reports and
+                    // callbacks arriving after the worker released its slot.
+                    if task.finished.is_some()
+                        || matches!(
+                            progress,
+                            UpdaterState::Done | UpdaterState::Failed(_) | UpdaterState::Idle
+                        )
+                    {
                         return Ok(());
                     }
-                    if matches!(progress, UpdaterState::Done | UpdaterState::Failed(_)) {
-                        task.finished = Some(Instant::now());
-                    }
+                    let step_changed = UpdaterProgressState::from(&task.summary.state)
+                        != UpdaterProgressState::from(&progress);
                     task.summary.state = progress;
                     if let Some(download) = download {
                         task.summary.downloader = download;
+                    }
+                    if let Some(observer) = &state.args.observer
+                        && (step_changed
+                            || task
+                                .last_progress
+                                .is_none_or(|last| last.elapsed() >= Duration::from_millis(250)))
+                    {
+                        task.last_progress = Some(Instant::now());
+                        observer.changed(task.core, (&task.summary).into());
                     }
                 }
             }
             Message::Finished(id, result) => {
                 if let Some(task) = state.tasks.get_mut(&id) {
-                    task.worker.take();
-                    if !matches!(task.summary.state, UpdaterState::Done) {
-                        task.summary.state = match result {
-                            Ok(()) => UpdaterState::Done,
-                            Err(error) => UpdaterState::Failed(format!("{error:#}")),
-                        };
+                    if task.worker.take().is_none() {
+                        return Ok(());
                     }
+                    task.summary.state = match result {
+                        Ok(()) => UpdaterState::Done,
+                        Err(error) => UpdaterState::Failed(format!("{error:#}")),
+                    };
                     task.finished = Some(Instant::now());
+                    if let Some(observer) = &state.args.observer {
+                        observer.changed(task.core, (&task.summary).into())
+                    }
                 }
             }
             Message::Prune(now) if !state.args.shutdown.is_cancelled() => {
@@ -420,6 +450,7 @@ impl Drop for ClientInner {
 pub struct UpdaterClient(Arc<ClientInner>);
 impl UpdaterClient {
     pub async fn spawn(
+        observer: Option<Arc<dyn UpdaterObserver>>,
         backend: Arc<dyn UpdaterBackend>,
         installer: Arc<dyn CoreUpdateInstaller>,
         shutdown: CancellationToken,
@@ -429,6 +460,7 @@ impl UpdaterClient {
             None,
             UpdaterActor,
             Args {
+                observer,
                 backend,
                 installer,
                 shutdown: shutdown.clone(),

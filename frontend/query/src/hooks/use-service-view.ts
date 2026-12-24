@@ -31,8 +31,6 @@ export interface ServiceView {
   modeEnabled: boolean
   /** Where the core runs now; null while unknown. */
   coreHost: ExecutionHost | null
-  /** The core is being moved between hosts, or service mode is being saved. */
-  hostSwitching: boolean
   /** Service mode is on while the core runs locally and is not being moved. */
   fallback: boolean
   /** The nyanpasu-service bundled with the app (`summary.version`). */
@@ -89,15 +87,15 @@ export function deriveServiceView(input: {
   modeEnabled: boolean | undefined
   coreHost: ExecutionHost | undefined
   service: ServiceStatusSummary | undefined
+  /** The core is being moved between hosts, or service mode is being saved. */
   hostSwitching?: boolean
 }): ServiceView {
   const { kind, busy } = classifyServicePhase(input.service)
   const modeEnabled = Boolean(input.modeEnabled)
   const coreHost = input.coreHost ?? null
-  const hostSwitching = Boolean(input.hostSwitching)
   // The preference is saved before the core moves, so a local host is not yet
   // a fallback while the switch is under way.
-  const fallback = modeEnabled && coreHost === 'local' && !hostSwitching
+  const fallback = modeEnabled && coreHost === 'local' && !input.hostSwitching
   const canUninstall =
     coreHost !== 'service' &&
     kind !== 'loading' &&
@@ -123,7 +121,6 @@ export function deriveServiceView(input: {
     busy,
     modeEnabled,
     coreHost,
-    hostSwitching,
     fallback,
     bundledVersion,
     serviceVersion,

@@ -1,5 +1,17 @@
 {
   "_version": 1,
+  "activity": {
+    "core_stopped": "コアが異常終了しました",
+    "unresponsive": "コアが応答していません",
+    "service_lost": "サービスへの接続が切れました",
+    "service_failed": "システムサービスを確認してください",
+    "refresh_failed": "サブスクリプションの更新に失敗しました",
+    "proxy_failed": "システムプロキシを確認してください",
+    "sync_conflict": "同期の競合を解決してください",
+    "sync_failed": "同期に失敗しました",
+    "update_failed": "更新に失敗しました",
+    "task_finished": "タスクが完了しました"
+  },
   "tray": {
     "copy_env": {
       "cmd": "環境変数をコピー (Cmd)",

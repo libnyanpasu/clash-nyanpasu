@@ -1,53 +1,40 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
-import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { ActivityAction } from '@/components/activity/activity-action'
+import { Controls } from '@/components/activity/activity-controls'
 import { ActivityProvider } from '@/components/activity/activity-provider'
-import { UpdatesBridge } from '@/components/activity/bridges/updates'
-import { m } from '@/paraglide/messages'
+import { controls } from './activity-fixtures'
 
-const update = vi.hoisted(() => ({
-  snapshot: { revision: 1, phase: 'downloading' },
-  cancelDownload: vi.fn().mockResolvedValue(undefined),
-}))
 vi.mock('@/components/auth/capabilities', () => ({
   useCapabilities: () => ({ canCall: () => true }),
 }))
-vi.mock('@/components/providers/nyanpasu-update-provider', () => ({
-  useNyanpasuUpdate: () => update,
-}))
-vi.mock('@nyanpasu/query', async (original) => ({
-  ...(await original<typeof import('@nyanpasu/query')>()),
-  useSync: () => ({ status: {} }),
-}))
 
-test('only a confirmed activity cancellation shows feedback', async ({
-  onTestFinished,
-}) => {
-  const tree = () => (
-    <SnackbarProvider>
+test.for(['cancel', 'retry'] as const)(
+  'the %s action keeps the selected run and vanishes when stale or read-only',
+  async (kind, { onTestFinished }) => {
+    const value = controls()
+    const request = {
+      epoch: 'e',
+      task_id: 'old',
+      expected_run: { kind: 'app_update' as const, run: '7' },
+    }
+    const tree = () => (
       <ActivityProvider>
-        <UpdatesBridge>
-          <ActivityAction action={{ kind: 'cancelUpdate' }} />
-        </UpdatesBridge>
+        <Controls value={value}>
+          <ActivityAction action={{ kind, request }} />
+        </Controls>
       </ActivityProvider>
-    </SnackbarProvider>
-  )
-  const view = await render(tree())
-  onTestFinished(() => view.unmount())
-  const phase = async (phase: string) => {
-    update.snapshot = { phase, revision: update.snapshot.revision + 1 }
+    )
+    const view = await render(tree())
+    onTestFinished(() => view.unmount())
+    await view.getByRole('button').click()
+    expect(value.run).toHaveBeenCalledWith(kind, request)
+    value.state = 'stale'
     await view.rerender(tree())
-  }
-  const result = page.getByText(m.settings_about_update_cancelled())
-  await phase('cancelled')
-  await expect.element(result).not.toBeInTheDocument()
-  await phase('downloading')
-  await page.getByText(m.settings_about_update_cancel_download()).click()
-  await phase('cancelling')
-  await expect.element(result).not.toBeInTheDocument()
-  await phase('cancelled')
-  await expect.element(result).toBeVisible()
-  expect(update.cancelDownload).toHaveBeenCalledTimes(1)
-})
+    expect(view.container.querySelector('button')).toBeNull()
+    value.state = 'ready'
+    value.readOnly = true
+    await view.rerender(tree())
+    expect(view.container.querySelector('button')).toBeNull()
+  },
+)

@@ -22,6 +22,7 @@ use nyanpasu_observers::{
     traffic::{TrafficClient, TrafficFeed, TrafficOwnerFactory, TrafficStartArgs},
 };
 use nyanpasu_paths::PathResolver;
+pub mod activity;
 pub mod agent_skills;
 mod app_lifecycle;
 pub mod app_update;
@@ -145,6 +146,8 @@ use nyanpasu_contracts::system_dns::{SystemDnsCache, SystemDnsError};
 pub use ports::SessionPortResolver;
 pub use runtime::RuntimePaths;
 pub struct ClientSetupArgs {
+    /// Created by the host before spawning the first reporting owner.
+    pub activity: activity::ActivityLogClient,
     pub host_adapters: ClientHostAdapters,
     pub jobs: nyanpasu_jobs::JobsClient,
     pub bundle_metadata: BundleMetadata,
@@ -353,6 +356,7 @@ fn url_derived_name(url: &url::Url) -> String {
 }
 
 struct NyanpasuClientInner {
+    activity: activity::ActivityLogClient,
     remote_access: RemoteAccessClient,
     remote_auth: RemoteAccessAuthClient,
     bundle_metadata: BundleMetadata,
@@ -418,6 +422,7 @@ struct NyanpasuClientInner {
 impl NyanpasuClient {
     pub async fn try_new(args: ClientSetupArgs) -> std::result::Result<Self, SetupError> {
         let ClientSetupArgs {
+            activity,
             host_adapters,
             jobs,
             bundle_metadata,
@@ -481,10 +486,12 @@ impl NyanpasuClient {
             host_adapters.allow_external_profiles,
             shutdown.child_token(),
             &tasks,
+            Some(Arc::new(activity.reporter(activity::Producer::Profiles))),
         )
         .await
         .context(LoadProfilesSnafu)?;
         Self::with_parts(
+            activity,
             Some(mutations),
             bundle_metadata,
             logging,
@@ -528,6 +535,7 @@ impl NyanpasuClient {
 
     #[allow(clippy::too_many_arguments)]
     async fn with_parts(
+        activity: activity::ActivityLogClient,
         mutations: Option<MutationCoordinators>,
         bundle_metadata: BundleMetadata,
         logging: logs::LoggingSetup,
@@ -629,6 +637,7 @@ impl NyanpasuClient {
         let frontend_log = logging.frontend;
         let effects = effects::actor::EffectsClient::spawn(
             effects::actor::EffectsArgs {
+                activity: Some(activity.reporter(activity::Producer::Effects)),
                 port: Arc::new(effects::executor::CoreRuntimeEffects::new(
                     effects,
                     streams.clone(),
@@ -715,6 +724,9 @@ impl NyanpasuClient {
             mutations.profiles.connect(notifications, gate, outcomes);
         }
         let updater = nyanpasu_updater::UpdaterClient::spawn(
+            Some(Arc::new(
+                activity.reporter(activity::Producer::CoreDownload),
+            )),
             updater_backend_factory(ports.clone()).map_err(|error| match error {
                 BackendFactoryError::LocateExecutable { source } => {
                     SetupError::LocateExecutable { source }
@@ -749,6 +761,7 @@ impl NyanpasuClient {
             app_update::AppUpdateArgs {
                 backend: app_update_backend,
                 events: app_update_events,
+                activity: Some(activity.reporter(activity::Producer::AppUpdate)),
                 settings: app_update_settings,
                 supported: app_update_supported,
                 endpoints: app_update::endpoints::update_endpoints(
@@ -766,6 +779,10 @@ impl NyanpasuClient {
         .context(StartAppUpdaterSnafu)?;
         let changelog_http = (host_adapters.changelog_http)(ports.clone());
         let mut application_settings = application.subscribe_settings_changes();
+        let mode = activity.reporter(activity::Producer::Mode);
+        mode.service_mode(application_settings.borrow().enable_service_mode);
+        let preference = activity.clone();
+        preference.notifications(application_settings.borrow().enable_activity_notifications);
         let settings_updater = app_updater.clone();
         let settings_shutdown = shutdown.child_token();
         let installed_channel = bundle_metadata.release_channel;
@@ -778,6 +795,8 @@ impl NyanpasuClient {
                             break;
                         }
                         let config = application_settings.borrow_and_update().clone();
+                        mode.service_mode(config.enable_service_mode);
+                        preference.notifications(config.enable_activity_notifications);
                         settings_updater.configure(app_update::AppUpdateSettings {
                             channel: config.release_channel.unwrap_or(installed_channel),
                             sources: config.update_sources,
@@ -850,7 +869,9 @@ impl NyanpasuClient {
             }
             None => None,
         };
-        let sync_status = Arc::new(crate::client::sync::SyncStatusHub::default());
+        let sync_status = Arc::new(crate::client::sync::SyncStatusHub::observed(
+            activity.reporter(activity::Producer::Sync),
+        ));
         let sync = crate::client::sync::SyncSetup {
             paths: &paths,
             jobs: jobs.clone(),
@@ -868,6 +889,7 @@ impl NyanpasuClient {
         let network_automation = match host_adapters.network_environment {
             Some(environment) => Some(
                 Self::spawn_network_automation(
+                    activity.reporter(activity::Producer::Network),
                     environment,
                     &application,
                     &clash_config,
@@ -881,6 +903,7 @@ impl NyanpasuClient {
         };
         Ok(Self {
             inner: Arc::new(NyanpasuClientInner {
+                activity,
                 remote_access,
                 remote_auth,
                 bundle_metadata,
@@ -948,6 +971,7 @@ impl NyanpasuClient {
     /// policy to it. The owner writes the capture switches through the same
     /// config owners a settings change uses.
     async fn spawn_network_automation(
+        activity: activity::ActivityReporter,
         environment: Arc<dyn nyanpasu_contracts::network_environment::NetworkEnvironmentPort>,
         application: &ApplicationClient,
         clash_config: &ClashConfigClient,
@@ -960,6 +984,7 @@ impl NyanpasuClient {
         let policy = settings.borrow_and_update().network_automation.clone();
         let automation = network_automation::NetworkAutomationClient::spawn(
             network_automation::NetworkAutomationArgs {
+                activity: Some(activity),
                 environment,
                 switches: Arc::new(network_automation::ConfigCaptureSwitches {
                     application: application.clone(),
@@ -1606,6 +1631,27 @@ impl NyanpasuClient {
     /// routed by rule like any other.
     pub async fn test_stun_server(&self, host: &str, port: u16) -> StunServerTest {
         self.inner.direct_egress.test_stun_server(host, port).await
+    }
+
+    /// Dedicated host setting. General and system patches both reject this field.
+    pub async fn set_activity_notifications(
+        &self,
+        enabled: bool,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let outcome = self
+            .patch_app_config(NyanpasuAppConfigPatch {
+                enable_activity_notifications: Some(enabled),
+                ..Default::default()
+            })
+            .await?;
+        self.inner.activity.notifications(
+            self.inner
+                .application
+                .snapshot()
+                .state
+                .enable_activity_notifications,
+        );
+        Ok(outcome)
     }
 
     pub async fn patch_app_config(
@@ -3812,6 +3858,7 @@ pub(crate) mod tests {
             .await;
             let mut patch = NyanpasuAppConfig::new_empty_patch();
             patch.theme_color = Some(yaml_serde::from_str("\"#123456\"").unwrap());
+            patch.enable_activity_notifications = Some(false);
             application
                 .patch(patch)
                 .await
@@ -3835,6 +3882,7 @@ pub(crate) mod tests {
                 loaded.snapshot().state.theme_color,
                 Some(yaml_serde::from_str("\"#123456\"").unwrap())
             );
+            assert!(!loaded.snapshot().state.enable_activity_notifications);
         })
         .await;
     }
@@ -3850,6 +3898,7 @@ pub(crate) mod tests {
         );
         let (core_v2, service) = test_v2_clients().await;
         let client = NyanpasuClient::try_new(ClientSetupArgs {
+            activity: crate::client::test_support::test_activity(&shutdown, &tasks).await,
             jobs: jobs::test_client_with_owner(shutdown.clone(), &tasks).await,
             bundle_metadata: BundleMetadata {
                 is_portable: true,

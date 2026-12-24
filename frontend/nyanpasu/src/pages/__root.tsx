@@ -14,7 +14,6 @@ import {
   ActivityProvider,
   usePublish,
 } from '@/components/activity/activity-provider'
-import { ConfigurationBridge } from '@/components/activity/bridges/config'
 import { AuthBootstrapGate } from '@/components/auth/auth-bootstrap-gate'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { ImportUrlProvider } from '@/components/profile-import/import-url-provider'
@@ -47,7 +46,6 @@ import {
   useWindowAdapter,
 } from '@nyanpasu/platform/react'
 import {
-  ConfigurationStatusProvider,
   NyanpasuQueryProvider,
   useSettings,
   type AnyDegradation,
@@ -358,9 +356,6 @@ function AuthenticatedApp() {
       <FloatingInsetProvider>
         <ToastProvider>
           <ActivityProvider>
-            <ConfigurationStatusProvider enabled={canReadProfiles}>
-              {canReadProfiles && <ConfigurationBridge />}
-            </ConfigurationStatusProvider>
             <FeedbackProvider>
               <ImportUrlProvider>
                 <WindowReadyReporter canRead={canReadSettings} />

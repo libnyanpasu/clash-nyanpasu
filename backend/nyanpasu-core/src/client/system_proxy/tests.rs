@@ -230,6 +230,7 @@ async fn spawn_owned(
             auto_launch,
             pac,
             schedule_guard_ticks: false,
+            activity: None,
             shutdown: shutdown.token.child_token(),
         },
         &shutdown.tasks,

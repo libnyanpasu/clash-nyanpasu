@@ -1,4 +1,4 @@
-import { use, useState } from 'react'
+import { useState } from 'react'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
@@ -11,59 +11,13 @@ import {
 import { Button } from '@nyanpasu/ui'
 import { Link } from '@tanstack/react-router'
 import { useBlockTask } from '../providers/block-task-provider'
-import { useNyanpasuUpdate } from '../providers/nyanpasu-update-provider'
+import { useActivityControls } from './activity-controls'
 import { translate } from './activity-messages'
 import { usePublish } from './activity-provider'
 import { updateChild } from './bridges/block-tasks'
-import { ActivityCancellation } from './bridges/updates'
 import { ErrorDetailsDialog } from './error-details-dialog'
 import type { Action, Notice } from './types'
 
-function UpdateAction({
-  kind,
-}: {
-  kind: 'install' | 'retryUpdate' | 'cancelUpdate'
-}) {
-  const update = useNyanpasuUpdate()
-  const cancellation = use(ActivityCancellation)
-  const [run, label] = (
-    {
-      install: [update.install, m.settings_about_update_install],
-      cancelUpdate: [
-        update.cancelDownload,
-        m.settings_about_update_cancel_download,
-      ],
-      retryUpdate: [
-        update.snapshot?.release ? update.download : update.check,
-        m.settings_about_update_retry_download,
-      ],
-    } as const
-  )[kind]
-  return (
-    <Button
-      variant={kind === 'install' ? 'flat' : 'tonal'}
-      size="xs"
-      onClick={async () => {
-        if (kind === 'cancelUpdate' && cancellation) {
-          if (cancellation.current) return
-          cancellation.current = true
-        }
-        try {
-          await run()
-        } catch (error) {
-          if (kind === 'cancelUpdate' && cancellation)
-            cancellation.current = false
-          await message(m.settings_about_update_failed(), {
-            kind: 'error',
-            error,
-          })
-        }
-      }}
-    >
-      {label()}
-    </Button>
-  )
-}
 function Activate({ uid }: { uid: string }) {
   const { activate } = useProfileMutations()
   return (
@@ -145,6 +99,24 @@ export function ActivityAction({
   const { hasPermission, canCall } = useCapabilities()
   const publish = usePublish()
   const [open, setOpen] = useState(false)
+  const controls = useActivityControls()
+  const [pending, setPending] = useState(false)
+  if (
+    controls &&
+    (controls.readOnly || controls.state !== 'ready') &&
+    ![
+      'sync',
+      'update',
+      'profile',
+      'settings',
+      'logs',
+      'channel',
+      'service',
+      'tasks',
+      'profiles',
+    ].includes(action.kind)
+  )
+    return null
   const close = () => publish({ type: 'panel', open: false })
   const props = { size: 'xs', variant: 'basic' } as const
   switch (action.kind) {
@@ -157,6 +129,7 @@ export function ActivityAction({
         </Button>
       ) : null
     case 'update':
+      if (!hasPermission('settings:read')) return null
       return (
         <Button {...props} asChild>
           <Link onClick={close} to="/main/settings/about/updates">
@@ -164,15 +137,30 @@ export function ActivityAction({
           </Link>
         </Button>
       )
-    case 'install':
-    case 'retryUpdate':
-    case 'cancelUpdate': {
-      const command = {
-        install: 'install_app_update',
-        retryUpdate: 'download_app_update',
-        cancelUpdate: 'cancel_app_update_download',
-      }[action.kind]
-      return canCall(command) ? <UpdateAction kind={action.kind} /> : null
+    case 'cancel':
+    case 'retry': {
+      const cancel = action.kind === 'cancel'
+      if (!controls || !canCall(cancel ? 'cancel_task' : 'retry_task'))
+        return null
+      return (
+        <Button
+          {...props}
+          loading={pending}
+          disabled={pending}
+          onClick={async () => {
+            setPending(true)
+            try {
+              await controls.run(action.kind, action.request)
+            } finally {
+              setPending(false)
+            }
+          }}
+        >
+          {cancel
+            ? m.settings_about_update_cancel_download()
+            : m.settings_about_update_retry_download()}
+        </Button>
+      )
     }
     case 'profile':
       return hasPermission('profile:read') ? (
@@ -258,7 +246,10 @@ export function ActivityAction({
           <Link
             onClick={close}
             to="/main/logs/list"
-            search={{ source: service ? 'service' : 'core' }}
+            search={{
+              source: service ? 'service' : 'core',
+              at: notice?.updatedAt,
+            }}
           >
             {service
               ? m.dashboard_widget_core_action_service_logs()

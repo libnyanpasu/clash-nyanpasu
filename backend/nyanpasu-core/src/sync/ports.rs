@@ -140,6 +140,12 @@ pub struct SnapshotSummary {
 
 /// Publishes full-value sync status.
 pub trait SyncStatusSink: Send + Sync + 'static {
+    /// One run includes any replanning initiated by the owner.
+    fn started(&self, _origin: nyanpasu_runtime_values::activity::Origin) {}
+    /// A transient phase, independent of committed status revisions.
+    fn progress(&self, _status: &nyanpasu_runtime_values::sync::SyncStatus) {}
+    /// Only the outermost cycle can determine the result.
+    fn finished(&self, _failed: bool, _conflicts: u32) {}
     fn publish(&self, status: &nyanpasu_runtime_values::sync::SyncStatus);
 }
 

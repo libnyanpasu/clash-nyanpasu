@@ -338,11 +338,28 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("build core host")?;
-    let core = CoreClient::spawn(Arc::new(LocalEndpoint::new(control)))
-        .await
-        .context("spawn core actor")?;
+    let events = EventBus::new();
+    let activity = nyanpasu_core::client::activity::ActivityLogClient::spawn(
+        nyanpasu_core::client::activity::ActivityArgs {
+            shutdown: owners.shutdown.child_token(),
+            events: Some(Arc::new(nyanpasu_rpc::events::BusActivityEventSink::new(
+                events.clone(),
+            ))),
+            notifications: None,
+            notifications_enabled: true,
+        },
+        &owners.tasks,
+    )
+    .await
+    .context("spawn activity log")?;
+    let core = CoreClient::spawn_observed(
+        Arc::new(LocalEndpoint::new(control)),
+        Arc::new(activity.reporter(nyanpasu_core::client::activity::Producer::Core)),
+    )
+    .await
+    .context("spawn core actor")?;
     owners.core = Some(core.clone());
-    let service = ServiceClient::spawn_with_management(
+    let service = ServiceClient::spawn_observed(
         adapters.service,
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
@@ -351,6 +368,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         ),
         3,
         service_management,
+        Arc::new(activity.reporter(nyanpasu_core::client::activity::Producer::Service)),
     )
     .await
     .context("spawn service actor")?;
@@ -377,6 +395,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 auto_launch: Arc::new(auto_launch),
                 pac: Arc::new(pac),
                 schedule_guard_ticks: true,
+                activity: Some(activity.reporter(nyanpasu_core::client::activity::Producer::Guard)),
                 shutdown: owners.shutdown.child_token(),
             },
             &owners.tasks,
@@ -388,7 +407,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         (None, None)
     };
     let effects = Arc::new(ApplicationEffectExecutor::new(system_proxy, logger, None));
-    let events = EventBus::new();
     let http_routes = Arc::new(nyanpasu_rpc::http::routes::RpcHttpRoutes::default());
     let http_authenticator = Arc::new(nyanpasu_rpc::http::auth::RpcHttpAuthenticator::default());
     let http_tls = Arc::new(nyanpasu_rpc::http::tls::RpcHttpTls::default());
@@ -465,6 +483,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     }
     let client =
         NyanpasuClient::try_new(ClientSetupArgs {
+            activity,
             bundle_metadata,
             host_adapters,
             updater_backend_factory: Arc::new(move |ports| {

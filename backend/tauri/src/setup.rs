@@ -162,6 +162,8 @@ pub(crate) enum Error {
     BuildCoreHost {
         source: nyanpasu_core::actor_v2::local_host::Error,
     },
+    #[snafu(display("failed to spawn activity log"))]
+    SpawnActivity { source: ractor::SpawnErr },
     #[snafu(display("failed to spawn core actor"))]
     SpawnCoreActor { source: ractor::SpawnErr },
     #[snafu(display("failed to spawn service actor"))]
@@ -233,6 +235,34 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // system proxy, hotkey and widget owners are built outside it.
     let shutdown = owners.shutdown.clone();
     let tasks = owners.tasks.clone();
+    let notifications = Arc::new(
+        tauri::async_runtime::block_on(
+            nyanpasu_core::client::activity::policy::NotificationClient::spawn(
+                Arc::new(crate::adapters::os_notification::TauriOsNotification {
+                    app: app_handle.clone(),
+                    executor: main_thread.clone(),
+                    portable: bundle_metadata.is_portable,
+                    shutdown: shutdown.clone(),
+                }),
+                shutdown.child_token(),
+                &tasks,
+            ),
+        )
+        .context(SpawnActivitySnafu)?,
+    );
+    let activity =
+        tauri::async_runtime::block_on(nyanpasu_core::client::activity::ActivityLogClient::spawn(
+            nyanpasu_core::client::activity::ActivityArgs {
+                shutdown: shutdown.child_token(),
+                events: Some(Arc::new(nyanpasu_rpc::events::BusActivityEventSink::new(
+                    rpc_events.clone(),
+                ))),
+                notifications: Some(notifications.clone()),
+                notifications_enabled: true,
+            },
+            &tasks,
+        ))
+        .context(SpawnActivitySnafu)?;
     let stop_strategy = Arc::new(nyanpasu_utils::process::AtomicStopStrategy::new(
         nyanpasu_utils::process::StopStrategy::default(),
     ));
@@ -308,6 +338,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             elevation_consent.clone(),
         ));
         start_runtime_owners(
+            &activity,
             owners,
             local,
             adapter,
@@ -330,6 +361,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let os_proxy: Arc<dyn OsProxyPort> = Arc::new(SysproxyOsProxy);
     let span = tracing::info_span!("spawn_effect_owners").entered();
     let (effects, widget_controller) = build_application_effects(
+        activity.reporter(nyanpasu_core::client::activity::Producer::Guard),
         &app_handle,
         main_thread.clone(),
         os_proxy.clone(),
@@ -373,6 +405,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         rpc_events.clone(),
     ));
     let client = tauri::async_runtime::block_on(NyanpasuClient::try_new(ClientSetupArgs {
+        activity,
         bundle_metadata,
         updater_backend_factory: {
             let paths = paths.clone();
@@ -628,6 +661,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         crate::desktop::logo_easter_egg::follow_days(app_handle.clone()),
     ));
     app.manage(crate::window::WindowManager::new(app_handle.clone()));
+    notifications.activate();
     app.manage(crate::window::kinds::TrayMenuWindowController::default());
     // Construction takes all seven subscriptions before reconciliation, stream
     // activation or listener admission. The root owns every forwarding task.
@@ -660,6 +694,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
 }
 
 async fn start_runtime_owners(
+    activity: &nyanpasu_core::client::activity::ActivityLogClient,
     owners: &mut StartupOwners,
     local: nyanpasu_core::actor_v2::endpoint::EndpointHandle,
     process_control: Arc<dyn nyanpasu_contracts::service::ServiceProcessControl>,
@@ -674,14 +709,20 @@ async fn start_runtime_owners(
     ),
     Error,
 > {
-    let core = nyanpasu_core::actor_v2::CoreClient::spawn(local)
-        .await
-        .context(SpawnCoreActorSnafu)?;
+    use nyanpasu_core::client::activity::Producer;
+    let core = nyanpasu_core::actor_v2::CoreClient::spawn_observed(
+        local,
+        Arc::new(activity.reporter(Producer::Core)),
+    )
+    .await
+    .context(SpawnCoreActorSnafu)?;
     owners.core = Some(core.clone());
-    let service = nyanpasu_core::actor_v2::service_actor::ServiceClient::spawn(
+    let service = nyanpasu_core::actor_v2::service_actor::ServiceClient::spawn_observed(
         process_control,
         endpoint_factory,
         RESTART_BUDGET,
+        nyanpasu_contracts::service::ServiceHostManagement::Installable,
+        Arc::new(activity.reporter(Producer::Service)),
     )
     .await
     .context(SpawnServiceActorSnafu)?;
@@ -913,6 +954,7 @@ async fn hotkey_action_pump(
 /// adapters, and a test still injects a single port.
 #[allow(clippy::too_many_arguments)]
 fn build_application_effects(
+    activity: nyanpasu_core::client::activity::ActivityReporter,
     app_handle: &tauri::AppHandle,
     main_thread: Arc<dyn MainThreadExecutor>,
     os_proxy: Arc<dyn OsProxyPort>,
@@ -951,6 +993,7 @@ fn build_application_effects(
             auto_launch: Arc::new(auto_launch),
             pac: Arc::new(pac),
             schedule_guard_ticks: true,
+            activity: Some(activity),
             shutdown: shutdown.child_token(),
         },
         tasks,

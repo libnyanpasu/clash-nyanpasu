@@ -133,6 +133,7 @@ const DEFAULT_SERVICE_COMMAND_TIMEOUT: std::time::Duration = std::time::Duration
 const HEALTH_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub struct ServiceActorArgs {
+    observer: Option<Arc<dyn super::StatusObserver<ServiceHostStatus>>>,
     pub process_control: Arc<dyn ServiceProcessControl>,
     pub endpoint_factory: Arc<dyn ServiceEndpointFactory>,
     pub status_tx: watch::Sender<ServiceHostStatus>,
@@ -151,6 +152,7 @@ pub struct ServiceActorArgs {
 pub struct ServiceActorState {
     process_control: Arc<dyn ServiceProcessControl>,
     endpoint_factory: Arc<dyn ServiceEndpointFactory>,
+    observer: Option<Arc<dyn super::StatusObserver<ServiceHostStatus>>>,
     status_tx: watch::Sender<ServiceHostStatus>,
     restart_budget: u8,
     restart_attempts: u8,
@@ -205,6 +207,9 @@ impl ServiceActorState {
             compat,
             restart_attempts: self.restart_attempts,
         });
+        if let Some(observer) = &self.observer {
+            observer.published(&self.status_tx.borrow())
+        }
     }
 
     fn publish_probe(
@@ -226,6 +231,9 @@ impl ServiceActorState {
             compat,
             restart_attempts: self.restart_attempts,
         });
+        if let Some(observer) = &self.observer {
+            observer.published(&self.status_tx.borrow())
+        }
     }
 
     fn command_error(what: &str, error: ServiceCommandError) -> CoreError {
@@ -627,6 +635,7 @@ impl Actor for ServiceActor {
         let mut state = ServiceActorState {
             process_control: args.process_control,
             endpoint_factory: args.endpoint_factory,
+            observer: args.observer,
             status_tx: args.status_tx,
             restart_budget: args.restart_budget,
             restart_attempts: 0,
@@ -1055,6 +1064,7 @@ impl ServiceClient {
             restart_budget,
             DEFAULT_SERVICE_COMMAND_TIMEOUT,
             management,
+            None,
         )
         .await
     }
@@ -1106,6 +1116,26 @@ impl ServiceClient {
             restart_budget,
             command_timeout,
             ServiceHostManagement::Installable,
+            None,
+        )
+        .await
+    }
+
+    /// Attach the observer before the initial daemon probe.
+    pub async fn spawn_observed(
+        process_control: Arc<dyn ServiceProcessControl>,
+        endpoint_factory: Arc<dyn ServiceEndpointFactory>,
+        restart_budget: u8,
+        management: ServiceHostManagement,
+        observer: Arc<dyn super::StatusObserver<ServiceHostStatus>>,
+    ) -> Result<Self, ractor::SpawnErr> {
+        Self::spawn_with_bounds_and_management(
+            process_control,
+            endpoint_factory,
+            restart_budget,
+            DEFAULT_SERVICE_COMMAND_TIMEOUT,
+            management,
+            Some(observer),
         )
         .await
     }
@@ -1116,6 +1146,7 @@ impl ServiceClient {
         restart_budget: u8,
         command_timeout: std::time::Duration,
         management: ServiceHostManagement,
+        observer: Option<Arc<dyn super::StatusObserver<ServiceHostStatus>>>,
     ) -> Result<Self, ractor::SpawnErr> {
         let (status_tx, status_rx) = watch::channel(ServiceHostStatus {
             name: std::borrow::Cow::Borrowed("nyanpasu-service"),
@@ -1132,6 +1163,7 @@ impl ServiceClient {
             None,
             ServiceActor,
             ServiceActorArgs {
+                observer,
                 process_control,
                 endpoint_factory,
                 status_tx,

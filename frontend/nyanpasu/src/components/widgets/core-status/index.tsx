@@ -42,7 +42,6 @@ const PREVIEW_CORE_VIEW: CoreView = {
     serviceVersion: '2.0.3',
     requiredVersion: null,
     restartAttempts: 0,
-    hostSwitching: false,
     canUninstall: false,
   },
   networkAtRisk: null,

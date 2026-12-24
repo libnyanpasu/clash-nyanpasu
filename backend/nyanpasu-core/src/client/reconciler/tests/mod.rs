@@ -1009,6 +1009,7 @@ async fn an_installation_the_workflow_never_received_is_refused_as_not_run() {
         // that reserves nothing.
         use nyanpasu_updater::{UpdaterClient, UpdaterState};
         let updater = UpdaterClient::spawn(
+            None,
             Arc::new(nyanpasu_updater::test_support::ReadyBackend),
             Arc::new(f.client.inner.reconciler.clone()),
             tokio_util::sync::CancellationToken::new(),

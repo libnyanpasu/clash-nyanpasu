@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
+import { ActivityHydrator } from '@/components/activity/activity-hydrator'
 import { BlockTasks } from '@/components/activity/bridges/block-tasks'
 import { CoreDownloads } from '@/components/activity/bridges/core-download'
-import { RuntimeBridge } from '@/components/activity/bridges/runtime'
-import { UpdatesBridge } from '@/components/activity/bridges/updates'
+import { TunNoticeBridge } from '@/components/activity/bridges/runtime'
 import { NoticeOverlay } from '@/components/activity/notice-overlay'
 import { useCapabilities } from '@/components/auth/capabilities'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
@@ -68,8 +68,8 @@ function MainLayout() {
 
   return (
     <NyanpasuUpdateProvider>
-      <CoreDownloads>
-        <UpdatesBridge>
+      <ActivityHydrator>
+        <CoreDownloads>
           <MainWindow>
             <DeepLinkImport />
           </MainWindow>
@@ -86,7 +86,7 @@ function MainLayout() {
               <NoticeOverlay />
               <BlockTasks />
               {hasPermissions(['system:read', 'settings:read']) && (
-                <RuntimeBridge />
+                <TunNoticeBridge />
               )}
 
               <div
@@ -120,8 +120,8 @@ function MainLayout() {
               </div>
             </div>
           </ContextMenuProvider>
-        </UpdatesBridge>
-      </CoreDownloads>
+        </CoreDownloads>
+      </ActivityHydrator>
     </NyanpasuUpdateProvider>
   )
 }

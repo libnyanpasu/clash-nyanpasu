@@ -18,7 +18,6 @@ const makeService = (overrides: Partial<ServiceView> = {}): ServiceView => ({
   serviceVersion: '2.0.3',
   requiredVersion: null,
   restartAttempts: 0,
-  hostSwitching: false,
   canUninstall: true,
   ...overrides,
 })

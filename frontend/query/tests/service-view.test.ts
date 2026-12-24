@@ -37,7 +37,6 @@ describe('deriveServiceView', () => {
       busy: null,
       modeEnabled: false,
       coreHost: null,
-      hostSwitching: false,
       fallback: false,
       bundledVersion: null,
       serviceVersion: null,

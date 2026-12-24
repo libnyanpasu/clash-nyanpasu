@@ -16,6 +16,14 @@ export const commands = {
 
 /** Events */
 export const events = {
+  activityChanged: makeEvent<
+    ActivityChanged_Serialize,
+    ActivityChanged_Deserialize
+  >('activity-changed'),
+  activitySummaryChanged: makeEvent<
+    ActivitySummaryChanged,
+    ActivitySummaryChanged
+  >('activity-summary-changed'),
   appUpdateStateChanged: makeEvent<
     AppUpdateStateChanged_Serialize,
     AppUpdateStateChanged_Deserialize
@@ -83,6 +91,144 @@ export const events = {
 }
 
 /* Types */
+/**  Suggested actions still require authorization at invocation. */
+export type ActivityAction =
+  | { kind: 'logs' }
+  | { kind: 'restart' }
+  | { kind: 'channel' }
+  | { kind: 'service' }
+  | { kind: 'settings' }
+  | { kind: 'sync' }
+  | { kind: 'update' }
+  | { kind: 'install' }
+  | { kind: 'details' }
+  | { kind: 'profile'; profile: ProfileId }
+  | { kind: 'cancel'; task: TaskId }
+  | { kind: 'retry'; task: TaskId }
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange =
+  ActivityChange_Serialize | ActivityChange_Deserialize
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange_Deserialize =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: Notice_Deserialize }
+  | { kind: 'put_task'; value: Task_Deserialize }
+  | { kind: 'put_history'; value: HistoryEntry_Deserialize }
+  | { kind: 'remove_notice'; id: OccurrenceId }
+  | { kind: 'remove_task'; id: TaskId }
+  | { kind: 'remove_history'; id: HistoryId }
+  | { kind: 'view'; read_through: Revision; dismissed: NoticeVersion[] }
+  | { kind: 'settings'; notifications_enabled: boolean }
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange_Serialize =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: Notice_Serialize }
+  | { kind: 'put_task'; value: Task_Serialize }
+  | { kind: 'put_history'; value: HistoryEntry_Serialize }
+  | { kind: 'remove_notice'; id: OccurrenceId }
+  | { kind: 'remove_task'; id: TaskId }
+  | { kind: 'remove_history'; id: HistoryId }
+  | { kind: 'view'; read_through: Revision; dismissed: NoticeVersion[] }
+  | { kind: 'settings'; notifications_enabled: boolean }
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged =
+  ActivityChanged_Serialize | ActivityChanged_Deserialize
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged_Deserialize = ActivityDelta_Deserialize
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged_Serialize = ActivityDelta_Serialize
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta = ActivityDelta_Serialize | ActivityDelta_Deserialize
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta_Deserialize = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivityChange_Deserialize[]
+}
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta_Serialize = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivityChange_Serialize[]
+}
+
+/**  Localized by the client. Contains no diagnostic text or infrastructure identifiers. */
+export type ActivityMessage =
+  | { kind: 'restarting'; attempt: number }
+  | { kind: 'restart_requested' }
+  | { kind: 'recovered'; attempts: number }
+  | { kind: 'crashed' }
+  | { kind: 'exhausted' }
+  | { kind: 'unresponsive' }
+  | { kind: 'host_lost' }
+  | { kind: 'service_exhausted' }
+  | { kind: 'service_incompatible' }
+  | { kind: 'service_fallback' }
+  | { kind: 'service_busy' }
+  | { kind: 'service_ready' }
+  | { kind: 'refresh_failed' }
+  | { kind: 'refreshed'; count: number }
+  | { kind: 'effect_blocked'; effect: EffectKind }
+  | { kind: 'effect_applied' }
+  | { kind: 'guard_write_failed' }
+  | { kind: 'guard_recovered' }
+  | { kind: 'syncing' }
+  | { kind: 'sync_conflicts'; count: number }
+  | { kind: 'sync_failed' }
+  | { kind: 'synced' }
+  | { kind: 'update_available' }
+  | { kind: 'update_checking' }
+  | { kind: 'update_downloading' }
+  | { kind: 'update_installing' }
+  | { kind: 'update_installed' }
+  | { kind: 'update_cancelled' }
+  | { kind: 'up_to_date' }
+  | { kind: 'update_ready' }
+  | { kind: 'update_failed' }
+  | { kind: 'install_failed' }
+  | { kind: 'core_downloading' }
+  | { kind: 'core_updated' }
+  | { kind: 'core_download_failed' }
+  | {
+      kind: 'network_switched'
+      explicit: boolean
+      outcomes: MechanismOutcomeKinds
+    }
+
+/**  Domain used for filtering and diagnostic correlation. */
+export type ActivitySource =
+  'core' | 'service' | 'profile' | 'effect' | 'sync' | 'update' | 'network'
+
+/**  A change visible to system readers. */
+export type ActivitySummaryChange =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: SummaryRow }
+  | { kind: 'put_history'; value: SummaryRow }
+  | { kind: 'remove_notice'; id: SummaryId }
+  | { kind: 'remove_history'; id: SummaryId }
+
+/**  Independent, system-only activity changes. */
+export type ActivitySummaryChanged = ActivitySummaryDelta
+
+/**  Applies only to the public projection. */
+export type ActivitySummaryDelta = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivitySummaryChange[]
+}
+
 export type AppUpdatePhase =
   | 'idle'
   | 'checking'
@@ -227,6 +373,9 @@ export type BlockedItem = {
   reason: SyncBlockedReason
 }
 
+/** Unsigned byte count serialized losslessly for JavaScript. */
+export type ByteCount = string
+
 export type ClashConnectionsConnectorState =
   'disconnected' | 'connecting' | 'connected'
 
@@ -264,10 +413,29 @@ export type ClashConnectionsSummary_Serialize = {
   memberRates: { [key in string]: TrafficRate }
 }
 
+export type ClashCore = ClashCore_Serialize | ClashCore_Deserialize
+
 export type ClashCoreType =
   | 'mihomo'
   | 'mihomo-alpha'
   | 'clash-rs'
+  | 'clash-rs-alpha'
+  | 'meow'
+  | 'meow-alpha'
+
+export type ClashCore_Deserialize =
+  | 'clash-rs'
+  | 'mihomo'
+  | 'clash-meta'
+  | 'mihomo-alpha'
+  | 'clash-rs-alpha'
+  | 'meow'
+  | 'meow-alpha'
+
+export type ClashCore_Serialize =
+  | 'clash-rs'
+  | 'mihomo'
+  | 'mihomo-alpha'
   | 'clash-rs-alpha'
   | 'meow'
   | 'meow-alpha'
@@ -1051,6 +1219,14 @@ export type DeferredCompletion_Serialize = {
   candidate_snapshot_id?: string
 }
 
+/**  Closed diagnostic vocabulary, never a raw exception. */
+export type DiagnosticCode =
+  | 'download_failed'
+  | 'install_failed'
+  | 'guard_write_failed'
+  | 'sync_failed'
+  | 'apply_failed'
+
 export type EffectConvergence =
   EffectConvergence_Serialize | EffectConvergence_Deserialize
 
@@ -1175,12 +1351,50 @@ export type EndpointConnectivitySummary =
   /**  Unreachable; the transport error stays with protected callers. */
   | { kind: 'degraded'; desired: ExecutionHost }
 
+/** Identifies one lifetime of the activity owner. */
+export type Epoch = string
+
 /**
  *  Which controller owns the runtime. The app perceives the difference in
  *  exactly two places: this tag on the endpoint slot, and the handoff
  *  protocol.
  */
 export type ExecutionHost = 'local' | 'service'
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry = HistoryEntry_Serialize | HistoryEntry_Deserialize
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry_Deserialize = {
+  id: HistoryId
+  revision: Revision
+  archived_at: UnixMs
+  item: HistoryItem_Deserialize
+}
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry_Serialize = {
+  id: HistoryId
+  revision: Revision
+  archived_at: UnixMs
+  item: HistoryItem_Serialize
+}
+
+/** Identifies one archived root independently of its domain key. */
+export type HistoryId = string
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem = HistoryItem_Serialize | HistoryItem_Deserialize
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem_Deserialize =
+  | { kind: 'notice'; notice: Notice_Deserialize }
+  | { kind: 'task'; task: Task_Deserialize; children: Task_Deserialize[] }
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem_Serialize =
+  | { kind: 'notice'; notice: Notice_Serialize }
+  | { kind: 'task'; task: Task_Serialize; children: Task_Serialize[] }
 
 /**
  *  Where this service writes logs.
@@ -1254,6 +1468,108 @@ export type LogPathsInfo_Serialize = {
   core_dir?: string
 }
 
+/**  What applying one action did to its mechanism's switch, without the refusal text. */
+export type MechanismOutcomeKind =
+  'unchanged' | 'enabled' | 'disabled' | 'failed'
+
+/**  One outcome kind per capture mechanism. */
+export type MechanismOutcomeKinds = {
+  system_proxy: MechanismOutcomeKind
+  tun: MechanismOutcomeKind
+  transparent_proxy: MechanismOutcomeKind
+}
+
+/**  One incident, updated in place until archived. */
+export type Notice = Notice_Serialize | Notice_Deserialize
+
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey = NoticeKey_Serialize | NoticeKey_Deserialize
+
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey_Deserialize =
+  | { kind: 'core_runtime' }
+  | { kind: 'core_health' }
+  | { kind: 'service_connection' }
+  | { kind: 'service_host' }
+  | { kind: 'profile_refresh'; profile: ProfileId }
+  | { kind: 'refresh_day'; day: string }
+  | { kind: 'effect'; effect: EffectKind }
+  | { kind: 'proxy_guard_write' }
+  | { kind: 'sync_config' }
+  | { kind: 'app_update' }
+  | { kind: 'core_download'; core: ClashCore_Deserialize }
+  | { kind: 'network_switch'; occurrence: OccurrenceId }
+
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey_Serialize =
+  | { kind: 'core_runtime' }
+  | { kind: 'core_health' }
+  | { kind: 'service_connection' }
+  | { kind: 'service_host' }
+  | { kind: 'profile_refresh'; profile: ProfileId }
+  | { kind: 'refresh_day'; day: string }
+  | { kind: 'effect'; effect: EffectKind }
+  | { kind: 'proxy_guard_write' }
+  | { kind: 'sync_config' }
+  | { kind: 'app_update' }
+  | { kind: 'core_download'; core: ClashCore_Serialize }
+  | { kind: 'network_switch'; occurrence: OccurrenceId }
+
+/**  Resolution is independent of read and dismiss state. */
+export type NoticeState = 'active' | 'resolved' | 'history'
+
+/**  An explicit dismissal targets one version of one occurrence. */
+export type NoticeVersion = {
+  epoch: Epoch
+  id: OccurrenceId
+  revision: Revision
+}
+
+/**  One incident, updated in place until archived. */
+export type Notice_Deserialize = {
+  id: OccurrenceId
+  key: NoticeKey_Deserialize
+  source: ActivitySource
+  revision: Revision
+  state: NoticeState
+  severity: Severity
+  message: ActivityMessage
+  count: number
+  first_at: UnixMs
+  updated_at: UnixMs
+  task_id?: TaskId | null
+  persistent: boolean
+  busy: boolean
+  silent: boolean
+  actions: ActivityAction[]
+  detail?: DiagnosticCode | null
+  version?: string | null
+}
+
+/**  One incident, updated in place until archived. */
+export type Notice_Serialize = {
+  id: OccurrenceId
+  key: NoticeKey_Serialize
+  source: ActivitySource
+  revision: Revision
+  state: NoticeState
+  severity: Severity
+  message: ActivityMessage
+  count: number
+  first_at: UnixMs
+  updated_at: UnixMs
+  task_id: TaskId | null
+  persistent: boolean
+  busy: boolean
+  silent: boolean
+  actions: ActivityAction[]
+  detail: DiagnosticCode | null
+  version: string | null
+}
+
+/** Stable across updates of one unresolved incident. */
+export type OccurrenceId = string
+
 export type OperationStatus =
   OperationStatus_Serialize | OperationStatus_Deserialize
 
@@ -1279,8 +1595,48 @@ export type OperationSummary = {
   has_diagnostic: boolean
 }
 
+/**  Trigger of the operation, independent of its current viewer. */
+export type Origin = 'user' | 'schedule' | 'resolution' | 'system' | 'remote'
+
 /**  Stable profile identifier. It is also the key used by [`Profiles::items`]. */
 export type ProfileId = string
+
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress = Progress_Serialize | Progress_Deserialize
+
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress_Deserialize =
+  | { kind: 'indeterminate' }
+  | {
+      kind: 'bytes'
+      done: ByteCount
+      total: ByteCount
+      per_second?: ByteCount | null
+    }
+  | {
+      kind: 'items'
+      done: number
+      total: number
+      failed: number
+      cancelled: number
+    }
+
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress_Serialize =
+  | { kind: 'indeterminate' }
+  | {
+      kind: 'bytes'
+      done: ByteCount
+      total: ByteCount
+      per_second: ByteCount | null
+    }
+  | {
+      kind: 'items'
+      done: number
+      total: number
+      failed: number
+      cancelled: number
+    }
 
 /**
  *  A change no caller waited on that the configuration check refused, or
@@ -1311,6 +1667,9 @@ export type RefusedBackgroundChange_Serialize = {
   message: string
   candidate_snapshot_id?: string
 }
+
+/** Contiguous within a single projection and epoch. Decimal on the wire. */
+export type Revision = string
 
 /**
  *  The compare-and-swap identity of a config revision.
@@ -1356,6 +1715,21 @@ export type RpcError_Serialize = {
  *  Keep the JSON wire transparent while exporting it as TypeScript `any`.
  */
 export type RpcValue = any
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef = RunRef_Serialize | RunRef_Deserialize
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef_Deserialize =
+  | { kind: 'core_download'; updater_id: string; core: ClashCore_Deserialize }
+  | { kind: 'app_update'; run: string }
+  | { kind: 'sync'; run: string }
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef_Serialize =
+  | { kind: 'core_download'; updater_id: string; core: ClashCore_Serialize }
+  | { kind: 'app_update'; run: string }
+  | { kind: 'sync'; run: string }
 
 export type RuntimeConvergence =
   RuntimeConvergence_Serialize | RuntimeConvergence_Deserialize
@@ -1524,6 +1898,9 @@ export type ServiceStatusSummary = {
 }
 
 export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
+
+/**  Ordered from least to most urgent for escalation. */
+export type Severity = 'info' | 'success' | 'warning' | 'error'
 
 export type SourceOrigin =
   'scheduled_refresh' | 'manual_refresh' | 'external_file'
@@ -1761,6 +2138,25 @@ export type StorageValueChangedEvent_Serialize = {
   revision: StorageRevision
 }
 
+/**  The complete list of areas disclosed to system readers. */
+export type SummaryArea =
+  'runtime' | 'health' | 'service' | 'proxy' | 'tun' | 'guard'
+
+/** Opaque identifier unrelated to desktop record identifiers. */
+export type SummaryId = string
+
+/**  Public projection without actions, free text or desktop identifiers. */
+export type SummaryRow = {
+  id: SummaryId
+  revision: Revision
+  area: SummaryArea
+  state: NoticeState
+  severity: Severity
+  count: number
+  updated_at: UnixMs
+  busy: boolean
+}
+
 /**  Whether this build and this device can sync. */
 export type SyncAvailability =
   /**  The shell supplied no sync adapters. */
@@ -1882,10 +2278,74 @@ export type SyncStatus_Serialize = {
   last_changes: SyncChanges | null
 }
 
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task = Task_Serialize | Task_Deserialize
+
+/** Unique to one attempt, including after retries. */
+export type TaskId = string
+
+/**  The owner determines terminal status, even after cancellation was requested. */
+export type TaskStatus =
+  'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+
+/**  Current operation within a task. Cancelling is nonterminal. */
+export type TaskStep =
+  | 'waiting'
+  | 'checking'
+  | 'downloading'
+  | 'verifying'
+  | 'cancelling'
+  | 'decompressing'
+  | 'replacing'
+  | 'restarting'
+  | 'installing'
+  | 'synchronizing'
+
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task_Deserialize = {
+  id: TaskId
+  parent_id?: TaskId | null
+  run_ref: RunRef_Deserialize
+  source: ActivitySource
+  origin: Origin
+  revision: Revision
+  status: TaskStatus
+  step: TaskStep
+  title: ActivityMessage
+  progress: Progress_Deserialize
+  started_at: UnixMs
+  updated_at: UnixMs
+  finished_at?: UnixMs | null
+  actions: ActivityAction[]
+  error?: DiagnosticCode | null
+}
+
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task_Serialize = {
+  id: TaskId
+  parent_id: TaskId | null
+  run_ref: RunRef_Serialize
+  source: ActivitySource
+  origin: Origin
+  revision: Revision
+  status: TaskStatus
+  step: TaskStep
+  title: ActivityMessage
+  progress: Progress_Serialize
+  started_at: UnixMs
+  updated_at: UnixMs
+  finished_at: UnixMs | null
+  actions: ActivityAction[]
+  error: DiagnosticCode | null
+}
+
 export type TrafficRate = {
   download: number
   upload: number
 }
+
+/**  Display time in milliseconds since the Unix epoch, never a sequencing key. */
+export type UnixMs = number | null
 
 export type UpdateSource = 'nyanpasu' | 'github' | 'ghfast' | 'sourceforge'
 

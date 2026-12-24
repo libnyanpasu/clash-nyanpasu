@@ -1,5 +1,17 @@
 {
   "_version": 1,
+  "activity": {
+    "core_stopped": "Ядро неожиданно остановилось",
+    "unresponsive": "Ядро не отвечает",
+    "service_lost": "Соединение со службой потеряно",
+    "service_failed": "Проверьте системную службу",
+    "refresh_failed": "Не удалось обновить подписку",
+    "proxy_failed": "Проверьте системный прокси",
+    "sync_conflict": "Устраните конфликты синхронизации",
+    "sync_failed": "Сбой синхронизации",
+    "update_failed": "Ошибка обновления",
+    "task_finished": "Задача выполнена"
+  },
   "tray": {
     "copy_env": {
       "cmd": "Копировать Env (CMD)",

@@ -989,6 +989,7 @@ mod tests {
                 "reset_remote_access_tls",
                 "save_profile_file",
                 "select_proxy",
+                "set_activity_notifications",
                 "set_global_transforms",
                 "set_hotkeys",
                 "set_profile_file_opener",
@@ -1521,7 +1522,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 253, "{platform} command inventory");
+            assert_eq!(rows.len(), 262, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)

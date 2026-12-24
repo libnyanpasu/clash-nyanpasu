@@ -188,6 +188,24 @@ export const useSetting = <K extends keyof ApplicationSettings_Serialize>(
   return useTypedConfigField(useSettings(options), key)
 }
 
+/** Desktop-only preference. Neither general settings patch accepts this field. */
+export function useActivityNotifications() {
+  const api = useQueryApi()
+  const client = useQueryClient()
+  const { value } = useSetting('enable_activity_notifications')
+  const update = useMutation({
+    ...api.mutations.setActivityNotifications(),
+    onSuccess: () =>
+      Promise.all(
+        appSettingsKeys(api).map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      ),
+  })
+
+  return { value, update }
+}
+
 /**
  * The full application config (`NyanpasuAppConfig`, `sensitive_read`), for the
  * editors of a field the safe view reduces to a flag: the default latency test

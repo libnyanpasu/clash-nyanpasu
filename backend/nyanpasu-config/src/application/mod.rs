@@ -196,6 +196,10 @@ pub struct NyanpasuAppConfig {
     /// supported.
     pub enable_service_mode: bool,
 
+    /// Allow desktop activity reminders while the main window is hidden.
+    #[serde(default = "default_activity_notifications")]
+    pub enable_activity_notifications: bool,
+
     /// Device-local program selection; RPC writes require the desktop-only command.
     #[serde(default)]
     pub profile_file_opener: ProfileFileOpener,
@@ -391,6 +395,10 @@ pub struct NyanpasuAppConfig {
 /// The latency test timeout a fresh or upgraded install starts with.
 pub const DEFAULT_LATENCY_TIMEOUT_MS: u64 = 5000;
 
+fn default_activity_notifications() -> bool {
+    true
+}
+
 fn default_latency_timeout_ms() -> u64 {
     DEFAULT_LATENCY_TIMEOUT_MS
 }
@@ -431,6 +439,7 @@ impl Default for NyanpasuAppConfig {
             enable_memory_usage: true,
             lighten_animation_effects: false,
             enable_service_mode: false,
+            enable_activity_notifications: default_activity_notifications(),
             profile_file_opener: ProfileFileOpener::default(),
             enable_auto_launch: false,
             enable_silent_start: false,
@@ -482,6 +491,28 @@ impl Default for NyanpasuAppConfig {
 mod patch_tests {
     use super::*;
     use struct_patch::Status;
+
+    #[test]
+    fn activity_notifications_default_on_and_preserve_explicit_opt_out() {
+        let current = NyanpasuAppConfig::default();
+        assert!(current.enable_activity_notifications);
+        let mut value = serde_json::to_value(current).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("enable_activity_notifications");
+        assert!(
+            serde_json::from_value::<NyanpasuAppConfig>(value.clone())
+                .unwrap()
+                .enable_activity_notifications
+        );
+        value["enable_activity_notifications"] = serde_json::json!(false);
+        assert!(
+            !serde_json::from_value::<NyanpasuAppConfig>(value)
+                .unwrap()
+                .enable_activity_notifications
+        );
+    }
 
     #[test]
     fn profile_file_opener_defaults_for_older_configs() {

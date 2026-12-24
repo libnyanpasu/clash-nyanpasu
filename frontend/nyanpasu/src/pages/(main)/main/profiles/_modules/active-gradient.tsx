@@ -1,10 +1,6 @@
 import { RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { useExperimentalThemeContext } from '@/components/providers/theme-provider'
-import {
-  blueFromArgb,
-  greenFromArgb,
-  redFromArgb,
-} from '@material/material-color-utilities'
+import { THEME_COLOR_ROLES } from '@nyanpasu/theme'
 import { drawMeshGradient, type MeshGradientColor } from './mesh-gradient'
 
 // The colors and shape of the backdrop, as the WebGL mesh gradient it
@@ -32,17 +28,23 @@ export const ActiveGradient = ({
 }) => {
   const { themePalette } = useExperimentalThemeContext()
 
-  const colors = useMemo(
-    () =>
-      Object.values(themePalette.schemes.light)
-        .slice(0, MAX_COLORS)
-        .map((color): MeshGradientColor => [
-          redFromArgb(color) / 255,
-          greenFromArgb(color) / 255,
-          blueFromArgb(color) / 255,
-        ]),
-    [themePalette],
-  )
+  const colors = useMemo(() => {
+    if (!themePalette) {
+      return []
+    }
+
+    return THEME_COLOR_ROLES.slice(0, MAX_COLORS).map(
+      (role): MeshGradientColor => {
+        const color = themePalette.schemes.light[role]
+
+        return [
+          ((color >> 16) & 0xff) / 255,
+          ((color >> 8) & 0xff) / 255,
+          (color & 0xff) / 255,
+        ]
+      },
+    )
+  }, [themePalette])
 
   const [animated, setAnimated] = useState(false)
 
@@ -76,7 +78,7 @@ export const ActiveGradient = ({
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
 
-    if (!canvas || !context) {
+    if (!canvas || !context || colors.length === 0) {
       return
     }
 

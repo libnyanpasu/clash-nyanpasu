@@ -1,13 +1,9 @@
-import {
-  getHctTone,
-  getThemeScheme,
-  hexFromArgb,
-  ThemeMode,
-} from '@nyanpasu/theme'
+import { getThemeScheme, hexFromArgb, ThemeMode } from '@nyanpasu/theme'
 import { SURFACE_LADDER } from '@nyanpasu/theme/spec'
 import { Card, CardContent, CardHeader } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import { PageHeader } from '../../studio/stage'
+import { getHctTone } from '../../studio/theme'
 import { useThemeStudio } from '../../studio/theme-studio-context'
 
 export function SurfacesPage() {

@@ -1,24 +1,14 @@
 import { kebabCase } from 'es-toolkit'
-import {
-  Blend,
-  Contrast,
-  Hct,
-  argbFromHex as parseColor,
-  SchemeContent,
-  SchemeExpressive,
-  SchemeFidelity,
-  SchemeFruitSalad,
-  SchemeMonochrome,
-  SchemeNeutral,
-  SchemeRainbow,
-  SchemeTonalSpot,
-  SchemeVibrant,
-  type DynamicScheme,
-} from '@material/material-color-utilities'
 
-/** The opaque `0xAARRGGBB` color of `#rrggbb`. */
+/**
+ * The application theme as `nyanpasu-theme` computes it. The application asks
+ * its backend for one over RPC and a page without a backend loads the same code
+ * from `./wasm`; nothing here computes a color.
+ */
+
+/** The opaque `0xAARRGGBB` color of `#rrggbb`; an alpha pair is ignored. */
 export function argbFromHex(hex: string): number {
-  return (0xff000000 | Number.parseInt(hex.slice(1), 16)) >>> 0
+  return (0xff000000 | Number.parseInt(hex.slice(1, 7), 16)) >>> 0
 }
 
 /** `#rrggbb` of a `0xAARRGGBB` color. Its alpha is dropped. */
@@ -26,22 +16,8 @@ export function hexFromArgb(argb: number): string {
   return `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`
 }
 
-export function getHctTone(argb: number): number {
-  return Hct.fromInt(argb).tone
-}
-
-export function getContrastRatio(argbA: number, argbB: number): number {
-  return Contrast.ratioOfTones(getHctTone(argbA), getHctTone(argbB))
-}
-
-/**
- * The source color while the settings follow the system and the host reports no
- * accent color. `DEFAULT_SOURCE` in `nyanpasu-theme` is the same color.
- */
-export const DEFAULT_COLOR = '#1867c0'
-
 export type ThemeVariant =
-  | 'tonalSpot'
+  | 'tonal_spot'
   | 'expressive'
   | 'fidelity'
   | 'content'
@@ -49,17 +25,21 @@ export type ThemeVariant =
   | 'monochrome'
   | 'vibrant'
   | 'rainbow'
-  | 'fruitSalad'
+  | 'fruit_salad'
 
 export type ThemeSpecVersion = '2025' | '2021'
 
-export type CreateThemeOptions = {
-  variant?: ThemeVariant
-  contrastLevel?: number
-  specVersion?: ThemeSpecVersion
+/** The settings a theme is built from. */
+export type ThemeRequest = {
+  /** `null` takes the generator's default source color. */
+  source: number | null
+  variant: ThemeVariant
+  /** From -1 to 1, with 0 as the standard contrast. */
+  contrastLevel: number
+  specVersion: ThemeSpecVersion
 }
 
-export const DEFAULT_THEME_VARIANT: ThemeVariant = 'tonalSpot'
+export const DEFAULT_THEME_VARIANT: ThemeVariant = 'tonal_spot'
 export const DEFAULT_THEME_SPEC_VERSION: ThemeSpecVersion = '2025'
 export const DEFAULT_CONTRAST_LEVEL = 0
 
@@ -118,35 +98,44 @@ export const THEME_COLOR_ROLES = [
 export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number]
 export type ThemeScheme = Record<ThemeColorRole, number>
 
+export const SYNTAX_ROLES = [
+  'foreground',
+  'comment',
+  'keyword',
+  'function',
+  'constant',
+  'string',
+  'stringExpression',
+  'parameter',
+  'punctuation',
+  'link',
+  'inserted',
+  'deleted',
+  'changed',
+] as const
+
+export type SyntaxRole = (typeof SYNTAX_ROLES)[number]
+export type SyntaxScheme = Record<SyntaxRole, number>
+
 export type Theme = {
+  /** The color the theme is built from, with the default filled in. */
   source: number
   schemes: {
     light: ThemeScheme
     dark: ThemeScheme
   }
-}
-
-const SCHEME_CONSTRUCTORS: Record<ThemeVariant, typeof SchemeTonalSpot> = {
-  tonalSpot: SchemeTonalSpot,
-  expressive: SchemeExpressive,
-  fidelity: SchemeFidelity,
-  content: SchemeContent,
-  neutral: SchemeNeutral,
-  monochrome: SchemeMonochrome,
-  vibrant: SchemeVibrant,
-  rainbow: SchemeRainbow,
-  fruitSalad: SchemeFruitSalad,
-}
-
-function extractScheme(scheme: DynamicScheme): ThemeScheme {
-  const result = {} as ThemeScheme
-
-  for (const role of THEME_COLOR_ROLES) {
-    result[role] = scheme[role]
+  syntax: {
+    light: SyntaxScheme
+    dark: SyntaxScheme
   }
-
-  return result
 }
+
+const hasColors = (value: unknown, keys: readonly string[]) =>
+  typeof value === 'object' &&
+  value !== null &&
+  keys.every(
+    (key) => typeof (value as Record<string, unknown>)[key] === 'number',
+  )
 
 export function isValidThemePalette(value: unknown): value is Theme {
   if (!value || typeof value !== 'object') {
@@ -154,25 +143,15 @@ export function isValidThemePalette(value: unknown): value is Theme {
   }
 
   const candidate = value as Partial<Theme>
-  if (typeof candidate.source !== 'number' || !candidate.schemes) {
-    return false
-  }
 
-  for (const mode of ['light', 'dark'] as const) {
-    const scheme = candidate.schemes[mode] as
-      Partial<Record<ThemeColorRole, unknown>> | undefined
-    if (!scheme || typeof scheme !== 'object') {
-      return false
-    }
-
-    for (const role of THEME_COLOR_ROLES) {
-      if (typeof scheme[role] !== 'number') {
-        return false
-      }
-    }
-  }
-
-  return true
+  return (
+    typeof candidate.source === 'number' &&
+    (['light', 'dark'] as const).every(
+      (mode) =>
+        hasColors(candidate.schemes?.[mode], THEME_COLOR_ROLES) &&
+        hasColors(candidate.syntax?.[mode], SYNTAX_ROLES),
+    )
+  )
 }
 
 export enum ThemeMode {
@@ -198,70 +177,19 @@ export const darken = (color: string, value: number) => {
 /** The prefix of the CSS variables that carry the syntax colors. */
 export const SYNTAX_CSS_VARIABLE_PREFIX = '--syntax-'
 
-// Hues the Material roles lack, pulled toward the theme's source color.
-const SYNTAX_GREEN = '#4caf50'
-const SYNTAX_ORANGE = '#ff9800'
-const SYNTAX_MAX_CHROMA = 48
-// The tones of the `primary` role, so every syntax color reads alike.
-const SYNTAX_TONES = { light: 40, dark: 80 } as const
-
 /**
  * The colors code is highlighted in. Every highlighter draws from them, so an
  * editor and a read-only code block show the same token in the same color.
  */
-export type SyntaxColors = {
-  foreground: string
-  comment: string
-  keyword: string
-  function: string
-  constant: string
-  string: string
-  stringExpression: string
-  parameter: string
-  punctuation: string
-  link: string
-  inserted: string
-  deleted: string
-  changed: string
-}
+export type SyntaxColors = Record<SyntaxRole, string>
 
 export function getSyntaxColors(
   theme: Theme,
   mode: ResolvedThemeMode,
 ): SyntaxColors {
-  const scheme = getThemeScheme(theme, mode)
-  const harmonized = (color: string) => {
-    const { hue, chroma } = Hct.fromInt(
-      Blend.harmonize(parseColor(color), theme.source),
-    )
-
-    return hexFromArgb(
-      Hct.from(
-        hue,
-        Math.min(chroma, SYNTAX_MAX_CHROMA),
-        SYNTAX_TONES[mode],
-      ).toInt(),
-    )
-  }
-
-  const green = harmonized(SYNTAX_GREEN)
-  const orange = harmonized(SYNTAX_ORANGE)
-
-  return {
-    foreground: hexFromArgb(scheme.onSurface),
-    comment: hexFromArgb(scheme.outline),
-    keyword: hexFromArgb(scheme.primary),
-    function: hexFromArgb(scheme.tertiary),
-    constant: orange,
-    string: green,
-    stringExpression: green,
-    parameter: hexFromArgb(scheme.secondary),
-    punctuation: hexFromArgb(scheme.onSurfaceVariant),
-    link: hexFromArgb(scheme.primary),
-    inserted: green,
-    deleted: hexFromArgb(scheme.error),
-    changed: orange,
-  }
+  return Object.fromEntries(
+    SYNTAX_ROLES.map((role) => [role, hexFromArgb(theme.syntax[mode][role])]),
+  ) as SyntaxColors
 }
 
 const syntaxCssVars = (theme: Theme, mode: ResolvedThemeMode) =>
@@ -313,34 +241,6 @@ export function generateThemeCssVars(theme: Theme): string {
   const darkCssVars = `:root.dark{${generateThemeCssVarsForMode(theme, ThemeMode.DARK)}}`
 
   return lightCssVars + darkCssVars
-}
-
-export function createTheme(color: string, options: CreateThemeOptions = {}) {
-  const {
-    variant = DEFAULT_THEME_VARIANT,
-    contrastLevel = DEFAULT_CONTRAST_LEVEL,
-    specVersion = DEFAULT_THEME_SPEC_VERSION,
-  } = options
-  const source = parseColor(color || DEFAULT_COLOR)
-  const sourceHct = Hct.fromInt(source)
-  const SchemeCtor = SCHEME_CONSTRUCTORS[variant]
-
-  const palette: Theme = {
-    source,
-    schemes: {
-      light: extractScheme(
-        new SchemeCtor(sourceHct, false, contrastLevel, specVersion),
-      ),
-      dark: extractScheme(
-        new SchemeCtor(sourceHct, true, contrastLevel, specVersion),
-      ),
-    },
-  }
-
-  return {
-    palette,
-    cssVars: generateThemeCssVars(palette),
-  }
 }
 
 export function getThemeScheme(

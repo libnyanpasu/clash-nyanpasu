@@ -3,9 +3,9 @@ import '@/assets/styles/tailwind.css'
 import type { ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { createTheme } from '@nyanpasu/theme'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import YamlViewer from '../src/pages/(main)/main/profiles/inspect/_modules/yaml-viewer'
+import { themeCssOf } from './theme-backend'
 
 const document_ = (lines: number) =>
   Array.from({ length: lines }, (_, i) => `key-${i}: value`).join('\n')
@@ -98,7 +98,7 @@ test('a highlighted document follows the color scheme without highlighting again
   onTestFinished,
 }) => {
   const style = document.createElement('style')
-  style.textContent = createTheme('#3e64a7').cssVars
+  style.textContent = themeCssOf('#3e64a7')
   document.head.append(style)
   const { region } = await renderViewer({ code: document_(50) }, onTestFinished)
   onTestFinished(() => {

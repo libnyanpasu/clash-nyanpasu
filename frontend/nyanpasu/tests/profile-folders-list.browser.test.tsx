@@ -41,11 +41,11 @@ vi.mock('@/pages/(main)/main/profiles/$type/index', () => ({
 }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn(), ask: vi.fn() }))
 vi.mock('@/components/providers/theme-provider', async () => {
-  const { argbFromHex, themeFromSourceColor } =
-    await import('@material/material-color-utilities')
+  const { themeOf } = await import('./theme-backend')
+  const themePalette = themeOf('#1867C0')
   return {
     useExperimentalThemeContext: () => ({
-      themePalette: themeFromSourceColor(argbFromHex('#1867C0')),
+      themePalette,
     }),
   }
 })

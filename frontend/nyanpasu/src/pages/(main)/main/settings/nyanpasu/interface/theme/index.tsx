@@ -1,14 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import {
-  toSystemThemeColor,
+  toThemeRequest,
   useExperimentalThemeContext,
   type ThemeOptions,
 } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
-import { useSystemAccentColor } from '@nyanpasu/query'
+import { useSystemAccentColor, useThemes } from '@nyanpasu/query'
+import {
+  DEFAULT_CONTRAST_LEVEL,
+  DEFAULT_THEME_SPEC_VERSION,
+  DEFAULT_THEME_VARIANT,
+  hexFromArgb,
+} from '@nyanpasu/theme'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { ThemeContrastSection } from './_modules/theme-contrast-section'
@@ -25,6 +31,14 @@ export const Route = createFileRoute(
     crumb: { title: () => m.settings_user_interface_theme_color_label() },
   },
 })
+
+// Asked for only to learn the source color "follow the system" stands for.
+const FOLLOW_SYSTEM: ThemeOptions = {
+  color: null,
+  variant: DEFAULT_THEME_VARIANT,
+  contrastLevel: DEFAULT_CONTRAST_LEVEL,
+  specVersion: DEFAULT_THEME_SPEC_VERSION,
+}
 
 const isSameThemeOptions = (a: ThemeOptions, b: ThemeOptions) =>
   a.color?.toLowerCase() === b.color?.toLowerCase() &&
@@ -44,12 +58,11 @@ function RouteComponent() {
   const dirty = !isSameThemeOptions(draft, themeOptions)
 
   const { systemAccentColor } = useSystemAccentColor()
-  const systemColor = toSystemThemeColor(systemAccentColor)
-  // The sections defer this object, so it must not change on every render.
-  const resolvedDraft = useMemo(
-    () => ({ ...draft, color: draft.color ?? systemColor }),
-    [draft, systemColor],
-  )
+  const systemTheme = useThemes([
+    toThemeRequest(FOLLOW_SYSTEM, systemAccentColor),
+  ])?.[0]
+  const systemColor = systemTheme && hexFromArgb(systemTheme.source)
+  const request = toThemeRequest(draft, systemAccentColor)
 
   // Edits made before the next render must build on each other.
   const update = (patch: Partial<ThemeOptions>) =>
@@ -79,7 +92,7 @@ function RouteComponent() {
 
       <ReadOnlyScope permissions={['settings:write']}>
         <div className="flex flex-col gap-4 px-4 pb-24">
-          <ThemePreviewSection draft={resolvedDraft} />
+          <ThemePreviewSection draft={request} />
 
           {/* The source color runs down one column beside the style and
               contrast sections once the page is wide enough. */}
@@ -103,7 +116,7 @@ function RouteComponent() {
 
               <ThemeStyleSection
                 className="@3xl:col-start-2 @3xl:row-start-1"
-                draft={resolvedDraft}
+                draft={request}
                 swatchMode={currentThemeMode}
                 onChange={(variant) => update({ variant })}
               />

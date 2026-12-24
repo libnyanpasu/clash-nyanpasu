@@ -16,18 +16,19 @@ import {
   SchemeVibrant,
   type DynamicScheme,
 } from '@material/material-color-utilities'
-import { THEME_COLOR_ROLES, type ThemeColorRole } from '../src'
-import type {
-  WasmSyntaxColors,
-  WasmTheme,
-  WasmThemeOptions,
-  WasmThemeVariant,
-} from '../src/wasm'
+import {
+  THEME_COLOR_ROLES,
+  type SyntaxScheme,
+  type Theme,
+  type ThemeColorRole,
+  type ThemeRequest,
+  type ThemeVariant,
+} from '../src'
 
 /** `DEFAULT_SOURCE` of `nyanpasu-theme`. */
 const DEFAULT_SOURCE = argbFromHex('#1867c0')
 
-const SCHEMES: Record<WasmThemeVariant, typeof SchemeTonalSpot> = {
+const SCHEMES: Record<ThemeVariant, typeof SchemeTonalSpot> = {
   tonal_spot: SchemeTonalSpot,
   expressive: SchemeExpressive,
   fidelity: SchemeFidelity,
@@ -39,7 +40,7 @@ const SCHEMES: Record<WasmThemeVariant, typeof SchemeTonalSpot> = {
   fruit_salad: SchemeFruitSalad,
 }
 
-export const VARIANTS = Object.keys(SCHEMES) as WasmThemeVariant[]
+export const VARIANTS = Object.keys(SCHEMES) as ThemeVariant[]
 
 /** A seeded generator, so that a failure can be reproduced. */
 export function mulberry32(seed: number) {
@@ -62,7 +63,7 @@ function syntax(
   source: number,
   scheme: Record<ThemeColorRole, number>,
   tone: number,
-): WasmSyntaxColors {
+): SyntaxScheme {
   const harmonized = (color: string) => {
     const { hue, chroma } = Hct.fromInt(
       Blend.harmonize(argbFromHex(color), source),
@@ -96,7 +97,7 @@ export function oracleTheme({
   variant = 'tonal_spot',
   contrastLevel = 0,
   specVersion = '2025',
-}: Partial<WasmThemeOptions> = {}): WasmTheme {
+}: Partial<ThemeRequest> = {}): Theme {
   const argb = source ?? DEFAULT_SOURCE
   const hct = Hct.fromInt(argb)
   const scheme = (isDark: boolean) =>

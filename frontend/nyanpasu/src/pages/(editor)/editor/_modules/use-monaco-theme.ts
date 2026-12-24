@@ -1,6 +1,7 @@
 import * as monaco from 'monaco-editor'
 import { useEffect } from 'react'
 import { useExperimentalThemeContext } from '@/components/providers/theme-provider'
+import { ThemeMode } from '@nyanpasu/theme'
 import { createMonacoTheme, monacoThemeName } from './monaco-theme'
 
 /**
@@ -9,15 +10,23 @@ import { createMonacoTheme, monacoThemeName } from './monaco-theme'
  */
 export function useMonacoTheme() {
   const { themePalette, currentThemeMode } = useExperimentalThemeContext()
-  const name = monacoThemeName(currentThemeMode)
+  // Until a theme has arrived, the editor takes Monaco's own for the mode.
+  const name = themePalette
+    ? monacoThemeName(currentThemeMode)
+    : currentThemeMode === ThemeMode.DARK
+      ? 'vs-dark'
+      : 'vs'
 
   // The editor asks for the theme by name before this effect has defined it
   // when the mode changes, so the theme is applied again once it exists.
   useEffect(() => {
-    monaco.editor.defineTheme(
-      name,
-      createMonacoTheme(themePalette, currentThemeMode),
-    )
+    if (themePalette) {
+      monaco.editor.defineTheme(
+        name,
+        createMonacoTheme(themePalette, currentThemeMode),
+      )
+    }
+
     monaco.editor.setTheme(name)
   }, [name, themePalette, currentThemeMode])
 

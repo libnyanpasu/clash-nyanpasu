@@ -23,7 +23,10 @@ import CustomCssProvider from '@/components/providers/custom-css-provider'
 import { FeedbackProvider } from '@/components/providers/feedback-provider'
 import { LanguageProvider } from '@/components/providers/language-provider'
 import SystemFontSync from '@/components/providers/system-font-sync'
-import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
+import {
+  ExperimentalThemeProvider,
+  useExperimentalThemeContext,
+} from '@/components/providers/theme-provider'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
 import { useMatchesAppWindow } from '@/components/window/app-window'
 import { m } from '@/paraglide/messages'
@@ -178,8 +181,13 @@ export const Route = createRootRouteWithContext<RootContext>()({
   pendingComponent: Pending,
 })
 
+// A theme that fails to arrive must not keep the window hidden.
+const THEME_WAIT_MS = 2000
+
 function WindowReadyReporter({ canRead }: { canRead: boolean }) {
   const { query } = useSettings({ enabled: canRead })
+  // Painted from the cache, or once the backend has computed it.
+  const isThemed = useExperimentalThemeContext().themePalette !== undefined
   const hasReported = useRef(false)
 
   // The main window leaves these pages out of its navigation bar, so it is
@@ -201,15 +209,26 @@ function WindowReadyReporter({ canRead }: { canRead: boolean }) {
   }, [])
 
   useEffect(() => {
-    if (
-      !isWaiting &&
-      (!canRead || query.isSuccess || query.isError) &&
-      !hasReported.current
-    ) {
-      hasReported.current = true
-      reportWindowReady()
+    if (isWaiting || (canRead && !query.isSuccess && !query.isError)) {
+      return
     }
-  }, [canRead, isWaiting, query.isSuccess, query.isError])
+
+    const report = () => {
+      if (!hasReported.current) {
+        hasReported.current = true
+        reportWindowReady()
+      }
+    }
+
+    if (!canRead || query.isError || isThemed) {
+      report()
+      return
+    }
+
+    const timeout = window.setTimeout(report, THEME_WAIT_MS)
+
+    return () => window.clearTimeout(timeout)
+  }, [canRead, isWaiting, query.isSuccess, query.isError, isThemed])
 
   return null
 }

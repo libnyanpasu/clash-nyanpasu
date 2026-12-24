@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,26 +15,26 @@ import {
   setCachedTheme,
 } from '@/utils/theme-cache'
 import { useWindowAdapter } from '@nyanpasu/platform/react'
-import { useSetting, useSettings, useSystemAccentColor } from '@nyanpasu/query'
-import type { ApplicationSettings_Serialize } from '@nyanpasu/rpc/types'
 import {
-  createTheme,
-  DEFAULT_COLOR,
+  useSetting,
+  useSettings,
+  useSystemAccentColor,
+  useThemes,
+} from '@nyanpasu/query'
+import {
+  argbFromHex,
   DEFAULT_CONTRAST_LEVEL,
   DEFAULT_THEME_SPEC_VERSION,
   DEFAULT_THEME_VARIANT,
   generateThemeCssVars,
+  hexFromArgb,
   ThemeMode,
   type ResolvedThemeMode,
   type Theme,
+  type ThemeRequest,
   type ThemeSpecVersion,
   type ThemeVariant,
 } from '@nyanpasu/theme'
-
-/** The color "follow the system" stands for, given what the host reports. */
-export const toSystemThemeColor = (accent: string | null | undefined) =>
-  // The host sends uppercase `#RRGGBB`; the picker emits lowercase.
-  accent?.toLowerCase() ?? DEFAULT_COLOR
 
 const changeHtmlThemeMode = (mode: Omit<ThemeMode, 'system'>) => {
   const root = document.documentElement
@@ -67,8 +68,6 @@ const applyRootThemeClass = (mode: ResolvedThemeMode) => {
   }
 }
 
-type SettingsThemeVariant = ApplicationSettings_Serialize['theme_variant']
-
 /** The saved values every color role is generated from. */
 export type ThemeOptions = {
   /** `null` follows the system accent color. */
@@ -78,27 +77,31 @@ export type ThemeOptions = {
   specVersion: ThemeSpecVersion
 }
 
-/** Theme options whose source color is known, ready to build a theme. */
-export type ResolvedThemeOptions = ThemeOptions & { color: string }
+/**
+ * The theme to ask the backend for while the host reports `accent`. It takes
+ * its default color when the settings follow a system with none.
+ */
+export const toThemeRequest = (
+  { color, variant, contrastLevel, specVersion }: ThemeOptions,
+  accent: string | null | undefined,
+): ThemeRequest => {
+  const source = color ?? accent
 
-// Settings spell the variants in snake_case, the theme package in camelCase.
-const toThemeVariant = (variant: SettingsThemeVariant): ThemeVariant =>
-  variant.replace(/_([a-z])/g, (_, letter: string) =>
-    letter.toUpperCase(),
-  ) as ThemeVariant
-
-const toSettingsVariant = (variant: ThemeVariant): SettingsThemeVariant =>
-  variant.replace(
-    /[A-Z]/g,
-    (letter) => `_${letter.toLowerCase()}`,
-  ) as SettingsThemeVariant
+  return {
+    source: source ? argbFromHex(source) : null,
+    variant,
+    contrastLevel,
+    specVersion,
+  }
+}
 
 const ThemeContext = createContext<{
-  themePalette: Theme
+  /** Undefined until a theme has arrived, with none cached. */
+  themePalette: Theme | undefined
   themeCssVars: string
   themeOptions: ThemeOptions
   /** The color the current theme is built from. */
-  sourceColor: string
+  sourceColor: string | undefined
   setThemeOptions: (options: ThemeOptions) => Promise<void>
   themeMode: ThemeMode
   currentThemeMode: ResolvedThemeMode
@@ -139,44 +142,9 @@ export function ExperimentalThemeProvider({
   const { systemAccentColor, isFetched } = useSystemAccentColor({
     enabled: enabled && savedColor === null,
   })
-  // `undefined` until both the settings and, if followed, the accent are known.
-  const color =
-    savedColor === null
-      ? isFetched
-        ? toSystemThemeColor(systemAccentColor)
-        : undefined
-      : savedColor
-  const variant =
-    themeVariant.value === undefined
-      ? DEFAULT_THEME_VARIANT
-      : toThemeVariant(themeVariant.value)
+  const variant = themeVariant.value ?? DEFAULT_THEME_VARIANT
   const contrastLevel = themeContrastLevel.value ?? DEFAULT_CONTRAST_LEVEL
   const specVersion = themeSpecVersion.value ?? DEFAULT_THEME_SPEC_VERSION
-
-  // The theme of the last session paints the window until the source color is
-  // known.
-  const [cachedPalette] = useState(
-    () => getCachedTheme() ?? createTheme(DEFAULT_COLOR).palette,
-  )
-
-  const palette = useMemo(
-    () =>
-      color === undefined
-        ? cachedPalette
-        : createTheme(color, { variant, contrastLevel, specVersion }).palette,
-    [color, variant, contrastLevel, specVersion, cachedPalette],
-  )
-  const cssVars = useMemo(() => generateThemeCssVars(palette), [palette])
-
-  useEffect(() => {
-    applyThemeStyle(palette)
-  }, [palette])
-
-  useEffect(() => {
-    if (palette !== cachedPalette) {
-      setCachedTheme(palette)
-    }
-  }, [palette, cachedPalette])
 
   const themeOptions = useMemo<ThemeOptions>(
     () => ({
@@ -187,6 +155,32 @@ export function ExperimentalThemeProvider({
     }),
     [savedColor, variant, contrastLevel, specVersion],
   )
+
+  // Nothing is asked until the settings and, if followed, the accent are
+  // known; the theme of the last session paints the window until then.
+  const isKnown = savedColor !== undefined && (savedColor !== null || isFetched)
+  const themes = useThemes(
+    isKnown ? [toThemeRequest(themeOptions, systemAccentColor)] : undefined,
+  )
+  const theme = themes?.[0]
+  const [cachedPalette] = useState(getCachedTheme)
+  const palette: Theme | undefined = theme ?? cachedPalette
+  const cssVars = useMemo(
+    () => (palette ? generateThemeCssVars(palette) : ''),
+    [palette],
+  )
+
+  // Written before any passive effect runs, so the window is never reported
+  // ready ahead of its stylesheet.
+  useLayoutEffect(() => {
+    applyThemeStyle(palette)
+  }, [palette])
+
+  useEffect(() => {
+    if (theme) {
+      setCachedTheme(theme)
+    }
+  }, [theme])
 
   // The setting hooks return new objects every render; the setters read
   // them through refs so the context value stays stable.
@@ -210,7 +204,7 @@ export function ExperimentalThemeProvider({
     }
 
     if (next.variant !== saved.variant) {
-      patch.theme_variant = toSettingsVariant(next.variant)
+      patch.theme_variant = next.variant
     }
 
     if (next.contrastLevel !== saved.contrastLevel) {
@@ -315,7 +309,7 @@ export function ExperimentalThemeProvider({
       themePalette: palette,
       themeCssVars: cssVars,
       themeOptions,
-      sourceColor: color ?? DEFAULT_COLOR,
+      sourceColor: palette && hexFromArgb(palette.source),
       setThemeOptions,
       themeMode: themeMode.value as ThemeMode,
       currentThemeMode,
@@ -324,7 +318,6 @@ export function ExperimentalThemeProvider({
     [
       palette,
       cssVars,
-      color,
       themeOptions,
       setThemeOptions,
       themeMode.value,

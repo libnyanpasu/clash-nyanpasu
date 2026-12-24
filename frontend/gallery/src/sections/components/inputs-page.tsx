@@ -6,13 +6,8 @@ import ScheduleRounded from '~icons/material-symbols/schedule-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
 import TagRounded from '~icons/material-symbols/tag-rounded'
 import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
-import { useState } from 'react'
-import {
-  createTheme,
-  getThemeScheme,
-  hexFromArgb,
-  ThemeMode,
-} from '@nyanpasu/theme'
+import { useMemo, useState } from 'react'
+import { getThemeScheme, hexFromArgb, ThemeMode } from '@nyanpasu/theme'
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
 import {
   AssistChip,
@@ -82,6 +77,7 @@ import {
 } from '@nyanpasu/ui'
 import { hctColorEngine } from '../../studio/hct-color-engine'
 import { PageHeader, SpecimenCard } from '../../studio/stage'
+import { buildTheme } from '../../studio/theme'
 
 const INITIAL_INPUT_CHIPS = ['DIRECT', 'HK-Edge-01', 'geosite:cn'] as const
 
@@ -140,25 +136,28 @@ const TRANSFORM_UI_SCHEMA = {
 
 const SCHEME_SWATCH_SEED = '#3e64a7'
 
-const SCHEME_SWATCHES = THEME_VARIANT_SPECS.map((variant) => {
-  const scheme = getThemeScheme(
-    createTheme(SCHEME_SWATCH_SEED, { variant: variant.id }).palette,
-    ThemeMode.LIGHT,
-  )
+// Built on render: the generator is not loaded when this module is.
+const schemeSwatches = () =>
+  THEME_VARIANT_SPECS.map((variant) => {
+    const scheme = getThemeScheme(
+      buildTheme(SCHEME_SWATCH_SEED, { variant: variant.id }),
+      ThemeMode.LIGHT,
+    )
 
-  return {
-    value: variant.id,
-    label: variant.label,
-    colors: {
-      primary: hexFromArgb(scheme.primary),
-      secondary: hexFromArgb(scheme.secondary),
-      tertiary: hexFromArgb(scheme.tertiary),
-      surface: hexFromArgb(scheme.surface),
-    },
-  }
-})
+    return {
+      value: variant.id,
+      label: variant.label,
+      colors: {
+        primary: hexFromArgb(scheme.primary),
+        secondary: hexFromArgb(scheme.secondary),
+        tertiary: hexFromArgb(scheme.tertiary),
+        surface: hexFromArgb(scheme.surface),
+      },
+    }
+  })
 
 export function InputsPage() {
+  const swatches = useMemo(schemeSwatches, [])
   const [textValue, setTextValue] = useState('127.0.0.1:7890')
   const [portValue, setPortValue] = useState<number | null>(7890)
   const [searchValue, setSearchValue] = useState('')
@@ -186,7 +185,7 @@ export function InputsPage() {
   )
   const [chipActionStatus, setChipActionStatus] = useState('Idle')
   const [pickerColor, setPickerColor] = useState('#3e64a7')
-  const [schemeVariant, setSchemeVariant] = useState('tonalSpot')
+  const [schemeVariant, setSchemeVariant] = useState('tonal_spot')
   const [secretValue, setSecretValue] = useState('nyanpasu-token-2026')
   const [dnsMode, setDnsMode] = useState('redir-host')
   const [routingCard, setRoutingCard] = useState('rule')
@@ -1085,7 +1084,7 @@ export function InputsPage() {
         description="Android Wallpaper & style color options: a selectable tile that previews a generated scheme and morphs when selected."
         code={`<ColorSchemeSwatchGroup aria-label="Color scheme" value={variant} onValueChange={setVariant}>
   <ColorSchemeSwatch
-    value="tonalSpot"
+    value="tonal_spot"
     label="Tonal Spot"
     colors={{ primary, secondary, tertiary, surface }}
   />
@@ -1096,7 +1095,7 @@ export function InputsPage() {
           value={schemeVariant}
           onValueChange={setSchemeVariant}
         >
-          {SCHEME_SWATCHES.map((swatch) => (
+          {swatches.map((swatch) => (
             <ColorSchemeSwatch key={swatch.value} {...swatch} />
           ))}
         </ColorSchemeSwatchGroup>

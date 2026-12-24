@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest'
-import { createTheme, getSyntaxColors, ThemeMode } from '@nyanpasu/theme'
+import { getSyntaxColors, ThemeMode } from '@nyanpasu/theme'
 import {
   createMonacoTheme,
   monacoThemeName,
 } from '../src/pages/(editor)/editor/_modules/monaco-theme'
+import { themeOf } from './theme-backend'
 
-const { palette } = createTheme('#3e64a7')
+const palette = themeOf('#3e64a7')
 
 test('each mode has its own theme on the matching Monaco base', () => {
   expect(monacoThemeName(ThemeMode.LIGHT)).not.toBe(

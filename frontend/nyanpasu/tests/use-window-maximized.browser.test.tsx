@@ -1,4 +1,3 @@
-import { Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import useWindowMaximized from '@/hooks/use-window-maximized'
@@ -28,16 +27,16 @@ test('a window drag asks for the maximized state once it settles', async ({
   })
   root.render(
     <QueryClientProvider client={queries}>
-      <Suspense>
-        <Consumer />
-      </Suspense>
+      <Consumer />
     </QueryClientProvider>,
   )
+  // Rendered before the state is known: nothing here can suspend.
   await expect.poll(() => container.textContent).toBe('false')
 
   const fetches = () =>
     queries.getQueryCache().find({ queryKey: ['isMaximized'] })!.state
       .dataUpdateCount
+  await expect.poll(fetches).toBe(1)
   const fetchesBefore = fetches()
   const rendersBefore = renders
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { useMatchesPlatform, useWindowAdapter } from '@nyanpasu/platform/react'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
 const IS_MAXIMIZED_QUERY_KEY = 'isMaximized'
 
@@ -9,8 +9,9 @@ export default function useWindowMaximized() {
   const appWindow = useWindowAdapter()
 
   // Only `data` is read, so the tracked query re-renders callers when the
-  // state changes, not on every fetch.
-  const { data: isMaximized, refetch } = useSuspenseQuery({
+  // state changes, not on every fetch. The first paint does not wait for it:
+  // every page's title bar asks, and would blank the window.
+  const { data: isMaximized = false, refetch } = useQuery({
     queryKey: [IS_MAXIMIZED_QUERY_KEY],
     queryFn: async () => {
       if (!appWindow) return false
@@ -21,6 +22,7 @@ export default function useWindowMaximized() {
 
       return await appWindow?.isMaximized()
     },
+    placeholderData: false,
   })
 
   const handleToggleMaximize = useCallback(async () => {

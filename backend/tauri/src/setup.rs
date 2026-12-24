@@ -235,6 +235,21 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // system proxy, hotkey and widget owners are built outside it.
     let shutdown = owners.shutdown.clone();
     let tasks = owners.tasks.clone();
+    let notifications = Arc::new(
+        tauri::async_runtime::block_on(
+            nyanpasu_core::client::activity::policy::NotificationClient::spawn(
+                Arc::new(crate::adapters::os_notification::TauriOsNotification {
+                    app: app_handle.clone(),
+                    executor: main_thread.clone(),
+                    portable: bundle_metadata.is_portable,
+                    shutdown: shutdown.clone(),
+                }),
+                shutdown.child_token(),
+                &tasks,
+            ),
+        )
+        .context(SpawnActivitySnafu)?,
+    );
     let activity =
         tauri::async_runtime::block_on(nyanpasu_core::client::activity::ActivityLogClient::spawn(
             nyanpasu_core::client::activity::ActivityArgs {
@@ -242,7 +257,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                 events: Some(Arc::new(nyanpasu_rpc::events::BusActivityEventSink::new(
                     rpc_events.clone(),
                 ))),
-                notifications: None,
+                notifications: Some(notifications.clone()),
                 notifications_enabled: true,
             },
             &tasks,
@@ -646,6 +661,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         crate::desktop::logo_easter_egg::follow_days(app_handle.clone()),
     ));
     app.manage(crate::window::WindowManager::new(app_handle.clone()));
+    notifications.activate();
     app.manage(crate::window::kinds::TrayMenuWindowController::default());
     // Construction takes all seven subscriptions before reconciliation, stream
     // activation or listener admission. The root owns every forwarding task.

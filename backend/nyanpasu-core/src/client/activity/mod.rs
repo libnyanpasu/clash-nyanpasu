@@ -5,6 +5,7 @@ mod actor;
 mod configuration;
 mod core_download;
 mod model;
+pub mod policy;
 mod runtime;
 mod summary;
 mod synchronization;

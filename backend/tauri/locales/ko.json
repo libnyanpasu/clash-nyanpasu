@@ -1,5 +1,17 @@
 {
   "_version": 1,
+  "activity": {
+    "core_stopped": "코어가 예기치 않게 종료되었습니다",
+    "unresponsive": "코어가 응답하지 않습니다",
+    "service_lost": "서비스 연결이 끊겼습니다",
+    "service_failed": "시스템 서비스를 확인하세요",
+    "refresh_failed": "구독 새로 고침에 실패했습니다",
+    "proxy_failed": "시스템 프록시를 확인하세요",
+    "sync_conflict": "동기화 충돌을 해결하세요",
+    "sync_failed": "동기화에 실패했습니다",
+    "update_failed": "업데이트에 실패했습니다",
+    "task_finished": "작업이 완료되었습니다"
+  },
   "tray": {
     "copy_env": {
       "cmd": "환경 변수 복사 (CMD)",

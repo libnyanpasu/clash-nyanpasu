@@ -1,5 +1,17 @@
 {
   "_version": 1,
+  "activity": {
+    "core_stopped": "The core stopped unexpectedly",
+    "unresponsive": "The core is unresponsive",
+    "service_lost": "Lost connection to the service",
+    "service_failed": "Check the system service",
+    "refresh_failed": "Subscription refresh failed",
+    "proxy_failed": "Check the system proxy",
+    "sync_conflict": "Resolve sync conflicts",
+    "sync_failed": "Sync failed",
+    "update_failed": "Update failed",
+    "task_finished": "Task completed"
+  },
   "tray": {
     "copy_env": {
       "cmd": "Copy Env (Cmd)",

@@ -1832,6 +1832,7 @@ dependencies = [
  "nyanpasu-ipc",
  "nyanpasu-jobs",
  "nyanpasu-logging",
+ "nyanpasu-material",
  "nyanpasu-migration",
  "nyanpasu-net",
  "nyanpasu-observers",
@@ -1846,6 +1847,7 @@ dependencies = [
  "nyanpasu-rpc-protocol",
  "nyanpasu-runtime-values",
  "nyanpasu-scripts",
+ "nyanpasu-shell-ui",
  "nyanpasu-single-instance",
  "nyanpasu-state-engine",
  "nyanpasu-sync-opendal",
@@ -7651,6 +7653,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+]
+
+[[package]]
+name = "nyanpasu-shell-ui"
+version = "0.1.0"
+dependencies = [
+ "futures-channel",
+ "futures-util",
+ "nyanpasu-local-channel",
+ "nyanpasu-material",
+ "serde",
+ "slint",
+ "snafu 0.9.2",
+ "tokio",
 ]
 
 [[package]]

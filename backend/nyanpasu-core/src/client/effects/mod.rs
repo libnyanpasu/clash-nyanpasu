@@ -1,5 +1,5 @@
 //! Peripheral effects are queued after commit and never vote on source state.
-use self::plan::{ApplicationEffectInputs, TrayView};
+use self::plan::{ApplicationEffectFields, ApplicationEffectInputs, ThemeDesired, TrayView};
 use super::NyanpasuClient;
 
 pub mod actor;
@@ -18,6 +18,11 @@ impl NyanpasuClient {
             self.inner.ports.confirmed(),
         )
         .tray_view()
+    }
+
+    /// The committed theme, as a native window follows it.
+    pub fn theme_view(&self) -> ThemeDesired {
+        ApplicationEffectFields::from(&self.inner.application.snapshot().state).theme
     }
 }
 

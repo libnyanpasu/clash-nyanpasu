@@ -1,0 +1,27 @@
+[package]
+name = 'nyanpasu-shell-ui'
+version = '0.1.0'
+description = 'The process that shows the native tray menu, and its channel to the application'
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+nyanpasu-local-channel = { path = '../nyanpasu-local-channel', features = [
+  'tokio',
+] }
+nyanpasu-material = { workspace = true }
+futures-channel = '0.3'
+futures-util = { version = '0.3', default-features = false }
+serde = { version = '1', features = ['derive'] }
+slint = { version = '=1.19.0', default-features = false, features = [
+  'std',
+  'compat-1-2',
+  'renderer-software',
+] }
+snafu = { workspace = true }
+
+[dev-dependencies]
+nyanpasu-material = { workspace = true, features = ['testing'] }
+tokio = { workspace = true, features = ['macros', 'rt-multi-thread'] }

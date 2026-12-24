@@ -80,6 +80,8 @@ nyanpasu-config = { path = '../nyanpasu-config', default-features = false, featu
 ] }
 nyanpasu-scripts = { path = '../nyanpasu-scripts', default-features = false }
 nyanpasu-utils = { workspace = true, features = ['atomic_fs', 'redb'] }
+nyanpasu-shell-ui = { path = '../nyanpasu-shell-ui' }
+nyanpasu-material = { workspace = true }
 nyanpasu-widget = { path = '../nyanpasu-widget' }
 nyanpasu-color = { workspace = true }
 nyanpasu-theme = { workspace = true, features = ['specta'] }

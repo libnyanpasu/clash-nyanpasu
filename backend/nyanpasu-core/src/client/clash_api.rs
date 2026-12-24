@@ -5,6 +5,7 @@ use clash_api::{
     Delay, DelayQuery, DnsQuery, DnsRecordType, DnsResponse, ExpectedStatus, IndexMap,
     ProviderName, ProxyName,
 };
+use futures::StreamExt as _;
 use nyanpasu_config::application::NyanpasuAppConfig;
 use nyanpasu_contracts::net::{OutboundPolicy, is_forbidden_public_ip, validate_outbound_url};
 use nyanpasu_core_manager::CoreKind;
@@ -21,8 +22,18 @@ use crate::clash::{
 
 use super::{ClashReadError, NyanpasuClient};
 
+/// How many members of a pinned group are tested at once.
+const PINNED_GROUP_TESTS: usize = 8;
+
 /// Used only when the app config's default test URL is empty too.
 const FALLBACK_LATENCY_TEST_URL: &str = "http://www.gstatic.com/generate_204";
+
+fn app_latency_test_url(app: &NyanpasuAppConfig) -> &str {
+    match app.default_latency_test.as_str() {
+        "" => FALLBACK_LATENCY_TEST_URL,
+        url => url,
+    }
+}
 
 /// A test's URL is the caller's, else the group's own, else the app's default; its timeout is
 /// always the app's. `group_url` is configuration that never leaves the backend.
@@ -111,12 +122,7 @@ impl NyanpasuClient {
     }
     /// The URL a test without an explicit one uses, as in `delay_query`.
     async fn default_latency_test_url(&self) -> Result<String> {
-        let url = self.get_app_config().await?.default_latency_test;
-        Ok(if url.is_empty() {
-            FALLBACK_LATENCY_TEST_URL.into()
-        } else {
-            url
-        })
+        Ok(app_latency_test_url(&self.get_app_config().await?).to_owned())
     }
     pub async fn proxy_providers(
         &self,
@@ -162,6 +168,12 @@ impl NyanpasuClient {
     }
     pub fn proxies_snapshot(&self) -> crate::clash::proxies::Proxies {
         self.inner.proxies.snapshot()
+    }
+    /// The [`Self::proxies_snapshot`] in the form [`Self::get_proxies`]
+    /// returns: its delays are under the groups' delay keys.
+    pub fn keyed_proxies_snapshot(&self) -> crate::clash::proxies::Proxies {
+        self.proxies_snapshot()
+            .trim_for_frontend(app_latency_test_url(&self.app_config_snapshot()))
     }
     pub fn subscribe_proxy_changes(&self) -> tokio::sync::watch::Receiver<()> {
         self.inner.proxies.subscribe()
@@ -319,6 +331,59 @@ impl NyanpasuClient {
         // which the tray and the proxies snapshot show.
         self.request_proxy_refresh();
         Ok(delay?)
+    }
+
+    /// Tests every member of `group` with its own settings and leaves its
+    /// selection alone. The results are in the next proxies snapshot.
+    pub async fn test_group(&self, group: &str) -> Result<(), ClashReadError> {
+        // The cached snapshot can predate a pin made in another client.
+        let proxies = self.refresh_proxies().await?;
+        let target = proxies
+            .global
+            .iter()
+            .chain(&proxies.groups)
+            .find(|candidate| candidate.name.as_str() == group)
+            .ok_or(ClashReadError::UnknownGroup)?;
+        let expected = target
+            .expected_status
+            .clone()
+            .filter(|status| status != "*");
+        // Mihomo and Meow clear a pin before they test a group, so a pinned
+        // group tests its members one by one instead.
+        if target.fixed.is_none() {
+            self.group_delay(group.to_owned(), None, expected).await?;
+            return Ok(());
+        }
+        let answered = futures::stream::iter(target.all.clone())
+            .map(|name| {
+                let provider = proxies
+                    .nodes
+                    .get(&name)
+                    .and_then(|node| node.provider.clone());
+                let expected = expected.clone();
+                async move {
+                    // The core records a failed test in the node's history,
+                    // which is where every result is read from.
+                    self.proxy_delay(
+                        name.as_str().to_owned(),
+                        provider,
+                        Some(group.to_owned()),
+                        None,
+                        expected,
+                    )
+                    .await
+                    .is_ok()
+                }
+            })
+            .buffer_unordered(PINNED_GROUP_TESTS)
+            .fold(false, |any, answered| std::future::ready(any || answered))
+            .await;
+        // No answer at all is a failure, as it is for the group request.
+        if answered {
+            Ok(())
+        } else {
+            Err(ClashReadError::DelayTestFailed)
+        }
     }
 
     /// Tests every member of `group`; see [`Self::proxy_delay`].
@@ -674,5 +739,86 @@ mod tests {
                 serde_json::from_value(serde_json::json!({"name":"p","ruleCount":count})).unwrap();
             assert!(rule_provider_item(provider).is_err());
         }
+    }
+
+    /// The tests a core is asked for by a group test, in the order of their
+    /// paths. `fixed` is the member the user pinned, if any.
+    async fn group_test_requests(fixed: &str) -> Vec<String> {
+        use std::sync::{Arc, Mutex};
+
+        use axum::{
+            Json, Router,
+            extract::{Path, RawQuery},
+            http::StatusCode,
+            routing::get,
+        };
+        use serde_json::json;
+
+        use crate::{
+            actor_v2::test_support::{endpoint, server},
+            client::{NyanpasuClient, test_support},
+        };
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        // One member that fails does not end the test of the others.
+        let record = |kind: &'static str| {
+            let requests = requests.clone();
+            get(
+                move |Path(name): Path<String>, RawQuery(query): RawQuery| async move {
+                    assert!(query.unwrap_or_default().contains("expected=204"));
+                    requests.lock().unwrap().push(format!("{kind}/{name}"));
+                    let status = match name.as_str() {
+                        "REJECT" => StatusCode::GATEWAY_TIMEOUT,
+                        _ => StatusCode::OK,
+                    };
+                    (status, Json(json!({"delay": 1})))
+                },
+            )
+        };
+        let node = |name: &str| json!({"name": name, "type": "Direct", "udp": true, "history": []});
+        let mut group = node("Auto");
+        group["type"] = json!("URLTest");
+        group["all"] = json!(["DIRECT", "REJECT"]);
+        group["now"] = json!("DIRECT");
+        group["fixed"] = json!(fixed);
+        group["expectedStatus"] = json!("204");
+        let proxies =
+            json!({"proxies": {"Auto": group, "DIRECT": node("DIRECT"), "REJECT": node("REJECT")}});
+        let router = Router::new()
+            .route("/proxies", get(move || async { Json(proxies) }))
+            .route(
+                "/providers/proxies",
+                get(|| async { Json(json!({"providers": {}})) }),
+            )
+            .route("/group/{name}/delay", record("group"))
+            .route("/proxies/{name}/delay", record("node"));
+        let (url, server) = server(router).await;
+        let dir = tempfile::tempdir().unwrap();
+        let args = test_support::test_client_args_with_endpoint(
+            &dir,
+            endpoint(url),
+            test_support::profile_test_adapters(&dir),
+        )
+        .await;
+        let client = NyanpasuClient::try_new(args).await.unwrap();
+
+        client.test_group("Auto").await.unwrap();
+        assert_eq!(
+            client.test_group("Missing").await.unwrap_err(),
+            ClashReadError::UnknownGroup
+        );
+        server.abort();
+        let mut requests = requests.lock().unwrap().clone();
+        requests.sort();
+        requests
+    }
+
+    #[tokio::test]
+    async fn a_pinned_group_is_tested_without_the_request_that_clears_its_pin() {
+        assert_eq!(group_test_requests("").await, ["group/Auto"]);
+        assert_eq!(
+            group_test_requests("DIRECT").await,
+            ["node/DIRECT", "node/REJECT"]
+        );
     }
 }

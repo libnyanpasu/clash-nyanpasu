@@ -255,7 +255,10 @@ async fn update(
 
 /// The appearance `theme` asks for now, with the system's accent color read
 /// for a theme without a color of its own.
-async fn current_appearance(theme: &ThemeDesired, accent: &dyn AccentColorQuery) -> Appearance {
+pub(in crate::adapters) async fn current_appearance(
+    theme: &ThemeDesired,
+    accent: &dyn AccentColorQuery,
+) -> Appearance {
     let accent = match theme.options.source {
         Some(_) => None,
         None => accent_color(accent).await,

@@ -57,6 +57,26 @@
     "tun_mode": "TUN Mode",
     "transparent_proxy": "Transparent Proxy"
   },
+  "tray_menu": {
+    "copy_env": "Copy Env",
+    "shell": "Shell",
+    "cmd": "Cmd",
+    "pwsh": "PowerShell",
+    "restart": "Restart",
+    "test_delay": "Test Delay",
+    "timeout": "Timeout",
+    "direct_note": "Direct mode does not use proxies",
+    "failed": {
+      "transparent_proxy": "Transparent proxy did not switch",
+      "select_node": "Could not select the node",
+      "clear_fixed": "Could not restore automatic selection",
+      "test_delay": "The delay test failed",
+      "copy_env": "Could not copy the environment variables",
+      "open_dir": "Could not open the directory",
+      "restart_core": "Could not restart the core",
+      "menu": "Could not show the tray menu"
+    }
+  },
   "widget": {
     "rule": "Rule",
     "global": "Global",

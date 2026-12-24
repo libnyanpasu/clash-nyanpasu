@@ -33,6 +33,7 @@ use crate::{
         main_thread::TauriMainThread,
         rpc_host::DesktopAccentColor,
         script_extensions::DesktopScriptExtensions,
+        shell_ui::{ClientTrayMenuCommands, ClientTrayMenuSource, ProcessShellUiHost},
         ui_effects::adapters::{
             RustI18nLocaleSink, TauriTrayRefresher, TauriWidgetController, TracingLoggerRefresher,
         },
@@ -42,6 +43,7 @@ use crate::{
         effects::{ports::LocaleSink, presentation::PresentationEffectExecutor},
         hotkey::{HotkeyArgs, HotkeyClient},
         main_thread::MainThreadExecutor,
+        shell_ui::{ShellUiArgs, ShellUiClient},
     },
     utils::init::logging::ReloadSignal,
 };
@@ -201,6 +203,10 @@ pub(crate) enum Error {
     #[snafu(display("failed to build client"))]
     BuildClient {
         source: nyanpasu_core::client::SetupError,
+    },
+    #[snafu(display("failed to spawn shell UI"))]
+    SpawnShellUi {
+        source: crate::desktop::shell_ui::Error,
     },
     #[snafu(display("failed to install widget"))]
     InstallWidget {
@@ -676,7 +682,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     }
     app.manage(crate::window::WindowManager::new(
         app_handle.clone(),
-        accent_color,
+        accent_color.clone(),
     ));
     app.manage(crate::desktop::section_windows::SectionWindows::default());
     notifications.activate();
@@ -712,6 +718,21 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     tauri::async_runtime::spawn(track_until_shutdown(&tasks, &shutdown, async move {
         widget_controller.follow_accent().await;
     }));
+    drop(span);
+    // The tray opens it, and nothing builds the tray before this function ends.
+    let span = tracing::info_span!("spawn_shell_ui").entered();
+    let shell_ui = tauri::async_runtime::block_on(ShellUiClient::spawn(ShellUiArgs {
+        host: Arc::new(ProcessShellUiHost),
+        source: Arc::new(ClientTrayMenuSource::new(client.clone(), accent_color)),
+        commands: Arc::new(ClientTrayMenuCommands::new(
+            client.clone(),
+            app_handle.clone(),
+        )),
+        shutdown: shutdown.child_token(),
+        tasks: tasks.clone(),
+    }))
+    .context(SpawnShellUiSnafu)?;
+    app.manage(shell_ui);
     drop(span);
     app.manage(client);
 

@@ -147,6 +147,57 @@ function EnableDashboardEditing({ children }: PropsWithChildren) {
   return children
 }
 
+test('widgets show before their saved configuration has been read', async () => {
+  localStorage.clear()
+  const harness = createRpcHarness({ '4x5': smallLayout })
+  const read = harness.rpc.getStorageItem
+  let answer = () => {}
+  vi.spyOn(harness.rpc, 'getStorageItem').mockImplementation((key) =>
+    key === 'dashboard-widget-configs'
+      ? new Promise((resolve) => {
+          answer = () => resolve({ value: null, revision: 0 })
+        })
+      : read(key),
+  )
+  const queryClient = new QueryClient()
+  const container = document.createElement('div')
+  container.style.cssText =
+    'display:flex;flex-direction:column;width:352px;height:432px;'
+  document.body.append(container)
+  const root = createRoot(container)
+  onTestFinished(async () => {
+    await act(async () => root.unmount())
+    container.remove()
+    queryClient.clear()
+    harness.rpc.dispose()
+    localStorage.clear()
+  })
+
+  const DashboardPage = DashboardRoute.options.component!
+  await act(async () => {
+    root.render(
+      <TestQueryProvider client={queryClient} rpc={harness.rpc}>
+        <DashboardProvider>
+          <ContextMenuProvider>
+            <DashboardPage />
+          </ContextMenuProvider>
+        </DashboardProvider>
+      </TestQueryProvider>,
+    )
+  })
+
+  await expect
+    .poll(() => container.querySelectorAll('[data-layout-widget]').length)
+    .toBe(3)
+  // The answer updates the widgets in place.
+  const widget = container.querySelector('[data-layout-widget]')
+  await act(async () => answer())
+  expect(harness.rpc.getStorageItem).toHaveBeenCalledWith(
+    'dashboard-widget-configs',
+  )
+  expect(container.querySelector('[data-layout-widget]')).toBe(widget)
+})
+
 test('dashboard picks its source again once a resize settles and saves effective bounds after an edit', async () => {
   localStorage.clear()
   const legacyStorage = { '4x5': smallLayout, '8x6': largerLayout }

@@ -119,6 +119,30 @@ test('the cached theme paints until the theme color loads', async ({
   )
 })
 
+test('a new theme keeps its place before later user styles', async ({
+  onTestFinished,
+}) => {
+  localStorage.clear()
+  settings.theme_color = '#ff0000'
+  const view = await render(<Harness />)
+  onTestFinished(() => view.unmount())
+  await expect.poll(() => customStyle()).toBeTruthy()
+
+  const userStyle = document.createElement('style')
+  document.head.appendChild(userStyle)
+  onTestFinished(() => userStyle.remove())
+  const before = customStyle()
+
+  settings.theme_color = '#00ff00'
+  rerender()
+  await expect.poll(() => customStyle()).not.toBe(before)
+  expect(
+    document
+      .getElementById('custom-theme')!
+      .compareDocumentPosition(userStyle) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
 test('the theme follows every saved option', async ({ onTestFinished }) => {
   settings.theme_color = '#ff0000'
   settings.theme_variant = 'fruit_salad'

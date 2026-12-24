@@ -1,6 +1,6 @@
 import { isCustomCssStyleId } from '@/utils/custom-css-items'
 import { CACHED_LANGUAGE_STORAGE_KEY } from '@/utils/language'
-import { THEME_CACHE_KEY } from '@/utils/theme-cache'
+import { applyThemeStyle, THEME_CACHE_KEY } from '@/utils/theme-cache'
 import { clearKvStorageLocalCache } from '@nyanpasu/query'
 import type { QueryClient } from '@tanstack/react-query'
 import type { RpcDescribeSnapshot, RpcPrincipal } from './capabilities'
@@ -70,6 +70,7 @@ export function clearPrincipalState(queryClient: QueryClient) {
   } catch {
     // ignore security errors
   }
+  applyThemeStyle(undefined)
   document.head
     .querySelectorAll<HTMLStyleElement>('style[id]')
     .forEach((element) => {

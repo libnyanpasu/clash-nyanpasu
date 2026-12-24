@@ -8,8 +8,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { insertStyle } from '@/utils/styled'
-import { getCachedTheme, setCachedTheme } from '@/utils/theme-cache'
+import {
+  applyThemeStyle,
+  getCachedTheme,
+  setCachedTheme,
+} from '@/utils/theme-cache'
 import { useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSetting, useSettings, useSystemAccentColor } from '@nyanpasu/query'
 import type { ApplicationSettings_Serialize } from '@nyanpasu/rpc/types'
@@ -26,8 +29,6 @@ import {
   type ThemeSpecVersion,
   type ThemeVariant,
 } from '@nyanpasu/theme'
-
-const CUSTOM_THEME_KEY = 'custom-theme' as const
 
 /** The color "follow the system" stands for, given what the host reports. */
 export const toSystemThemeColor = (accent: string | null | undefined) =>
@@ -167,10 +168,9 @@ export function ExperimentalThemeProvider({
   )
   const cssVars = useMemo(() => generateThemeCssVars(palette), [palette])
 
-  // automatically insert custom theme css vars into document head
   useEffect(() => {
-    insertStyle(CUSTOM_THEME_KEY, cssVars)
-  }, [cssVars])
+    applyThemeStyle(palette)
+  }, [palette])
 
   useEffect(() => {
     if (palette !== cachedPalette) {

@@ -7,10 +7,7 @@ import {
   useEffect,
   useRef,
 } from 'react'
-import LogoSvg from '@/assets/image/logo.svg?react'
-import { useMatchesPlatform } from '@nyanpasu/platform/react'
-import { useLogoEasterEgg } from '@nyanpasu/query'
-import { LogoEasterEggAccessory } from './logo-easter-egg'
+import LogoArt from './logo-art'
 
 const FAST_SPRING = [0.22, 1, 0.36, 1] as const // fast attack, soft landing
 const DRAMATIC_PRESENT = [0.2, 0.8, 0.2, 1] as const // dramatic entrance
@@ -45,10 +42,6 @@ export default function AnimatedLogo({
   const indeterminateRef = useRef(false)
   const swayTargetRef = useRef<HTMLDivElement>(null)
   const swayRef = useRef<Animation | null>(null)
-
-  const isDesktop = useMatchesPlatform('desktop')
-  const { query: easterEggQuery } = useLogoEasterEgg({ enabled: isDesktop })
-  const easterEgg = easterEggQuery.data
 
   const stopSway = useCallback(() => {
     swayRef.current?.cancel()
@@ -243,12 +236,7 @@ export default function AnimatedLogo({
         className="relative h-full w-full"
         data-tauri-drag-region
       >
-        <LogoSvg
-          className="logo-colorized h-full w-full"
-          data-tauri-drag-region
-        />
-
-        {easterEgg != null && <LogoEasterEggAccessory egg={easterEgg} />}
+        <LogoArt data-tauri-drag-region />
       </div>
     </motion.div>
   )

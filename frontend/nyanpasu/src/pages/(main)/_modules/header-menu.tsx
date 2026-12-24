@@ -8,7 +8,7 @@ import {
   DropdownMenuPillTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { Menubar, menubarTriggerVariants } from '@nyanpasu/ui/menubar'
-import LogoSvg from '@/assets/image/logo.svg?react'
+import LogoArt from '@/components/logo/logo-art'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
@@ -75,11 +75,13 @@ export function HeaderTitleMenu({ className }: { className?: string }) {
           className="flex min-w-0 items-center gap-2"
           data-slot="app-header-logo-container"
         >
-          <LogoSvg
-            className="logo-colorized size-5 shrink-0"
+          <span
+            className="relative size-5 shrink-0"
             data-slot="app-header-logo"
             aria-hidden="true"
-          />
+          >
+            <LogoArt />
+          </span>
 
           <span
             className="truncate text-base font-bold text-nowrap"

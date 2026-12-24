@@ -55,6 +55,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     value: { global: false, direct: false, rule: true, script: false },
     upsert: vi.fn(),
   }),
+  useLogoEasterEgg: () => ({ query: { data: 'christmas_hat' } }),
 }))
 vi.mock('@/services/rpc', () => ({ rpc: { collectLogs: fakes.collectLogs } }))
 vi.mock('../src/pages/(main)/_modules/help-links', () => ({
@@ -180,6 +181,13 @@ test('compact titlebar pill menu exposes file, settings submenus, help, and upda
   await expect
     .element(trigger)
     .toHaveAttribute('data-slot', 'dropdown-menu-pill-trigger')
+  expect(
+    trigger
+      .element()
+      .querySelector(
+        '[data-slot="app-header-logo"] [data-slot="app-logo-easter-egg"]',
+      ),
+  ).not.toBeNull()
 
   await trigger.click()
 

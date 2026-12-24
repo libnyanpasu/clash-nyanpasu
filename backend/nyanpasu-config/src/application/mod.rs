@@ -282,7 +282,7 @@ pub struct NyanpasuAppConfig {
     #[serde(default = "default_max_log_file_size")]
     pub max_log_file_size: u64,
 
-    /// Check update when app launch
+    /// Check periodically for application updates on the selected release channel.
     pub enable_auto_check_update: bool,
 
     /// Download application updates automatically after they are found

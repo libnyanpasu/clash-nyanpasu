@@ -9320,7 +9320,7 @@ export type NyanpasuAppConfig_Deserialize = {
   max_log_files: number
   /**  单个日志文件的大小上限，单位：MiB */
   max_log_file_size?: number
-  /**  Check update when app launch */
+  /**  Check periodically for application updates on the selected release channel. */
   enable_auto_check_update: boolean
   /**  Download application updates automatically after they are found */
   enable_auto_download_update?: boolean
@@ -9483,7 +9483,7 @@ export type NyanpasuAppConfig_Serialize = {
   max_log_files: number
   /**  单个日志文件的大小上限，单位：MiB */
   max_log_file_size: number
-  /**  Check update when app launch */
+  /**  Check periodically for application updates on the selected release channel. */
   enable_auto_check_update: boolean
   /**  Download application updates automatically after they are found */
   enable_auto_download_update: boolean

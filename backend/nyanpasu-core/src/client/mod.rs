@@ -759,6 +759,10 @@ impl NyanpasuClient {
             app_update_event_sink.unwrap_or_else(|| Arc::new(app_update::NoopAppUpdateEventSink));
         let app_updater = app_update::AppUpdateClient::spawn(
             app_update::AppUpdateArgs {
+                clock: Arc::new(jiff::Timestamp::now),
+                jitter: || uuid::Uuid::new_v4().as_fields().0,
+                check_store: Arc::new(session_state.clone()),
+                schedule_auto_checks: true,
                 backend: app_update_backend,
                 events: app_update_events,
                 activity: Some(activity.reporter(activity::Producer::AppUpdate)),

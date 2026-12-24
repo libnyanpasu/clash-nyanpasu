@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use camino::Utf8PathBuf;
 use nyanpasu_config::state::{
-    PersistentState, PersistentStatePatch,
+    AppUpdateCheckState, PersistentState, PersistentStatePatch,
     window::{WindowLabel, WindowState},
 };
 use nyanpasu_contracts::bundle_metadata::BundleMetadata;
@@ -163,6 +163,22 @@ impl SessionStateClient {
     }
 }
 
+#[async_trait::async_trait]
+impl super::app_update::CheckStore for SessionStateClient {
+    fn load(&self) -> AppUpdateCheckState {
+        self.inner.snapshot.load().state.app_update.clone()
+    }
+
+    async fn save(&self, check: AppUpdateCheckState) -> anyhow::Result<()> {
+        self.patch(PersistentStatePatch {
+            app_update: Some(check),
+            ..PersistentStatePatch::default()
+        })
+        .await?;
+        Ok(())
+    }
+}
+
 /// The entry `save_main_window` writes: the one under the main window label.
 fn main_window_geometry(state: &PersistentState, metadata: &BundleMetadata) -> Option<WindowState> {
     state
@@ -200,6 +216,39 @@ mod tests {
         .await
         .expect("session state client should be created");
         (client, dir)
+    }
+
+    #[tokio::test]
+    async fn app_update_history_round_trips_without_replacing_window_geometry() {
+        use crate::client::app_update::CheckStore as _;
+
+        let dir = tempdir().unwrap();
+        let path = temp_config_path(&dir);
+        std::fs::write(&path, "window_state: {}\n").unwrap();
+        let client =
+            SessionStateClient::new(path.clone(), CancellationToken::new(), &TaskTracker::new())
+                .await
+                .unwrap();
+        assert_eq!(client.load(), AppUpdateCheckState::default());
+        client.save_window("main", geometry(42)).await.unwrap();
+        let check = AppUpdateCheckState {
+            checked_channel: Some(nyanpasu_config::application::ReleaseChannel::Beta),
+            last_successful_check_at: Some("2026-12-20T00:00:00Z".into()),
+            offer_hint: Some(nyanpasu_config::state::AppUpdateOfferHint {
+                sources: vec![nyanpasu_config::application::UpdateSource::Github],
+                version: "2.1.0-beta.1".into(),
+                published_at: None,
+            }),
+        };
+        client.save(check.clone()).await.unwrap();
+        let saved = nyanpasu_migration::session_state::read(path.as_std_path())
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.app_update, check);
+        assert_eq!(
+            main_window_geometry(&saved, &TEST_BUNDLE_METADATA),
+            Some(geometry(42))
+        );
     }
 
     #[tokio::test]
@@ -249,6 +298,7 @@ mod tests {
                 (WindowLabel("editor-css".into()), geometry(1)),
                 (WindowLabel("main".into()), geometry(2)),
             ]),
+            ..PersistentState::default()
         };
         assert_eq!(
             main_window_geometry(&state, &TEST_BUNDLE_METADATA),
@@ -263,6 +313,7 @@ mod tests {
 
         let without_main = PersistentState {
             window_state: BTreeMap::from([(WindowLabel("editor-css".into()), geometry(1))]),
+            ..PersistentState::default()
         };
         assert_eq!(
             main_window_geometry(&without_main, &TEST_BUNDLE_METADATA),

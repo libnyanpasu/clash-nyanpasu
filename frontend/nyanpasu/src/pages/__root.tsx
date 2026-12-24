@@ -38,6 +38,7 @@ import {
   publicDegradationReasonMessage,
 } from '@/utils/ipc-error'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
+import { windowBoot } from '@/utils/window-boot'
 import {
   createEmbedHostAdapter,
   detectRuntime,
@@ -438,6 +439,7 @@ export default function App() {
   return (
     <RootPlatformBoundary>
       <AuthBootstrapGate
+        initialSnapshot={windowBoot.constants?.describe}
         describe={() => rpc.rpcDescribe()}
         queryClient={queryClient}
         renderError={(error, retry) => (

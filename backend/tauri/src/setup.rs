@@ -684,10 +684,11 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         }));
     }
     // Before the window manager, so no window exists that cannot call it.
-    register_unified_rpc(app, &client, owners).context(RegisterRpcSnafu)?;
+    let desktop_rpc = register_unified_rpc(app, &client, owners).context(RegisterRpcSnafu)?;
     app.manage(crate::window::WindowManager::new(
         app_handle.clone(),
         client.clone(),
+        desktop_rpc,
         accent_color.clone(),
     ));
     app.manage(crate::desktop::section_windows::SectionWindows::default());
@@ -833,7 +834,7 @@ fn register_unified_rpc<M: tauri::Manager<tauri::Wry>>(
     app: &M,
     client: &NyanpasuClient,
     owners: &StartupOwners,
-) -> Result<(), UnifiedRpcError> {
+) -> Result<crate::unified_rpc::native::DesktopRpc, UnifiedRpcError> {
     let dependencies = nyanpasu_rpc::registry::RpcDependencies {
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
@@ -881,8 +882,8 @@ fn register_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         owners.shutdown.clone(),
     )
     .context(BuildRpcSnafu)?;
-    snafu::ensure!(app.manage(desktop), RegisterStateSnafu);
-    Ok(())
+    snafu::ensure!(app.manage(desktop.clone()), RegisterStateSnafu);
+    Ok(desktop)
 }
 
 /// Lets both listeners follow the persisted remote-access settings. It reads

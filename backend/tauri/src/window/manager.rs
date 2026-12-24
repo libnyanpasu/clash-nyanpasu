@@ -4,13 +4,14 @@
 
 use super::{
     AppWindow, WindowHooks, WindowParams,
-    boot::WindowBoot,
+    boot::{WindowBoot, page_origin},
     engine,
     table::{Opened, WindowPresentation, WindowTable},
 };
 use crate::{
     adapters::rpc_host::{DesktopAccentColor, accent_argb},
     log_err, trace_err,
+    unified_rpc::native::DesktopRpc,
 };
 use anyhow::Result;
 use nyanpasu_config::application::WindowCloseBehavior;
@@ -31,6 +32,7 @@ type Table = WindowTable<Arc<dyn WindowHooks>>;
 pub struct WindowManager {
     app_handle: AppHandle,
     client: NyanpasuClient,
+    rpc: DesktopRpc,
     accent: Arc<DesktopAccentColor>,
     table: Mutex<Table>,
 }
@@ -39,11 +41,13 @@ impl WindowManager {
     pub fn new(
         app_handle: AppHandle,
         client: NyanpasuClient,
+        rpc: DesktopRpc,
         accent: Arc<DesktopAccentColor>,
     ) -> Self {
         Self {
             app_handle,
             client,
+            rpc,
             accent,
             table: Mutex::new(Table::default()),
         }
@@ -284,7 +288,8 @@ impl WindowManager {
             .accent
             .known()
             .map(|color| color.as_deref().and_then(accent_argb));
-        match WindowBoot::new(&self.client, &app_config, accent).script() {
+        let boot = WindowBoot::new(&self.client, self.rpc.describe(label), &app_config, accent);
+        match boot.script(&page_origin(app_handle)) {
             Ok(script) => builder = builder.initialization_script(script),
             Err(error) => tracing::warn!(%error, %label, "failed to write the boot data"),
         }

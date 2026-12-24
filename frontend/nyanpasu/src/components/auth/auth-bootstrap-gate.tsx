@@ -9,6 +9,7 @@ import {
 } from './capabilities'
 import {
   PRINCIPAL_MARKER_KEY,
+  principalKey,
   reconcilePrincipalMarker,
 } from './principal-marker'
 import {
@@ -17,6 +18,11 @@ import {
 } from './session-exit'
 
 export interface AuthBootstrapGateProps {
+  /**
+   * The snapshot the shell handed this window, already reconciled with the
+   * persisted state. Nothing is described then, and the first render is ready.
+   */
+  initialSnapshot?: RpcDescribeSnapshot
   /** Resolves this page runtime's `rpc_describe` snapshot. */
   describe: () => Promise<RpcDescribeSnapshot>
   /** The page's query client, cleared when the principal changed. */
@@ -48,6 +54,7 @@ function isUnauthorized(error: unknown) {
  * the previous one persisted, and only then do `children` render.
  */
 export function AuthBootstrapGate({
+  initialSnapshot,
   describe,
   queryClient,
   navigateToLogin = defaultNavigateToLogin,
@@ -56,10 +63,22 @@ export function AuthBootstrapGate({
   renderError,
   children,
 }: AuthBootstrapGateProps) {
-  const [state, setState] = useState<GateState>({ status: 'pending' })
+  const [state, setState] = useState<GateState>(() =>
+    initialSnapshot
+      ? {
+          status: 'ready',
+          snapshot: initialSnapshot,
+          marker: principalKey(initialSnapshot),
+        }
+      : { status: 'pending' },
+  )
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    // Not reconciled again: a storage that refused the marker would have what
+    // the window was handed cleared as another principal's.
+    if (initialSnapshot) return
+
     let cancelled = false
     setState({ status: 'pending' })
 

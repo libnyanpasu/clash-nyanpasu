@@ -3913,9 +3913,51 @@ export type BlockedItem = {
   reason: SyncBlockedReason
 }
 
-export type BootTheme = {
-  mode: ThemeMode
-  palette: Theme
+/**  Fixed for the life of the process, so every load may read it. */
+export type BootConstants = BootConstants_Serialize | BootConstants_Deserialize
+
+/**  Fixed for the life of the process, so every load may read it. */
+export type BootConstants_Deserialize = {
+  /**  The answer to `rpc_describe`. */
+  describe: RpcDescribeResponse_Deserialize
+  is_appimage: boolean
+}
+
+/**  Fixed for the life of the process, so every load may read it. */
+export type BootConstants_Serialize = {
+  /**  The answer to `rpc_describe`. */
+  describe: RpcDescribeResponse_Serialize
+  is_appimage: boolean
+}
+
+/**
+ *  As it was when the window was built, all from one configuration snapshot.
+ *  Only the first load may read it: a reload runs the same script again.
+ */
+export type BootState = BootState_Serialize | BootState_Deserialize
+
+/**
+ *  As it was when the window was built, all from one configuration snapshot.
+ *  Only the first load may read it: a reload runs the same script again.
+ */
+export type BootState_Deserialize = {
+  settings: ApplicationSettings_Deserialize
+  first_run: FirstRunStatus_Deserialize
+  usage_notice_required: boolean
+  /**  `None` while the theme follows an accent color that is not yet known. */
+  palette?: Theme | null
+}
+
+/**
+ *  As it was when the window was built, all from one configuration snapshot.
+ *  Only the first load may read it: a reload runs the same script again.
+ */
+export type BootState_Serialize = {
+  settings: ApplicationSettings_Serialize
+  first_run: FirstRunStatus_Serialize
+  usage_notice_required: boolean
+  /**  `None` while the theme follows an accent color that is not yet known. */
+  palette: Theme | null
 }
 
 export type BrandVersion = {
@@ -17023,11 +17065,13 @@ export type WifiUnavailable =
 export type WindowBoot = WindowBoot_Serialize | WindowBoot_Deserialize
 
 export type WindowBoot_Deserialize = {
-  theme?: BootTheme | null
+  constants: BootConstants_Deserialize
+  state: BootState_Deserialize
 }
 
 export type WindowBoot_Serialize = {
-  theme: BootTheme | null
+  constants: BootConstants_Serialize
+  state: BootState_Serialize
 }
 
 /**  What closing a window does. */

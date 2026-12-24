@@ -104,6 +104,24 @@ impl specta::function::FunctionArg for RpcCaller {
 
 const RPC_DESCRIBE_PROTOCOL_VERSION: u32 = nyanpasu_rpc_protocol::frame::PROTOCOL_VERSION;
 
+fn describe(
+    server: &ServerInfo,
+    commands: &CommandHandlers,
+    authority: Authority<'_>,
+    target: RpcTarget,
+    auth: &AuthContext,
+) -> RpcDescribeResponse {
+    RpcDescribeResponse {
+        protocol: RPC_DESCRIBE_PROTOCOL_VERSION,
+        server: server.clone(),
+        transport: target,
+        principal: auth.principal.clone(),
+        role: auth.role,
+        permissions: auth.permissions,
+        commands: crate::permission::describe_commands(commands, authority, target, auth),
+    }
+}
+
 /// Host and caller snapshot injected into [`crate::commands::meta::rpc_describe`].
 pub struct RpcDescribeContext {
     response: RpcDescribeResponse,
@@ -154,20 +172,13 @@ impl RpcCallMeta {
     #[must_use]
     pub fn describe_context(&self, auth: &AuthContext) -> RpcDescribeContext {
         RpcDescribeContext {
-            response: RpcDescribeResponse {
-                protocol: RPC_DESCRIBE_PROTOCOL_VERSION,
-                server: self.server.clone(),
-                transport: self.target,
-                principal: auth.principal.clone(),
-                role: auth.role,
-                permissions: auth.permissions,
-                commands: crate::permission::describe_commands(
-                    &self.commands,
-                    Authority::with_policy(&self.provided, self.transport_policy),
-                    self.target,
-                    auth,
-                ),
-            },
+            response: describe(
+                &self.server,
+                &self.commands,
+                Authority::with_policy(&self.provided, self.transport_policy),
+                self.target,
+                auth,
+            ),
         }
     }
 }
@@ -484,20 +495,7 @@ impl UnifiedRpc {
     /// Return the canonical discovery snapshot for `target` and resolved `auth`.
     #[must_use]
     pub fn describe(&self, target: RpcTarget, auth: &AuthContext) -> RpcDescribeResponse {
-        RpcDescribeResponse {
-            protocol: RPC_DESCRIBE_PROTOCOL_VERSION,
-            server: self.server.clone(),
-            transport: target,
-            principal: auth.principal.clone(),
-            role: auth.role,
-            permissions: auth.permissions,
-            commands: crate::permission::describe_commands(
-                &self.commands,
-                self.authority(),
-                target,
-                auth,
-            ),
-        }
+        describe(&self.server, &self.commands, self.authority(), target, auth)
     }
 
     /// Admission for the capabilities and host policy this shell provides.

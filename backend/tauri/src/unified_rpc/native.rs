@@ -2,7 +2,9 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use nyanpasu_rpc_protocol::{ResponseVisibility, RpcError, RpcValue};
+use nyanpasu_rpc_protocol::{
+    ResponseVisibility, RpcDescribeResponse, RpcError, RpcTarget, RpcValue,
+};
 use serde_json::Value;
 use tauri::Manager as _;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -71,6 +73,13 @@ impl DesktopRpc {
         })
     }
 
+    /// What `rpc_describe` answers the window labelled `window`.
+    #[must_use]
+    pub(crate) fn describe(&self, window: &str) -> RpcDescribeResponse {
+        self.rpc
+            .describe(RpcTarget::Desktop, RpcCaller::desktop(window).auth())
+    }
+
     pub(super) fn icon_dependencies(&self) -> Arc<nyanpasu_rpc::registry::RpcDependencies> {
         self.rpc.dependencies()
     }
@@ -113,4 +122,35 @@ pub async fn call_rpc(
     rpc.call(app.clone(), window, webview, &method, params.0)
         .await
         .map(RpcValue)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_window_is_described_as_the_command_would_answer_it() {
+        let fixture = nyanpasu_rpc::test_support::Fixture::new(false).await;
+        let desktop = DesktopRpc::new(
+            fixture.rpc.clone(),
+            TaskTracker::new(),
+            CancellationToken::new(),
+        )
+        .unwrap();
+        let answered = desktop
+            .rpc
+            .call(
+                RpcTransport::TauriIpc,
+                "rpc_describe",
+                RpcCaller::desktop("editor-1"),
+                Value::Null,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            serde_json::to_value(desktop.describe("editor-1")).unwrap(),
+            answered
+        );
+    }
 }

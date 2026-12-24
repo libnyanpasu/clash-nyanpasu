@@ -31,13 +31,10 @@ const CUSTOM_THEME_KEY = 'custom-theme' as const
 export const THEME_PALETTE_KEY = 'theme-palette-v2' as const
 export const THEME_CSS_VARS_KEY = 'theme-css-vars-v2' as const
 
-// Shown while following the system on a host without an accent color.
-const FALLBACK_THEME_COLOR = '#1867c0'
-
 /** The color "follow the system" stands for, given what the host reports. */
 export const toSystemThemeColor = (accent: string | null | undefined) =>
   // The host sends uppercase `#RRGGBB`; the picker emits lowercase.
-  accent?.toLowerCase() ?? FALLBACK_THEME_COLOR
+  accent?.toLowerCase() ?? DEFAULT_COLOR
 
 // TODO(theme-preload): Theme bootstrap currently relies on a client-side
 // localStorage cache read inside the React tree. Once the preload architecture
@@ -355,7 +352,7 @@ export function ExperimentalThemeProvider({
       themePalette: theme.palette,
       themeCssVars: theme.cssVars,
       themeOptions,
-      sourceColor: color ?? FALLBACK_THEME_COLOR,
+      sourceColor: color ?? DEFAULT_COLOR,
       setThemeOptions,
       themeMode: themeMode.value as ThemeMode,
       currentThemeMode,

@@ -27,7 +27,11 @@ export function getContrastRatio(argbA: number, argbB: number): number {
   return Contrast.ratioOfTones(getHctTone(argbA), getHctTone(argbB))
 }
 
-export const DEFAULT_COLOR = '#3e64a7'
+/**
+ * The source color while the settings follow the system and the host reports no
+ * accent color. `DEFAULT_SOURCE` in `backend/nyanpasu-theme` is the same color.
+ */
+export const DEFAULT_COLOR = '#1867c0'
 
 export type ThemeVariant =
   | 'tonalSpot'

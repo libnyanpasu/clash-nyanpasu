@@ -162,7 +162,7 @@ M5 预编译二进制 + 多子架构 OpenWrt SDK 打包与 CI（24.10 opkg & 25.
 
 **已知缺口（待设计决策）**：
 
-- **透明代理控制面未贯通**：`net_reconcile` 以 `payload` 调用 `patch_clash_system_config`（该命令要求 `patch`，且 `ClashSystemPatch` 没有 OpenWrt 的 ACL、`block_quic` 等字段）；后端没有任何代码写 `/tmp/nyanpasu/run/tproxy.json`；`nyanpasu-server` 未给 Mihomo 注入 TProxy/Redirect 监听、`dns.listen` 与 routing-mark；LuCI Network 页也不回显已保存的设置。`netd` 只有在该文件存在且 `enabled: true` 时才下发规则，因此当前状态是惰性的，不会误断 LAN。需要决定设置的持久化归属（`nyanpasu-core` 的 `ClashConfig` 扩展，或 OpenWrt 宿主专属存储）后再实现。
+- **透明代理控制面未贯通**：`net_reconcile` 以 `payload` 调用 `patch_clash_system_config`（该命令要求 `patch`，且 `ClashSystemPatch` 没有 OpenWrt 的 ACL、`block_quic` 等字段）；后端没有任何代码写 `/tmp/nyanpasu/run/tproxy.json`；`nyanpasu-server` 未给 Mihomo 注入 TProxy/Redirect 监听、`dns.listen` 与 routing-mark；LuCI 已移除从未生效的 Network 页，只保留清理残留规则。`netd` 只有在该文件存在且 `enabled: true` 时才下发规则，因此当前状态是惰性的，不会误断 LAN。需要决定设置的持久化归属（`nyanpasu-core` 的 `ClashConfig` 扩展，或 OpenWrt 宿主专属存储）后再实现。
 - 只有 `x86_64` 软件包做过安装与运行实测；`aarch64` 只构建未运行。TUN 模式、真实 WAN/DHCP、dnsmasq 与硬件 offload 需在实机或 VM 上验证。
 - 尚未实现、按优先级排列：中国大陆 IP 绕过（nft set）、订阅与 geodata 定时更新、配置备份与恢复、DNS 编辑器、核心在线更新。
 

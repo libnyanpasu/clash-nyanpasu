@@ -432,10 +432,9 @@ describe('the Overview page wires the dialog to the contract', () => {
     )
   })
 
-  test('keeps the enable switch, emergency cleanup and the collapsed legacy card', () => {
+  test('starting also enables the service, and rule cleanup stays available', () => {
     expect(overview).toContain("uci.set('nyanpasu', 'main', 'enabled'")
+    expect(overview).toContain('nrpc.serviceEnable()')
     expect(overview).toContain('nrpc.netCleanup()')
-    expect(overview).toContain("E(\n        'details'")
-    expect(overview).toContain("open: remote && remote.enabled ? 'open' : null")
   })
 })

@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Clash Nyanpasu",
+  "version": "2.0.1",
+  "identifier": "moe.elaina.clash.nyanpasu",
+  "build": {
+    "frontendDist": "../tauri/tmp/dist",
+    "beforeDevCommand": "pnpm run web:dev",
+    "devUrl": "http://localhost:3000/"
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["../tauri/icons/icon.png"],
+    "android": {
+      "minSdkVersion": 31
+    }
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "script-src 'unsafe-eval' 'self'; default-src blob: data: filesystem: ws: wss: http: https: tauri: 'unsafe-eval' 'unsafe-inline' 'self'; img-src 'self' data: asset: blob: nyanpasu-icons: http://nyanpasu-icons.localhost https://nyanpasu-icons.localhost http://localhost:* https:; connect-src 'self' data: ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* wss://*",
+      "capabilities": ["mobile-capability"]
+    }
+  }
+}

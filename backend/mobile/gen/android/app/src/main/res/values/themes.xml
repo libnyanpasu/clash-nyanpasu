@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.clash_nyanpasu_mobile" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- The default theme's page colour, shown until the page reports its own. -->
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

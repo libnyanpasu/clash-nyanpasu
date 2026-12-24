@@ -10,6 +10,9 @@ authors.workspace = true
 nyanpasu-widget-protocol = { path = '../nyanpasu-widget-protocol', features = [
   'ipc',
 ] }
+# The application's theme, so a widget paints the same colours.
+nyanpasu-color = { path = '../nyanpasu-color' }
+nyanpasu-theme = { path = '../nyanpasu-theme' }
 slint = { version = '=1.19.0', default-features = false, features = [
   'std',
   'compat-1-2',

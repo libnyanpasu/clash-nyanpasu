@@ -659,25 +659,25 @@ mod tests {
                 // crate, so a case cannot name it to build one.
                 mutate: |app| app.theme_color = Some(Default::default()),
                 impact: false,
-                owners: &[],
+                owners: &[EffectKind::WidgetTheme],
             },
             AppCase {
                 field: "theme_variant",
                 mutate: |app| app.theme_variant = ThemeVariant::Expressive,
                 impact: false,
-                owners: &[],
+                owners: &[EffectKind::WidgetTheme],
             },
             AppCase {
                 field: "theme_contrast_level",
                 mutate: |app| app.theme_contrast_level = 0.5,
                 impact: false,
-                owners: &[],
+                owners: &[EffectKind::WidgetTheme],
             },
             AppCase {
                 field: "theme_spec_version",
                 mutate: |app| app.theme_spec_version = ThemeSpecVersion::V2021,
                 impact: false,
-                owners: &[],
+                owners: &[EffectKind::WidgetTheme],
             },
         ];
         cases.push(AppCase {

@@ -90,6 +90,7 @@ impl ApplicationEffectsPort for ApplicationEffectExecutor {
                 | ApplicationEffect::Hotkeys(_)
                 | ApplicationEffect::Widget(_)
                 | ApplicationEffect::WidgetLogo(_)
+                | ApplicationEffect::WidgetTheme(_)
                 | ApplicationEffect::Tray(_, _) => {
                     if let Some(presentation) = &self.presentation {
                         statuses.extend(

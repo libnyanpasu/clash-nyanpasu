@@ -252,6 +252,7 @@ async fn a_widget_that_never_started_leaves_nothing_for_the_disable() {
     let host = crate::widget::tests::FakeWidgetHost::blocking();
     let manager = crate::widget::WidgetManager::new(
         host.clone(),
+        std::sync::Arc::<crate::widget::tests::FakeAccent>::default(),
         CancellationToken::new(),
         &TaskTracker::new(),
     );
@@ -846,6 +847,7 @@ async fn effects_with_a_widget_starting(
 
     let manager = crate::widget::WidgetManager::new(
         host.clone(),
+        std::sync::Arc::<crate::widget::tests::FakeAccent>::default(),
         shutdown.token.child_token(),
         &shutdown.tasks,
     );

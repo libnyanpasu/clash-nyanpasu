@@ -19,6 +19,7 @@ use nyanpasu_core::client::{
     hotkey::ports::{AcceleratorValidator, HotkeyBindings},
 };
 use nyanpasu_runtime_values::configuration::EffectKind;
+use nyanpasu_widget_protocol::ThemeOptions;
 
 use super::ports::{LocaleSink, TrayRefresher, WidgetController};
 use crate::desktop::hotkey::{HotkeyClient, error::InvalidBindingsSnafu};
@@ -127,6 +128,25 @@ impl PresentationEffectExecutor {
         }
     }
 
+    async fn apply_widget_theme(
+        &self,
+        revision: EffectRevision,
+        theme: ThemeOptions,
+    ) -> EffectStatus {
+        match self.widget.show_theme(theme).await {
+            Ok(()) => status::healthy(EffectKind::WidgetTheme, revision),
+            // As the logo: only a widget runtime that is not installed yet
+            // fails.
+            Err(error) => status::degraded(
+                EffectKind::WidgetTheme,
+                revision,
+                error.code(),
+                status::failure_text(&error),
+                true,
+            ),
+        }
+    }
+
     async fn apply_tray(
         &self,
         revision: EffectRevision,
@@ -177,6 +197,9 @@ impl PresentationEffectsPort for PresentationEffectExecutor {
                 ApplicationEffect::Widget(config) => self.apply_widget(revision, *config).await,
                 ApplicationEffect::WidgetLogo(logo) => {
                     self.apply_widget_logo(revision, *logo).await
+                }
+                ApplicationEffect::WidgetTheme(theme) => {
+                    self.apply_widget_theme(revision, *theme).await
                 }
                 ApplicationEffect::Tray(refresh, view) => {
                     self.apply_tray(revision, *refresh, *view).await

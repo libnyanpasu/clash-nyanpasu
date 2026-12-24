@@ -126,6 +126,8 @@ pub enum EffectKind {
     SystemProxy,
     ProxyGuard,
     Hotkeys,
+    /// Before the widget, so that a widget starting now paints with it.
+    WidgetTheme,
     Widget,
     WidgetLogo,
     Tray,

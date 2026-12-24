@@ -681,6 +681,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let span = tracing::info_span!("setup_widget").entered();
     let widget_manager = tauri::async_runtime::block_on(crate::widget::setup(
         client.subscribe_clash_connections(),
+        Arc::new(crate::adapters::rpc_host::DesktopAccentColor::default()),
         shutdown.child_token(),
         &tasks,
     ));

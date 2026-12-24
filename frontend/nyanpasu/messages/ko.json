@@ -2522,6 +2522,7 @@
   "configuration_unconfirmed": "결과를 확인할 수 없습니다. 다시 저장하기 전에 최근 작업을 확인하세요.",
   "configuration_hotkeys": "단축키",
   "configuration_core_log_storage": "코어 로그 저장",
+  "configuration_widget_theme": "위젯 테마",
   "configuration_tray": "트레이",
   "configuration_sources": "프로필 소스",
   "configuration_refused_changes": "거부된 변경",

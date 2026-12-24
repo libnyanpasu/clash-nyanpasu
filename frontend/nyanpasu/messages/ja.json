@@ -2600,6 +2600,7 @@
   "configuration_unconfirmed": "結果を確認できませんでした。もう一度保存する前に、最近の操作を確認してください。",
   "configuration_hotkeys": "ショートカット",
   "configuration_core_log_storage": "コアログの保存",
+  "configuration_widget_theme": "ウィジェットのテーマ",
   "configuration_transparent_proxy": "透過プロキシ",
   "configuration_tray": "システムトレイ",
   "configuration_sources": "ソース",

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use i_slint_backend_winit::{EventResult, WinitWindowAccessor as _, winit::event::WindowEvent};
 use nyanpasu_widget_protocol::{
-    Logo, LogoPreset, Message, StatisticMessage,
+    Logo, LogoPreset, Message, StatisticMessage, ThemeOptions,
     ipc::{self, WidgetReceiver},
 };
 use slint::{EventLoopError, Weak};
@@ -23,6 +23,8 @@ pub(crate) fn run(
     logo_size: f32,
 ) -> Result<(), WidgetError> {
     view.show_statistic(StatisticText::from(&StatisticMessage::default()));
+    // The default theme until the application sends its own.
+    view.show_theme(&nyanpasu_theme::generate(&ThemeOptions::default()));
     let weak = view.as_weak();
     view.window().on_winit_window_event(move |_, event| {
         if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event
@@ -46,8 +48,8 @@ fn logo_pixels(logo_size: f32, scale_factor: f32) -> u32 {
     (logo_size * scale_factor).round() as u32
 }
 
-/// Runs on the IPC receiver thread, which also decodes image logos, so the
-/// event loop only rasterizes them.
+/// Runs on the IPC receiver thread, which also decodes image logos and builds
+/// themes, so the event loop only rasterizes and paints them.
 fn handle_message<V: StatisticView>(
     view: &Weak<V>,
     message: Message,
@@ -71,6 +73,10 @@ fn handle_message<V: StatisticView>(
                 view.upgrade_in_event_loop(|view| view.show_builtin_logo(LogoPreset::Default))
             }
         },
+        Message::UpdateTheme(options) => {
+            let theme = nyanpasu_theme::generate(&options);
+            view.upgrade_in_event_loop(move |view| view.show_theme(&theme))
+        }
         Message::Stop => {
             std::thread::spawn(|| {
                 std::thread::sleep(STOP_GRACE);

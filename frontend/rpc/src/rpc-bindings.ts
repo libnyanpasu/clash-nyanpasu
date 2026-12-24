@@ -7027,6 +7027,8 @@ export type EffectKind =
   | 'system_proxy'
   | 'proxy_guard'
   | 'hotkeys'
+  /**  Before the widget, so that a widget starting now paints with it. */
+  | 'widget_theme'
   | 'widget'
   | 'widget_logo'
   | 'tray'

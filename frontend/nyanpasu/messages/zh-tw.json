@@ -2600,6 +2600,7 @@
   "configuration_unconfirmed": "暫時無法確認結果。再次儲存前請查看近期操作。",
   "configuration_hotkeys": "快速鍵",
   "configuration_core_log_storage": "核心記錄儲存",
+  "configuration_widget_theme": "小工具主題",
   "configuration_transparent_proxy": "透明代理",
   "configuration_tray": "系統匣",
   "configuration_sources": "設定檔來源",

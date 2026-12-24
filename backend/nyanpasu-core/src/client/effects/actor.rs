@@ -149,6 +149,7 @@ fn group(kind: EffectKind) -> usize {
         | EffectKind::Logger
         | EffectKind::Widget
         | EffectKind::WidgetLogo
+        | EffectKind::WidgetTheme
         | EffectKind::Tray => 2,
         // The client applies core log and transparent capture effects.
         EffectKind::CoreLogLevel | EffectKind::CoreLogStorage | EffectKind::TransparentProxy => 3,

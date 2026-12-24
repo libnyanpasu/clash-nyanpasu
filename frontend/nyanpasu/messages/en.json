@@ -2717,6 +2717,7 @@
   "configuration_unconfirmed": "The result could not be confirmed. Check recent operations before saving again.",
   "configuration_hotkeys": "Keyboard shortcuts",
   "configuration_core_log_storage": "Core log storage",
+  "configuration_widget_theme": "Widget theme",
   "configuration_transparent_proxy": "Transparent proxy",
   "configuration_tray": "Tray",
   "configuration_sources": "Profile sources",

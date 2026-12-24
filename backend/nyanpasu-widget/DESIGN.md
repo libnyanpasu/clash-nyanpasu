@@ -26,7 +26,10 @@ premultiplied again.
   the widget's blocking client and receiver loop, behind `ipc-host` the
   application's Tokio server and sender. `nyanpasu-config` uses the types
   without either feature, so it depends on no IPC or GUI crate.
-- `ui/theme.slint`: colours, sizes and fonts of both windows.
+- `ui/theme.slint`: colours, sizes and fonts of both windows. The colours are
+  roles of the application's theme: the widget computes it with
+  `nyanpasu-theme` from the settings `Message::UpdateTheme` carries, and
+  `src/view.rs` assigns the roles to the tokens.
 - `ui/state.slint`: the `StatisticData` global the application's data flows
   into, and the `LogoPreset` enum.
 - `ui/components.slint`: `WidgetWindow`, `WidgetSurface` (drag to move),

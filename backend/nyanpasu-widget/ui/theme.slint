@@ -1,25 +1,30 @@
 import { Palette } from "std-widgets.slint";
 import "../assets/Inter-Regular.ttf";
 
-// Design tokens shared by both widget windows: the Material 3 purple palette,
-// with translucent fills at half alpha.
+// Design tokens shared by both widget windows. The colours are the application
+// theme's, which Rust sets before the window is shown (`view.rs`).
 export global Theme {
     // The family name inside Inter-Regular.ttf, the 18pt optical size of
     // Inter 4. Slint matches it exactly and falls back to a system font
     // without a word when it does not match.
     out property <string> font-family: "Inter 18pt";
 
-    out property <color> text: #fef7ff;
-    // The large widget is always dark.
-    out property <color> surface: #1d1b20.with-alpha(0.5);
-    out property <color> sheet: #49454f.with-alpha(0.5);
-    out property <color> accent: #4f378b;
-    out property <color> logo-badge: #4f378b.with-alpha(0.5);
+    in property <color> text;
+    // The large widget is always dark; its fills are translucent.
+    in property <color> surface;
+    in property <color> sheet;
+    in property <color> accent;
+    in property <color> on-accent;
+    in property <color> logo-badge;
 
     // The small widget is opaque and follows the system color scheme.
+    in property <color> light-compact-surface;
+    in property <color> light-compact-text;
+    in property <color> dark-compact-surface;
+    in property <color> dark-compact-text;
     out property <bool> compact-light: Palette.color-scheme == ColorScheme.light;
-    out property <color> compact-surface: compact-light ? #eaddff : #1d1b20;
-    out property <color> compact-text: compact-light ? #1d1b20 : #fef7ff;
+    out property <color> compact-surface: compact-light ? light-compact-surface : dark-compact-surface;
+    out property <color> compact-text: compact-light ? light-compact-text : dark-compact-text;
 
     // The logo badges of the two windows. Rust rasterizes image logos at
     // these sizes times the scale factor.

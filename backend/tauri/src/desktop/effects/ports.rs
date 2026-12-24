@@ -5,7 +5,7 @@ use nyanpasu_config::application::{
 };
 use nyanpasu_core::client::effects::plan::{TrayView, WidgetLogoState};
 use nyanpasu_runtime_values::configuration::EffectFailureCode;
-use nyanpasu_widget_protocol::ipc::WidgetIpcError;
+use nyanpasu_widget_protocol::{ThemeOptions, ipc::WidgetIpcError};
 use snafu::Snafu;
 
 /// The process-wide i18n locale that the tray menu labels are rendered from.
@@ -106,4 +106,7 @@ pub trait WidgetController: Send + Sync + 'static {
         source: NetworkStatisticWidgetLogoSource,
         state: WidgetLogoState,
     ) -> Result<(), WidgetError>;
+    /// Paints the running widget with `theme` now, and every widget started
+    /// later. With no source, the widget follows the system accent color.
+    async fn show_theme(&self, theme: ThemeOptions) -> Result<(), WidgetError>;
 }

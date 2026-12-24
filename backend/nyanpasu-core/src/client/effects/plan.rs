@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use nyanpasu_color::Argb;
 use nyanpasu_config::{
     application::{
         ClashCore, CoreLogSettings, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig,
@@ -16,6 +17,7 @@ use nyanpasu_config::{
     runtime::executor::ResolvedPortBindings,
 };
 use nyanpasu_runtime_values::configuration::EffectKind;
+use nyanpasu_theme::ThemeOptions;
 use struct_patch::Patch;
 
 /// The only configuration an effect may depend on.
@@ -57,6 +59,8 @@ pub struct ApplicationEffectFields {
     pub enable_tray_traffic: bool,
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
     pub network_statistic_widget_logo: NetworkStatisticWidgetLogo,
+    /// The theme settings, with no source when they follow the system.
+    pub widget_theme: ThemeOptions,
     pub core: ClashCore,
 }
 
@@ -94,6 +98,15 @@ impl From<&NyanpasuAppConfig> for ApplicationEffectFields {
             enable_tray_traffic: app.enable_tray_traffic,
             network_statistic_widget: app.network_statistic_widget,
             network_statistic_widget_logo: app.network_statistic_widget_logo,
+            widget_theme: ThemeOptions {
+                source: app.theme_color.as_ref().map(|color| {
+                    let [red, green, blue, _] = color.to_rgba8();
+                    Argb::from_rgb(red, green, blue)
+                }),
+                variant: app.theme_variant,
+                contrast_level: app.theme_contrast_level,
+                spec_version: app.theme_spec_version,
+            },
             core: app.core,
         }
     }
@@ -182,6 +195,7 @@ impl ApplicationEffectInputs {
                 },
                 icon_revision: self.icon_revision,
             },
+            widget_theme: app.widget_theme,
             tray_menu: TrayMenuDesired {
                 menu_mode: app.tray_menu_mode,
                 selector_mode: app.tray_selector_mode,
@@ -326,6 +340,7 @@ struct ApplicationDesired {
     hotkeys: Vec<String>,
     widget: NetworkStatisticWidgetConfig,
     widget_logo: WidgetLogoDesired,
+    widget_theme: ThemeOptions,
     /// `locale` is deliberately not repeated here; "a locale change implies a
     /// full tray refresh" is written out in the mapping instead.
     tray_menu: TrayMenuDesired,
@@ -357,6 +372,8 @@ pub enum ApplicationEffect {
     Hotkeys(Vec<String>),
     Widget(NetworkStatisticWidgetConfig),
     WidgetLogo(WidgetLogoDesired),
+    /// With no source, the widget follows the system accent.
+    WidgetTheme(ThemeOptions),
     Tray(TrayRefresh, TrayView),
 }
 
@@ -374,6 +391,7 @@ impl ApplicationEffect {
             Self::Hotkeys(_) => EffectKind::Hotkeys,
             Self::Widget(_) => EffectKind::Widget,
             Self::WidgetLogo(_) => EffectKind::WidgetLogo,
+            Self::WidgetTheme(_) => EffectKind::WidgetTheme,
             Self::Tray(..) => EffectKind::Tray,
         }
     }
@@ -432,6 +450,7 @@ impl ApplicationEffectPlan {
             hotkeys,
             widget,
             widget_logo,
+            widget_theme,
             tray_menu,
             tray_part,
         } = changes;
@@ -447,6 +466,7 @@ impl ApplicationEffectPlan {
         effects.extend(system_proxy.map(ApplicationEffect::SystemProxy));
         effects.extend(proxy_guard.map(ApplicationEffect::ProxyGuard));
         effects.extend(hotkeys.map(ApplicationEffect::Hotkeys));
+        effects.extend(widget_theme.map(ApplicationEffect::WidgetTheme));
         effects.extend(widget.map(ApplicationEffect::Widget));
         effects.extend(widget_logo.map(ApplicationEffect::WidgetLogo));
         // The menu is rendered with the locale, so a locale change is a menu
@@ -502,6 +522,7 @@ mod tests {
                 enable_tray_traffic: false,
                 network_statistic_widget: NetworkStatisticWidgetConfig::Disabled,
                 network_statistic_widget_logo: NetworkStatisticWidgetLogo::default(),
+                widget_theme: ThemeOptions::default(),
                 core: ClashCore::Mihomo,
             },
             clash: ClashEffectFields {
@@ -903,6 +924,7 @@ mod tests {
                 EffectKind::SystemProxy,
                 EffectKind::ProxyGuard,
                 EffectKind::Hotkeys,
+                EffectKind::WidgetTheme,
                 EffectKind::Widget,
                 EffectKind::WidgetLogo,
                 EffectKind::Tray,
@@ -1164,6 +1186,13 @@ pub(crate) fn requested_owners(
     }
     if patch.network_statistic_widget_logo.is_some() {
         kinds.push(EffectKind::WidgetLogo);
+    }
+    if patch.theme_color.is_some()
+        || patch.theme_variant.is_some()
+        || patch.theme_contrast_level.is_some()
+        || patch.theme_spec_version.is_some()
+    {
+        kinds.push(EffectKind::WidgetTheme);
     }
     if patch.language.is_some()
         || patch.tray_menu_mode.is_some()

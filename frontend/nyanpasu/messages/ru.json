@@ -2622,6 +2622,7 @@
   "release_channel_nightly": "Ночной",
   "release_channel_nightly_notice": "Ночные сборки не могут вернуться на стабильный или бета-канал.",
   "release_channel_stable_notice": "При переходе на стабильный канал текущая версия сохранится до выхода более новой стабильной версии.",
+  "configuration_widget_theme": "Тема виджета",
   "configuration_sources": "Источники профилей",
   "configuration_refused_changes": "Отклонённые изменения",
   "configuration_refused_sync_application": "Синхронизация: настройки приложения",

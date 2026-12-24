@@ -2600,6 +2600,7 @@
   "configuration_unconfirmed": "暂时无法确认结果。再次保存前请查看近期操作。",
   "configuration_hotkeys": "快捷键",
   "configuration_core_log_storage": "内核日志存储",
+  "configuration_widget_theme": "小组件主题",
   "configuration_transparent_proxy": "透明代理",
   "configuration_tray": "系统托盘",
   "configuration_sources": "配置来源",

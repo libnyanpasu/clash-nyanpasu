@@ -26,11 +26,12 @@ use super::{
 use crate::state::config_error::ConfigError;
 use nyanpasu_contracts::system_proxy::{MockAutoLaunchPort, MockOsProxyPort, MockPacPort};
 
-const PRESENTATION_KINDS: [EffectKind; 5] = [
+const PRESENTATION_KINDS: [EffectKind; 6] = [
     EffectKind::Locale,
     EffectKind::Hotkeys,
     EffectKind::Widget,
     EffectKind::WidgetLogo,
+    EffectKind::WidgetTheme,
     EffectKind::Tray,
 ];
 
@@ -91,7 +92,7 @@ async fn reconcile(client: &NyanpasuClient) -> EffectsSnapshot {
     client.inner.effects.publish_full(None);
     wait_for(client, |snapshot| {
         // One entry per `EffectKind`.
-        snapshot.effects.len() == 12
+        snapshot.effects.len() == 13
             && snapshot
                 .effects
                 .iter()

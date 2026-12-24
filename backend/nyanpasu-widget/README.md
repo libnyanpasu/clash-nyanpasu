@@ -24,8 +24,8 @@ opens a window:
    its bootstrap in `NYANPASU_LOCAL_CHANNEL` (`Bootstrap::ENV`);
 2. the widget connects with the blocking client on its receiver thread, so
    the widget binary links no async runtime;
-3. the parent sends `Message::UpdateStatistic` / `UpdateLogo` and finally
-   `Message::Stop`. A closed channel counts as `Stop`.
+3. the parent sends `Message::UpdateStatistic` / `UpdateLogo` / `UpdateTheme`
+   and finally `Message::Stop`. A closed channel counts as `Stop`.
 
 `nyanpasu_widget_protocol::ipc` wraps both ends: the `ipc` feature is the
 widget's, `ipc-host` adds the application's Tokio server.

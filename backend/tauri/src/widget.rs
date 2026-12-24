@@ -6,18 +6,20 @@ use crate::{
         WaitWidgetSnafu, WidgetError, WidgetExitedSnafu,
     },
 };
+use nyanpasu_color::Argb;
 use nyanpasu_core::{
     clash::ws::ClashConnectionsConnectorEvent, client::effects::status::failure_text,
 };
+use nyanpasu_rpc::ports::AccentColorQuery;
 
 use futures::future::BoxFuture;
 use nyanpasu_widget_protocol::{
-    Logo, Message, StatisticMessage, StatisticWidgetVariant,
+    Logo, Message, StatisticMessage, StatisticWidgetVariant, ThemeOptions,
     ipc::{Bootstrap, WidgetIpcError, WidgetSender, accept, create_server, send_message},
 };
 use snafu::{IntoError as _, ResultExt as _, Snafu, ensure};
 use std::{
-    sync::{Arc, atomic::AtomicBool},
+    sync::{Arc, Weak, atomic::AtomicBool},
     time::Duration,
 };
 use tauri::utils::platform::current_exe;
@@ -32,6 +34,9 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 /// How long a running widget gets to leave on its own after `Stop`.
 const STOP_GRACE: Duration = Duration::from_millis(500);
+/// How often a followed system accent color is read again, as often as the web
+/// UI asks for it.
+const ACCENT_POLL: Duration = Duration::from_secs(5);
 
 /// The OS side of one widget: its process and the channel it connects back
 /// to. A seam, so the ownership rules below are testable without the widget
@@ -80,12 +85,21 @@ pub(crate) enum WidgetSendError {
 /// never the instance slot.
 type SharedLink = Arc<dyn WidgetLink>;
 
+/// The widget last sent a theme, and that theme.
+type SentTheme = Option<(Weak<dyn WidgetLink>, ThemeOptions)>;
+
 #[derive(Clone)]
 pub struct WidgetManager {
     host: Arc<dyn WidgetHost>,
     instance: Arc<Mutex<Option<WidgetInstance>>>,
     /// The logo every started widget is sent once it connects.
     logo: Arc<std::sync::Mutex<Logo>>,
+    /// The theme every started widget is sent once it connects, with no source
+    /// while it follows the system accent.
+    theme: Arc<std::sync::Mutex<ThemeOptions>>,
+    /// Held across a send, so an older theme never overtakes a newer one.
+    sent_theme: Arc<Mutex<SentTheme>>,
+    accent: Arc<dyn AccentColorQuery>,
     listener_initd: Arc<AtomicBool>,
     /// Once cancelled, no widget starts, a handshake in progress ends, and
     /// the tracked stop reaps whatever is owned.
@@ -110,6 +124,7 @@ impl WidgetManager {
     /// shutdown waits until the owned widget is gone or its bound ran out.
     pub(crate) fn new(
         host: Arc<dyn WidgetHost>,
+        accent: Arc<dyn AccentColorQuery>,
         shutdown: CancellationToken,
         tasks: &TaskTracker,
     ) -> Self {
@@ -117,6 +132,9 @@ impl WidgetManager {
             host,
             instance: Arc::new(Mutex::new(None)),
             logo: Arc::default(),
+            theme: Arc::default(),
+            sent_theme: Arc::default(),
+            accent,
             listener_initd: Arc::new(AtomicBool::new(false)),
             shutdown,
         };
@@ -126,6 +144,13 @@ impl WidgetManager {
             if let Err(error) = stopping.stop(Instant::now() + WIDGET_STOP_BOUND).await {
                 tracing::warn!("the widget was not stopped on the way out: {error}");
             }
+        });
+        let following = manager.clone();
+        tasks.spawn(async move {
+            following
+                .shutdown
+                .run_until_cancelled(following.follow_accent())
+                .await;
         });
         manager
     }
@@ -173,15 +198,8 @@ impl WidgetManager {
         let ClashConnectionsConnectorEvent::Update(info) = event else {
             return Ok(());
         };
-        let link = {
-            let mut instance = self.instance.lock().await;
-            let Some(WidgetInstance::Running { link, process }) = instance.as_mut() else {
-                return Ok(());
-            };
-            if has_exited(process) {
-                return Ok(());
-            }
-            link.clone()
+        let Some(link) = self.running_link().await else {
+            return Ok(());
         };
         send(
             &link,
@@ -241,6 +259,10 @@ impl WidgetManager {
                 if let Err(error) = send(&link, Message::UpdateLogo(logo)).await {
                     tracing::warn!("failed to send the logo to the widget: {error}");
                 }
+                // Themes are ordered by their own lock, so a slow accent query
+                // holds back no stop.
+                drop(instance);
+                self.send_theme(&link).await;
                 Ok(())
             }
             Err(error) => {
@@ -311,19 +333,81 @@ impl WidgetManager {
     /// Remembers `logo` and sends it to the running widget.
     pub async fn set_logo(&self, logo: Logo) {
         *self.logo.lock().unwrap() = logo.clone();
-        let link = {
-            let mut instance = self.instance.lock().await;
-            let Some(WidgetInstance::Running { link, process }) = instance.as_mut() else {
-                return;
-            };
-            if has_exited(process) {
-                return;
-            }
-            link.clone()
+        let Some(link) = self.running_link().await else {
+            return;
         };
         if let Err(error) = send(&link, Message::UpdateLogo(logo)).await {
             tracing::warn!("failed to send the logo to the widget: {error}");
         }
+    }
+
+    /// Remembers `theme` and sends it to the running widget.
+    pub async fn set_theme(&self, theme: ThemeOptions) {
+        *self
+            .theme
+            .lock()
+            .expect("no holder of the theme lock panics") = theme;
+        if let Some(link) = self.running_link().await {
+            self.send_theme(&link).await;
+        }
+    }
+
+    /// Sends the widget behind `link` the theme, with a followed system accent
+    /// resolved, unless it has that one already.
+    async fn send_theme(&self, link: &SharedLink) {
+        let mut sent = self.sent_theme.lock().await;
+        let mut theme = *self
+            .theme
+            .lock()
+            .expect("no holder of the theme lock panics");
+        if theme.source.is_none() {
+            theme.source = self
+                .accent
+                .accent_color()
+                .await
+                .as_deref()
+                .and_then(accent_argb);
+        }
+        let to = Arc::downgrade(link);
+        if sent
+            .as_ref()
+            .is_some_and(|(last, painted)| last.ptr_eq(&to) && *painted == theme)
+        {
+            return;
+        }
+        match send(link, Message::UpdateTheme(theme)).await {
+            Ok(()) => *sent = Some((to, theme)),
+            Err(error) => tracing::warn!("failed to send the theme to the widget: {error}"),
+        }
+    }
+
+    /// Repaints the running widget once the system accent it follows changes.
+    async fn follow_accent(&self) {
+        let mut ticks = tokio::time::interval(ACCENT_POLL);
+        loop {
+            ticks.tick().await;
+            if self
+                .theme
+                .lock()
+                .expect("no holder of the theme lock panics")
+                .source
+                .is_some()
+            {
+                continue;
+            }
+            if let Some(link) = self.running_link().await {
+                self.send_theme(&link).await;
+            }
+        }
+    }
+
+    /// The link to the running widget, if there is one.
+    async fn running_link(&self) -> Option<SharedLink> {
+        let mut instance = self.instance.lock().await;
+        let Some(WidgetInstance::Running { link, process }) = instance.as_mut() else {
+            return None;
+        };
+        (!has_exited(process)).then(|| link.clone())
     }
 
     pub async fn is_running(&self) -> bool {
@@ -361,6 +445,13 @@ async fn exit_confirmed(process: &mut Box<dyn WidgetProcess>, deadline: Instant)
         }
         Err(_) => false,
     }
+}
+
+/// The color of `#RRGGBB`, as [`AccentColorQuery`] reports it.
+fn accent_argb(hex: &str) -> Option<Argb> {
+    let digits = hex.strip_prefix('#').filter(|digits| digits.len() == 6)?;
+    let [_, red, green, blue] = u32::from_str_radix(digits, 16).ok()?.to_be_bytes();
+    Some(Argb::from_rgb(red, green, blue))
 }
 
 async fn send(link: &SharedLink, message: Message) -> Result<(), WidgetSendError> {
@@ -432,10 +523,11 @@ impl WidgetLink for WidgetSender {
 /// cancelled; nothing stops it on drop.
 pub async fn setup(
     ws_connections_receiver: BroadcastReceiver<ClashConnectionsConnectorEvent>,
+    accent: Arc<dyn AccentColorQuery>,
     shutdown: CancellationToken,
     tasks: &TaskTracker,
 ) -> WidgetManager {
-    let widget_manager = WidgetManager::new(Arc::new(ProcessWidgetHost), shutdown, tasks);
+    let widget_manager = WidgetManager::new(Arc::new(ProcessWidgetHost), accent, shutdown, tasks);
     widget_manager.register_listener(ws_connections_receiver);
     widget_manager
 }
@@ -480,12 +572,33 @@ pub(crate) mod tests {
         }
     }
 
+    /// A system accent color that a test changes.
+    #[derive(Default)]
+    pub(crate) struct FakeAccent(StdMutex<Option<String>>);
+
+    impl FakeAccent {
+        fn set(&self, color: &str) {
+            *self.0.lock().unwrap() = Some(color.to_owned());
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl AccentColorQuery for FakeAccent {
+        async fn accent_color(&self) -> Option<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    /// The source color of every theme a widget was sent.
+    type Sources = Arc<StdMutex<Vec<Option<Argb>>>>;
+
     /// A widget host with no binary behind it. Its handshake either connects
     /// at once or waits until it is dropped, and every OS-side step lands in
     /// `log`.
     pub(crate) struct FakeWidgetHost {
         pub log: Log,
         pub spawned: Notify,
+        sources: Sources,
         connects: bool,
         kill_hangs: bool,
         exits_on_stop: bool,
@@ -498,6 +611,7 @@ pub(crate) mod tests {
             Arc::new(Self {
                 log: Log::default(),
                 spawned: Notify::new(),
+                sources: Sources::default(),
                 connects,
                 kill_hangs,
                 exits_on_stop,
@@ -546,6 +660,7 @@ pub(crate) mod tests {
             *self.process.lock().unwrap() = Some(alive.clone());
             let link = FakeLink {
                 log: self.log.clone(),
+                sources: self.sources.clone(),
                 alive: self.exits_on_stop.then(|| alive.clone()),
             };
             let connects = self.connects;
@@ -606,6 +721,7 @@ pub(crate) mod tests {
 
     struct FakeLink {
         log: Log,
+        sources: Sources,
         /// Set when the widget leaves on `Stop`.
         alive: Option<Arc<watch::Sender<bool>>>,
     }
@@ -613,6 +729,9 @@ pub(crate) mod tests {
     #[async_trait::async_trait]
     impl WidgetLink for FakeLink {
         async fn send(&self, message: Message) -> Result<(), WidgetIpcError> {
+            if let Message::UpdateTheme(theme) = &message {
+                self.sources.lock().unwrap().push(theme.source);
+            }
             if matches!(message, Message::Stop) {
                 record(&self.log, "stop message");
                 if let Some(alive) = &self.alive {
@@ -664,7 +783,11 @@ pub(crate) mod tests {
     }
 
     fn manager(host: &Arc<FakeWidgetHost>) -> WidgetManager {
-        WidgetManager::new(host.clone(), CancellationToken::new(), &TaskTracker::new())
+        manager_with(host.clone(), Arc::default())
+    }
+
+    fn manager_with(host: Arc<dyn WidgetHost>, accent: Arc<FakeAccent>) -> WidgetManager {
+        WidgetManager::new(host, accent, CancellationToken::new(), &TaskTracker::new())
     }
 
     fn within(duration: Duration) -> Instant {
@@ -694,7 +817,7 @@ pub(crate) mod tests {
         let host = Arc::new(ChannelWidgetHost {
             received: StdMutex::new(Some(received)),
         });
-        let manager = WidgetManager::new(host, CancellationToken::new(), &TaskTracker::new());
+        let manager = manager_with(host, Arc::default());
         let tun = Logo::Builtin(nyanpasu_widget_protocol::LogoPreset::Tun);
         manager.set_logo(tun.clone()).await;
         manager.start(StatisticWidgetVariant::Large).await.unwrap();
@@ -713,6 +836,10 @@ pub(crate) mod tests {
         manager.stop(within(Duration::from_secs(5))).await.unwrap();
 
         assert!(matches!(messages.recv().unwrap(), Message::UpdateLogo(logo) if logo == tun));
+        assert!(matches!(
+            messages.recv().unwrap(),
+            Message::UpdateTheme(theme) if theme == ThemeOptions::default()
+        ));
         assert!(matches!(messages.recv().unwrap(), Message::UpdateLogo(logo) if logo == image));
         assert!(matches!(
             messages.recv().unwrap(),
@@ -720,6 +847,44 @@ pub(crate) mod tests {
         ));
         assert!(matches!(messages.recv().unwrap(), Message::Stop));
         assert_eq!(manager.owned().await, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_widget_following_the_system_is_repainted_when_the_accent_changes() {
+        let [red, green, blue] = [
+            Argb::from_rgb(0xff, 0, 0),
+            Argb::from_rgb(0, 0xff, 0),
+            Argb::from_rgb(0, 0, 0xff),
+        ];
+        // Past the next poll, not on it.
+        let polled = ACCENT_POLL + Duration::from_secs(1);
+        let host = FakeWidgetHost::connecting();
+        let accent = Arc::<FakeAccent>::default();
+        accent.set("#FF0000");
+        let manager = manager_with(host.clone(), accent.clone());
+
+        manager.start(StatisticWidgetVariant::Small).await.unwrap();
+        // An unchanged accent is not sent again.
+        tokio::time::sleep(polled).await;
+        assert_eq!(*host.sources.lock().unwrap(), [Some(red)]);
+
+        accent.set("#00FF00");
+        tokio::time::sleep(polled).await;
+        assert_eq!(*host.sources.lock().unwrap(), [Some(red), Some(green)]);
+
+        // A chosen color ignores the accent.
+        manager
+            .set_theme(ThemeOptions {
+                source: Some(blue),
+                ..ThemeOptions::default()
+            })
+            .await;
+        accent.set("#FF0000");
+        tokio::time::sleep(polled).await;
+        assert_eq!(
+            *host.sources.lock().unwrap(),
+            [Some(red), Some(green), Some(blue)]
+        );
     }
 
     /// X5c: a start dropped mid-handshake — an aborted effects group — leaves

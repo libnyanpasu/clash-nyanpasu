@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use nyanpasu_widget_protocol::{Logo, StatisticWidgetVariant};
+use nyanpasu_widget_protocol::{Logo, StatisticWidgetVariant, ThemeOptions};
 use tokio::time::Instant;
 
 use crate::desktop::effects::ports::WidgetError;
@@ -25,4 +25,7 @@ pub trait WidgetRuntime: Send + Sync + 'static {
     /// Remembers `logo` for every later start and sends it to the running
     /// widget. A send that fails is only logged, as a traffic sample is.
     async fn set_logo(&self, logo: Logo);
+    /// Remembers `theme` for every later start and sends it to the running
+    /// widget. A send that fails is only logged.
+    async fn set_theme(&self, theme: ThemeOptions);
 }

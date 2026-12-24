@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use nyanpasu_color::Argb;
+use nyanpasu_theme::ThemeOptions;
 use nyanpasu_widget_protocol::{LogoPreset, StatisticMessage};
 use slint::{
     ComponentHandle as _, PhysicalSize, PlatformError, Rgba8Pixel, SharedPixelBuffer,
@@ -253,6 +255,22 @@ fn sample() -> StatisticText {
     })
 }
 
+/// Checks the pixel between the two value columns and the two rows of the large
+/// widget, where only the panel shows: `surface` at half alpha, give or take
+/// premultiplication rounding.
+fn assert_panel(shot: &Snapshot, surface: Argb) {
+    let panel = shot.at(123.0, 30.0);
+    let near = |actual: u8, expected: u8| actual.abs_diff(expected) <= 2;
+    assert!(
+        near(panel.r, surface.red())
+            && near(panel.g, surface.green())
+            && near(panel.b, surface.blue())
+            && near(panel.a, 128),
+        "large panel {panel:?} instead of {surface:?} at scale {}",
+        shot.scale
+    );
+}
+
 /// One test: the Slint platform is per process and the components belong to
 /// the thread that created them.
 #[test]
@@ -262,6 +280,10 @@ fn windows_render_translucent_panels_with_icons_and_values() {
     large.show_statistic(sample());
     let small = ui::SmallWidget::new().unwrap();
     small.show_statistic(sample());
+    let theme = nyanpasu_theme::generate(&ThemeOptions::default());
+    large.show_theme(&theme);
+    small.show_theme(&theme);
+    let surface = theme.schemes.dark.surface_container_low;
 
     // A family the embedded font does not carry falls back to whatever the
     // system has, which fits on one machine and elides on another.
@@ -273,14 +295,7 @@ fn windows_render_translucent_panels_with_icons_and_values() {
     for scale in [1.0, 1.5, 2.0] {
         let shot = Snapshot::take(&large, (206.0, 60.0), scale);
         shot.assert_corners_transparent();
-        // Between the two value columns and the two rows: only the panel,
-        // #1d1b20 at half alpha (give or take premultiplication rounding).
-        let panel = shot.at(123.0, 30.0);
-        let near = |actual: u8, expected: u8| actual.abs_diff(expected) <= 2;
-        assert!(
-            near(panel.r, 0x1d) && near(panel.g, 0x1b) && near(panel.b, 0x20) && near(panel.a, 128),
-            "large panel {panel:?} at scale {scale}"
-        );
+        assert_panel(&shot, surface);
         // The first badge (logical 53..73 x 8..28) shows its icon, and its
         // value cell its text.
         assert!(
@@ -366,4 +381,16 @@ fn windows_render_translucent_panels_with_icons_and_values() {
         );
         small.show_statistic(sample());
     }
+
+    // Another source color repaints the window.
+    let red = nyanpasu_theme::generate(&ThemeOptions {
+        source: Some(Argb::from_rgb(0xff, 0, 0)),
+        ..ThemeOptions::default()
+    });
+    assert_ne!(red.schemes.dark.surface_container_low, surface);
+    large.show_theme(&red);
+    assert_panel(
+        &Snapshot::take(&large, (206.0, 60.0), 1.0),
+        red.schemes.dark.surface_container_low,
+    );
 }

@@ -62,6 +62,7 @@ function effectLabel(kind: EffectKind) {
     transparent_proxy: m.configuration_transparent_proxy,
     widget: m.settings_nyanpasu_network_statistic_widget_label,
     widget_logo: m.settings_nyanpasu_network_statistic_widget_logo_label,
+    widget_theme: m.configuration_widget_theme,
     tray: m.configuration_tray,
   }
   return labels[kind]()

@@ -8,7 +8,7 @@ use nyanpasu_config::application::{
     I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogoSource,
 };
 use nyanpasu_paths::PathResolver;
-use nyanpasu_widget_protocol::{Logo, StatisticWidgetVariant};
+use nyanpasu_widget_protocol::{Logo, StatisticWidgetVariant, ThemeOptions};
 use snafu::{OptionExt as _, ResultExt as _};
 
 use super::ports::{WIDGET_STOP_BOUND, WidgetRuntime};
@@ -191,6 +191,11 @@ impl WidgetController for TauriWidgetController {
         runtime.set_logo(logo).await;
         Ok(())
     }
+
+    async fn show_theme(&self, theme: ThemeOptions) -> Result<(), WidgetError> {
+        self.runtime()?.set_theme(theme).await;
+        Ok(())
+    }
 }
 
 #[async_trait::async_trait]
@@ -209,5 +214,9 @@ impl WidgetRuntime for crate::widget::WidgetManager {
 
     async fn set_logo(&self, logo: Logo) {
         crate::widget::WidgetManager::set_logo(self, logo).await
+    }
+
+    async fn set_theme(&self, theme: ThemeOptions) {
+        crate::widget::WidgetManager::set_theme(self, theme).await
     }
 }

@@ -48,6 +48,7 @@ fn project(value: &Notice, id: SummaryId, revision: Revision) -> Option<SummaryR
             | EffectKind::AutoLaunch
             | EffectKind::Hotkeys
             | EffectKind::Widget
+            | EffectKind::WidgetTheme
             | EffectKind::WidgetLogo
             | EffectKind::Tray => return None,
         },

@@ -5,6 +5,8 @@
 #[cfg(feature = "ipc")]
 pub mod ipc;
 
+pub use nyanpasu_theme::ThemeOptions;
+
 #[derive(
     Debug,
     serde::Serialize,
@@ -82,6 +84,8 @@ pub enum Message {
     Stop,
     UpdateStatistic(StatisticMessage),
     UpdateLogo(Logo),
+    /// The theme to paint with. A followed system accent arrives resolved.
+    UpdateTheme(ThemeOptions),
 }
 
 #[cfg(test)]
@@ -140,6 +144,11 @@ mod tests {
             (
                 Message::UpdateLogo(Logo::Image(vec![0x89, b'P'])),
                 vec![2, 1, 2, 0x89, b'P'],
+            ),
+            (
+                // No source, `TonalSpot`, contrast 0.0 and the 2025 spec.
+                Message::UpdateTheme(ThemeOptions::default()),
+                vec![3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             ),
         ] {
             assert_eq!(postcard::to_stdvec(&message).unwrap(), bytes);

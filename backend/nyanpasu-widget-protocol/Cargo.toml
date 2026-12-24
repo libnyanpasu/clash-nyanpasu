@@ -20,6 +20,8 @@ serde = { version = '1', features = ['derive'] }
 specta = { version = '^2.0.0-rc.28', features = ['derive'] }
 nyanpasu-log-preview = { workspace = true }
 nyanpasu-local-channel = { path = '../nyanpasu-local-channel', optional = true }
+# The settings a widget computes its colours from.
+nyanpasu-theme = { path = '../nyanpasu-theme' }
 snafu = { workspace = true, optional = true }
 
 [dev-dependencies]

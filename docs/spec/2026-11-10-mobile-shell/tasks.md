@@ -65,4 +65,24 @@ the restart after a reboot was tested by stopping the daemon and the app, not by
 | M13  | iOS shell and NetworkExtension mode: separate spec                                                                                                                                                                                                       | M8, M12    | Separate spec reviewed                                                                                                                                                                                                                                                         |
 | M14  | Root mode without a module (design §6.6): the app installs, starts, stops, updates and uninstalls the daemon through `su`                                                                                                                                | M9         | Script and port tests with fake `su` and daemon; on the reference device: each operation from the app, a denied `su` reported without a change, service mode with TUN, and an enabled module that wins                                                                         |
 
+## Delivery
+
+The cards were first implemented together on two branches. They are too large to
+review, so the work lands in layers. A layer builds without the ones listed after it;
+the VPN and service layers do not depend on each other.
+
+| Layer                     | Content                                                                                                                                | Cards      | Builds on         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------- |
+| Vendored crates (#7108)   | `processkit` and `rustls-platform-verifier`, first unchanged and then with their Android changes                                       | M1         | main              |
+| Android host (#7109)      | Runtime with Android support, `nyanpasu-os` without desktop mechanisms, `HostProfile::Android`                                         | M1         | Vendored crates   |
+| Shell composition (#7110) | The `nyanpasu-server` library composes the application for another shell                                                               | M8         | Android host      |
+| Mobile surface (#7111)    | The shared frontend without a title bar, behind the system bars; what a phone cannot do is hidden or disabled                          | M8         | Shell composition |
+| App (#7112)               | `backend/mobile`, the Android project and mihomo as the bundled core. It captures no traffic                                           | M8         | Mobile surface    |
+| `VpnService`              | The `HostTun` port, the VPN plugin and its foreground service, consent in the frontend                                                 | M11        | App               |
+| External service          | A daemon the app does not own alone: IPC probe, service commands for a mobile shell, the control script, the service page on the phone | M6, M7, M9 | App               |
+| Root through `su`         | The app installs, starts, stops, updates and uninstalls the daemon                                                                     | M14        | External service  |
+| KernelSU module           | The module's packager and its installation scripts                                                                                     | M7, M9     | External service  |
+
+The bring-up of M2 and M3, `nyanpasu-server` as a root daemon, is not delivered.
+
 Mobile UI work beyond design §5.2 has its own spec.

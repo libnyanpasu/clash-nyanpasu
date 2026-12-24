@@ -3,10 +3,8 @@ import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
-import {
-  ActivityProvider,
-  useActivity,
-} from '@/components/activity/activity-provider'
+import { Controls } from '@/components/activity/activity-controls'
+import { ActivityProvider } from '@/components/activity/activity-provider'
 import {
   CoreDownloads,
   useCoreUpdateTask,
@@ -16,6 +14,7 @@ import { BlockTaskProvider } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { ClashCores } from '@nyanpasu/query'
 import CoreManagerCard from '../src/pages/(main)/main/settings/clash/core-manager/_modules/core-manager-card'
+import { controls, terminal } from './activity-fixtures'
 import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 // The desktop owner also holds the commands the HTTP table leaves out.
@@ -65,11 +64,6 @@ const state = vi.hoisted(() => ({
     },
   },
   updateCore: vi.fn(async () => 1),
-  inspectUpdater: vi.fn(async () => ({
-    id: 1,
-    state: 'done',
-    downloader: { state: 'idle', downloaded: 0, total: 0, speed: 0 },
-  })),
   refetchVersions: vi.fn(async () => state.cores),
   switchCore: vi.fn(async (_core: string) => null),
   message: vi.fn(),
@@ -84,8 +78,6 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
       isFetching: state.queryFetching,
     },
     updateCore: { mutateAsync: state.updateCore, isPending: false },
-    inspectUpdater: state.inspectUpdater,
-    inspectUpdaterSummary: state.inspectUpdater,
     refetchVersions: state.refetchVersions,
     upsert: { mutateAsync: state.switchCore, isPending: false },
     restartSidecar: vi.fn(),
@@ -105,7 +97,6 @@ test('the current core panel and unselected cores expose a reinstall action afte
   onTestFinished,
 }) => {
   state.updateCore.mockClear()
-  state.inspectUpdater.mockClear()
   state.message.mockClear()
 
   const view = await render(
@@ -410,27 +401,24 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
     },
   }
   state.updateCore.mockClear()
-  state.inspectUpdater.mockClear()
   state.message.mockClear()
-  state.inspectUpdater.mockResolvedValueOnce({
-    id: 1,
-    state: 'failed',
-    downloader: { state: 'failed', downloaded: 0, total: 0, speed: 0 },
-  })
-  const view = await render(
-    <TooltipProvider>
+  const control = controls()
+  const tree = () => (
+    <Controls value={{ ...control }}>
       <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
+        <TooltipProvider>
+          <BlockTaskProvider>
+            <ActivityProvider>
+              <CoreDownloads>
+                <CoreManagerCard />
+              </CoreDownloads>
+            </ActivityProvider>
+          </BlockTaskProvider>
+        </TooltipProvider>
       </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
+    </Controls>
   )
+  const view = await render(tree(), { wrapper: AllPermissions })
   onTestFinished(async () => view.unmount())
 
   await view
@@ -438,14 +426,13 @@ test('a unit failed state on UpdaterProgressSummary surfaces the error message',
     .nth(0)
     .click()
 
-  await expect.poll(() => state.inspectUpdater.mock.calls.length).toBe(1)
-  await expect.poll(() => state.message.mock.calls.length).toBe(1)
-  expect(state.message.mock.lastCall?.[0]).toContain(
-    m.settings_about_update_failed(),
+  await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
+  control.report = terminal('failed', '1')
+  await view.rerender(tree())
+  expect(control.snackbar).toHaveBeenCalledWith(
+    expect.objectContaining({ tone: 'error' }),
   )
-  expect(state.message.mock.lastCall?.[1]).toEqual(
-    expect.objectContaining({ kind: 'error' }),
-  )
+  expect(state.message).not.toHaveBeenCalled()
 })
 
 test('download survives leaving core manager', async ({ onTestFinished }) => {
@@ -471,26 +458,34 @@ test('download survives leaving core manager', async ({ onTestFinished }) => {
   }
   function Screen() {
     const [left, setLeft] = useState(false)
-    const { tasks } = useActivity()
-    if (left) return <p>{tasks[0]?.status}</p>
+    if (left) return <p>Left</p>
     return <Start leave={() => setLeft(true)} />
   }
-  const view = await render(
-    <BlockTaskProvider>
+  const control = controls()
+  state.refetchVersions.mockClear()
+  const tree = () => (
+    <Controls value={{ ...control }}>
       <ToastProvider>
-        <ActivityProvider>
-          <CoreDownloads>
-            <Screen />
-          </CoreDownloads>
-        </ActivityProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <Screen />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
       </ToastProvider>
-    </BlockTaskProvider>,
+    </Controls>
   )
+  const view = await render(tree())
   onTestFinished(() => view.unmount())
   await view.getByText('Download').click()
-  await expect.element(view.getByText('running')).toBeVisible()
+  await expect.element(view.getByText('Left')).toBeVisible()
+  control.report = terminal('succeeded', '2')
+  await view.rerender(tree())
+  expect(control.snackbar).not.toHaveBeenCalled()
   finish()
-  await expect.element(view.getByText('succeeded')).toBeVisible()
+  await expect.poll(() => state.refetchVersions.mock.calls.length).toBe(1)
+  expect(control.snackbar).toHaveBeenCalledOnce()
 })
 
 test('a host without remote versions or updates still switches cores', async ({

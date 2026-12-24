@@ -1,4 +1,9 @@
 import type { m } from '@/paraglide/messages'
+import type {
+  ActionRequest_Deserialize,
+  HistoryVersion,
+  NoticeVersion,
+} from '@nyanpasu/rpc/types'
 
 export type MessageRef =
   | { key: keyof typeof m; params?: Record<string, string | number> }
@@ -14,6 +19,7 @@ export type Source =
   | 'effect'
   | 'config'
 export type Action =
+  | { kind: 'cancel' | 'retry'; request: ActionRequest_Deserialize }
   | {
       kind:
         | 'logs'
@@ -21,14 +27,11 @@ export type Action =
         | 'service'
         | 'channel'
         | 'update'
-        | 'install'
-        | 'retryUpdate'
         | 'sync'
         | 'profiles'
         | 'settings'
         | 'details'
         | 'tasks'
-        | 'cancelUpdate'
     }
   | {
       kind: 'activate' | 'candidate' | 'retryProvider' | 'retryRule' | 'profile'
@@ -52,6 +55,9 @@ export interface EventData {
   silent?: boolean
 }
 export interface Notice extends EventData {
+  linkedTask?: string
+  version?: NoticeVersion
+  history?: HistoryVersion
   count: number
   state: 'active' | 'resolved' | 'history'
   revision: number
@@ -78,6 +84,8 @@ export interface TaskData {
   detail?: string
 }
 export interface Task extends TaskData {
+  history?: HistoryVersion
+  persistent?: boolean
   startedAt: number
   updatedAt: number
   seen?: boolean
@@ -96,6 +104,7 @@ export type Change =
   | { type: 'task'; task: TaskData }
   | { type: 'finish'; id: string; status: Status }
   | { type: 'panel'; open: boolean; target?: string }
-  | { type: 'read' | 'clear' }
+  | { type: 'read' }
+  | { type: 'clear'; selection?: ActivityState }
   | { type: 'resetSimulation' }
   | { type: 'restore'; snapshot: ActivityState }

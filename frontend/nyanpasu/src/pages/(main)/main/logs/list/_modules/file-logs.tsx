@@ -1,4 +1,5 @@
 import FilterListRounded from '~icons/material-symbols/filter-list-rounded'
+import { format } from 'date-fns'
 import { useReducedMotion } from 'motion/react'
 import {
   memo,
@@ -123,7 +124,7 @@ export default function FileLogs(props: FileLogsProps) {
 
 function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   const { setOpen } = useDialog()
-  const { level } = LogsRoute.useSearch()
+  const { level, at } = LogsRoute.useSearch()
   const filterForm = useRef<HTMLFormElement>(null)
   const [following, setFollowing] = useState(true)
   const [unseen, setUnseen] = useState(0)
@@ -131,8 +132,12 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   const [file, setFile] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [target, setTarget] = useState('')
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  const [from, setFrom] = useState(() =>
+    at ? format(at - 60_000, "yyyy-MM-dd'T'HH:mm:ss") : '',
+  )
+  const [to, setTo] = useState(() =>
+    at ? format(at + 60_000, "yyyy-MM-dd'T'HH:mm:ss") : '',
+  )
   const [debounced, setDebounced] = useState(search)
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 250)

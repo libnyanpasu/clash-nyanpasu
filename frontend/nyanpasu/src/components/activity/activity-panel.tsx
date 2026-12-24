@@ -37,6 +37,7 @@ import {
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import { ActivityAction } from './activity-action'
+import { useActivityControls } from './activity-controls'
 import {
   activityTime,
   groupNames,
@@ -47,6 +48,7 @@ import { useActivity, usePublish } from './activity-provider'
 import {
   attention,
   clearable as canClear,
+  freezeLocal,
   groupNotices,
   pending,
   selectHistory,
@@ -374,6 +376,11 @@ function EventCard({
   registerRef: (el: HTMLElement | null) => void
 }) {
   const notice = group[0]
+  const controls = useActivityControls()
+  const publish = usePublish()
+  const canDismiss =
+    controls?.canDismiss &&
+    group.some((n) => n.version && !n.dismissedRevision && attention(n))
   const batch = useActivity().tasks.find(
     (t) => t.id === notice.key && !t.parentId,
   )
@@ -442,6 +449,7 @@ function EventCard({
   )
 
   const hasActions =
+    canDismiss ||
     (!grouped && Boolean(notice.actions?.length)) ||
     (Boolean(notice.subscription) && attention(notice))
 
@@ -496,6 +504,19 @@ function EventCard({
                 action={action}
               />
             ))}
+          {canDismiss && (
+            <Button
+              size="xs"
+              variant="basic"
+              onClick={() => {
+                for (const n of group)
+                  if (n.version && !n.dismissedRevision)
+                    publish({ type: 'dismiss', key: n.key })
+              }}
+            >
+              {m.activity_silence()}
+            </Button>
+          )}
           {notice.subscription && attention(notice) && (
             <SubscriptionRetry group={group} />
           )}
@@ -555,6 +576,7 @@ export function ActivityPanel({
   surface?: 'solid' | 'glass'
 }) {
   const state = useActivity()
+  const controls = useActivityControls()
   const publish = usePublish()
   const { snackbar } = useToast()
   const reducedMotion = Boolean(useReducedMotion())
@@ -588,7 +610,13 @@ export function ActivityPanel({
   const days = Object.groupBy(history.filter(match), (item) =>
     new Date(item.updatedAt).toLocaleDateString(getLocale()),
   )
-  const clearable = history.filter(canClear).length
+  const clearable =
+    controls &&
+    (controls.readOnly ||
+      controls.state !== 'ready' ||
+      controls.canClear === false)
+      ? 0
+      : history.filter(canClear).length
 
   const close = () => publish({ type: 'panel', open: false })
 
@@ -784,8 +812,12 @@ export function ActivityPanel({
   }
 
   const commitClear = (snapshot: typeof state, count: number) => {
-    publish({ type: 'clear' })
     close()
+    if (controls) {
+      controls.clear(snapshot)
+      return
+    }
+    publish({ type: 'clear', selection: snapshot })
     snackbar({
       message: m.activity_cleared({ count }),
       actionLabel: m.activity_undo(),
@@ -795,7 +827,7 @@ export function ActivityPanel({
 
   const handleClearClick = () => {
     if (clearing || clearTimerRef.current !== null || clearable === 0) return
-    const snapshot = state
+    const snapshot = freezeLocal(state, Date.now())
     const count = clearable
     const runCommit = () => commitClear(snapshot, count)
 
@@ -931,6 +963,7 @@ export function ActivityPanel({
             icon
             aria-label={m.activity_read()}
             title={m.activity_read()}
+            disabled={controls?.state === 'stale'}
             className="bg-surface-container-highest/65 text-on-surface hover:bg-surface-container-highest size-8 rounded-full"
             onClick={() => publish({ type: 'read' })}
           >
@@ -961,6 +994,27 @@ export function ActivityPanel({
         className="min-h-0 flex-auto"
       >
         <div ref={contentRef} className="px-2 pt-16 pb-18">
+          {controls && (controls.state !== 'ready' || controls.readOnly) && (
+            <div
+              role="status"
+              className="bg-surface-container-high text-on-surface rounded-large mb-2 flex items-center justify-between gap-2 px-4 py-3 text-sm"
+            >
+              {controls.state === 'loading' && m.activity_loading()}
+              {controls.state === 'ready' && m.activity_read_only()}
+              {controls.state === 'stale' && (
+                <>
+                  <span>{m.activity_stale()}</span>
+                  <Button
+                    variant="tonal"
+                    size="xs"
+                    onClick={() => controls.refresh()}
+                  >
+                    {m.activity_retry()}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           {needs.length > 0 && (
             <Section
               id="attention"
@@ -1065,23 +1119,25 @@ export function ActivityPanel({
             )
           })}
 
-          {!hasAnyItem && isPresent && (
-            <motion.p
-              {...getShadeItemReveal(
-                animateItems,
-                isPresent,
-                staggerDelay(revealCursor),
-              )}
-              data-shade-item
-              data-glass-surface={surface === 'glass' ? 'true' : undefined}
-              className={cn(
-                'text-on-surface-variant rounded-extra-large py-12 text-center text-sm',
-                floatingSurfaceItemVariants({ surface }),
-              )}
-            >
-              {filter === 'all' ? m.activity_empty() : m.activity_filtered()}
-            </motion.p>
-          )}
+          {!hasAnyItem &&
+            isPresent &&
+            (!controls || controls.state === 'ready') && (
+              <motion.p
+                {...getShadeItemReveal(
+                  animateItems,
+                  isPresent,
+                  staggerDelay(revealCursor),
+                )}
+                data-shade-item
+                data-glass-surface={surface === 'glass' ? 'true' : undefined}
+                className={cn(
+                  'text-on-surface-variant rounded-extra-large py-12 text-center text-sm',
+                  floatingSurfaceItemVariants({ surface }),
+                )}
+              >
+                {filter === 'all' ? m.activity_empty() : m.activity_filtered()}
+              </motion.p>
+            )}
         </div>
       </ScrollArea>
 
@@ -1108,7 +1164,7 @@ export function ActivityPanel({
             ref={historyLabelRef}
             className="text-on-surface-variant pointer-events-none absolute inset-y-0 left-0 flex items-center truncate px-1.5 text-xs tabular-nums"
           >
-            {clearable} · {m.activity_history()}
+            {history.length} · {m.activity_history()}
           </span>
           {shelfEntries.map((entry) => {
             const Icon = icons[entry.status]

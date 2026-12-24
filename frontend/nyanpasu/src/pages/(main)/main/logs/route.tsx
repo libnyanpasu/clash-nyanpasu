@@ -20,6 +20,13 @@ import { LOGS_SOURCES } from './_modules/log-sources'
 
 const logsSearchSchema = z.object({
   source: z.enum(LOGS_SOURCES).optional(),
+  at: z
+    .number()
+    .int()
+    .min(60_000)
+    .max(8_640_000_000_000_000 - 60_000)
+    .optional()
+    .catch(undefined),
   level: z.enum(LogLevel).nullable().optional(),
 })
 

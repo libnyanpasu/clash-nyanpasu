@@ -30,7 +30,8 @@ export const selectRunningTasks = (state: ActivityState, now: number) =>
 
 export function selectHistory(state: ActivityState, now: number) {
   const reserved = new Set(selectPanelTasks(state, now).map((t) => t.id))
-  for (const n of state.notices) if (attention(n)) reserved.add(n.key)
+  for (const n of state.notices)
+    if (attention(n)) reserved.add(n.linkedTask ?? n.key)
   return [
     ...state.notices.filter((n) => !attention(n)),
     ...state.tasks.filter(
@@ -51,7 +52,9 @@ export function selectOverlay(state: ActivityState, max: number) {
     state.open
       ? []
       : state.notices
-          .filter((n) => !n.dismissedRevision && n.state !== 'history')
+          .filter(
+            (n) => !n.silent && !n.dismissedRevision && n.state !== 'history',
+          )
           .sort(
             (a, b) =>
               rank[b.severity] - rank[a.severity] || b.updatedAt - a.updatedAt,
@@ -218,6 +221,13 @@ function reduce(
         tasks: tasks.filter((t) => !t.id.startsWith(SIMULATION_PREFIX)),
       }
     case 'clear': {
+      if (change.selection) {
+        const removed = localSelection(state, change.selection)
+        return excludeHistory(
+          state,
+          new Set([...removed.tasks, ...removed.notices]),
+        )
+      }
       const items = selectHistory(state, now).filter(clearable)
       return excludeHistory(state, new Set(items))
     }
@@ -262,5 +272,41 @@ function excludeHistory(state: ActivityState, removed: Set<Notice | Task>) {
     ...state,
     notices: state.notices.filter((n) => !removed.has(n)),
     tasks: state.tasks.filter((t) => !ids.has(t.parentId ?? t.id)),
+  }
+}
+
+/** Freeze exactly the clearable roots plus their children, excluding rows that
+ * changed while the dismissal animation or the server request was pending. */
+export function localSelection(
+  state: ActivityState,
+  selected: ActivityState,
+  prefix = '',
+) {
+  const notices = state.notices.filter((n) =>
+    selected.notices.some(
+      (old) =>
+        old.key === prefix + n.key &&
+        old.revision === n.revision &&
+        old.updatedAt === n.updatedAt,
+    ),
+  )
+  const tasks = state.tasks.filter((t) =>
+    selected.tasks.some(
+      (old) =>
+        old.id === prefix + t.id &&
+        old.updatedAt === t.updatedAt &&
+        old.status === t.status,
+    ),
+  )
+  return { notices, tasks, open: false }
+}
+
+export function freezeLocal(state: ActivityState, now: number) {
+  const roots = new Set(selectHistory(state, now).filter(clearable))
+  const ids = new Set(state.tasks.filter((t) => roots.has(t)).map((t) => t.id))
+  return {
+    notices: state.notices.filter((n) => roots.has(n)),
+    tasks: state.tasks.filter((t) => ids.has(t.parentId ?? t.id)),
+    open: false,
   }
 }

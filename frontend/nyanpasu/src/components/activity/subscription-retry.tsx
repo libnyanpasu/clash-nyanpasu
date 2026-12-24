@@ -4,11 +4,13 @@ import { useProfileLookup } from '@/components/profile-label'
 import { m } from '@/paraglide/messages'
 import { isRemoteItem, useProfileMutations } from '@nyanpasu/query'
 import { Button, useToast } from '@nyanpasu/ui'
-import { usePublish } from './activity-provider'
+import { useActivityControls } from './activity-controls'
 import type { Notice } from './types'
 
 export function SubscriptionRetry({ group }: { group: Notice[] }) {
   const { canCall, hasPermission } = useCapabilities()
+  const controls = useActivityControls()
+  if (controls && (controls.readOnly || controls.state !== 'ready')) return null
   if (!hasPermission('profile:write') || !canCall('update_profile')) return null
   return <RetryButton group={group} />
 }
@@ -16,7 +18,6 @@ export function SubscriptionRetry({ group }: { group: Notice[] }) {
 function RetryButton({ group }: { group: Notice[] }) {
   const profiles = useProfileLookup()
   const { update } = useProfileMutations()
-  const publish = usePublish()
   const { snackbar } = useToast()
   const [busy, setBusy] = useState(false)
   const members = group.flatMap(({ key, subscription }) => {
@@ -28,9 +29,8 @@ function RetryButton({ group }: { group: Notice[] }) {
   async function retry() {
     setBusy(true)
     const results = await Promise.allSettled(
-      members.map(async ({ uid, key }) => {
+      members.map(async ({ uid }) => {
         await update.mutateAsync({ uid, option: null })
-        publish({ type: 'remove', key })
       }),
     )
     setBusy(false)

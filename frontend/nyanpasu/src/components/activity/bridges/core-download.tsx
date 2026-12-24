@@ -1,125 +1,133 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type PropsWithChildren,
 } from 'react'
 import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useClashCores, type ClashCoresDetail } from '@nyanpasu/query'
-import type { ClashCore, UpdaterProgressSummary } from '@nyanpasu/rpc/types'
+import type { ClashCore, Task_Serialize } from '@nyanpasu/rpc/types'
 import { useBlockTask } from '../../providers/block-task-provider'
-import { usePublish } from '../activity-provider'
+import { useActivityControls } from '../activity-controls'
 
 type Download = {
   core: ClashCore
   item?: ClashCoresDetail | null
   api: ReturnType<typeof useClashCores>
 }
+type Ticket = Download & {
+  run?: string
+  early: Map<string, { task: Task_Serialize; live: boolean }>
+}
 const Downloads = createContext<{
   run: (download: Download) => Promise<void>
-  progress: Partial<Record<ClashCore, UpdaterProgressSummary>>
   viewers: Set<symbol>
 } | null>(null)
 
 export function CoreDownloads({ children }: PropsWithChildren) {
-  const publish = usePublish()
   const toast = useToast()
-  const [progress, setProgress] = useState<
-    Partial<Record<ClashCore, UpdaterProgressSummary>>
-  >({})
   const [viewers] = useState(() => new Set<symbol>())
-  const alive = useRef(true)
+  const { report, snackbar } = useActivityControls() ?? {}
+  const tickets = useRef(new Map<ClashCore, Ticket>())
+  const alive = useRef(false)
+
   useEffect(() => {
     alive.current = true
+    const pending = tickets.current
     return () => {
       alive.current = false
+      pending.clear()
     }
   }, [])
-  const run = async ({ core, item, api }: Download) => {
-    const id = 'core.download:' + core
-    const name = item?.name ?? core
-    const task = {
-      id,
-      source: 'core',
-      title: { key: 'activity_core_download', params: { name } },
-      status: 'running',
-    } as const
-    publish({ type: 'task', task })
-    setProgress((old) => ({ ...old, [core]: undefined }))
-    try {
-      const updaterId = await api.updateCore.mutateAsync(core)
-      if (!updaterId) throw Error(m.settings_about_update_failed())
-      while (alive.current) {
-        const result = await api.inspectUpdaterSummary(updaterId)
-        const { downloaded, total, speed, state } = result.downloader
-        if (result.state === 'failed' || state === 'failed')
-          throw Error(m.settings_about_update_failed())
-        setProgress((old) => ({ ...old, [core]: result }))
-        publish({
-          type: 'task',
-          task: {
-            ...task,
-            progress: total
-              ? {
-                  done: downloaded,
-                  total,
-                  rate: speed ?? undefined,
-                  bytes: true,
-                }
-              : undefined,
-          },
-        })
-        if (result.state === 'done') break
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      }
-      if (!alive.current) return
-      await api.refetchVersions()
-      publish({ type: 'finish', id, status: 'succeeded' })
-      const params = { name, version: item?.latestVersion ?? '' }
-      if (viewers.size)
+
+  const finish = useCallback(
+    (ticket: Ticket, task: Task_Serialize, live: boolean) => {
+      if (tickets.current.get(ticket.core) !== ticket) return
+      tickets.current.delete(ticket.core)
+      if (task.status === 'succeeded') ticket.api.refetchVersions()
+      if (!live || document.hidden) return
+      const name = ticket.item?.name ?? ticket.core
+      const success = task.status === 'succeeded'
+      const title = success
+        ? m.activity_core_updated_name({ name })
+        : m.activity_core_download_failed({ name })
+      if (viewers.size && success) {
         toast.show({
-          message: m.activity_core_updated(params),
+          message: m.activity_core_updated({
+            name,
+            version: ticket.item?.latestVersion ?? '',
+          }),
           duration: 'short',
         })
-      else
-        publish({
-          type: 'upsert',
-          notice: {
-            key: id,
-            source: 'core',
-            severity: 'success',
-            title: { key: 'activity_core_updated', params },
-          },
-        })
+        return
+      }
+      snackbar?.({ message: title, tone: success ? 'default' : 'error' })
+    },
+    [viewers, snackbar, toast],
+  )
+
+  useEffect(() => {
+    const snapshot = report?.snapshot
+    if (!snapshot || !('tasks' in snapshot)) return
+    const live = new Set(
+      report.live?.changes.flatMap((c) =>
+        c.kind === 'put_history' ? [c.value.id] : [],
+      ),
+    )
+    for (const row of snapshot.history) {
+      if (row.item.kind !== 'task') continue
+      const { task } = row.item
+      if (task.run_ref.kind !== 'core_download') continue
+      const ticket = tickets.current.get(task.run_ref.core)
+      if (!ticket) continue
+      const id = task.run_ref.updater_id
+      if (!ticket.run) {
+        if (!ticket.early.has(id))
+          ticket.early.set(id, { task, live: live.has(row.id) })
+      } else if (ticket.run === id) finish(ticket, task, live.has(row.id))
+    }
+  }, [report, finish])
+
+  const run = async (download: Download) => {
+    const { core, api } = download
+    if (tickets.current.has(core)) return
+    const ticket: Ticket = { ...download, early: new Map() }
+    tickets.current.set(core, ticket)
+    try {
+      const id = await api.updateCore.mutateAsync(core)
+      if (id == null) throw Error(m.settings_about_update_failed())
+      if (!alive.current) return
+      ticket.run = String(id)
+      const early = ticket.early.get(ticket.run)
+      if (early) finish(ticket, early.task, early.live)
     } catch (error) {
-      publish({ type: 'finish', id, status: 'failed' })
-      if (viewers.size)
+      tickets.current.delete(core)
+      if (alive.current && viewers.size)
         await message(m.settings_about_update_failed(), {
           kind: 'error',
           error,
         })
-      else
-        publish({
-          type: 'upsert',
-          notice: {
-            key: id,
-            source: 'core',
-            severity: 'error',
-            title: { key: 'settings_about_update_failed' },
-            detail: formatError(error),
-            actions: [{ kind: 'details' }],
-          },
-        })
     }
   }
-  return <Downloads value={{ progress, run, viewers }}>{children}</Downloads>
+  return <Downloads value={{ run, viewers }}>{children}</Downloads>
+}
+
+export function useCoreDownloadBusy() {
+  const controls = useActivityControls()
+  const snapshot = controls?.report?.snapshot
+  if (!controls || controls.readOnly) return false
+  if (controls.state !== 'ready') return true
+  return Boolean(
+    snapshot &&
+    'tasks' in snapshot &&
+    snapshot.tasks.some((t) => t.run_ref.kind === 'core_download'),
+  )
 }
 
 export function useCoreUpdateTask(
@@ -137,53 +145,33 @@ export function useCoreUpdateTask(
     }
   }, [viewers])
   const api = useClashCores()
-  const updater = core ? downloads.progress[core] : undefined
+  const snapshot = useActivityControls()?.report?.snapshot
+  const tasks = snapshot && 'tasks' in snapshot ? snapshot.tasks : []
+  const active = tasks.find(
+    (task) =>
+      task.run_ref.kind === 'core_download' && task.run_ref.core === core,
+  )
   const task = useBlockTask('core-manager-update-' + core, async () => {
-    if (core) await downloads.run({ core, item, api })
+    if (core && !active) await downloads.run({ core, item, api })
   })
-  const progress = useMemo(() => {
-    if (!updater || !task.isPending) {
-      return 0
-    }
-
-    const { downloaded, total } = updater.downloader
-
-    if (total <= 0) {
-      return 0
-    }
-    return Math.min((downloaded / total) * 100, 100)
-  }, [updater, task.isPending])
-
-  const stateLabel = useMemo(() => {
-    if (!updater || !task.isPending) {
-      return null
-    }
-
-    const state = updater.state
-
-    if (state === 'downloading') {
-      const { downloaded, total, speed } = updater.downloader
-      return `${formatBytes(downloaded)} / ${formatBytes(total)} · ${formatBytes(speed ?? 0)}/s`
-    }
-
-    if (state === 'decompressing') {
-      return m.settings_clash_core_manager_card_decompressing()
-    }
-
-    if (state === 'replacing') {
-      return m.settings_clash_core_manager_card_replacing()
-    }
-
-    if (state === 'restarting') {
-      return m.settings_clash_core_manager_card_restarting()
-    }
-
-    if (state === 'done') {
-      return m.settings_clash_core_manager_card_done()
-    }
-
-    return null
-  }, [updater, task.isPending])
-
-  return { task, progress, stateLabel }
+  let progress = 0
+  let stateLabel: string | null = null
+  const bytes = active?.progress
+  if (active?.step === 'downloading' && bytes?.kind === 'bytes') {
+    const done = Number(bytes.done)
+    const total = Number(bytes.total)
+    if (total > 0) progress = Math.min(100, (done / total) * 100)
+    stateLabel = `${formatBytes(done)} / ${formatBytes(total)} · ${formatBytes(Number(bytes.per_second ?? 0))}/s`
+  }
+  if (active?.step === 'decompressing')
+    stateLabel = m.settings_clash_core_manager_card_decompressing()
+  if (active?.step === 'replacing')
+    stateLabel = m.settings_clash_core_manager_card_replacing()
+  if (active?.step === 'restarting')
+    stateLabel = m.settings_clash_core_manager_card_restarting()
+  return {
+    task: { ...task, isPending: task.isPending || Boolean(active) },
+    progress,
+    stateLabel,
+  }
 }

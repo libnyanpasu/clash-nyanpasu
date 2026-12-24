@@ -8,10 +8,8 @@ import {
   ItemSectionTitle,
 } from '@nyanpasu/ui/item-group'
 import { useToast, type ToastOptions } from '@nyanpasu/ui/toast'
-import { translate } from '@/components/activity/activity-messages'
 import { usePublish } from '@/components/activity/activity-provider'
 import { SIMULATION_PREFIX } from '@/components/activity/activity-reducer'
-import { coreNotices } from '@/components/activity/derive/runtime'
 import { ErrorDetailsDialog } from '@/components/activity/error-details-dialog'
 import type { TaskData } from '@/components/activity/types'
 import type { Feedback } from '@/components/providers/feedback-provider'
@@ -77,41 +75,31 @@ export default function ActivityDebug() {
   }
 
   function crash(recover: boolean) {
-    const running = {
-      kind: 'running',
-      networkAtRisk: null,
-      controller: null,
-      restartAttempt: null,
-    } as const
-    let previous: Parameters<typeof coreNotices>[1] = running
     sequence('core', 4, 1500, (step) => {
-      let next: typeof previous = { ...running, kind: 'stopped_error' }
-      if (step > 0 && step < 4)
-        next = { ...running, kind: 'restarting', restartAttempt: step }
-      if (step === 4 && recover) next = running
-      for (const change of coreNotices(previous, next)) {
-        // Keep production state transitions, but never expose real restart actions.
-        if (change.type === 'upsert') {
-          const notice = change.notice
-          publish({
-            type: 'upsert',
-            notice: {
-              ...notice,
-              key: coreKey,
-              count: next.restartAttempt ?? previous.restartAttempt ?? 1,
-              title: { text: sample(translate(notice.title)) },
-              actions: [],
-            },
-          })
-        } else if (change.type === 'resolve') {
-          publish({
-            ...change,
-            key: coreKey,
-            title: { text: sample(translate(change.title)) },
-          })
-        }
+      if (step === 4 && recover) {
+        publish({
+          type: 'resolve',
+          key: coreKey,
+          title: { text: sample(m.activity_recovered()) },
+        })
+        return
       }
-      previous = next
+      const stopped = step === 0 || step === 4
+      const title = stopped
+        ? m.dashboard_widget_core_issue_crashed()
+        : m.activity_restarting()
+      publish({
+        type: 'upsert',
+        notice: {
+          key: coreKey,
+          source: 'core',
+          busy: !stopped,
+          actions: [],
+          severity: stopped ? 'error' : 'warning',
+          title: { text: sample(title) },
+          count: Math.max(1, Math.min(step, 3)),
+        },
+      })
     })
   }
 

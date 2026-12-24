@@ -1,0 +1,213 @@
+//! Renders the menu windows with the software renderer, without an OS window.
+
+use std::{cell::RefCell, rc::Rc};
+
+use slint::ComponentHandle as _;
+
+use super::{
+    ChoiceDetail, DetailTone, Menu, MenuAnchor, MenuEvent, MenuIcon, MenuItem, MenuPage, Segment,
+    Tile, TileAccent,
+};
+use crate::{
+    Appearance, AppearanceMode, Gallery, WindowTheme,
+    placement::{Point, Rect},
+    testing::{Snapshot, install_headless_platform},
+    ui,
+};
+
+fn action(id: &str, label: &str, icon: MenuIcon) -> MenuItem {
+    MenuItem::Action {
+        id: id.into(),
+        label: label.into(),
+        icon,
+        keeps_open: false,
+        enabled: true,
+    }
+}
+
+fn tile(id: &str, label: &str, icon: MenuIcon, checked: bool, accent: TileAccent) -> Tile {
+    Tile {
+        id: id.into(),
+        label: label.into(),
+        detail: String::new(),
+        icon,
+        checked,
+        enabled: true,
+        accent,
+    }
+}
+
+fn nodes() -> MenuPage {
+    let node = |index: usize| MenuItem::Choice {
+        id: format!("node-{index}"),
+        label: match index % 3 {
+            0 => format!("香港 {index:02}"),
+            1 => format!("東京 さくら {index:02}"),
+            _ => format!("서울 {index:02}"),
+        },
+        selected: index == 20,
+        detail: match index % 4 {
+            0 => ChoiceDetail::Text {
+                text: "62 ms".into(),
+                tone: DetailTone::Good,
+            },
+            1 => ChoiceDetail::Text {
+                text: "245 ms".into(),
+                tone: DetailTone::Slow,
+            },
+            2 => ChoiceDetail::Text {
+                text: "超时".into(),
+                tone: DetailTone::Bad,
+            },
+            _ => ChoiceDetail::Unknown,
+        },
+    };
+    MenuPage {
+        width: 224,
+        fixed: vec![
+            action("delay", "延迟测试", MenuIcon::DelayTest),
+            MenuItem::Separator,
+        ],
+        scroll: (0..60).map(node).collect(),
+    }
+}
+
+fn root() -> MenuPage {
+    MenuPage {
+        width: 272,
+        fixed: vec![
+            MenuItem::Tiles(vec![
+                tile(
+                    "system-proxy",
+                    "系统代理",
+                    MenuIcon::SystemProxy,
+                    true,
+                    TileAccent::Primary,
+                ),
+                tile(
+                    "tun",
+                    "TUN 模式",
+                    MenuIcon::Tun,
+                    false,
+                    TileAccent::Tertiary,
+                ),
+            ]),
+            MenuItem::Segments(
+                ["规则", "全局", "直连"]
+                    .into_iter()
+                    .map(|label| Segment {
+                        id: label.into(),
+                        label: label.into(),
+                        selected: label == "规则",
+                    })
+                    .collect(),
+            ),
+            MenuItem::Separator,
+            MenuItem::Submenu {
+                id: "proxies".into(),
+                label: "选择代理".into(),
+                icon: MenuIcon::Proxies,
+                value: "香港 20 一个非常长的节点名称".into(),
+                pinned: true,
+                page: nodes(),
+            },
+            MenuItem::Error("系统代理开启失败".into()),
+            action("exit", "退出", MenuIcon::Exit),
+        ],
+        scroll: Vec::new(),
+    }
+}
+
+/// One test: the Slint platform is per process and the components belong to
+/// the thread that created them.
+#[test]
+fn menus_cascade_and_render_in_both_modes() {
+    install_headless_platform();
+
+    for (mode, name) in [
+        (AppearanceMode::Light, "light"),
+        (AppearanceMode::Dark, "dark"),
+    ] {
+        let theme = WindowTheme::new(&Appearance {
+            mode,
+            ..Default::default()
+        });
+        let surface = match mode {
+            AppearanceMode::Light => theme.light.surface,
+            _ => theme.dark.surface,
+        };
+
+        let gallery = Gallery::new(&theme).unwrap();
+        Snapshot::take(gallery.window(), (560.0, 400.0), 1.5).save(&format!("gallery-{name}"));
+
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let menu = Menu::new(theme, {
+            let events = events.clone();
+            move |event| events.borrow_mut().push(event)
+        });
+        for scale in [1.0, 1.5, 2.0] {
+            menu.show(
+                root(),
+                MenuAnchor {
+                    pointer: Point { x: 100, y: 100 },
+                    work_area: Rect {
+                        x: 0,
+                        y: 0,
+                        width: 1920,
+                        height: (700.0 * scale) as i32,
+                    },
+                    scale,
+                },
+            )
+            .unwrap();
+            let shot = |window: &ui::MenuWindow| {
+                let size = (window.get_panel_width(), window.get_panel_height());
+                (Snapshot::take(window.window(), size, scale), size)
+            };
+            let window = menu.level(0);
+            let (snapshot, _) = shot(&window);
+            snapshot.assert_corners_transparent();
+            let background = snapshot.at(6.0, 100.0);
+            assert_eq!(
+                (background.r, background.g, background.b, background.a),
+                (surface.red(), surface.green(), surface.blue(), 255)
+            );
+
+            // The proxy row opens the node list, which starts at its selection.
+            window.invoke_row_activated(3, 0);
+            let nodes = menu.level(1);
+            assert_eq!(nodes.get_panel_height(), 684.0);
+            let (snapshot, (width, height)) = shot(&nodes);
+            snapshot.assert_corners_transparent();
+            assert!(
+                nodes.get_scroll_y() < 0.0,
+                "scrolled to the selection: {}",
+                nodes.get_scroll_y()
+            );
+            snapshot.save(&format!("menu-nodes-{name}-{scale}"));
+            // The selected row is in the middle of the list, with its check
+            // mark on the left and its delay on the right.
+            let middle = (height + 6.0 + 45.0 - 6.0) / 2.0;
+            let row = (middle - 14.0, middle + 14.0);
+            assert!(snapshot.marks((16.0, 36.0), row, background) > 20);
+            assert!(snapshot.marks((width - 60.0, width - 14.0), row, background) > 20);
+
+            let (snapshot, _) = shot(&window);
+            snapshot.save(&format!("menu-root-{name}-{scale}"));
+
+            assert!(menu.is_open());
+            window.invoke_row_activated(0, 1);
+            assert!(menu.is_open(), "a tile keeps the menu open");
+            nodes.invoke_row_activated(7, 0);
+            assert!(!menu.is_open(), "a choice closes it");
+            assert_eq!(
+                events.take(),
+                [
+                    MenuEvent::Activated("tun".into()),
+                    MenuEvent::Activated("node-5".into()),
+                    MenuEvent::Closed,
+                ]
+            );
+        }
+    }
+}

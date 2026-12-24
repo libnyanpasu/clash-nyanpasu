@@ -1,0 +1,81 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, IconName } from "icon.slint";
+
+export enum StepState { waiting, running, done, failed }
+
+export enum StatusKind { info, warning, error }
+
+// A determinate bar with M3's gap between the active track and the rest.
+export component Progress {
+    // From 0 to 1.
+    in property <float> value;
+    in property <string> label;
+    property <float> shown: clamp(value, 0, 1);
+    property <length> gap: shown > 0 && shown < 1 ? 4px : 0px;
+    height: 6px;
+    horizontal-stretch: 1;
+
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: Math.round(root.shown * 100) + "%";
+    animate shown { duration: Motion.medium; easing: Motion.emphasized; }
+
+    active := Rectangle {
+        x: 0px;
+        width: parent.width * root.shown;
+        border-radius: self.height / 2;
+        background: Theme.colors.primary;
+    }
+
+    Rectangle {
+        x: active.width + root.gap;
+        width: max(0px, parent.width - self.x);
+        border-radius: self.height / 2;
+        background: Theme.colors.secondary-container;
+    }
+}
+
+// The state of one step of a task.
+export component StepMark inherits Rectangle {
+    in property <StepState> state;
+    width: 24px;
+    height: 24px;
+    border-radius: self.height / 2;
+    background: state == StepState.done ? Theme.colors.primary
+        : state == StepState.failed ? Theme.colors.error
+        : state == StepState.running ? Theme.colors.primary-container
+        : Theme.colors.surface-highest;
+
+    if root.state == StepState.done || root.state == StepState.failed: Icon {
+        width: 16px;
+        name: root.state == StepState.done ? IconName.check : IconName.close;
+        color: root.state == StepState.done ? Theme.colors.on-primary : Theme.colors.on-error;
+    }
+
+    if root.state == StepState.running || root.state == StepState.waiting: Rectangle {
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.state == StepState.running ? Theme.colors.on-primary-container : Theme.colors.outline;
+    }
+}
+
+// The large icon at the head of a window or dialog.
+export component StatusShape inherits Rectangle {
+    in property <StatusKind> kind;
+    in property <IconName> icon;
+    width: 48px;
+    height: 48px;
+    border-radius: 16px;
+    background: kind == StatusKind.info ? Theme.colors.primary-container
+        : kind == StatusKind.warning ? Theme.colors.secondary-container
+        : Theme.colors.error-container;
+
+    Icon {
+        width: 26px;
+        name: root.icon;
+        color: root.kind == StatusKind.info ? Theme.colors.on-primary-container
+            : root.kind == StatusKind.warning ? Theme.colors.on-secondary-container
+            : Theme.colors.on-error-container;
+    }
+}

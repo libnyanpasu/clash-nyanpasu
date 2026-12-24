@@ -1,0 +1,61 @@
+// Material Symbols (Rounded), tinted with `color`. The SVG is rasterized at
+// the window's physical size, so it stays sharp at any scale factor.
+export enum IconName {
+    none,
+    alt-route,
+    bolt,
+    bug-report,
+    check,
+    chevron-right,
+    close,
+    content-copy,
+    dashboard,
+    drive-file-move,
+    exit-to-app,
+    folder-code,
+    folder-open,
+    keep,
+    keep-off,
+    network-ping,
+    priority-high,
+    public,
+    restart-alt,
+    settings-ethernet,
+    shield,
+    terminal,
+    tune,
+    warning,
+}
+
+export component Icon inherits Image {
+    in property <IconName> name;
+    in property <color> color;
+    width: 20px;
+    height: self.width;
+    visible: name != IconName.none;
+    colorize: color;
+    source: name == IconName.alt-route ? @image-url("../assets/icons/alt-route.svg")
+        : name == IconName.bolt ? @image-url("../assets/icons/bolt.svg")
+        : name == IconName.bug-report ? @image-url("../assets/icons/bug-report.svg")
+        : name == IconName.check ? @image-url("../assets/icons/check.svg")
+        : name == IconName.chevron-right ? @image-url("../assets/icons/chevron-right.svg")
+        : name == IconName.close ? @image-url("../assets/icons/close.svg")
+        : name == IconName.content-copy ? @image-url("../assets/icons/content-copy.svg")
+        : name == IconName.dashboard ? @image-url("../assets/icons/dashboard.svg")
+        : name == IconName.drive-file-move ? @image-url("../assets/icons/drive-file-move.svg")
+        : name == IconName.exit-to-app ? @image-url("../assets/icons/exit-to-app.svg")
+        : name == IconName.folder-code ? @image-url("../assets/icons/folder-code.svg")
+        : name == IconName.folder-open ? @image-url("../assets/icons/folder-open.svg")
+        : name == IconName.keep ? @image-url("../assets/icons/keep.svg")
+        : name == IconName.keep-off ? @image-url("../assets/icons/keep-off.svg")
+        : name == IconName.network-ping ? @image-url("../assets/icons/network-ping.svg")
+        : name == IconName.priority-high ? @image-url("../assets/icons/priority-high.svg")
+        : name == IconName.public ? @image-url("../assets/icons/public.svg")
+        : name == IconName.restart-alt ? @image-url("../assets/icons/restart-alt.svg")
+        : name == IconName.settings-ethernet ? @image-url("../assets/icons/settings-ethernet.svg")
+        : name == IconName.shield ? @image-url("../assets/icons/shield.svg")
+        : name == IconName.terminal ? @image-url("../assets/icons/terminal.svg")
+        : name == IconName.tune ? @image-url("../assets/icons/tune.svg")
+        : name == IconName.warning ? @image-url("../assets/icons/warning.svg")
+        : @image-url("");
+}

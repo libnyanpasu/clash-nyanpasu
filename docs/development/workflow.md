@@ -200,8 +200,8 @@ usually validates in seconds. Build-script inputs are the exception:
   `clash-nyanpasu`'s build script embeds `BUILD_DATE = Utc::now()`, so a rerun
   changes a rustc environment input and the app crate recompiles and relinks even
   when every dependency was reused.
-- The two local Slint crates, `nyanpasu-crash-reporter` and `nyanpasu-widget`,
-  have the same mtime-driven build-script behavior.
+- The local Slint crates, `nyanpasu-ui-slint`, `nyanpasu-crash-reporter` and
+  `nyanpasu-widget`, have the same mtime-driven build-script behavior.
 
 This app rebuild is expected; the seed still saves dependency compilation. Do not
 rewrite fingerprints or backdate source files to suppress it. If dependencies

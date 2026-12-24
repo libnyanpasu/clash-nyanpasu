@@ -7753,6 +7753,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nyanpasu-ui-slint"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-winit",
+ "nyanpasu-color",
+ "nyanpasu-slint",
+ "nyanpasu-theme",
+ "nyanpasu-ui-slint",
+ "png",
+ "serde",
+ "slint",
+ "slint-build",
+ "strum",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "nyanpasu-updater"
 version = "0.1.0"
 dependencies = [

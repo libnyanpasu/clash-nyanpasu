@@ -1,0 +1,309 @@
+import { Motion, Theme } from "theme.slint";
+import { Icon, IconName } from "icon.slint";
+
+export enum ButtonKind { filled, tonal, text, danger }
+
+export enum Accent { primary, tertiary }
+
+// The hover, press and focus layer of a clickable surface.
+export component StateLayer inherits Rectangle {
+    in property <color> tint;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focused;
+    background: tint.with-alpha(pressed ? Theme.pressed-opacity : hovered || focused ? Theme.hover-opacity : 0);
+    border-width: focused ? 2px : 0px;
+    border-color: focused ? tint : transparent;
+    animate background { duration: Motion.short; }
+}
+
+export component Button {
+    in property <string> text;
+    in property <ButtonKind> kind;
+    in property <IconName> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    property <color> foreground: kind == ButtonKind.filled ? Theme.colors.on-primary
+        : kind == ButtonKind.tonal ? Theme.colors.on-secondary-container
+        : kind == ButtonKind.danger ? Theme.colors.on-error
+        : Theme.colors.primary;
+
+    height: 40px;
+    min-width: 64px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    opacity: enabled ? 1 : 0.38;
+    forward-focus: focus;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+
+    container := Rectangle {
+        border-radius: touch.pressed ? 12px : self.height / 2;
+        background: kind == ButtonKind.filled ? Theme.colors.primary
+            : kind == ButtonKind.tonal ? Theme.colors.secondary-container
+            : kind == ButtonKind.danger ? Theme.colors.error
+            : transparent;
+        animate border-radius { duration: Motion.short; easing: Motion.emphasized; }
+
+        StateLayer {
+            border-radius: container.border-radius;
+            tint: root.foreground;
+            hovered: touch.has-hover;
+            pressed: touch.pressed;
+            focused: focus.has-focus;
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: kind == ButtonKind.text ? 12px : icon == IconName.none ? 24px : 16px;
+        padding-right: kind == ButtonKind.text ? 12px : 24px;
+        spacing: 8px;
+        alignment: center;
+
+        if root.icon != IconName.none: VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                color: root.foreground;
+                width: 18px;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component IconButton {
+    in property <string> label;
+    in property <IconName> icon;
+    callback clicked;
+
+    width: 36px;
+    height: 36px;
+    forward-focus: focus;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    StateLayer {
+        border-radius: self.height / 2;
+        tint: Theme.colors.on-surface-variant;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        focused: focus.has-focus;
+    }
+
+    Icon {
+        name: root.icon;
+        color: Theme.colors.on-surface-variant;
+    }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// One of a few choices on a shared track. `focused` is the option the keyboard
+// is on; the owner of the keyboard focus sets it.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected: -1;
+    in property <int> focused: -1;
+    callback picked(index: int);
+    callback hovered(index: int);
+
+    height: 36px;
+    border-radius: self.height / 2;
+    background: Theme.colors.surface-highest;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+
+        for option[index] in root.options: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            border-radius: self.height / 2;
+            background: index == root.selected ? Theme.colors.primary-container : transparent;
+            animate background { duration: Motion.short; }
+
+            accessible-role: radio-button;
+            accessible-label: option;
+            accessible-checkable: true;
+            accessible-checked: index == root.selected;
+            accessible-action-default => {
+                root.picked(index);
+            }
+
+            StateLayer {
+                border-radius: parent.border-radius;
+                tint: Theme.colors.on-surface;
+                hovered: segment.has-hover;
+                pressed: segment.pressed;
+                focused: index == root.focused;
+            }
+
+            Text {
+                width: parent.width - 8px;
+                text: option;
+                color: index == root.selected ? Theme.colors.on-primary-container : Theme.colors.on-surface-variant;
+                font-size: 12px;
+                font-weight: index == root.selected ? 600 : 400;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            segment := TouchArea {
+                changed has-hover => {
+                    if (self.has-hover) {
+                        root.hovered(index);
+                    }
+                }
+                clicked => {
+                    root.picked(index);
+                }
+            }
+        }
+    }
+}
+
+// A switch as a tile: filled with its accent while on.
+export component ToggleTile inherits Rectangle {
+    in property <string> text;
+    in property <string> detail;
+    in property <IconName> icon;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> focused;
+    in property <Accent> accent;
+    callback toggled;
+    callback hovered;
+
+    property <color> foreground: !checked ? Theme.colors.on-surface
+        : accent == Accent.tertiary ? Theme.colors.on-tertiary : Theme.colors.on-primary;
+
+    height: 52px;
+    border-radius: touch.pressed ? 12px : 16px;
+    background: !checked ? Theme.colors.surface-highest
+        : accent == Accent.tertiary ? Theme.colors.tertiary : Theme.colors.primary;
+    opacity: enabled ? 1 : 0.5;
+    animate background { duration: Motion.medium; easing: Motion.emphasized; }
+    animate border-radius { duration: Motion.short; easing: Motion.emphasized; }
+
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-description: root.detail;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.toggled();
+        }
+    }
+
+    StateLayer {
+        border-radius: root.border-radius;
+        tint: root.foreground;
+        hovered: touch.has-hover;
+        pressed: touch.pressed;
+        focused: root.focused;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                name: root.icon;
+                color: root.foreground;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+
+            Text {
+                text: root.text;
+                color: root.foreground;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                color: root.foreground;
+                opacity: 0.8;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        changed has-hover => {
+            if (self.has-hover) {
+                root.hovered();
+            }
+        }
+        clicked => {
+            root.toggled();
+        }
+    }
+}

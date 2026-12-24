@@ -1,0 +1,59 @@
+import { Theme } from "theme.slint";
+import { IconName } from "icon.slint";
+import { Accent, Button, ButtonKind, IconButton, Segmented, ToggleTile } from "controls.slint";
+import { Progress, StatusKind, StatusShape, StepMark, StepState } from "status.slint";
+
+// Every component of the library in its states, for reviewing changes to it.
+export component Gallery inherits Window {
+    title: "nyanpasu-ui-slint gallery";
+    preferred-width: 560px;
+    preferred-height: 400px;
+    background: Theme.colors.surface;
+    default-font-family: Theme.font-family;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 20px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button { text: "Filled"; }
+            Button { text: "Tonal"; kind: ButtonKind.tonal; icon: IconName.content-copy; }
+            Button { text: "Text"; kind: ButtonKind.text; }
+            Button { text: "Danger"; kind: ButtonKind.danger; }
+            Button { text: "Disabled"; enabled: false; }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            ToggleTile { text: "System proxy"; icon: IconName.network-ping; checked: true; horizontal-stretch: 1; }
+            ToggleTile { text: "TUN mode"; detail: "系统代理 · 日本語"; icon: IconName.settings-ethernet; checked: true; accent: Accent.tertiary; horizontal-stretch: 1; }
+            ToggleTile { text: "Off"; icon: IconName.shield; focused: true; horizontal-stretch: 1; }
+        }
+
+        Segmented { options: ["规则", "全局", "直连"]; selected: 0; }
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            StatusShape { kind: StatusKind.info; icon: IconName.drive-file-move; }
+            StatusShape { kind: StatusKind.warning; icon: IconName.warning; }
+            StatusShape { kind: StatusKind.error; icon: IconName.bug-report; }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 12px;
+                    StepMark { state: StepState.done; }
+                    StepMark { state: StepState.running; }
+                    StepMark { state: StepState.waiting; }
+                    StepMark { state: StepState.failed; }
+                    IconButton { label: "Close"; icon: IconName.close; }
+                }
+            }
+        }
+
+        Progress { value: 0.6; label: "Progress"; }
+    }
+}

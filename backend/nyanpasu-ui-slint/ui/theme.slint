@@ -1,0 +1,55 @@
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeMode { system, light, dark }
+
+// The Material 3 roles the native windows use, plus `card`, the surface of the
+// statistic widget. Rust computes them, see `apply_theme!`.
+export struct Tokens {
+    surface: color,
+    surface-low: color,
+    surface-highest: color,
+    card: color,
+    on-surface: color,
+    on-surface-variant: color,
+    outline: color,
+    outline-variant: color,
+    primary: color,
+    on-primary: color,
+    primary-container: color,
+    on-primary-container: color,
+    secondary-container: color,
+    on-secondary-container: color,
+    tertiary: color,
+    on-tertiary: color,
+    error: color,
+    on-error: color,
+    error-container: color,
+    on-error-container: color,
+    inverse-surface: color,
+    inverse-on-surface: color,
+}
+
+export global Theme {
+    in property <ThemeMode> mode;
+    in property <Tokens> light;
+    in property <Tokens> dark;
+    out property <bool> is-dark: mode == ThemeMode.dark
+        || (mode == ThemeMode.system && Palette.color-scheme == ColorScheme.dark);
+    out property <Tokens> colors: is-dark ? dark : light;
+
+    // The family name inside the Inter files `configure_fonts` registers, the
+    // 18pt optical size of Inter 4. Slint matches it exactly and falls back to
+    // a system font without a word when it does not match.
+    out property <string> font-family: "Inter 18pt";
+
+    out property <float> hover-opacity: 0.08;
+    out property <float> pressed-opacity: 0.12;
+}
+
+// Kept apart from `Theme`, which the windows export to Rust: easings have no
+// Rust type.
+export global Motion {
+    out property <duration> short: 150ms;
+    out property <duration> medium: 250ms;
+    out property <easing> emphasized: cubic-bezier(0.2, 0, 0, 1);
+}

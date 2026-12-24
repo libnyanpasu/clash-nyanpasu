@@ -1,0 +1,72 @@
+[package]
+name = 'nyanpasu-ui-slint'
+version = '0.1.0'
+description = 'Material 3 Expressive Slint components, menus and platform setup of the native windows'
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+# Hands the `.slint` library's project file to dependents' build scripts as
+# `DEP_NYANPASU_UI_SLINT_PROJECT`.
+links = 'nyanpasu_ui_slint'
+
+[features]
+default = []
+# A headless platform and image assertions for render tests.
+testing = ['dep:nyanpasu-slint', 'dep:png', 'slint/compat-1-2']
+
+[dependencies]
+nyanpasu-color = { path = '../nyanpasu-color' }
+nyanpasu-theme = { path = '../nyanpasu-theme' }
+serde = { version = '1', features = ['derive'] }
+strum = { workspace = true }
+# Slint's internal crates only stay compatible within a release, hence the
+# exact pins here and in every dependent.
+slint = { version = '=1.19.0', default-features = false, features = [
+  'std',
+  'compat-1-2',
+  'renderer-software',
+  'unstable-fontique-012',
+] }
+# Used directly rather than through slint's `backend-winit`: Slint's backend
+# selector always enables the backend's muda menu support, and muda 0.21
+# defines the same Objective-C classes as the muda 0.22 Tauri links, so macOS
+# builds of the application fail to link.
+i-slint-backend-winit = { version = '=1.19.0', default-features = false, features = [
+  'renderer-software',
+] }
+nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '3b0c94502d325f5e5cbafc12fd723a20f57675d5', features = [
+  'testing',
+], optional = true }
+png = { version = '0.18', optional = true }
+
+# softbuffer keeps per-pixel alpha on Windows and, with the workspace's
+# softbuffer patch, on macOS; Linux renders through OpenGL. The other platforms
+# do not link it at all: a GL driver costs a small window about 45 MB of
+# working set on Windows and about 54 MiB on macOS.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+i-slint-backend-winit = { version = '=1.19.0', default-features = false, features = [
+  'renderer-femtovg',
+  'x11',
+  'wayland',
+] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = '0.61', features = [
+  'Win32_Foundation',
+  'Win32_Graphics_Gdi',
+  'Win32_UI_Input_Ime',
+  'Win32_UI_WindowsAndMessaging',
+] }
+
+[dev-dependencies]
+nyanpasu-ui-slint = { path = '.', features = ['testing'] }
+
+[build-dependencies]
+slint-build = { version = '=1.19.0', default-features = false, features = [
+  'compat-1-18',
+] }
+
+[[example]]
+name = 'gallery'
+required-features = ['testing']

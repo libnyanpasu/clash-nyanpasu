@@ -299,6 +299,7 @@ for (const dependency of [
   'nyanpasu-os',
   'clash-nyanpasu',
   'nyanpasu-egui',
+  'nyanpasu-ui-slint',
   'nyanpasu-widget',
   'nyanpasu-crash-reporter',
   'slint',
@@ -360,6 +361,7 @@ for (const dependency of [
   'nyanpasu-os',
   'clash-nyanpasu',
   'nyanpasu-egui',
+  'nyanpasu-ui-slint',
   'nyanpasu-widget',
   'nyanpasu-crash-reporter',
   'slint',
@@ -573,6 +575,7 @@ for (const dependency of [
   'nyanpasu-panics',
   'nyanpasu-local-channel',
   'nyanpasu-widget-protocol',
+  'nyanpasu-ui-slint',
   'nyanpasu-widget',
   'nyanpasu-crash-reporter',
   'nyanpasu-diagnose',
@@ -682,6 +685,36 @@ test('the theme library stands on the color library alone among workspace packag
       workspaceMembers,
     ),
     ['nyanpasu-theme must not depend on nyanpasu-config'],
+  )
+})
+
+test('the component library stands on the theme crates alone among workspace packages', () => {
+  const workspaceMembers = [
+    'nyanpasu-ui-slint',
+    'nyanpasu-theme',
+    'nyanpasu-color',
+    'nyanpasu-config',
+  ]
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-ui-slint',
+      'nyanpasu-ui-slint v0.1.0\nnyanpasu-theme v0.1.0\nnyanpasu-color v0.1.0\nslint v1.19.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-ui-slint',
+      'nyanpasu-ui-slint v0.1.0\nnyanpasu-config v0.1.0\ntauri v2.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [
+      'nyanpasu-ui-slint must not depend on nyanpasu-config',
+      'nyanpasu-ui-slint must not depend on tauri',
+    ],
   )
 })
 

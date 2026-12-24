@@ -1,0 +1,317 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, IconName } from "icon.slint";
+import { Accent, Segmented, StateLayer, ToggleTile } from "controls.slint";
+
+export enum MenuRowKind { separator, note, error, tiles, segments, action, toggle, submenu, choice }
+
+export enum MenuTone { muted, good, slow, bad }
+
+// One tile or segment of a row.
+export struct MenuCell {
+    label: string,
+    detail: string,
+    icon: IconName,
+    checked: bool,
+    enabled: bool,
+    accent: Accent,
+}
+
+export struct MenuRow {
+    kind: MenuRowKind,
+    label: string,
+    icon: IconName,
+    // Right-aligned text, such as the current node or a delay.
+    value: string,
+    value-icon: IconName,
+    tone: MenuTone,
+    checked: bool,
+    enabled: bool,
+    cells: [MenuCell],
+    options: [string],
+    selected: int,
+    height: length,
+}
+
+component MenuRowItem inherits Rectangle {
+    in property <MenuRow> entry;
+    // The cell the highlight is on, or -1.
+    in property <int> highlighted: -1;
+    in property <bool> keyboard;
+    callback hovered(cell: int);
+    callback activated(cell: int);
+
+    property <bool> clickable: entry.kind == MenuRowKind.action || entry.kind == MenuRowKind.toggle
+        || entry.kind == MenuRowKind.submenu || entry.kind == MenuRowKind.choice;
+    property <color> value-color: entry.tone == MenuTone.good ? Theme.colors.primary
+        : entry.tone == MenuTone.slow ? Theme.colors.tertiary
+        : entry.tone == MenuTone.bad ? Theme.colors.error
+        : Theme.colors.on-surface-variant;
+    height: entry.height;
+
+    if entry.kind == MenuRowKind.separator: Rectangle {
+        x: 10px;
+        width: parent.width - 20px;
+        height: 1px;
+        background: Theme.colors.outline-variant;
+    }
+
+    if entry.kind == MenuRowKind.note || entry.kind == MenuRowKind.error: Text {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: entry.label;
+        color: entry.kind == MenuRowKind.error ? Theme.colors.error : Theme.colors.on-surface-variant;
+        font-size: 12px;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+        accessible-role: text;
+        accessible-label: self.text;
+    }
+
+    if entry.kind == MenuRowKind.tiles: HorizontalLayout {
+        padding: 4px;
+        spacing: 8px;
+
+        for cell[index] in entry.cells: ToggleTile {
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            text: cell.label;
+            detail: cell.detail;
+            icon: cell.icon;
+            checked: cell.checked;
+            enabled: cell.enabled;
+            accent: cell.accent;
+            focused: root.keyboard && root.highlighted == index;
+            hovered => {
+                root.hovered(index);
+            }
+            toggled => {
+                root.activated(index);
+            }
+        }
+    }
+
+    if entry.kind == MenuRowKind.segments: HorizontalLayout {
+        padding: 4px;
+
+        Segmented {
+            options: entry.options;
+            selected: entry.selected;
+            focused: root.keyboard ? root.highlighted : -1;
+            hovered(index) => {
+                root.hovered(index);
+            }
+            picked(index) => {
+                root.activated(index);
+            }
+        }
+    }
+
+    if root.clickable: Rectangle {
+        accessible-role: button;
+        accessible-label: entry.label;
+        accessible-description: entry.value;
+        accessible-enabled: entry.enabled;
+        accessible-checkable: entry.kind == MenuRowKind.toggle || entry.kind == MenuRowKind.choice;
+        accessible-checked: entry.checked;
+        accessible-action-default => {
+            if (entry.enabled) {
+                root.activated(0);
+            }
+        }
+
+        StateLayer {
+            border-radius: 14px;
+            tint: Theme.colors.on-surface;
+            hovered: root.highlighted >= 0;
+            pressed: touch.pressed;
+            focused: root.keyboard && root.highlighted >= 0;
+        }
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+            opacity: entry.enabled ? 1 : 0.38;
+
+            // Rows of a list without icons keep a column for the check mark.
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: entry.kind == MenuRowKind.choice ? (entry.checked ? IconName.check : IconName.none) : entry.icon;
+                    color: entry.checked ? Theme.colors.primary : Theme.colors.on-surface-variant;
+                }
+            }
+
+            // The label keeps its width; the value takes what is left.
+            label := Text {
+                horizontal-stretch: entry.value == "" ? 1 : 0;
+                min-width: min(self.preferred-width, root.width * 0.55);
+                text: entry.label;
+                color: entry.kind == MenuRowKind.choice && entry.checked ? Theme.colors.primary : Theme.colors.on-surface;
+                font-size: 13px;
+                font-weight: entry.kind == MenuRowKind.choice && entry.checked ? 600 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if entry.value != "": Text {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: entry.value;
+                color: root.value-color;
+                font-size: 12px;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+
+            if entry.value-icon != IconName.none: VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: entry.value-icon;
+                    width: 16px;
+                    color: root.value-color;
+                }
+            }
+
+            if entry.kind == MenuRowKind.toggle && entry.checked: VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: IconName.check;
+                    width: 18px;
+                    color: Theme.colors.primary;
+                }
+            }
+
+            if entry.kind == MenuRowKind.submenu: VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: IconName.chevron-right;
+                    width: 18px;
+                    color: Theme.colors.on-surface-variant;
+                }
+            }
+        }
+
+        touch := TouchArea {
+            enabled: entry.enabled;
+            changed has-hover => {
+                if (self.has-hover) {
+                    root.hovered(0);
+                }
+            }
+            clicked => {
+                root.activated(0);
+            }
+        }
+    }
+}
+
+// One level of a menu. Rust opens a window per level, sizes it and keeps the
+// highlight, so the pointer and the keyboard drive all levels as one menu.
+export component MenuWindow inherits Window {
+    in property <length> panel-width: 200px;
+    in property <length> panel-height: 100px;
+    // Rows that never scroll, then rows that do. Row numbers count on from the
+    // first list to the second.
+    in property <[MenuRow]> fixed-rows;
+    in property <[MenuRow]> scroll-rows;
+    in property <length> fixed-height;
+    in property <int> highlighted-row: -1;
+    in property <int> highlighted-cell: -1;
+    // Whether the highlight came from the keyboard, which shows it as focus.
+    in property <bool> keyboard;
+    // Minus the distance scrolled.
+    in-out property <length> scroll-y <=> list.content-y;
+    callback row-hovered(row: int, cell: int);
+    callback row-activated(row: int, cell: int);
+    callback key(text: string) -> bool;
+    public function take-focus() {
+        keys.focus();
+    }
+
+    title: "Clash Nyanpasu Menu";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font-family;
+    min-width: panel-width;
+    max-width: panel-width;
+    preferred-width: panel-width;
+    min-height: panel-height;
+    max-height: panel-height;
+    preferred-height: panel-height;
+    forward-focus: keys;
+
+    Rectangle {
+        width: root.panel-width;
+        height: root.panel-height;
+        border-radius: 20px;
+        border-width: 1px;
+        border-color: Theme.colors.outline-variant;
+        background: Theme.colors.surface;
+
+        VerticalLayout {
+            x: 6px;
+            y: 6px;
+            width: parent.width - 12px;
+            height: root.fixed-height;
+            alignment: start;
+
+            for row[index] in root.fixed-rows: MenuRowItem {
+                entry: row;
+                highlighted: index == root.highlighted-row ? root.highlighted-cell : -1;
+                keyboard: root.keyboard;
+                hovered(cell) => {
+                    root.row-hovered(index, cell);
+                }
+                activated(cell) => {
+                    root.row-activated(index, cell);
+                }
+            }
+        }
+
+        list := ListView {
+            x: 6px;
+            y: 6px + root.fixed-height;
+            width: parent.width - 12px;
+            height: parent.height - 12px - root.fixed-height;
+            vertical-scrollbar-policy: always-off;
+            horizontal-scrollbar-policy: always-off;
+
+            for row[index] in root.scroll-rows: MenuRowItem {
+                width: list.width;
+                entry: row;
+                highlighted: index + root.fixed-rows.length == root.highlighted-row ? root.highlighted-cell : -1;
+                keyboard: root.keyboard;
+                hovered(cell) => {
+                    root.row-hovered(index + root.fixed-rows.length, cell);
+                }
+                activated(cell) => {
+                    root.row-activated(index + root.fixed-rows.length, cell);
+                }
+            }
+        }
+
+        // Where the list is; the wheel and the keyboard scroll it.
+        if list.content-height > list.height + 1px: Rectangle {
+            x: parent.width - 6px;
+            y: list.y + (list.height - self.height) * clamp(-list.content-y / (list.content-height - list.height), 0, 1);
+            width: 3px;
+            height: max(24px, list.height * (list.height / list.content-height));
+            border-radius: 1.5px;
+            background: Theme.colors.outline;
+        }
+    }
+
+    keys := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            root.key(event.text) ? accept : reject
+        }
+    }
+}

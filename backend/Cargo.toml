@@ -38,6 +38,7 @@ members = [
   'nyanpasu-local-channel',
   'nyanpasu-single-instance',
   'nyanpasu-widget-protocol',
+  'nyanpasu-ui-slint',
   'nyanpasu-widget',
   'nyanpasu-crash-reporter',
   'nyanpasu-diagnose',

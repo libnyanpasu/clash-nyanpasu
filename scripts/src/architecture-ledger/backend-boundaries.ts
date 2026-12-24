@@ -21,6 +21,7 @@ interface DependencyRule {
 const GUI: readonly PackageMatcher[] = [
   'clash-nyanpasu',
   'nyanpasu-egui',
+  'nyanpasu-ui-slint',
   'nyanpasu-widget',
   'nyanpasu-crash-reporter',
   'slint',
@@ -220,6 +221,12 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     package: 'nyanpasu-theme',
     forbids: GUI,
     allowedWorkspace: ['nyanpasu-theme', 'nyanpasu-color'],
+  },
+  // The native windows' component library: it draws what it is given.
+  {
+    package: 'nyanpasu-ui-slint',
+    forbids: ['tauri', { prefix: 'tauri-' }],
+    allowedWorkspace: ['nyanpasu-ui-slint', 'nyanpasu-theme', 'nyanpasu-color'],
   },
   // Shells claim it before composing anything, so it stands on no workspace package.
   {

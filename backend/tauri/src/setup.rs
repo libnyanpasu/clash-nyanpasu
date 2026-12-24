@@ -30,6 +30,7 @@ use crate::{
             ChannelActionSink, PlatformAcceleratorValidator, TauriShortcutRegistrar,
             TauriWindowControl,
         },
+        hotkey_toast::HotkeyToasts,
         main_thread::TauriMainThread,
         rpc_host::DesktopAccentColor,
         script_extensions::DesktopScriptExtensions,
@@ -677,11 +678,6 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         tauri::async_runtime::spawn(track_until_shutdown(&tasks, &shutdown, forwarder));
     }
     app.manage(crate::adapters::connection_details::ConnectionDetailSubscriptions::new());
-    tauri::async_runtime::spawn(track_until_shutdown(
-        &tasks,
-        &shutdown,
-        hotkey_action_pump(hotkey_rx, client.clone()),
-    ));
     // The widget needs the client's connection stream and the client needs the
     // widget controller, so the controller is built empty and filled here, in
     // the one place that has both. Its desired configuration arrives with the
@@ -716,8 +712,24 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         tasks: tasks.clone(),
     }))
     .context(SpawnShellUiSnafu)?;
+    let toasts = Arc::new(HotkeyToasts::new(
+        client.clone(),
+        app_handle.clone(),
+        shell_ui.clone(),
+    ));
     app.manage(shell_ui);
     drop(span);
+    tauri::async_runtime::spawn(track_until_shutdown(
+        &tasks,
+        &shutdown,
+        hotkey_action_pump(
+            hotkey_rx,
+            client.clone(),
+            toasts,
+            tasks.clone(),
+            shutdown.clone(),
+        ),
+    ));
     app.manage(client);
 
     Ok(())
@@ -967,11 +979,22 @@ fn open_traffic_store(paths: &PathResolver) -> Option<Arc<dyn TrafficOwnerFactor
 async fn hotkey_action_pump(
     mut actions: tokio::sync::mpsc::UnboundedReceiver<HotkeyAction>,
     client: NyanpasuClient,
+    toasts: Arc<HotkeyToasts>,
+    tasks: TaskTracker,
+    shutdown: CancellationToken,
 ) {
     while let Some(action) = actions.recv().await {
-        if let Err(error) = client.dispatch_hotkey_action(action).await {
-            tracing::warn!(%error, %action, "hotkey action failed");
-        }
+        let committed = client
+            .dispatch_hotkey_action(action)
+            .await
+            .inspect_err(|error| tracing::warn!(%error, %action, "hotkey action failed"))
+            .ok();
+        // Its outcome can take a while, which the next shortcut does not wait
+        // for.
+        let toasts = toasts.clone();
+        tauri::async_runtime::spawn(track_until_shutdown(&tasks, &shutdown, async move {
+            toasts.report(action, committed).await;
+        }));
     }
 }
 

@@ -7,8 +7,9 @@ use futures::StreamExt as _;
 use nyanpasu_shell_ui::protocol::{HostMessage, SendError, ShellEvent, ShellIpcError};
 use nyanpasu_theme::{Appearance, AppearanceMode, ThemeOptions};
 use nyanpasu_ui_slint::{
-    menu::{MenuAnchor, MenuItem, MenuPage},
+    menu::{MenuAnchor, MenuIcon, MenuItem, MenuPage},
     placement::{Point, Rect},
+    toast::{ToastContent, ToastPlace},
 };
 use tokio::sync::{mpsc, watch};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -40,6 +41,7 @@ const ANCHOR: MenuAnchor = MenuAnchor {
 enum Step {
     Spawned,
     Shown(u64),
+    Toasted,
     /// The number of the menu and whether a delay test and an error show.
     Updated {
         number: u64,
@@ -151,6 +153,7 @@ impl ShellLink for Link {
                 testing: shows(page, |item| matches!(item, MenuItem::Note(_))),
                 failed: shows(page, |item| matches!(item, MenuItem::Error(_))),
             },
+            HostMessage::ShowToast(_) => Step::Toasted,
             HostMessage::Stop => {
                 self.alive.send_replace(false);
                 Step::Stopped
@@ -266,6 +269,20 @@ impl Harness {
                 return steps;
             }
         }
+    }
+
+    fn toast(&self) {
+        let content = ToastContent {
+            icon: MenuIcon::Tun,
+            label: "TUN".into(),
+            detail: String::new(),
+            failed: false,
+        };
+        let place = ToastPlace {
+            work_area: ANCHOR.work_area,
+            scale: ANCHOR.scale,
+        };
+        self.client.show_toast(content, place);
     }
 
     fn process(&self) -> Process {
@@ -489,4 +506,41 @@ async fn the_shutdown_stops_the_process_and_starts_no_other() {
 
     harness.client.show_tray_menu(ANCHOR);
     assert!(harness.is_quiet().await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn toasts_share_a_process_that_leaves_after_the_last_one() {
+    let mut harness = Harness::new().await;
+    harness.toast();
+    assert_eq!(harness.next().await, Step::Spawned);
+    assert_eq!(harness.next().await, Step::Toasted);
+    tokio::time::sleep(IDLE_STOP_DELAY / 2).await;
+    let shown = tokio::time::Instant::now();
+    harness.toast();
+    assert_eq!(harness.next().await, Step::Toasted);
+    assert_eq!(harness.next().await, Step::Stopped);
+    assert!(shown.elapsed() >= IDLE_STOP_DELAY);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_menu_keeps_toasts_away() {
+    let mut harness = Harness::new().await;
+    harness.open().await;
+    harness.toast();
+    assert!(harness.is_quiet().await);
+    harness.hide(1);
+    // The clock moves once the actor has taken the news.
+    tokio::time::sleep(IDLE_STOP_DELAY / 2).await;
+    harness.toast();
+    assert_eq!(harness.next().await, Step::Toasted);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_toast_that_cannot_be_shown_bothers_nobody() {
+    let mut harness = Harness::new().await;
+    harness.fake.startable.store(0, Ordering::SeqCst);
+    harness.toast();
+    assert_eq!(harness.next().await, Step::Spawned);
+    assert!(harness.is_quiet().await);
+    assert!(!*harness.process().alive.borrow());
 }

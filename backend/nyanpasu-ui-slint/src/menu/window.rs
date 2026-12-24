@@ -613,7 +613,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
                 .map(|tile| ui::MenuCell {
                     label: tile.label.as_str().into(),
                     detail: tile.detail.as_str().into(),
-                    icon: icon_name(tile.icon),
+                    icon: tile.icon.into(),
                     checked: tile.checked,
                     enabled: tile.enabled,
                     accent: match tile.accent {
@@ -645,7 +645,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
         } => ui::MenuRow {
             kind: ui::MenuRowKind::Action,
             label: label.into(),
-            icon: icon_name(*icon),
+            icon: (*icon).into(),
             enabled: *enabled,
             ..row
         },
@@ -658,7 +658,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
         } => ui::MenuRow {
             kind: ui::MenuRowKind::Toggle,
             label: label.into(),
-            icon: icon_name(*icon),
+            icon: (*icon).into(),
             checked: *checked,
             enabled: *enabled,
             ..row
@@ -702,7 +702,7 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
         } => ui::MenuRow {
             kind: ui::MenuRowKind::Submenu,
             label: label.into(),
-            icon: icon_name(*icon),
+            icon: (*icon).into(),
             value: value.into(),
             value_icon: if *pinned {
                 ui::IconName::Keep
@@ -714,23 +714,25 @@ fn menu_row(item: &MenuItem) -> ui::MenuRow {
     }
 }
 
-fn icon_name(icon: MenuIcon) -> ui::IconName {
-    match icon {
-        MenuIcon::None => ui::IconName::None,
-        MenuIcon::Dashboard => ui::IconName::Dashboard,
-        MenuIcon::SystemProxy => ui::IconName::NetworkPing,
-        MenuIcon::Tun => ui::IconName::SettingsEthernet,
-        MenuIcon::TransparentProxy => ui::IconName::AltRoute,
-        MenuIcon::Proxies => ui::IconName::Public,
-        MenuIcon::Environment => ui::IconName::Terminal,
-        MenuIcon::Folder => ui::IconName::FolderCode,
-        MenuIcon::Restart => ui::IconName::RestartAlt,
-        MenuIcon::Exit => ui::IconName::ExitToApp,
-        MenuIcon::DelayTest => ui::IconName::Bolt,
-        MenuIcon::Unpin => ui::IconName::KeepOff,
-        MenuIcon::Settings => ui::IconName::Tune,
-        MenuIcon::Hide => ui::IconName::Close,
-        MenuIcon::Shrink => ui::IconName::CloseFullscreen,
-        MenuIcon::Expand => ui::IconName::OpenInFull,
+impl From<MenuIcon> for ui::IconName {
+    fn from(icon: MenuIcon) -> Self {
+        match icon {
+            MenuIcon::None => Self::None,
+            MenuIcon::Dashboard => Self::Dashboard,
+            MenuIcon::SystemProxy => Self::NetworkPing,
+            MenuIcon::Tun => Self::SettingsEthernet,
+            MenuIcon::TransparentProxy => Self::AltRoute,
+            MenuIcon::Proxies => Self::Public,
+            MenuIcon::Environment => Self::Terminal,
+            MenuIcon::Folder => Self::FolderCode,
+            MenuIcon::Restart => Self::RestartAlt,
+            MenuIcon::Exit => Self::ExitToApp,
+            MenuIcon::DelayTest => Self::Bolt,
+            MenuIcon::Unpin => Self::KeepOff,
+            MenuIcon::Settings => Self::Tune,
+            MenuIcon::Hide => Self::Close,
+            MenuIcon::Shrink => Self::CloseFullscreen,
+            MenuIcon::Expand => Self::OpenInFull,
+        }
     }
 }

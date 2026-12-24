@@ -1,6 +1,10 @@
 //! Renders the menu windows with the software renderer, without an OS window.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use slint::ComponentHandle as _;
 
@@ -12,6 +16,7 @@ use crate::{
     Appearance, AppearanceMode, Gallery, WindowTheme,
     placement::{Point, Rect},
     testing::{Snapshot, install_headless_platform},
+    toast::{TOAST_DURATION, Toast, ToastContent, ToastPlace},
     ui,
 };
 
@@ -119,6 +124,59 @@ fn root() -> MenuPage {
     }
 }
 
+fn toast_shows(theme: &WindowTheme, name: &str, clock: &Cell<Duration>) {
+    let toast = Toast::default();
+    let content = |label: &str, detail: &str, failed| ToastContent {
+        icon: MenuIcon::SystemProxy,
+        label: label.into(),
+        detail: detail.into(),
+        failed,
+    };
+    let place = ToastPlace {
+        work_area: Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        },
+        scale: 1.5,
+    };
+    let shot = |file: &str| {
+        let window = toast.window();
+        let size = (window.get_toast_width(), window.get_toast_height());
+        let snapshot = Snapshot::take(window.window(), size, place.scale);
+        snapshot.assert_corners_transparent();
+        // The last glyphs are inside the pill, left of its end padding.
+        let background = snapshot.at(12.0, 28.0);
+        assert!(snapshot.marks((size.0 - 60.0, size.0 - 22.0), (14.0, 42.0), background) > 20);
+        assert_eq!(
+            snapshot.marks((size.0 - 20.0, size.0 - 12.0), (24.0, 32.0), background),
+            0
+        );
+        snapshot.save(&format!("{file}-{name}"));
+        size.0
+    };
+
+    toast
+        .show(theme, &content("系统代理", "已启用", false), place)
+        .unwrap();
+    let short = shot("toast");
+    clock.set(clock.get() + TOAST_DURATION / 2);
+    slint::platform::update_timers_and_animations();
+    // The next one takes its place, resizes it and gets its full time.
+    toast
+        .show(theme, &content(&"长".repeat(60), "", true), place)
+        .unwrap();
+    assert!(shot("toast-failed") > short);
+    assert_eq!(toast.window().get_toast_width(), 420.0);
+    clock.set(clock.get() + TOAST_DURATION / 2);
+    slint::platform::update_timers_and_animations();
+    assert!(toast.is_shown());
+    clock.set(clock.get() + TOAST_DURATION);
+    slint::platform::update_timers_and_animations();
+    assert!(!toast.is_shown());
+}
+
 /// A menu whose labels are the longest among the languages.
 fn long_labels() -> MenuPage {
     MenuPage {
@@ -206,7 +264,7 @@ fn long_labels_are_whole(theme: &WindowTheme, name: &str) {
 /// the thread that created them.
 #[test]
 fn menus_cascade_and_render_in_both_modes() {
-    install_headless_platform();
+    let clock = install_headless_platform();
 
     for (mode, name) in [
         (AppearanceMode::Light, "light"),
@@ -224,6 +282,7 @@ fn menus_cascade_and_render_in_both_modes() {
         let gallery = Gallery::new(&theme).unwrap();
         Snapshot::take(gallery.window(), (560.0, 400.0), 1.5).save(&format!("gallery-{name}"));
 
+        toast_shows(&theme, name, &clock);
         long_labels_are_whole(&theme, name);
 
         let events = Rc::new(RefCell::new(Vec::new()));

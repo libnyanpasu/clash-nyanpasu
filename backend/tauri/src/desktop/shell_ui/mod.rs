@@ -1,4 +1,5 @@
-//! The native tray menu, shown by the process that `shell-ui` starts.
+//! The native tray menu and the toasts, shown by the process that `shell-ui`
+//! starts.
 //!
 //! One actor owns the process, its channel and what the menu shows. The tray
 //! hands it a place to open the menu at; what the user chooses there comes back
@@ -11,7 +12,10 @@ pub mod ports;
 mod tests;
 pub mod tray_menu;
 
-use nyanpasu_ui_slint::menu::MenuAnchor;
+use nyanpasu_ui_slint::{
+    menu::MenuAnchor,
+    toast::{ToastContent, ToastPlace},
+};
 use ractor::{Actor, ActorRef};
 use snafu::{ResultExt as _, Snafu};
 use tokio_util::task::TaskTracker;
@@ -46,6 +50,11 @@ impl ShellUiClient {
     /// Opens the tray menu at `anchor`, in place of one that is open.
     pub fn show_tray_menu(&self, anchor: MenuAnchor) {
         self.tell(Message::ShowTrayMenu(anchor));
+    }
+
+    /// Shows a toast, unless the tray menu is open.
+    pub fn show_toast(&self, content: ToastContent, place: ToastPlace) {
+        self.tell(Message::ShowToast(content, place));
     }
 
     /// Something the menu shows, or whether its process is kept, may have

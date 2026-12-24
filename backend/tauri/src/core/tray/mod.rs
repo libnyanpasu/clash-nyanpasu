@@ -23,6 +23,7 @@ use nyanpasu_runtime_values::hotkey::HotkeyAction;
 use nyanpasu_ui_slint::{
     menu::MenuAnchor,
     placement::{Point, Rect},
+    toast::ToastPlace,
 };
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -117,9 +118,9 @@ fn shown_menu_mode(mode: TrayMenuMode, wayland: bool) -> TrayMenuMode {
     }
 }
 
-/// Whether the windows of the Slint menu would be Wayland windows, decided as
+/// Whether the windows of the shell UI would be Wayland windows, decided as
 /// winit decides it.
-fn is_wayland_session() -> bool {
+pub(crate) fn is_wayland_session() -> bool {
     cfg!(target_os = "linux")
         && ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
             .into_iter()
@@ -168,6 +169,15 @@ fn menu_anchor(app_handle: &AppHandle, cursor: PhysicalPosition<f64>) -> Option<
             area(monitor)
         },
         scale: monitor.scale_factor() as f32,
+    })
+}
+
+/// The place for a toast: on the monitor the pointer is on.
+pub(crate) fn toast_place(app_handle: &AppHandle) -> Option<ToastPlace> {
+    let anchor = menu_anchor(app_handle, app_handle.cursor_position().ok()?)?;
+    Some(ToastPlace {
+        work_area: anchor.work_area,
+        scale: anchor.scale,
     })
 }
 

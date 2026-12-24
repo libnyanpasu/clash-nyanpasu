@@ -8,6 +8,7 @@ pub use nyanpasu_local_channel::{Bootstrap, RecvError, SendError};
 use nyanpasu_ui_slint::{
     Appearance,
     menu::{EntryId, MenuAnchor, MenuPage},
+    toast::{ToastContent, ToastPlace},
 };
 use serde::{Deserialize, Serialize};
 use snafu::{ResultExt as _, Snafu};
@@ -25,6 +26,8 @@ pub enum HostMessage {
         number: MenuNumber,
         page: MenuPage,
     },
+    /// A toast that hides itself, in place of one that shows.
+    ShowToast(Box<ShowToast>),
     /// Ends the process.
     Stop,
 }
@@ -35,6 +38,15 @@ pub struct ShowMenu {
     pub number: MenuNumber,
     pub page: MenuPage,
     pub anchor: MenuAnchor,
+    pub appearance: Appearance,
+    /// The application's language tag, to choose fonts by.
+    pub language: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShowToast {
+    pub content: ToastContent,
+    pub place: ToastPlace,
     pub appearance: Appearance,
     /// The application's language tag, to choose fonts by.
     pub language: String,

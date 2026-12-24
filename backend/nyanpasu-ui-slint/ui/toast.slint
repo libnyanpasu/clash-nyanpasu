@@ -1,0 +1,67 @@
+import { Theme } from "theme.slint";
+import { Icon, IconName } from "icon.slint";
+
+// What a shortcut did, in a pill at the bottom of the screen. Rust sizes the
+// window to `toast-width` and `toast-height`.
+export component ToastWindow inherits Window {
+    in property <string> label;
+    in property <string> detail;
+    in property <IconName> symbol;
+    in property <bool> failed;
+    out property <length> toast-width: min(content.preferred-width, 420px);
+    out property <length> toast-height: 56px;
+    property <color> foreground: failed ? Theme.colors.on-error-container : Theme.colors.inverse-on-surface;
+
+    title: "Clash Nyanpasu Toast";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font-family;
+    min-width: toast-width;
+    max-width: toast-width;
+    preferred-width: toast-width;
+    min-height: toast-height;
+    max-height: toast-height;
+    preferred-height: toast-height;
+
+    Rectangle {
+        width: root.toast-width;
+        height: root.toast-height;
+        border-radius: self.height / 2;
+        background: root.failed ? Theme.colors.error-container : Theme.colors.inverse-surface;
+        accessible-role: text;
+        accessible-label: root.detail == "" ? root.label : root.label + " " + root.detail;
+
+        content := HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 24px;
+            spacing: 12px;
+
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    name: root.symbol;
+                    color: root.foreground;
+                }
+            }
+
+            Text {
+                min-width: 0px;
+                horizontal-stretch: 1;
+                text: root.label;
+                color: root.foreground;
+                font-size: 14px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                color: root.foreground;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

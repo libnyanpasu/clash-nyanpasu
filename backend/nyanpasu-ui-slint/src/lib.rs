@@ -16,6 +16,7 @@ pub mod platform;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod theme;
+pub mod toast;
 
 pub(crate) mod ui {
     slint::include_modules!();

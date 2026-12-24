@@ -53,6 +53,7 @@ pub struct ApplicationSettings {
     pub core: ClashCore,
     pub core_run_intent: CoreRunIntent,
     pub hotkeys: Vec<String>,
+    pub hotkey_toast: bool,
     /// Whether a default latency test URL is set. The URL itself is only in the full config; a
     /// probe that omits its URL uses it on the backend.
     pub latency_test_configured: bool,
@@ -118,6 +119,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             core,
             core_run_intent,
             hotkeys,
+            hotkey_toast,
             default_latency_test,
             default_latency_timeout_ms,
             enable_builtin_enhanced,
@@ -174,6 +176,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             core: *core,
             core_run_intent: *core_run_intent,
             hotkeys: hotkeys.clone(),
+            hotkey_toast: *hotkey_toast,
             latency_test_configured: !default_latency_test.is_empty(),
             default_latency_timeout_ms: *default_latency_timeout_ms,
             enable_builtin_enhanced: *enable_builtin_enhanced,

@@ -96,6 +96,17 @@ pub fn beside(parent: Rect, top: i32, gap: i32, size: Size, bounds: Rect) -> Rec
     Rect::at(Point { x, y }, size)
 }
 
+/// Centers a toast at the bottom of `area`, `margin` above its edge.
+pub fn at_bottom(size: Size, margin: i32, area: Rect) -> Rect {
+    Rect::at(
+        Point {
+            x: area.x + (area.width - size.width) / 2,
+            y: (area.bottom() - margin - size.height).max(area.y),
+        },
+        size,
+    )
+}
+
 /// Whether a pointer moving from `from` to `to` heads for `target`, a submenu
 /// beside it: `to` is inside the triangle between `from` and the submenu's
 /// near edge.
@@ -200,6 +211,22 @@ mod tests {
             ..SCREEN
         };
         assert_eq!(beside(parent, 0, 2, MENU, narrow).x, 200);
+    }
+
+    #[test]
+    fn a_toast_is_centered_above_the_bottom_edge() {
+        let size = Size {
+            width: 200,
+            height: 56,
+        };
+        let area = Rect {
+            x: -1000,
+            y: 40,
+            width: 1000,
+            height: 760,
+        };
+        let rect = at_bottom(size, 48, area);
+        assert_eq!((rect.x, rect.y), (-600, 696));
     }
 
     #[test]

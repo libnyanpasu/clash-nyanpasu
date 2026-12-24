@@ -1,12 +1,16 @@
-//! The owner of the shell UI process and of the tray menu it shows.
+//! The owner of the shell UI process and of what it shows.
 
 use std::{sync::Arc, time::Duration};
 
 use futures::{StreamExt as _, stream::BoxStream};
 use nyanpasu_core::client::effects::status::failure_text;
 use nyanpasu_owner_support::shutdown::track_until_shutdown;
-use nyanpasu_shell_ui::protocol::{HostMessage, MenuNumber, ShellEvent, ShowMenu};
-use nyanpasu_ui_slint::menu::{MenuAnchor, MenuPage};
+use nyanpasu_shell_ui::protocol::{HostMessage, MenuNumber, ShellEvent, ShowMenu, ShowToast};
+use nyanpasu_theme::Appearance;
+use nyanpasu_ui_slint::{
+    menu::{MenuAnchor, MenuPage},
+    toast::{ToastContent, ToastPlace},
+};
 use ractor::{Actor, ActorProcessingErr, ActorRef};
 use snafu::{IntoError as _, ResultExt as _};
 use tokio::time::Instant;
@@ -28,8 +32,8 @@ const START_BOUND: Duration = Duration::from_secs(10);
 const SEND_BOUND: Duration = Duration::from_secs(3);
 /// How long a stop waits for the process to leave.
 const STOP_BOUND: Duration = Duration::from_secs(3);
-/// How long the process stays after the menu closed, so that opening it again
-/// soon does not wait for a start.
+/// How long the process stays after the menu closed or a toast appeared, so that
+/// the next one soon after does not wait for a start. Longer than a toast shows.
 pub(super) const IDLE_STOP_DELAY: Duration = Duration::from_secs(5);
 
 /// Counts the processes, so that what arrives late from one never touches the
@@ -38,6 +42,7 @@ type Generation = u64;
 
 pub(super) enum Message {
     ShowTrayMenu(MenuAnchor),
+    ShowToast(ToastContent, ToastPlace),
     Refresh,
     Event {
         generation: Generation,
@@ -49,8 +54,8 @@ pub(super) enum Message {
         command: TrayMenuCommand,
         outcome: Result<(), TrayMenuFailure>,
     },
-    /// The menu has been closed for [`IDLE_STOP_DELAY`]. Stale once another
-    /// wait started or the menu opened.
+    /// Nothing was shown for [`IDLE_STOP_DELAY`]. Stale once another wait
+    /// started or the menu opened.
     Idle(u64),
 }
 
@@ -132,6 +137,7 @@ impl Actor for ShellUiActor {
         }
         match message {
             Message::ShowTrayMenu(anchor) => state.show(anchor).await,
+            Message::ShowToast(content, place) => state.toast(content, place).await,
             Message::Refresh => {
                 state.update().await;
                 state.await_idle();
@@ -181,18 +187,10 @@ impl State {
         self.idle = None;
         self.progress.failure = None;
         self.number += 1;
-        let source = self.args.source.clone();
-        let shutdown = self.args.shutdown.clone();
-        // The system can take its time to name its accent color.
-        let appearance = async {
-            tokio::select! {
-                appearance = source.appearance() => Some(appearance),
-                () = shutdown.cancelled() => None,
-            }
-        };
-        let (started, Some(appearance)) = tokio::join!(self.ensure_shell(), appearance) else {
+        let Some((started, appearance)) = self.prepare().await else {
             return;
         };
+        let source = self.args.source.clone();
         let page = source.page(&self.progress);
         let message = HostMessage::ShowMenu(Box::new(ShowMenu {
             number: self.number,
@@ -201,12 +199,7 @@ impl State {
             appearance,
             language: source.language(),
         }));
-        let shown = match started {
-            Ok(Started::Reused) => self.send_or_restart(&message).await,
-            Ok(Started::Now) => self.send(&message).await,
-            Err(error) => Err(error),
-        };
-        match shown {
+        match self.deliver(started, &message).await {
             Ok(()) => {
                 self.menu = Some(OpenMenu {
                     number: self.number,
@@ -220,6 +213,58 @@ impl State {
                 self.stop().await;
                 self.args.commands.notify(TrayMenuFailure::Menu);
             }
+        }
+    }
+
+    async fn toast(&mut self, content: ToastContent, place: ToastPlace) {
+        // The menu shows the change itself.
+        if self.menu.is_some() {
+            return;
+        }
+        self.idle = None;
+        let Some((started, appearance)) = self.prepare().await else {
+            return;
+        };
+        let message = HostMessage::ShowToast(Box::new(ShowToast {
+            content,
+            place,
+            appearance,
+            language: self.args.source.language(),
+        }));
+        match self.deliver(started, &message).await {
+            Ok(()) => self.await_idle(),
+            Err(ShellUiError::ShellShutdown) => {}
+            Err(error) => {
+                tracing::warn!("could not show a toast: {}", failure_text(&error));
+                self.stop().await;
+            }
+        }
+    }
+
+    /// Starts the process if needed while asking for the colors; `None` once
+    /// the application shuts down.
+    async fn prepare(&mut self) -> Option<(Result<Started, ShellUiError>, Appearance)> {
+        let source = self.args.source.clone();
+        let shutdown = self.args.shutdown.clone();
+        // The system can take its time to name its accent color.
+        let appearance = async {
+            tokio::select! {
+                appearance = source.appearance() => Some(appearance),
+                () = shutdown.cancelled() => None,
+            }
+        };
+        let (started, appearance) = tokio::join!(self.ensure_shell(), appearance);
+        Some((started, appearance?))
+    }
+
+    async fn deliver(
+        &mut self,
+        started: Result<Started, ShellUiError>,
+        message: &HostMessage,
+    ) -> Result<(), ShellUiError> {
+        match started? {
+            Started::Reused => self.send_or_restart(message).await,
+            Started::Now => self.send(message).await,
         }
     }
 

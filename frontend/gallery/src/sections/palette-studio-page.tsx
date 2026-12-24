@@ -37,6 +37,7 @@ import {
   ThemeMockup,
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
+import { hctColorEngine } from '../studio/hct-color-engine'
 import { PageHeader } from '../studio/stage'
 import { useThemeStudio } from '../studio/theme-studio-context'
 
@@ -417,6 +418,7 @@ export function PaletteStudioPage() {
           </ColorSchemeSwatchGroup>
 
           <HctColorPicker
+            engine={hctColorEngine}
             className="gap-3"
             value={draft.seedColor}
             onValueChange={(hex) => update({ seedColor: hex })}

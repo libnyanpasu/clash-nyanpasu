@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
+import { Hct } from '@material/material-color-utilities'
 import { createTheme } from '@nyanpasu/theme'
 import { Route } from '../src/pages/(main)/main/settings/nyanpasu/interface/theme/index'
 import { AllPermissions } from './all-permissions'
@@ -27,7 +28,22 @@ const backend = vi.hoisted(() => {
     save: vi.fn<(patch: Record<string, unknown>) => Promise<void>>(),
   }
 })
+// The picker's color math, which the app asks its backend for.
+const rpc = vi.hoisted(() => ({
+  getHctColor: async (argb: number) => {
+    const { hue, chroma, tone } = Hct.fromInt(argb)
+
+    return { hue, chroma, tone }
+  },
+  getColorsFromHct: async (
+    channels: { hue: number; chroma: number; tone: number }[],
+  ) =>
+    channels.map(({ hue, chroma, tone }) =>
+      Hct.from(hue, chroma, tone).toInt(),
+    ),
+}))
 vi.mock('@nyanpasu/query', () => ({
+  useRpc: () => rpc,
   useSetting: (key: string) => ({
     value: useSyncExternalStore(backend.subscribe, () => backend.settings)[key],
     upsert: vi.fn(),

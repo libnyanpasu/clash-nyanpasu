@@ -1,10 +1,9 @@
 import { kebabCase } from 'es-toolkit'
 import {
-  argbFromHex,
   Blend,
   Contrast,
   Hct,
-  hexFromArgb,
+  argbFromHex as parseColor,
   SchemeContent,
   SchemeExpressive,
   SchemeFidelity,
@@ -17,7 +16,15 @@ import {
   type DynamicScheme,
 } from '@material/material-color-utilities'
 
-export { hexFromArgb } from '@material/material-color-utilities'
+/** The opaque `0xAARRGGBB` color of `#rrggbb`. */
+export function argbFromHex(hex: string): number {
+  return (0xff000000 | Number.parseInt(hex.slice(1), 16)) >>> 0
+}
+
+/** `#rrggbb` of a `0xAARRGGBB` color. Its alpha is dropped. */
+export function hexFromArgb(argb: number): string {
+  return `#${(argb & 0xffffff).toString(16).padStart(6, '0')}`
+}
 
 export function getHctTone(argb: number): number {
   return Hct.fromInt(argb).tone
@@ -225,7 +232,7 @@ export function getSyntaxColors(
   const scheme = getThemeScheme(theme, mode)
   const harmonized = (color: string) => {
     const { hue, chroma } = Hct.fromInt(
-      Blend.harmonize(argbFromHex(color), theme.source),
+      Blend.harmonize(parseColor(color), theme.source),
     )
 
     return hexFromArgb(
@@ -314,7 +321,7 @@ export function createTheme(color: string, options: CreateThemeOptions = {}) {
     contrastLevel = DEFAULT_CONTRAST_LEVEL,
     specVersion = DEFAULT_THEME_SPEC_VERSION,
   } = options
-  const source = argbFromHex(color || DEFAULT_COLOR)
+  const source = parseColor(color || DEFAULT_COLOR)
   const sourceHct = Hct.fromInt(source)
   const SchemeCtor = SCHEME_CONSTRUCTORS[variant]
 

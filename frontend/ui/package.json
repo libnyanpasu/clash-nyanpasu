@@ -18,7 +18,6 @@
     "@dnd-kit/helpers": "0.5.4",
     "@dnd-kit/react": "0.5.4",
     "@internationalized/date": "3.12.4",
-    "@material/material-color-utilities": "0.4.0",
     "@nyanpasu/hooks": "workspace:^",
     "@nyanpasu/theme": "workspace:^",
     "@nyanpasu/utils": "workspace:^",
@@ -37,6 +36,7 @@
   },
   "devDependencies": {
     "@iconify/json": "2.2.573",
+    "@material/material-color-utilities": "0.4.0",
     "@types/d3": "7.4.3",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

@@ -39,7 +39,7 @@ pub mod local_host;
 pub mod service_actor;
 pub mod service_endpoint_factory;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use nyanpasu_runtime_values::core_status::{CoreStatusInfo, EndpointConnectivity};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
@@ -56,6 +56,12 @@ use nyanpasu_runtime_values::execution_host::ExecutionHost;
 /// Monotonic owner fence. Incremented exactly once per completed handoff;
 /// stale pump frames and stale down reports are dropped by comparing it.
 pub type ControllerGeneration = u64;
+
+/// Downstream observers must only cast and never block control publication.
+pub trait StatusObserver<T>: Send + Sync + 'static {
+    /// Observes a committed owner value before watch coalescing.
+    fn published(&self, value: &T);
+}
 
 /// How often the pump re-reads the endpoint's status. Phase 1 polls both
 /// hosts; a push feed (local watch / daemon event stream) replaces this
@@ -334,6 +340,7 @@ pub enum CoreActorMessage {
 pub struct CoreActor;
 
 pub struct CoreActorArgs {
+    observer: Option<Arc<dyn StatusObserver<CoreStatusProjection>>>,
     /// The initial endpoint, adopted as-is (status read, no lifecycle writes).
     pub initial: EndpointHandle,
     /// Created by the composition root so the client keeps the receivers; the
@@ -372,6 +379,7 @@ enum EndpointSlot {
 }
 
 pub struct CoreActorState {
+    observer: Option<Arc<dyn StatusObserver<CoreStatusProjection>>>,
     api: Option<api::ApiLease>,
     slot: EndpointSlot,
     generation: ControllerGeneration,
@@ -400,6 +408,9 @@ impl CoreActorState {
     fn publish(&self) {
         let projection = self.projection();
         self.status_tx.send_replace(projection.clone());
+        if let Some(observer) = &self.observer {
+            observer.published(&projection)
+        }
         let _ = self.events_tx.send(projection);
     }
 
@@ -637,6 +648,7 @@ impl Actor for CoreActor {
             generation: 0,
             snapshot: None,
             pending_shutdown: Vec::new(),
+            observer: args.observer,
             status_tx: args.status_tx,
             events_tx: args.events_tx,
             pump: Some(pump),
@@ -1441,6 +1453,23 @@ impl CoreClient {
         status_timeout: Duration,
         stop_wait: Duration,
     ) -> Result<Self, ractor::SpawnErr> {
+        Self::spawn_configured(initial, status_timeout, stop_wait, None).await
+    }
+
+    /// Start observing before the first controller frame.
+    pub async fn spawn_observed(
+        initial: EndpointHandle,
+        observer: Arc<dyn StatusObserver<CoreStatusProjection>>,
+    ) -> Result<Self, ractor::SpawnErr> {
+        Self::spawn_configured(initial, PUMP_STATUS_TIMEOUT, STOP_WAIT, Some(observer)).await
+    }
+
+    async fn spawn_configured(
+        initial: EndpointHandle,
+        status_timeout: Duration,
+        stop_wait: Duration,
+        observer: Option<Arc<dyn StatusObserver<CoreStatusProjection>>>,
+    ) -> Result<Self, ractor::SpawnErr> {
         let host = initial.host();
         let (status_tx, status_rx) = watch::channel(CoreStatusProjection {
             host,
@@ -1453,6 +1482,7 @@ impl CoreClient {
             None,
             CoreActor,
             CoreActorArgs {
+                observer,
                 initial: initial.clone(),
                 status_tx,
                 events_tx: events_tx.clone(),

@@ -352,11 +352,14 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("spawn activity log")?;
-    let core = CoreClient::spawn(Arc::new(LocalEndpoint::new(control)))
-        .await
-        .context("spawn core actor")?;
+    let core = CoreClient::spawn_observed(
+        Arc::new(LocalEndpoint::new(control)),
+        Arc::new(activity.reporter(nyanpasu_core::client::activity::Producer::Core)),
+    )
+    .await
+    .context("spawn core actor")?;
     owners.core = Some(core.clone());
-    let service = ServiceClient::spawn_with_management(
+    let service = ServiceClient::spawn_observed(
         adapters.service,
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
@@ -365,6 +368,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         ),
         3,
         service_management,
+        Arc::new(activity.reporter(nyanpasu_core::client::activity::Producer::Service)),
     )
     .await
     .context("spawn service actor")?;

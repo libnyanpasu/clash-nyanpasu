@@ -14,7 +14,13 @@ use super::{
 
 type Reply<T> = RpcReplyPort<Result<T, ActivityError>>;
 
+pub(super) enum Observation {
+    Facts(Vec<Fact>),
+    Runtime(super::runtime::Input),
+}
+
 pub(super) enum Message {
+    Deadline(u64),
     Register {
         source: Producer,
         instance: String,
@@ -23,7 +29,7 @@ pub(super) enum Message {
         source: Producer,
         instance: String,
         sequence: u64,
-        facts: Vec<Fact>,
+        observation: Observation,
     },
     Snapshot(Reply<ActivitySnapshot>),
     Summary(Reply<ActivitySummary>),
@@ -38,6 +44,7 @@ pub(super) struct ActivityActor;
 pub(super) struct State {
     args: ActivityArgs,
     log: Log,
+    runtime: super::runtime::Runtime,
     expiry: Option<AbortHandle>,
 }
 
@@ -86,6 +93,7 @@ impl Actor for ActivityActor {
         Ok(State {
             log: Log::new(Epoch(nanoid::nanoid!()), args.notifications_enabled),
             args,
+            runtime: super::runtime::Runtime::default(),
             expiry: None,
         })
     }
@@ -103,15 +111,26 @@ impl Actor for ActivityActor {
         let log = &mut state.log;
         match message {
             Message::Register { source, instance } => log.register(source, instance),
+            Message::Deadline(generation) => {
+                state.runtime.due(generation, log, now);
+                state.publish();
+            }
             Message::Observe {
                 source,
                 instance,
                 sequence,
-                facts,
+                observation,
             } => {
                 if log.accept(source, &instance, sequence) {
-                    for fact in facts {
-                        log.apply(fact, now)
+                    match observation {
+                        Observation::Facts(facts) => {
+                            for fact in facts {
+                                log.apply(fact, now)
+                            }
+                        }
+                        Observation::Runtime(input) => {
+                            state.runtime.observe(input, &myself, log, now)
+                        }
                     }
                     log.trim();
                     state.publish();

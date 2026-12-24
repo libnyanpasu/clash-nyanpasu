@@ -3,12 +3,16 @@
 
 mod actor;
 mod model;
+mod runtime;
 mod summary;
 mod tasks;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 use nyanpasu_runtime_values::activity::{
     ActivityDelta, ActivityReceipt, ActivitySnapshot, ActivitySummary, ActivitySummaryDelta,
@@ -85,18 +89,27 @@ pub struct ActivityReporter {
     actor: ActorRef<Message>,
     source: Producer,
     instance: String,
+    sequence: Arc<AtomicU64>,
 }
 
 impl ActivityReporter {
     /// Deliver one owner transaction. Sequence numbers start at one.
     pub fn observe(&self, sequence: u64, facts: Vec<Fact>) {
+        self.send(sequence, actor::Observation::Facts(facts));
+    }
+
+    fn report(&self, observation: actor::Observation) {
+        self.send(self.sequence.fetch_add(1, Ordering::Relaxed), observation);
+    }
+
+    fn send(&self, sequence: u64, observation: actor::Observation) {
         if self
             .actor
             .cast(Message::Observe {
                 source: self.source,
                 instance: self.instance.clone(),
                 sequence,
-                facts,
+                observation,
             })
             .is_err()
         {
@@ -131,6 +144,7 @@ impl ActivityLogClient {
             actor: self.actor.clone(),
             source,
             instance,
+            sequence: Arc::new(AtomicU64::new(1)),
         }
     }
 

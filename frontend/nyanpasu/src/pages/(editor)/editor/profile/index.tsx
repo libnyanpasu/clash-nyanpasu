@@ -282,11 +282,11 @@ function RouteComponent() {
                 />
               </div>
 
-              <EditorFooter>
-                <EditorStatus editor={editorInstance} markers={markers} />
-
-                <div className="flex-1" />
-
+              <EditorFooter
+                status={
+                  <EditorStatus editor={editorInstance} markers={markers} />
+                }
+              >
                 <ActionButton disabled={!isDirty} onClick={handleReset}>
                   {m.common_reset()}
                 </ActionButton>

@@ -170,11 +170,9 @@ function RouteComponent() {
             )}
           </div>
 
-          <EditorFooter>
-            <EditorStatus editor={editorInstance} markers={markers} />
-
-            <div className="flex-1" />
-
+          <EditorFooter
+            status={<EditorStatus editor={editorInstance} markers={markers} />}
+          >
             <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
               <ActionButton onClick={handleCancel}>
                 {m.common_cancel()}

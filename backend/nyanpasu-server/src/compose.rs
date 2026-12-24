@@ -4,9 +4,13 @@ use std::{path::PathBuf, sync::Arc};
 
 use anyhow::Context as _;
 use nyanpasu_contracts::{
-    bundle_metadata::BundleMetadata, elevation::ElevationConsent, net::OutboundPolicy,
+    bundle_metadata::BundleMetadata,
+    elevation::ElevationConsent,
+    net::{OutboundPolicy, SystemProxySource},
     service::ServiceHostManagement,
 };
+#[cfg(not(target_os = "android"))]
+use nyanpasu_core::client::system_proxy::SystemProxyArgs;
 use nyanpasu_core::{
     actor_v2::{CoreClient, endpoint::LocalEndpoint, service_actor::ServiceClient},
     client::{
@@ -14,7 +18,7 @@ use nyanpasu_core::{
         effects::{executor::ApplicationEffectExecutor, ports::LoggerRefresher},
         host_adapters::{ClientHostAdapters, ProfileFilePorts},
         http_server::HttpServerControl,
-        system_proxy::{SystemProxyArgs, SystemProxyClient},
+        system_proxy::SystemProxyClient,
     },
     storage::{RedbHotkeyStoreOpener, Storage},
     traffic::{TrafficFileStorage, TrafficMemoryStorage},
@@ -24,14 +28,15 @@ use nyanpasu_net::{
     net_adapters::ReqwestNetworkAdapter,
     subscription_http::SubscriptionHttpFetcher,
 };
+#[cfg(not(target_os = "android"))]
 use nyanpasu_os::{
     autostart::{AutoLaunchBackend, AutoLaunchConfig},
-    core_install::FsBinaryInstaller,
-    elevation::RefuseElevation,
     pac::HttpPacBackend,
-    service::OsServiceProcessControl,
-    system_dns::OsSystemDnsCache,
     system_proxy::SysproxyOsProxy,
+};
+use nyanpasu_os::{
+    core_install::FsBinaryInstaller, elevation::RefuseElevation, service::OsServiceProcessControl,
+    system_dns::OsSystemDnsCache,
 };
 use nyanpasu_paths::PathResolver;
 use nyanpasu_profile_io::{content_source::FsProfileContentSource, fs_service::ProfileFileService};
@@ -87,7 +92,7 @@ fn elevation_adapters(
 impl From<HostProfile> for nyanpasu_rpc_protocol::ServerHost {
     fn from(profile: HostProfile) -> Self {
         match profile {
-            HostProfile::Standard => Self::Generic,
+            HostProfile::Standard | HostProfile::Android => Self::Generic,
             HostProfile::OpenWrt => Self::OpenWrt,
         }
     }
@@ -101,6 +106,8 @@ pub enum HostProfile {
     Standard,
     /// OpenWrt / ImmortalWrt router host (typed cold-boot seeder, UCI SANs, strict policy).
     OpenWrt,
+    /// Android app: no OS proxy or companion service, and a persisted device id.
+    Android,
 }
 
 /// Traffic TSDB storage policy selected by the host shell.
@@ -156,7 +163,7 @@ pub struct ServerSetupArgs {
     pub service_management: ServiceHostManagement,
     /// Whether desktop OS proxy / autostart / PAC integration is active on this host.
     pub enable_os_proxy: bool,
-    /// Deployment profile (`Standard` or `OpenWrt`).
+    /// Deployment profile (`Standard`, `OpenWrt` or `Android`).
     pub host_profile: HostProfile,
     /// Optional extra hostname (for example router FQDN) included in dynamic TLS SANs.
     pub announced_host: Option<String>,
@@ -390,6 +397,14 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("start jobs")?;
+    // An Android build has no OS proxy to own, whatever the profile asks for.
+    let enable_os_proxy = enable_os_proxy && cfg!(not(target_os = "android"));
+    #[cfg(target_os = "android")]
+    let (os_proxy, system_proxy): (
+        Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
+        Option<SystemProxyClient>,
+    ) = (None, None);
+    #[cfg(not(target_os = "android"))]
     let (os_proxy, system_proxy): (
         Option<Arc<dyn nyanpasu_contracts::system_proxy::OsProxyPort>>,
         Option<SystemProxyClient>,
@@ -598,6 +613,25 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     })
 }
 
+#[cfg(not(target_os = "android"))]
+fn system_proxy_source() -> Arc<dyn SystemProxySource> {
+    Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource)
+}
+
+#[cfg(target_os = "android")]
+fn system_proxy_source() -> Arc<dyn SystemProxySource> {
+    /// Android has no OS proxy setting for the core process to follow.
+    struct NoSystemProxy;
+
+    impl SystemProxySource for NoSystemProxy {
+        fn system_proxy(&self) -> anyhow::Result<Option<String>> {
+            Ok(None)
+        }
+    }
+
+    Arc::new(NoSystemProxy)
+}
+
 /// The cores the runtime starts, found the same way.
 struct InstalledCores(PathResolver);
 
@@ -690,11 +724,8 @@ fn host_adapters(
     scripts_enabled: bool,
 ) -> ClientHostAdapters {
     let network = Arc::new(
-        ReqwestNetworkAdapter::new(
-            metadata,
-            Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
-        )
-        .with_outbound_policy(outbound_policy),
+        ReqwestNetworkAdapter::new(metadata, system_proxy_source())
+            .with_outbound_policy(outbound_policy),
     );
     let dirs = nyanpasu_scripts::ScriptDirs::new(
         paths.scripts_dir().into_std_path_buf(),
@@ -714,7 +745,17 @@ fn host_adapters(
             device_model: device_headers::sanitize_for_header(&device.device_model),
         }
     } else {
-        let device = nyanpasu_os::device_identity::get_device_info();
+        let device = if host_profile == HostProfile::Android {
+            nyanpasu_os::device_identity::persisted_device_info(
+                paths.app_config_dir().as_std_path(),
+            )
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "device id unavailable; using the shared fallback");
+                nyanpasu_os::device_identity::get_device_info()
+            })
+        } else {
+            nyanpasu_os::device_identity::get_device_info()
+        };
         DeviceHeaders {
             hwid: device.hwid,
             device_os: device_headers::sanitize_for_header(&device.device_os),
@@ -782,7 +823,7 @@ fn host_adapters(
             Arc::new(nyanpasu_net::changelog_http::ReqwestChangelogHttp::new(
                 ports,
                 metadata,
-                Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+                system_proxy_source(),
             ))
         }),
         runtime_build: Arc::new(
@@ -810,7 +851,7 @@ fn host_adapters(
                     SubscriptionHttpFetcher::new(
                         ports,
                         metadata,
-                        Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+                        system_proxy_source(),
                         headers.clone(),
                     )
                     .with_outbound_policy(outbound_policy),

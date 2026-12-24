@@ -51,7 +51,6 @@ sha2 = '0.11'
 snafu = { workspace = true }
 specta = '^2.0.0-rc.28'
 sysinfo = '0.39'
-sysproxy = { workspace = true }
 tempfile = '3.9.0'
 time = '0.3'
 tokio = { workspace = true }
@@ -61,7 +60,10 @@ url = '2'
 whoami = '2.0.0'
 zeroize = '1.8'
 
-[target.'cfg(not(target_os = "linux"))'.dependencies]
+[target.'cfg(not(target_os = "android"))'.dependencies]
+sysproxy = { workspace = true }
+
+[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
 auto-launch = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

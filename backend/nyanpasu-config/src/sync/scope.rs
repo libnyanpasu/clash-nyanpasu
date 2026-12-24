@@ -74,6 +74,7 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("tray_left_click_action", Device),
     ("tray_normal_icon_tone", Device),
     ("window_close", Device),
+    ("section_open", Device),
     ("network_statistic_widget", Device),
     ("network_statistic_widget_logo", Device),
     ("traffic_retention", Portable),

@@ -1851,6 +1851,26 @@ impl NyanpasuClient {
         Ok(())
     }
 
+    /// The pages last recorded as being in a window of their own.
+    pub fn detached_sections(
+        &self,
+    ) -> std::collections::BTreeSet<nyanpasu_config::application::NavigationSection> {
+        self.inner.session_state.detached_sections()
+    }
+
+    /// Queues a record of whether a page is in a window of its own; nothing
+    /// waits for it.
+    pub fn queue_section_detached(
+        &self,
+        section: nyanpasu_config::application::NavigationSection,
+        detached: bool,
+    ) -> Result<()> {
+        self.inner
+            .session_state
+            .queue_section_detached(section, detached)?;
+        Ok(())
+    }
+
     pub async fn get_clash_config(&self) -> Result<ClashConfig> {
         Ok(self.inner.clash_config.snapshot().state)
     }

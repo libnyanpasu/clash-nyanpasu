@@ -5,10 +5,10 @@ pub mod window;
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use struct_patch::Patch;
 
-use crate::application::{ReleaseChannel, UpdateSource};
+use crate::application::{NavigationSection, ReleaseChannel, UpdateSource};
 
 /// A reason to recheck the recorded channel, never a usable release or package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -36,4 +36,8 @@ pub struct PersistentState {
     pub window_state: BTreeMap<window::WindowLabel, window::WindowState>,
     #[serde(default)]
     pub app_update: AppUpdateCheckState,
+    /// Pages that were in a window of their own and not closed by the user
+    /// since, so quitting the app keeps them.
+    #[serde(default)]
+    pub detached_sections: BTreeSet<NavigationSection>,
 }

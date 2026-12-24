@@ -530,6 +530,16 @@ export function createRpcClient(
       ),
     isPortable: (options?: InvokeOptions) =>
       __RPC_INVOKE<boolean>('is_portable', undefined, options),
+    /**
+     *  The pages that are in a window of their own, which the main window's
+     *  navigation bar leaves out.
+     */
+    getDetachedSections: (options?: InvokeOptions) =>
+      __RPC_INVOKE<NavigationSection[]>(
+        'get_detached_sections',
+        undefined,
+        options,
+      ),
     getProxies: (options?: InvokeOptions) =>
       __RPC_INVOKE<Proxies_Serialize>('get_proxies', undefined, options),
     /**
@@ -1694,6 +1704,18 @@ export function createRpcClient(
         options,
       ),
     /**
+     *  Opens a page in a window of its own, or focuses the one it has. With a
+     *  path, the window goes there.
+     */
+    openSectionWindow: (
+      section: NavigationSection,
+      path: string | null,
+      options?: InvokeOptions,
+    ) => __RPC_INVOKE<null>('open_section_window', { section, path }, options),
+    /**  Shows the main window at a page, for a link in another window. */
+    openSectionInMainWindow: (path: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('open_section_in_main_window', { path }, options),
+    /**
      *  The calling window has rendered. Its label comes from the invoking webview,
      *  so a window can only report itself.
      */
@@ -1795,6 +1817,10 @@ export function createRpcClient(
       CoreStatusSummaryChangedEvent_Serialize,
       CoreStatusSummaryChangedEvent_Deserialize
     >(transport.events, 'core-status-summary-changed-event'),
+    detachedSectionsChangedEvent: makeEvent<
+      DetachedSectionsChangedEvent,
+      DetachedSectionsChangedEvent
+    >(transport.events, 'detached-sections-changed-event'),
     schemeRequestReceivedEvent: makeEvent<
       SchemeRequestReceivedEvent,
       SchemeRequestReceivedEvent
@@ -3371,8 +3397,8 @@ export type AppUpdateSummary_Serialize = {
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
  *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` is a nested patch that names only
- *  the window kinds it changes.
+ *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
  *  as before and a privileged field is refused instead of silently dropped.
@@ -3386,8 +3412,8 @@ export type ApplicationPreferencesPatch =
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
  *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` is a nested patch that names only
- *  the window kinds it changes.
+ *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
  *  as before and a privileged field is refused instead of silently dropped.
@@ -3422,6 +3448,7 @@ export type ApplicationPreferencesPatch_Deserialize = {
   tray_left_click_action?: TrayLeftClickAction | null
   tray_normal_icon_tone?: TrayNormalIconTone | null
   window_close?: WindowCloseSettingsPatch_Deserialize
+  section_open?: SectionOpenSettingsPatch_Deserialize
   network_statistic_widget?: NetworkStatisticWidgetConfig | null
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Deserialize | null
   traffic_retention?: TrafficRetention | null
@@ -3439,8 +3466,8 @@ export type ApplicationPreferencesPatch_Deserialize = {
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
  *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` is a nested patch that names only
- *  the window kinds it changes.
+ *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
  *  as before and a privileged field is refused instead of silently dropped.
@@ -3475,6 +3502,7 @@ export type ApplicationPreferencesPatch_Serialize = {
   tray_left_click_action?: TrayLeftClickAction
   tray_normal_icon_tone?: TrayNormalIconTone
   window_close: WindowCloseSettingsPatch_Serialize
+  section_open: SectionOpenSettingsPatch_Serialize
   network_statistic_widget?: NetworkStatisticWidgetConfig
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Serialize
   traffic_retention?: TrafficRetention
@@ -3546,6 +3574,7 @@ export type ApplicationSettings_Deserialize = {
   tray_left_click_action: TrayLeftClickAction
   tray_normal_icon_tone: TrayNormalIconTone
   window_close: WindowCloseSettings_Deserialize
+  section_open: SectionOpenSettings_Deserialize
   network_statistic_widget: NetworkStatisticWidgetConfig
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Deserialize
   traffic_retention: TrafficRetention
@@ -3616,6 +3645,7 @@ export type ApplicationSettings_Serialize = {
   tray_left_click_action: TrayLeftClickAction
   tray_normal_icon_tone: TrayNormalIconTone
   window_close: WindowCloseSettings_Serialize
+  section_open: SectionOpenSettings_Serialize
   network_statistic_widget: NetworkStatisticWidgetConfig
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Serialize
   traffic_retention: TrafficRetention
@@ -6439,6 +6469,12 @@ export type DescribedCommand = {
   allowed: boolean
 }
 
+/**
+ *  The set of detached pages changed. It carries nothing: a listener reads the
+ *  set again, so events and reads cannot be applied out of order.
+ */
+export type DetachedSectionsChangedEvent = null
+
 /**  Closed diagnostic vocabulary, never a raw exception. */
 export type DiagnosticCode =
   | 'download_failed'
@@ -8576,6 +8612,23 @@ export type NativeDialogButtons =
 export type NativeDialogKind = 'info' | 'warning' | 'error'
 
 /**
+ *  A page of the navigation bar, which can live in a window of its own.
+ *
+ *  The serialized name is also the page's path segment and its window's label
+ *  suffix.
+ */
+export type NavigationSection =
+  | 'dashboard'
+  | 'proxies'
+  | 'profiles'
+  | 'connections'
+  | 'topology'
+  | 'rules'
+  | 'logs'
+  | 'settings'
+  | 'providers'
+
+/**
  *  The persisted policy. Disabled and empty by default, so an installation
  *  that never opens the feature behaves as before.
  */
@@ -9343,6 +9396,8 @@ export type NyanpasuAppConfig_Deserialize = {
   tray_normal_icon_tone?: TrayNormalIconTone
   /**  窗口关闭时的行为：销毁还是隐藏，可按窗口种类单独设定 */
   window_close?: WindowCloseSettings_Deserialize
+  /**  How each navigation bar page opens: in the main window or its own. */
+  section_open?: SectionOpenSettings_Deserialize
   /**  是否启用网络统计信息浮窗 */
   network_statistic_widget: NetworkStatisticWidgetConfig
   /**  Which logo the network statistic widget shows */
@@ -9506,6 +9561,8 @@ export type NyanpasuAppConfig_Serialize = {
   tray_normal_icon_tone: TrayNormalIconTone
   /**  窗口关闭时的行为：销毁还是隐藏，可按窗口种类单独设定 */
   window_close: WindowCloseSettings_Serialize
+  /**  How each navigation bar page opens: in the main window or its own. */
+  section_open: SectionOpenSettings_Serialize
   /**  是否启用网络统计信息浮窗 */
   network_statistic_widget: NetworkStatisticWidgetConfig
   /**  Which logo the network statistic widget shows */
@@ -14415,6 +14472,88 @@ export type ScriptTransform_Serialize = {
   source: ProfileSource_Serialize
   runtime: ScriptRuntime
   options?: { [key in string]: Value }
+}
+
+/**  What every page follows unless it sets its own. */
+export type SectionOpenBehavior = 'main' | 'last'
+
+/**  One page's choice: follow the global behavior or set its own. */
+export type SectionOpenOverride = 'inherit' | 'main' | 'window' | 'last'
+
+/**
+ *  How each page of the navigation bar opens: a global behavior that every page
+ *  follows unless it sets its own.
+ *
+ *  A patch names only the fields it changes, like [`super::WindowCloseSettings`].
+ */
+export type SectionOpenSettings =
+  SectionOpenSettings_Serialize | SectionOpenSettings_Deserialize
+
+export type SectionOpenSettingsPatch =
+  SectionOpenSettingsPatch_Serialize | SectionOpenSettingsPatch_Deserialize
+
+export type SectionOpenSettingsPatch_Deserialize = {
+  global?: SectionOpenBehavior | null
+  dashboard?: SectionOpenOverride | null
+  proxies?: SectionOpenOverride | null
+  profiles?: SectionOpenOverride | null
+  connections?: SectionOpenOverride | null
+  topology?: SectionOpenOverride | null
+  rules?: SectionOpenOverride | null
+  logs?: SectionOpenOverride | null
+  settings?: SectionOpenOverride | null
+  providers?: SectionOpenOverride | null
+}
+
+export type SectionOpenSettingsPatch_Serialize = {
+  global?: SectionOpenBehavior
+  dashboard?: SectionOpenOverride
+  proxies?: SectionOpenOverride
+  profiles?: SectionOpenOverride
+  connections?: SectionOpenOverride
+  topology?: SectionOpenOverride
+  rules?: SectionOpenOverride
+  logs?: SectionOpenOverride
+  settings?: SectionOpenOverride
+  providers?: SectionOpenOverride
+}
+
+/**
+ *  How each page of the navigation bar opens: a global behavior that every page
+ *  follows unless it sets its own.
+ *
+ *  A patch names only the fields it changes, like [`super::WindowCloseSettings`].
+ */
+export type SectionOpenSettings_Deserialize = {
+  global?: SectionOpenBehavior
+  dashboard?: SectionOpenOverride
+  proxies?: SectionOpenOverride
+  profiles?: SectionOpenOverride
+  connections?: SectionOpenOverride
+  topology?: SectionOpenOverride
+  rules?: SectionOpenOverride
+  logs?: SectionOpenOverride
+  settings?: SectionOpenOverride
+  providers?: SectionOpenOverride
+}
+
+/**
+ *  How each page of the navigation bar opens: a global behavior that every page
+ *  follows unless it sets its own.
+ *
+ *  A patch names only the fields it changes, like [`super::WindowCloseSettings`].
+ */
+export type SectionOpenSettings_Serialize = {
+  global: SectionOpenBehavior
+  dashboard: SectionOpenOverride
+  proxies: SectionOpenOverride
+  profiles: SectionOpenOverride
+  connections: SectionOpenOverride
+  topology: SectionOpenOverride
+  rules: SectionOpenOverride
+  logs: SectionOpenOverride
+  settings: SectionOpenOverride
+  providers: SectionOpenOverride
 }
 
 /**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */

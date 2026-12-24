@@ -661,6 +661,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         crate::desktop::logo_easter_egg::follow_days(app_handle.clone()),
     ));
     app.manage(crate::window::WindowManager::new(app_handle.clone()));
+    app.manage(crate::desktop::section_windows::SectionWindows::default());
     notifications.activate();
     app.manage(crate::window::kinds::TrayMenuWindowController::default());
     // Construction takes all seven subscriptions before reconciliation, stream

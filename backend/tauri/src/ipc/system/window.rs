@@ -1,13 +1,17 @@
 //! The desktop-only `system.window` commands. The shared ones are in
 //! `nyanpasu_rpc::commands::system::window`.
 
+use nyanpasu_config::application::NavigationSection;
 use nyanpasu_rpc::error::{IpcError, Result};
 use nyanpasu_runtime_values::candidate::CandidateSnapshotId;
 use tauri::{AppHandle, State, Webview};
 
-use crate::window::{
-    WindowManager, kinds,
-    kinds::{CandidateConfigWindow, EditorWindow, EditorWindowType},
+use crate::{
+    desktop::section_windows::{self, SectionWindows},
+    window::{
+        WindowManager, kinds,
+        kinds::{CandidateConfigWindow, EditorWindow, EditorWindowType},
+    },
 };
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
@@ -40,6 +44,40 @@ pub async fn create_main_window(app_handle: AppHandle) -> Result<()> {
         crate::desktop::first_run::EntryTrigger::User,
     )
     .await?;
+    Ok(())
+}
+
+/// The pages that are in a window of their own, which the main window's
+/// navigation bar leaves out.
+#[nyanpasu_rpc::rpc(capabilities(window), query)]
+#[tauri::command]
+#[specta::specta]
+pub async fn get_detached_sections(
+    sections: State<'_, SectionWindows>,
+) -> Result<Vec<NavigationSection>> {
+    Ok(sections.detached().into_iter().collect())
+}
+
+/// Opens a page in a window of its own, or focuses the one it has. With a
+/// path, the window goes there.
+#[nyanpasu_rpc::rpc(capabilities(window))]
+#[tauri::command]
+#[specta::specta]
+pub async fn open_section_window(
+    app_handle: AppHandle,
+    section: NavigationSection,
+    path: Option<String>,
+) -> Result<()> {
+    section_windows::open_section(&app_handle, section, path.as_deref())?;
+    Ok(())
+}
+
+/// Shows the main window at a page, for a link in another window.
+#[nyanpasu_rpc::rpc(capabilities(window))]
+#[tauri::command]
+#[specta::specta]
+pub async fn open_section_in_main_window(app_handle: AppHandle, path: String) -> Result<()> {
+    section_windows::open_in_main(&app_handle, &path)?;
     Ok(())
 }
 

@@ -1,9 +1,12 @@
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use camino::Utf8PathBuf;
-use nyanpasu_config::state::{
-    AppUpdateCheckState, PersistentState, PersistentStatePatch,
-    window::{WindowLabel, WindowState},
+use nyanpasu_config::{
+    application::NavigationSection,
+    state::{
+        AppUpdateCheckState, PersistentState, PersistentStatePatch,
+        window::{WindowLabel, WindowState},
+    },
 };
 use nyanpasu_contracts::bundle_metadata::BundleMetadata;
 use nyanpasu_state_engine::{PersistentStateManagerSetup, StateSnapshot};
@@ -126,6 +129,27 @@ impl SessionStateClient {
                 geometry,
                 reply: None,
             }) {
+            Ok(()) => Ok(()),
+            Err(_) => SessionStateStoppedSnafu.fail(),
+        }
+    }
+
+    /// The pages last recorded as being in a window of their own.
+    pub fn detached_sections(&self) -> BTreeSet<NavigationSection> {
+        self.snapshot().state.detached_sections
+    }
+
+    /// Queues a record of whether `section` is in a window of its own.
+    pub fn queue_section_detached(
+        &self,
+        section: NavigationSection,
+        detached: bool,
+    ) -> Result<(), ConfigError> {
+        match self
+            .inner
+            .actor_ref
+            .cast(SessionStateActorMessage::SetSectionDetached { section, detached })
+        {
             Ok(()) => Ok(()),
             Err(_) => SessionStateStoppedSnafu.fail(),
         }
@@ -361,6 +385,33 @@ mod tests {
             saved.window_state.get(&WindowLabel("editor".into())),
             client.window_geometry("editor").as_ref()
         );
+    }
+
+    #[tokio::test]
+    async fn detached_pages_are_recorded_apart_from_each_other_and_from_geometry() {
+        let (client, dir) = test_client().await;
+        client.save_window("main", geometry(1)).await.unwrap();
+
+        for (section, detached) in [
+            (NavigationSection::Settings, true),
+            (NavigationSection::Logs, true),
+            (NavigationSection::Settings, false),
+        ] {
+            client.queue_section_detached(section, detached).unwrap();
+        }
+        // The mailbox is FIFO, so the queued records are written by now.
+        client
+            .patch(PersistentState::new_empty_patch())
+            .await
+            .unwrap();
+
+        let expected = BTreeSet::from([NavigationSection::Logs]);
+        assert_eq!(client.detached_sections(), expected);
+        let saved = nyanpasu_migration::session_state::read(temp_config_path(&dir).as_std_path())
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.detached_sections, expected);
+        assert_eq!(client.window_geometry("main"), Some(geometry(1)));
     }
 
     #[tokio::test]

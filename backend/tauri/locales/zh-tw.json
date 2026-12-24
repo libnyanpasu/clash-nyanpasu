@@ -12,6 +12,17 @@
     "update_failed": "更新失敗",
     "task_finished": "工作已完成"
   },
+  "section": {
+    "dashboard": "儀表板",
+    "proxies": "Proxy",
+    "profiles": "設定檔",
+    "connections": "連線",
+    "topology": "流量",
+    "rules": "路由規則",
+    "logs": "記錄",
+    "settings": "設定",
+    "providers": "資源"
+  },
   "tray": {
     "copy_env": {
       "cmd": "複製環境變數 (Cmd)",

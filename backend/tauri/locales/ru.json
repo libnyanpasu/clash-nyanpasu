@@ -12,6 +12,17 @@
     "update_failed": "Ошибка обновления",
     "task_finished": "Задача выполнена"
   },
+  "section": {
+    "dashboard": "Панель управления",
+    "proxies": "Прокси",
+    "profiles": "Профили",
+    "connections": "Соединения",
+    "topology": "Трафик",
+    "rules": "Правила",
+    "logs": "Журналы",
+    "settings": "Настройки",
+    "providers": "Поставщики"
+  },
   "tray": {
     "copy_env": {
       "cmd": "Копировать Env (CMD)",

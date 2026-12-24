@@ -23,6 +23,8 @@ pub enum EventName {
     CoreStatusChanged,
     #[strum(serialize = "scheme-request-received-event")]
     SchemeRequestReceived,
+    #[strum(serialize = "detached-sections-changed-event")]
+    DetachedSectionsChanged,
     #[strum(serialize = "service-status-changed-event")]
     ServiceStatusChanged,
     #[strum(serialize = "storage-value-changed-event")]
@@ -181,10 +183,11 @@ mod tests {
         let http = by_target(RpcTarget::Http);
         assert!(!http.contains(&"window-message-event"));
         assert!(!http.contains(&"scheme-request-received-event"));
+        assert!(!http.contains(&"detached-sections-changed-event"));
         assert!(!http.contains(&"sync-status-changed-event"));
         assert!(!http.contains(&"activity-changed"));
         assert!(http.contains(&"activity-summary-changed"));
-        assert_eq!(http.len(), EventName::VARIANTS.len() - 4);
+        assert_eq!(http.len(), EventName::VARIANTS.len() - 5);
 
         let local = by_target(RpcTarget::Local);
         assert_eq!(

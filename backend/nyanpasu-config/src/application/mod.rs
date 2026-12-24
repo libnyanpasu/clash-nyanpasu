@@ -15,6 +15,7 @@ mod permission;
 mod preferences;
 mod public_ip_probe;
 mod remote_access;
+mod section_open;
 mod settings_view;
 mod system_settings;
 mod traffic;
@@ -31,6 +32,7 @@ pub use permission::*;
 pub use preferences::*;
 pub use public_ip_probe::*;
 pub use remote_access::*;
+pub use section_open::*;
 pub use settings_view::*;
 pub use system_settings::*;
 pub use traffic::*;
@@ -323,6 +325,11 @@ pub struct NyanpasuAppConfig {
     #[serde(default)]
     pub window_close: WindowCloseSettings,
 
+    /// How each navigation bar page opens: in the main window or its own.
+    #[patch(nesting)]
+    #[serde(default)]
+    pub section_open: SectionOpenSettings,
+
     /// 是否启用网络统计信息浮窗
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
 
@@ -470,6 +477,7 @@ impl Default for NyanpasuAppConfig {
             tray_left_click_action: TrayLeftClickAction::default(),
             tray_normal_icon_tone: TrayNormalIconTone::default(),
             window_close: WindowCloseSettings::default(),
+            section_open: SectionOpenSettings::default(),
             network_statistic_widget: NetworkStatisticWidgetConfig::default(),
             network_statistic_widget_logo: NetworkStatisticWidgetLogo::default(),
             traffic_retention: TrafficRetention::default(),

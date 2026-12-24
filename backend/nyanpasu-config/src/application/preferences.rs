@@ -24,16 +24,16 @@ use crate::request::{FieldsRejected, reject_present};
 use super::{
     CoreLogSettings, I18nLanguage, IpLookupProvider, LoggingLevel, NetworkStatisticWidgetConfig,
     NetworkStatisticWidgetLogo, NyanpasuAppConfigPatch, ProxiesSelectorMode, ReleaseChannel,
-    StunServer, ThemeMode, TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
-    UpdateSource, WindowCloseSettingsPatch,
+    SectionOpenSettingsPatch, StunServer, ThemeMode, TrafficRetention, TrayLeftClickAction,
+    TrayMenuMode, TrayNormalIconTone, UpdateSource, WindowCloseSettingsPatch,
 };
 
 /// A patch of the ordinary preferences.
 ///
 /// An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
 /// preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
-/// as "clear the value" (a double option), and `window_close` is a nested patch that names only
-/// the window kinds it changes.
+/// as "clear the value" (a double option), and `window_close` and `section_open` are nested
+/// patches that name only the fields they change.
 ///
 /// It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
 /// as before and a privileged field is refused instead of silently dropped.
@@ -77,6 +77,7 @@ pub struct ApplicationPreferencesPatch {
     pub tray_left_click_action: Option<TrayLeftClickAction>,
     pub tray_normal_icon_tone: Option<TrayNormalIconTone>,
     pub window_close: WindowCloseSettingsPatch,
+    pub section_open: SectionOpenSettingsPatch,
     pub network_statistic_widget: Option<NetworkStatisticWidgetConfig>,
     pub network_statistic_widget_logo: Option<NetworkStatisticWidgetLogo>,
     pub traffic_retention: Option<TrafficRetention>,
@@ -140,6 +141,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -204,6 +206,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -251,6 +254,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -293,6 +297,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -498,7 +503,7 @@ mod tests {
         let full = serde_json::to_value(NyanpasuAppConfigPatch::from(patch)).unwrap();
         let mut keys: Vec<_> = full.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["language", "window_close"]);
+        assert_eq!(keys, ["language", "section_open", "window_close"]);
     }
 
     #[test]

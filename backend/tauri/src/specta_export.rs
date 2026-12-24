@@ -18,6 +18,8 @@ pub(crate) fn build_transport_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::AppUpdateStateChanged,
             events::AppUpdateSummaryChanged,
             events::SyncStatusChanged,
+            events::ActivityChanged,
+            events::ActivitySummaryChanged,
             events::CoreLogsChangedEvent,
             events::CoreLogsSummaryChangedEvent,
             events::ClashWsEvent,
@@ -53,6 +55,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
     let command_set = CommandSet::<tauri::Wry>::new(
         schema_commands![
             commands::meta::rpc_describe,
+            commands::system::activity::get_activity,
+            commands::system::activity::get_activity_summary,
             commands::meta::get_usage_notice_required,
             commands::system::status::get_http_server_status,
             commands::remote::settings::get_local_socket_status,
@@ -176,6 +180,10 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::os::ask_native_dialog,
             ipc::system::os::open_native_file_dialog,
             ipc::system::os::open_native_folder_dialog,
+            commands::system::activity::mark_activity_read,
+            commands::system::activity::dismiss_notice,
+            commands::system::activity::clear_activity_history,
+            commands::system::activity::restore_activity_history,
             commands::system::status::retry_configuration_runtime,
             commands::system::status::retry_configuration_effect,
             ipc::settings::app::set_release_channel,
@@ -316,6 +324,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
         events::AppUpdateStateChanged,
         events::AppUpdateSummaryChanged,
         events::SyncStatusChanged,
+        events::ActivityChanged,
+        events::ActivitySummaryChanged,
         events::CoreLogsChangedEvent,
         events::ClashWsEvent,
         window::WindowMessageEvent,
@@ -728,6 +738,11 @@ mod tests {
             (
                 EventName::SyncStatusChanged,
                 events::SyncStatusChanged::NAME,
+            ),
+            (EventName::ActivityChanged, events::ActivityChanged::NAME),
+            (
+                EventName::ActivitySummaryChanged,
+                events::ActivitySummaryChanged::NAME,
             ),
         ];
         assert_eq!(EventName::VARIANTS.len(), desktop_names.len());

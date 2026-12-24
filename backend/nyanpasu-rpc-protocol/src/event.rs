@@ -10,49 +10,45 @@ use crate::permission::{self, ResourceKind, ResourceMetadata};
 ///
 /// Variants are declared in desktop bridge registration order so
 /// [`VariantArray::VARIANTS`] preserves that order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray, strum::IntoStaticStr)]
+#[strum(serialize_all = "kebab-case")]
 pub enum EventName {
     AppUpdateStateChanged,
     AppUpdateSummaryChanged,
+    #[strum(serialize = "clash-ws-event")]
     ClashWs,
     CoreLogsChanged,
     ConfigurationStatusChanged,
+    #[strum(serialize = "core-status-changed-event")]
     CoreStatusChanged,
+    #[strum(serialize = "scheme-request-received-event")]
     SchemeRequestReceived,
+    #[strum(serialize = "service-status-changed-event")]
     ServiceStatusChanged,
+    #[strum(serialize = "storage-value-changed-event")]
     StorageValueChanged,
+    #[strum(serialize = "storage-resync-event")]
     StorageResync,
+    #[strum(serialize = "window-message-event")]
     WindowMessage,
+    #[strum(serialize = "state-changed-event")]
     StateChanged,
     ConfigurationStatusSummaryChanged,
+    #[strum(serialize = "core-status-summary-changed-event")]
     CoreStatusSummaryChanged,
+    #[strum(serialize = "service-status-summary-changed-event")]
     ServiceStatusSummaryChanged,
     CoreLogsSummaryChanged,
+    #[strum(serialize = "sync-status-changed-event")]
     SyncStatusChanged,
+    ActivityChanged,
+    ActivitySummaryChanged,
 }
 
 impl EventName {
     /// The existing event name used on every frontend transport.
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::AppUpdateStateChanged => "app-update-state-changed",
-            Self::AppUpdateSummaryChanged => "app-update-summary-changed",
-            Self::ClashWs => "clash-ws-event",
-            Self::ConfigurationStatusChanged => "configuration-status-changed",
-            Self::ConfigurationStatusSummaryChanged => "configuration-status-summary-changed",
-            Self::CoreLogsChanged => "core-logs-changed",
-            Self::CoreLogsSummaryChanged => "core-logs-summary-changed",
-            Self::CoreStatusChanged => "core-status-changed-event",
-            Self::CoreStatusSummaryChanged => "core-status-summary-changed-event",
-            Self::SchemeRequestReceived => "scheme-request-received-event",
-            Self::ServiceStatusChanged => "service-status-changed-event",
-            Self::ServiceStatusSummaryChanged => "service-status-summary-changed-event",
-            Self::StateChanged => "state-changed-event",
-            Self::SyncStatusChanged => "sync-status-changed-event",
-            Self::StorageResync => "storage-resync-event",
-            Self::StorageValueChanged => "storage-value-changed-event",
-            Self::WindowMessage => "window-message-event",
-        }
+        self.into()
     }
 
     /// The resource table row that admits this event. Its scope, exposure and capability are
@@ -158,6 +154,7 @@ mod tests {
                 "storage-value-changed-event",
                 "window-message-event",
                 "sync-status-changed-event",
+                "activity-changed",
             ]
         );
         assert_eq!(
@@ -185,7 +182,9 @@ mod tests {
         assert!(!http.contains(&"window-message-event"));
         assert!(!http.contains(&"scheme-request-received-event"));
         assert!(!http.contains(&"sync-status-changed-event"));
-        assert_eq!(http.len(), EventName::VARIANTS.len() - 3);
+        assert!(!http.contains(&"activity-changed"));
+        assert!(http.contains(&"activity-summary-changed"));
+        assert_eq!(http.len(), EventName::VARIANTS.len() - 4);
 
         let local = by_target(RpcTarget::Local);
         assert_eq!(

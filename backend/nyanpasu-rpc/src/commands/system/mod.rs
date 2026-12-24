@@ -2,6 +2,7 @@
 
 nyanpasu_rpc::namespace!(expose = [http, local]);
 
+pub mod activity;
 pub mod core;
 pub mod hotkeys;
 pub mod icons;

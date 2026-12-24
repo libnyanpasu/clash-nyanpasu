@@ -27,6 +27,16 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**  Reads the complete desktop projection. */
+    getActivity: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ActivitySnapshot_Serialize>(
+        'get_activity',
+        undefined,
+        options,
+      ),
+    /**  Reads only the system subset. */
+    getActivitySummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ActivitySummary>('get_activity_summary', undefined, options),
     /**
      *  Whether this host requires desktop first-run setup before mounting its GUI.
      *  The separate server has no such gate; this reveals no acceptance metadata.
@@ -884,6 +894,29 @@ export function createRpcClient(
         { title },
         options,
       ),
+    /**  Advances the shared desktop read cursor. */
+    markActivityRead: (request: ReadThrough, options?: InvokeOptions) =>
+      __RPC_INVOKE<ActivityReceipt>('mark_activity_read', { request }, options),
+    /**  Suppresses one occurrence without resolving it. */
+    dismissNotice: (request: NoticeVersion, options?: InvokeOptions) =>
+      __RPC_INVOKE<ActivityReceipt>('dismiss_notice', { request }, options),
+    /**  Freezes an undo copy for the trusted caller. */
+    clearActivityHistory: (request: ClearRequest, options?: InvokeOptions) =>
+      __RPC_INVOKE<ClearReceipt_Serialize>(
+        'clear_activity_history',
+        { request },
+        options,
+      ),
+    /**  Merges a single-use undo copy into current history. */
+    restoreActivityHistory: (
+      request: RestoreRequest,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RestoreReceipt>(
+        'restore_activity_history',
+        { request },
+        options,
+      ),
     retryConfigurationRuntime: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('retry_configuration_runtime', undefined, options),
     retryConfigurationEffect: (kind: EffectKind, options?: InvokeOptions) =>
@@ -1698,6 +1731,14 @@ export function createRpcClient(
   }
 
   const events = {
+    activityChanged: makeEvent<
+      ActivityChanged_Serialize,
+      ActivityChanged_Deserialize
+    >(transport.events, 'activity-changed'),
+    activitySummaryChanged: makeEvent<
+      ActivitySummaryChanged,
+      ActivitySummaryChanged
+    >(transport.events, 'activity-summary-changed'),
     appUpdateStateChanged: makeEvent<
       AppUpdateStateChanged_Serialize,
       AppUpdateStateChanged_Deserialize
@@ -2453,6 +2494,13 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
+    name: 'get_activity_summary',
+    namespace: 'system.activity',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
     name: 'change_clash_core',
     namespace: 'system.core',
     permission: { resource: 'system', access: 'write' },
@@ -2860,6 +2908,188 @@ export type AccessTokenSummary_Serialize = {
   last_used_at_ms: number | null
   /**  Current status at inspection time. */
   status: AccessTokenStatus
+}
+
+/**  Suggested actions still require authorization at invocation. */
+export type ActivityAction =
+  | { kind: 'logs' }
+  | { kind: 'restart' }
+  | { kind: 'channel' }
+  | { kind: 'service' }
+  | { kind: 'settings' }
+  | { kind: 'sync' }
+  | { kind: 'update' }
+  | { kind: 'install' }
+  | { kind: 'details' }
+  | { kind: 'profile'; profile: ProfileId }
+  | { kind: 'cancel'; task: TaskId }
+  | { kind: 'retry'; task: TaskId }
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange =
+  ActivityChange_Serialize | ActivityChange_Deserialize
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange_Deserialize =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: Notice_Deserialize }
+  | { kind: 'put_task'; value: Task_Deserialize }
+  | { kind: 'put_history'; value: HistoryEntry_Deserialize }
+  | { kind: 'remove_notice'; id: OccurrenceId }
+  | { kind: 'remove_task'; id: TaskId }
+  | { kind: 'remove_history'; id: HistoryId }
+  | { kind: 'view'; read_through: Revision; dismissed: NoticeVersion[] }
+  | { kind: 'settings'; notifications_enabled: boolean }
+
+/**  One desktop edit. Invalidate requires a fresh snapshot. */
+export type ActivityChange_Serialize =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: Notice_Serialize }
+  | { kind: 'put_task'; value: Task_Serialize }
+  | { kind: 'put_history'; value: HistoryEntry_Serialize }
+  | { kind: 'remove_notice'; id: OccurrenceId }
+  | { kind: 'remove_task'; id: TaskId }
+  | { kind: 'remove_history'; id: HistoryId }
+  | { kind: 'view'; read_through: Revision; dismissed: NoticeVersion[] }
+  | { kind: 'settings'; notifications_enabled: boolean }
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged =
+  ActivityChanged_Serialize | ActivityChanged_Deserialize
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged_Deserialize = ActivityDelta_Deserialize
+
+/**  Desktop-only changes, including private view state. */
+export type ActivityChanged_Serialize = ActivityDelta_Serialize
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta = ActivityDelta_Serialize | ActivityDelta_Deserialize
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta_Deserialize = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivityChange_Deserialize[]
+}
+
+/**  Apply atomically only to the matching epoch and base revision. */
+export type ActivityDelta_Serialize = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivityChange_Serialize[]
+}
+
+/**  Fixed public failures. No production error or untrusted request text crosses this boundary. */
+export type ActivityError =
+  | 'unavailable'
+  | 'epoch_mismatch'
+  | 'stale_target'
+  | 'invalid_selection'
+  | 'undo_expired'
+  | 'wrong_owner'
+
+/**  Localized by the client. Contains no diagnostic text or infrastructure identifiers. */
+export type ActivityMessage =
+  | { kind: 'restarting'; attempt: number }
+  | { kind: 'restart_requested' }
+  | { kind: 'recovered'; attempts: number }
+  | { kind: 'crashed' }
+  | { kind: 'exhausted' }
+  | { kind: 'unresponsive' }
+  | { kind: 'host_lost' }
+  | { kind: 'service_exhausted' }
+  | { kind: 'service_incompatible' }
+  | { kind: 'service_fallback' }
+  | { kind: 'service_busy' }
+  | { kind: 'service_ready' }
+  | { kind: 'refresh_failed' }
+  | { kind: 'refreshed'; count: number }
+  | { kind: 'effect_blocked'; effect: EffectKind }
+  | { kind: 'effect_applied' }
+  | { kind: 'guard_write_failed' }
+  | { kind: 'guard_recovered' }
+  | { kind: 'syncing' }
+  | { kind: 'sync_conflicts'; count: number }
+  | { kind: 'sync_failed' }
+  | { kind: 'synced' }
+  | { kind: 'update_available' }
+  | { kind: 'update_checking' }
+  | { kind: 'update_downloading' }
+  | { kind: 'update_ready' }
+  | { kind: 'update_failed' }
+  | { kind: 'install_failed' }
+  | { kind: 'core_downloading' }
+  | { kind: 'core_updated' }
+  | { kind: 'core_download_failed' }
+  | { kind: 'network_switched' }
+
+/**  Acknowledges the committed cursor without replacing stream state. */
+export type ActivityReceipt = {
+  epoch: Epoch
+  revision: Revision
+  changed: boolean
+}
+
+/**  Desktop state at a single committed cursor. */
+export type ActivitySnapshot =
+  ActivitySnapshot_Serialize | ActivitySnapshot_Deserialize
+
+/**  Desktop state at a single committed cursor. */
+export type ActivitySnapshot_Deserialize = {
+  epoch: Epoch
+  revision: Revision
+  notices: Notice_Deserialize[]
+  tasks: Task_Deserialize[]
+  history: HistoryEntry_Deserialize[]
+  read_through: Revision
+  dismissed: NoticeVersion[]
+  notifications_enabled: boolean
+}
+
+/**  Desktop state at a single committed cursor. */
+export type ActivitySnapshot_Serialize = {
+  epoch: Epoch
+  revision: Revision
+  notices: Notice_Serialize[]
+  tasks: Task_Serialize[]
+  history: HistoryEntry_Serialize[]
+  read_through: Revision
+  dismissed: NoticeVersion[]
+  notifications_enabled: boolean
+}
+
+/**  Domain used for filtering and diagnostic correlation. */
+export type ActivitySource =
+  'core' | 'service' | 'profile' | 'effect' | 'sync' | 'update' | 'network'
+
+/**  Read-only state with its own history retention and cursor. */
+export type ActivitySummary = {
+  epoch: Epoch
+  revision: Revision
+  notices: SummaryRow[]
+  history: SummaryRow[]
+}
+
+/**  A change visible to system readers. */
+export type ActivitySummaryChange =
+  | { kind: 'invalidate' }
+  | { kind: 'put_notice'; value: SummaryRow }
+  | { kind: 'put_history'; value: SummaryRow }
+  | { kind: 'remove_notice'; id: SummaryId }
+  | { kind: 'remove_history'; id: SummaryId }
+
+/**  Independent, system-only activity changes. */
+export type ActivitySummaryChanged = ActivitySummaryDelta
+
+/**  Applies only to the public projection. */
+export type ActivitySummaryDelta = {
+  epoch: Epoch
+  base_revision: Revision
+  revision: Revision
+  changes: ActivitySummaryChange[]
 }
 
 /**  What `nyanpasu-cli --json skill install` reports. */
@@ -3450,6 +3680,9 @@ export type BuiltinStepKind =
   | 'include_all_expansion'
   /**  The config the core reports running; inspection appends it. */
   | 'core_controller'
+
+/** Unsigned byte count serialized losslessly for JavaScript. */
+export type ByteCount = string
 
 export type Bytes = {
   upload: number
@@ -4223,6 +4456,35 @@ export type CleanupOutcome = {
   removed: number
   /**  Entries that could not be deleted, as absolute paths. */
   leftovers: string[]
+}
+
+/**  Only nonempty clears produce a new undo handle. */
+export type ClearReceipt = ClearReceipt_Serialize | ClearReceipt_Deserialize
+
+/**  Only nonempty clears produce a new undo handle. */
+export type ClearReceipt_Deserialize = {
+  epoch: Epoch
+  revision: Revision
+  removed_ids: HistoryId[]
+  skipped: number
+  undo_id?: UndoId | null
+  expires_at?: UnixMs | null
+}
+
+/**  Only nonempty clears produce a new undo handle. */
+export type ClearReceipt_Serialize = {
+  epoch: Epoch
+  revision: Revision
+  removed_ids: HistoryId[]
+  skipped: number
+  undo_id: UndoId | null
+  expires_at: UnixMs | null
+}
+
+/**  Only matching archived roots are eligible. */
+export type ClearRequest = {
+  epoch: Epoch
+  items: HistoryVersion[]
 }
 
 /**  What `nyanpasu-cli --json install` reports. The field names are the CLI's `Installed`. */
@@ -6111,6 +6373,14 @@ export type DescribedCommand = {
   allowed: boolean
 }
 
+/**  Closed diagnostic vocabulary, never a raw exception. */
+export type DiagnosticCode =
+  | 'download_failed'
+  | 'install_failed'
+  | 'guard_write_failed'
+  | 'sync_failed'
+  | 'apply_failed'
+
 /**  A way to slice usage: ranking, filtering and topology layers all name dimensions. */
 export type Dimension =
   /**  Derived: the process when known, else the source. */
@@ -6689,6 +6959,9 @@ export type EntryAddressResolutionSource =
 export type EntryIpScope =
   'public' | 'private' | 'loopback' | 'link_local' | 'other'
 
+/** Identifies one lifetime of the activity owner. */
+export type Epoch = string
+
 /**
  *  A filesystem path as it appears in an error. The lossy conversion keeps it
  *  serializable when the path is not valid UTF-8.
@@ -6987,6 +7260,47 @@ export type HaltedStep =
   | { kind: 'transform'; profile_id: ProfileId }
   /**  A built-in transform. */
   | { kind: 'builtin_transform'; name: string }
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry = HistoryEntry_Serialize | HistoryEntry_Deserialize
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry_Deserialize = {
+  id: HistoryId
+  revision: Revision
+  archived_at: UnixMs
+  item: HistoryItem_Deserialize
+}
+
+/**  Sorted by archive revision even if wall time goes backwards. */
+export type HistoryEntry_Serialize = {
+  id: HistoryId
+  revision: Revision
+  archived_at: UnixMs
+  item: HistoryItem_Serialize
+}
+
+/** Identifies one archived root independently of its domain key. */
+export type HistoryId = string
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem = HistoryItem_Serialize | HistoryItem_Deserialize
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem_Deserialize =
+  | { kind: 'notice'; notice: Notice_Deserialize }
+  | { kind: 'task'; task: Task_Deserialize; children: Task_Deserialize[] }
+
+/**  Unit of history retention, removal and restoration. */
+export type HistoryItem_Serialize =
+  | { kind: 'notice'; notice: Notice_Serialize }
+  | { kind: 'task'; task: Task_Serialize; children: Task_Serialize[] }
+
+/**  Frozen at selection time to preserve concurrent updates. */
+export type HistoryVersion = {
+  id: HistoryId
+  revision: Revision
+}
 
 /**
  *  What a hotkey does. The strings are the on-disk and on-wire identifiers, so
@@ -8726,6 +9040,9 @@ export type NodeProbeUnsupportedReason =
   /**  The node's static configuration could not be located in the runtime profile or providers. */
   | 'missing_node_config'
 
+/**  One incident, updated in place until archived. */
+export type Notice = Notice_Serialize | Notice_Deserialize
+
 export type NoticeAcceptance =
   NoticeAcceptance_Serialize | NoticeAcceptance_Deserialize
 
@@ -8747,8 +9064,44 @@ export type NoticeAcceptance_Serialize = {
   app_version: string
 }
 
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey = NoticeKey_Serialize | NoticeKey_Deserialize
+
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey_Deserialize =
+  | { kind: 'core_runtime' }
+  | { kind: 'core_health' }
+  | { kind: 'service_connection' }
+  | { kind: 'service_host' }
+  | { kind: 'profile_refresh'; profile: ProfileId }
+  | { kind: 'refresh_day'; day: string }
+  | { kind: 'effect'; effect: EffectKind }
+  | { kind: 'proxy_guard_write' }
+  | { kind: 'sync_config' }
+  | { kind: 'app_update' }
+  | { kind: 'core_download'; core: ClashCore_Deserialize }
+  | { kind: 'network_switch'; occurrence: OccurrenceId }
+
+/**  Stable domain identity while a fault remains unresolved. */
+export type NoticeKey_Serialize =
+  | { kind: 'core_runtime' }
+  | { kind: 'core_health' }
+  | { kind: 'service_connection' }
+  | { kind: 'service_host' }
+  | { kind: 'profile_refresh'; profile: ProfileId }
+  | { kind: 'refresh_day'; day: string }
+  | { kind: 'effect'; effect: EffectKind }
+  | { kind: 'proxy_guard_write' }
+  | { kind: 'sync_config' }
+  | { kind: 'app_update' }
+  | { kind: 'core_download'; core: ClashCore_Serialize }
+  | { kind: 'network_switch'; occurrence: OccurrenceId }
+
 /**  Revision of the usage notice text. Raised only for a substantive change. */
 export type NoticeRevision = number
+
+/**  Resolution is independent of read and dismiss state. */
+export type NoticeState = 'active' | 'resolved' | 'history'
 
 export type NoticeStatus = NoticeStatus_Serialize | NoticeStatus_Deserialize
 
@@ -8767,6 +9120,55 @@ export type NoticeStatus_Serialize =
       revision: NoticeRevision
       previous: NoticeRevision | null
     }
+
+/**  An explicit dismissal targets one version of one occurrence. */
+export type NoticeVersion = {
+  epoch: Epoch
+  id: OccurrenceId
+  revision: Revision
+}
+
+/**  One incident, updated in place until archived. */
+export type Notice_Deserialize = {
+  id: OccurrenceId
+  key: NoticeKey_Deserialize
+  source: ActivitySource
+  revision: Revision
+  state: NoticeState
+  severity: Severity
+  message: ActivityMessage
+  count: number
+  first_at: UnixMs
+  updated_at: UnixMs
+  task_id?: TaskId | null
+  persistent: boolean
+  busy: boolean
+  silent: boolean
+  actions: ActivityAction[]
+  detail?: DiagnosticCode | null
+  version?: string | null
+}
+
+/**  One incident, updated in place until archived. */
+export type Notice_Serialize = {
+  id: OccurrenceId
+  key: NoticeKey_Serialize
+  source: ActivitySource
+  revision: Revision
+  state: NoticeState
+  severity: Severity
+  message: ActivityMessage
+  count: number
+  first_at: UnixMs
+  updated_at: UnixMs
+  task_id: TaskId | null
+  persistent: boolean
+  busy: boolean
+  silent: boolean
+  actions: ActivityAction[]
+  detail: DiagnosticCode | null
+  version: string | null
+}
 
 /**  `application.yaml` schema. */
 export type NyanpasuAppConfig =
@@ -9094,6 +9496,9 @@ export type NyanpasuAppConfig_Serialize = {
   enable_macos_colored_icons: boolean
 }
 
+/** Stable across updates of one unresolved incident. */
+export type OccurrenceId = string
+
 /**  A `nameserver-policy` or `hosts` value: one entry or a list of them. */
 export type OneOrMany = string | string[]
 
@@ -9264,6 +9669,9 @@ export type OperatorTag_Serialize =
         step_index: number
       }
     }
+
+/**  Trigger of the operation, independent of its current viewer. */
+export type Origin = 'user' | 'schedule' | 'system' | 'remote'
 
 /**
  *  Why the platform proxy settings could not be read or written. The platform's
@@ -11107,6 +11515,43 @@ export type ProfilesListing_Serialize = {
   items: ProfileListingItem_Serialize[]
 }
 
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress = Progress_Serialize | Progress_Deserialize
+
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress_Deserialize =
+  | { kind: 'indeterminate' }
+  | {
+      kind: 'bytes'
+      done: ByteCount
+      total: ByteCount
+      per_second?: ByteCount | null
+    }
+  | {
+      kind: 'items'
+      done: number
+      total: number
+      failed: number
+      cancelled: number
+    }
+
+/**  Progress is advisory and does not imply successful installation. */
+export type Progress_Serialize =
+  | { kind: 'indeterminate' }
+  | {
+      kind: 'bytes'
+      done: ByteCount
+      total: ByteCount
+      per_second: ByteCount | null
+    }
+  | {
+      kind: 'items'
+      done: number
+      total: number
+      failed: number
+      cancelled: number
+    }
+
 /**  Where a vault lives. Holds no secret: those travel as [`ProviderSecrets`]. */
 export type ProviderConfig =
   ProviderConfig_Serialize | ProviderConfig_Deserialize
@@ -12285,6 +12730,12 @@ export type Rate = {
   download: number
 }
 
+/**  Highest observed desktop cursor. */
+export type ReadThrough = {
+  epoch: Epoch
+  through: Revision
+}
+
 /**
  *  A change no caller waited on that the configuration check refused, or
  *  whose commit failed after it, with the candidate it kept while this
@@ -12576,6 +13027,24 @@ export type Resource =
   | 'system'
   /**  Traffic, connection lists and their history. */
   | 'traffic'
+
+/**  Actual restoration result after merging with newer history. */
+export type RestoreReceipt = {
+  epoch: Epoch
+  revision: Revision
+  restored_ids: HistoryId[]
+  skipped: number
+  evicted_ids: HistoryId[]
+}
+
+/**  History payloads stay on the server. */
+export type RestoreRequest = {
+  epoch: Epoch
+  undo_id: UndoId
+}
+
+/** Contiguous within a single projection and epoch. Decimal on the wire. */
+export type Revision = string
 
 /**
  *  The compare-and-swap identity of a config revision.
@@ -13078,6 +13547,21 @@ export type RunProxyNodeProbeRequest_Serialize = {
   /**  Bypass the cached result and run the probe again. */
   force: boolean
 }
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef = RunRef_Serialize | RunRef_Deserialize
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef_Deserialize =
+  | { kind: 'core_download'; updater_id: string; core: ClashCore_Deserialize }
+  | { kind: 'app_update'; run: string }
+  | { kind: 'sync'; run: string }
+
+/**  Correlates an operation with its original owner across progress frames. */
+export type RunRef_Serialize =
+  | { kind: 'core_download'; updater_id: string; core: ClashCore_Serialize }
+  | { kind: 'app_update'; run: string }
+  | { kind: 'sync'; run: string }
 
 export type RunStateDto =
   | { kind: 'admitted' }
@@ -14109,6 +14593,9 @@ export type ServiceStatusSummary = {
 
 export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 
+/**  Ordered from least to most urgent for escalation. */
+export type Severity = 'info' | 'success' | 'warning' | 'error'
+
 /**  A lower-priority source that also names a directory, elsewhere. */
 export type ShadowedSource = {
   source: DirSource
@@ -14673,6 +15160,25 @@ export type SubscriptionInfo_Serialize = {
   Expire: number
 }
 
+/**  The complete list of areas disclosed to system readers. */
+export type SummaryArea =
+  'runtime' | 'health' | 'service' | 'proxy' | 'tun' | 'guard'
+
+/** Opaque identifier unrelated to desktop record identifiers. */
+export type SummaryId = string
+
+/**  Public projection without actions, free text or desktop identifiers. */
+export type SummaryRow = {
+  id: SummaryId
+  revision: Revision
+  area: SummaryArea
+  state: NoticeState
+  severity: Severity
+  count: number
+  updated_at: UnixMs
+  busy: boolean
+}
+
 /**  Whether this build and this device can sync. */
 export type SyncAvailability =
   /**  The shell supplied no sync adapters. */
@@ -15114,6 +15620,67 @@ export type Target =
   | { kind: 'folder'; path: string }
   /**  The platform default of the directory. */
   | { kind: 'default' }
+
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task = Task_Serialize | Task_Deserialize
+
+/** Unique to one attempt, including after retries. */
+export type TaskId = string
+
+/**  The owner determines terminal status, even after cancellation was requested. */
+export type TaskStatus =
+  'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+
+/**  Current operation within a task. Cancelling is nonterminal. */
+export type TaskStep =
+  | 'waiting'
+  | 'checking'
+  | 'downloading'
+  | 'verifying'
+  | 'cancelling'
+  | 'decompressing'
+  | 'replacing'
+  | 'restarting'
+  | 'installing'
+  | 'synchronizing'
+
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task_Deserialize = {
+  id: TaskId
+  parent_id?: TaskId | null
+  run_ref: RunRef_Deserialize
+  source: ActivitySource
+  origin: Origin
+  revision: Revision
+  status: TaskStatus
+  step: TaskStep
+  title: ActivityMessage
+  progress: Progress_Deserialize
+  started_at: UnixMs
+  updated_at: UnixMs
+  finished_at?: UnixMs | null
+  actions: ActivityAction[]
+  error?: DiagnosticCode | null
+}
+
+/**  One execution. Children remain with their parent until the group terminates. */
+export type Task_Serialize = {
+  id: TaskId
+  parent_id: TaskId | null
+  run_ref: RunRef_Serialize
+  source: ActivitySource
+  origin: Origin
+  revision: Revision
+  status: TaskStatus
+  step: TaskStep
+  title: ActivityMessage
+  progress: Progress_Serialize
+  started_at: UnixMs
+  updated_at: UnixMs
+  finished_at: UnixMs | null
+  actions: ActivityAction[]
+  error: DiagnosticCode | null
+}
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -15643,6 +16210,12 @@ export type UiSchemaElement_Serialize =
       options?: UiControlOptions_Serialize
       rule?: UiRule_Serialize
     }
+
+/** Single-use handle bound to a caller and epoch. */
+export type UndoId = string
+
+/**  Display time in milliseconds since the Unix epoch, never a sequencing key. */
+export type UnixMs = number | null
 
 /**  A value in the final runtime config that the selected core rejects. */
 export type UnsupportedConfigValue = {

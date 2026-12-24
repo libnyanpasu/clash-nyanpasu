@@ -31,6 +31,18 @@ pub struct AppUpdateSummaryChanged(pub AppUpdateSummary);
 #[tauri_specta(event_name = "sync-status-changed-event")]
 pub struct SyncStatusChanged(pub nyanpasu_runtime_values::sync::SyncStatus);
 
+/// Desktop-only changes, including private view state.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(transparent)]
+#[tauri_specta(event_name = "activity-changed")]
+pub struct ActivityChanged(pub nyanpasu_runtime_values::activity::ActivityDelta);
+
+/// Independent, system-only activity changes.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+#[serde(transparent)]
+#[tauri_specta(event_name = "activity-summary-changed")]
+pub struct ActivitySummaryChanged(pub nyanpasu_runtime_values::activity::ActivitySummaryDelta);
+
 #[derive(Debug, Clone, serde::Serialize, specta::Type, tauri_specta::Event)]
 pub struct CoreStatusChangedEvent(pub CoreStatusInfo);
 

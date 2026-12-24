@@ -11,6 +11,18 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['rpcDescribe', ...args],
         queryFn: () => commands.rpcDescribe(...args),
       }),
+    getActivity: (...args: Parameters<typeof commands.getActivity>) =>
+      queryOptions({
+        queryKey: ['getActivity', ...args],
+        queryFn: () => commands.getActivity(...args),
+      }),
+    getActivitySummary: (
+      ...args: Parameters<typeof commands.getActivitySummary>
+    ) =>
+      queryOptions({
+        queryKey: ['getActivitySummary', ...args],
+        queryFn: () => commands.getActivitySummary(...args),
+      }),
     getUsageNoticeRequired: (
       ...args: Parameters<typeof commands.getUsageNoticeRequired>
     ) =>
@@ -736,6 +748,12 @@ export function createQueryBindings(rpc: RpcClient) {
     rpcDescribe: (
       ...args: Partial<Parameters<typeof commands.rpcDescribe>>
     ) => ['rpcDescribe', ...args],
+    getActivity: (
+      ...args: Partial<Parameters<typeof commands.getActivity>>
+    ) => ['getActivity', ...args],
+    getActivitySummary: (
+      ...args: Partial<Parameters<typeof commands.getActivitySummary>>
+    ) => ['getActivitySummary', ...args],
     getUsageNoticeRequired: (
       ...args: Partial<Parameters<typeof commands.getUsageNoticeRequired>>
     ) => ['getUsageNoticeRequired', ...args],
@@ -1153,6 +1171,34 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationFn: (input: {
           title: Parameters<typeof commands.openNativeFolderDialog>[0]
         }) => commands.openNativeFolderDialog(input.title),
+      }),
+    markActivityRead: () =>
+      mutationOptions({
+        mutationKey: ['markActivityRead'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.markActivityRead>[0]
+        }) => commands.markActivityRead(input.request),
+      }),
+    dismissNotice: () =>
+      mutationOptions({
+        mutationKey: ['dismissNotice'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.dismissNotice>[0]
+        }) => commands.dismissNotice(input.request),
+      }),
+    clearActivityHistory: () =>
+      mutationOptions({
+        mutationKey: ['clearActivityHistory'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.clearActivityHistory>[0]
+        }) => commands.clearActivityHistory(input.request),
+      }),
+    restoreActivityHistory: () =>
+      mutationOptions({
+        mutationKey: ['restoreActivityHistory'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.restoreActivityHistory>[0]
+        }) => commands.restoreActivityHistory(input.request),
       }),
     retryConfigurationRuntime: () =>
       mutationOptions({
@@ -2059,6 +2105,10 @@ export function createQueryBindings(rpc: RpcClient) {
     askNativeDialog: () => ['askNativeDialog'],
     openNativeFileDialog: () => ['openNativeFileDialog'],
     openNativeFolderDialog: () => ['openNativeFolderDialog'],
+    markActivityRead: () => ['markActivityRead'],
+    dismissNotice: () => ['dismissNotice'],
+    clearActivityHistory: () => ['clearActivityHistory'],
+    restoreActivityHistory: () => ['restoreActivityHistory'],
     retryConfigurationRuntime: () => ['retryConfigurationRuntime'],
     retryConfigurationEffect: () => ['retryConfigurationEffect'],
     setReleaseChannel: () => ['setReleaseChannel'],

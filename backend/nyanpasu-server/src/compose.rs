@@ -342,7 +342,9 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     let activity = nyanpasu_core::client::activity::ActivityLogClient::spawn(
         nyanpasu_core::client::activity::ActivityArgs {
             shutdown: owners.shutdown.child_token(),
-            events: None,
+            events: Some(Arc::new(nyanpasu_rpc::events::BusActivityEventSink::new(
+                events.clone(),
+            ))),
             notifications: None,
             notifications_enabled: true,
         },

@@ -1365,6 +1365,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "delete_script_storage_item",
         "enhance_profiles",
         "fetch_latest_core_versions",
+        "get_activity_summary",
         "get_all_storage_items",
         "get_app_config",
         "get_app_settings",
@@ -1692,7 +1693,7 @@ fn production_resources_are_collected() {
         .iter()
         .filter(|declaration| matches!(declaration.item, Declared::Resource(_)))
         .count();
-    assert_eq!(resources, 20);
+    assert_eq!(resources, 22);
 }
 
 /// A namespace tree of one source: `mod name { ... }` blocks hold `namespace!` and declarations.

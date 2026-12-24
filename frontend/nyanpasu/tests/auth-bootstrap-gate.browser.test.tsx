@@ -73,6 +73,11 @@ const kvKey = `nyanpasu-kv-:${btoa('custom-css')}`
 function seedPersistedState() {
   localStorage.setItem(kvKey, '"x"')
   localStorage.setItem(THEME_CACHE_KEY, '{}')
+  // Painted from the cache before React mounted.
+  const theme = document.createElement('style')
+  theme.id = 'custom-theme'
+  theme.textContent = ':root{--color-md-primary:#000}'
+  document.head.appendChild(theme)
   localStorage.setItem(btoa('paraglide-language-cache'), 'zh-cn')
   const style = document.createElement('style')
   style.id = 'nyanpasu-custom-css-item-a'
@@ -83,6 +88,7 @@ beforeEach(() => localStorage.clear())
 afterEach(() => {
   localStorage.clear()
   document.getElementById('nyanpasu-custom-css-item-a')?.remove()
+  document.getElementById('custom-theme')?.remove()
 })
 
 async function renderGate(
@@ -134,6 +140,7 @@ test('a changed principal is cleared synchronously before children render', asyn
       btoa('paraglide-language-cache'),
     )
     seenByChild.style = document.getElementById('nyanpasu-custom-css-item-a')
+    seenByChild.colors = document.getElementById('custom-theme')?.textContent
     seenByChild.queries = queryClient.getQueryCache().getAll().length
     return <p>app</p>
   }
@@ -150,6 +157,7 @@ test('a changed principal is cleared synchronously before children render', asyn
     theme: null,
     language: null,
     style: null,
+    colors: '',
     queries: 0,
   })
   expect(localStorage.getItem(PRINCIPAL_MARKER_KEY)).toBe(principalKey(current))

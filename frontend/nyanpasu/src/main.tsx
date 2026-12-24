@@ -31,6 +31,7 @@ import {
   routerNavigator,
 } from '@/utils/in-app-navigation'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
+import { applyThemeStyle, getCachedTheme } from '@/utils/theme-cache'
 
 if (!window.ResizeObserver) {
   window.ResizeObserver = ResizeObserver
@@ -55,6 +56,10 @@ document.documentElement.classList.toggle(
 
 // apply the cached font preference before the first paint to avoid a font swap
 applyDocumentFont(getCachedSystemFont())
+
+// and the last theme's colors, which also places its style element before any
+// user CSS
+applyThemeStyle(getCachedTheme())
 
 const runtime = detectRuntime()
 

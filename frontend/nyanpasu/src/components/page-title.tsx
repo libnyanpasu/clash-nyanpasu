@@ -236,6 +236,7 @@ export function PageTitle({
         <div
           ref={barBgRef}
           aria-hidden
+          data-slot="page-title-backdrop"
           data-glass-surface="true"
           className={cn(
             'pointer-events-none absolute inset-0 -z-10 opacity-0',

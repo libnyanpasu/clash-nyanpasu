@@ -156,7 +156,9 @@ function RouteComponent() {
       {/* The panel covers the column when there is no room for both. */}
       <ScrollArea
         data-slot="profile-detail-scroll-area"
-        className="min-h-0 min-w-0 flex-1"
+        // Isolated so the sticky page title stays below the panel; a container
+        // so the title's backdrop can span it.
+        className="@container isolate min-h-0 min-w-0 flex-1"
         inert={!!openPanel && layout === 'narrow'}
       >
         <div
@@ -188,6 +190,9 @@ function RouteComponent() {
                   destination: PROFILE_TYPE_NAMES[type as ProfileType],
                 })}
                 onBack={goBack}
+                // The column is narrower than the page, so the backdrop
+                // reaches past it instead of ending in two hard edges.
+                className="*:data-[slot=page-title-backdrop]:inset-x-[calc(50%-50cqw)]"
                 actions={
                   <ProfileNameEditor profile={currentProfile} asChild>
                     <Button

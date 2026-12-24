@@ -111,7 +111,7 @@ pub(crate) fn accent_argb(hex: &str) -> Option<Argb> {
 pub struct DesktopAccentColor {
     #[cfg(target_os = "linux")]
     portal: nyanpasu_os::accent_color::PortalAccentColor,
-    /// What the last read found: asking the portal is a bus round trip.
+    /// What the last answered read found: asking the portal is a bus round trip.
     #[cfg(target_os = "linux")]
     last_read: parking_lot::Mutex<Option<Option<String>>>,
 }
@@ -133,9 +133,21 @@ impl AccentColorQuery for DesktopAccentColor {
     async fn accent_color(&self) -> Option<String> {
         #[cfg(target_os = "linux")]
         {
-            let color = self.portal.read().await;
-            *self.last_read.lock() = Some(color.clone());
-            color
+            match self.portal.read().await {
+                Ok(color) => {
+                    *self.last_read.lock() = Some(color.clone());
+                    color
+                }
+                // Not recorded: a portal that failed says nothing about the
+                // desktop's preference, and the last answer stays the best one.
+                Err(error) => {
+                    tracing::debug!(
+                        error = %snafu::Report::from_error(error),
+                        "failed to read the desktop accent color"
+                    );
+                    None
+                }
+            }
         }
 
         #[cfg(not(target_os = "linux"))]

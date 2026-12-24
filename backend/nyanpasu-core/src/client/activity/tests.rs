@@ -204,6 +204,65 @@ fn task_update(status: TaskStatus) -> TaskUpdate {
 }
 
 #[test]
+fn commands_require_the_right_epoch_task_run_and_current_action() {
+    use super::TaskCommand;
+    use nyanpasu_runtime_values::activity::{ActionRequest, ActivityAction};
+
+    let mut log = log();
+    let task = TaskId("selected".into());
+    let mut request = ActionRequest {
+        epoch: log.full.epoch.clone(),
+        task_id: task.clone(),
+        expected_run: RunRef::AppUpdate { run: "7".into() },
+    };
+    log.apply(
+        Fact::Task(TaskFact::Start {
+            id: task.clone(),
+            parent_id: None,
+            run_ref: request.expected_run.clone(),
+            source: ActivitySource::Update,
+            origin: Origin::User,
+            update: TaskUpdate {
+                actions: vec![ActivityAction::Cancel { task: task.clone() }],
+                ..task_update(TaskStatus::Running)
+            },
+        }),
+        UnixMs(1),
+    );
+    assert_eq!(log.validate(&request, TaskCommand::Cancel), Ok(7));
+    assert_eq!(
+        log.validate(&request, TaskCommand::Retry),
+        Err(ActivityError::StaleTarget)
+    );
+    request.expected_run = RunRef::AppUpdate { run: "8".into() };
+    assert_eq!(
+        log.validate(&request, TaskCommand::Cancel),
+        Err(ActivityError::StaleTarget)
+    );
+    request.expected_run = RunRef::AppUpdate { run: "7".into() };
+    log.apply(
+        Fact::Task(TaskFact::Update {
+            id: task.clone(),
+            update: TaskUpdate {
+                actions: vec![ActivityAction::Retry { task }],
+                ..task_update(TaskStatus::Failed)
+            },
+        }),
+        UnixMs(2),
+    );
+    assert_eq!(
+        log.validate(&request, TaskCommand::Cancel),
+        Err(ActivityError::StaleTarget)
+    );
+    assert_eq!(log.validate(&request, TaskCommand::Retry), Ok(7));
+    request.epoch = Epoch("other".into());
+    assert_eq!(
+        log.validate(&request, TaskCommand::Retry),
+        Err(ActivityError::EpochMismatch)
+    );
+}
+
+#[test]
 fn parent_archives_children_once_and_ignores_late_progress() {
     for last in [TaskStatus::Failed, TaskStatus::Cancelled] {
         let mut log = log();

@@ -5,6 +5,7 @@ command | activate_profile | profile:write |  | mutation | desktop,http,local | 
 command | apply_network_automation | system:write |  | mutation | desktop |  | os_integration,presentation,elevation
 command | ask_native_dialog | system:write |  | mutation | desktop | dialog |
 command | cancel_app_update_download | system:write |  | mutation | desktop | app_update |
+command | cancel_task | system:write |  | mutation | desktop | app_update |
 command | change_clash_core | system:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | check_app_update | system:write |  | mutation | desktop | app_update |
 command | check_storage_relocation | system:read | sensitive | query | desktop |  |
@@ -211,6 +212,7 @@ command | restore_sync_snapshot | settings:write |  | mutation | desktop |  |
 command | retry_configuration_effect | system:write |  | mutation | desktop,http,local |  | hotkey,os_integration,presentation
 command | retry_configuration_runtime | system:write |  | mutation | desktop,http,local |  | elevation,os_integration,presentation
 command | retry_storage_cleanup | system:write |  | mutation | desktop |  |
+command | retry_task | system:write |  | mutation | desktop | app_update |
 command | revoke_remote_access_token | remote:write |  | mutation | desktop,local |  |
 command | revoke_remote_browser_session | remote:write |  | mutation | desktop,local |  |
 command | rpc_describe | meta:read |  | query | desktop,http,local |  |

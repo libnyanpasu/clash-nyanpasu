@@ -2,8 +2,8 @@
 
 use nyanpasu_core::client::{NyanpasuClient, activity::ActivityError};
 use nyanpasu_runtime_values::activity::{
-    ActivityReceipt, ActivitySnapshot, ActivitySummary, ClearReceipt, ClearRequest, NoticeVersion,
-    ReadThrough, RestoreReceipt, RestoreRequest,
+    ActionReceipt, ActionRequest, ActivityReceipt, ActivitySnapshot, ActivitySummary, ClearReceipt,
+    ClearRequest, NoticeVersion, ReadThrough, RestoreReceipt, RestoreRequest,
 };
 
 use crate::registry::{RpcCaller, RpcState};
@@ -74,6 +74,26 @@ pub async fn restore_activity_history(
     client
         .restore_activity_history(window.label().to_owned(), request)
         .await
+}
+
+/// Cancel only a matching active application download.
+#[nyanpasu_rpc::rpc(expose = [], capabilities(app_update))]
+#[specta::specta]
+pub async fn cancel_task(
+    client: RpcState<'_, NyanpasuClient>,
+    request: ActionRequest,
+) -> Result<ActionReceipt, ActivityError> {
+    client.cancel_task(request).await
+}
+
+/// Retry the selected download without installing it.
+#[nyanpasu_rpc::rpc(expose = [], capabilities(app_update))]
+#[specta::specta]
+pub async fn retry_task(
+    client: RpcState<'_, NyanpasuClient>,
+    request: ActionRequest,
+) -> Result<ActionReceipt, ActivityError> {
+    client.retry_task(request).await
 }
 
 #[cfg(test)]

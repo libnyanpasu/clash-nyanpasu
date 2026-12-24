@@ -254,6 +254,41 @@ impl Log {
         evicted
     }
 
+    pub(super) fn validate(
+        &self,
+        request: &nyanpasu_runtime_values::activity::ActionRequest,
+        command: super::TaskCommand,
+    ) -> Result<u64, ActivityError> {
+        use nyanpasu_runtime_values::activity::{ActivityAction, RunRef};
+        self.check(&request.epoch)?;
+        let id = &request.task_id;
+        let task = match command {
+            super::TaskCommand::Cancel => self.full.tasks.iter().find(|task| {
+                task.id == *id
+                    && task
+                        .actions
+                        .contains(&ActivityAction::Cancel { task: id.clone() })
+            }),
+            super::TaskCommand::Retry => self.full.history.iter().find_map(|row| match &row.item {
+                HistoryItem::Task { task, .. }
+                    if task.id == *id
+                        && task
+                            .actions
+                            .contains(&ActivityAction::Retry { task: id.clone() }) =>
+                {
+                    Some(task)
+                }
+                _ => None,
+            }),
+        }
+        .filter(|task| task.run_ref == request.expected_run)
+        .ok_or(ActivityError::StaleTarget)?;
+        let RunRef::AppUpdate { run } = &task.run_ref else {
+            return Err(ActivityError::StaleTarget);
+        };
+        run.parse().map_err(|_| ActivityError::StaleTarget)
+    }
+
     fn check(&self, epoch: &Epoch) -> Result<(), ActivityError> {
         if *epoch == self.full.epoch {
             Ok(())

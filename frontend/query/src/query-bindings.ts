@@ -1200,6 +1200,20 @@ export function createQueryBindings(rpc: RpcClient) {
           request: Parameters<typeof commands.restoreActivityHistory>[0]
         }) => commands.restoreActivityHistory(input.request),
       }),
+    cancelTask: () =>
+      mutationOptions({
+        mutationKey: ['cancelTask'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.cancelTask>[0]
+        }) => commands.cancelTask(input.request),
+      }),
+    retryTask: () =>
+      mutationOptions({
+        mutationKey: ['retryTask'],
+        mutationFn: (input: {
+          request: Parameters<typeof commands.retryTask>[0]
+        }) => commands.retryTask(input.request),
+      }),
     retryConfigurationRuntime: () =>
       mutationOptions({
         mutationKey: ['retryConfigurationRuntime'],
@@ -2109,6 +2123,8 @@ export function createQueryBindings(rpc: RpcClient) {
     dismissNotice: () => ['dismissNotice'],
     clearActivityHistory: () => ['clearActivityHistory'],
     restoreActivityHistory: () => ['restoreActivityHistory'],
+    cancelTask: () => ['cancelTask'],
+    retryTask: () => ['retryTask'],
     retryConfigurationRuntime: () => ['retryConfigurationRuntime'],
     retryConfigurationEffect: () => ['retryConfigurationEffect'],
     setReleaseChannel: () => ['setReleaseChannel'],

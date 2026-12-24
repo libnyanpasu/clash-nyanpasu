@@ -20,8 +20,9 @@ use std::sync::{
 };
 
 use nyanpasu_runtime_values::activity::{
-    ActivityDelta, ActivityReceipt, ActivitySnapshot, ActivitySummary, ActivitySummaryDelta,
-    ClearReceipt, ClearRequest, NoticeVersion, ReadThrough, RestoreReceipt, RestoreRequest,
+    ActionReceipt, ActionRequest, ActivityDelta, ActivityReceipt, ActivitySnapshot,
+    ActivitySummary, ActivitySummaryDelta, ClearReceipt, ClearRequest, NoticeVersion, ReadThrough,
+    RestoreReceipt, RestoreRequest,
 };
 use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -166,7 +167,50 @@ impl ActivityLogClient {
     }
 }
 
+#[derive(Clone, Copy)]
+enum TaskCommand {
+    Cancel,
+    Retry,
+}
+
 impl NyanpasuClient {
+    /// Cancel only the operation identified by the clicked task.
+    pub async fn cancel_task(
+        &self,
+        request: ActionRequest,
+    ) -> Result<ActionReceipt, ActivityError> {
+        self.run_action(request, TaskCommand::Cancel).await
+    }
+
+    /// Re-download a failed package. Installation requires a separate explicit action.
+    pub async fn retry_task(&self, request: ActionRequest) -> Result<ActionReceipt, ActivityError> {
+        self.run_action(request, TaskCommand::Retry).await
+    }
+
+    #[tracing::instrument(target = "nyanpasu::activity", level = "debug", skip_all)]
+    async fn run_action(
+        &self,
+        request: ActionRequest,
+        command: TaskCommand,
+    ) -> Result<ActionReceipt, ActivityError> {
+        let run = self
+            .inner
+            .activity
+            .call(|reply| Message::Validate(request.clone(), command, reply))
+            .await?;
+        let updater = &self.inner.app_updater;
+        match command {
+            TaskCommand::Cancel => updater.cancel_run(run).await,
+            TaskCommand::Retry => updater.retry_run(run).await,
+        }
+        .map_err(|_| ActivityError::StaleTarget)?;
+        tracing::debug!(target:"nyanpasu::activity",task_id=%request.task_id.0,outcome="accepted");
+        Ok(ActionReceipt {
+            epoch: request.epoch,
+            task_id: request.task_id,
+            accepted_run: request.expected_run,
+        })
+    }
     /// Reads the complete desktop projection.
     pub async fn get_activity(&self) -> Result<ActivitySnapshot, ActivityError> {
         self.inner.activity.call(Message::Snapshot).await

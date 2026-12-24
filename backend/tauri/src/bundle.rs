@@ -1,4 +1,4 @@
-use nyanpasu_core::client::app_update::endpoints;
+use nyanpasu_core::client::app_update::{endpoints, policy};
 
 use anyhow::{Result, bail};
 use nyanpasu_config::application::{ReleaseChannel, UpdateSource};
@@ -284,23 +284,13 @@ pub fn is_newer_release(
     remote: &tauri_plugin_updater::RemoteRelease,
     build_time: jiff::Timestamp,
 ) -> bool {
-    use std::cmp::Ordering;
-    if channel == ReleaseChannel::Stable && !remote.version.pre.is_empty() {
-        return false;
-    }
-    match local.cmp_precedence(&remote.version) {
-        Ordering::Less => true,
-        Ordering::Greater => false,
-        Ordering::Equal => {
-            channel == ReleaseChannel::Nightly
-                && !local.build.is_empty()
-                && !remote.version.build.is_empty()
-                && local.build != remote.version.build
-                && remote
-                    .pub_date
-                    .is_none_or(|date| date.unix_timestamp_nanos() > build_time.as_nanosecond())
-        }
-    }
+    policy::is_newer_release(
+        channel,
+        local,
+        &remote.version,
+        build_time,
+        remote.pub_date.map(|date| date.unix_timestamp_nanos()),
+    )
 }
 
 #[cfg(test)]

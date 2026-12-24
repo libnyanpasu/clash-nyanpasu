@@ -27,6 +27,7 @@ pub(super) fn persistent_state_from_legacy(legacy: &IVerge) -> Result<Persistent
 
     Ok(PersistentState {
         window_state: BTreeMap::from([(WindowLabel(MAIN_WINDOW_LABEL.into()), state)]),
+        ..PersistentState::default()
     })
 }
 

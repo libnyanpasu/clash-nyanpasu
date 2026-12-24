@@ -1426,7 +1426,7 @@
   "settings_about_update_desktop_only": "This update control is available in the desktop app.",
   "settings_about_update_loading": "Loading update information…",
   "settings_about_preferences_title": "Update preferences",
-  "settings_about_auto_check_description": "Check for updates automatically when the desktop app starts.",
+  "settings_about_auto_check_description": "Automatically check for desktop app updates at regular intervals.",
   "settings_about_auto_download_label": "Download updates automatically",
   "settings_about_auto_download_description": "Download in the background; install manually.",
   "settings_about_update_ready_header": "Update ready",

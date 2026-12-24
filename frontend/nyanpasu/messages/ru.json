@@ -1414,7 +1414,7 @@
   "settings_about_update_desktop_only": "Эта функция доступна в настольном приложении.",
   "settings_about_update_loading": "Загрузка сведений об обновлении…",
   "settings_about_preferences_title": "Параметры обновления",
-  "settings_about_auto_check_description": "Автоматически проверять обновления при запуске настольного приложения.",
+  "settings_about_auto_check_description": "Регулярно проверять наличие обновлений настольного приложения.",
   "settings_about_auto_download_label": "Загружать обновления автоматически",
   "settings_about_auto_download_description": "Фоновая загрузка, установка вручную.",
   "settings_about_update_ready_header": "Обновление готово",

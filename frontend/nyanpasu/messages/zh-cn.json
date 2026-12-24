@@ -1345,7 +1345,7 @@
   "settings_about_update_desktop_only": "此更新功能仅在桌面应用程序中可用。",
   "settings_about_update_loading": "正在读取更新信息…",
   "settings_about_preferences_title": "更新偏好",
-  "settings_about_auto_check_description": "桌面应用程序启动时自动检查更新。",
+  "settings_about_auto_check_description": "定期自动检查桌面应用更新。",
   "settings_about_auto_download_label": "自动下载更新",
   "settings_about_auto_download_description": "后台静默下载，手动安装。",
   "settings_about_update_ready_header": "更新已就绪",

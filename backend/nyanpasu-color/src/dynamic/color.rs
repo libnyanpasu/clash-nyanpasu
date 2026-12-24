@@ -99,10 +99,16 @@ impl DynamicColor {
     }
 
     pub(super) fn of(role: Role, scheme: &DynamicScheme) -> Self {
-        match scheme.spec_version {
+        let resolved = &scheme.resolved.colors[role as usize];
+        if let Some(color) = resolved.get() {
+            return color;
+        }
+        let color = match scheme.spec_version {
             ThemeSpecVersion::V2021 => spec_2021::color(role, scheme),
             ThemeSpecVersion::V2025 => spec_2025::color(role, scheme),
-        }
+        };
+        resolved.set(Some(color));
+        color
     }
 
     pub(super) fn as_background(self) -> Self {
@@ -137,7 +143,13 @@ impl DynamicColor {
 
 /// The tone of a role after its adjustments.
 pub(super) fn tone(role: Role, scheme: &DynamicScheme) -> f64 {
-    adjusted_tone(role, &DynamicColor::of(role, scheme), scheme)
+    let resolved = &scheme.resolved.tones[role as usize];
+    if let Some(tone) = resolved.get() {
+        return tone;
+    }
+    let tone = adjusted_tone(role, &DynamicColor::of(role, scheme), scheme);
+    resolved.set(Some(tone));
+    tone
 }
 
 fn adjusted_tone(role: Role, color: &DynamicColor, scheme: &DynamicScheme) -> f64 {
@@ -149,7 +161,7 @@ fn adjusted_tone(role: Role, color: &DynamicColor, scheme: &DynamicScheme) -> f6
 
 pub(super) fn argb(role: Role, scheme: &DynamicScheme) -> Argb {
     let color = DynamicColor::of(role, scheme);
-    let tone = adjusted_tone(role, &color, scheme);
+    let tone = tone(role, scheme);
     match scheme.spec_version {
         ThemeSpecVersion::V2021 => color.palette.tone(tone),
         // Not `TonalPalette::tone`, so yellow gets no special tone 99.

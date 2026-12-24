@@ -125,6 +125,7 @@ fn fixed(scheme: &DynamicScheme, palette: TonalPalette, of: Role) -> DynamicColo
     let light = DynamicScheme {
         mode: Mode::Light,
         contrast_level: 0.0,
+        resolved: Default::default(),
         ..*scheme
     };
     container(scheme, palette, color::tone(of, &light))

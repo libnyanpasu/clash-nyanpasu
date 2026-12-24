@@ -11,6 +11,7 @@ command | clash_api_get_version | read | system:read | 2 write includes read
 command | clash_api_query_dns | read | proxy:read | 2 write includes read
 command | close_log_session | read | logs:read | 2 write includes read
 command | fetch_latest_core_versions | read | system:read | 2 write includes read
+command | generate_themes | read | settings:read | 2 write includes read
 command | get_all_storage_items | sensitive_read | settings:read | 1 sensitive read no longer guarded
 command | get_app_config | sensitive_read | settings:read | 1 sensitive read no longer guarded
 command | get_app_settings | read | settings:read | 2 write includes read
@@ -22,6 +23,7 @@ command | get_clash_info | sensitive_read | settings:read | 1 sensitive read no 
 command | get_clash_settings | read | settings:read | 2 write includes read
 command | get_clash_ws_snapshot | read | traffic:read | 2 write includes read
 command | get_cli_integration | sensitive_read | system:read | 1 sensitive read no longer guarded
+command | get_colors_from_hct | read | settings:read | 2 write includes read
 command | get_config_features | read | system:read | 2 write includes read
 command | get_configuration_status | sensitive_read | system:read | 1 sensitive read no longer guarded
 command | get_configuration_status_summary | read | system:read | 2 write includes read
@@ -35,6 +37,7 @@ command | get_core_status | sensitive_read | system:read | 1 sensitive read no l
 command | get_core_status_summary | read | system:read | 2 write includes read
 command | get_core_version | read | system:read | 2 write includes read
 command | get_first_run_status | read | settings:read | 2 write includes read
+command | get_hct_color | read | settings:read | 2 write includes read
 command | get_hotkey_functions | read | system:read | 2 write includes read
 command | get_hotkeys | read | system:read | 2 write includes read
 command | get_http_server_status | read | system:read | 2 write includes read

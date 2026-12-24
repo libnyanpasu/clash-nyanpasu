@@ -53,6 +53,7 @@ command | enhance_profiles | profile:write | profile.store |  |  | desktop,http,
 command | export_remote_access_authority | remote:write | remote |  |  | desktop | tauri/src/ipc/remote.rs
 command | fetch_latest_core_versions | system:read | system.core |  |  | desktop,http | nyanpasu-rpc/src/commands/updater.rs
 command | flush_system_dns_cache | system:write | system.os |  |  | desktop | tauri/src/ipc.rs
+command | generate_themes | settings:read | settings.theme |  |  | desktop,http | nyanpasu-rpc/src/commands/settings/theme.rs
 command | get_all_storage_items | settings:read | settings.storage | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/storage.rs
 command | get_app_config | settings:read | settings.app | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_app_settings | settings:read | settings.app |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
@@ -64,6 +65,7 @@ command | get_clash_info | settings:read | settings.clash | sensitive |  | deskt
 command | get_clash_settings | settings:read | settings.clash |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_clash_ws_snapshot | traffic:read | traffic.connections |  |  | desktop,http,local | nyanpasu-rpc/src/commands/traffic.rs
 command | get_cli_integration | system:read | system.os | sensitive |  | desktop | tauri/src/ipc/system/os.rs
+command | get_colors_from_hct | settings:read | settings.theme |  |  | desktop,http | nyanpasu-rpc/src/commands/settings/theme.rs
 command | get_config_features | system:read | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_configuration_status | system:read | system.status | sensitive |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
 command | get_configuration_status_summary | system:read | system.status |  |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs
@@ -77,6 +79,7 @@ command | get_core_status | system:read | system.core | sensitive |  | desktop,h
 command | get_core_status_summary | system:read | system.core |  |  | desktop,http,local | nyanpasu-rpc/src/commands/runtime.rs
 command | get_core_version | system:read | system.core |  |  | desktop | tauri/src/ipc.rs
 command | get_first_run_status | settings:read | settings.first_run |  |  | desktop,http,local | nyanpasu-rpc/src/commands/settings/first_run.rs
+command | get_hct_color | settings:read | settings.theme |  |  | desktop,http | nyanpasu-rpc/src/commands/settings/theme.rs
 command | get_hotkey_functions | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/runtime.rs
 command | get_hotkeys | system:read | system.hotkeys |  |  | desktop,http | nyanpasu-rpc/src/commands/storage.rs
 command | get_http_server_status | system:read | system.status |  |  | desktop,http,local | nyanpasu-rpc/src/commands/status.rs

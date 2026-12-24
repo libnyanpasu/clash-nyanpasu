@@ -9,3 +9,4 @@ pub mod first_run;
 pub mod network;
 pub mod storage;
 pub mod sync;
+pub mod theme;

@@ -764,6 +764,17 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    /**  One theme for each of `options`, in order. */
+    generateThemes: (
+      options: ThemeOptions_Deserialize[],
+      _options?: InvokeOptions,
+    ) => __RPC_INVOKE<Theme[]>('generate_themes', { options }, _options),
+    /**  The color picker channels of `color`. */
+    getHctColor: (color: Argb, options?: InvokeOptions) =>
+      __RPC_INVOKE<HctColor>('get_hct_color', { color }, options),
+    /**  The color of each of `channels`, in order. */
+    getColorsFromHct: (channels: HctColor[], options?: InvokeOptions) =>
+      __RPC_INVOKE<Argb[]>('get_colors_from_hct', { channels }, options),
     getSystemAccentColor: (options?: InvokeOptions) =>
       __RPC_INVOKE<string | null>(
         'get_system_accent_color',
@@ -2514,6 +2525,27 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
+    name: 'generate_themes',
+    namespace: 'settings.theme',
+    permission: { resource: 'settings', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'get_hct_color',
+    namespace: 'settings.theme',
+    permission: { resource: 'settings', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'get_colors_from_hct',
+    namespace: 'settings.theme',
+    permission: { resource: 'settings', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
     name: 'get_activity_summary',
     namespace: 'system.activity',
     permission: { resource: 'system', access: 'read' },
@@ -3636,6 +3668,9 @@ export type ApplicationSettings_Serialize = {
   enable_macos_colored_icons: boolean
 }
 
+/**  An sRGB color packed as `0xAARRGGBB`. */
+export type Argb = number
+
 /**  Where a change no caller waited on came from. */
 export type BackgroundChangeOrigin =
   /**  Library sync applying the application settings. */
@@ -4685,6 +4720,59 @@ export type ClosedPage_Deserialize = {
 export type ClosedPage_Serialize = {
   connections: ClosedConnection_Serialize[]
   next: ClosedCursor | null
+}
+
+/**  The color of every role for one mode. */
+export type ColorScheme = {
+  primary: Argb
+  onPrimary: Argb
+  primaryContainer: Argb
+  onPrimaryContainer: Argb
+  secondary: Argb
+  onSecondary: Argb
+  secondaryContainer: Argb
+  onSecondaryContainer: Argb
+  tertiary: Argb
+  onTertiary: Argb
+  tertiaryContainer: Argb
+  onTertiaryContainer: Argb
+  error: Argb
+  onError: Argb
+  errorContainer: Argb
+  onErrorContainer: Argb
+  background: Argb
+  onBackground: Argb
+  surface: Argb
+  onSurface: Argb
+  surfaceDim: Argb
+  surfaceBright: Argb
+  surfaceContainerLowest: Argb
+  surfaceContainerLow: Argb
+  surfaceContainer: Argb
+  surfaceContainerHigh: Argb
+  surfaceContainerHighest: Argb
+  surfaceVariant: Argb
+  onSurfaceVariant: Argb
+  surfaceTint: Argb
+  outline: Argb
+  outlineVariant: Argb
+  shadow: Argb
+  scrim: Argb
+  inverseSurface: Argb
+  inverseOnSurface: Argb
+  inversePrimary: Argb
+  primaryFixed: Argb
+  primaryFixedDim: Argb
+  onPrimaryFixed: Argb
+  onPrimaryFixedVariant: Argb
+  secondaryFixed: Argb
+  secondaryFixedDim: Argb
+  onSecondaryFixed: Argb
+  onSecondaryFixedVariant: Argb
+  tertiaryFixed: Argb
+  tertiaryFixedDim: Argb
+  onTertiaryFixed: Argb
+  onTertiaryFixedVariant: Argb
 }
 
 /**
@@ -7326,6 +7414,13 @@ export type HaltedStep =
   | { kind: 'transform'; profile_id: ProfileId }
   /**  A built-in transform. */
   | { kind: 'builtin_transform'; name: string }
+
+/**  A color by hue (degrees), chroma and tone (`0..=100`). */
+export type HctColor = {
+  hue: number | null
+  chroma: number | null
+  tone: number | null
+}
 
 /**  Sorted by archive revision even if wall time goes backwards. */
 export type HistoryEntry = HistoryEntry_Serialize | HistoryEntry_Deserialize
@@ -14121,6 +14216,12 @@ export type RuntimePipelineError =
  */
 export type SchemeRequestReceivedEvent = null
 
+/**  The light and dark schemes of a theme. */
+export type Schemes = {
+  light: ColorScheme
+  dark: ColorScheme
+}
+
 /**  Element schema for `type: "array"` script option properties. */
 export type ScriptArrayItemsSchema =
   ScriptArrayItemsSchema_Serialize | ScriptArrayItemsSchema_Deserialize
@@ -15582,6 +15683,29 @@ export type SyncStatus_Serialize = {
   last_changes: SyncChanges | null
 }
 
+/**  The colors code is highlighted in. */
+export type SyntaxColors = {
+  foreground: Argb
+  comment: Argb
+  keyword: Argb
+  function: Argb
+  constant: Argb
+  string: Argb
+  stringExpression: Argb
+  parameter: Argb
+  punctuation: Argb
+  link: Argb
+  inserted: Argb
+  deleted: Argb
+  changed: Argb
+}
+
+/**  The syntax colors of both modes. */
+export type SyntaxSchemes = {
+  light: SyntaxColors
+  dark: SyntaxColors
+}
+
 /**
  *  Why the system DNS cache could not be flushed. No variant is compiled out
  *  per platform, so the generated bindings do not depend on the build host.
@@ -15752,7 +15876,44 @@ export type Task_Serialize = {
   error: DiagnosticCode | null
 }
 
+/**  Every color of the application's theme. */
+export type Theme = {
+  /**  The color the theme is built from, with the default filled in. */
+  source: Argb
+  schemes: Schemes
+  syntax: SyntaxSchemes
+}
+
 export type ThemeMode = 'light' | 'dark' | 'system'
+
+/**  The settings a theme is built from. */
+export type ThemeOptions = ThemeOptions_Serialize | ThemeOptions_Deserialize
+
+/**  The settings a theme is built from. */
+export type ThemeOptions_Deserialize = {
+  /**
+   *  `None` when the settings follow the system and the host reports no
+   *  accent color; the theme then takes [`DEFAULT_SOURCE`].
+   */
+  source?: Argb | null
+  variant: ThemeVariant
+  /**  From -1 to 1, with 0 as the standard contrast. */
+  contrastLevel: number | null
+  specVersion: ThemeSpecVersion
+}
+
+/**  The settings a theme is built from. */
+export type ThemeOptions_Serialize = {
+  /**
+   *  `None` when the settings follow the system and the host reports no
+   *  accent color; the theme then takes [`DEFAULT_SOURCE`].
+   */
+  source: Argb | null
+  variant: ThemeVariant
+  /**  From -1 to 1, with 0 as the standard contrast. */
+  contrastLevel: number | null
+  specVersion: ThemeSpecVersion
+}
 
 /**  The Material color specification the application theme follows. */
 export type ThemeSpecVersion = '2025' | '2021'

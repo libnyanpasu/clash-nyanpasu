@@ -24,11 +24,15 @@ bolt-load = { version = '0.1', default-features = false, features = [
 flate2 = '1.0'
 futures = '0.3'
 hex = '0.4'
+manifest-core.workspace = true
+manifest-parser.workspace = true
+manifest-signature.workspace = true
 parking_lot = { version = '0.13.0' }
 ractor = '0.16'
 reqwest.workspace = true
 semver = '1.0'
 serde = { version = '1.0', features = ['derive'] }
+serde_json = '1'
 sha2 = '0.11'
 smol-cancellation-token = '0.1'
 snafu.workspace = true

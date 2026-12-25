@@ -111,7 +111,6 @@ test('LuCI scripts keep their semicolons so the package-time jsmin pass cannot m
   const files = [
     'nyanpasu/embed.js',
     'nyanpasu/rpc.js',
-    'view/nyanpasu/access.js',
     'view/nyanpasu/overview.js',
     'view/nyanpasu/system.js',
   ].map((file) => path.join(resources, file))
@@ -137,7 +136,6 @@ test('every translatable LuCI string has a Simplified Chinese translation', asyn
   const files = [
     'nyanpasu/embed.js',
     'nyanpasu/rpc.js',
-    'view/nyanpasu/access.js',
     'view/nyanpasu/overview.js',
     'view/nyanpasu/system.js',
   ]
@@ -190,10 +188,7 @@ test('the LuCI app registers one ACL-gated function node and the write-only RPC 
   assert.deepEqual(read.ubus.nyanpasu, [
     'service_status',
     'core_status',
-    'remote_status',
-    'tls_info',
     'net_diagnostics',
-    'list_local_networks',
   ])
   for (const method of [
     'rpc_call',

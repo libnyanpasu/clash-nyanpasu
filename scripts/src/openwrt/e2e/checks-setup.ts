@@ -45,7 +45,6 @@ export const EXPECTED_FILES: Record<string, string[]> = {
     '/www/luci-static/resources/nyanpasu/rpc.js',
     '/www/luci-static/resources/nyanpasu/embed.js',
     '/www/luci-static/resources/view/nyanpasu/overview.js',
-    '/www/luci-static/resources/view/nyanpasu/access.js',
     '/www/luci-static/resources/view/nyanpasu/system.js',
   ],
   'nyanpasu-tproxy': [
@@ -259,13 +258,7 @@ export const PROCD_CHECKS: E2eCheck[] = [
   },
 ]
 
-const READ_METHODS = [
-  'service_status',
-  'core_status',
-  'tls_info',
-  'remote_status',
-  'list_local_networks',
-]
+const READ_METHODS = ['service_status', 'core_status']
 
 export const UBUS_CHECKS: E2eCheck[] = [
   {
@@ -409,7 +402,7 @@ export const UBUS_CHECKS: E2eCheck[] = [
         ['diagnostics_bundle', {}],
         ['rpc_call', { method: 'get_core_status_summary', params_json: '{}' }],
         ['net_reconcile', { config: {} }],
-        ['create_token', { name: 'x', role: 'viewer' }],
+        ['core_stop', {}],
       ] as const) {
         const denied = await ubusHttp(reader, method, params)
         expect(

@@ -107,6 +107,7 @@ export function ActivityAction({
     ![
       'sync',
       'update',
+      'repair_core',
       'profile',
       'settings',
       'logs',
@@ -128,6 +129,20 @@ export function ActivityAction({
           </Link>
         </Button>
       ) : null
+    case 'repair_core':
+      if (!canCall('change_clash_core') && !canCall('list_core_slots_summary'))
+        return null
+      return (
+        <Button {...props} asChild>
+          <Link
+            onClick={close}
+            to="/main/settings/clash/core-manager"
+            hash="core-repair"
+          >
+            {m.settings_clash_core_manager_repair()}
+          </Link>
+        </Button>
+      )
     case 'update':
       if (!hasPermission('settings:read')) return null
       return (

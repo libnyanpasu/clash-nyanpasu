@@ -29,11 +29,13 @@ import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { coreBlockMessage } from '@/utils/core-compatibility'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import type { AppUpdatePhase, UpdateSource } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
+import { Link } from '@tanstack/react-router'
 import { openExternal } from '../../../_modules/open-external'
 
 const GITHUB_RELEASES_URL =
@@ -231,7 +233,10 @@ export default function UpdateStatusHero() {
   const snapshotSource = snapshot?.source
     ? SOURCE_LABELS[snapshot.source]()
     : null
-  const snapshotError = snapshot?.error ?? null
+  const blocked = snapshot?.core_compatibility
+  const snapshotError = blocked
+    ? coreBlockMessage(blocked)
+    : (snapshot?.error ?? null)
   const isTransitioning = SPINNING_PHASES.includes(phase)
   const isDownloading = phase === 'downloading' || phase === 'cancelling'
   const showMore =
@@ -250,6 +255,13 @@ export default function UpdateStatusHero() {
     if (!snapshot && isLoading) {
       return {
         label: m.settings_about_update_loading(),
+        icon: SyncRounded,
+        handleClick: checkUpdate,
+      }
+    }
+    if (blocked) {
+      return {
+        label: m.settings_about_update_check_again(),
         icon: SyncRounded,
         handleClick: checkUpdate,
       }
@@ -476,6 +488,13 @@ export default function UpdateStatusHero() {
           />
         </Button>
 
+        {blocked && blocked !== 'invalid_policy' && blocked !== 'busy' && (
+          <Button variant="tonal" asChild>
+            <Link to="/main/settings/clash/core-manager" hash="core-repair">
+              {m.settings_clash_core_manager_repair()}
+            </Link>
+          </Button>
+        )}
         <span className="flex-1" />
 
         {canUpdate && lastCheckedLabel && (

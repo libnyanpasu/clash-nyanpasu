@@ -1178,6 +1178,8 @@ function coreReasonMessage(kind: CoreErrorKind): string {
       return coreBlockMessage('invalid_record')
     case 'unanchored_disabled':
       return m.error_runtime_core_unanchored()
+    case 'busy':
+    case 'unsupported_slot':
     case 'unknown_build':
     case 'too_old':
     case 'too_new':

@@ -34,7 +34,7 @@ export type ClashCoresDetail = {
   catalog?: CatalogSlot_Serialize
 }
 
-const managerKey = ['coreManager'] as const
+export const CORE_MANAGER_QUERY_KEY = ['coreManager'] as const
 
 async function readIfSupported<T>(read: () => Promise<T>) {
   try {
@@ -59,14 +59,16 @@ export const useClashCores = ({ details = true, enabled = true } = {}) => {
   const refreshCommand = api.mutations.refreshCoreCatalog()
   const variantCommand = api.mutations.setCoreVariant()
   const invalidateManager = () =>
-    queryClient.invalidateQueries({ queryKey: managerKey })
+    queryClient.invalidateQueries({ queryKey: CORE_MANAGER_QUERY_KEY })
   const updateCoreCommand = api.mutations.updateCore()
   const changeClashCoreCommand = api.mutations.changeClashCore()
   const restartSidecarCommand = api.mutations.restartSidecar()
 
   const query = useQuery({
-    queryKey: [...managerKey, details],
+    queryKey: [...CORE_MANAGER_QUERY_KEY, details],
     enabled,
+    // Installed programs and the verified cache are available without a network.
+    networkMode: 'offlineFirst',
     staleTime: Infinity,
     queryFn: async () => {
       const slots:

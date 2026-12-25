@@ -184,6 +184,15 @@ export interface ShellWindowAdapter {
   path: () => string | null
   /** Shows a page in a window of its own, or returns to the one that has it. */
   open: (path: string) => void
+  /**
+   * Tells the shell what the page looks like in either mode, so that the next
+   * windows open in it. Colors are `#rrggbb`.
+   */
+  setTheme: (
+    mode: 'light' | 'dark' | 'system',
+    lightBackground: string,
+    darkBackground: string,
+  ) => void
   /** Names the window among the recent apps. */
   setTitle: (title: string) => void
   close: () => void
@@ -202,6 +211,8 @@ export function createShellWindowAdapter(): ShellWindowAdapter | null {
     setBackEnabled: (enabled) => shell.setBackEnabled(enabled),
     path: () => shell.path() || null,
     open: (path) => shell.open(path),
+    setTheme: (mode, lightBackground, darkBackground) =>
+      shell.setTheme(mode, lightBackground, darkBackground),
     setTitle: (title) => shell.setTitle(title),
     close: () => shell.close(),
   }

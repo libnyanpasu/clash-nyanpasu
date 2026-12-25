@@ -1,8 +1,12 @@
 package moe.elaina.clash.nyanpasu
 
 import android.app.ActivityManager.TaskDescription
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +40,7 @@ abstract class ShellActivity : TauriActivity() {
     initTls(applicationContext)
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    paintBackground()
     // The three-button bar would otherwise get a scrim over the page.
     window.isNavigationBarContrastEnforced = false
     // The webview draws behind the system bars, and the page keeps its controls clear of
@@ -58,10 +63,16 @@ abstract class ShellActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
+    paintBackground()
     webView.addJavascriptInterface(SystemBars(), "__NYANPASU_SYSTEM_BARS__")
     webView.addJavascriptInterface(ShellWindow(), "__NYANPASU_WINDOW__")
     // Added after the Tauri app plugin's callback, so this one wins while it is enabled.
     onBackPressedDispatcher.addCallback(this, pageBack)
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    paintBackground()
   }
 
   /** Nothing else destroys the webview, so the page would run on after its window. */
@@ -73,6 +84,20 @@ abstract class ShellActivity : TauriActivity() {
     }
     webView = null
   }
+
+  /**
+   * Gives the window and the webview, which is white by itself, the page's colour as the
+   * last page reported it, so that a window shows it from its first frame.
+   */
+  private fun paintBackground() {
+    val night = resources.configuration.isNightModeActive
+    val fallback = getColor(R.color.window_background)
+    val color = appearance.getInt(if (night) NIGHT_BACKGROUND else DAY_BACKGROUND, fallback)
+    window.setBackgroundDrawable(ColorDrawable(color))
+    webView?.setBackgroundColor(color)
+  }
+
+  private val appearance by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
 
   /**
    * Keeps the history from the Tauri app plugin, which would step back in it wherever the
@@ -168,6 +193,25 @@ abstract class ShellActivity : TauriActivity() {
       runOnUiThread { startActivity(intent) }
     }
 
+    /** Android keeps the mode, and starts the next windows in it. */
+    @JavascriptInterface
+    fun setTheme(mode: String, dayBackground: String, nightBackground: String) {
+      appearance.edit()
+        .putInt(DAY_BACKGROUND, Color.parseColor(dayBackground))
+        .putInt(NIGHT_BACKGROUND, Color.parseColor(nightBackground))
+        .apply()
+      runOnUiThread {
+        paintBackground()
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(
+          when (mode) {
+            "light" -> UiModeManager.MODE_NIGHT_NO
+            "dark" -> UiModeManager.MODE_NIGHT_YES
+            else -> UiModeManager.MODE_NIGHT_AUTO
+          }
+        )
+      }
+    }
+
     @JavascriptInterface
     fun setTitle(title: String) {
       runOnUiThread {
@@ -187,6 +231,9 @@ abstract class ShellActivity : TauriActivity() {
   }
 
   private companion object {
+    const val DAY_BACKGROUND = "background-day"
+    const val NIGHT_BACKGROUND = "background-night"
+
     init {
       System.loadLibrary("clash_nyanpasu_mobile")
     }

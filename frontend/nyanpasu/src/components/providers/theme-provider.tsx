@@ -16,7 +16,8 @@ import {
   setCachedTheme,
   setCachedThemeMode,
 } from '@/utils/theme-cache'
-import { useWindowAdapter } from '@nyanpasu/platform/react'
+import { createShellWindowAdapter } from '@nyanpasu/platform'
+import { useMatchesPlatform, useWindowAdapter } from '@nyanpasu/platform/react'
 import {
   useSetting,
   useSettings,
@@ -29,6 +30,7 @@ import {
   DEFAULT_THEME_SPEC_VERSION,
   DEFAULT_THEME_VARIANT,
   generateThemeCssVars,
+  getThemeScheme,
   hexFromArgb,
   ThemeMode,
   type ResolvedThemeMode,
@@ -126,7 +128,9 @@ export function ExperimentalThemeProvider({
   enabled = true,
   children,
 }: PropsWithChildren<{ enabled?: boolean }>) {
-  const appWindow = useWindowAdapter()
+  const windowAdapter = useWindowAdapter()
+  // Android does not report its theme through the Tauri window; the webview follows it.
+  const appWindow = useMatchesPlatform('mobile') ? null : windowAdapter
   const themeMode = useSetting('theme_mode', { enabled })
 
   const themeColor = useSetting('theme_color', { enabled })
@@ -193,6 +197,19 @@ export function ExperimentalThemeProvider({
       setCachedTheme(theme)
     }
   }, [theme])
+
+  // The mobile shell opens its next windows in the theme of this one.
+  useEffect(() => {
+    if (!theme || savedMode === undefined) {
+      return
+    }
+
+    createShellWindowAdapter()?.setTheme(
+      savedMode,
+      hexFromArgb(getThemeScheme(theme, ThemeMode.LIGHT).surface),
+      hexFromArgb(getThemeScheme(theme, ThemeMode.DARK).surface),
+    )
+  }, [theme, savedMode])
 
   // The setting hooks return new objects every render; the setters read
   // them through refs so the context value stays stable.

@@ -1370,3 +1370,124 @@ async fn a_document_row_is_not_read_through_the_file_port() {
         "an idle cycle writes no commit"
     );
 }
+
+/// A document row is not a file, so a remote tombstone for one cannot be
+/// applied: the local projection is pushed back and the document survives.
+/// Every pinned document key is exercised, because the pin is by key.
+#[tokio::test]
+async fn a_remote_tombstone_never_deletes_a_document() {
+    let keys = super::engine::document_keys();
+    assert_eq!(
+        keys.iter().map(LogicalPath::as_str).collect::<Vec<_>>(),
+        ["app/application", "app/clash", "app/profiles"],
+        "the pinned set is the three configuration documents"
+    );
+    for key in keys {
+        assert_tombstone_keeps_document(key.as_str()).await;
+    }
+}
+
+async fn assert_tombstone_keeps_document(key: &str) {
+    use super::commit::{
+        CommitDevice, CommitItem, CommitManifest, DeviceId, Tombstone, TombstoneBody,
+    };
+    use nyanpasu_contracts::sync::PutCondition;
+
+    let vault = store();
+    let device = resolver_device(&vault, "only");
+    device.sync(&vault).await;
+    let store = vault.connect();
+    let head = super::engine::list_commits(&store)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("the first cycle commits");
+    let committed = device.state.load().unwrap();
+    let document = committed
+        .baseline
+        .get(&LogicalPath::parse(key).unwrap())
+        .expect("the baseline holds the document")
+        .sha256
+        .clone();
+
+    // Another device replaces the head with a commit that tombstones the
+    // document.
+    let mut items = head.items.clone();
+    items.insert(
+        LogicalPath::parse(key).unwrap(),
+        CommitItem::Deleted(Tombstone {
+            deleted: TombstoneBody {
+                generation: head.next_generation(),
+                device: DeviceId::new("other"),
+                at: "2026-12-26T00:00:00Z".to_owned(),
+                last_sha256: document.clone(),
+            },
+        }),
+    );
+    let manifest = CommitManifest::new(
+        head.next_generation(),
+        Some(head.id.clone()),
+        head.child_ancestors(),
+        CommitDevice {
+            id: DeviceId::new("other"),
+            name: "other".to_owned(),
+        },
+        "2026-12-26T00:00:00Z".to_owned(),
+        None,
+        items,
+    )
+    .unwrap();
+    RemoteStore::put(
+        &store,
+        &format!("commits/{:012}.json", manifest.generation),
+        manifest.to_bytes().unwrap().into(),
+        PutCondition::IfAbsent,
+    )
+    .await
+    .unwrap();
+
+    let report = device.sync(&vault).await;
+
+    assert!(
+        report.blocked.is_empty(),
+        "a tombstoned document must not be blocked: {:?}",
+        report.blocked
+    );
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(
+        report.pushed, 1,
+        "the document is published again instead of pulling its tombstone"
+    );
+    assert_eq!(report.pulled, 0);
+    assert_eq!(
+        device
+            .state
+            .load()
+            .unwrap()
+            .baseline
+            .get(&LogicalPath::parse(key).unwrap())
+            .map(|item| item.sha256.clone()),
+        Some(document.clone()),
+        "the document stays live on this device"
+    );
+    let head = super::engine::list_commits(&store)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    assert_eq!(
+        head.items[&LogicalPath::parse(key).unwrap()].sha256(),
+        Some(&document),
+        "the head carries the document live again"
+    );
+
+    let next = device.sync(&vault).await;
+    assert!(
+        next.conflicts.is_empty(),
+        "the restored document leaves no open conflict: {:?}",
+        next.conflicts
+    );
+    assert_eq!(next.outcome, Some(SyncOutcome::UpToDate));
+}

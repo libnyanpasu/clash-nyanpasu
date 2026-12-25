@@ -165,7 +165,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Planning;
     ports.status.progress(status);
     let baseline_state = baseline_state(&loaded.baseline);
-    let pinned = pinned(&documents);
+    let pinned = pinned();
     let plan = plan(super::plan::PlanInput {
         baseline: &baseline_state,
         local: &scan.local,
@@ -1249,10 +1249,11 @@ fn resolution_map(
         .collect()
 }
 
-fn pinned(
-    documents: &BTreeMap<LogicalPath, (PortableDocument, PortableDocument)>,
-) -> BTreeSet<LogicalPath> {
-    documents.keys().cloned().collect()
+/// The three configuration documents always exist on every device, so a remote
+/// tombstone for one is not a deletion this device can apply: the local
+/// projection is pushed back instead.
+fn pinned() -> BTreeSet<LogicalPath> {
+    document_keys().into_iter().collect()
 }
 
 fn blocked_from(enumeration: &SyncEnumeration) -> Vec<BlockedItem> {

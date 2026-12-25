@@ -1063,7 +1063,7 @@ fn data_dir(config: &RpcdConfig, runner: &dyn ProcessRunner) -> PathBuf {
         &["-q", "get", "nyanpasu.main.data_dir"],
     );
     Some(configured.trim())
-        .filter(|path| path.starts_with('/') && !path.contains('\n'))
+        .filter(|path| Path::new(path).is_absolute() && !path.contains('\n'))
         .map_or_else(|| config.data_dir.clone(), PathBuf::from)
 }
 

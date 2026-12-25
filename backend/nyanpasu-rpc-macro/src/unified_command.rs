@@ -1230,29 +1230,22 @@ mod tests {
         assert!(
             expanded
                 .to_string()
-                .contains("handler : __unified_tauri_update_core"),
-            "update_core must register its generated desktop dispatcher"
+                .contains("handler : __unified_rpc_update_core"),
+            "update_core must register its generated shared dispatcher"
         );
         let expanded = syn::parse2::<syn::File>(expanded).unwrap();
-        let handler = |name: &str| {
-            expanded
-                .items
-                .iter()
-                .find_map(|item| match item {
-                    Item::Fn(function) if function.sig.ident == name => Some(function),
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("missing generated handler {name}"))
-                .block
-                .to_token_stream()
-                .to_string()
-        };
-        let desktop = handler("__unified_tauri_update_core");
-        assert!(desktop.contains("__unified_impl_update_core"));
-        assert!(!desktop.contains("RpcError :: unsupported"));
-        let http = handler("__unified_rpc_update_core");
-        assert!(http.contains("RpcError :: unsupported (stringify ! (update_core))"));
-        assert!(!http.contains("__unified_impl_update_core"));
+        let dispatcher = expanded
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Fn(function) if function.sig.ident == "__unified_rpc_update_core" => {
+                    Some(function.block.to_token_stream().to_string())
+                }
+                _ => None,
+            })
+            .expect("missing generated handler __unified_rpc_update_core");
+        assert!(dispatcher.contains("__unified_impl_update_core"));
+        assert!(!dispatcher.contains("RpcError :: unsupported"));
     }
 
     #[test]

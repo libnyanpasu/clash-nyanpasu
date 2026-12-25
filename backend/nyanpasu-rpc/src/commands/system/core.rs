@@ -31,6 +31,26 @@ pub async fn clash_api_get_version(
     Ok(client.clash_version().await?)
 }
 
+#[nyanpasu_rpc::rpc(query, expose = [])]
+#[specta::specta]
+pub async fn get_core_version(
+    client: RpcState<'_, NyanpasuClient>,
+    core_type: ClashCore,
+) -> Result<String> {
+    Ok(client.get_core_version(core_type).await?)
+}
+
+/// Downloads and installs a core, and returns the updater task to follow. The latest versions
+/// have to be fetched first.
+#[nyanpasu_rpc::rpc(optional_capabilities(elevation, presentation), expose = [])]
+#[specta::specta]
+pub async fn update_core(
+    client: RpcState<'_, NyanpasuClient>,
+    core_type: ClashCore,
+) -> Result<usize> {
+    Ok(client.download_core_update(core_type).await?)
+}
+
 #[nyanpasu_rpc::rpc(query, expose = [http])]
 #[specta::specta]
 pub async fn fetch_latest_core_versions(

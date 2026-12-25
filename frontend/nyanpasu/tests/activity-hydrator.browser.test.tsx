@@ -19,18 +19,22 @@ import { desktop, download } from './activity-fixtures'
 import { TestQueryProvider } from './query-provider'
 
 const app = vi.hoisted(() => ({
-  surface: 'desktop',
+  refused: ['get_profiles_listing'],
   principal: { kind: 'desktop', window: 'main' },
 }))
-vi.mock('@nyanpasu/platform/react', async (original) => ({
-  ...(await original<typeof import('@nyanpasu/platform/react')>()),
-  usePlatform: () => ({ surface: app.surface }),
-}))
+/** What HTTP leaves out of its command table. */
+const LOCAL_ONLY = [
+  'get_activity',
+  'mark_activity_read',
+  'dismiss_notice',
+  'clear_activity_history',
+  'restore_activity_history',
+]
 vi.mock('@/components/auth/capabilities', async (original) => ({
   ...(await original<typeof import('@/components/auth/capabilities')>()),
   useCapabilities: () => ({
     principal: app.principal,
-    canCall: (method: string) => method !== 'get_profiles_listing',
+    canCall: (method: string) => !app.refused.includes(method),
     hasPermission: () => true,
   }),
 }))
@@ -87,9 +91,12 @@ function sample() {
   return data
 }
 
-async function mount(data: ActivitySnapshot_Serialize | ActivitySummary) {
+async function mount(
+  data: ActivitySnapshot_Serialize | ActivitySummary,
+  refused = 'tasks' in data ? [] : LOCAL_ONLY,
+) {
   const client = new QueryClient()
-  app.surface = 'tasks' in data ? 'desktop' : 'browser'
+  app.refused = ['get_profiles_listing', ...refused]
   const testRpc = createTestRpc({
     get_activity: () => data,
     get_activity_summary: () => data,
@@ -207,4 +214,26 @@ test('browser with write grants can only read the summary and mark the tab local
   expect(
     invoke.mock.calls.every(([method]) => method === 'get_activity_summary'),
   ).toBe(true)
+})
+
+test('a session that may only read keeps the full view without its actions', async ({
+  onTestFinished,
+}) => {
+  const { invoke, dispose } = await mount(
+    sample(),
+    LOCAL_ONLY.filter((name) => name !== 'get_activity'),
+  )
+  onTestFinished(dispose)
+  await page
+    .getByRole('button', {
+      name: m.activity_entry({ attention: 1, running: 1 }),
+    })
+    .click()
+  await expect.element(page.getByText(m.activity_read_only())).toBeVisible()
+  await expect
+    .element(page.getByText(m.activity_clear({ count: 1 })))
+    .not.toBeInTheDocument()
+  expect(invoke.mock.calls.every(([method]) => method === 'get_activity')).toBe(
+    true,
+  )
 })

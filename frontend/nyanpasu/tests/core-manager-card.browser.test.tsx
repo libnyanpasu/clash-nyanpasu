@@ -45,6 +45,8 @@ function withCapabilities(snapshot: typeof DESKTOP_CAPABILITIES) {
 const AllPermissions = withCapabilities(DESKTOP_CAPABILITIES)
 
 const state = vi.hoisted(() => ({
+  bridge: 'tauri',
+  inspectUpdater: vi.fn(async () => ({ state: { failed: 'disk full' } })),
   queryPending: false,
   queryFetching: false,
   currentCore: 'mihomo',
@@ -69,6 +71,16 @@ const state = vi.hoisted(() => ({
   message: vi.fn(),
 }))
 
+vi.mock('@nyanpasu/platform/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@nyanpasu/platform/react')>()),
+  useRuntime: () => ({
+    bridge: state.bridge,
+    platform: {
+      surface: state.bridge === 'tauri' ? 'desktop' : 'browser',
+      clientOs: 'linux',
+    },
+  }),
+}))
 vi.mock('@nyanpasu/query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nyanpasu/query')>()),
   useClashCores: () => ({
@@ -79,6 +91,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     },
     updateCore: { mutateAsync: state.updateCore, isPending: false },
     refetchVersions: state.refetchVersions,
+    inspectUpdater: state.inspectUpdater,
     upsert: { mutateAsync: state.switchCore, isPending: false },
     restartSidecar: vi.fn(),
     fetchRemote: { mutateAsync: vi.fn(), isPending: false },
@@ -382,58 +395,75 @@ test.for([
   },
 )
 
-test('a unit failed state on UpdaterProgressSummary surfaces the error message', async ({
-  onTestFinished,
-}) => {
-  state.currentCore = 'mihomo'
-  state.cores = {
-    mihomo: {
-      name: 'Mihomo',
-      currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
-    },
-    'meow-alpha': {
-      name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: true,
-    },
-  }
-  state.updateCore.mockClear()
-  state.message.mockClear()
-  const control = controls()
-  const tree = () => (
-    <Controls value={{ ...control }}>
-      <ToastProvider>
-        <TooltipProvider>
-          <BlockTaskProvider>
-            <ActivityProvider>
-              <CoreDownloads>
-                <CoreManagerCard />
-              </CoreDownloads>
-            </ActivityProvider>
-          </BlockTaskProvider>
-        </TooltipProvider>
-      </ToastProvider>
-    </Controls>
-  )
-  const view = await render(tree(), { wrapper: AllPermissions })
-  onTestFinished(async () => view.unmount())
+test.for([
+  { bridge: 'tauri', live: true },
+  // LuCI has no event push, so the finished row is only ever read.
+  { bridge: 'luci', live: false },
+])(
+  'a failed download names its reason over $bridge',
+  async ({ bridge, live }, { onTestFinished }) => {
+    state.bridge = bridge
+    state.currentCore = 'mihomo'
+    state.cores = {
+      mihomo: {
+        name: 'Mihomo',
+        currentVersion: 'N/A',
+        latestVersion: 'v1.19.32',
+        versionReadError: true,
+      },
+      'meow-alpha': {
+        name: 'Meow Alpha',
+        currentVersion: 'N/A',
+        latestVersion: 'alpha-3c27aca',
+        versionReadError: true,
+      },
+    }
+    state.updateCore.mockClear()
+    state.message.mockClear()
+    const control = controls()
+    const tree = () => (
+      <Controls value={{ ...control }}>
+        <ToastProvider>
+          <TooltipProvider>
+            <BlockTaskProvider>
+              <ActivityProvider>
+                <CoreDownloads>
+                  <CoreManagerCard />
+                </CoreDownloads>
+              </ActivityProvider>
+            </BlockTaskProvider>
+          </TooltipProvider>
+        </ToastProvider>
+      </Controls>
+    )
+    const view = await render(tree(), { wrapper: AllPermissions })
+    onTestFinished(async () => {
+      state.bridge = 'tauri'
+      await view.unmount()
+    })
 
-  await view
-    .getByLabelText(m.settings_clash_core_manager_card_reinstall_core())
-    .nth(0)
-    .click()
+    await view
+      .getByLabelText(m.settings_clash_core_manager_card_reinstall_core())
+      .nth(0)
+      .click()
 
-  await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
-  control.report = terminal('failed', '1')
-  await view.rerender(tree())
-  expect(control.snackbar).toHaveBeenCalledWith(
-    expect.objectContaining({ tone: 'error' }),
-  )
-  expect(state.message).not.toHaveBeenCalled()
-})
+    await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
+    const report = terminal('failed', '1')!
+    control.report = live ? report : { ...report, live: undefined }
+    await view.rerender(tree())
+    await expect
+      .poll(() => vi.mocked(control.snackbar).mock.calls)
+      .toEqual([
+        [
+          {
+            message: 'activity_core_download_failed: disk full',
+            tone: 'error',
+          },
+        ],
+      ])
+    expect(state.message).not.toHaveBeenCalled()
+  },
+)
 
 test('download survives leaving core manager', async ({ onTestFinished }) => {
   let finish = () => {}

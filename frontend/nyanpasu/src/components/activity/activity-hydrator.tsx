@@ -9,7 +9,6 @@ import { useToast } from '@nyanpasu/ui/toast'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { useProfileLookup } from '@/components/profile-label'
 import { m } from '@/paraglide/messages'
-import { usePlatform } from '@nyanpasu/platform/react'
 import { useActivityFeed } from '@nyanpasu/query'
 import type { ClearReceipt_Serialize, NoticeVersion } from '@nyanpasu/rpc/types'
 import { Controls, type ActivityControls } from './activity-controls'
@@ -18,18 +17,17 @@ import { localSelection } from './activity-reducer'
 import { localView, projectActivity } from './server-projection'
 import type { ActivityState, Change } from './types'
 
-function projectionFor(surface: string, canCall: (command: string) => boolean) {
-  if (surface === 'desktop' && canCall('get_activity')) return 'desktop'
-  if (surface === 'browser' && canCall('get_activity_summary')) return 'summary'
+function projectionFor(canCall: (command: string) => boolean) {
+  if (canCall('get_activity')) return 'desktop'
+  if (canCall('get_activity_summary')) return 'summary'
   return 'none'
 }
 
 export function ActivityHydrator({ children }: PropsWithChildren) {
   const local = useActivity()
   const dispatch = usePublish()
-  const { surface } = usePlatform()
   const { principal, canCall } = useCapabilities()
-  const projection = projectionFor(surface, canCall)
+  const projection = projectionFor(canCall)
   const feed = useActivityFeed(principal, projection)
   const { report, commands, refresh, reconcile, active } = feed
   const snapshot = report?.snapshot
@@ -46,7 +44,7 @@ export function ActivityHydrator({ children }: PropsWithChildren) {
   const latest = useRef(local)
   const undo = useRef<symbol | null>(null)
   const clearing = useRef(false)
-  const readOnly = surface !== 'desktop'
+  const readOnly = !canCall('mark_activity_read')
   let state: ActivityControls['state'] = 'ready'
   if (projection !== 'none' && !snapshot) state = 'loading'
   if (report?.stale) state = 'stale'

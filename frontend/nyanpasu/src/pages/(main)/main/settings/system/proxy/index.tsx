@@ -184,13 +184,22 @@ const CurrentProxy = () => {
         <SettingsCard>
           <SettingsCardContent>
             <CurrentSystemProxy />
-            <PlatformLinux>
-              <TransparentProxyDiagnostics />
-            </PlatformLinux>
           </SettingsCardContent>
         </SettingsCard>
       </ItemGroup>
     </ItemSection>
+  )
+}
+
+const TransparentProxyStatus = () => {
+  return (
+    <ItemGroup data-slot="transparent-proxy-diagnostics-container">
+      <SettingsCard>
+        <SettingsCardContent>
+          <TransparentProxyDiagnostics />
+        </SettingsCardContent>
+      </SettingsCard>
+    </ItemGroup>
   )
 }
 
@@ -212,9 +221,15 @@ function RouteComponent() {
           <NetworkRulesEntry />
         </PlatformDesktop>
 
-        <RequireCapability command="get_sysproxy">
+        <RequireCapability command="get_sys_proxy">
           <CurrentProxy />
         </RequireCapability>
+
+        <PlatformLinux>
+          <RequireCapability command="get_transparent_proxy_diagnostics">
+            <TransparentProxyStatus />
+          </RequireCapability>
+        </PlatformLinux>
       </div>
     </>
   )

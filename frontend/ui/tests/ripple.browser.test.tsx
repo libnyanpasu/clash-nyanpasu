@@ -143,3 +143,24 @@ test('renders nothing without ripples and clears a finished ripple', async () =>
 
   expect(empty.container.childElementCount).toBe(0)
 })
+
+test('a press that turns into a scroll leaves no ripple', async () => {
+  const { view, button, rect } = await mountHarness()
+  button.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      button: 0,
+      clientX: rect.left + 30,
+      clientY: rect.top + 20,
+    }),
+  )
+  const ripples = view.getByTestId('ripples')
+  await expect
+    .element(ripples)
+    .toHaveTextContent(
+      JSON.stringify([{ x: -70, y: -80, size: 200, held: true }]),
+    )
+
+  button.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))
+  await expect.element(ripples).toHaveTextContent('[]')
+})

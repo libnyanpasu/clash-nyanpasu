@@ -365,9 +365,16 @@ export const useRipple = ({ getHost }: UseRippleOptions = {}) => {
       window.addEventListener('pointerup', release, {
         signal: listeners.signal,
       })
-      window.addEventListener('pointercancel', release, {
-        signal: listeners.signal,
-      })
+      // The finger scrolls instead of pressing, so nothing was pressed.
+      window.addEventListener(
+        'pointercancel',
+        () => {
+          listeners.abort()
+          releaseActive.current = null
+          setRipples((prev) => prev.filter((ripple) => ripple.key !== key))
+        },
+        { signal: listeners.signal },
+      )
     },
     [spawn],
   )

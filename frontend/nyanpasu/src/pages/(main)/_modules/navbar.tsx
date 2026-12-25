@@ -24,6 +24,7 @@ import {
 } from '@/components/providers/context-menu-provider'
 import { useSectionWindows } from '@/components/providers/section-windows-provider'
 import { useCrumbParent } from '@/components/router/route-crumbs'
+import { useHeldTab } from '@/components/router/tab-swipe'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
 import { sectionOfPath, sectionOpenMode } from '@/utils/sections'
@@ -89,6 +90,7 @@ function NavbarButton<
   const matchRoute = useMatchRoute()
   const sectionWindows = useSectionWindows()
   const page = sectionOfPath(String(props.to))
+  const heldTab = useHeldTab()
 
   const linkProps = props as LinkComponentProps<
     'a',
@@ -105,7 +107,7 @@ function NavbarButton<
       : [section]
     : []
 
-  const isActive =
+  const matches =
     !!matchRoute({
       ...linkProps,
       fuzzy: true,
@@ -117,6 +119,8 @@ function NavbarButton<
           fuzzy: true,
         }),
     )
+  // The swipe that has brought another tab's page may still be given up.
+  const isActive = heldTab === undefined ? matches : heldTab === props.to
 
   if (page && sectionWindows?.detached.includes(page)) return null
 
@@ -293,25 +297,6 @@ const MoreNavbarButton = () => {
       }
     />
   )
-}
-
-// The order the buttons below show in; the pages More leads to come after it.
-const MOBILE_NAVBAR_ORDER = [
-  ['/main/dashboard'],
-  ['/main/proxies'],
-  ['/main/connections'],
-  ['/main/settings'],
-  ['/main/more'],
-  MORE_SECTIONS,
-]
-
-export const mobileNavbarOrder = (pathname: string) => {
-  const index = MOBILE_NAVBAR_ORDER.findIndex((sections) =>
-    sections.some(
-      (section) => pathname === section || pathname.startsWith(`${section}/`),
-    ),
-  )
-  return index === -1 ? undefined : index
 }
 
 export const MobileNavbar = () => {

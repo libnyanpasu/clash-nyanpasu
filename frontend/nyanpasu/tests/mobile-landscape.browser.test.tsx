@@ -43,11 +43,9 @@ vi.mock('@/components/providers/nyanpasu-update-provider', () => ({
 
 vi.mock('@/components/router/animated-outlet', () => ({
   AnimatedOutletPreset: ({
-    order: _order,
+    tabs: _tabs,
     ...props
-  }: Omit<React.ComponentProps<'div'>, 'order'> & { order?: unknown }) => (
-    <div {...props} />
-  ),
+  }: React.ComponentProps<'div'> & { tabs?: unknown }) => <div {...props} />,
 }))
 
 vi.mock('@/components/router/route-crumbs', async (importOriginal) => ({

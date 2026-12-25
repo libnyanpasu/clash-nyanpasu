@@ -37,6 +37,7 @@ import {
   type PageTransitionMode,
 } from './page-back-gesture'
 import { easeEmphasized } from './page-back-motion'
+import type { TabSwipe } from './tab-swipe'
 
 type TransitionDirection = 1 | -1
 
@@ -124,6 +125,41 @@ const windowVariants = {
   },
 } satisfies Record<'forward' | 'backward', Variants>
 
+const tabMove = { duration: 0.3, ease: [0.2, 0, 0, 1] } as const
+
+const tabRest = {
+  transform: 'translateX(0%)',
+  opacity: 1,
+  transition: tabMove,
+  transitionEnd: { transform: 'none' },
+}
+
+const tabAt = (side: 'left' | 'right') => ({
+  transform: `translateX(${side === 'left' ? '-100%' : '100%'})`,
+  opacity: 1,
+  transition: tabMove,
+})
+
+// The pages of a tab bar lie side by side, as they do under a swipe.
+const tabVariants = {
+  forward: {
+    initial: tabAt('right'),
+    visible: tabRest,
+    hidden: tabAt('left'),
+  },
+  backward: {
+    initial: tabAt('left'),
+    visible: tabRest,
+    hidden: tabAt('right'),
+  },
+} satisfies Record<'forward' | 'backward', Variants>
+
+const variantsByStyle = {
+  slide: directionalSlideVariants,
+  window: windowVariants,
+  tabs: tabVariants,
+}
+
 /** Puts a page above the other one, and covers the gap it leaves at the left. */
 const raisePage = (page: HTMLElement) => {
   const background = backgroundBehind(page)
@@ -139,19 +175,21 @@ const lowerPage = (page: HTMLElement) => {
 }
 
 function getDirectionalVariant({ direction, style }: PageTransition) {
-  const variants =
-    style === 'window' ? windowVariants : directionalSlideVariants
+  const variants = variantsByStyle[style]
   return direction === 1 ? variants.forward : variants.backward
 }
 
 type PageTransition = {
   direction: TransitionDirection
-  mode: PageTransitionMode
-  /** `window` in the mobile shell, whose pages change as Android's windows do. */
-  style: 'slide' | 'window'
+  mode: PageTransitionMode | 'swipe'
+  /**
+   * `window` in the mobile shell, whose pages change as Android's windows do,
+   * and `tabs` between the tabs of its navbar.
+   */
+  style: keyof typeof variantsByStyle
 }
 
-/** A page the back gesture moves is at rest for Motion, which leaves it alone. */
+/** A page a gesture moves is at rest for Motion, which leaves it alone. */
 const restVariants = {
   initial: { transform: 'translateX(0%)', opacity: 1 },
   hidden: {},
@@ -201,8 +239,9 @@ export function AnimatedOutlet({
   ref,
   renderOutlet,
   onAnimationComplete,
+  tabs,
   ...props
-}: AnimatedOutletProps) {
+}: AnimatedOutletProps & { tabs?: TabSwipe | null }) {
   const [isPresent, remove] = usePresence()
   const backGesture = use(PageBackGestureContext)
   const pageRef = useRef<HTMLDivElement>(null)
@@ -222,25 +261,29 @@ export function AnimatedOutlet({
   useLayoutEffect(() => {
     const page = pageRef.current
     if (!backGesture || !page) return
+    if (!remove) tabs?.restore(page)
 
     const slides = mode === 'slide' && style === 'window'
     if (remove) {
       if (mode === 'follow') backGesture.leave(page, remove)
+      else if (mode === 'swipe') tabs?.leave(remove)
       else if (slides && direction === -1) raisePage(page)
       else lowerPage(page)
     } else {
       if (mode !== 'follow') backGesture.restore(page)
       if (mode === 'none') return
       if (presence?.initial !== false) backGesture.enter(page)
+      if (mode === 'swipe') tabs?.enter(page)
       if (slides && direction === 1 && presence?.initial !== false) {
         raisePage(page)
       }
     }
   }, [isPresent])
 
-  // The gesture unmounts the page it moves; otherwise only Motion holds it.
+  // A gesture unmounts the page it moves; otherwise only Motion holds it.
   useEffect(() => {
-    if (!isPresent && (!backGesture || mode !== 'follow')) remove?.()
+    const held = mode === 'follow' || mode === 'swipe'
+    if (!isPresent && (!backGesture || !held)) remove?.()
   }, [isPresent])
 
   // The page that the outlet shows with the layout does not slide in.
@@ -388,22 +431,18 @@ export function AnimatedOutlet({
  * ```
  */
 export function AnimatedOutletPreset({
-  order,
+  tabs,
   ...props
 }: AnimatedOutletProps & {
-  /**
-   * Where a path is among the tabs that lead to it, from left to right. A tab
-   * further left comes in from the left. Without it siblings come in from the
-   * right.
-   */
-  order?: (pathname: string) => number | undefined
+  /** The tabs among the pages, which lie side by side and can be swiped. */
+  tabs?: TabSwipe | null
 }) {
   const matches = useMatches()
   const match = useMatch({ strict: false })
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  // A jump that can be returned from goes forward, wherever its tab is.
+  // A jump that can be returned from opens a page, even if it is a tab's.
   const isJump = useRouterState({
     select: (state) => state.location.state.returnTo !== undefined,
   })
@@ -417,15 +456,24 @@ export function AnimatedOutletPreset({
   const prevPathRef = useRef(pathname)
   const prevHistoryIndexRef = useRef(historyIndex)
   const directionRef = useRef<TransitionDirection>(1)
+  const betweenTabsRef = useRef(false)
   const backGesture = use(PageBackGestureContext)
   const prevIdRef = useRef(id)
-  const modeRef = useRef<PageTransitionMode>('slide')
+  const modeRef = useRef<PageTransition['mode']>('slide')
 
   if (prevPathRef.current !== pathname) {
     const prevPath = prevPathRef.current
     const nextPath = pathname
 
-    if (historyDirection(prevHistoryIndexRef.current, historyIndex) === -1) {
+    const from = tabs?.paths.indexOf(prevPath) ?? -1
+    const to = tabs?.paths.indexOf(nextPath) ?? -1
+    betweenTabsRef.current = !isJump && from !== -1 && to !== -1
+
+    if (betweenTabsRef.current) {
+      directionRef.current = to < from ? -1 : 1
+    } else if (
+      historyDirection(prevHistoryIndexRef.current, historyIndex) === -1
+    ) {
       // A step back through history slides back, whatever the paths are.
       directionRef.current = -1
     } else if (nextPath.startsWith(`${prevPath}/`)) {
@@ -433,11 +481,8 @@ export function AnimatedOutletPreset({
     } else if (prevPath.startsWith(`${nextPath}/`)) {
       directionRef.current = -1
     } else {
-      // Other pages, siblings included, come in forward unless tabs order them.
-      const from = order?.(prevPath)
-      const to = order?.(nextPath)
-      directionRef.current =
-        !isJump && from !== undefined && to !== undefined && to < from ? -1 : 1
+      // Non-ancestor navigation (including sibling routes) uses forward animation.
+      directionRef.current = 1
     }
 
     prevPathRef.current = pathname
@@ -446,20 +491,22 @@ export function AnimatedOutletPreset({
   prevHistoryIndexRef.current = historyIndex
 
   if (prevIdRef.current !== id) {
-    modeRef.current = backGesture?.transitionMode() ?? 'slide'
+    modeRef.current =
+      tabs?.transitionMode() ?? backGesture?.transitionMode() ?? 'slide'
     prevIdRef.current = id
   }
 
   const transition: PageTransition = {
     direction: directionRef.current,
     mode: modeRef.current,
-    style: backGesture ? 'window' : 'slide',
+    style: betweenTabsRef.current ? 'tabs' : backGesture ? 'window' : 'slide',
   }
 
   return (
     <AnimatePresence mode="popLayout" initial={false} custom={transition}>
       <AnimatedOutlet
         key={id}
+        tabs={tabs}
         custom={transition}
         initial="initial"
         animate="visible"

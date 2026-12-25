@@ -78,11 +78,9 @@ async function historyAt(path: string) {
 async function mount({
   children,
   delay,
-  order,
 }: {
   children?: ReactNode
   delay?: Promise<void>
-  order?: (pathname: string) => number | undefined
 } = {}) {
   const root = createRootRoute({
     component: () => (
@@ -96,10 +94,7 @@ async function mount({
             className="bg-surface h-[500px] w-[400px] overflow-y-auto"
           >
             <div className="relative flex min-h-full flex-col overflow-clip">
-              <AnimatedOutletPreset
-                order={order}
-                className="flex flex-1 flex-col"
-              />
+              <AnimatedOutletPreset className="flex flex-1 flex-col" />
             </div>
           </div>
           {children}
@@ -353,28 +348,6 @@ test('a gesture made while the last one completes steps back once more', async (
   expect(router.state.location.pathname).toBe('/hub')
   expect(scrims()).toHaveLength(0)
   await expect.poll(() => setBackEnabled.mock.lastCall).toEqual([false])
-})
-
-test('tabs come in from the side they are at', async () => {
-  const { router } = await mount({
-    order: (path) => ['/sub', '/hub', '/last'].indexOf(path),
-  })
-  const startOf = (name: string) =>
-    outletOf(name)
-      .getAnimations()
-      .map(
-        ({ effect }) => (effect as KeyframeEffect).getKeyframes()[0]?.transform,
-      )
-      .find((transform) => transform !== undefined)
-
-  await router.navigate({ to: '/sub' as never })
-  await expect.poll(() => shown('sub')).toBeTruthy()
-  expect(startOf('sub')).toBe('translateX(-96px)')
-  await expect.poll(() => shown('hub')).toBeNull()
-
-  await router.navigate({ to: '/last' as never })
-  await expect.poll(() => shown('last')).toBeTruthy()
-  expect(startOf('last')).toBe('translateX(96px)')
 })
 
 test('a gesture given up before the previous page has loaded changes nothing', async () => {

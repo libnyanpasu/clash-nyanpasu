@@ -24,6 +24,7 @@ import {
   type RpcHandler,
 } from '../../query/tests/rpc-test-utils'
 import { Route } from '../src/pages/(main)/main/settings/nyanpasu/storage/index'
+import { AllPermissions } from './all-permissions'
 
 const dialogs = vi.hoisted(() => ({
   message: vi.fn(async () => undefined),
@@ -164,6 +165,7 @@ async function mount(
         </TooltipProvider>
       </Wrapper>
     </PlatformProvider>,
+    { wrapper: AllPermissions },
   )
   onTestFinished(async () => {
     await view.unmount()

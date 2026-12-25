@@ -18,6 +18,7 @@ import {
 } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { Locale, locales } from '@/paraglide/runtime'
+import { Platform, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { ProxyMode, useProxyMode } from '@nyanpasu/query'
 import { ThemeMode } from '@nyanpasu/theme'
 import { useHeaderMenuPrimitives } from './header-menu-primitives'
@@ -109,6 +110,9 @@ const ProxySettings = () => {
 
   const transparentProxy = useTransparentProxy()
 
+  const isOpenwrt = useMatchesPlatform('openwrt')
+  const hasToggles = !isOpenwrt || transparentProxy.visible
+
   const proxyMode = useProxyMode()
 
   // Switching the routing mode changes the core: `proxy` scope.
@@ -122,45 +126,47 @@ const ProxySettings = () => {
 
   const toggleItems = (
     <>
-      <CheckboxItem
-        key="system-proxy"
-        className="group relative"
-        checked={systemProxy.isActive}
-        onCheckedChange={() => {
-          systemProxy.execute()
-        }}
-        data-loading={String(systemProxy.isPending)}
-      >
-        <span>{m.settings_system_proxy_system_proxy_label()}</span>
+      <Platform unless="openwrt">
+        <CheckboxItem
+          key="system-proxy"
+          className="group relative"
+          checked={systemProxy.isActive}
+          onCheckedChange={() => {
+            systemProxy.execute()
+          }}
+          data-loading={String(systemProxy.isPending)}
+        >
+          <span>{m.settings_system_proxy_system_proxy_label()}</span>
 
-        <CircularProgress
-          className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
-          indeterminate
-        />
-      </CheckboxItem>
+          <CircularProgress
+            className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
+            indeterminate
+          />
+        </CheckboxItem>
 
-      <CheckboxItem
-        key="tun-mode"
-        className="group relative"
-        checked={tunMode.isActive}
-        disabled={tunMode.disabled || tunMode.isPending}
-        title={
-          tunMode.disabled
-            ? m.error_transparent_proxy_tun_conflict()
-            : undefined
-        }
-        onCheckedChange={() => {
-          tunMode.execute()
-        }}
-        data-loading={String(tunMode.isPending)}
-      >
-        <span>{m.settings_system_proxy_tun_mode_label()}</span>
+        <CheckboxItem
+          key="tun-mode"
+          className="group relative"
+          checked={tunMode.isActive}
+          disabled={tunMode.disabled || tunMode.isPending}
+          title={
+            tunMode.disabled
+              ? m.error_transparent_proxy_tun_conflict()
+              : undefined
+          }
+          onCheckedChange={() => {
+            tunMode.execute()
+          }}
+          data-loading={String(tunMode.isPending)}
+        >
+          <span>{m.settings_system_proxy_tun_mode_label()}</span>
 
-        <CircularProgress
-          className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
-          indeterminate
-        />
-      </CheckboxItem>
+          <CircularProgress
+            className="invisible size-4 shrink-0 group-data-[loading=true]:visible"
+            indeterminate
+          />
+        </CheckboxItem>
+      </Platform>
 
       {transparentProxy.visible && (
         <CheckboxItem
@@ -193,7 +199,7 @@ const ProxySettings = () => {
       </SubTrigger>
 
       <SubContent>
-        {mode === 'launcher' ? (
+        {!hasToggles ? null : mode === 'launcher' ? (
           <Group>{toggleItems}</Group>
         ) : (
           <>

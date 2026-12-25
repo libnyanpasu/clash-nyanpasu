@@ -9,7 +9,7 @@ import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
-import { PlatformLinux } from '@nyanpasu/platform/react'
+import { Platform, PlatformLinux } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import ManagedGuardFieldSelector from '../_modules/managed-guard-field-selector'
 import AllowLanSwitch from './_modules/allow-lan-switch'
@@ -103,7 +103,9 @@ function RouteComponent() {
 
             <LanSettings />
 
-            <TunSettings />
+            <Platform unless="openwrt">
+              <TunSettings />
+            </Platform>
           </div>
         </ReadOnlyScope>
       </RequireCapability>

@@ -21,6 +21,7 @@ export type CoreActionId =
   | 'open_service_logs'
   | 'open_service_settings'
   | 'open_channel_settings'
+  | 'open_core_manager'
   | 'service_install'
   | 'service_start'
   | 'service_restart'
@@ -257,12 +258,34 @@ const resolveFallbackCopy = (
 
 export function resolveCoreIssue(
   view: CoreView,
-  options: { summaryError?: unknown; restartFailed?: boolean } = {},
+  options: {
+    summaryError?: unknown
+    restartFailed?: boolean
+    notInstalled?: boolean
+  } = {},
 ): ResolvedCoreIssue | null {
   const spec = CORE_PRESENTATION[view.kind]
 
   if (!spec.issueTone || !spec.issueIcon) {
     return null
+  }
+
+  // Starting it again cannot help until its binary exists.
+  if (
+    options.notInstalled &&
+    (view.kind === 'stopped' ||
+      view.kind === 'stopped_error' ||
+      view.kind === 'unknown')
+  ) {
+    return {
+      tone: 'neutral',
+      icon: 'pause',
+      headline: m.dashboard_widget_core_issue_not_installed(),
+      detail: m.dashboard_widget_core_issue_not_installed_detail(),
+      primaryAction: 'open_core_manager',
+      secondaryAction: null,
+      announce: true,
+    }
   }
 
   if (options.restartFailed) {

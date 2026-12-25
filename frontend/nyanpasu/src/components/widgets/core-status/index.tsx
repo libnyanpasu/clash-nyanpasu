@@ -1,8 +1,13 @@
 import MemoryOutlineRounded from '~icons/material-symbols/memory-outline-rounded'
 import { useContext, useEffect, useState } from 'react'
-import { CapabilitiesContext, permits } from '@/components/auth/capabilities'
+import {
+  canCallCommand,
+  CapabilitiesContext,
+  permits,
+} from '@/components/auth/capabilities'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   ClashCores,
   useClashCoreVersion,
@@ -77,7 +82,15 @@ function CoreShortcutsLive() {
     : true
 
   const { value: currentCoreKey } = useSetting('core')
-  const { data: currentVersion } = useClashCoreVersion(currentCoreKey)
+  const version = useClashCoreVersion(currentCoreKey)
+  const currentVersion = version.data
+  // A router starts without a core, while the desktop app ships with one.
+  const isOpenwrt = useMatchesPlatform('openwrt')
+  const notInstalled =
+    isOpenwrt &&
+    version.isError &&
+    capabilities != null &&
+    canCallCommand(capabilities, 'get_core_version')
   const currentCoreName = currentCoreKey
     ? ClashCores[currentCoreKey]
     : undefined
@@ -118,6 +131,7 @@ function CoreShortcutsLive() {
       interactive={interactive}
       canRestartCore={canRestartCore}
       summaryError={summaryError}
+      notInstalled={notInstalled}
       restartPending={restartTask.isPending}
       restartFailed={restartFailed}
       retryPending={isRefetching}

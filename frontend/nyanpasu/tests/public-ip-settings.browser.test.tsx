@@ -19,6 +19,7 @@ import {
 } from '@tanstack/react-query'
 import IpLookupProviderList from '../src/pages/(main)/main/settings/nyanpasu/public-ip/_modules/ip-lookup-provider-list'
 import StunServerList from '../src/pages/(main)/main/settings/nyanpasu/public-ip/_modules/stun-server-list'
+import { AllPermissions, withPermissions } from './all-permissions'
 
 const BUILTIN: StunServer = {
   host: 'stun.cloudflare.com',
@@ -77,12 +78,20 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   isTauri: () => true,
 }))
 
-function Providers({ children }: { children: ReactNode }) {
+function Providers({
+  children,
+  permissions: Permissions = AllPermissions,
+}: {
+  children: ReactNode
+  permissions?: typeof AllPermissions
+}) {
   const [client] = useState(() => new QueryClient())
   return (
-    <QueryClientProvider client={client}>
-      <TooltipProvider>{children}</TooltipProvider>
-    </QueryClientProvider>
+    <Permissions>
+      <QueryClientProvider client={client}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </QueryClientProvider>
+    </Permissions>
   )
 }
 
@@ -261,6 +270,29 @@ test('adding a server tests it and saves what answered', async ({
       },
     ],
   ])
+})
+
+test('a caller that may not test servers is told where to add one', async ({
+  onTestFinished,
+}) => {
+  backend.settings = { stun_servers: [BUILTIN] }
+  const view = await render(
+    <Providers permissions={withPermissions({ settings: 'write' })}>
+      <StunServerList />
+    </Providers>,
+  )
+  onTestFinished(() => view.unmount())
+
+  await expect
+    .element(
+      view.getByText(m.settings_public_ip_stun_desktop_only(), {
+        exact: false,
+      }),
+    )
+    .toBeVisible()
+  expect(
+    view.container.querySelector('[data-slot="settings-list-actions"]'),
+  ).toBeNull()
 })
 
 test('a server that answers over nothing is not added', async ({

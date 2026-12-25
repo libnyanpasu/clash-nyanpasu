@@ -9,7 +9,7 @@ import { PlatformProvider } from '@nyanpasu/platform/react'
 import HeaderMenu, {
   HeaderTitleMenu,
 } from '../src/pages/(main)/_modules/header-menu'
-import { AllPermissions } from './all-permissions'
+import { AllPermissions, LuciPermissions } from './all-permissions'
 import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 const fakes = vi.hoisted(() => ({
@@ -130,6 +130,38 @@ test('settings menu options call the theme and system proxy handlers', async () 
     })
     .click()
   expect(fakes.executeSystemProxy).toHaveBeenCalledOnce()
+})
+
+test('a router offers no system proxy or TUN switch in the settings menu', async () => {
+  await render(
+    <PlatformProvider
+      platform={{
+        surface: 'browser',
+        clientOs: 'linux',
+        backendHost: 'openwrt',
+      }}
+      bridge="luci"
+    >
+      <HeaderMenu />
+    </PlatformProvider>,
+    { wrapper: LuciPermissions },
+  )
+
+  await page
+    .getByRole('menuitem', { name: m.header_settings_action_title() })
+    .click()
+  await page
+    .getByRole('menuitem', { name: m.header_settings_action_proxy_settings() })
+    .click()
+  await expect
+    .poll(() => document.querySelectorAll('[role="menu"]').length)
+    .toBeGreaterThan(1)
+  for (const name of [
+    m.settings_system_proxy_system_proxy_label(),
+    m.settings_system_proxy_tun_mode_label(),
+  ]) {
+    expect(page.getByRole('menuitemcheckbox', { name }).query()).toBeNull()
+  }
 })
 
 test('the settings menu exposes transparent capture', async () => {

@@ -1,6 +1,7 @@
 import { cva } from 'class-variance-authority'
 import { Button } from '@nyanpasu/ui/button'
 import { m } from '@/paraglide/messages'
+import { Platform } from '@nyanpasu/platform/react'
 import { Link } from '@tanstack/react-router'
 import type { CoreActionId, CoreTone } from './core-presentation'
 
@@ -36,6 +37,7 @@ const ACTION_LABELS: Record<CoreActionId, () => string> = {
   open_service_logs: m.dashboard_widget_core_action_service_logs,
   open_service_settings: m.dashboard_widget_core_action_service_settings,
   open_channel_settings: m.dashboard_widget_core_action_channel_settings,
+  open_core_manager: m.dashboard_widget_core_action_go_install,
   service_install: m.dashboard_widget_core_action_go_install,
   service_start: m.dashboard_widget_core_action_go_start,
   service_restart: m.dashboard_widget_core_action_go_restart,
@@ -171,18 +173,35 @@ function ActionControl({
     )
   }
 
+  if (actionId === 'open_core_manager') {
+    return (
+      <Button
+        variant={buttonVariant}
+        size="xs"
+        className={buttonClass}
+        data-slot={slot}
+        asChild
+      >
+        <Link to="/main/settings/clash/core-manager">{label}</Link>
+      </Button>
+    )
+  }
+
   // Service actions (install/start/restart/update/settings) navigate to the
   // Service & Startup page so elevation prompts and progress stay in one place.
+  // A router has no such page: `procd` owns the service.
   return (
-    <Button
-      variant={buttonVariant}
-      size="xs"
-      className={buttonClass}
-      data-slot={slot}
-      asChild
-    >
-      <Link to="/main/settings/system/service">{label}</Link>
-    </Button>
+    <Platform unless="openwrt">
+      <Button
+        variant={buttonVariant}
+        size="xs"
+        className={buttonClass}
+        data-slot={slot}
+        asChild
+      >
+        <Link to="/main/settings/system/service">{label}</Link>
+      </Button>
+    </Platform>
   )
 }
 

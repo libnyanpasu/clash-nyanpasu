@@ -19,6 +19,8 @@ export interface CoreStatusCardProps {
   interactive: boolean
   canRestartCore?: boolean
   summaryError?: unknown
+  /** The selected core's binary could not be run to read its version. */
+  notInstalled?: boolean
   restartPending?: boolean
   restartFailed?: boolean
   retryPending?: boolean
@@ -32,6 +34,7 @@ function CoreTileFooter({
   interactive,
   canRestartCore,
   summaryError,
+  notInstalled,
   restartPending,
   restartFailed,
   retryPending,
@@ -43,6 +46,7 @@ function CoreTileFooter({
   interactive: boolean
   canRestartCore: boolean
   summaryError: unknown
+  notInstalled: boolean
   restartPending: boolean
   restartFailed: boolean
   retryPending: boolean
@@ -66,7 +70,11 @@ function CoreTileFooter({
     )
   }
 
-  const issue = resolveCoreIssue(view, { summaryError, restartFailed })
+  const issue = resolveCoreIssue(view, {
+    summaryError,
+    restartFailed,
+    notInstalled,
+  })
 
   if (!issue) {
     return null
@@ -94,6 +102,7 @@ export function CoreStatusCard({
   interactive,
   canRestartCore = true,
   summaryError = null,
+  notInstalled = false,
   restartPending = false,
   restartFailed = false,
   retryPending = false,
@@ -150,6 +159,7 @@ export function CoreStatusCard({
             interactive={interactive}
             canRestartCore={canRestartCore}
             summaryError={summaryError}
+            notInstalled={notInstalled}
             restartPending={restartPending}
             restartFailed={restartFailed}
             retryPending={retryPending}

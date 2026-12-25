@@ -21,12 +21,12 @@ import {
 import { Input } from '@nyanpasu/ui/input'
 import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { m } from '@/paraglide/messages'
-import { commands } from '@/services/rpc'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useClashInfo, useClashSystemSetting } from '@nyanpasu/query'
+import { openExternal } from '../../../_modules/open-external'
 import { SettingsCardAnimatedItem } from '../../../../_modules/settings-card'
 import {
   SettingsList,
@@ -241,9 +241,7 @@ const EditItemForm = ({
 const WebUIItem = ({ url }: { url: string }) => {
   const formattedUrl = useFormattedUrl(url)
 
-  const handleOpen = useLockFn(async () => {
-    await commands.openWebUrl(formattedUrl)
-  })
+  const handleOpen = useLockFn(() => openExternal(formattedUrl))
 
   const { value, upsert } = useClashSystemSetting('web_ui_list')
 

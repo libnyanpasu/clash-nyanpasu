@@ -34,6 +34,7 @@ import { formatDate, formatRelativeTime } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
+import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useConfigBackups } from '@nyanpasu/query'
 import type { ConfigBackupEntry, ConfigBackupOrigin } from '@nyanpasu/rpc/types'
 
@@ -151,12 +152,14 @@ function StorageBackupMenu({
       </ModalAnchor>
 
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={handleOpen}>
-          <OpenInNewRounded className="size-5" aria-hidden />
-          {m.settings_storage_backup_open()}
-        </DropdownMenuItem>
+        <PlatformDesktop>
+          <DropdownMenuItem onSelect={handleOpen}>
+            <OpenInNewRounded className="size-5" aria-hidden />
+            {m.settings_storage_backup_open()}
+          </DropdownMenuItem>
 
-        <DropdownMenuSeparator />
+          <DropdownMenuSeparator />
+        </PlatformDesktop>
 
         <DropdownMenuItem className="text-error" onSelect={handleDelete}>
           <DeleteOutlineRounded className="size-5" aria-hidden />

@@ -32,6 +32,22 @@ const DEFAULT_TEST_COMMANDS: DescribedCommand[] = [
     sensitive: false,
     allowed: true,
   })),
+  // What the desktop app and a LuCI dialog may call, but HTTP never offers.
+  ...(
+    [
+      ['set_remote_access', 'mutation', 'remote', 'write'],
+      ['list_remote_access_tokens', 'query', 'remote', 'read'],
+      ['get_core_version', 'query', 'system', 'read'],
+      ['list_config_backups', 'query', 'settings', 'read'],
+      ['test_stun_server', 'mutation', 'settings', 'write'],
+    ] as const
+  ).map(([name, effect, resource, access]) => ({
+    name,
+    effect,
+    permission: { resource, access },
+    sensitive: false,
+    allowed: true,
+  })),
 ]
 
 /** The desktop owner: every resource written. */

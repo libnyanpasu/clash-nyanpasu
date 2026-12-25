@@ -658,10 +658,13 @@ fn host_adapters(
     host_profile: HostProfile,
     scripts_enabled: bool,
 ) -> ClientHostAdapters {
-    let network = Arc::new(ReqwestNetworkAdapter::new(
-        metadata,
-        Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
-    ));
+    let network = Arc::new(
+        ReqwestNetworkAdapter::new(
+            metadata,
+            Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+        )
+        .with_outbound_policy(outbound_policy),
+    );
     let dirs = nyanpasu_scripts::ScriptDirs::new(
         paths.scripts_dir().into_std_path_buf(),
         paths.cache_dir().into_std_path_buf(),
@@ -772,12 +775,15 @@ fn host_adapters(
             ProfileFilePorts {
                 fs: files.clone(),
                 materialization: files,
-                fetcher: Arc::new(SubscriptionHttpFetcher::new(
-                    ports,
-                    metadata,
-                    Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
-                    headers.clone(),
-                )),
+                fetcher: Arc::new(
+                    SubscriptionHttpFetcher::new(
+                        ports,
+                        metadata,
+                        Arc::new(nyanpasu_os::system_proxy_source::OsSystemProxySource),
+                        headers.clone(),
+                    )
+                    .with_outbound_policy(outbound_policy),
+                ),
             }
         }),
     }

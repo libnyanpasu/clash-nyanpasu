@@ -656,6 +656,26 @@ async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
         Err(nyanpasu_core::client::SetRemoteAccessError::PolicyDenied { .. })
     ));
 
+    // The server itself never fetches from the LAN or the router.
+    for url in ["http://127.0.0.1/sub", "http://192.168.1.2/sub"] {
+        let error = server
+            .client()
+            .probe_profile_url(url::Url::parse(url).unwrap(), None)
+            .await
+            .unwrap_err();
+        let causes = std::iter::successors(Some(&error as &dyn std::error::Error), |error| {
+            error.source()
+        })
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+        assert!(
+            causes
+                .iter()
+                .any(|cause| cause.contains("public-only policy")),
+            "{url}: {causes:?}"
+        );
+    }
+
     // Only Viewer and Operator roles are accepted for tokens and launch codes.
     let admin_token = server
         .client()

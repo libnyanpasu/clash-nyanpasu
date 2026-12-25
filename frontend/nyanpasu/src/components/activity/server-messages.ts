@@ -1,3 +1,4 @@
+import { coreBlockMessage } from '@/utils/core-compatibility'
 import type {
   ActivityMessage,
   SummaryArea,
@@ -111,6 +112,8 @@ export function activityTitle(
       return version
         ? { key: 'activity_ready', params: { version } }
         : { key: 'settings_about_update_ready' }
+    case 'update_blocked':
+      return { text: coreBlockMessage(message.reason) }
     case 'update_failed':
       return { key: 'settings_about_update_failed' }
     case 'install_failed':

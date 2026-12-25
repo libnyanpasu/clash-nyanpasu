@@ -104,6 +104,7 @@ export type ActivityAction =
   | { kind: 'settings' }
   | { kind: 'sync' }
   | { kind: 'update' }
+  | { kind: 'repair_core' }
   | { kind: 'install' }
   | { kind: 'details' }
   | { kind: 'profile'; profile: ProfileId }
@@ -200,6 +201,7 @@ export type ActivityMessage =
   | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
+  | { kind: 'update_blocked'; reason: BlockReason }
   | { kind: 'install_failed' }
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
@@ -381,6 +383,8 @@ export type BackgroundChangeOrigin =
 
 /**  A failed comparison with a syntactically valid policy. */
 export type BlockReason =
+  /**  A conflicting core change or application handoff is in progress. */
+  | 'busy'
   /**  No installed or bundled program. */
   | 'missing'
   /**  Stable version falls below the inclusive minimum. */

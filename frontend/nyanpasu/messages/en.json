@@ -792,6 +792,7 @@
   "settings_web_ui_input_invalid": "Enter an address that starts with http:// or https://",
   "settings_web_ui_replace_with_label": "Replace host, port and secret with",
   "settings_web_ui_preview_title": "Preview",
+  "settings_clash_core_manager_repair": "Repair core",
   "settings_clash_core_manager_card_loading": "Executing operation...",
   "settings_clash_core_manager_card_loading_error": "Execution failed, please check the log",
   "settings_clash_core_manager_card_loading_success": "Execution successful",

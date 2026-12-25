@@ -756,6 +756,7 @@
   "settings_web_ui_input_invalid": "http:// 또는 https://로 시작하는 주소를 입력하세요",
   "settings_web_ui_replace_with_label": "호스트, 포트, 시크릿을 다음으로 대체",
   "settings_web_ui_preview_title": "미리보기",
+  "settings_clash_core_manager_repair": "코어 복구",
   "settings_clash_core_manager_card_loading": "작업 실행 중...",
   "settings_clash_core_manager_card_loading_error": "실행 실패, 로그를 확인하세요",
   "settings_clash_core_manager_card_loading_success": "실행 성공",

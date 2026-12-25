@@ -770,6 +770,7 @@
   "settings_web_ui_input_invalid": "Введите адрес, начинающийся с http:// или https://",
   "settings_web_ui_replace_with_label": "Заменить хост, порт и секрет на",
   "settings_web_ui_preview_title": "Предварительный просмотр",
+  "settings_clash_core_manager_repair": "Восстановить ядро",
   "settings_clash_core_manager_card_loading": "Выполнение операции...",
   "settings_clash_core_manager_card_loading_error": "Выполнение операции не удалось, пожалуйста, проверьте журнал",
   "settings_clash_core_manager_card_loading_success": "Выполнение операции успешно",

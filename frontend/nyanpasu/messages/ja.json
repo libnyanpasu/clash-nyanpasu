@@ -756,6 +756,7 @@
   "settings_web_ui_input_invalid": "http:// または https:// で始まるアドレスを入力してください",
   "settings_web_ui_replace_with_label": "ホスト、ポート、シークレットを次の値に置き換え",
   "settings_web_ui_preview_title": "プレビュー",
+  "settings_clash_core_manager_repair": "コアを修復",
   "settings_clash_core_manager_card_loading": "操作を実行中...",
   "settings_clash_core_manager_card_loading_error": "実行に失敗しました。ログを確認してください",
   "settings_clash_core_manager_card_loading_success": "実行に成功しました",

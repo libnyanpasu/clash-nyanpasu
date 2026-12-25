@@ -70,20 +70,18 @@ impl UpdaterBackend for FakeBackend {
         manifest
             .arch_template
             .mihomo
-            .insert(get_arch().unwrap().into(), "mihomo-{}.gz".into());
+            .insert(shared::get_arch().unwrap().into(), "mihomo-{}.gz".into());
         Ok((manifest, ("https://github.com".into(), Instant::now())))
     }
 
     async fn prepare(
         &self,
         _core: ClashCore,
-        _mirror: String,
-        artifact: String,
-        _tag: CoreTypeMeta,
+        _selection: CoreSelection,
         progress: UpdaterProgress,
         shutdown: &CancellationToken,
     ) -> Result<PreparedCoreBinary> {
-        assert_eq!(artifact, "mihomo-test-version.gz");
+        assert_eq!(_selection, CoreSelection::default());
         self.prepares.fetch_add(1, Ordering::SeqCst);
         let _guard = PreparationGuard(self.events.clone());
         progress.report(
@@ -160,27 +158,6 @@ async fn settled_report(client: &UpdaterClient, id: usize) -> UpdaterSummary {
     .unwrap()
 }
 
-#[test]
-fn meow_alpha_manifest_resolves_release_identity() {
-    let mut manifest = ManifestVersion::default();
-    manifest.latest.meow_alpha = "alpha-3c27aca".into();
-    let arch = get_arch().unwrap().to_string();
-    manifest
-        .arch_template
-        .meow_alpha
-        .insert(arch, "meow-{}-target.tar.gz".into());
-
-    let (artifact, metadata) = manifest.get_matches(&ClashCore::MeowAlpha).unwrap();
-    assert_eq!(artifact, "meow-alpha-3c27aca-target.tar.gz");
-    assert!(matches!(
-        metadata,
-        CoreTypeMeta::MeowAlpha(version) if version == "alpha-3c27aca"
-    ));
-
-    manifest.latest.meow_alpha = "not-an-alpha-commit".into();
-    assert!(manifest.get_matches(&ClashCore::MeowAlpha).is_none());
-}
-
 #[tokio::test]
 async fn concurrent_fetches_coalesce_and_queries_remain_responsive() {
     let (client, backend, mut events, shutdown) = setup().await;
@@ -204,9 +181,23 @@ async fn duplicate_admission_reports_progress_failure_and_retention() {
     backend.fetch_gate.add_permits(1);
     client.fetch_latest().await.unwrap();
     assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
-    let id = client.update(ClashCore::Mihomo).await.unwrap();
+    let id = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert!(matches!(next_event(&mut events).await, Event::Preparing));
-    assert_eq!(client.update(ClashCore::Mihomo).await.unwrap(), id);
+    assert_eq!(
+        client
+            .update(ClashCore::Mihomo, CoreSelection::default())
+            .await
+            .unwrap(),
+        id
+    );
+    let alternative = CoreSelection {
+        tags: Some(["channel:stable".into(), "cpu:v3".into()].into()),
+        ..Default::default()
+    };
+    assert!(client.update(ClashCore::Mihomo, alternative).await.is_err());
     assert_eq!(backend.prepares.load(Ordering::SeqCst), 1);
     let progress = client.inspect(id).await.unwrap();
     assert!(matches!(progress.state, UpdaterState::Downloading));
@@ -226,7 +217,10 @@ async fn duplicate_admission_reports_progress_failure_and_retention() {
         ))
         .unwrap();
     assert!(client.inspect(id).await.is_err());
-    let new_id = client.update(ClashCore::Mihomo).await.unwrap();
+    let new_id = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert_ne!(id, new_id);
     shutdown.run().await;
 }
@@ -237,12 +231,17 @@ async fn the_shutdown_ends_a_download_and_refuses_new_work() {
     backend.fetch_gate.add_permits(1);
     client.fetch_latest().await.unwrap();
     assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
-    let id = client.update(ClashCore::Mihomo).await.unwrap();
+    let id = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert!(matches!(next_event(&mut events).await, Event::Preparing));
 
     shutdown.request();
     // Sent before this test yields, so it is queued ahead of the drain.
-    let refused = client.update(ClashCore::ClashRs).await;
+    let refused = client
+        .update(ClashCore::ClashRs, CoreSelection::default())
+        .await;
     shutdown.run().await;
 
     assert!(refused.unwrap_err().to_string().contains("shutting down"));
@@ -296,7 +295,10 @@ async fn the_shutdown_waits_for_an_install_in_progress() {
     .await
     .unwrap();
     client.fetch_latest().await.unwrap();
-    client.update(ClashCore::Mihomo).await.unwrap();
+    client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     installer.installing.notified().await;
 
     shutdown.request();
@@ -331,9 +333,7 @@ impl UpdaterBackend for ExtractingBackend {
     async fn prepare(
         &self,
         _core: ClashCore,
-        _mirror: String,
-        _artifact: String,
-        _tag: CoreTypeMeta,
+        _selection: CoreSelection,
         _progress: UpdaterProgress,
         _shutdown: &CancellationToken,
     ) -> Result<PreparedCoreBinary> {
@@ -361,7 +361,10 @@ async fn the_shutdown_waits_for_an_extraction_in_progress() {
     .await
     .unwrap();
     client.fetch_latest().await.unwrap();
-    client.update(ClashCore::Mihomo).await.unwrap();
+    client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     backend.extracting.notified().await;
 
     shutdown.request();
@@ -428,7 +431,10 @@ async fn installing_client(
 async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
     let (client, mut installed, _updates) = installing_client(None).await;
     client.fetch_latest().await.unwrap();
-    let id = client.update(ClashCore::Mihomo).await.unwrap();
+    let id = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert!(matches!(
         settled_report(&client, id).await.state,
         UpdaterState::Done
@@ -444,7 +450,10 @@ async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
 async fn definitive_install_failure_allows_fresh_admission() {
     let (client, mut installed, mut updates) = installing_client(Some("permission denied")).await;
     client.fetch_latest().await.unwrap();
-    let id = client.update(ClashCore::Mihomo).await.unwrap();
+    let id = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert!(
         matches!(settled_report(&client, id).await.state, UpdaterState::Failed(reason) if reason.contains("permission denied"))
     );
@@ -469,7 +478,10 @@ async fn definitive_install_failure_allows_fresh_admission() {
             .count(),
         1
     );
-    let retry = client.update(ClashCore::Mihomo).await.unwrap();
+    let retry = client
+        .update(ClashCore::Mihomo, CoreSelection::default())
+        .await
+        .unwrap();
     assert_ne!(id, retry);
 }
 

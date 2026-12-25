@@ -1,41 +1,27 @@
-//! Geo databases for a host whose package does not bring them.
-//!
-//! Without them a core downloads its own from GitHub, again for every configuration check,
-//! because each check runs in a new directory.
+//! Missing geo databases for unbundled hosts, verified against the same catalog as the core.
 
-use std::{path::Path, time::Duration};
+use std::{fs, path::Path};
 
-use anyhow::Context as _;
-use nyanpasu_config::application::ClashCore;
-use tokio::io::AsyncWriteExt as _;
+use crate::{
+    catalog::{CoreCatalog, Geodata},
+    space,
+};
 
-use super::mirrors;
-use crate::space;
-
-/// The installed name, and the asset of the release the desktop packages bundle.
-const DATABASES: [(&str, &str); 2] = [
-    ("Country.mmdb", "country.mmdb"),
-    ("geosite.dat", "geosite.dat"),
-];
-const RELEASE: &str = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest";
-/// The databases are tens of megabytes, which a slow line does not move within the client's
-/// own limit.
-const TIMEOUT: Duration = Duration::from_secs(600);
-
-/// Downloads the databases `directory` lacks. A core is installed without them too, so a
-/// failure is only logged; the next core download tries again.
+/// A missing database should not prevent installing the core itself.
 pub(super) async fn fetch_missing(
     client: &reqwest::Client,
-    mirror: &str,
+    catalog: &CoreCatalog,
     directory: &Path,
-    core: ClashCore,
     core_size: u64,
 ) {
-    for (name, asset) in DATABASES {
+    for (name, data) in [
+        ("Country.mmdb", Geodata::CountryMmdb),
+        ("geosite.dat", Geodata::Geosite),
+    ] {
         if directory.join(name).exists() {
             continue;
         }
-        if let Err(error) = fetch(client, mirror, directory, name, asset, core, core_size).await {
+        if let Err(error) = fetch(client, catalog, directory, name, data, core_size).await {
             tracing::warn!(
                 error = format!("{error:#}"),
                 name,
@@ -47,101 +33,57 @@ pub(super) async fn fetch_missing(
 
 async fn fetch(
     client: &reqwest::Client,
-    mirror: &str,
+    catalog: &CoreCatalog,
     directory: &Path,
-    name: &str,
-    asset: &str,
-    core: ClashCore,
+    name: &'static str,
+    data: Geodata,
     core_size: u64,
 ) -> anyhow::Result<()> {
-    let mut response = client
-        .get(mirrors::parse_gh_url(
-            mirror,
-            &format!("{RELEASE}/{asset}"),
-        )?)
-        .timeout(TIMEOUT)
-        .send()
-        .await?
-        .error_for_status()?;
-    let size = response
-        .content_length()
-        .context("the server did not state the size")?;
-    // The core comes first: it still has to fit after the database.
+    let plan = catalog.plan_geodata(client, data, None).await?;
+    let staging = tempfile::tempdir()?;
+    // These are raw databases. Never publish a compressed archive as a database.
+    anyhow::ensure!(
+        plan.artifact().eq_ignore_ascii_case(name),
+        "unexpected geodata artifact"
+    );
+    plan.download(client, &staging.path().join(name), |_, _| {})
+        .await?;
+    let directory = directory.to_owned();
+    tokio::task::spawn_blocking(move || {
+        publish(&staging.path().join(name), &directory, name, core_size)
+    })
+    .await
+    .map_err(nyanpasu_owner_support::blocking::resume_panic)?
+}
+
+fn publish(source: &Path, directory: &Path, name: &str, core_size: u64) -> anyhow::Result<()> {
+    fs::create_dir_all(directory)?;
+    let size = fs::metadata(source)?.len();
     space::require(directory, size + core_size + space::MARGIN)?;
-    // Fixed, so that it replaces what an interrupted download left, and apart from the one of
-    // another core updating at the same time.
-    let incomplete = directory.join(format!(".{name}.{core}.new"));
-    let written = async {
-        let mut file = tokio::fs::File::create(&incomplete).await?;
-        while let Some(chunk) = response.chunk().await? {
-            file.write_all(&chunk).await?;
-        }
-        file.sync_all().await?;
-        tokio::fs::rename(&incomplete, directory.join(name)).await?;
-        anyhow::Ok(())
-    }
-    .await;
-    if written.is_err() {
-        let _ = tokio::fs::remove_file(&incomplete).await;
-    }
-    written
+    let mut staged = tempfile::NamedTempFile::new_in(directory)?;
+    std::io::copy(&mut fs::File::open(source)?, &mut staged)?;
+    staged.as_file().sync_all()?;
+    staged.persist_noclobber(directory.join(name))?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use axum::{Router, http::StatusCode, routing::get};
-
     use super::*;
 
-    async fn mirror() -> String {
-        let path = format!("/{RELEASE}");
-        let app = Router::new()
-            .route(
-                &format!("{path}/country.mmdb"),
-                get(|| async { "countries" }),
-            )
-            .route(
-                &format!("{path}/geosite.dat"),
-                get(|| async { StatusCode::BAD_GATEWAY }),
-            );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mirror = format!("http://{}/", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        mirror
-    }
-
-    #[tokio::test]
-    async fn a_missing_database_is_written_whole_and_a_failed_one_leaves_nothing() {
+    #[test]
+    fn a_database_keeps_space_for_the_core_and_never_replaces_existing_data() {
         let dir = tempfile::tempdir().unwrap();
-        fetch_missing(
-            &reqwest::Client::new(),
-            &mirror().await,
-            dir.path(),
-            ClashCore::Mihomo,
-            0,
-        )
-        .await;
-        let names: Vec<_> = std::fs::read_dir(dir.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(names, ["Country.mmdb"]);
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("Country.mmdb")).unwrap(),
-            "countries"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_installed_database_stays_and_the_core_keeps_its_space() {
-        let dir = tempfile::tempdir().unwrap();
-        let (client, mirror) = (reqwest::Client::new(), mirror().await);
-        let country = dir.path().join("Country.mmdb");
-        fetch_missing(&client, &mirror, dir.path(), ClashCore::Mihomo, 1 << 60).await;
-        assert!(!country.exists());
-
-        std::fs::write(&country, "installed").unwrap();
-        fetch_missing(&client, &mirror, dir.path(), ClashCore::Mihomo, 0).await;
-        assert_eq!(std::fs::read_to_string(&country).unwrap(), "installed");
+        let source = dir.path().join("verified");
+        let data = dir.path().join("data");
+        let country = data.join("Country.mmdb");
+        fs::write(&source, "countries").unwrap();
+        assert!(publish(&source, &data, "Country.mmdb", 1 << 60).is_err());
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 0);
+        publish(&source, &data, "Country.mmdb", 0).unwrap();
+        fs::write(&source, "other").unwrap();
+        assert!(publish(&source, &data, "Country.mmdb", 0).is_err());
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 1);
+        assert_eq!(fs::read_to_string(country).unwrap(), "countries");
     }
 }

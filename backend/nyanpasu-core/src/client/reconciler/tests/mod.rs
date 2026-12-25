@@ -740,6 +740,43 @@ async fn an_unverified_core_identity_keeps_the_conservative_stop() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_installer_handoff_excludes_selection_and_replacement_until_release() {
+    use crate::client::app_update::UpgradeGate as _;
+    use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+    let f = Fixture::new(false, false).await;
+    let gate = super::CoreUpgradeGate {
+        runtime: f.client.inner.reconciler.clone(),
+        reader: f.client.inner.core_versions.clone(),
+    };
+    let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();
+    let lease = gate.admit(&policy).await.unwrap();
+    assert!(matches!(gate.admit(&policy).await, Err(BlockReason::Busy)));
+    assert!(f.client.update_core(ClashCore::ClashRs).await.is_err());
+    let (artifact, _) = f.artifact(ClashCore::Mihomo);
+    assert!(
+        f.client
+            .inner
+            .reconciler
+            .replace_binary(artifact)
+            .await
+            .is_err()
+    );
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
+    for result in [
+        f.client.stop_service().await,
+        f.client.restart_service().await,
+        f.client.update_service().await,
+        f.client.uninstall_service().await,
+    ] {
+        assert!(
+            matches!(result,Err(RuntimeError::ApplyRuntime { failure,.. }) if failure.kind==Some(nyanpasu_core_manager::CoreErrorKind::OperationConflict))
+        );
+    }
+    drop(lease);
+    assert!(gate.admit(&policy).await.is_ok());
+}
+
+#[tokio::test]
 async fn unverified_builds_reach_neither_preflight_nor_installation() {
     let f = Fixture::new(false, false).await;
     let core = ClashCore::MihomoAlpha;
@@ -1063,14 +1100,20 @@ async fn an_installation_the_workflow_never_received_is_refused_as_not_run() {
         let updater = UpdaterClient::spawn(
             None,
             Arc::new(nyanpasu_updater::test_support::ReadyBackend),
-            Arc::new(f.client.inner.reconciler.clone()),
+            Arc::new(crate::client::CoreInstaller {
+                runtime: f.client.inner.reconciler.clone(),
+                updates: f.client.inner.app_updater.clone(),
+            }),
             tokio_util::sync::CancellationToken::new(),
             &tokio_util::task::TaskTracker::new(),
         )
         .await
         .unwrap();
         updater.fetch_latest().await.unwrap();
-        let id = updater.update(ClashCore::Mihomo).await.unwrap();
+        let id = updater
+            .update(ClashCore::Mihomo, Default::default())
+            .await
+            .unwrap();
         let state = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 let state = updater.inspect(id).await.unwrap().state;
@@ -1087,7 +1130,10 @@ async fn an_installation_the_workflow_never_received_is_refused_as_not_run() {
             "{state:?}"
         );
         assert_ne!(
-            updater.update(ClashCore::Mihomo).await.unwrap(),
+            updater
+                .update(ClashCore::Mihomo, Default::default())
+                .await
+                .unwrap(),
             id,
             "a failed task reserves nothing"
         );

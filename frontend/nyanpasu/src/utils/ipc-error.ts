@@ -1178,7 +1178,6 @@ function coreReasonMessage(kind: CoreErrorKind): string {
     case 'binary_hash_mismatch':
       return coreBlockMessage('invalid_record')
     case 'busy':
-      return m.error_runtime_core_reason_operation_conflict()
     case 'unsupported_slot':
     case 'unknown_build':
     case 'too_old':

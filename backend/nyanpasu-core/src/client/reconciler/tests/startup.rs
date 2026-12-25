@@ -330,7 +330,56 @@ impl Default for Setup {
     }
 }
 
+/// The real build on a host where one core may not be installed.
+struct InstalledCores {
+    delegate: TestRuntimeBuildPort,
+    missing: StdMutex<Option<ClashCore>>,
+}
+
+#[async_trait::async_trait]
+impl super::super::ports::RuntimeBuildPort for InstalledCores {
+    async fn capture_content(
+        &self,
+        profiles: &Profiles,
+    ) -> super::super::inputs::FrozenProfileContent {
+        self.delegate.capture_content(profiles).await
+    }
+    fn core_spec(
+        &self,
+        core: &ClashCore,
+    ) -> Result<nyanpasu_core_manager::CoreSpec, nyanpasu_runtime_values::core_spec::CoreSpecError>
+    {
+        if *self.missing.lock().unwrap() == Some(*core) {
+            return Err(
+                nyanpasu_runtime_values::core_spec::CoreSpecError::FindCoreBinary {
+                    core: *core,
+                    source: std::io::ErrorKind::NotFound.into(),
+                },
+            );
+        }
+        self.delegate.core_spec(core)
+    }
+    async fn build(
+        &self,
+        revision: runtime::RuntimeRevision,
+        inputs: super::super::inputs::RuntimeInputs,
+        ports: nyanpasu_config::runtime::executor::ResolvedPortBindings,
+        strict_transforms: bool,
+    ) -> Result<Arc<runtime::RuntimeSnapshot>, super::super::ports::RuntimeBuildFailure> {
+        self.delegate
+            .build(revision, inputs, ports, strict_transforms)
+            .await
+    }
+    async fn publish(
+        &self,
+        snapshot: &runtime::RuntimeSnapshot,
+    ) -> Result<(), nyanpasu_runtime_values::publish::PublishRuntimeError> {
+        self.delegate.publish(snapshot).await
+    }
+}
+
 pub(super) struct Graph {
+    cores: Arc<InstalledCores>,
     pub(super) client: RuntimeReconcilerClient,
     pub(super) local: Arc<HostEndpoint>,
     pub(super) service_host: Arc<HostEndpoint>,
@@ -408,10 +457,10 @@ pub(super) async fn graph(setup: Setup) -> Graph {
         runtime::RuntimeSnapshotStore::default(),
     ));
     let notifications = Arc::new(RecordingNotifications::default());
-    let builder = Arc::new(TestRuntimeBuildPort::from_directory(
-        dir.path().join("profiles"),
-        paths,
-    ));
+    let builder = Arc::new(InstalledCores {
+        delegate: TestRuntimeBuildPort::from_directory(dir.path().join("profiles"), paths),
+        missing: StdMutex::default(),
+    });
     let shutdown = tokio_util::sync::CancellationToken::new();
     let tasks = tokio_util::task::TaskTracker::new();
     let revisions = crate::client::runtime::RuntimeRevisionAllocator::new();
@@ -455,7 +504,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
                 profiles.snapshot_handle(),
                 Default::default(),
             ),
-            builder,
+            builder: builder.clone(),
             ports: ports.clone(),
             revisions,
             validator: Arc::new(adapters::CoreCheckValidator::new(&core)),
@@ -467,6 +516,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
         super::mutations::application_owner(application, gate.clone(), &shutdown, &tasks).await;
     let clash = super::mutations::clash_owner(clash, gate, &shutdown, &tasks).await;
     Graph {
+        cores: builder,
         client,
         local,
         service_host,
@@ -1666,4 +1716,101 @@ async fn an_unexplained_service_stop_tries_service_before_falling_back() {
         );
         assert_eq!(g.daemon.converged(), 0);
     }
+}
+
+/// A prepared download of `target`, installed by the shared copying installer.
+fn download(g: &Graph, target: ClashCore) -> PreparedCoreBinary {
+    let staging = Arc::new(tempfile::tempdir().unwrap());
+    let source = staging.path().join("binary");
+    std::fs::write(&source, b"new binary").unwrap();
+    PreparedCoreBinary {
+        target,
+        source,
+        destination: g.dir.path().join("installed-core"),
+        staging,
+        progress: Arc::new(Progress::default()),
+        companion: None,
+    }
+}
+
+#[tokio::test]
+async fn settings_are_saved_before_the_first_core_is_installed_and_run_after_it() {
+    let g = graph(Setup::default()).await;
+    *g.cores.missing.lock().unwrap() = Some(ClashCore::default());
+    g.start().await;
+    assert_eq!(g.conclusion(), "NotInEffect");
+
+    let source = commit_source(&g.clash, overrides(serde_json::json!({"mode":"global"})))
+        .await
+        .unwrap();
+    let conclusion = settled(&g.client, source).await.conclusion;
+    let super::super::Conclusion::NotInEffect { cause } = conclusion else {
+        panic!("{conclusion:?}");
+    };
+    assert!(matches!(
+        *cause,
+        nyanpasu_runtime_values::runtime_error::RuntimeError::ResolveCoreBinary { .. }
+    ));
+    assert_eq!(
+        g.clash.snapshot().state.overrides.mode(),
+        nyanpasu_config::clash::config::overrides::Mode::Global
+    );
+    assert!(g.local.delegate.checked().is_empty());
+    assert_eq!(g.reconciles(), 0);
+
+    *g.cores.missing.lock().unwrap() = None;
+    g.client
+        .replace_binary(download(&g, ClashCore::default()))
+        .await
+        .unwrap();
+    assert_eq!(g.conclusion(), "Converged");
+    assert_eq!(g.reconciles(), 1);
+}
+
+#[tokio::test]
+async fn switching_to_a_core_that_is_not_installed_is_refused() {
+    let g = graph(Setup::default()).await;
+    *g.cores.missing.lock().unwrap() = Some(ClashCore::ClashRs);
+    g.start().await;
+    let refused = commit_source(
+        &g.application,
+        super::mutations::app_with_core(ClashCore::ClashRs),
+    )
+    .await;
+    assert!(refused.is_err());
+    assert_eq!(g.application.snapshot().state.core, ClashCore::default());
+    assert_eq!(g.conclusion(), "Converged");
+}
+
+#[tokio::test]
+async fn a_missing_core_does_not_move_the_runtime_off_the_service() {
+    let g = graph(Setup {
+        service_mode: true,
+        daemon: DaemonState::Running,
+        ..Setup::default()
+    })
+    .await;
+    *g.cores.missing.lock().unwrap() = Some(ClashCore::default());
+    g.start().await;
+    assert_eq!(g.conclusion(), "NotInEffect");
+    assert_eq!(g.host(), ExecutionHost::Service);
+    let source = commit_source(&g.clash, overrides(serde_json::json!({"mode":"global"})))
+        .await
+        .unwrap();
+    settled(&g.client, source).await;
+    assert_eq!(g.conclusion(), "NotInEffect");
+    assert_eq!(g.host(), ExecutionHost::Service);
+    assert_eq!(g.reconciles(), 0);
+}
+
+#[tokio::test]
+async fn an_installed_binary_succeeds_even_when_the_core_refuses_the_configuration() {
+    let g = graph(Setup::default()).await;
+    g.start().await;
+    g.local.refuse_reconcile.store(true, Ordering::SeqCst);
+    g.client
+        .replace_binary(download(&g, ClashCore::default()))
+        .await
+        .unwrap();
+    assert_eq!(g.conclusion(), "NotInEffect");
 }

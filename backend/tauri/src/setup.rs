@@ -62,6 +62,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 const RESTART_BUDGET: u8 = 3;
 
+mod core_migration;
 mod local_rpc;
 
 #[cfg(test)]
@@ -406,6 +407,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     let ui_sink: Arc<dyn UiEventSink> = Arc::new(nyanpasu_rpc::events::BusUiEventSink::new(
         rpc_events.clone(),
     ));
+    tauri::async_runtime::block_on(core_migration::migrate(&paths));
     let client = tauri::async_runtime::block_on(NyanpasuClient::try_new(ClientSetupArgs {
         activity,
         bundle_metadata,

@@ -29,7 +29,42 @@ struct LockedPackage {
     version: String,
 }
 
+// Release N can migrate only exact programs prepared for this build. Stamps are
+// build inputs. No file next to a user's executable can authorize a migration.
+fn bundle_stamps() {
+    let target = env::var("TARGET").expect("Cargo target");
+    let suffix = if target.contains("windows") {
+        ".exe"
+    } else {
+        ""
+    };
+    let ending = format!("-{target}{suffix}.manifest.json");
+    let mut stamps = std::collections::BTreeMap::new();
+    println!("cargo:rerun-if-changed=sidecar");
+    if let Ok(files) = std::fs::read_dir("sidecar") {
+        for file in files {
+            let file = file.expect("sidecar directory entry");
+            let name = file.file_name();
+            let Some(slot) = name.to_str().and_then(|name| name.strip_suffix(&ending)) else {
+                continue;
+            };
+            let stamp: serde_json::Value =
+                serde_json::from_slice(&read(file.path()).expect("sidecar stamp"))
+                    .expect("prepared core metadata");
+            assert_eq!(stamp["resource"], slot);
+            stamps.insert(slot.to_owned(), stamp);
+        }
+    }
+    let out = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output directory"));
+    std::fs::write(
+        out.join("core-bundle.json"),
+        serde_json::to_vec(&stamps).expect("serialize core metadata"),
+    )
+    .expect("write core metadata");
+}
+
 fn main() {
+    bundle_stamps();
     println!("cargo:rerun-if-changed=../Cargo.lock");
     let wry_version = std::fs::read_to_string("../Cargo.lock")
         .ok()

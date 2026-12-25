@@ -26,7 +26,11 @@ impl CorePrograms {
         Self::new(paths, managed)
     }
 
-    async fn probe(core: ClashCore, path: PathBuf) -> Result<ResolvedCore, BlockReason> {
+    pub(super) async fn probe(
+        core: ClashCore,
+        path: PathBuf,
+        expected: Option<(BinarySha256, &str)>,
+    ) -> Result<ResolvedCore, BlockReason> {
         let binary = path.clone();
         let digest = tokio::task::spawn_blocking(move || {
             let meta = std::fs::symlink_metadata(&binary)?;
@@ -42,6 +46,9 @@ impl CorePrograms {
         })
         .map_err(|_| BlockReason::InvalidRecord)?
         .map_err(|_| BlockReason::InvalidRecord)?;
+        if expected.is_some_and(|(hash, _)| hash != digest) {
+            return Err(BlockReason::InvalidRecord);
+        }
         let mut command = tokio::process::Command::new(&path);
         #[cfg(windows)]
         command.creation_flags(0x08000000);
@@ -57,8 +64,9 @@ impl CorePrograms {
             return Err(BlockReason::InvalidRecord);
         }
         let banner = std::str::from_utf8(&output.stdout).map_err(|_| BlockReason::InvalidRecord)?;
-        let identity = CoreIdentity::from_banner(core, digest, banner, None)
-            .map_err(|_| BlockReason::InvalidRecord)?;
+        let identity =
+            CoreIdentity::from_banner(core, digest, banner, expected.map(|(_, version)| version))
+                .map_err(|_| BlockReason::InvalidRecord)?;
         Ok(ResolvedCore {
             path,
             identity,
@@ -94,6 +102,6 @@ impl CoreVersionReader for CorePrograms {
             .paths
             .find_binary_path(kind.get_executable_name())
             .map_err(|_| BlockReason::Missing)?;
-        Self::probe(core, path.into_std_path_buf()).await
+        Self::probe(core, path.into_std_path_buf(), None).await
     }
 }

@@ -53,17 +53,18 @@ const AppContent = () => {
         // pads its scroll content, so the content scrolls on under the glass.
         // A leaving page keeps the size it had, so only the pages that stay
         // decide: the entering page then has its final size for the slide.
+        // This element may leave itself, and keeps its size then as well.
         'pb-(--app-bottom-inset)',
         // A data page scrolls its rows on to the edge, under the system's
         // bar, and keeps its own dock clear of it.
-        'has-[[data-slot=data-page]:not([data-outlet-leaving]_*)]:pb-0',
+        'has-[[data-slot=data-page]:not([data-slot=app-content]_[data-outlet-leaving]_*)]:pb-0',
         // A page header covers the status bar itself; a scrolling page without
         // one starts below it and scrolls on under it.
         'pt-(--safe-area-top,0px)',
-        'has-[[data-safe-area=top]:not([data-outlet-leaving]_*)]:pt-0',
-        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-outlet-leaving]_*)]:pt-0',
+        'has-[[data-safe-area=top]:not([data-slot=app-content]_[data-outlet-leaving]_*)]:pt-0',
+        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-slot=app-content]_[data-outlet-leaving]_*)]:pt-0',
         '[&:not(:has([data-safe-area=top]))_[data-app-content-scroll-area]:not([data-layout=fill])>[data-slot=scroll-area-viewport]>div]:pt-(--safe-area-top,0px)',
-        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-outlet-leaving]_*)]:pb-0',
+        'has-[[data-app-content-scroll-area]:not([data-layout=fill]):not([data-slot=app-content]_[data-outlet-leaving]_*)]:pb-0',
         '[&_[data-app-content-scroll-area]:not([data-layout=fill])>[data-slot=scroll-area-viewport]>div]:pb-(--app-bottom-inset)',
       )}
       data-slot="app-content"

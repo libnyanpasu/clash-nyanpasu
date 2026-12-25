@@ -1,9 +1,8 @@
 use anyhow::{Result, anyhow};
 use nyanpasu_config::application::ClashCore;
+pub use ports::CoreSelection;
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use serde::{Deserialize, Serialize};
-pub use shared::CoreTypeMeta;
-use shared::get_arch;
 use specta::Type;
 use std::{
     collections::HashMap,
@@ -83,74 +82,13 @@ impl Default for ManifestVersionLatest {
     }
 }
 
-impl ManifestVersion {
-    pub(self) fn get_matches(&self, core_type: &ClashCore) -> Option<(String, CoreTypeMeta)> {
-        let arch = get_arch().ok()?;
-        match core_type {
-            ClashCore::Mihomo => Some((
-                self.arch_template
-                    .mihomo
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.mihomo),
-                CoreTypeMeta::Mihomo(self.latest.mihomo.clone()),
-            )),
-            ClashCore::MihomoAlpha => Some((
-                self.arch_template
-                    .mihomo_alpha
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.mihomo_alpha),
-                CoreTypeMeta::MihomoAlpha,
-            )),
-            ClashCore::ClashRs => Some((
-                self.arch_template
-                    .clash_rs
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.clash_rs),
-                CoreTypeMeta::ClashRs(self.latest.clash_rs.clone()),
-            )),
-            ClashCore::ClashRsAlpha => Some((
-                self.arch_template
-                    .clash_rs_alpha
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.clash_rs_alpha),
-                CoreTypeMeta::ClashRsAlpha,
-            )),
-            ClashCore::Meow => Some((
-                self.arch_template
-                    .meow
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.meow),
-                CoreTypeMeta::Meow(self.latest.meow.clone()),
-            )),
-            ClashCore::MeowAlpha => {
-                if !shared::is_alpha_version(&self.latest.meow_alpha) {
-                    return None;
-                }
-                Some((
-                    self.arch_template
-                        .meow_alpha
-                        .get(arch)?
-                        .clone()
-                        .replace("{}", &self.latest.meow_alpha),
-                    CoreTypeMeta::MeowAlpha(self.latest.meow_alpha.clone()),
-                ))
-            }
-        }
-    }
-}
-
 const RETENTION: Duration = Duration::from_secs(300);
 const MAX_TASKS: usize = 64;
 
 enum Message {
     Fetch(RpcReplyPort<Result<ManifestVersionLatest>>),
     Fetched(Box<Result<(ManifestVersion, (String, Instant))>>),
-    Start(ClashCore, RpcReplyPort<Result<usize>>),
+    Start(ClashCore, CoreSelection, RpcReplyPort<Result<usize>>),
     Inspect(usize, RpcReplyPort<Result<UpdaterSummary>>),
     Progress(usize, UpdaterState, Option<crate::download::DownloadStatus>),
     Finished(usize, Result<()>),
@@ -165,6 +103,7 @@ pub trait UpdaterObserver: Send + Sync + 'static {
 }
 
 struct Task {
+    selection: CoreSelection,
     last_progress: Option<Instant>,
     core: ClashCore,
     summary: UpdaterSummary,
@@ -272,7 +211,7 @@ impl Actor for UpdaterActor {
                     );
                 }
             }
-            Message::Start(core, reply) => {
+            Message::Start(core, selection, reply) => {
                 if reply.is_closed() {
                     return Ok(());
                 }
@@ -286,6 +225,12 @@ impl Actor for UpdaterActor {
                     .values()
                     .find(|task| task.core == core && task.finished.is_none())
                 {
+                    if task.selection != selection {
+                        let _ = reply.send(Err(anyhow!(
+                            "a different version or variant is being installed"
+                        )));
+                        return Ok(());
+                    }
                     let _ = reply.send(Ok(task.summary.id));
                     return Ok(());
                 }
@@ -293,16 +238,6 @@ impl Actor for UpdaterActor {
                     let _ = reply.send(Err(anyhow!("too many retained updater tasks")));
                     return Ok(());
                 }
-                let Some((artifact, tag)) = state.manifest.get_matches(&core) else {
-                    let _ = reply.send(Err(anyhow!(
-                        "fetch latest versions before updating {core:?}"
-                    )));
-                    return Ok(());
-                };
-                let Some((mirror, _)) = state.mirror.clone() else {
-                    let _ = reply.send(Err(anyhow!("updater mirror is unavailable")));
-                    return Ok(());
-                };
                 state.next_id += 1;
                 let id = state.next_id;
                 let backend = state.args.backend.clone();
@@ -312,10 +247,11 @@ impl Actor for UpdaterActor {
                     let _ = progress_actor.cast(Message::Progress(id, status, download));
                 });
                 let shutdown = state.args.shutdown.clone();
+                let requested = selection.clone();
                 let worker = tokio::spawn(async move {
                     let result = async {
                         let prepared = backend
-                            .prepare(core, mirror, artifact, tag, progress, &shutdown)
+                            .prepare(core, requested, progress, &shutdown)
                             .await?;
                         installer.install(prepared).await
                     }
@@ -325,6 +261,7 @@ impl Actor for UpdaterActor {
                 state.tasks.insert(
                     id,
                     Task {
+                        selection,
                         core,
                         summary: UpdaterSummary {
                             id,
@@ -483,8 +420,9 @@ impl UpdaterClient {
     pub async fn fetch_latest(&self) -> Result<ManifestVersionLatest> {
         self.call(Message::Fetch).await
     }
-    pub async fn update(&self, core: ClashCore) -> Result<usize> {
-        self.call(|reply| Message::Start(core, reply)).await
+    pub async fn update(&self, core: ClashCore, selection: CoreSelection) -> Result<usize> {
+        self.call(|reply| Message::Start(core, selection, reply))
+            .await
     }
     pub async fn inspect(&self, id: usize) -> Result<UpdaterSummary> {
         self.call(|reply| Message::Inspect(id, reply)).await

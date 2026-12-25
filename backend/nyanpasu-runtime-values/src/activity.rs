@@ -227,6 +227,9 @@ pub enum ActivityMessage {
     UpToDate,
     UpdateReady,
     UpdateFailed,
+    UpdateBlocked {
+        reason: nyanpasu_contracts::core_compat::BlockReason,
+    },
     InstallFailed,
     CoreDownloading,
     CoreUpdated,
@@ -275,6 +278,7 @@ pub enum ActivityAction {
     Settings,
     Sync,
     Update,
+    RepairCore,
     Install,
     Details,
     Profile { profile: ProfileId },

@@ -110,7 +110,9 @@ fn incident(notice: &Notice) -> Option<Candidate> {
         Text::EffectBlocked { .. } | Text::GuardWriteFailed => NotificationClass::ProxyFailed,
         Text::SyncConflicts { .. } => NotificationClass::SyncConflict,
         Text::SyncFailed => NotificationClass::SyncFailed,
-        Text::InstallFailed | Text::UpdateFailed => NotificationClass::UpdateFailed,
+        Text::InstallFailed | Text::UpdateFailed | Text::UpdateBlocked { .. } => {
+            NotificationClass::UpdateFailed
+        }
         _ => return None,
     };
     Some(Candidate {

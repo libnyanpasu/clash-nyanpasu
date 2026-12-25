@@ -12,8 +12,9 @@ pub use download::{
 #[cfg(any(test, feature = "test-support"))]
 pub use updater::test_support;
 pub use updater::{
-    CoreTypeMeta, Error, HttpUpdaterBackend, ManifestVersion, ManifestVersionLatest, UpdaterClient,
-    UpdaterObserver, UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
+    CoreSelection, Error, HttpUpdaterBackend, ManifestVersion, ManifestVersionLatest,
+    UpdaterClient, UpdaterObserver, UpdaterProgressState, UpdaterProgressSummary, UpdaterState,
+    UpdaterSummary,
     artifact::{BinaryInstallProgress, PreparedCoreBinary, PreparedCoreCompanion},
     ports::{CoreUpdateInstaller, UpdaterBackend, UpdaterProgress},
 };

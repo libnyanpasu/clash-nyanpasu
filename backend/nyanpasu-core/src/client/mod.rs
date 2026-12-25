@@ -725,22 +725,6 @@ impl NyanpasuClient {
                 .connect(notifications.clone(), gate.clone(), outcomes.clone());
             mutations.profiles.connect(notifications, gate, outcomes);
         }
-        let updater = nyanpasu_updater::UpdaterClient::spawn(
-            Some(Arc::new(
-                activity.reporter(activity::Producer::CoreDownload),
-            )),
-            updater_backend_factory(ports.clone()).map_err(|error| match error {
-                BackendFactoryError::LocateExecutable { source } => {
-                    SetupError::LocateExecutable { source }
-                }
-                BackendFactoryError::LocateExecutableParent => SetupError::LocateExecutableParent,
-            })?,
-            Arc::new(reconciler.clone()),
-            shutdown.child_token(),
-            &tasks,
-        )
-        .await
-        .context(StartUpdaterSnafu)?;
         let app_config = application.snapshot().state;
         let app_update_settings = app_update::AppUpdateSettings {
             channel: app_config
@@ -761,6 +745,10 @@ impl NyanpasuClient {
             app_update_event_sink.unwrap_or_else(|| Arc::new(app_update::NoopAppUpdateEventSink));
         let app_updater = app_update::AppUpdateClient::spawn(
             app_update::AppUpdateArgs {
+                gate: Arc::new(reconciler::CoreUpgradeGate {
+                    runtime: reconciler.clone(),
+                    reader: core_versions.clone(),
+                }),
                 clock: Arc::new(jiff::Timestamp::now),
                 jitter: || uuid::Uuid::new_v4().as_fields().0,
                 check_store: Arc::new(session_state.clone()),
@@ -783,6 +771,25 @@ impl NyanpasuClient {
         )
         .await
         .context(StartAppUpdaterSnafu)?;
+        let updater = nyanpasu_updater::UpdaterClient::spawn(
+            Some(Arc::new(
+                activity.reporter(activity::Producer::CoreDownload),
+            )),
+            updater_backend_factory(ports.clone()).map_err(|error| match error {
+                BackendFactoryError::LocateExecutable { source } => {
+                    SetupError::LocateExecutable { source }
+                }
+                BackendFactoryError::LocateExecutableParent => SetupError::LocateExecutableParent,
+            })?,
+            Arc::new(CoreInstaller {
+                runtime: reconciler.clone(),
+                updates: app_updater.clone(),
+            }),
+            shutdown.child_token(),
+            &tasks,
+        )
+        .await
+        .context(StartUpdaterSnafu)?;
         let changelog_http = (host_adapters.changelog_http)(ports.clone());
         let mut application_settings = application.subscribe_settings_changes();
         let mode = activity.reporter(activity::Producer::Mode);
@@ -1565,7 +1572,33 @@ impl NyanpasuClient {
         &self,
         core: nyanpasu_config::application::ClashCore,
     ) -> Result<usize> {
-        Ok(self.inner.updater.update(core).await?)
+        let target = self.inner.app_updater.target_policy().await?;
+        let tags = self
+            .inner
+            .application
+            .snapshot()
+            .state
+            .core_variants
+            .get(&core)
+            .cloned();
+        Ok(self
+            .inner
+            .updater
+            .update(
+                core,
+                nyanpasu_updater::CoreSelection {
+                    tags,
+                    target,
+                    installed: self
+                        .inner
+                        .core_versions
+                        .resolve(core)
+                        .await
+                        .ok()
+                        .map(|program| program.identity),
+                },
+            )
+            .await?)
     }
 
     pub async fn inspect_updater(&self, id: usize) -> Result<nyanpasu_updater::UpdaterSummary> {
@@ -1736,6 +1769,21 @@ impl NyanpasuClient {
         patch: NyanpasuAppConfigPatch,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let lease = if patch.core.is_some()
+            || patch.enable_service_mode.is_some()
+            || patch.core_variants.is_some()
+            || patch.release_channel.is_some()
+        {
+            Some(
+                self.inner
+                    .reconciler
+                    .reserve_change()
+                    .map_err(anyhow::Error::from)?,
+            )
+        } else {
+            None
+        };
+        let recheck = patch.core.is_some() || patch.enable_service_mode.is_some();
         let committed = self.inner.application.patch_for(patch, attribution).await?;
         let settled = if committed.reaches_runtime {
             Some(
@@ -1750,6 +1798,10 @@ impl NyanpasuClient {
         } else {
             None
         };
+        drop(lease);
+        if recheck {
+            self.inner.app_updater.recheck_core();
+        }
         Ok(reconciler::status::outcome(
             nyanpasu_runtime_values::runtime::CommitReceipt {
                 operation_id: committed.operation_id.map(|id| id.to_string()),
@@ -2840,10 +2892,18 @@ impl NyanpasuClient {
     }
 }
 
+struct CoreInstaller {
+    runtime: reconciler::RuntimeReconcilerClient,
+    updates: app_update::AppUpdateClient,
+}
+
 #[async_trait::async_trait]
-impl nyanpasu_updater::CoreUpdateInstaller for reconciler::RuntimeReconcilerClient {
+impl nyanpasu_updater::CoreUpdateInstaller for CoreInstaller {
     async fn install(&self, artifact: PreparedCoreBinary) -> anyhow::Result<()> {
-        Ok(self.replace_binary(artifact).await?)
+        let result = self.runtime.replace_binary(artifact).await;
+        // This also covers a committed local write with failed service confirmation.
+        self.updates.recheck_core();
+        Ok(result?)
     }
 }
 

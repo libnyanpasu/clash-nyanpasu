@@ -54,6 +54,7 @@ struct FakeBackend {
     download_started: Notify,
     cancellation_seen: Notify,
     allow_cleanup: Notify,
+    incompatible: AtomicBool,
     invalid_policy: AtomicBool,
     fail_next_check: AtomicBool,
     up_to_date: AtomicBool,
@@ -63,6 +64,19 @@ struct FakeBackend {
 }
 
 const BURST_CHUNK: u64 = 256 * 1024;
+
+#[async_trait]
+impl UpgradeGate for FakeBackend {
+    async fn admit(
+        &self,
+        _: &nyanpasu_contracts::core_compat::CorePolicy,
+    ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, BlockReason> {
+        if self.incompatible.load(Ordering::SeqCst) {
+            return Err(BlockReason::TooOld);
+        }
+        Ok(Arc::new(tokio::sync::RwLock::new(())).write_owned().await)
+    }
+}
 
 #[async_trait]
 impl AppUpdateBackend for FakeBackend {
@@ -244,6 +258,7 @@ async fn client_with(
         download_started: Notify::new(),
         cancellation_seen: Notify::new(),
         allow_cleanup: Notify::new(),
+        incompatible: AtomicBool::new(false),
         invalid_policy: AtomicBool::new(false),
         fail_next_check: AtomicBool::new(false),
         up_to_date: AtomicBool::new(false),
@@ -254,6 +269,7 @@ async fn client_with(
     let tasks = TaskTracker::new();
     let start = Instant::now();
     let mut args = AppUpdateArgs {
+        gate: backend.clone(),
         clock: Arc::new(move || Timestamp::UNIX_EPOCH + start.elapsed()),
         jitter: || MIDPOINT,
         check_store: Arc::new(MemoryStore::default()),
@@ -478,6 +494,68 @@ async fn checking_the_same_release_keeps_the_verified_package() {
     let ready = wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
     assert_eq!(ready.downloaded, 3);
     assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn the_installer_rechecks_a_slot_changed_during_download() {
+    let (client, mut events, backend, _, _) = test_client(false, true, false).await;
+    client.check().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    client.download().await.unwrap();
+    backend.fallback_source.notified().await;
+    backend.incompatible.store(true, Ordering::SeqCst);
+    backend.continue_fallback.notify_one();
+    let blocked = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(blocked.core_compatibility, Some(BlockReason::TooOld));
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 0);
+    backend.incompatible.store(false, Ordering::SeqCst);
+    client.download().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn automatic_download_cannot_ignore_a_policy_refusal() {
+    let (client, mut events, backend, _, _) = client_with(false, false, false, |args| {
+        args.settings.auto_check = true;
+        args.settings.auto_download = true;
+    })
+    .await;
+    backend.incompatible.store(true, Ordering::SeqCst);
+    client.check().await.unwrap();
+    let blocked = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(blocked.core_compatibility, Some(BlockReason::TooOld));
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 0);
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_changed_slot_blocks_the_offer_download_and_cached_install() {
+    let (client, mut events, backend, _, _) = test_client(false, false, false).await;
+    backend.incompatible.store(true, Ordering::SeqCst);
+    client.check().await.unwrap();
+    let blocked = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(blocked.core_compatibility, Some(BlockReason::TooOld));
+    assert!(client.target_policy().await.unwrap().is_some());
+    client.download().await.unwrap();
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 0);
+    backend.incompatible.store(false, Ordering::SeqCst);
+    // An explicit check releases the block on automatic downloads for this offer.
+    client.check().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    client
+        .call(|reply| Message::Download {
+            automatic: true,
+            reply: Some(reply),
+        })
+        .await
+        .unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    backend.incompatible.store(true, Ordering::SeqCst);
+    let result = client.install().await.unwrap();
+    assert_eq!(result.core_compatibility, Some(BlockReason::TooOld));
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -1002,4 +1080,33 @@ async fn a_wall_clock_jump_past_the_deadline_defers_one_check_for_network_recove
         policy::startup_delay(MIDPOINT) * 2 + policy::HEARTBEAT
     );
     assert_eq!(backend.check_count.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn repair_rechecks_the_offer_locally_and_keeps_the_verified_package_offline() {
+    let (client, mut events, backend, _, _) = test_client(false, false, false).await;
+    backend.incompatible.store(true, Ordering::SeqCst);
+    client.check().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    backend.incompatible.store(false, Ordering::SeqCst);
+    client.recheck_core();
+    let offer = wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    assert_eq!(offer.core_compatibility, None);
+    assert_eq!(backend.check_count.load(Ordering::SeqCst), 1);
+    client.download().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    // A manual download includes one install attempt. Rechecking must never retry it.
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 1);
+    backend.incompatible.store(true, Ordering::SeqCst);
+    client.recheck_core();
+    let blocked = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(blocked.core_compatibility, Some(BlockReason::TooOld));
+    backend.fail_next_check.store(true, Ordering::SeqCst);
+    backend.incompatible.store(false, Ordering::SeqCst);
+    client.check().await.unwrap();
+    let cached = wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    assert_eq!(cached.core_compatibility, None);
+    assert_eq!(cached.downloaded, 3);
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 1);
 }

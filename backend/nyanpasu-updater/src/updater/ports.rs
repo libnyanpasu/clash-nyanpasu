@@ -7,10 +7,18 @@ use super::{
     ManifestVersion,
     artifact::{BinaryInstallProgress, PreparedCoreBinary},
     instance::UpdaterState,
-    shared::CoreTypeMeta,
 };
 use crate::download::DownloadStatus;
 use nyanpasu_config::application::ClashCore;
+
+/// Snapshot of per-device tags and the verified destination app policy at admission.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoreSelection {
+    /// Verified at admission, then re-read before replacement.
+    pub installed: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
+    pub tags: Option<std::collections::BTreeSet<String>>,
+    pub target: Option<nyanpasu_contracts::core_compat::CorePolicy>,
+}
 
 #[derive(Clone)]
 pub struct UpdaterProgress(Arc<dyn Fn(UpdaterState, Option<DownloadStatus>) + Send + Sync>);
@@ -56,9 +64,7 @@ pub trait UpdaterBackend: Send + Sync + 'static {
     async fn prepare(
         &self,
         core_type: ClashCore,
-        mirror: String,
-        artifact: String,
-        tag: CoreTypeMeta,
+        selection: CoreSelection,
         progress: UpdaterProgress,
         shutdown: &CancellationToken,
     ) -> anyhow::Result<PreparedCoreBinary>;

@@ -1,6 +1,7 @@
 //! Core update ownership, artifact preparation and downloads over injected installation ports.
 
 mod backend_factory;
+pub mod catalog;
 mod download;
 mod updater;
 

@@ -122,6 +122,14 @@ async function mount({
         getParentRoute: () => root,
         component: () => <Page name="last" height={600} />,
       }),
+      ...['/main/dashboard', '/main/settings', '/main/settings/about'].map(
+        (path) =>
+          createRoute({
+            path,
+            getParentRoute: () => root,
+            component: () => <Page name={path} height={600} />,
+          }),
+      ),
       createRoute({
         path: '/guarded',
         getParentRoute: () => root,
@@ -195,7 +203,7 @@ test('the page follows the finger and is the same page when the gesture is given
 
   // The pages catch up with the finger, which did not wait for them.
   send(SHELL_BACK_PROGRESS_EVENT, 1)
-  await expect.poll(() => scaleOf('sub')).toBeCloseTo(0.85)
+  await expect.poll(() => scaleOf('sub')).toBeCloseTo(0.85, 6)
   // The previous page shrinks along, under a scrim.
   expect(scaleOf('hub')).toBeLessThan(0.85)
   expect(scrims()).toHaveLength(1)
@@ -481,6 +489,33 @@ test('the shell asks the page only while it has something to go back from', asyn
   expect(setBackEnabled).not.toHaveBeenCalledWith(false)
   send(SHELL_BACK_EVENT)
   expect(setBackEnabled).toHaveBeenLastCalledWith(false)
+})
+
+test('the tabs of the navbar leave the app instead of leading to each other', async () => {
+  const { router } = await mount()
+  const go = async (to: string, state?: object) => {
+    await router.navigate({ to: to as never, state: state as never })
+    await expect.poll(() => shown(to)).toBeTruthy()
+  }
+
+  await go('/main/dashboard')
+  await go('/main/settings')
+  expect(setBackEnabled).toHaveBeenLastCalledWith(false)
+  expect(send(SHELL_BACK_EVENT)).toBe(true)
+  expect(router.history.location.pathname).toBe('/main/settings')
+
+  // A page opened from a tab leads back to it, and no further.
+  await go('/main/settings/about')
+  expect(setBackEnabled).toHaveBeenLastCalledWith(true)
+  expect(send(SHELL_BACK_EVENT)).toBe(false)
+  await expect.poll(() => router.state.location.pathname).toBe('/main/settings')
+  await expect.poll(() => setBackEnabled.mock.lastCall).toEqual([false])
+
+  // A jump leads back to where it was made.
+  await go('/main/dashboard', {
+    returnTo: { page: 'traffic', href: '/main/settings', index: 2 },
+  })
+  expect(setBackEnabled).toHaveBeenLastCalledWith(true)
 })
 
 test('an open overlay takes the gesture instead of the page', async () => {

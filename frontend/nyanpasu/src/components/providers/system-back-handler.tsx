@@ -5,6 +5,7 @@ import {
   createBackGestureRegistry,
   type BackGestureLayer,
 } from '@nyanpasu/ui/back-gesture'
+import { isTopLevel } from '@/components/router/mobile-tabs'
 import {
   createPageBackGesture,
   PageBackGestureContext,
@@ -37,11 +38,13 @@ function createSystemBack(router: AnyRouter) {
   // What the finger moves, from the start of a gesture to its end.
   let target: BackGestureLayer | 'page' | 'nothing' | null = null
 
+  const canGoBack = () => history.canGoBack() && !isTopLevel(history.location)
+
   // The system decides who handles a gesture before the page hears of it, and
   // must not lose the page's callback in the middle of one.
   const syncEnabled = () => {
     if (target !== null || page.isPending()) return
-    shell?.setBackEnabled(layers.top() !== undefined || history.canGoBack())
+    shell?.setBackEnabled(layers.top() !== undefined || canGoBack())
   }
 
   const page = createPageBackGesture({ router, onSettled: syncEnabled })
@@ -62,7 +65,7 @@ function createSystemBack(router: AnyRouter) {
       return true
     }
     if (handled) return true
-    if (!history.canGoBack()) return false
+    if (!canGoBack()) return false
 
     history.back()
     return true
@@ -85,7 +88,7 @@ function createSystemBack(router: AnyRouter) {
       if (layer) {
         target = layer
         layer.progress?.(gesture.progress)
-      } else if (!reducedMotion && page.canPreview()) {
+      } else if (!reducedMotion && canGoBack() && page.canPreview()) {
         target = 'page'
         page.start(gesture)
       } else {
@@ -159,7 +162,8 @@ function SystemBackProvider({ children }: { children: ReactNode }) {
 /**
  * The mobile system's back gesture closes the topmost dialog, sheet or menu
  * before it leaves the page, and what it would leave follows the finger. With
- * neither to leave, the system leaves the window with its own animation.
+ * neither to leave, as on the navbar's tabs, the system leaves the window with
+ * its own animation.
  */
 export default function SystemBackHandler({
   children,

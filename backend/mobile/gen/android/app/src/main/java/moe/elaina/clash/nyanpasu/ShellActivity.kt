@@ -75,6 +75,12 @@ abstract class ShellActivity : TauriActivity() {
   }
 
   /**
+   * Keeps the history from the Tauri app plugin, which would step back in it wherever the
+   * page leaves the back gesture to the system.
+   */
+  override fun onWebViewHistoryChanged(webView: WebView) = Unit
+
+  /**
    * Lets the page handle the back gesture. It starts disabled, so that the system plays its
    * own preview of leaving the window until the page has something to go back from.
    */

@@ -291,12 +291,23 @@ mod tests {
     }
 
     /// Binds `N` ephemeral ports simultaneously so the returned values are
-    /// distinct and currently free.
+    /// distinct and currently free, for UDP too: a TProxy port needs both.
     fn unused_ports<const N: usize>() -> [u16; N] {
-        let listeners: [std::net::TcpListener; N] = std::array::from_fn(|_| {
-            std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap()
+        use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+
+        let mut taken = Vec::new();
+        let reserved: [(u16, TcpListener, UdpSocket); N] = std::array::from_fn(|_| {
+            loop {
+                let tcp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+                let port = tcp.local_addr().unwrap().port();
+                match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)) {
+                    Ok(udp) => return (port, tcp, udp),
+                    // Held until the search ends, so the system offers another port.
+                    Err(_) => taken.push(tcp),
+                }
+            }
         });
-        listeners.map(|listener| listener.local_addr().unwrap().port())
+        reserved.map(|(port, ..)| port)
     }
 
     /// A config pinned to two free-standing fixed ports, for the tests that

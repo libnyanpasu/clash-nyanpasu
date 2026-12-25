@@ -1,6 +1,6 @@
 //! Deterministic backend shared by owner and runtime reconciler tests.
 
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -8,10 +8,9 @@ use nyanpasu_config::application::ClashCore;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    CoreSelection, ManifestVersion, UpdaterState,
+    CoreSelection, UpdaterState,
     artifact::PreparedCoreBinary,
     ports::{UpdaterBackend, UpdaterProgress},
-    shared::get_arch,
 };
 
 /// Prepares a local test artifact without network access.
@@ -19,17 +18,8 @@ pub struct ReadyBackend;
 
 #[async_trait]
 impl UpdaterBackend for ReadyBackend {
-    async fn fetch_manifest(
-        &self,
-        _mirror: Option<(String, Instant)>,
-    ) -> Result<(ManifestVersion, (String, Instant))> {
-        let mut manifest = ManifestVersion::default();
-        manifest.latest.mihomo = "test-version".into();
-        manifest
-            .arch_template
-            .mihomo
-            .insert(get_arch().unwrap().into(), "mihomo-{}.gz".into());
-        Ok((manifest, ("https://github.com".into(), Instant::now())))
+    async fn refresh(&self) -> Result<()> {
+        Ok(())
     }
 
     async fn prepare(

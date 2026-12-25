@@ -144,7 +144,7 @@ export function useCoreUpdateTask(
       viewers.delete(token)
     }
   }, [viewers])
-  const api = useClashCores()
+  const api = useClashCores({ enabled: false })
   const snapshot = useActivityControls()?.report?.snapshot
   const tasks = snapshot && 'tasks' in snapshot ? snapshot.tasks : []
   const active = tasks.find(

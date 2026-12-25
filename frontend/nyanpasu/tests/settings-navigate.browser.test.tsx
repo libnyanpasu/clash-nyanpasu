@@ -314,7 +314,7 @@ test('the core manager is offered for switching alone, without remote versions',
 
   const switching = await renderAt(
     '/main/settings/about',
-    without('fetch_latest_core_versions'),
+    without('list_core_slots_summary'),
   )
   await expect
     .element(item(switching, m.settings_label_core_manager_description()))
@@ -323,7 +323,7 @@ test('the core manager is offered for switching alone, without remote versions',
 
   const neither = await renderAt(
     '/main/settings/about',
-    without('fetch_latest_core_versions', 'change_clash_core'),
+    without('list_core_slots_summary', 'change_clash_core'),
   )
   await expect
     .element(item(neither, m.settings_label_proxy_description()))

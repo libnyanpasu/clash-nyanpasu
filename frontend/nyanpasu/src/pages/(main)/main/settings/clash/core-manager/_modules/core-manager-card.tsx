@@ -335,16 +335,17 @@ const CoreFamilyCard = ({
 }
 
 export default function CoreManagerCard() {
+  const { canCall } = useCapabilities()
   const {
     query: clashCores,
     upsert: switchCore,
     restartSidecar,
     fetchRemote,
-  } = useClashCores()
+  } = useClashCores({
+    details: canCall('list_core_slots') && canCall('inspect_core_catalog'),
+  })
 
   const deleteConnections = useDeleteClashConnections()
-
-  const { canCall } = useCapabilities()
 
   const { value: currentCoreKey } = useSetting('core')
 
@@ -542,7 +543,7 @@ export default function CoreManagerCard() {
             {m.settings_clash_core_manager_card_available_cores()}
           </h2>
 
-          {canCall('fetch_latest_core_versions') && (
+          {canCall('refresh_core_catalog') && (
             <Button
               variant="tonal"
               disabled={isLocked}

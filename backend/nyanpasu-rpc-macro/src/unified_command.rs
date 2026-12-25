@@ -1535,7 +1535,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 267, "{platform} command inventory");
+            assert_eq!(rows.len(), 272, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)
@@ -1699,7 +1699,6 @@ mod tests {
             "patch_remote_profile_options",
             "replace_profile_definition",
             "save_profile_file",
-            "update_core",
         ] {
             let options = metadata(name);
             assert!(
@@ -1713,6 +1712,18 @@ mod tests {
                 options
                     .optional_capabilities
                     .iter()
+                    .any(|capability| capability == "elevation"),
+                "{name}"
+            );
+        }
+        for name in ["update_core", "refresh_core_catalog", "set_core_variant"] {
+            let options = metadata(name);
+            assert!(!options.http && !options.local, "{name}");
+            assert!(
+                !options
+                    .capabilities
+                    .iter()
+                    .chain(&options.optional_capabilities)
                     .any(|capability| capability == "elevation"),
                 "{name}"
             );

@@ -637,7 +637,9 @@ impl Tray {
             "open_app_data_dir" => {
                 crate::log_err!(ipc::system::os::open_app_data_dir(app_handle.state()))
             }
-            "open_core_dir" => crate::log_err!(ipc::system::core::open_core_dir()),
+            "open_core_dir" => {
+                crate::log_err!(ipc::system::core::open_core_dir(app_handle.state()))
+            }
             "open_logs_dir" => crate::log_err!(ipc::system::os::open_logs_dir(app_handle.state())),
             "restart_core" => restart_core(app_handle),
             "restart_app" => help::restart_application(app_handle),

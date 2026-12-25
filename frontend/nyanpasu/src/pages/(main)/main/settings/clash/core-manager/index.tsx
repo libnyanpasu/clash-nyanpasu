@@ -17,7 +17,7 @@ function RouteComponent() {
   const { canCall } = useCapabilities()
   // Remote versions are optional: switching the core alone is enough to manage.
   const canManage =
-    canCall('change_clash_core') || canCall('fetch_latest_core_versions')
+    canCall('change_clash_core') || canCall('list_core_slots_summary')
 
   return (
     <>

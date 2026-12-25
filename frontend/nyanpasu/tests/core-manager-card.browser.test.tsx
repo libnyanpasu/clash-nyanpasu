@@ -507,7 +507,7 @@ test('a host without remote versions or updates still switches cores', async ({
     },
   }
   state.switchCore.mockClear()
-  const unavailable = ['fetch_latest_core_versions', 'update_core']
+  const unavailable = ['refresh_core_catalog', 'update_core']
   const luci = {
     ...DESKTOP_CAPABILITIES,
     commands: DESKTOP_CAPABILITIES.commands.map((command) => ({

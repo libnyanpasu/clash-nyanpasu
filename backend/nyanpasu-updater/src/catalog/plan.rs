@@ -256,23 +256,6 @@ impl CoreCatalog {
         )
         .or_else(|_| manifest_core::plan_version(selected, VersionOptions::default(), &limits))
         .context(ResolveSnafu)?;
-        let render = |tag: &str| {
-            let options = DownloadOptions {
-                version: Some(tag),
-                ..Default::default()
-            };
-            manifest_core::plan_download(
-                selected,
-                DownloadOptions {
-                    mirror: Some("nyanpasu"),
-                    ..options
-                },
-                &limits,
-            )
-            .or_else(|_| manifest_core::plan_download(selected, options, &limits))
-            .context(ResolveSnafu)
-        };
-
         if let Some(remote) = version.remote() {
             let mut parts = Vec::new();
             for part in remote.parts() {
@@ -290,7 +273,7 @@ impl CoreCatalog {
             if !allowed(tag.as_ref()) {
                 return NoCommonReleaseSnafu.fail();
             }
-            let download = render(tag.as_ref())?;
+            let download = Self::render(selected, tag.as_ref())?;
             let checksum = download
                 .checksum_request()
                 .ok_or(PlanError::MissingChecksum)?;
@@ -302,8 +285,38 @@ impl CoreCatalog {
             return self.bind(download, checksum, &policy);
         }
 
-        let mut releases = version
-            .releases()
+        self.static_plan(selected, version.releases(), allowed)
+    }
+
+    fn render(selected: &SelectedArtifact<'_>, tag: &str) -> Result<DownloadPlan, PlanError> {
+        let limits = Limits::default();
+        let options = DownloadOptions {
+            version: Some(tag),
+            ..Default::default()
+        };
+        manifest_core::plan_download(
+            selected,
+            DownloadOptions {
+                mirror: Some("nyanpasu"),
+                ..options
+            },
+            &limits,
+        )
+        .or_else(|_| manifest_core::plan_download(selected, options, &limits))
+        .context(ResolveSnafu)
+    }
+
+    pub(super) fn static_plan(
+        &self,
+        selected: &SelectedArtifact<'_>,
+        releases: &[manifest_metadata::ResourceStaticReleaseTemplate],
+        allowed: impl Fn(&str) -> bool,
+    ) -> Result<ArtifactPlan, PlanError> {
+        let policy = VerifyPolicy {
+            allow_parsed: false,
+            allow_snapshot: false,
+        };
+        let mut releases = releases
             .iter()
             .filter_map(|release| {
                 let tag = release.version.as_str();
@@ -313,7 +326,7 @@ impl CoreCatalog {
             .collect::<Vec<_>>();
         releases.sort_by(|a, b| b.0.cmp_precedence(&a.0));
         for (_, tag) in releases {
-            let download = render(tag)?;
+            let download = Self::render(selected, tag)?;
             let Some(checksum) = download.checksum().cloned() else {
                 continue;
             };

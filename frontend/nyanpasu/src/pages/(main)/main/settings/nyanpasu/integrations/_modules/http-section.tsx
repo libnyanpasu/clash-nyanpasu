@@ -16,7 +16,7 @@ import {
   useCapabilities,
 } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
-import { PlatformDesktop, useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useRuntime } from '@nyanpasu/platform/react'
 import {
   useClashInfo,
   useHttpServerStatus,
@@ -24,13 +24,22 @@ import {
 } from '@nyanpasu/query'
 import type { HttpServerFault } from '@nyanpasu/rpc/types'
 import { Link } from '@tanstack/react-router'
+import { useHttpServerOrigin } from '../../_modules/web-ui-origin'
 import RpcExampleItem from './rpc-example-dialog'
 
 type HttpServerStatusQuery = ReturnType<typeof useHttpServerStatus>
 
 const REMOTE_ACCESS_PATH = '/main/settings/nyanpasu/remote-access'
 
-function HttpServerDescription({ status }: { status: HttpServerStatusQuery }) {
+function HttpServerDescription({
+  status,
+  origin,
+}: {
+  status: HttpServerStatusQuery
+  origin: string | null
+}) {
+  const { bridge } = useRuntime()
+
   const faultMessages = {
     port_in_use: m.settings_remote_access_fault_port_in_use(),
     bind_failed: m.settings_remote_access_fault_bind_failed(),
@@ -59,7 +68,8 @@ function HttpServerDescription({ status }: { status: HttpServerStatusQuery }) {
 
   if (status.data.url != null) {
     return m.settings_integrations_http_server_running({
-      url: status.data.url,
+      // The reported address is the router's own loopback, which a LuCI visitor cannot open.
+      url: (bridge === 'luci' && origin) || status.data.url,
     })
   }
 
@@ -67,8 +77,8 @@ function HttpServerDescription({ status }: { status: HttpServerStatusQuery }) {
 }
 
 /**
- * A row leading to the remote access page, which owns what it summarizes. Only the desktop app
- * offers that page, so elsewhere the row only shows its summary.
+ * A row leading to the remote access page, which owns what it summarizes. A caller who may not
+ * manage remote access only sees the summary.
  */
 function RemoteAccessRow({
   title,
@@ -79,10 +89,9 @@ function RemoteAccessRow({
   description: ReactNode
   'data-slot': string
 }) {
-  const isDesktop = useMatchesPlatform({ surface: 'desktop' })
-  const { hasPermission } = useCapabilities()
+  const { canCall } = useCapabilities()
 
-  if (isDesktop && hasPermission('remote:write')) {
+  if (canCall('set_remote_access')) {
     return (
       <ItemAction
         asChild
@@ -163,13 +172,9 @@ function ClashApiItem() {
  * public API yet, and the note below says so.
  */
 export default function HttpSection() {
-  const isDesktop = useMatchesPlatform({ surface: 'desktop' })
   const status = useHttpServerStatus()
-
-  // A browser reaches the server at the address it loaded the page from; the reported origin is
-  // the host's loopback.
-  const serverOrigin = status.data?.url ?? null
-  const origin = isDesktop ? serverOrigin : window.location.origin
+  const origin = useHttpServerOrigin()
+  const running = status.data?.url != null
 
   return (
     <ItemSection data-slot="integrations-http-section">
@@ -184,18 +189,16 @@ export default function HttpSection() {
           <RemoteAccessRow
             data-slot="integrations-http-server"
             title={m.settings_integrations_http_server_title()}
-            description={<HttpServerDescription status={status} />}
+            description={
+              <HttpServerDescription status={status} origin={origin} />
+            }
           />
 
-          <PlatformDesktop>
-            <RequireCapability permission="remote:read">
-              <AccessTokensItem />
-            </RequireCapability>
-          </PlatformDesktop>
+          <RequireCapability command="list_remote_access_tokens">
+            <AccessTokensItem />
+          </RequireCapability>
 
-          {serverOrigin != null && origin != null && (
-            <RpcExampleItem origin={origin} />
-          )}
+          {origin != null && <RpcExampleItem origin={origin} />}
 
           <RequireCapability permission="settings:read">
             <ClashApiItem />
@@ -203,7 +206,7 @@ export default function HttpSection() {
         </ItemGroup>
 
         <Alert data-slot="integrations-public-api-note" role="note" tone="info">
-          {serverOrigin != null
+          {running
             ? m.settings_integrations_http_public_api_note()
             : m.settings_integrations_http_public_api_note_off()}
         </Alert>

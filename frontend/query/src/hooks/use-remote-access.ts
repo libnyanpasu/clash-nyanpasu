@@ -1,5 +1,6 @@
 import type {
   CreateRemoteAccessTokenRequest,
+  Grant,
   HttpAccessConfig,
 } from '@nyanpasu/rpc/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -90,6 +91,15 @@ export function useRemoteAccess() {
     },
   })
 
+  const codeCommand = api.mutations.issueHttpLaunchCode()
+  /** A single-use sign-in code, for a page that opens the web interface itself. */
+  const issueLaunchCode = useMutation({
+    mutationKey: codeCommand.mutationKey,
+    mutationFn: async (grant: Grant) =>
+      await invokeMutation(codeCommand, { grant }),
+    gcTime: 0,
+  })
+
   return {
     status,
     /** The committed settings, not the listener: a failed bind leaves them on. */
@@ -98,6 +108,7 @@ export function useRemoteAccess() {
     update,
     resetCertificate,
     openInBrowser,
+    issueLaunchCode,
   }
 }
 
@@ -180,7 +191,13 @@ export function useRemoteAccessCertificate() {
     mutationFn: async () => await invokeMutation(exportCommand),
   })
 
-  return { query, openInViewer, exportAuthority }
+  const pemOptions = api.queries.getRemoteAccessAuthorityPem()
+  /** Reads the root as PEM text, for a page that saves it itself. */
+  const readAuthorityPem = useMutation({
+    mutationFn: async () => await invokeQuery(pemOptions),
+  })
+
+  return { query, openInViewer, exportAuthority, readAuthorityPem }
 }
 
 /**

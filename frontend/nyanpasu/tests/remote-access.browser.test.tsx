@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react'
 import { permits } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatDate } from '@/utils/date'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import { HTTP_COMMANDS } from '@nyanpasu/rpc'
 import type {
   AccessTokenSummary,
@@ -19,7 +20,11 @@ import AccessTokens from '../src/pages/(main)/main/settings/nyanpasu/remote-acce
 import BrowserSessions from '../src/pages/(main)/main/settings/nyanpasu/remote-access/_modules/browser-sessions'
 import GrantReach from '../src/pages/(main)/main/settings/nyanpasu/remote-access/_modules/grant-reach'
 import ServerSettings from '../src/pages/(main)/main/settings/nyanpasu/remote-access/_modules/server-settings'
-import { AllPermissions, withPermissions } from './all-permissions'
+import {
+  AllPermissions,
+  LuciPermissions,
+  withPermissions,
+} from './all-permissions'
 
 const dialogs = vi.hoisted(() => ({
   ask: vi.fn(async () => true),
@@ -90,7 +95,12 @@ async function mount(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const Wrapper = rpcWrapper(testRpc.rpc, client)
-  const view = await render(<Wrapper>{ui}</Wrapper>, { wrapper })
+  const view = await render(
+    <PlatformProvider platform={{ surface: 'desktop', clientOs: 'windows' }}>
+      <Wrapper>{ui}</Wrapper>
+    </PlatformProvider>,
+    { wrapper },
+  )
   onTestFinished(async () => {
     await view.unmount()
     client.clear()
@@ -1055,9 +1065,7 @@ test('browser sessions name their token and are revoked by id', async ({
   await vi.waitFor(() => expect(revoked).toHaveBeenCalledWith({ id: 's2' }))
 })
 
-test('the page is offered to the desktop app alone', async ({
-  onTestFinished,
-}) => {
+test('the page is not offered over HTTP', async ({ onTestFinished }) => {
   const Page = Route.options.component!
   const remote = await mount(
     onTestFinished,
@@ -1096,4 +1104,182 @@ test('the page is offered to the desktop app alone', async ({
       }),
     )
     .toBeVisible()
+})
+
+const router = (ui: React.ReactNode) => (
+  <PlatformProvider
+    platform={{ surface: 'browser', clientOs: 'linux', backendHost: 'openwrt' }}
+    bridge="luci"
+  >
+    {ui}
+  </PlatformProvider>
+)
+
+const routerHttp = {
+  enabled: true,
+  port: 12345,
+  listen: 'lan',
+  tls: 'self_signed',
+  auth: 'required',
+  lan_allow: ['192.168.1.0/24'],
+}
+
+const routerStatus = {
+  ...on,
+  url: 'https://127.0.0.1:12345/',
+  tls: { fingerprint: 'AA', not_after_ms: 0 },
+}
+
+test('a router offers only what its policy allows', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(
+    onTestFinished,
+    router(<ServerSettings />),
+    { get_http_server_status: () => routerStatus },
+    routerHttp,
+    LuciPermissions,
+  )
+
+  await expect
+    .element(view.getByText('https://192.168.1.20:12345/', { exact: true }))
+    .toBeVisible()
+  // The visitor's browser would look for the loopback address on their own computer.
+  expect(view.getByText('https://127.0.0.1:12345/').query()).toBeNull()
+  expect(
+    view
+      .getByRole('switch', { name: m.settings_remote_access_tls_title() })
+      .query(),
+  ).toBeNull()
+  expect(
+    view.container.querySelector('[data-slot="remote-access-auth"]'),
+  ).toBeNull()
+
+  await view
+    .getByRole('combobox', { name: m.settings_remote_access_listen_title() })
+    .click()
+  await expect.element(view.getByRole('option').first()).toBeVisible()
+  expect(
+    view
+      .getByRole('option')
+      .elements()
+      .map((option) => option.textContent),
+  ).toEqual([
+    m.settings_remote_access_listen_router(),
+    m.settings_remote_access_listen_lan(),
+  ])
+})
+
+test('a router grants tokens the viewer or operator role alone', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(
+    onTestFinished,
+    router(<AccessTokens />),
+    {},
+    routerHttp,
+    LuciPermissions,
+  )
+
+  await view
+    .getByRole('button', { name: m.settings_remote_access_token_create() })
+    .click()
+  await view
+    .getByRole('combobox', { name: m.settings_remote_access_token_grant() })
+    .click()
+  await expect.element(view.getByRole('option').first()).toBeVisible()
+  expect(view.getByRole('option').elements()).toHaveLength(2)
+})
+
+test('a router exports its root as a download and has no system viewer', async ({
+  onTestFinished,
+}) => {
+  const certificate = {
+    subject: 'CN=root',
+    issuer: 'CN=root',
+    serial: '01',
+    not_before_ms: 0,
+    not_after_ms: 1,
+    dns_names: [],
+    ip_addresses: [],
+    signature_algorithm: 'ECDSA',
+    public_key_algorithm: 'EC',
+    sha256: 'AA',
+    sha1: 'BB',
+  }
+  const download = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => {})
+  const createUrl = vi.spyOn(URL, 'createObjectURL')
+  onTestFinished(() => {
+    download.mockRestore()
+    createUrl.mockRestore()
+  })
+  const { view, testRpc } = await mount(
+    onTestFinished,
+    router(<ServerSettings />),
+    {
+      get_http_server_status: () => routerStatus,
+      get_remote_access_certificate: () => ({
+        authority: certificate,
+        leaf: null,
+      }),
+      get_remote_access_authority_pem: () => 'PEM TEXT',
+    },
+    routerHttp,
+    LuciPermissions,
+  )
+
+  await view
+    .getByRole('button', {
+      name: m.settings_remote_access_certificate_export(),
+    })
+    .click()
+  await vi.waitFor(() => expect(download).toHaveBeenCalledOnce())
+  expect(await (createUrl.mock.calls[0][0] as Blob).text()).toBe('PEM TEXT')
+  expect(testRpc.invoke).not.toHaveBeenCalledWith(
+    'export_remote_access_authority',
+    expect.anything(),
+  )
+
+  await view
+    .getByRole('button', {
+      name: m.settings_remote_access_certificate_details(),
+    })
+    .click()
+  await expect.element(view.getByRole('dialog')).toBeVisible()
+  expect(
+    view
+      .getByRole('button', {
+        name: m.settings_remote_access_certificate_open_viewer(),
+      })
+      .query(),
+  ).toBeNull()
+})
+
+test('over a plain HTTP LuCI no sign-in code is requested', async ({
+  onTestFinished,
+}) => {
+  // The test page itself is served over HTTP.
+  expect(window.location.protocol).toBe('http:')
+  const { view, testRpc } = await mount(
+    onTestFinished,
+    router(<ServerSettings />),
+    { get_http_server_status: () => routerStatus },
+    routerHttp,
+    LuciPermissions,
+  )
+
+  await expect
+    .element(view.getByText(m.settings_remote_access_open_needs_https()))
+    .toBeVisible()
+  await expect
+    .element(
+      view.getByRole('button', { name: m.settings_remote_access_open() }),
+    )
+    .toBeDisabled()
+  expect(testRpc.invoke).not.toHaveBeenCalledWith(
+    'issue_http_launch_code',
+    expect.anything(),
+  )
 })

@@ -777,6 +777,25 @@ async fn an_installer_handoff_excludes_selection_and_replacement_until_release()
 }
 
 #[tokio::test]
+async fn explicit_enrollment_cannot_fall_back_to_a_local_install() {
+    let f = Fixture::new(false, false).await;
+    let (mut artifact, _) = f.artifact(ClashCore::Mihomo);
+    artifact.enroll_service = true;
+    assert!(matches!(
+        f.client.inner.reconciler.replace_binary(artifact).await,
+        Err(RuntimeError::InstallCoreBinary {
+            source: nyanpasu_contracts::core_install::InstallCoreBinaryError::Service {
+                committed: false,
+                ..
+            }
+        })
+    ));
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
+    assert!(f.endpoint.checked().is_empty());
+    assert_eq!(f.endpoint.submissions(), 0);
+}
+
+#[tokio::test]
 async fn unverified_builds_reach_neither_preflight_nor_installation() {
     let f = Fixture::new(false, false).await;
     let core = ClashCore::MihomoAlpha;

@@ -18,6 +18,7 @@ import { useActivityControls } from '../activity-controls'
 
 type Download = {
   core: ClashCore
+  enrollService: boolean
   item?: ClashCoresDetail | null
   api: ReturnType<typeof useClashCores>
 }
@@ -97,7 +98,10 @@ export function CoreDownloads({ children }: PropsWithChildren) {
     const ticket: Ticket = { ...download, early: new Map() }
     tickets.current.set(core, ticket)
     try {
-      const id = await api.updateCore.mutateAsync(core)
+      const id = await api.updateCore.mutateAsync({
+        coreType: core,
+        enrollService: download.enrollService,
+      })
       if (id == null) throw Error(m.settings_about_update_failed())
       if (!alive.current) return
       ticket.run = String(id)
@@ -148,9 +152,18 @@ export function useCoreUpdateTask(
     (task) =>
       task.run_ref.kind === 'core_download' && task.run_ref.core === core,
   )
-  const task = useBlockTask('core-manager-update-' + core, async () => {
-    if (core && !active) await downloads.run({ core, item, api })
-  })
+  const task = useBlockTask(
+    'core-manager-update-' + core,
+    async (enrollService?: boolean) => {
+      if (core && !active)
+        await downloads.run({
+          core,
+          item,
+          api,
+          enrollService: enrollService ?? false,
+        })
+    },
+  )
   let progress = 0
   let stateLabel: string | null = null
   const bytes = active?.progress

@@ -816,6 +816,7 @@
   "settings_clash_core_manager_save": "Save selection",
   "settings_clash_core_manager_save_success": "Selection saved. The installed core is unchanged.",
   "settings_clash_core_manager_install": "Install selected variant",
+  "settings_clash_core_manager_enroll": "Install and register with the service",
   "settings_clash_core_manager_installed": "Installed",
   "settings_clash_core_manager_ignored": "A loose copy in the data folder was ignored.",
   "settings_clash_core_manager_service": "Service mode requires separate verification by the service.",

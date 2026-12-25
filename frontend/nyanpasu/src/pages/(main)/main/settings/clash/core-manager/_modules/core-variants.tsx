@@ -12,7 +12,11 @@ import { RadioCard, RadioGroup } from '@nyanpasu/ui/radio-group'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { coreBlockMessage } from '@/utils/core-compatibility'
-import type { ClashCoresDetail } from '@nyanpasu/query'
+import {
+  useServiceStatus,
+  useSetting,
+  type ClashCoresDetail,
+} from '@nyanpasu/query'
 import type {
   CatalogSlot_Serialize,
   ChecksumKind,
@@ -80,7 +84,27 @@ function variantKey(ids: string[]) {
 type VariantActions = {
   locked: boolean
   onSave: (tags: string[]) => void
-  onInstall: () => void
+  onInstall: (enrollService: boolean) => void
+}
+
+function ServiceEnrollment({
+  locked,
+  onInstall,
+}: Pick<VariantActions, 'locked' | 'onInstall'>) {
+  const { data: service } = useServiceStatus()
+  if (service?.phase !== 'ready' || service.compat.kind !== 'compatible')
+    return null
+  return (
+    <Button
+      variant="tonal"
+      className="h-auto min-h-10 w-full py-2.5 whitespace-normal"
+      disabled={locked}
+      onClick={() => onInstall(true)}
+    >
+      <VerifiedUserRounded className="size-4" aria-hidden />
+      {m.settings_clash_core_manager_enroll()}
+    </Button>
+  )
 }
 
 function VariantChoices({
@@ -90,6 +114,7 @@ function VariantChoices({
   onInstall,
 }: VariantActions & { catalog: CatalogSlot_Serialize }) {
   const { canCall } = useCapabilities()
+  const { value: serviceMode } = useSetting('enable_service_mode')
   const selected = variantKey(catalog.selected_tags)
   const [draft, setDraft] = useState(selected)
   const options = catalog.variants.map((variant) => ({
@@ -194,11 +219,17 @@ function VariantChoices({
             variant="flat"
             className="h-auto min-h-10 w-full py-2.5 whitespace-normal"
             disabled={disabled}
-            onClick={onInstall}
+            onClick={() => onInstall(false)}
           >
             <DownloadRounded className="size-4" aria-hidden />
             {m.settings_clash_core_manager_install()}
           </Button>
+
+          {serviceMode === false &&
+            choice?.checksum === 'authoritative' &&
+            canCall('get_service_status_summary') && (
+              <ServiceEnrollment locked={disabled} onInstall={onInstall} />
+            )}
         </div>
       )}
     </div>

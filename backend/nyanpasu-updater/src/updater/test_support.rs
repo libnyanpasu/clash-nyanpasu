@@ -25,7 +25,7 @@ impl UpdaterBackend for ReadyBackend {
     async fn prepare(
         &self,
         core: ClashCore,
-        _selection: CoreSelection,
+        selection: CoreSelection,
         progress: UpdaterProgress,
         _shutdown: &CancellationToken,
     ) -> Result<PreparedCoreBinary> {
@@ -34,6 +34,7 @@ impl UpdaterBackend for ReadyBackend {
         std::fs::write(&source, b"core binary")?;
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
+            enroll_service: selection.enroll_service,
             evidence: None,
             target: core,
             source,

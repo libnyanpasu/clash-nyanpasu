@@ -780,6 +780,7 @@
   "settings_clash_core_manager_save": "保存选择",
   "settings_clash_core_manager_save_success": "已保存选择，当前内核未更改。",
   "settings_clash_core_manager_install": "安装所选变体",
+  "settings_clash_core_manager_enroll": "安装并交由服务验证收录",
   "settings_clash_core_manager_installed": "已安装",
   "settings_clash_core_manager_ignored": "已忽略数据目录中的散装副本。",
   "settings_clash_core_manager_service": "服务模式需由服务单独验证并收录。",

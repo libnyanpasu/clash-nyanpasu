@@ -49,6 +49,12 @@ pub async fn set_core_variant(
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), expose = [])]
 #[tauri::command]
 #[specta::specta]
-pub async fn update_core(client: State<'_, NyanpasuClient>, core_type: ClashCore) -> Result<usize> {
-    Ok(client.download_core_update(core_type).await?)
+pub async fn update_core(
+    client: State<'_, NyanpasuClient>,
+    core_type: ClashCore,
+    enroll_service: bool,
+) -> Result<usize> {
+    Ok(client
+        .download_core_update(core_type, enroll_service)
+        .await?)
 }

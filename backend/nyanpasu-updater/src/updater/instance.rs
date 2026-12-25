@@ -234,6 +234,7 @@ impl UpdaterBackend for HttpUpdaterBackend {
         };
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
+            enroll_service: selection.enroll_service,
             evidence: Some(plan.evidence()),
             target: core_type,
             source,

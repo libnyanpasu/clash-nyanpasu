@@ -780,6 +780,7 @@
   "settings_clash_core_manager_save": "선택 저장",
   "settings_clash_core_manager_save_success": "선택을 저장했습니다. 현재 코어는 변경되지 않았습니다.",
   "settings_clash_core_manager_install": "선택한 변형 설치",
+  "settings_clash_core_manager_enroll": "설치 후 서비스에 등록",
   "settings_clash_core_manager_installed": "설치됨",
   "settings_clash_core_manager_ignored": "데이터 폴더의 관리되지 않는 복사본은 무시했습니다.",
   "settings_clash_core_manager_service": "서비스 모드에서는 별도 검증과 등록이 필요합니다.",

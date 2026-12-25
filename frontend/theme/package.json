@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./spec": "./src/spec.ts",
+    "./wasm": "./src/wasm.ts",
     "./styles/*": "./src/styles/*"
   },
   "dependencies": {

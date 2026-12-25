@@ -210,6 +210,11 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     package: 'nyanpasu-os',
     forbids: ['nyanpasu-ipc', 'nyanpasu-core-manager'],
   },
+  {
+    package: 'nyanpasu-theme-wasm',
+    forbids: GUI,
+    allowedWorkspace: ['nyanpasu-theme-wasm'],
+  },
   // Shells claim it before composing anything, so it stands on no workspace package.
   {
     package: 'nyanpasu-single-instance',

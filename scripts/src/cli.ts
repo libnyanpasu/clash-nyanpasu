@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { cleanTargetCommand } from './artifacts/clean-target.ts'
 import { storagePreflightCommand } from './artifacts/storage-preflight.ts'
 import { changedPartsCommand } from './ci/changed-parts.ts'
+import { generateThemeWasmCommand } from './generate/theme-wasm/generate-theme-wasm.ts'
 import {
   CliUsageError,
   createCliRouter,
@@ -177,6 +178,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Render bundled cat tray icons from frontend logo SVGs',
         'generate/tray-icons/generate-tray-icons.ts',
       ),
+      {
+        kind: 'command',
+        name: 'theme-wasm',
+        command: generateThemeWasmCommand,
+      },
       script(
         'manifest',
         'Resolve and write latest core versions to the version manifest',

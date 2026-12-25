@@ -7707,6 +7707,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nyanpasu-theme"
+version = "0.1.0"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657#432194b727e4902b872dabf4279b4a72f2206657"
+dependencies = [
+ "nyanpasu-color",
+ "serde",
+]
+
+[[package]]
+name = "nyanpasu-theme-wasm"
+version = "0.1.0"
+dependencies = [
+ "nyanpasu-color",
+ "nyanpasu-theme",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "nyanpasu-traffic"
 version = "0.1.0"
 dependencies = [

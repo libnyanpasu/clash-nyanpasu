@@ -634,6 +634,28 @@ test('single instance stands on libraries only, with no workspace or GUI package
   )
 })
 
+test('the WebAssembly theme build stands on no workspace package', () => {
+  const workspaceMembers = ['nyanpasu-theme-wasm', 'nyanpasu-config']
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme-wasm',
+      'nyanpasu-theme-wasm v0.1.0\nnyanpasu-theme v0.1.0\nnyanpasu-color v0.1.0\nwasm-bindgen v0.2\n',
+      undefined,
+      workspaceMembers,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    dependencyViolations(
+      'nyanpasu-theme-wasm',
+      'nyanpasu-theme-wasm v0.1.0\nnyanpasu-config v0.1.0\n',
+      undefined,
+      workspaceMembers,
+    ),
+    ['nyanpasu-theme-wasm must not depend on nyanpasu-config'],
+  )
+})
+
 test('the RPC macro stands on syntax libraries only, with no workspace package', () => {
   const workspaceMembers = [
     'nyanpasu-rpc-macro',

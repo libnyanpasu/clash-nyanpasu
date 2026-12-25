@@ -20,6 +20,7 @@ members = [
   'nyanpasu-paths',
   'nyanpasu-helper',
   'nyanpasu-config',
+  'nyanpasu-theme-wasm',
   'nyanpasu-contracts',
   'nyanpasu-persistence',
   'nyanpasu-profile-io',
@@ -88,6 +89,7 @@ nyanpasu-log-preview = { path = 'nyanpasu-runtime/crates/nyanpasu-utils/log-prev
 # to one version across them.
 nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 
 # --- forks ---
 # `rev` values are the commits Cargo.lock already resolved.

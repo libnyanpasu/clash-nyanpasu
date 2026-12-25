@@ -746,6 +746,17 @@ test('dns_elevation_refusal_uses_the_elevation_message', () => {
   ).toBe(m.error_elevation_authorize())
 })
 
+test('a local core commit with a pending service confirmation is reported separately', () => {
+  expect(
+    ipcErrorMessage(
+      runtime({
+        kind: 'install_core_binary',
+        source: { kind: 'service', core: 'mihomo', committed: true },
+      }),
+    ),
+  ).toBe(m.error_runtime_core_service_pending())
+})
+
 test('a failed core verification prompts a fresh download', () => {
   expect(
     ipcErrorMessage(

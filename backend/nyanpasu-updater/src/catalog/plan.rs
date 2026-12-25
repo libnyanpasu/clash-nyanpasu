@@ -83,8 +83,8 @@ impl ArtifactPlan {
 
     /// Immutable proof for service ingestion during the install transaction.
     #[must_use]
-    pub fn evidence(&self) -> &SignedCatalog {
-        &self.pair
+    pub fn evidence(&self) -> Arc<SignedCatalog> {
+        Arc::clone(&self.pair)
     }
 
     /// Check the staged program's version on its native host after archive verification.
@@ -94,10 +94,7 @@ impl ArtifactPlan {
         source: &Path,
         digest: BinarySha256,
     ) -> anyhow::Result<CoreIdentity> {
-        let argument = match slot {
-            ClashCore::ClashRs | ClashCore::ClashRsAlpha => "-V",
-            _ => "-v",
-        };
+        let argument = nyanpasu_contracts::core_compat::version_flag(slot);
         let mut command = tokio::process::Command::new(source);
         #[cfg(windows)]
         command.creation_flags(0x08000000);

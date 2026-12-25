@@ -552,8 +552,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             )),
             os_proxy,
             binary_installer: adapters.installer,
-            core_versions: Arc::new(nyanpasu_os::core_version::ProcessCoreVersionReader::new(
-                Arc::new(InstalledCores(paths.clone())),
+            core_versions: Arc::new(nyanpasu_os::core_version::CorePrograms::filesystem(
+                paths.clone(),
             )),
             effects,
             window: None,
@@ -630,27 +630,6 @@ fn system_proxy_source() -> Arc<dyn SystemProxySource> {
     }
 
     Arc::new(NoSystemProxy)
-}
-
-/// The cores the runtime starts, found the same way.
-struct InstalledCores(PathResolver);
-
-impl nyanpasu_contracts::core_version::CoreBinarySource for InstalledCores {
-    fn core_binary(
-        &self,
-        core: nyanpasu_config::application::ClashCore,
-    ) -> Result<PathBuf, nyanpasu_contracts::core_version::CoreVersionError> {
-        let core_type: nyanpasu_utils::core::CoreType = (&core).into();
-        let path = self
-            .0
-            .find_binary_path(core_type.get_executable_name())
-            .map_err(anyhow::Error::from);
-        snafu::ResultExt::context(
-            path,
-            nyanpasu_contracts::core_version::RunCoreVersionSnafu { core },
-        )
-        .map(Into::into)
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -777,9 +756,9 @@ fn host_adapters(
                 Arc::new(FsProfileContentSource::new(
                     paths.app_profiles_dir().into_std_path_buf(),
                 )),
-                Arc::new(move |core| {
-                    nyanpasu_core::actor_v2::local_host::core_spec(core, &spec_paths)
-                }),
+                nyanpasu_core::actor_v2::local_host::resolver(Arc::new(
+                    nyanpasu_os::core_version::CorePrograms::filesystem(spec_paths),
+                )),
                 runtime_paths.clone(),
                 script_runner_factory,
             )

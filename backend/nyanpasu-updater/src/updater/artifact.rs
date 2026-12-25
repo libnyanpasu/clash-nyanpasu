@@ -8,6 +8,8 @@ use tempfile::TempDir;
 pub struct PreparedCoreBinary {
     pub target: nyanpasu_config::application::ClashCore,
     pub source: PathBuf,
+    /// Exact signed pair. The original archive remains inside staging until commit.
+    pub evidence: Option<Arc<crate::catalog::SignedCatalog>>,
     pub record: nyanpasu_contracts::core_compat::InstalledCoreRecord,
     pub staging: Arc<TempDir>,
     pub progress: Arc<dyn BinaryInstallProgress>,

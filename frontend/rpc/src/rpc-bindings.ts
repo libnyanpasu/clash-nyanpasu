@@ -5807,6 +5807,14 @@ export type CoreErrorKind =
   | 'config_check_failed'
   | 'config_not_found'
   | 'binary_not_found'
+  | 'core_not_ingested'
+  | 'busy'
+  | 'unsupported_slot'
+  | 'binary_hash_mismatch'
+  | 'ingest_rejected'
+  | 'unknown_build'
+  | 'too_old'
+  | 'too_new'
   /**  The config could not be parsed or canonicalized. */
   | 'invalid_config'
   /**
@@ -6234,7 +6242,9 @@ export type CoreLogsSummaryChanged_Serialize = {
 export type CoreRunIntent = 'running' | 'stopped'
 
 /**  A failure of locating the binary a core is started from. */
-export type CoreSpecError = { kind: 'find_core_binary'; core: string }
+export type CoreSpecError =
+  | { kind: 'core_block'; core: string; reason: BlockReason }
+  | { kind: 'find_core_binary'; core: string }
 
 export type CoreState = CoreState_Serialize | CoreState_Deserialize
 
@@ -8096,6 +8106,7 @@ export type InstallCoreBinaryError =
       required: number
       available: number
     }
+  | { kind: 'service'; core: string; committed: boolean }
   | { kind: 'invalid_record'; core: string }
   | { kind: 'storage'; core: string }
 
@@ -12813,6 +12824,7 @@ export type PublicInstallCoreBinaryKind_Deserialize =
       required: number
       available: number
     }
+  | { kind: 'service'; core: ClashCore_Deserialize; committed: boolean }
   | { kind: 'invalid_record'; core: ClashCore_Deserialize }
   | { kind: 'storage'; core: ClashCore_Deserialize }
 
@@ -12824,6 +12836,7 @@ export type PublicInstallCoreBinaryKind_Serialize =
       required: number
       available: number
     }
+  | { kind: 'service'; core: ClashCore_Serialize; committed: boolean }
   | { kind: 'invalid_record'; core: ClashCore_Serialize }
   | { kind: 'storage'; core: ClashCore_Serialize }
 
@@ -15207,6 +15220,9 @@ export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
 
+/**  The digest of the executable, independent of its packaging. */
+export type Sha256Hex = string
+
 /**  A lower-priority source that also names a directory, elsewhere. */
 export type ShadowedSource = {
   source: DirSource
@@ -15438,6 +15454,7 @@ export type StatisticWidgetVariant = 'large' | 'small'
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
   runtime_infos: RuntimeInfos
@@ -15453,6 +15470,7 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize
   runtime_infos: RuntimeInfos
@@ -16638,8 +16656,6 @@ export type TransparentProxyDiagnostics_Deserialize =
       kind: 'available'
       diagnostics: NetworkTransparentProxyDiagnostics_Deserialize
     }
-  /**  An installed service predates the diagnostics endpoint. */
-  | { kind: 'update_required' }
   /**  The host is not Linux or does not run the privileged service. */
   | { kind: 'unsupported' }
 
@@ -16650,8 +16666,6 @@ export type TransparentProxyDiagnostics_Serialize =
       kind: 'available'
       diagnostics: NetworkTransparentProxyDiagnostics_Serialize
     }
-  /**  An installed service predates the diagnostics endpoint. */
-  | { kind: 'update_required' }
   /**  The host is not Linux or does not run the privileged service. */
   | { kind: 'unsupported' }
 

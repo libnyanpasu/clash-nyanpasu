@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use nyanpasu_config::application::NyanpasuAppConfig;
-use nyanpasu_contracts::core_install::{
-    BinaryInstaller, CoreBinaryCompanionPaths, CoreBinaryInstallRequest,
+use nyanpasu_contracts::{
+    core_compat::BlockReason,
+    core_install::{BinaryInstaller, CoreBinaryCompanionPaths, CoreBinaryInstallRequest},
 };
 use nyanpasu_core_manager::{CoreError, CoreErrorKind, CoreKind};
 use nyanpasu_state_engine::StateSnapshot;
@@ -46,6 +47,7 @@ pub(in crate::client) struct CoreLifecycleWorkflow {
     /// facade's commits and never writes the domain itself.
     pub application: StateSnapshot<NyanpasuAppConfig>,
     pub core: CoreFacade,
+    pub versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     pub installer: Arc<dyn BinaryInstaller>,
     pub runtime: runtime::RuntimeSnapshotStore,
     /// The session's port bindings. The workflow is the only writer: it
@@ -390,6 +392,7 @@ impl CoreLifecycleWorkflow {
         } = prepared;
         let spec = preparation
             .core_spec(&snapshot.target_core)
+            .await
             .map_err(|source| RuntimeError::ResolveCoreBinary {
                 source,
                 candidate_snapshot_id: None,
@@ -505,7 +508,8 @@ impl CoreLifecycleWorkflow {
     pub(in crate::client) async fn replace_binary(
         &mut self,
         artifact: &PreparedCoreBinary,
-        desired: nyanpasu_config::application::ClashCore,
+        service_requested: bool,
+        intent: &crate::actor_v2::intent::RuntimeIntent,
     ) -> Result<RestartIntent, RuntimeError> {
         let status = self
             .core
@@ -529,7 +533,109 @@ impl CoreLifecycleWorkflow {
         let target_type: nyanpasu_utils::core::CoreType = (&artifact.target).into();
         let needs_stop = not_proven_stopped
             && (applied_kind.is_none() || applied_kind == wire_core_type_to_kind(&target_type));
-        let restart = desired == artifact.target || needs_stop;
+        let service_error = |error: CoreError| RuntimeError::InstallCoreBinary {
+            source: nyanpasu_contracts::core_install::InstallCoreBinaryError::Service {
+                core: artifact.target,
+                committed: false,
+                source: anyhow::anyhow!(error.to_string()),
+            },
+        };
+        let core_spec =
+            crate::actor_v2::local_host::candidate_spec(artifact).map_err(|source| {
+                RuntimeError::ResolveCoreBinary {
+                    source,
+                    candidate_snapshot_id: None,
+                }
+            })?;
+        let endpoint = if status.host == ExecutionHost::Service || service_requested {
+            self.core.service_store().await.map_err(service_error)?
+        } else {
+            self.core.local_endpoint()
+        };
+        let ticket = if endpoint.host() == ExecutionHost::Service {
+            endpoint.stage_core(artifact).await.map_err(service_error)?
+        } else {
+            None
+        };
+        use crate::actor_v2::endpoint::{CheckSubmission, CheckSupport};
+        let installed = match endpoint
+            .check_config(CheckSubmission {
+                core_type: target_type,
+                core_spec,
+                bundle: None,
+                transaction: ticket.as_ref().map(|ticket| ticket.transaction),
+                config_bytes: intent.config_text.as_bytes().to_vec(),
+                digest: intent.digest.clone(),
+            })
+            .await
+        {
+            CheckSupport::Ran(Ok(())) => self.commit_binary(artifact, needs_stop).await,
+            // A new host can save settings before its first core exists. Keep the
+            // verified program available to diagnose and correct those settings.
+            CheckSupport::Ran(Err(error))
+                if endpoint.host() == ExecutionHost::Local
+                    && error.kind == Some(CoreErrorKind::ConfigCheckFailed)
+                    && matches!(
+                        self.versions.resolve(artifact.target).await,
+                        Err(BlockReason::Missing | BlockReason::InvalidRecord)
+                    ) =>
+            {
+                self.commit_binary(artifact, needs_stop).await
+            }
+            CheckSupport::Ran(Err(error)) => Err(RuntimeError::CoreRejectedConfig {
+                core_kind: error.kind,
+                message: error.message,
+                candidate_snapshot_id: None,
+            }),
+            CheckSupport::Unsupported { reason } => Err(RuntimeError::ConfigurationNotInEffect {
+                reason,
+                candidate_snapshot_id: None,
+            }),
+        };
+        if let Some(mut ticket) = ticket {
+            ticket.commit = installed.is_ok();
+            if let Err(error) = endpoint.finish_core(&ticket).await {
+                if ticket.commit {
+                    return Err(RuntimeError::InstallCoreBinary {
+                        source: nyanpasu_contracts::core_install::InstallCoreBinaryError::Service {
+                            core: artifact.target,
+                            committed: true,
+                            source: anyhow::anyhow!(error.to_string()),
+                        },
+                    });
+                }
+                tracing::warn!(%error,"could not discard service core candidate");
+            }
+        }
+        installed?;
+        Ok(if needs_stop {
+            RestartIntent::Owed
+        } else {
+            RestartIntent::NotOwed
+        })
+    }
+
+    async fn commit_binary(
+        &mut self,
+        artifact: &PreparedCoreBinary,
+        needs_stop: bool,
+    ) -> Result<(), RuntimeError> {
+        // Selection may have changed during download. A damaged or absent copy
+        // has no verified identity and must remain repairable.
+        if !artifact.target.is_alpha()
+            && let Ok(installed) = self.versions.resolve(artifact.target).await
+            && !installed
+                .identity
+                .allows_replacement(artifact.target, artifact.record.identity.version())
+        {
+            return Err(RuntimeError::ResolveCoreBinary {
+                source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                    core: artifact.target,
+                    reason: BlockReason::NoCommonRelease,
+                },
+                candidate_snapshot_id: None,
+            });
+        }
         let request = CoreBinaryInstallRequest {
             target: artifact.target,
             source: artifact.source.clone(),
@@ -568,12 +674,7 @@ impl CoreLifecycleWorkflow {
         self.installer
             .install(&request)
             .await
-            .context(InstallCoreBinarySnafu)?;
-        Ok(if restart {
-            RestartIntent::Owed
-        } else {
-            RestartIntent::NotOwed
-        })
+            .context(InstallCoreBinarySnafu)
     }
 }
 

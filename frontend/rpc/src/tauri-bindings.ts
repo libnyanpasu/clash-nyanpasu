@@ -1942,6 +1942,9 @@ export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
 
+/**  The digest of the executable, independent of its packaging. */
+export type Sha256Hex = string
+
 export type SourceOrigin =
   'scheduled_refresh' | 'manual_refresh' | 'external_file'
 
@@ -2098,6 +2101,7 @@ export type StateChangedEvent = StateChanged
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
   runtime_infos: RuntimeInfos
@@ -2113,6 +2117,7 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize
   runtime_infos: RuntimeInfos

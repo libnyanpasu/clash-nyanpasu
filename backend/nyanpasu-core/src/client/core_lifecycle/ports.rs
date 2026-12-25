@@ -11,7 +11,7 @@ use nyanpasu_runtime_values::{core_spec::CoreSpecError, publish::PublishRuntimeE
 pub(in crate::client) trait RuntimePreparationPort: Send + Sync {
     async fn publish(&self, snapshot: &runtime::RuntimeSnapshot)
     -> Result<(), PublishRuntimeError>;
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &nyanpasu_config::application::ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, CoreSpecError>;

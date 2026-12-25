@@ -300,6 +300,7 @@ impl UpdaterBackend for HttpUpdaterBackend {
         };
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
+            evidence: Some(plan.evidence()),
             target: core_type,
             source,
             record,

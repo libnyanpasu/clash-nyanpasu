@@ -6,7 +6,7 @@ mod record;
 #[cfg(test)]
 mod tests;
 
-pub use identity::{BinarySha256, CoreIdentity, IdentityError};
+pub use identity::{BinarySha256, CoreIdentity, IdentityError, version_flag};
 pub use policy::{BlockReason, CorePolicy, PolicyError, SlotRule};
 pub use record::{CoreProvenance, InstalledCoreRecord};
 

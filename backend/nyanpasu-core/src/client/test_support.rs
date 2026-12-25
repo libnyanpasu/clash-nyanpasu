@@ -534,6 +534,12 @@ impl TestControlEndpoint {
 
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for TestControlEndpoint {
+    async fn verify_enrollment(
+        &self,
+        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> std::result::Result<(), nyanpasu_core_manager::CoreError> {
+        Ok(())
+    }
     fn host(&self) -> ExecutionHost {
         self.host
     }
@@ -681,6 +687,12 @@ impl HostTransitionEndpoint {
 #[cfg(test)]
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for HostTransitionEndpoint {
+    async fn verify_enrollment(
+        &self,
+        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> std::result::Result<(), nyanpasu_core_manager::CoreError> {
+        Ok(())
+    }
     fn host(&self) -> ExecutionHost {
         self.host
     }
@@ -841,6 +853,19 @@ pub fn test_remote_auth_ports() -> RemoteAccessAuthPorts {
     }
 }
 
+pub fn test_core_versions() -> Arc<dyn core_version::CoreVersionReader> {
+    let mut reader = core_version::MockCoreVersionReader::new();
+    reader.expect_resolve().returning(|slot| {
+        let record = nyanpasu_updater::test_support::test_record(slot);
+        Ok(core_version::ResolvedCore {
+            identity: record.identity,
+            path: "fake-core".into(),
+            provenance: Some(record.provenance),
+        })
+    });
+    Arc::new(reader)
+}
+
 pub async fn test_client_args_with_endpoint(
     dir: &TempDir,
     endpoint: crate::actor_v2::endpoint::EndpointHandle,
@@ -888,7 +913,7 @@ pub async fn test_client_args_with_endpoint(
         geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
         os_proxy: Some(Arc::new(idle_os_proxy())),
         binary_installer: Arc::new(Installer::succeeding()),
-        core_versions: Arc::new(core_version::MockCoreVersionReader::new()),
+        core_versions: test_core_versions(),
         effects: Arc::new(effects::ports::NoopApplicationEffects),
         // A mock rather than a no-op: a test that dispatches a window
         // action without saying so should fail, not pass silently.
@@ -960,9 +985,12 @@ pub fn test_runtime_paths(dir: &TempDir) -> RuntimePaths {
 /// The fixed core spec tests inject in place of the on-disk lookup.
 pub fn runtime_core_spec(
     core: &nyanpasu_config::application::ClashCore,
-) -> std::result::Result<
-    nyanpasu_core_manager::CoreSpec,
-    nyanpasu_runtime_values::core_spec::CoreSpecError,
+) -> futures::future::BoxFuture<
+    'static,
+    std::result::Result<
+        nyanpasu_core_manager::CoreSpec,
+        nyanpasu_runtime_values::core_spec::CoreSpecError,
+    >,
 > {
     use nyanpasu_core_manager::CoreKind;
     let kind = match core {
@@ -973,11 +1001,14 @@ pub fn runtime_core_spec(
         nyanpasu_config::application::ClashCore::Meow
         | nyanpasu_config::application::ClashCore::MeowAlpha => CoreKind::Meow,
     };
-    Ok(nyanpasu_core_manager::CoreSpec {
-        kind,
-        binary_path: camino::Utf8PathBuf::from("fake-core"),
-        version: None,
-        features: Vec::new(),
+    Box::pin(async move {
+        Ok(nyanpasu_core_manager::CoreSpec {
+            execution_guard: None,
+            kind,
+            binary_path: camino::Utf8PathBuf::from("fake-core"),
+            version: None,
+            features: Vec::new(),
+        })
     })
 }
 
@@ -1134,6 +1165,7 @@ mod revision_precondition_tests {
                 operation_id: OperationId::generate(),
                 command: CoreCommand::Reconcile(Box::new(ReconcileRequest {
                     core: CoreSpec {
+                        execution_guard: None,
                         kind: CoreKind::Mihomo,
                         binary_path: "mihomo".into(),
                         version: None,

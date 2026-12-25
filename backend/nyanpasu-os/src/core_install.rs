@@ -16,7 +16,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const RECORD_LIMIT: u64 = 64 * 1024;
 const FREE_SPACE_MARGIN: u64 = 4 * 1024 * 1024;
 
 /// Device-local, content-addressed core storage. The lifecycle owner serializes installs.
@@ -55,7 +54,7 @@ impl FsBinaryInstaller {
             return Ok(None);
         }
         match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_file() && meta.len() <= RECORD_LIMIT => {}
+            Ok(meta) if meta.is_file() && meta.len() <= InstalledCoreRecord::MAX_BYTES => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 if fs::read_dir(slot).map_err(storage)?.next().is_none() {
                     return Ok(None);
@@ -67,12 +66,12 @@ impl FsBinaryInstaller {
         let mut bytes = Vec::new();
         File::open(path)
             .map_err(storage)?
-            .take(RECORD_LIMIT + 1)
+            .take(InstalledCoreRecord::MAX_BYTES + 1)
             .read_to_end(&mut bytes)
             .map_err(storage)?;
         let record: InstalledCoreRecord = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         let binary = self.binary(&record);
-        if bytes.len() as u64 > RECORD_LIMIT
+        if bytes.len() as u64 > InstalledCoreRecord::MAX_BYTES
             || record.identity.slot() != core
             || !ordinary_directory(binary.parent().ok_or_else(invalid)?).map_err(storage)?
         {
@@ -91,7 +90,7 @@ impl FsBinaryInstaller {
         let digest = hash_file(&request.source).map_err(storage)?;
         record.verify(core, digest).map_err(|_| invalid())?;
         let bytes = serde_json::to_vec(record).map_err(|_| invalid())?;
-        if bytes.len() as u64 > RECORD_LIMIT {
+        if bytes.len() as u64 > InstalledCoreRecord::MAX_BYTES {
             return Err(invalid());
         }
         let root = self.paths.core_bin_dir().into_std_path_buf();
@@ -410,6 +409,24 @@ mod tests {
             Err(InstallCoreBinaryError::InsufficientSpace { required, available, .. })
                 if required == (1 << 42) + FREE_SPACE_MARGIN && available < required
         ));
+    }
+
+    #[tokio::test]
+    async fn resolves_the_managed_record_offline_and_refuses_a_corrupt_slot() {
+        use nyanpasu_contracts::core_version::CoreVersionReader as _;
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let reader = crate::core_version::CorePrograms::filesystem(store.paths.clone());
+        let request = request(b"managed program");
+        store.install(&request).await.unwrap();
+        let program = reader.resolve(request.target).await.unwrap();
+        assert_eq!(program.identity, request.record.identity);
+        assert_eq!(program.path, store.binary(&request.record));
+        fs::write(&program.path, b"changed").unwrap();
+        assert_eq!(
+            reader.resolve(request.target).await.unwrap_err(),
+            nyanpasu_contracts::core_compat::BlockReason::InvalidRecord
+        );
     }
 
     #[tokio::test]

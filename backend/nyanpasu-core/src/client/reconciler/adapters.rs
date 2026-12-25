@@ -2,10 +2,7 @@ use async_trait::async_trait;
 
 use crate::actor_v2::{CoreClient, endpoint::EndpointHandle};
 
-/// Checks inline documents through the session's local control plane.
-///
-/// The local endpoint stays alive while the service owns the running core.
-/// Its read-only check runs outside the mutating queue and is awaited to completion.
+/// Check on the intended execution host, outside the mutating queue.
 pub(in crate::client) struct CoreCheckValidator {
     endpoint: EndpointHandle,
 }
@@ -34,14 +31,17 @@ impl super::ports::RuntimeValidatorPort for CoreCheckValidator {
         use crate::actor_v2::endpoint::{CheckSubmission, CheckSupport};
         use nyanpasu_runtime_values::check::RuntimeCheckUnavailable;
 
-        let support = self
-            .endpoint
+        let support = request
+            .service
+            .as_ref()
+            .unwrap_or(&self.endpoint)
             .check_config(CheckSubmission {
                 core_spec: request.core_spec,
                 core_type: request.intent.core_type.clone(),
                 config_bytes: request.intent.config_text.as_bytes().to_vec(),
                 digest: request.intent.digest.clone(),
-                staged_config: None,
+                bundle: request.bundle,
+                transaction: None,
             })
             .await;
         match support {

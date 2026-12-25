@@ -194,6 +194,10 @@ pub enum PublicInstallCoreBinaryKind {
         required: u64,
         available: u64,
     },
+    Service {
+        core: ClashCore,
+        committed: bool,
+    },
     InvalidRecord {
         core: ClashCore,
     },

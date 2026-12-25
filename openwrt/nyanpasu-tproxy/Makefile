@@ -18,6 +18,7 @@ define Package/nyanpasu-tproxy
   TITLE:=OpenWrt transparent proxy & DNS capture helper for Clash Nyanpasu
   URL:=https://github.com/libnyanpasu/clash-nyanpasu
   DEPENDS:=+nyanpasu +kmod-nft-tproxy +kmod-nft-socket +kmod-tun +ip-full +conntrack @(x86_64||aarch64)
+  EXTRA_DEPENDS:=nyanpasu (=$(PKG_VERSION)-r$(PKG_RELEASE))
 endef
 
 define Package/nyanpasu-tproxy/description

@@ -19,6 +19,7 @@ define Package/nyanpasu-webui
   TITLE:=Pre-compressed React WebUI static assets for Clash Nyanpasu
   URL:=https://github.com/libnyanpasu/clash-nyanpasu
   DEPENDS:=+nyanpasu
+  EXTRA_DEPENDS:=nyanpasu (=$(PKG_VERSION)-r$(PKG_RELEASE))
   PKGARCH:=all
 endef
 

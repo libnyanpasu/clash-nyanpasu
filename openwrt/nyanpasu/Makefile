@@ -18,6 +18,9 @@ define Package/nyanpasu
   TITLE:=Clash Nyanpasu headless daemon and local admin CLI
   URL:=https://github.com/libnyanpasu/clash-nyanpasu
   DEPENDS:=+ca-bundle @(x86_64||aarch64)
+  # Older frontend packages depend on nyanpasu without a version, so only a conflict makes apk
+  # upgrade them together with it. opkg has no such dependency syntax.
+  EXTRA_DEPENDS:=$(if $(CONFIG_USE_APK),!nyanpasu-webui (<$(PKG_VERSION)-r$(PKG_RELEASE))$(comma) !luci-app-nyanpasu (<$(PKG_VERSION)-r$(PKG_RELEASE)))
   USERID:=nyanpasu=650:nyanpasu=650
 endef
 

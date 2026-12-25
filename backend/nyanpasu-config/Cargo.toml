@@ -16,7 +16,7 @@ snapshot-persistence = ['dep:rmp-serde', 'dep:zstd']
 
 [dependencies]
 regex = '1'
-nyanpasu-color = { path = '../nyanpasu-color', features = [
+nyanpasu-color = { workspace = true, features = [
   'serde',
   'specta',
 ] }

@@ -9,8 +9,6 @@ dependency rules.
 | Package                      | Owns                                                                                                               | Must not depend on                                                                                                                         |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `nyanpasu-config`            | Domain models, profile validation, pure runtime executor and its ports                                             | Tauri, egui/eframe or Slint                                                                                                                |
-| `nyanpasu-color`             | Material Color Utilities port: HCT, tonal palettes and dynamic color schemes                                       | Every workspace package, Tauri, egui/eframe or Slint                                                                                       |
-| `nyanpasu-theme`             | The application theme from a source color, and source colors from images                                           | Every workspace package except color, Tauri, egui/eframe or Slint                                                                          |
 | `nyanpasu-contracts`         | Bundle/profile/network contracts, OS ports and errors, core version and staged install requests                    | Core, transform, implementation crates, `ractor`, `reqwest`, `redb`, core manager, local channel, Tauri, egui/eframe or Slint              |
 | `nyanpasu-profile-transform` | Runtime builder, builtin transforms and post-processing output types over config's executor                        | Core, contracts, implementation crates, Tauri, egui/eframe or Slint                                                                        |
 | `nyanpasu-persistence`       | Generic filesystem retry and evidence-preserving recovery                                                          | Core, contracts, transform, implementation crates, `redb`, core manager, Tauri, egui/eframe or Slint                                       |
@@ -37,6 +35,13 @@ dependency rules.
 | `nyanpasu-diagnose`          | Host facts, diagnostic reports, redacted archives and synchronous progress protocol                                | Core, Tauri, egui/eframe or Slint                                                                                                          |
 | `nyanpasu-crash-reporter`    | Crash report window, rendered with Slint                                                                           | Tauri; no neutral crate may depend on it                                                                                                   |
 | `backend/tauri`              | Desktop composition root, GUI adapters, lifecycle, native IPC and HTTP composition                                 | No reverse dependency from neutral crates                                                                                                  |
+
+Colors and themes come from
+[nyanpasu-slint](https://github.com/libnyanpasu/nyanpasu-slint), whose crates
+the installer and other projects share. `backend/Cargo.toml` pins all of them to
+one `rev`. `nyanpasu-color` and `nyanpasu-theme` are pure and may stand under any
+package; its Slint components are for the native window crates only. Change
+them there, not in a copy here.
 
 Contracts and persistence must not depend on each other. Persistence and profile
 transform must not depend on each other either.

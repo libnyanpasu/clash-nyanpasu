@@ -54,14 +54,6 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['frontend', 'backend'],
   },
   {
-    // Color vectors: a frontend test writes them, backend tests read them.
-    patterns: [
-      'backend/nyanpasu-color/tests/fixtures/**',
-      'backend/nyanpasu-theme/tests/fixtures/**',
-    ],
-    parts: ['frontend', 'backend'],
-  },
-  {
     // The task catalog, dependency locks and lint configuration are shared
     // with the repository scripts.
     patterns: [

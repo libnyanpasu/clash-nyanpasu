@@ -19,9 +19,7 @@ members = [
   'nyanpasu-updater',
   'nyanpasu-paths',
   'nyanpasu-helper',
-  'nyanpasu-color',
   'nyanpasu-config',
-  'nyanpasu-theme',
   'nyanpasu-contracts',
   'nyanpasu-persistence',
   'nyanpasu-profile-io',
@@ -83,6 +81,13 @@ nyanpasu-ipc = { path = 'nyanpasu-runtime/nyanpasu_ipc', features = [
 clash-api = { path = 'nyanpasu-runtime/crates/clash-api' }
 nyanpasu-core-manager = { path = 'nyanpasu-runtime/crates/nyanpasu-core-manager' }  # Local-host CoreControl (v2 control plane)
 nyanpasu-log-preview = { path = 'nyanpasu-runtime/crates/nyanpasu-utils/log-preview' }  # Bounded payload previews for logs
+
+# --- design ---
+# Colors, themes and Slint components shared with the installer and other
+# projects. One `rev` for all: they depend on each other, and Slint is pinned
+# to one version across them.
+nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 
 # --- forks ---
 # `rev` values are the commits Cargo.lock already resolved.

@@ -29,7 +29,7 @@ import {
   type RegisteredRouter,
 } from '@tanstack/react-router'
 import {
-  MORE_DESTINATION_GROUPS,
+  useMoreDestinationGroups,
   type MoreDestinationGroup,
 } from '../../_modules/more-destinations'
 
@@ -139,6 +139,7 @@ function MoreCardSection({ label, destinations }: MoreDestinationGroup) {
 function RouteComponent() {
   const isCompact = useIsCompact()
   const isMobile = useIsMobile()
+  const groups = useMoreDestinationGroups()
 
   if (!isMobile) {
     return <Navigate to="/main/dashboard" replace />
@@ -157,7 +158,7 @@ function RouteComponent() {
 
       {isCompact ? (
         <NavigationList aria-label={m.more_navigation()}>
-          {MORE_DESTINATION_GROUPS.map((group) => (
+          {groups.map((group) => (
             <MoreDestinationSection key={group.label()} {...group} />
           ))}
         </NavigationList>
@@ -166,7 +167,7 @@ function RouteComponent() {
           className="flex flex-col gap-3 px-3 pb-3"
           aria-label={m.more_navigation()}
         >
-          {MORE_DESTINATION_GROUPS.map((group) => (
+          {groups.map((group) => (
             <MoreCardSection key={group.label()} {...group} />
           ))}
         </nav>

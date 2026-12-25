@@ -1693,7 +1693,7 @@ fn production_resources_are_collected() {
         .iter()
         .filter(|declaration| matches!(declaration.item, Declared::Resource(_)))
         .count();
-    assert_eq!(resources, 22);
+    assert_eq!(resources, 23);
 }
 
 /// A namespace tree of one source: `mod name { ... }` blocks hold `namespace!` and declarations.

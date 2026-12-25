@@ -119,6 +119,14 @@ impl<H> Facts<H> {
 }
 
 impl<H: Clone> WindowTable<H> {
+    /// Whether any window whose label satisfies `matches` is wanted.
+    #[cfg(any(target_os = "macos", test))]
+    pub fn any_wanted(&self, matches: impl Fn(&str) -> bool) -> bool {
+        self.entries
+            .iter()
+            .any(|(label, entry)| entry.wanted && matches(label))
+    }
+
     pub fn window_hooks(&self) -> Vec<(String, H)> {
         self.entries
             .iter()

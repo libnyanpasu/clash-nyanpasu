@@ -8,9 +8,11 @@ import { NoticeOverlay } from '@/components/activity/notice-overlay'
 import { useCapabilities } from '@/components/auth/capabilities'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import NyanpasuUpdateProvider from '@/components/providers/nyanpasu-update-provider'
+import { SectionWindowsProvider } from '@/components/providers/section-windows-provider'
+import { UnsavedDraftProvider } from '@/components/providers/unsaved-draft-provider'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
-import { MainWindow } from '@/components/window/app-window'
+import { MainWindow, useWindowSection } from '@/components/window/app-window'
 import { useDeepLinkImport } from '@/hooks/use-deep-link-import'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { usePlatform } from '@nyanpasu/platform/react'
@@ -19,6 +21,7 @@ import packageJson from '@root/package.json'
 import { createFileRoute } from '@tanstack/react-router'
 import Header from './_modules/header'
 import { DefaultNavbar, MobileNavbarDock } from './_modules/navbar'
+import { SectionHeader } from './_modules/section-header'
 
 export const Route = createFileRoute('/(main)')({
   component: RouteComponent,
@@ -50,7 +53,11 @@ function RouteComponent() {
   if (surface !== 'desktop') return <MainLayout />
   return (
     <FirstRunGate>
-      <MainLayout />
+      <UnsavedDraftProvider>
+        <SectionWindowsProvider>
+          <MainLayout />
+        </SectionWindowsProvider>
+      </UnsavedDraftProvider>
     </FirstRunGate>
   )
 }
@@ -63,11 +70,16 @@ function DeepLinkImport() {
 function MainLayout() {
   const { hasPermissions } = useCapabilities()
   const isMobile = useIsMobile()
+  const windowSection = useWindowSection()
+  const isSectionWindow = windowSection !== null
   const [floatingBoundary, setFloatingBoundary] =
     useState<HTMLDivElement | null>(null)
 
   return (
     <NyanpasuUpdateProvider>
+      {/* Outside the hydrator it sees only this window's own notices: the main
+          window shows the shared ones. */}
+      {isSectionWindow && <NoticeOverlay />}
       <ActivityHydrator>
         <CoreDownloads>
           <MainWindow>
@@ -82,18 +94,25 @@ function MainLayout() {
               data-slot="app-root"
               data-app-version={packageJson.version}
             >
-              <Header className="shrink-0" />
-              <NoticeOverlay />
-              <BlockTasks />
-              {hasPermissions(['system:read', 'settings:read']) && (
-                <TunNoticeBridge />
+              {isSectionWindow ? (
+                <SectionHeader section={windowSection} className="shrink-0" />
+              ) : (
+                <>
+                  <Header className="shrink-0" />
+                  <NoticeOverlay />
+                </>
               )}
+              <BlockTasks />
+              {!isSectionWindow &&
+                hasPermissions(['system:read', 'settings:read']) && (
+                  <TunNoticeBridge />
+                )}
 
               <div
                 className="relative flex min-h-0 flex-1 flex-col"
                 data-slot="app-content-container"
               >
-                {!isMobile && (
+                {!isMobile && !isSectionWindow && (
                   <div
                     className={cn(
                       'flex h-12 shrink-0 items-center gap-2 px-3',
@@ -116,7 +135,7 @@ function MainLayout() {
                   </FloatingBoundaryProvider>
                 </div>
 
-                {isMobile && <MobileNavbarDock />}
+                {isMobile && !isSectionWindow && <MobileNavbarDock />}
               </div>
             </div>
           </ContextMenuProvider>

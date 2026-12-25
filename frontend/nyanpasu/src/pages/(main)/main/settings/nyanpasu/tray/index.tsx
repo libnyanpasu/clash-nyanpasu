@@ -3,12 +3,13 @@ import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { TrayImage } from '@/components/ui/image'
 import { m } from '@/paraglide/messages'
-import { Platform } from '@nyanpasu/platform/react'
+import { Platform, PlatformDesktop } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
 import ActivityNotificationSwitch from './_modules/activity-notification-switch'
+import SectionOpenBehaviorItems from './_modules/section-open-behavior'
 import TrayLeftClickActionSelector from './_modules/tray-left-click-action'
 import TrayMenuModeSelector from './_modules/tray-menu-mode'
 import TrayProxiesSelector from './_modules/tray-proxies-selector'
@@ -61,6 +62,16 @@ function RouteComponent() {
               />
             </SettingsGroup>
           </div>
+
+          <PlatformDesktop>
+            <div data-slot="section-open-settings-container">
+              <SettingsLabel>{m.section_open_title()}</SettingsLabel>
+
+              <SettingsGroup>
+                <SectionOpenBehaviorItems />
+              </SettingsGroup>
+            </div>
+          </PlatformDesktop>
         </div>
       </ReadOnlyScope>
 

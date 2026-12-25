@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useUnsavedDraft } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { scopedTransformsOf, useProfileMutations } from '@nyanpasu/query'
 import { type ProfileDefinition_Deserialize } from '@nyanpasu/rpc/types'
@@ -49,6 +50,8 @@ export default function TransformsPanel({
       await replaceDefinition.mutateAsync({ uid: profile.uid, definition })
     },
   })
+
+  useUnsavedDraft(chain.isChanged)
 
   const blocker = useBlocker({
     shouldBlockFn: () => true,

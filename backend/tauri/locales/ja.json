@@ -12,6 +12,17 @@
     "update_failed": "更新に失敗しました",
     "task_finished": "タスクが完了しました"
   },
+  "section": {
+    "dashboard": "概要",
+    "proxies": "プロキシ",
+    "profiles": "ファイル",
+    "connections": "接続",
+    "topology": "通信量",
+    "rules": "ルール",
+    "logs": "ログ",
+    "settings": "設定",
+    "providers": "リソース"
+  },
   "tray": {
     "copy_env": {
       "cmd": "環境変数をコピー (Cmd)",

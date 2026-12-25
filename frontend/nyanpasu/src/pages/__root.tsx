@@ -25,6 +25,7 @@ import { LanguageProvider } from '@/components/providers/language-provider'
 import SystemFontSync from '@/components/providers/system-font-sync'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
+import { useMatchesAppWindow } from '@/components/window/app-window'
 import { m } from '@/paraglide/messages'
 import { queryClient, rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
@@ -47,6 +48,7 @@ import {
 } from '@nyanpasu/platform/react'
 import {
   NyanpasuQueryProvider,
+  useDetachedSections,
   useSettings,
   type AnyDegradation,
 } from '@nyanpasu/query'
@@ -180,6 +182,14 @@ function WindowReadyReporter({ canRead }: { canRead: boolean }) {
   const { query } = useSettings({ enabled: canRead })
   const hasReported = useRef(false)
 
+  // The main window leaves these pages out of its navigation bar, so it is
+  // shown only once it knows them.
+  const isMainWindow = useMatchesAppWindow('main')
+  const { isPending: isDetachedPending } = useDetachedSections({
+    enabled: isMainWindow,
+  })
+  const isWaiting = isMainWindow && isDetachedPending
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
@@ -192,13 +202,14 @@ function WindowReadyReporter({ canRead }: { canRead: boolean }) {
 
   useEffect(() => {
     if (
+      !isWaiting &&
       (!canRead || query.isSuccess || query.isError) &&
       !hasReported.current
     ) {
       hasReported.current = true
       reportWindowReady()
     }
-  }, [canRead, query.isSuccess, query.isError])
+  }, [canRead, isWaiting, query.isSuccess, query.isError])
 
   return null
 }

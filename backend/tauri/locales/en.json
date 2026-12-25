@@ -12,6 +12,17 @@
     "update_failed": "Update failed",
     "task_finished": "Task completed"
   },
+  "section": {
+    "dashboard": "Dashboard",
+    "proxies": "Proxies",
+    "profiles": "Profiles",
+    "connections": "Connections",
+    "topology": "Traffic",
+    "rules": "Rules",
+    "logs": "Logs",
+    "settings": "Settings",
+    "providers": "Providers"
+  },
   "tray": {
     "copy_env": {
       "cmd": "Copy Env (Cmd)",

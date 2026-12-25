@@ -3,6 +3,8 @@ use once_cell::sync::Lazy;
 pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const FIRST_RUN_WINDOW_LABEL: &str = "first-run";
 pub const EDITOR_WINDOW_LABEL: &str = "editor";
+/// Followed by `-` and the page's name.
+pub const SECTION_WINDOW_LABEL: &str = "section";
 pub const TRAY_MENU_WINDOW_LABEL: &str = "tray-menu";
 pub const APP_NAME: &str = "Clash Nyanpasu";
 pub const APP_EDITOR_NAME: &str = "Clash Nyanpasu - Editor";

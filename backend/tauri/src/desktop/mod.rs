@@ -7,3 +7,4 @@ pub mod hotkey;
 pub mod instance;
 pub mod logo_easter_egg;
 pub mod main_thread;
+pub mod section_windows;

@@ -6,7 +6,7 @@ use nyanpasu_rpc::commands;
 use tauri_specta::{collect_commands, collect_events};
 use tauri_specta_query::{CommandSet, TanstackQueryFramework};
 
-use crate::{adapters::events, ipc, unified_rpc, window};
+use crate::{adapters::events, desktop::section_windows, ipc, unified_rpc, window};
 
 pub(crate) fn build_transport_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
@@ -27,6 +27,7 @@ pub(crate) fn build_transport_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::StorageValueChangedEvent,
             events::StorageResyncEvent,
             ipc::system::os::SchemeRequestReceivedEvent,
+            section_windows::DetachedSectionsChangedEvent,
             events::CoreStatusChangedEvent,
             ipc::ConfigurationStatusChanged,
             events::ServiceStatusChangedEvent,
@@ -127,6 +128,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::profile::script_storage::list_script_storage_items,
             commands::system::service::status_service,
             commands::system::os::is_portable,
+            ipc::system::window::get_detached_sections,
             commands::proxy::groups::get_proxies,
             commands::proxy::groups::get_proxy_group_icons,
             commands::proxy::inspect::inspect_proxy_node,
@@ -312,6 +314,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::window::simulate_crash,
             ipc::system::window::create_editor_window,
             ipc::system::window::open_candidate_config_window,
+            ipc::system::window::open_section_window,
+            ipc::system::window::open_section_in_main_window,
             ipc::system::window::report_window_ready,
             ipc::system::os::copy_clash_env,
             ipc::system::window::quit_application,
@@ -336,6 +340,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
         events::StorageValueChangedEvent,
         events::StorageResyncEvent,
         ipc::system::os::SchemeRequestReceivedEvent,
+        section_windows::DetachedSectionsChangedEvent,
         events::CoreStatusChangedEvent,
         ipc::ConfigurationStatusChanged,
         events::ServiceStatusChangedEvent,
@@ -684,7 +689,7 @@ mod tests {
         use strum::VariantArray as _;
         use tauri_specta::Event as _;
 
-        use crate::{adapters::events, ipc, window};
+        use crate::{adapters::events, desktop::section_windows, ipc, window};
 
         let desktop_names = [
             (
@@ -711,6 +716,10 @@ mod tests {
             (
                 EventName::SchemeRequestReceived,
                 ipc::system::os::SchemeRequestReceivedEvent::NAME,
+            ),
+            (
+                EventName::DetachedSectionsChanged,
+                section_windows::DetachedSectionsChangedEvent::NAME,
             ),
             (
                 EventName::ServiceStatusChanged,

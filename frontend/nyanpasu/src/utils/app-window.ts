@@ -1,8 +1,27 @@
+import { NAVIGATION_SECTIONS } from '@/utils/sections'
+import type { NavigationSection } from '@nyanpasu/rpc/types'
+
 export type EditorWindowKind =
   'editor-profile' | 'editor-css' | 'editor-dns-hosts'
 
 export type AppWindowKind =
-  'main' | 'first-run' | 'tray-menu' | 'editor' | EditorWindowKind | 'unknown'
+  | 'main'
+  | 'first-run'
+  | 'tray-menu'
+  | 'section'
+  | 'editor'
+  | EditorWindowKind
+  | 'unknown'
+
+/** The page that the window labeled `label` was opened for, if it is one. */
+export function sectionOfWindow(
+  label: string | null,
+): NavigationSection | null {
+  return (
+    NAVIGATION_SECTIONS.find((section) => label === `section-${section}`) ??
+    null
+  )
+}
 
 export type AppWindowCondition =
   AppWindowKind | readonly [AppWindowKind, ...AppWindowKind[]]
@@ -28,6 +47,7 @@ export function resolveAppWindowKind(
   ) {
     return label
   }
+  if (sectionOfWindow(label) !== null) return 'section'
   if (label === 'editor-dns-hosts') return 'editor-dns-hosts'
   if (label === 'editor-profile' || label.startsWith('editor-profile-')) {
     return 'editor-profile'

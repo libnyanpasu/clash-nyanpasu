@@ -5,8 +5,10 @@ import SchemaRounded from '~icons/material-symbols/schema-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import type { ReactNode } from 'react'
 import type { NavigationListItemColor } from '@nyanpasu/ui/navigation-list'
+import { useSectionWindows } from '@/components/providers/section-windows-provider'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
+import { sectionOfPath } from '@/utils/sections'
 import type { LinkProps } from '@tanstack/react-router'
 
 export type MoreDestination = {
@@ -76,6 +78,22 @@ export const MORE_DESTINATION_GROUPS: MoreDestinationGroup[] = [
     ],
   },
 ]
+
+/** The destinations that are not in a window of their own, in their groups. */
+export function useMoreDestinationGroups(): MoreDestinationGroup[] {
+  const sectionWindows = useSectionWindows()
+  if (!sectionWindows) return MORE_DESTINATION_GROUPS
+
+  const isAttached = ({ section }: MoreDestination) => {
+    const page = sectionOfPath(section)
+    return page === null || !sectionWindows.detached.includes(page)
+  }
+
+  return MORE_DESTINATION_GROUPS.map((group) => ({
+    ...group,
+    destinations: group.destinations.filter(isAttached),
+  })).filter(({ destinations }) => destinations.length > 0)
+}
 
 export const MORE_SECTIONS = MORE_DESTINATION_GROUPS.flatMap((group) =>
   group.destinations.map(({ section }) => section),

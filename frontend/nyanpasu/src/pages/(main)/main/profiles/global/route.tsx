@@ -8,6 +8,7 @@ import { Button } from '@nyanpasu/ui/button'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { PageTitle } from '@/components/page-title'
 import PageToolbar from '@/components/page-toolbar'
+import { useUnsavedDraft } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { isConfigItem, scopedTransformsOf, useProfile } from '@nyanpasu/query'
@@ -74,6 +75,8 @@ function RouteComponent() {
   }, [items])
 
   const usedByOf = useCallback((uid: string) => usedBy.get(uid) ?? [], [usedBy])
+
+  useUnsavedDraft(chain.isChanged)
 
   const blocker = useBlocker({
     shouldBlockFn: () => true,

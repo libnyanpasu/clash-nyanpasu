@@ -89,6 +89,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -152,7 +153,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             enable_tray_traffic,
             use_legacy_ui,
             enable_macos_colored_icons;
-            nested: window_close,
+            nested: window_close, section_open,
         )?;
 
         Ok(Self {
@@ -263,11 +264,12 @@ mod tests {
             ("stun_servers", json!([])),
             ("release_channel", json!(null)),
             ("window_close", json!({"global": "hide"})),
+            ("section_open", json!({"global": "last"})),
         ]);
         fields
     }
 
-    const REFUSED: [&str; 44] = [
+    const REFUSED: [&str; 45] = [
         "hotkeys",
         "enable_service_mode",
         "enable_activity_notifications",
@@ -305,6 +307,7 @@ mod tests {
         "tray_left_click_action",
         "tray_normal_icon_tone",
         "window_close",
+        "section_open",
         "traffic_retention",
         "enable_local_ip_probe",
         "stun_servers",
@@ -345,7 +348,14 @@ mod tests {
         // A null field of another class writes nothing, so it is accepted.
         for (field, _) in refused_fields() {
             // These clear on null; a nested patch is an object, never null.
-            if !["theme_color", "release_channel", "window_close"].contains(&field) {
+            if ![
+                "theme_color",
+                "release_channel",
+                "window_close",
+                "section_open",
+            ]
+            .contains(&field)
+            {
                 body[field] = Value::Null;
             }
         }
@@ -388,8 +398,9 @@ mod tests {
         .unwrap();
         let full = serde_json::to_value(NyanpasuAppConfigPatch::from(patch)).unwrap();
         let mut full = full.as_object().unwrap().clone();
-        // The nested window patch serializes as an empty object: it names no leaf.
+        // A nested patch serializes as an empty object: it names no leaf.
         assert_eq!(full.remove("window_close"), Some(json!({})));
+        assert_eq!(full.remove("section_open"), Some(json!({})));
         let mut keys: Vec<_> = full.keys().cloned().collect();
         keys.sort();
         assert_eq!(

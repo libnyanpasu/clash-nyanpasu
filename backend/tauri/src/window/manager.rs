@@ -104,6 +104,15 @@ impl WindowManager {
         self.table.lock().wanted(label)
     }
 
+    /// Hides the Dock icon once no window that belongs in the Dock is wanted.
+    /// Called as such a window is dismissed.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn release_dock_icon(&self) {
+        if !self.table.lock().any_wanted(uses_dock_icon) {
+            crate::utils::dock::macos::hide_dock_icon();
+        }
+    }
+
     /// The labels of the windows opened under `base_label`.
     pub fn instances(&self, base_label: &str) -> Vec<String> {
         self.table.lock().instances(base_label)
@@ -468,6 +477,18 @@ impl WindowManager {
     }
 }
 
+/// Whether the window belongs in the macOS Dock: the main UI, whichever window
+/// it is in. The tray menu and the editors open without it.
+#[cfg(any(target_os = "macos", test))]
+fn uses_dock_icon(label: &str) -> bool {
+    use crate::consts::{FIRST_RUN_WINDOW_LABEL, MAIN_WINDOW_LABEL, SECTION_WINDOW_LABEL};
+
+    matches!(label, MAIN_WINDOW_LABEL | FIRST_RUN_WINDOW_LABEL)
+        || label
+            .strip_prefix(SECTION_WINDOW_LABEL)
+            .is_some_and(|rest| rest.starts_with('-'))
+}
+
 /// Makes the native window match the table, on the main thread, where a close
 /// request is also handled: shown when it is ready and wanted, and gone, or
 /// hidden, when it is not wanted. It reads the facts when it runs, so which
@@ -502,10 +523,7 @@ fn apply(handle: &AppHandle, label: &str) {
 
     if actions.show {
         #[cfg(target_os = "macos")]
-        if matches!(
-            label,
-            crate::consts::MAIN_WINDOW_LABEL | crate::consts::FIRST_RUN_WINDOW_LABEL
-        ) {
+        if uses_dock_icon(label) {
             crate::utils::dock::macos::show_dock_icon();
         }
 
@@ -515,6 +533,8 @@ fn apply(handle: &AppHandle, label: &str) {
         let shown = window.show();
         if let Err(error) = &shown {
             tracing::warn!(%error, %label, "failed to show window");
+        } else {
+            facts.hooks.on_presented(&window);
         }
         trace_err!(window.set_focus(), "set win focus");
         if let Some(attempt) = facts.presentation {
@@ -569,5 +589,23 @@ fn follow_minimized(window: &WebviewWindow) {
         engine::set_in_sight(window, false);
     } else if window.is_visible().unwrap_or(false) {
         engine::set_in_sight(window, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dock_icon_stays_while_a_page_has_its_own_window() {
+        let mut table = WindowTable::<()>::default();
+        table.open("main", true, ());
+        table.open("section-logs", true, ());
+        table.open("editor-css-a", true, ());
+
+        table.unwant("main");
+        assert!(table.any_wanted(uses_dock_icon));
+        table.unwant("section-logs");
+        assert!(!table.any_wanted(uses_dock_icon));
     }
 }

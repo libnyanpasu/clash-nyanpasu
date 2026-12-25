@@ -5,9 +5,11 @@ use super::{
     AppWindow, WindowConfig, WindowManager, WindowParams, WindowParamsBuilder,
     build_url_with_params,
 };
+use crate::desktop::section_windows;
 use anyhow::Result;
-use nyanpasu_config::application::{WindowCloseOverride, WindowCloseSettings};
+use nyanpasu_config::application::{NavigationSection, WindowCloseOverride, WindowCloseSettings};
 use nyanpasu_runtime_values::candidate::CandidateSnapshotId;
+use rust_i18n::t;
 use std::collections::HashMap;
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow, WindowEvent};
 
@@ -74,6 +76,17 @@ impl TrayMenuWindowController {
     }
 }
 
+/// The parameter that opens a window of the main UI at a path of its own
+/// instead of the kind's.
+pub(crate) const PATH_PARAM: &str = "path";
+
+fn url_at_path(default: &str, params: Option<&WindowParams>) -> String {
+    params
+        .and_then(|params| params.get(PATH_PARAM))
+        .map_or(default, String::as_str)
+        .to_owned()
+}
+
 /// Main window implementation (new UI)
 #[derive(Clone)]
 pub struct MainWindow;
@@ -89,6 +102,10 @@ impl AppWindow for MainWindow {
 
     fn url(&self) -> &str {
         "/main"
+    }
+
+    fn url_with_params(&self, params: Option<&WindowParams>) -> String {
+        url_at_path(self.url(), params)
     }
 
     fn config(&self) -> WindowConfig {
@@ -110,12 +127,83 @@ impl AppWindow for MainWindow {
     fn on_dismissed(&self, _window: &WebviewWindow) {
         log::debug!(target: "app", "window dismissed");
         #[cfg(target_os = "macos")]
-        if !_window
-            .state::<WindowManager>()
-            .is_wanted(crate::consts::FIRST_RUN_WINDOW_LABEL)
-        {
-            crate::utils::dock::macos::hide_dock_icon();
+        _window.state::<WindowManager>().release_dock_icon();
+    }
+}
+
+/// One page of the navigation bar in a window of its own. It loads the page's
+/// route of the main window, whose layout leaves the navigation bar out here.
+#[derive(Clone)]
+pub struct SectionWindow {
+    section: NavigationSection,
+    label: String,
+    title: String,
+    url: String,
+}
+
+impl SectionWindow {
+    pub fn new(section: NavigationSection) -> Self {
+        let name = section.as_str();
+        Self {
+            section,
+            label: format!("{}-{name}", crate::consts::SECTION_WINDOW_LABEL),
+            title: format!(
+                "{} - {}",
+                t!(format!("section.{name}")),
+                crate::consts::APP_NAME
+            ),
+            url: format!("/main/{name}"),
         }
+    }
+}
+
+impl AppWindow for SectionWindow {
+    fn label(&self) -> &str {
+        &self.label
+    }
+
+    fn title(&self) -> &str {
+        &self.title
+    }
+
+    fn url(&self) -> &str {
+        &self.url
+    }
+
+    fn url_with_params(&self, params: Option<&WindowParams>) -> String {
+        url_at_path(self.url(), params)
+    }
+
+    fn config(&self) -> WindowConfig {
+        WindowConfig::new()
+            .singleton(true)
+            .default_size(1000.0, 660.0)
+            .min_size(400.0, 600.0)
+            .center(true)
+    }
+
+    fn geometry_key(&self) -> Option<&str> {
+        Some(&self.label)
+    }
+
+    fn close_override(&self, _: &WindowCloseSettings) -> WindowCloseOverride {
+        WindowCloseOverride::Inherit
+    }
+
+    fn on_window_event(&self, window: &WebviewWindow, event: &WindowEvent) {
+        if matches!(event, WindowEvent::Destroyed) {
+            section_windows::on_destroyed(window.app_handle(), self.section);
+        }
+    }
+
+    fn on_presented(&self, window: &WebviewWindow) {
+        section_windows::on_presented(window.app_handle(), self.section);
+    }
+
+    fn on_dismissed(&self, window: &WebviewWindow) {
+        section_windows::on_dismissed(window.app_handle(), self.section);
+        #[cfg(target_os = "macos")]
+        window.state::<WindowManager>().release_dock_icon();
     }
 }
 
@@ -619,6 +707,33 @@ mod tests {
         assert_eq!(css.geometry_key(), profile.geometry_key());
         assert_eq!(TrayMenuWindow { cursor: None }.geometry_key(), None);
         assert_eq!(FirstRunWindow.geometry_key(), None);
+    }
+
+    #[test]
+    fn a_page_window_loads_its_own_page_or_the_path_it_is_given() {
+        let window = SectionWindow::new(NavigationSection::Settings);
+        assert_eq!(window.label(), "section-settings");
+        assert_eq!(window.geometry_key(), Some("section-settings"));
+        assert!(window.config().singleton);
+        assert_eq!(window.url_with_params(None), "/main/settings");
+
+        let params = WindowParamsBuilder::new()
+            .param(PATH_PARAM, "/main/settings/nyanpasu/tray?from=dashboard")
+            .build();
+        assert_eq!(
+            window.url_with_params(params.as_ref()),
+            "/main/settings/nyanpasu/tray?from=dashboard"
+        );
+        assert_eq!(MainWindow.url_with_params(None), "/main");
+    }
+
+    #[test]
+    fn every_page_window_has_a_translated_title() {
+        use strum::VariantArray as _;
+        for section in NavigationSection::VARIANTS {
+            let window = SectionWindow::new(*section);
+            assert!(!window.title().contains("section."), "{}", window.title());
+        }
     }
 
     #[test]

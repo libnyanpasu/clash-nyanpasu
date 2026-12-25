@@ -140,6 +140,13 @@ reqwest-websocket = { path = 'nyanpasu-runtime/vendor/reqwest-websocket' }
 # release with the `AlphaMode` API.
 softbuffer = { git = 'https://github.com/libnyanpasu/softbuffer', rev = '6aec276d8b3a60eba555d620ac8e90df53a4f3ad' }
 
+# processkit 2.2.5 (2adad322) with PR_SET_PDEATHSIG armed on Android, since
+# upstream uses the generic Unix backend there and ignores
+# Command::kill_on_parent_death. Drop it once upstream arms the signal on
+# Android.
+[patch.'https://github.com/ZelAnton/ProcessKit-rs']
+processkit = { git = 'https://github.com/libnyanpasu/ProcessKit-rs', rev = 'de3a416442dff217f0c665b2c3fcff98b7e0a4bb' }
+
 [profile.release]
 panic = 'unwind'
 codegen-units = 1

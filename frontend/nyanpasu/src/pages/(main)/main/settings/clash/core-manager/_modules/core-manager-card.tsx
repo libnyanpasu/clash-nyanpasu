@@ -136,7 +136,7 @@ const CoreVersion = ({
     )
   }
 
-  if (item?.versionReadError) {
+  if (item?.slot?.source === 'invalid') {
     return (
       <span className="text-error">
         {m.settings_clash_core_manager_card_version_read_error()}
@@ -147,20 +147,20 @@ const CoreVersion = ({
   if (
     hasNewerCoreVersion(
       core ?? undefined,
-      item?.currentVersion,
-      item?.latestVersion,
+      item?.slot?.version,
+      item?.offer?.version,
     )
   ) {
     return (
       <span className="inline-flex flex-wrap items-center gap-x-1">
-        <span>{item?.currentVersion}</span>
+        <span>{item?.slot?.version}</span>
         <ArrowRightAltRounded />
-        <span className="text-ok">{item?.latestVersion}</span>
+        <span className="text-ok">{item?.offer?.version}</span>
       </span>
     )
   }
 
-  return item?.currentVersion
+  return item?.slot?.version
 }
 
 const CoreItem = ({
@@ -184,16 +184,18 @@ const CoreItem = ({
   const isSelected = core === currentCore
 
   // The current core is updated from the current-core panel above the list.
+  const needsInstall =
+    item.slot?.source === 'invalid' || item.slot?.source === 'missing'
   const canUpdate =
     !isSelected &&
     canCall('update_core') &&
     canUpdateCoreVersion(
       core,
-      item.currentVersion,
-      item.latestVersion,
-      item.versionReadError,
+      item.slot?.version,
+      item.offer?.version,
+      needsInstall,
     )
-  const updateActionLabel = item.versionReadError
+  const updateActionLabel = needsInstall
     ? m.settings_clash_core_manager_card_reinstall_core()
     : m.settings_clash_core_manager_card_click_to_update()
 
@@ -321,7 +323,6 @@ const CoreFamilyCard = ({
             item={
               cores?.[family[channel]] ?? {
                 name: ClashCores[family[channel]],
-                currentVersion: '',
               }
             }
             locked={locked}
@@ -335,16 +336,17 @@ const CoreFamilyCard = ({
 }
 
 export default function CoreManagerCard() {
+  const { canCall } = useCapabilities()
   const {
     query: clashCores,
     upsert: switchCore,
     restartSidecar,
     fetchRemote,
-  } = useClashCores()
+  } = useClashCores({
+    details: canCall('list_core_slots') && canCall('inspect_core_catalog'),
+  })
 
   const deleteConnections = useDeleteClashConnections()
-
-  const { canCall } = useCapabilities()
 
   const { value: currentCoreKey } = useSetting('core')
 
@@ -437,15 +439,18 @@ export default function CoreManagerCard() {
 
   const isLocked = isOperating || clashCores.isPending || fetchRemote.isPending
 
+  const needsInstall =
+    currentCore?.slot?.source === 'invalid' ||
+    currentCore?.slot?.source === 'missing'
   const canUpdate =
     canCall('update_core') &&
     canUpdateCoreVersion(
       currentCoreKey,
-      currentCore?.currentVersion,
-      currentCore?.latestVersion,
-      currentCore?.versionReadError,
+      currentCore?.slot?.version,
+      currentCore?.offer?.version,
+      needsInstall,
     )
-  const updateActionLabel = currentCore?.versionReadError
+  const updateActionLabel = needsInstall
     ? m.settings_clash_core_manager_card_reinstall_core()
     : m.settings_clash_core_manager_card_click_to_update()
 
@@ -542,7 +547,7 @@ export default function CoreManagerCard() {
             {m.settings_clash_core_manager_card_available_cores()}
           </h2>
 
-          {canCall('fetch_latest_core_versions') && (
+          {canCall('refresh_core_catalog') && (
             <Button
               variant="tonal"
               disabled={isLocked}

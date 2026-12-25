@@ -113,9 +113,6 @@ pub enum RuntimeError {
     PrepareServiceInstallPrompt {
         source: ServiceCommandError,
     },
-    ReadCoreVersion {
-        source: CoreVersionError,
-    },
     CoreRejectedConfig {
         core_kind: Option<CoreErrorKind>,
         message: String,
@@ -571,14 +568,6 @@ pub enum InstallCoreBinaryError {
     Storage {
         core: ClashCore,
     },
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum CoreVersionError {
-    RunCoreVersion { core: ClashCore },
-    CoreVersionExit { core: ClashCore },
-    CoreVersionNotReported { core: ClashCore },
 }
 
 /// A failure of running or querying the system service, including the bounds

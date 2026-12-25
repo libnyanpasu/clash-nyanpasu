@@ -1,10 +1,9 @@
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ManifestVersion,
     artifact::{BinaryInstallProgress, PreparedCoreBinary},
     instance::UpdaterState,
 };
@@ -54,10 +53,7 @@ impl BinaryInstallProgress for UpdaterProgress {
 #[async_trait]
 /// Fetches release metadata and prepares staged artifacts for the update owner.
 pub trait UpdaterBackend: Send + Sync + 'static {
-    async fn fetch_manifest(
-        &self,
-        mirror: Option<(String, Instant)>,
-    ) -> anyhow::Result<(ManifestVersion, (String, Instant))>;
+    async fn refresh(&self) -> anyhow::Result<()>;
 
     /// Downloads and extracts the core. The download ends with `shutdown`;
     /// an extraction that started runs to its end.

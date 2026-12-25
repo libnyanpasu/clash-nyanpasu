@@ -209,7 +209,7 @@ impl ClientTrayMenuCommands {
         let opened = tokio::task::spawn_blocking(move || match directory {
             AppDirectory::Config => ipc::system::os::open_app_config_dir(app.state()),
             AppDirectory::Data => ipc::system::os::open_app_data_dir(app.state()),
-            AppDirectory::Core => ipc::system::core::open_core_dir(),
+            AppDirectory::Core => ipc::system::core::open_core_dir(app.state()),
             AppDirectory::Logs => ipc::system::os::open_logs_dir(app.state()),
         });
         nyanpasu_owner_support::blocking::join(opened.await)

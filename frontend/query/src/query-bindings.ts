@@ -270,12 +270,31 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['clashApiQueryDns', ...args],
         queryFn: () => commands.clashApiQueryDns(...args),
       }),
-    fetchLatestCoreVersions: (
-      ...args: Parameters<typeof commands.fetchLatestCoreVersions>
+    inspectCoreCatalog: (
+      ...args: Parameters<typeof commands.inspectCoreCatalog>
     ) =>
       queryOptions({
-        queryKey: ['fetchLatestCoreVersions', ...args],
-        queryFn: () => commands.fetchLatestCoreVersions(...args),
+        queryKey: ['inspectCoreCatalog', ...args],
+        queryFn: () => commands.inspectCoreCatalog(...args),
+      }),
+    inspectCoreCatalogSummary: (
+      ...args: Parameters<typeof commands.inspectCoreCatalogSummary>
+    ) =>
+      queryOptions({
+        queryKey: ['inspectCoreCatalogSummary', ...args],
+        queryFn: () => commands.inspectCoreCatalogSummary(...args),
+      }),
+    listCoreSlots: (...args: Parameters<typeof commands.listCoreSlots>) =>
+      queryOptions({
+        queryKey: ['listCoreSlots', ...args],
+        queryFn: () => commands.listCoreSlots(...args),
+      }),
+    listCoreSlotsSummary: (
+      ...args: Parameters<typeof commands.listCoreSlotsSummary>
+    ) =>
+      queryOptions({
+        queryKey: ['listCoreSlotsSummary', ...args],
+        queryFn: () => commands.listCoreSlotsSummary(...args),
       }),
     inspectUpdater: (...args: Parameters<typeof commands.inspectUpdater>) =>
       queryOptions({
@@ -288,11 +307,6 @@ export function createQueryBindings(rpc: RpcClient) {
       queryOptions({
         queryKey: ['inspectUpdaterSummary', ...args],
         queryFn: () => commands.inspectUpdaterSummary(...args),
-      }),
-    getCoreVersion: (...args: Parameters<typeof commands.getCoreVersion>) =>
-      queryOptions({
-        queryKey: ['getCoreVersion', ...args],
-        queryFn: () => commands.getCoreVersion(...args),
       }),
     getStorageLocations: (
       ...args: Parameters<typeof commands.getStorageLocations>
@@ -905,18 +919,24 @@ export function createQueryBindings(rpc: RpcClient) {
     clashApiQueryDns: (
       ...args: Partial<Parameters<typeof commands.clashApiQueryDns>>
     ) => ['clashApiQueryDns', ...args],
-    fetchLatestCoreVersions: (
-      ...args: Partial<Parameters<typeof commands.fetchLatestCoreVersions>>
-    ) => ['fetchLatestCoreVersions', ...args],
+    inspectCoreCatalog: (
+      ...args: Partial<Parameters<typeof commands.inspectCoreCatalog>>
+    ) => ['inspectCoreCatalog', ...args],
+    inspectCoreCatalogSummary: (
+      ...args: Partial<Parameters<typeof commands.inspectCoreCatalogSummary>>
+    ) => ['inspectCoreCatalogSummary', ...args],
+    listCoreSlots: (
+      ...args: Partial<Parameters<typeof commands.listCoreSlots>>
+    ) => ['listCoreSlots', ...args],
+    listCoreSlotsSummary: (
+      ...args: Partial<Parameters<typeof commands.listCoreSlotsSummary>>
+    ) => ['listCoreSlotsSummary', ...args],
     inspectUpdater: (
       ...args: Partial<Parameters<typeof commands.inspectUpdater>>
     ) => ['inspectUpdater', ...args],
     inspectUpdaterSummary: (
       ...args: Partial<Parameters<typeof commands.inspectUpdaterSummary>>
     ) => ['inspectUpdaterSummary', ...args],
-    getCoreVersion: (
-      ...args: Partial<Parameters<typeof commands.getCoreVersion>>
-    ) => ['getCoreVersion', ...args],
     getStorageLocations: (
       ...args: Partial<Parameters<typeof commands.getStorageLocations>>
     ) => ['getStorageLocations', ...args],
@@ -1607,12 +1627,25 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['invokeUwpTool'],
         mutationFn: () => commands.invokeUwpTool(),
       }),
+    refreshCoreCatalog: () =>
+      mutationOptions({
+        mutationKey: ['refreshCoreCatalog'],
+        mutationFn: () => commands.refreshCoreCatalog(),
+      }),
     updateCore: () =>
       mutationOptions({
         mutationKey: ['updateCore'],
         mutationFn: (input: {
           coreType: Parameters<typeof commands.updateCore>[0]
         }) => commands.updateCore(input.coreType),
+      }),
+    setCoreVariant: () =>
+      mutationOptions({
+        mutationKey: ['setCoreVariant'],
+        mutationFn: (input: {
+          coreType: Parameters<typeof commands.setCoreVariant>[0]
+          tags: Parameters<typeof commands.setCoreVariant>[1]
+        }) => commands.setCoreVariant(input.coreType, input.tags),
       }),
     collectLogs: () =>
       mutationOptions({
@@ -2268,7 +2301,9 @@ export function createQueryBindings(rpc: RpcClient) {
     runProxyNodeProbe: () => ['runProxyNodeProbe'],
     clashApiUpdateProvidersRules: () => ['clashApiUpdateProvidersRules'],
     invokeUwpTool: () => ['invokeUwpTool'],
+    refreshCoreCatalog: () => ['refreshCoreCatalog'],
     updateCore: () => ['updateCore'],
+    setCoreVariant: () => ['setCoreVariant'],
     collectLogs: () => ['collectLogs'],
     reportIssue: () => ['reportIssue'],
     setTrayIconFromBytes: () => ['setTrayIconFromBytes'],

@@ -636,8 +636,6 @@ function publicRuntimeErrorMessage(error: PublicRuntimeError): string {
       return installCoreBinaryMessage(error.source)
     case 'prepare_service_install_prompt':
       return m.error_runtime_prepare_service_install_prompt()
-    case 'read_core_version':
-      return m.error_runtime_read_core_version({ core: error.core })
     case 'core_rejected_config':
       return withCoreReason(
         m.error_runtime_core_rejected_config(),
@@ -1121,8 +1119,6 @@ export function runtimeErrorMessage(
       return installCoreBinaryMessage(error.source)
     case 'prepare_service_install_prompt':
       return m.error_runtime_prepare_service_install_prompt()
-    case 'read_core_version':
-      return m.error_runtime_read_core_version({ core: error.source.core })
     case 'core_rejected_config':
       return withCoreReason(
         m.error_runtime_core_rejected_config(),
@@ -1402,7 +1398,7 @@ function installCoreBinaryMessage(
         ? m.error_runtime_core_service_pending()
         : coreBlockMessage('service_not_ready')
     case 'invalid_record':
-      return m.error_runtime_core_invalid_record()
+      return coreBlockMessage('invalid_record')
     case 'storage':
       return m.error_runtime_install_core_binary_copy({ core: error.core })
     case 'insufficient_space':

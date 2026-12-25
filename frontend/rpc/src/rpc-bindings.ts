@@ -307,9 +307,23 @@ export function createRpcClient(
         { name, recordType },
         options,
       ),
-    fetchLatestCoreVersions: (options?: InvokeOptions) =>
-      __RPC_INVOKE<ManifestVersionLatest_Serialize>(
-        'fetch_latest_core_versions',
+    inspectCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlot_Serialize[]>(
+        'inspect_core_catalog',
+        undefined,
+        options,
+      ),
+    inspectCoreCatalogSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlotSummary_Serialize[]>(
+        'inspect_core_catalog_summary',
+        undefined,
+        options,
+      ),
+    listCoreSlots: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlot_Serialize[]>('list_core_slots', undefined, options),
+    listCoreSlotsSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlotSummary_Serialize[]>(
+        'list_core_slots_summary',
         undefined,
         options,
       ),
@@ -325,10 +339,6 @@ export function createRpcClient(
         { updaterId },
         options,
       ),
-    getCoreVersion: (
-      coreType: ClashCore_Deserialize,
-      options?: InvokeOptions,
-    ) => __RPC_INVOKE<string>('get_core_version', { coreType }, options),
     getStorageLocations: (options?: InvokeOptions) =>
       __RPC_INVOKE<StorageLocationsInfo_Serialize>(
         'get_storage_locations',
@@ -1287,12 +1297,16 @@ export function createRpcClient(
       __RPC_INVOKE<null>('clash_api_update_providers_rules', { name }, options),
     invokeUwpTool: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('invoke_uwp_tool', undefined, options),
-    /**
-     *  Downloads and installs a core, and returns the updater task to follow. The latest versions
-     *  have to be fetched first.
-     */
+    refreshCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('refresh_core_catalog', undefined, options),
+    /**  Download a verified core and return the task to follow. */
     updateCore: (coreType: ClashCore_Deserialize, options?: InvokeOptions) =>
       __RPC_INVOKE<number>('update_core', { coreType }, options),
+    setCoreVariant: (
+      coreType: ClashCore_Deserialize,
+      tags: string[],
+      options?: InvokeOptions,
+    ) => __RPC_INVOKE<null>('set_core_variant', { coreType, tags }, options),
     collectLogs: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('collect_logs', undefined, options),
     reportIssue: (
@@ -2617,7 +2631,28 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
-    name: 'fetch_latest_core_versions',
+    name: 'list_core_slots',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'list_core_slots_summary',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'inspect_core_catalog',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'inspect_core_catalog_summary',
     namespace: 'system.core',
     permission: { resource: 'system', access: 'read' },
     effect: 'query',
@@ -3077,9 +3112,12 @@ export const UBUS_COMMANDS = [
   { name: 'set_activity_notifications', effect: 'mutation' },
   { name: 'change_clash_core', effect: 'mutation' },
   { name: 'clash_api_get_version', effect: 'query' },
-  { name: 'get_core_version', effect: 'query' },
+  { name: 'refresh_core_catalog', effect: 'mutation' },
   { name: 'update_core', effect: 'mutation' },
-  { name: 'fetch_latest_core_versions', effect: 'query' },
+  { name: 'list_core_slots', effect: 'query' },
+  { name: 'list_core_slots_summary', effect: 'query' },
+  { name: 'inspect_core_catalog', effect: 'query' },
+  { name: 'inspect_core_catalog_summary', effect: 'query' },
   { name: 'get_config_features', effect: 'query' },
   { name: 'get_core_agent_skills', effect: 'query' },
   { name: 'get_core_agent_skills_summary', effect: 'query' },
@@ -4152,12 +4190,45 @@ export type CandidateStage =
   /**  It took effect, but the files derived from it were not published. */
   | 'applied_unpublished'
 
+export type CatalogSlot = CatalogSlot_Serialize | CatalogSlot_Deserialize
+
+export type CatalogSlotSummary =
+  CatalogSlotSummary_Serialize | CatalogSlotSummary_Deserialize
+
+export type CatalogSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CatalogSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  version: string | null
+  blocked: BlockReason | null
+}
+
+export type CatalogSlot_Deserialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Deserialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Deserialize[]
+}
+
+export type CatalogSlot_Serialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Serialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Serialize[]
+}
+
 /**  The files of one category. */
 export type CategoryUsage = {
   category: UsageCategory
   bytes: number
   files: number
 }
+
+export type ChecksumKind = 'authoritative' | 'parsed' | 'snapshot' | 'none'
 
 /**
  *  A patch of the controller exposure: whether the core accepts connections from the LAN, and the
@@ -6245,6 +6316,41 @@ export type CoreLogsSummaryChanged_Serialize = {
 
 export type CoreRunIntent = 'running' | 'stopped'
 
+export type CoreSlot = CoreSlot_Serialize | CoreSlot_Deserialize
+
+export type CoreSlotSummary =
+  CoreSlotSummary_Serialize | CoreSlotSummary_Deserialize
+
+export type CoreSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  selected: boolean
+  version?: string | null
+  source: CoreSource
+  blocked?: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  selected: boolean
+  version: string | null
+  source: CoreSource
+  blocked: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlot_Deserialize = {
+  summary: CoreSlotSummary_Deserialize
+  installed_tags: string[]
+}
+
+export type CoreSlot_Serialize = {
+  summary: CoreSlotSummary_Serialize
+  installed_tags: string[]
+}
+
+export type CoreSource = 'bundled' | 'managed' | 'missing' | 'invalid'
+
 /**  A failure of locating the binary a core is started from. */
 export type CoreSpecError =
   | { kind: 'core_block'; core: string; reason: BlockReason }
@@ -6656,10 +6762,22 @@ export type CoreStatusSummary_Serialize = {
 
 export type CoreType = { clash: ClashCoreType } | 'singbox'
 
-export type CoreVersionError =
-  | { kind: 'run_core_version'; core: string }
-  | { kind: 'core_version_exit'; core: string }
-  | { kind: 'core_version_not_reported'; core: string }
+export type CoreVariantInfo =
+  CoreVariantInfo_Serialize | CoreVariantInfo_Deserialize
+
+export type CoreVariantInfo_Deserialize = {
+  tags: ResourceTag_Deserialize[]
+  checksum: ChecksumKind
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CoreVariantInfo_Serialize = {
+  tags: ResourceTag_Serialize[]
+  checksum: ChecksumKind
+  version: string | null
+  blocked: BlockReason | null
+}
 
 /**  Request payload for minting a named remote-access bearer token. */
 export type CreateRemoteAccessTokenRequest =
@@ -8644,27 +8762,6 @@ export type ManageableField<T> =
 
 /**  A path relative to the application-managed profile directory. */
 export type ManagedProfilePath = string
-
-export type ManifestVersionLatest =
-  ManifestVersionLatest_Serialize | ManifestVersionLatest_Deserialize
-
-export type ManifestVersionLatest_Deserialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha?: string
-}
-
-export type ManifestVersionLatest_Serialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha: string
-}
 
 /**  What the materialization port was doing when it failed. */
 export type MaterializationOperation =
@@ -13047,7 +13144,6 @@ export type PublicRuntimeError_Deserialize =
       source: PublicInstallCoreBinaryKind_Deserialize
     }
   | { kind: 'prepare_service_install_prompt' }
-  | { kind: 'read_core_version'; core: ClashCore_Deserialize }
   | { kind: 'core_rejected_config'; core_kind?: CoreErrorKind | null }
   | {
       kind: 'check_unavailable'
@@ -13088,7 +13184,6 @@ export type PublicRuntimeError_Serialize =
       source: PublicInstallCoreBinaryKind_Serialize
     }
   | { kind: 'prepare_service_install_prompt' }
-  | { kind: 'read_core_version'; core: ClashCore_Serialize }
   | { kind: 'core_rejected_config'; core_kind: CoreErrorKind | null }
   | {
       kind: 'check_unavailable'
@@ -13545,6 +13640,25 @@ export type Resource =
   | 'system'
   /**  Traffic, connection lists and their history. */
   | 'traffic'
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag = ResourceTag_Serialize | ResourceTag_Deserialize
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Deserialize = {
+  id: string
+  name: string
+  group?: string | null
+  description?: string | null
+}
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Serialize = {
+  id: string
+  name: string
+  group?: string
+  description?: string
+}
 
 /**  Actual restoration result after merging with newer history. */
 export type RestoreReceipt = {
@@ -14291,7 +14405,6 @@ export type RuntimeError_Deserialize =
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Deserialize
     }
-  | { kind: 'read_core_version'; source: CoreVersionError }
   | {
       kind: 'core_rejected_config'
       core_kind?: CoreErrorKind | null
@@ -14410,7 +14523,6 @@ export type RuntimeError_Serialize =
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Serialize
     }
-  | { kind: 'read_core_version'; source: CoreVersionError }
   | {
       kind: 'core_rejected_config'
       core_kind: CoreErrorKind | null

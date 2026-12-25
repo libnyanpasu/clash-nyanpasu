@@ -469,6 +469,8 @@ mod tests {
         assert!(!leftover.exists());
     }
 
+    // Windows allocates the whole length of a file that is not marked sparse.
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_core_larger_than_the_free_space_is_refused_with_both_sizes() {
         let mut request = copy_request();

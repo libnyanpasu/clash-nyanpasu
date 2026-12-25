@@ -16,6 +16,7 @@ import {
   SHELL_BACK_EVENT,
   SHELL_INSETS_EVENT,
   SHELL_SYSTEM_BARS_GLOBAL,
+  SHELL_WINDOW_GLOBAL,
 } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
@@ -71,10 +72,7 @@ const ActivityProbe = () => {
   )
 }
 
-const renderMobileApp = (
-  children: React.ReactNode,
-  history = createMemoryHistory({ initialEntries: ['/'] }),
-) => {
+const renderMobileApp = (children: React.ReactNode) => {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
@@ -89,11 +87,14 @@ const renderMobileApp = (
         </PlatformProvider>
       ),
     }),
-    history,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
   })
 
   return render(<RouterProvider router={router} />)
 }
+
+const offerBack = () =>
+  window.dispatchEvent(new Event(SHELL_BACK_EVENT, { cancelable: true }))
 
 beforeEach(async () => {
   await page.viewport(412, 915)
@@ -148,25 +149,46 @@ test('the editor bar leads back once leaving is confirmed', async () => {
   expect(view.container.querySelector('[data-tauri-drag-region]')).toBeNull()
 })
 
-test('leaving the editor past its bar asks before it drops unsaved changes', async () => {
-  const history = createMemoryHistory({ initialEntries: ['/?editor=1'] })
+test('the back gesture asks before it drops unsaved changes', async ({
+  onTestFinished,
+}) => {
+  const setBackEnabled = vi.fn()
+  const setTitle = vi.fn()
+  vi.stubGlobal(SHELL_WINDOW_GLOBAL, { setBackEnabled, setTitle })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const beforeClose = vi.fn(async () => false)
-  await renderMobileApp(
-    <Header title="config.yaml" dirty beforeClose={beforeClose} />,
-    history,
+  const onClose = vi.fn()
+  const editor = (dirty: boolean) => (
+    <SystemBackHandler>
+      <Header
+        title="config.yaml"
+        dirty={dirty}
+        beforeClose={beforeClose}
+        onClose={onClose}
+      />
+    </SystemBackHandler>
   )
+  const view = await renderMobileApp(editor(false))
   await expect
     .element(page.getByRole('button', { name: m.profile_back() }))
     .toBeVisible()
+  expect(setTitle).toHaveBeenCalledWith('config.yaml')
+  // Nothing to lose: the system closes the window.
+  expect(setBackEnabled).toHaveBeenLastCalledWith(false)
+  expect(offerBack()).toBe(true)
+  await view.unmount()
 
-  history.push('/')
+  await renderMobileApp(editor(true))
+  await expect.poll(() => setBackEnabled.mock.lastCall).toEqual([true])
+  expect(offerBack()).toBe(false)
   await expect.poll(() => beforeClose.mock.calls.length).toBe(1)
-  expect(history.location.href).toBe('/?editor=1')
+  expect(onClose).not.toHaveBeenCalled()
 
-  // Closing on purpose has asked already.
-  history.push('/', undefined, { ignoreBlocker: true })
-  await expect.poll(() => history.location.href).toBe('/')
-  expect(beforeClose).toHaveBeenCalledOnce()
+  beforeClose.mockResolvedValue(true)
+  expect(offerBack()).toBe(false)
+  await expect.poll(() => onClose.mock.calls.length).toBe(1)
 })
 
 test('the back gesture closes an open overlay before it leaves the page', async () => {
@@ -180,9 +202,6 @@ test('the back gesture closes an open overlay before it leaves the page', async 
     </SystemBackHandler>,
   )
   await expect.element(page.getByRole('dialog')).toBeVisible()
-  const offerBack = () =>
-    window.dispatchEvent(new Event(SHELL_BACK_EVENT, { cancelable: true }))
-
   expect(offerBack()).toBe(false)
   await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
   expect(offerBack()).toBe(true)

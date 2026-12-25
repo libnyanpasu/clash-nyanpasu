@@ -37,3 +37,5 @@ tracing = { workspace = true }
 # Initialize the Android platform certificate verifier before Rust networking starts.
 jni = { version = '0.22', default-features = false }
 rustls-platform-verifier = '0.7'
+# The version Tauri uses; it knows which activity started the process.
+tao = { version = '0.38', default-features = false }

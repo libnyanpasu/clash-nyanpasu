@@ -180,17 +180,30 @@ export interface ShellWindowAdapter {
    * leaves the window and plays its own preview.
    */
   setBackEnabled: (enabled: boolean) => void
+  /** The page this window was opened for, or `null` for the main window. */
+  path: () => string | null
+  /** Shows a page in a window of its own, or returns to the one that has it. */
+  open: (path: string) => void
+  /** Names the window among the recent apps. */
+  setTitle: (title: string) => void
+  close: () => void
 }
 
 export function createShellWindowAdapter(): ShellWindowAdapter | null {
   if (typeof window === 'undefined') return null
   const shell = (window as unknown as Record<string, unknown>)[
     SHELL_WINDOW_GLOBAL
-  ] as ShellWindowAdapter | undefined
+  ] as
+    | (Omit<ShellWindowAdapter, 'path'> & { path: () => string | undefined })
+    | undefined
   if (!shell) return null
 
   return {
     setBackEnabled: (enabled) => shell.setBackEnabled(enabled),
+    path: () => shell.path() || null,
+    open: (path) => shell.open(path),
+    setTitle: (title) => shell.setTitle(title),
+    close: () => shell.close(),
   }
 }
 

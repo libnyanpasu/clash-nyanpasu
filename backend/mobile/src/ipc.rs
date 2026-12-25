@@ -28,32 +28,47 @@ pub(crate) struct Ipc {
     details: Arc<DetailSubscriptions>,
 }
 
-/// The webview's live detail streams. There is one webview, so ids need no owner.
+/// The open streams by id, each with the label of the webview that owns it.
+type Streams = HashMap<u64, (String, CancellationToken)>;
+
+/// Every webview's live detail streams, each owned by the label of the webview that opened it.
 #[derive(Default)]
 struct DetailSubscriptions {
-    inner: Mutex<(u64, HashMap<u64, CancellationToken>)>,
+    inner: Mutex<(u64, Streams)>,
 }
 
 impl DetailSubscriptions {
-    fn register(&self, parent: &CancellationToken) -> (u64, CancellationToken) {
+    fn register(&self, owner: &str, parent: &CancellationToken) -> (u64, CancellationToken) {
         let cancel = parent.child_token();
         let mut inner = self.inner.lock().expect("subscriptions lock");
         inner.0 += 1;
         let id = inner.0;
-        inner.1.insert(id, cancel.clone());
+        inner.1.insert(id, (owner.to_owned(), cancel.clone()));
         (id, cancel)
     }
 
-    fn unsubscribe(&self, id: u64) {
-        if let Some(cancel) = self.inner.lock().expect("subscriptions lock").1.remove(&id) {
+    /// Another webview's stream is left alone.
+    fn unsubscribe(&self, owner: &str, id: u64) {
+        let mut inner = self.inner.lock().expect("subscriptions lock");
+        if inner.1.get(&id).is_some_and(|(label, _)| label == owner)
+            && let Some((_, cancel)) = inner.1.remove(&id)
+        {
             cancel.cancel();
         }
     }
 
-    fn clear(&self) {
-        for (_, cancel) in self.inner.lock().expect("subscriptions lock").1.drain() {
-            cancel.cancel();
-        }
+    fn end(&self, owner: &str) {
+        self.inner
+            .lock()
+            .expect("subscriptions lock")
+            .1
+            .retain(|_, (label, cancel)| {
+                let owned = label == owner;
+                if owned {
+                    cancel.cancel();
+                }
+                !owned
+            });
     }
 }
 
@@ -67,9 +82,10 @@ impl Ipc {
         }
     }
 
-    /// A reloaded page keeps its webview, so a channel cannot tell its streams are gone.
-    pub(crate) fn end_streams(&self) {
-        self.details.clear();
+    /// Ends a webview's streams when its page is replaced or its window is gone. A reloaded
+    /// page keeps its webview, so a channel cannot tell its streams are gone.
+    pub(crate) fn end_streams(&self, label: &str) {
+        self.details.end(label);
     }
 
     async fn call(
@@ -87,7 +103,9 @@ impl Ipc {
             }
             UNSUBSCRIBE_DETAILS => {
                 self.rpc
-                    .call_native(method, caller, |_| self.unsubscribe_details(params))
+                    .call_native(method, caller, |_| {
+                        self.unsubscribe_details(webview.label(), params)
+                    })
                     .await
             }
             _ => {
@@ -109,6 +127,7 @@ impl Ipc {
             on_frame: tauri::ipc::JavaScriptChannelId,
         }
 
+        let owner = webview.label().to_owned();
         let channel: Channel<Arc<ClashConnectionDetails>> =
             parse::<Params>(params)?.on_frame.channel_on(webview);
         let client = self.client.clone();
@@ -118,7 +137,7 @@ impl Ipc {
                 .subscribe_clash_connection_details()
                 .await
                 .map_err(application_error)?;
-            let (id, cancel) = details.register(&client.shutdown_child_token());
+            let (id, cancel) = details.register(&owner, &client.shutdown_child_token());
             tauri::async_runtime::spawn(
                 client.track_until_shutdown(&cancel, forward_details(receiver, channel)),
             );
@@ -126,16 +145,17 @@ impl Ipc {
         })))
     }
 
-    fn unsubscribe_details(&self, params: Value) -> Result<RpcFuture, RpcError> {
+    fn unsubscribe_details(&self, owner: &str, params: Value) -> Result<RpcFuture, RpcError> {
         #[derive(Deserialize)]
         struct Params {
             id: u64,
         }
 
         let id = parse::<Params>(params)?.id;
+        let owner = owner.to_owned();
         let details = self.details.clone();
         Ok(Box::pin(unreported(async move {
-            details.unsubscribe(id);
+            details.unsubscribe(&owner, id);
             Ok(Value::Null)
         })))
     }
@@ -174,4 +194,27 @@ pub(crate) async fn call_rpc(
 ) -> Result<RpcValue, RpcError> {
     let ipc = app.state::<Ipc>();
     ipc.call(webview, &method, params.0).await.map(RpcValue)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_webview_ends_only_its_own_detail_streams() {
+        let shutdown = CancellationToken::new();
+        let details = DetailSubscriptions::default();
+        let (main, main_cancel) = details.register("main", &shutdown);
+        let (_, editor_cancel) = details.register("editor-1", &shutdown);
+
+        details.unsubscribe("editor-1", main);
+        assert!(!main_cancel.is_cancelled());
+
+        details.end("editor-1");
+        assert!(editor_cancel.is_cancelled());
+        assert!(!main_cancel.is_cancelled());
+
+        details.unsubscribe("main", main);
+        assert!(main_cancel.is_cancelled());
+    }
 }

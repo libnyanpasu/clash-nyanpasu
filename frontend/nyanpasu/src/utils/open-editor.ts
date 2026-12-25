@@ -1,6 +1,7 @@
 import { rpc } from '@/services/rpc'
 import {
   createBrowserAdapter,
+  createShellWindowAdapter,
   detectRuntime,
   type WindowAdapter,
 } from '@nyanpasu/platform'
@@ -16,8 +17,7 @@ export function editorUrl(kind: EditorKind, uid: string | null): string {
 
 /** Whether the app has a single window, so an editor replaces the page in it. */
 function hasSingleWindow() {
-  const { bridge, platform } = detectRuntime()
-  return bridge === 'luci' || platform.surface === 'mobile'
+  return detectRuntime().bridge === 'luci'
 }
 
 /** Where leaving an editor goes when the window has no earlier page. */
@@ -25,12 +25,18 @@ const EDITOR_FALLBACK_PATH = '/main/profiles'
 
 /**
  * Opens the profile, custom CSS or DNS editor: in a native Tauri window on desktop,
- * as a page of the LuCI dialog or the mobile app, or in a new browser tab when served over HTTP WebUI.
+ * in a window with its own recents card in the mobile app, as a page of the LuCI dialog,
+ * or in a new browser tab when served over HTTP WebUI.
  */
 export async function openEditorWindow(
   kind: EditorKind,
   uid: string | null,
 ): Promise<void> {
+  const shell = createShellWindowAdapter()
+  if (shell) {
+    shell.open(editorUrl(kind, uid))
+    return
+  }
   if (hasSingleWindow()) {
     getInAppNavigator()?.push(editorUrl(kind, uid))
     return
@@ -44,13 +50,18 @@ export async function openEditorWindow(
 }
 
 /**
- * Closes the editor window on desktop or the editor tab in a browser. In the
- * LuCI dialog and the mobile app it returns to the page that opened the editor,
+ * Closes the editor window on desktop and in the mobile app, or the editor tab in
+ * a browser. In the LuCI dialog it returns to the page that opened the editor,
  * never closing the only window.
  */
 export async function closeEditorWindow(
   currentWindow: WindowAdapter | null,
 ): Promise<void> {
+  const shell = createShellWindowAdapter()
+  if (shell) {
+    shell.close()
+    return
+  }
   if (hasSingleWindow()) {
     getInAppNavigator()?.back(EDITOR_FALLBACK_PATH)
     return

@@ -192,6 +192,13 @@ binding, native event delivery, the connection-detail channel and the icon
 scheme. It advertises `CallerWebview` and no other shell capability, and composes
 no HTTP server. Commands that need another capability report `unsupported`.
 
+Each Android activity has one Tauri window. `MainActivity` shows `main` and
+`EditorActivity`, a document with its own recents card, shows `editor-<activity id>`;
+both share `ShellActivity`, which hands the page its insets, the back gesture and
+its window. Android creates the activity, and `open_window` attaches the window to
+it when Tauri reports `ActivityRequested`. Detail streams belong to the window that
+opened them. The core runs in the app's process, which ends with its last window.
+
 To build the Android app, with `ANDROID_HOME`, `NDK_HOME` and `JAVA_HOME` set:
 
 ```sh

@@ -687,6 +687,7 @@ impl NyanpasuClient {
                 service,
                 builder: builder.clone(),
                 ports: ports.clone(),
+                versions: core_versions.clone(),
                 installer: binary_installer,
                 ownership: core_lifecycle::Ownership::Unproven,
                 instance_config_dir,
@@ -701,6 +702,7 @@ impl NyanpasuClient {
         if let Some(mutations) = mutations {
             let gate: Arc<dyn crate::state::mutation::ports::RuntimeGate> = Arc::new(
                 reconciler::check::CandidateCheck::new(reconciler::check::Args {
+                    reader: core_versions.clone(),
                     application: application.snapshot_handle(),
                     clash: clash_config.snapshot_handle(),
                     profile_content: profiles.content_reader(),
@@ -1705,6 +1707,26 @@ impl NyanpasuClient {
             || candidate.enable_service_mode)
         {
             return Err(ConfigError::TransparentProxyRequiresServiceMode.into());
+        }
+        if patch.core.is_some() || patch.enable_service_mode == Some(true) {
+            use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+            let core = candidate.core;
+            let blocked = |reason| RuntimeError::ResolveCoreBinary {
+                source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                    core,
+                    reason,
+                },
+                candidate_snapshot_id: None,
+            };
+            let resolved = self
+                .inner
+                .core_versions
+                .resolve(core)
+                .await
+                .map_err(blocked)?;
+            let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)
+                .map_err(|_| blocked(BlockReason::InvalidPolicy))?;
+            policy.check(&resolved.identity).map_err(blocked)?;
         }
         self.persist_app_config_patch_for(patch, attribution).await
     }
@@ -3954,7 +3976,7 @@ pub(crate) mod tests {
             geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
             os_proxy: Some(Arc::new(MockOsProxyPort::new())),
             binary_installer: Arc::new(Installer::succeeding()),
-            core_versions: Arc::new(nyanpasu_contracts::core_version::MockCoreVersionReader::new()),
+            core_versions: crate::client::test_support::test_core_versions(),
             effects: Arc::new(effects::ports::NoopApplicationEffects),
             // A mock rather than a no-op: a test that dispatches a window
             // action without saying so should fail, not pass silently.

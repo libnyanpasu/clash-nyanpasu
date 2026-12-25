@@ -359,6 +359,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn resolves_the_managed_record_offline_and_refuses_a_corrupt_slot() {
+        use nyanpasu_contracts::core_version::CoreVersionReader as _;
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let reader = crate::core_version::CorePrograms::filesystem(store.paths.clone());
+        let request = request(b"managed program");
+        store.install(&request).await.unwrap();
+        let program = reader.resolve(request.target).await.unwrap();
+        assert_eq!(program.identity, request.record.identity);
+        assert_eq!(program.path, store.binary(&request.record));
+        fs::write(&program.path, b"changed").unwrap();
+        assert_eq!(
+            reader.resolve(request.target).await.unwrap_err(),
+            nyanpasu_contracts::core_compat::BlockReason::InvalidRecord
+        );
+    }
+
+    #[tokio::test]
     async fn commits_verified_files_and_reuses_the_same_program() {
         let dir = TempDir::new().unwrap();
         let store = store(&dir);

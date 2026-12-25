@@ -92,7 +92,8 @@ impl RuntimeReconciler {
             .attempt
             .as_ref()
             .and_then(|attempt| match &attempt.outcome {
-                super::plan::AttemptOutcome::Refused(cause)
+                AttemptOutcome::Blocked(cause)
+                | AttemptOutcome::Refused(cause)
                 | super::plan::AttemptOutcome::Unknown(cause) => cause.candidate_snapshot_id(),
                 super::plan::AttemptOutcome::Applied => None,
             });
@@ -138,6 +139,23 @@ impl RuntimeReconciler {
             .publish_full(self.lifecycle.ports.confirmed());
     }
 
+    async fn replace_checked(
+        &mut self,
+        artifact: &nyanpasu_updater::PreparedCoreBinary,
+        inputs: &super::inputs::RuntimeInputs,
+    ) -> Result<RestartIntent, RuntimeError> {
+        let mut candidate = inputs.clone();
+        candidate.app.core = artifact.target;
+        let prepared = self
+            .preparation
+            .prepare_candidate_inputs(candidate)
+            .await
+            .map_err(|failure| failure.error)?;
+        self.lifecycle
+            .replace_binary(artifact, inputs.app.enable_service_mode, &prepared.intent)
+            .await
+    }
+
     pub(super) async fn execute(
         &mut self,
         operation_id: OperationId,
@@ -167,11 +185,7 @@ impl RuntimeReconciler {
                     Ok(Output::Unit)
                 }
                 Command::ReplaceCoreBinary(artifact) => {
-                    match self
-                        .lifecycle
-                        .replace_binary(&artifact, round.inputs.app.core)
-                        .await
-                    {
+                    match self.replace_checked(&artifact, &round.inputs).await {
                         Ok(RestartIntent::Owed) => {
                             self.run = RunIntent::Running;
                             artifact.progress.restarting();
@@ -184,7 +198,7 @@ impl RuntimeReconciler {
                                 self.attempt = Some(Attempt {
                                     target,
                                     host: self.lifecycle.core.core_status().host,
-                                    outcome: AttemptOutcome::Refused(startup::cause(
+                                    outcome: AttemptOutcome::Blocked(startup::cause(
                                         error.to_string(),
                                     )),
                                 });
@@ -348,7 +362,11 @@ impl RuntimeReconciler {
                 AttemptOutcome::Refused(cause) | AttemptOutcome::Unknown(cause)
                     if Arc::ptr_eq(cause, &error) =>
                 {
-                    *cause = diagnostic.clone()
+                    if super::plan::blocks_fallback(&error) {
+                        attempt.outcome = AttemptOutcome::Blocked(diagnostic.clone());
+                    } else {
+                        *cause = diagnostic.clone();
+                    }
                 }
                 _ => {}
             }

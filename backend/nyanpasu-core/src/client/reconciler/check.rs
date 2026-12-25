@@ -25,6 +25,7 @@ use crate::{
 };
 
 pub(in crate::client) struct CandidateCheck {
+    reader: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     application: StateSnapshot<NyanpasuAppConfig>,
     clash: StateSnapshot<ClashConfig>,
     preparation: RuntimePreparation,
@@ -34,6 +35,7 @@ pub(in crate::client) struct CandidateCheck {
 }
 
 pub(in crate::client) struct Args {
+    pub reader: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     pub application: StateSnapshot<NyanpasuAppConfig>,
     pub clash: StateSnapshot<ClashConfig>,
     pub profile_content: crate::state::mutation::ProfileContentReader,
@@ -49,6 +51,7 @@ pub(in crate::client) struct Args {
 impl CandidateCheck {
     pub(in crate::client) fn new(args: Args) -> Self {
         let Args {
+            reader,
             application,
             clash,
             profile_content,
@@ -64,6 +67,7 @@ impl CandidateCheck {
             .with_revisions(revisions)
             .with_script_storage_revision(script_storage_revision);
         Self {
+            reader,
             application,
             clash,
             preparation,
@@ -114,6 +118,10 @@ impl RuntimeGate for CandidateCheck {
             DomainChange::Application { candidate, .. } => candidate.as_ref().clone(),
             _ => self.application.load().state.clone(),
         };
+        let service_mode = app.enable_service_mode;
+        let enabling = service_mode
+            && matches!(&candidate.change, DomainChange::Application { .. })
+            && !self.application.load().state.enable_service_mode;
         let clash = match &candidate.change {
             DomainChange::Clash { candidate } => candidate.as_ref().clone(),
             _ => self.clash.load().state.clone(),
@@ -140,7 +148,46 @@ impl RuntimeGate for CandidateCheck {
                 return Err(Arc::new(self.keep(error, candidate, source).await));
             }
         };
-        let failure = match self.preparation.core_spec(&prepared.snapshot.target_core) {
+        let core = prepared.snapshot.target_core;
+        let blocked = |reason| {
+            Arc::new(RuntimeError::ResolveCoreBinary {
+                source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                    core,
+                    reason,
+                },
+                candidate_snapshot_id: None,
+            })
+        };
+        // Saving a profile must not start or adopt a daemon while local fallback is active.
+        let service_host = self.workflow.core_status().host
+            == nyanpasu_runtime_values::execution_host::ExecutionHost::Service;
+        let ready = self.workflow.service_status().phase
+            == nyanpasu_runtime_values::core_status::ServicePhase::Ready;
+        let service = if service_mode && (service_host || (enabling && ready)) {
+            Some(
+                self.workflow
+                    .0
+                    .service
+                    .adopt_if_ready()
+                    .await
+                    .map_err(|_| {
+                        blocked(nyanpasu_contracts::core_compat::BlockReason::ServiceNotReady)
+                    })?,
+            )
+        } else {
+            None
+        };
+        let bundle = if enabling && service.is_some() {
+            let program = self.reader.resolve(core).await.map_err(blocked)?;
+            program.provenance.is_none().then_some(program.identity)
+        } else {
+            None
+        };
+        let failure = match self
+            .preparation
+            .core_spec(&prepared.snapshot.target_core)
+            .await
+        {
             Err(source) => RuntimeError::ResolveCoreBinary {
                 source,
                 candidate_snapshot_id: None,
@@ -148,6 +195,8 @@ impl RuntimeGate for CandidateCheck {
             Ok(core_spec) => match self
                 .validator
                 .check(RuntimeCheckRequest {
+                    service,
+                    bundle,
                     core_spec,
                     intent: &prepared.intent,
                 })

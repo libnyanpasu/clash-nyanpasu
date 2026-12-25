@@ -45,10 +45,7 @@ fn core_from_config(
             .deserialize(file)
             .map_err(|e| e.to_string())?;
     let version = runtime.block_on(
-        nyanpasu_os::core_version::SidecarCoreVersionReader::new(std::sync::Arc::new(
-            crate::adapters::core_version::TauriCoreVersionExecutableSource,
-        ))
-        .read(config.core),
+        nyanpasu_os::core_version::CorePrograms::filesystem(paths.clone()).read(config.core),
     );
     add_core(report, config.core, version.map_err(|e| e.to_string()))
 }

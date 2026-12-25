@@ -189,6 +189,7 @@ pub enum PublicPortResolveKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PublicInstallCoreBinaryKind {
+    Service { core: ClashCore, committed: bool },
     InvalidRecord { core: ClashCore },
     Storage { core: ClashCore },
 }

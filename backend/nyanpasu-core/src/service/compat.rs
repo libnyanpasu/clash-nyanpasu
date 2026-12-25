@@ -1,22 +1,20 @@
-//! PR-5-pre: daemon 版本兼容门。
-//!
-//! v2 的 `StatusResBody` 把所有新增字段都标成了
-//! `#[serde(default, skip_serializing_if = "Option::is_none")]`，所以 v1.4.5 daemon 的
-//! `/status` 负载是 v2 结构的严格子集，**一定**能静默解码成功。因此本门禁必须做
-//! 显式 semver 比较，绝不能依赖解码失败。
-//!
-//! 判据是主版本加最低版本两条：主版本单独不够，同一主版本内的旧 rc 同样缺
-//! 换线后唯一在用的 `/v2/core/*` 路由。
+//! Admit only services that enforce the same executable policy as the application.
 
+use nyanpasu_core_metadata::Sha256Hex;
 use nyanpasu_ipc::types::{ServiceStatus, StatusInfo};
 use nyanpasu_runtime_values::core_status::ServiceCompat;
+use sha2::{Digest as _, Sha256};
 
-/// PR-5-pre 起，只有主版本等于此值的 daemon 允许承载核心生命周期。
-pub const REQUIRED_SERVICE_MAJOR: u64 = 2;
+/// Protocol generation with an independently verified core store.
+pub const REQUIRED_SERVICE_MAJOR: u64 = 3;
+/// First version implementing transactional ingestion and hash-bound execution.
+pub const REQUIRED_SERVICE_MIN: &str = "3.0.0";
 
-/// Linux transparent proxy and desktop-owned IPC authorization ship in `2.0.3`.
-/// Earlier services cannot provide those routes or authorize the current desktop session.
-pub const REQUIRED_SERVICE_MIN: &str = "2.0.3";
+/// Compare the bytes compiled into each host, independent of local configuration.
+#[must_use]
+pub fn policy_digest() -> Sha256Hex {
+    Sha256Hex(Sha256::digest(nyanpasu_contracts::core_compat::POLICY_BYTES).into())
+}
 
 /// 纯函数：无 I/O、无全局状态、无 `Config::*()`。
 pub fn classify(info: &StatusInfo<'_>) -> ServiceCompat {
@@ -28,13 +26,11 @@ pub fn classify(info: &StatusInfo<'_>) -> ServiceCompat {
         return ServiceCompat::Unknown;
     };
     let server_version = server.version.to_string();
-    let Some(version) = parse_service_version(&server_version) else {
+    let Some(_) = parse_service_version(&server_version) else {
         return ServiceCompat::Unparsable { server_version };
     };
 
-    // 两条判据都要：最低版本挡住同主版本的旧 rc，主版本挡住比它更高的
-    // 大版本（`3.0.0` 满足最低版本，却不该被这一代承载）。
-    if version.major != REQUIRED_SERVICE_MAJOR || version < required_service_min() {
+    if !supports_store(server) {
         return ServiceCompat::Incompatible {
             server_version,
             required_major: REQUIRED_SERVICE_MAJOR,
@@ -43,6 +39,14 @@ pub fn classify(info: &StatusInfo<'_>) -> ServiceCompat {
     }
 
     ServiceCompat::Compatible { server_version }
+}
+
+pub(crate) fn supports_store(server: &nyanpasu_ipc::api::status::StatusResBody<'_>) -> bool {
+    server.core_store == Some(true)
+        && server.core_compat_sha256 == Some(policy_digest())
+        && parse_service_version(&server.version).is_some_and(|version| {
+            version.major == REQUIRED_SERVICE_MAJOR && version >= required_service_min()
+        })
 }
 
 /// 唯一的放行判据。
@@ -197,12 +201,18 @@ mod tests {
     }
 
     #[test]
-    fn a_daemon_at_the_minimum_is_compatible() {
+    fn the_minimum_still_requires_the_store_and_matching_policy() {
         let mut info = parse_fixture(STATUS_V2_0_0_RC1_FIXTURE);
         info.server
             .as_mut()
             .expect("running fixture must include server info")
             .version = Cow::Borrowed(REQUIRED_SERVICE_MIN);
+        assert!(!allows_service_backend(&classify(&info)));
+        info.server.as_mut().unwrap().core_store = Some(true);
+        info.server.as_mut().unwrap().core_compat_sha256 =
+            Some(nyanpasu_core_metadata::Sha256Hex([0; 32]));
+        assert!(!allows_service_backend(&classify(&info)));
+        info.server.as_mut().unwrap().core_compat_sha256 = Some(super::policy_digest());
         let compat = classify(&info);
 
         assert_eq!(

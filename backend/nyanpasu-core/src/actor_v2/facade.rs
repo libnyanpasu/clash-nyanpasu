@@ -239,6 +239,10 @@ impl CoreFacade {
         }
     }
 
+    pub(crate) fn local_endpoint(&self) -> EndpointHandle {
+        self.core.initial_endpoint()
+    }
+
     pub fn pending_action(&self) -> Option<&PendingAction> {
         self.pending.as_ref()
     }
@@ -699,6 +703,11 @@ impl CoreFacade {
         self.core.refresh_status().await
     }
 
+    /// Refresh the capability and policy gate before staging a service install.
+    pub(crate) async fn service_store(&self) -> Result<EndpointHandle, CoreError> {
+        self.service.adopt_if_ready().await
+    }
+
     pub fn service_status(&self) -> ServiceHostStatus {
         self.service.status()
     }
@@ -1094,8 +1103,10 @@ mod tests {
                 version: Cow::Borrowed("test"),
                 status: ServiceStatus::Running,
                 server: Some(StatusResBody {
+                    core_store: Some(true),
+                    core_compat_sha256: Some(crate::service::compat::policy_digest()),
                     log_query_version: None,
-                    version: Cow::Borrowed("2.0.3"),
+                    version: Cow::Borrowed("3.0.0"),
                     core_infos: CoreInfos {
                         instance_id: None,
                         r#type: None,
@@ -1195,6 +1206,7 @@ mod tests {
         wait_for_snapshot(&facade.core).await;
         let document = yaml_serde::from_str("mode: rule\n").unwrap();
         let spec = CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,
@@ -1245,6 +1257,7 @@ mod tests {
         wait_for_snapshot(&facade.core).await;
         let document = yaml_serde::from_str("mode: rule\n").unwrap();
         let spec = CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,
@@ -1280,6 +1293,7 @@ mod tests {
         wait_for_snapshot(&facade.core).await;
         let document = yaml_serde::from_str("mode: rule\n").unwrap();
         let spec = CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,
@@ -1330,6 +1344,7 @@ mod tests {
         wait_for_snapshot(&facade.core).await;
         let document = yaml_serde::from_str("mode: rule\n").unwrap();
         let spec = CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,
@@ -1354,6 +1369,7 @@ mod tests {
         wait_for_snapshot(&facade.core).await;
         let document = yaml_serde::from_str("mode: rule\n").unwrap();
         let spec = CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,
@@ -1399,6 +1415,7 @@ mod tests {
 
     fn fake_spec() -> CoreSpec {
         CoreSpec {
+            execution_guard: None,
             kind: CoreKind::Mihomo,
             binary_path: Utf8PathBuf::from("fake-mihomo"),
             version: None,

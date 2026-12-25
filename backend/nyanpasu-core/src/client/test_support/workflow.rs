@@ -325,6 +325,7 @@ impl Fixture {
         let progress = Arc::new(Progress::default());
         (
             PreparedCoreBinary {
+                evidence: None,
                 target,
                 source,
                 record: nyanpasu_updater::test_support::test_record(target),

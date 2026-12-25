@@ -63,12 +63,12 @@ impl super::super::ports::RuntimeBuildPort for ParkingBuilder {
         self.delegate.capture_content(profiles).await
     }
 
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, nyanpasu_runtime_values::core_spec::CoreSpecError>
     {
-        self.delegate.core_spec(core)
+        self.delegate.core_spec(core).await
     }
     async fn build(
         &self,
@@ -364,6 +364,7 @@ pub(super) async fn fixture_from(
             service,
             builder: builder.clone(),
             ports: ports.clone(),
+            versions: crate::client::test_support::test_core_versions(),
             installer: Arc::new(Installer::succeeding()),
             ownership,
             instance_config_dir: Default::default(),
@@ -377,6 +378,7 @@ pub(super) async fn fixture_from(
     .unwrap();
     let gate: Arc<dyn crate::state::mutation::ports::RuntimeGate> = Arc::new(
         super::super::check::CandidateCheck::new(super::super::check::Args {
+            reader: crate::client::test_support::test_core_versions(),
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
             script_storage_revision: Default::default(),
@@ -626,6 +628,17 @@ async fn unsupported_engine_is_rejected_before_source_persistence() {
             test_support::profile_test_adapters(&dir),
         )
         .await;
+        let service = Arc::new(
+            crate::actor_v2::test_support::HostTransitionServiceAdapter {
+                endpoint: TestControlEndpoint::succeeding_on(ExecutionHost::Service),
+                calls: Default::default(),
+                stopped: AtomicBool::new(false),
+                installed_for: args.paths.app_config_dir().as_std_path().to_owned(),
+            },
+        );
+        args.service = ServiceClient::spawn(service.clone(), service, 0)
+            .await
+            .unwrap();
         let unavailable = Arc::new(AtomicBool::new(false));
         args.host_adapters.runtime_build = Arc::new(RuntimeBuildService::new(
             Arc::new(Content),

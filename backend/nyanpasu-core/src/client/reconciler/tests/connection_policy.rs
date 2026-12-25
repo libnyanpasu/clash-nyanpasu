@@ -913,6 +913,7 @@ async fn profile_interruption_serializes_mode_host_and_binary_operations() {
         let staging = Arc::new(tempfile::tempdir().unwrap());
         let progress = Arc::new(super::Progress::default());
         let artifact = PreparedCoreBinary {
+evidence:None,
             target: f.client.get_app_config().await.unwrap().core,
             source: staging.path().join("prepared-core"),
             record: nyanpasu_updater::test_support::test_record(f.client.get_app_config().await.unwrap().core),
@@ -963,12 +964,12 @@ impl super::ports::RuntimeBuildPort for RecordingBuilder {
         self.delegate.capture_content(profiles).await
     }
 
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &nyanpasu_config::application::ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, nyanpasu_runtime_values::core_spec::CoreSpecError>
     {
-        self.delegate.core_spec(core)
+        self.delegate.core_spec(core).await
     }
     async fn build(
         &self,

@@ -4,7 +4,6 @@ pub(crate) mod app_update;
 pub(crate) mod certificate_viewer;
 pub(crate) mod cli_install;
 pub(crate) mod connection_details;
-pub(crate) mod core_version;
 pub(crate) mod elevation;
 pub(crate) mod event_delivery;
 pub(crate) mod events;

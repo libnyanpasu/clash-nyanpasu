@@ -451,6 +451,7 @@ cases!(
     CoreSpecError,
     received::CoreSpecError,
     present;
+    CoreBlock {core:sample(json!("mihomo")),reason:nyanpasu_contracts::core_compat::BlockReason::Missing},
     FindCoreBinary {
             core: sample(json!("mihomo")),
             source: io_source(),
@@ -728,6 +729,7 @@ cases!(
     InstallCoreBinaryError,
     received::InstallCoreBinaryError,
     present;
+    Service{core:sample(json!("mihomo")),committed:present,source:anyhow::anyhow!("test")},
     InvalidRecord {core: sample(json!("mihomo"))},
     Storage {core: sample(json!("mihomo")),source:io_source()},
 );

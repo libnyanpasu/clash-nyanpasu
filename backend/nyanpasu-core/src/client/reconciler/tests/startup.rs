@@ -1298,6 +1298,7 @@ async fn a_binary_replacement_waits_for_ownership_then_runs_the_target() {
     let progress = Arc::new(Progress::default());
     g.client
         .replace_binary(PreparedCoreBinary {
+            enroll_service: false,
             evidence: None,
             target: ClashCore::default(),
             source,
@@ -1671,6 +1672,7 @@ async fn service_candidates_finish_the_checked_transaction_only_after_local_comm
         let result = g
             .client
             .replace_binary(PreparedCoreBinary {
+                enroll_service: false,
                 evidence: None,
                 source,
                 target,
@@ -1707,6 +1709,7 @@ async fn binary_replacement_after_an_explicit_stop_preserves_stop_intent() {
         let progress = Arc::new(Progress::default());
         g.client
             .replace_binary(PreparedCoreBinary {
+                enroll_service: false,
                 evidence: None,
                 target: if selected {
                     ClashCore::default()
@@ -1819,6 +1822,7 @@ async fn a_failed_confirmation_and_mismatched_readback_never_start_locally() {
     let result = g
         .client
         .replace_binary(PreparedCoreBinary {
+            enroll_service: false,
             evidence: None,
             source,
             target,

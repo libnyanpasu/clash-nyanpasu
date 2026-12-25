@@ -6,6 +6,8 @@ use tempfile::TempDir;
 
 /// Owns the staging directory until installation and its restart have finished.
 pub struct PreparedCoreBinary {
+    /// The caller requested service enrollment even if the active host is local.
+    pub enroll_service: bool,
     pub target: nyanpasu_config::application::ClashCore,
     pub source: PathBuf,
     /// Exact signed pair. The original archive remains inside staging until commit.

@@ -272,7 +272,9 @@ export default function CoreManagerCard({
         onSave={(tags) =>
           activeVariantCore && saveVariant.execute(activeVariantCore, tags)
         }
-        onInstall={() => activeVariantUpdate.task.execute()}
+        onInstall={(enrollService) =>
+          activeVariantUpdate.task.execute(enrollService)
+        }
       />
     </div>
   )

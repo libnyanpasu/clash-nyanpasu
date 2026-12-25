@@ -22,7 +22,11 @@ import { RadioCard, RadioGroup } from '@nyanpasu/ui/radio-group'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { coreBlockMessage } from '@/utils/core-compatibility'
-import type { ClashCoresDetail } from '@nyanpasu/query'
+import {
+  useServiceStatus,
+  useSetting,
+  type ClashCoresDetail,
+} from '@nyanpasu/query'
 import type {
   CatalogSlot_Serialize,
   ChecksumKind,
@@ -80,6 +84,36 @@ export function getInstalledVariantLabels(item?: ClashCoresDetail | null) {
   )
 
   return installed?.tags.map(tagLabel) ?? item.installedTags
+}
+
+function ServiceEnrollment({
+  locked,
+  onInstall,
+}: {
+  locked: boolean
+  onInstall: (enrollService: boolean) => void
+}) {
+  const { data: service } = useServiceStatus()
+
+  if (service?.phase !== 'ready' || service.compat.kind !== 'compatible') {
+    return null
+  }
+
+  return (
+    <>
+      <Button
+        variant="tonal"
+        size="sm"
+        disabled={locked}
+        onClick={() => onInstall(true)}
+      >
+        <VerifiedUserRounded className="size-4" aria-hidden />
+        {m.settings_clash_core_manager_enroll()}
+      </Button>
+
+      <div className="hidden flex-1 sm:block" />
+    </>
+  )
 }
 
 function getExtraVariantLabels(item?: ClashCoresDetail | null) {
@@ -220,10 +254,11 @@ function CoreVariantDialogContent({
   locked: boolean
   error: string | null
   onSave: (tags: string[]) => void
-  onInstall: () => void
+  onInstall: (enrollService: boolean) => void
   onClose: () => void
 }) {
   const { canCall } = useCapabilities()
+  const { value: serviceMode } = useSetting('enable_service_mode')
   const { slot, catalog, offer } = item
   const selected = catalog ? variantKey(catalog.selected_tags) : ''
   const [draft, setDraft] = useState(selected)
@@ -243,6 +278,14 @@ function CoreVariantDialogContent({
     slot && (slot.unanchored || slot.source === 'migrated'),
   )
   const versionSummary = item.slot?.version ?? item.currentVersion
+  const canInstall =
+    Boolean(catalog) && options.length > 0 && canCall('update_core')
+  const showServiceEnrollment =
+    !changed &&
+    canInstall &&
+    serviceMode === false &&
+    choice?.checksum === 'authoritative' &&
+    canCall('get_service_status_summary')
 
   return (
     <>
@@ -410,7 +453,17 @@ function CoreVariantDialogContent({
         )}
       </AdaptiveDialogBody>
 
-      <AdaptiveDialogFooter>
+      <AdaptiveDialogFooter className="flex-wrap">
+        {showServiceEnrollment && (
+          <ServiceEnrollment
+            locked={actionDisabled}
+            onInstall={(enrollService) => {
+              onInstall(enrollService)
+              onClose()
+            }}
+          />
+        )}
+
         <AdaptiveDialogClose variant="basic" size="sm" disabled={locked}>
           {m.common_close()}
         </AdaptiveDialogClose>
@@ -419,12 +472,10 @@ function CoreVariantDialogContent({
           changed={changed}
           disabled={actionDisabled}
           canSave={Boolean(catalog) && canCall('set_core_variant')}
-          canInstall={
-            Boolean(catalog) && options.length > 0 && canCall('update_core')
-          }
+          canInstall={canInstall}
           onSave={() => choice && onSave(choice.tags.map((tag) => tag.id))}
           onInstall={() => {
-            onInstall()
+            onInstall(false)
             onClose()
           }}
         />
@@ -448,7 +499,7 @@ export function CoreVariantDialog({
   locked: boolean
   error: string | null
   onSave: (tags: string[]) => void
-  onInstall: () => void
+  onInstall: (enrollService: boolean) => void
 }) {
   const contentKey = item
     ? JSON.stringify([

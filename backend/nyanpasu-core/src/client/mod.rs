@@ -1568,6 +1568,7 @@ impl NyanpasuClient {
     pub async fn download_core_update(
         &self,
         core: nyanpasu_config::application::ClashCore,
+        enroll_service: bool,
     ) -> Result<usize> {
         let target = self.inner.app_updater.target_policy().await?;
         let tags = self
@@ -1593,6 +1594,7 @@ impl NyanpasuClient {
                         .await
                         .ok()
                         .map(|program| program.identity),
+                    enroll_service,
                 },
             )
             .await?)

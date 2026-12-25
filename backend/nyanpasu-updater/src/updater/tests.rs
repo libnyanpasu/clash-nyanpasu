@@ -189,6 +189,11 @@ async fn duplicate_admission_reports_progress_failure_and_retention() {
         ..Default::default()
     };
     assert!(client.update(ClashCore::Mihomo, alternative).await.is_err());
+    let enrollment = CoreSelection {
+        enroll_service: true,
+        ..Default::default()
+    };
+    assert!(client.update(ClashCore::Mihomo, enrollment).await.is_err());
     assert_eq!(backend.prepares.load(Ordering::SeqCst), 1);
     let progress = client.inspect(id).await.unwrap();
     assert!(matches!(progress.state, UpdaterState::Downloading));

@@ -1629,7 +1629,8 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['updateCore'],
         mutationFn: (input: {
           coreType: Parameters<typeof commands.updateCore>[0]
-        }) => commands.updateCore(input.coreType),
+          enrollService: Parameters<typeof commands.updateCore>[1]
+        }) => commands.updateCore(input.coreType, input.enrollService),
       }),
     collectLogs: () =>
       mutationOptions({

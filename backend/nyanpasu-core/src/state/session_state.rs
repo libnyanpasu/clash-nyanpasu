@@ -1,4 +1,7 @@
-use nyanpasu_config::state::{PersistentState, PersistentStatePatch};
+use nyanpasu_config::{
+    application::NavigationSection,
+    state::{PersistentState, PersistentStatePatch},
+};
 use nyanpasu_state_engine::{PersistentStateManager, VersionedState};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::ResultExt as _;
@@ -37,6 +40,12 @@ pub enum SessionStateActorMessage {
         geometry: nyanpasu_config::state::window::WindowState,
         /// `None` for a queued save: nobody waits, so a failure is logged.
         reply: Option<RpcReplyPort<Result<SessionStateSnapshot, ConfigError>>>,
+    },
+    /// Records whether a page is in a window of its own. Nobody waits, so a
+    /// failure is logged.
+    SetSectionDetached {
+        section: NavigationSection,
+        detached: bool,
     },
     Patch {
         patch: PersistentStatePatch,
@@ -118,6 +127,21 @@ impl Actor for SessionStateActor {
                             );
                         }
                     }
+                }
+            }
+            SessionStateActorMessage::SetSectionDetached { section, detached } => {
+                let mut next = Self::snapshot(state).state;
+                let changed = if detached {
+                    next.detached_sections.insert(section)
+                } else {
+                    next.detached_sections.remove(&section)
+                };
+                if changed && let Err(error) = Self::commit(state, next).await {
+                    tracing::warn!(
+                        ?section,
+                        "failed to save the detached page: {}",
+                        snafu::Report::from_error(error)
+                    );
                 }
             }
             SessionStateActorMessage::Patch { patch, reply } => {

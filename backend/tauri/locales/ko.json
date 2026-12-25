@@ -12,6 +12,17 @@
     "update_failed": "업데이트에 실패했습니다",
     "task_finished": "작업이 완료되었습니다"
   },
+  "section": {
+    "dashboard": "대시보드",
+    "proxies": "프록시",
+    "profiles": "프로필",
+    "connections": "연결",
+    "topology": "트래픽",
+    "rules": "규칙",
+    "logs": "로그",
+    "settings": "설정",
+    "providers": "프로바이더"
+  },
   "tray": {
     "copy_env": {
       "cmd": "환경 변수 복사 (CMD)",

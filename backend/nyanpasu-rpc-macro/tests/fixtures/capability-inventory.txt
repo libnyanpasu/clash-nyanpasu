@@ -84,6 +84,7 @@ get_core_log_status_summary | desktop,http,local | - | - | query | logs:read
 get_core_status | desktop,http,local | - | - | query | system:read
 get_core_status_summary | desktop,http,local | - | - | query | system:read
 get_core_version | desktop | - | - | query | system:read
+get_detached_sections | desktop | window | - | query | system:read
 get_first_run_status | desktop,http,local | - | - | query | settings:read
 get_hotkey_functions | desktop,http | - | - | query | system:read
 get_hotkeys | desktop,http | - | - | query | system:read
@@ -170,6 +171,8 @@ open_native_file_dialog | desktop | dialog | - | mutation | system:write
 open_native_folder_dialog | desktop | dialog | - | mutation | system:write
 open_profile | desktop | opener | - | mutation | system:write
 open_remote_access_certificate | desktop | opener | - | mutation | remote:write
+open_section_in_main_window | desktop | window | - | mutation | system:write
+open_section_window | desktop | window | - | mutation | system:write
 open_that | desktop | opener | - | mutation | system:write
 open_web_url | desktop | opener | - | mutation | system:write
 patch_app_config | desktop,http,local | - | os_integration,presentation,elevation | mutation | settings:write

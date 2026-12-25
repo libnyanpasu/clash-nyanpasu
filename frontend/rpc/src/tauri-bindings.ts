@@ -59,6 +59,10 @@ export const events = {
     CoreStatusSummaryChangedEvent_Serialize,
     CoreStatusSummaryChangedEvent_Deserialize
   >('core-status-summary-changed-event'),
+  detachedSectionsChangedEvent: makeEvent<
+    DetachedSectionsChangedEvent,
+    DetachedSectionsChangedEvent
+  >('detached-sections-changed-event'),
   schemeRequestReceivedEvent: makeEvent<
     SchemeRequestReceivedEvent,
     SchemeRequestReceivedEvent
@@ -1218,6 +1222,12 @@ export type DeferredCompletion_Serialize = {
    */
   candidate_snapshot_id?: string
 }
+
+/**
+ *  The set of detached pages changed. It carries nothing: a listener reads the
+ *  set again, so events and reads cannot be applied out of order.
+ */
+export type DetachedSectionsChangedEvent = null
 
 /**  Closed diagnostic vocabulary, never a raw exception. */
 export type DiagnosticCode =

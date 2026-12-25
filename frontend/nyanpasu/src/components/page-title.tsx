@@ -4,8 +4,10 @@ import { ComponentProps, ReactNode, useLayoutEffect, useRef } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
+import { sectionOfPath } from '@/utils/sections'
 import { cn } from '@nyanpasu/utils'
 import { Link, LinkProps } from '@tanstack/react-router'
+import { useSectionWindows } from './providers/section-windows-provider'
 import {
   useCrumbParent,
   useIsHubOnScreen,
@@ -65,7 +67,14 @@ export const BackButton = ({
   // A way back to the hub beside the page leads nowhere the user is not.
   const isBackOnScreen = useIsHubOnScreen(target)
 
-  if (!onBack && (!target || isBackOnScreen)) {
+  // A page's own window has nothing above the page to go back to.
+  const windowSection = useSectionWindows()?.windowSection ?? null
+  const leavesWindow =
+    windowSection !== null &&
+    target !== undefined &&
+    sectionOfPath(target) !== windowSection
+
+  if (!onBack && (!target || isBackOnScreen || leavesWindow)) {
     return null
   }
 

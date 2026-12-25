@@ -1,4 +1,5 @@
 import Apps from '~icons/material-symbols/apps'
+import ArrowOutwardRounded from '~icons/material-symbols/arrow-outward-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DesignServicesRounded from '~icons/material-symbols/design-services-rounded'
 import GridViewOutlineRounded from '~icons/material-symbols/grid-view-outline-rounded'
@@ -8,12 +9,19 @@ import SchemaRounded from '~icons/material-symbols/schema-rounded'
 import SettingsEthernetRounded from '~icons/material-symbols/settings-ethernet-rounded'
 import SettingsRounded from '~icons/material-symbols/settings-rounded'
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
-import { ComponentProps, ReactElement, useMemo, useRef } from 'react'
+import { ComponentProps, ReactElement, ReactNode, useMemo, useRef } from 'react'
 import AnimatedTabs, { AnimatedTabsItem } from '@nyanpasu/ui/animated-tabs'
 import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
+import {
+  RegisterContextMenu,
+  RegisterContextMenuContent,
+  RegisterContextMenuTrigger,
+} from '@/components/providers/context-menu-provider'
+import { useSectionWindows } from '@/components/providers/section-windows-provider'
 import { useCrumbParent } from '@/components/router/route-crumbs'
 import { m } from '@/paraglide/messages'
 import type { FileRoutesByTo } from '@/route-tree.gen'
+import { sectionOfPath, sectionOpenMode } from '@/utils/sections'
 import { useClashProxies } from '@nyanpasu/query'
 import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
@@ -24,6 +32,36 @@ import {
   type RegisteredRouter,
 } from '@tanstack/react-router'
 import { MORE_SECTIONS } from './more-destinations'
+import { SectionMenuItems } from './section-menu-items'
+
+/** The badge marks a page that a click opens in a window of its own. */
+function NavbarIcon({
+  opensInWindow,
+  children,
+}: {
+  opensInWindow: boolean
+  children: ReactNode
+}) {
+  return (
+    <span className="relative inline-flex" data-slot="navbar-icon">
+      {children}
+
+      {opensInWindow && (
+        <span
+          className={cn(
+            'absolute -right-1 -bottom-1 size-3.25 rounded-full',
+            'flex items-center justify-center',
+            'bg-primary text-on-primary',
+          )}
+          data-slot="navbar-icon-window-badge"
+          aria-hidden
+        >
+          <ArrowOutwardRounded className="size-2.5!" />
+        </span>
+      )}
+    </span>
+  )
+}
 
 function NavbarButton<
   const TFrom extends string = string,
@@ -32,13 +70,19 @@ function NavbarButton<
   const TMaskTo extends string = '',
 >({
   section,
+  icon,
+  children,
   ...props
 }: LinkComponentProps<'a', RegisteredRouter, TFrom, TTo, TMaskFrom, TMaskTo> & {
   // Keeps the button active on every subpage of this route, not only the
   // subpage the link opens.
   section?: keyof FileRoutesByTo | (keyof FileRoutesByTo)[]
+  icon: ReactNode
+  children?: ReactNode
 }) {
   const matchRoute = useMatchRoute()
+  const sectionWindows = useSectionWindows()
+  const page = sectionOfPath(String(props.to))
 
   const linkProps = props as LinkComponentProps<
     'a',
@@ -68,7 +112,14 @@ function NavbarButton<
         }),
     )
 
-  return (
+  if (page && sectionWindows?.detached.includes(page)) return null
+
+  const opensInWindow =
+    page !== null &&
+    sectionWindows !== null &&
+    sectionOpenMode(sectionWindows.settings, page) === 'window'
+
+  const button = (
     <AnimatedTabsItem
       className={cn(
         'text-on-secondary-container/80 hover:text-on-secondary-container data-[active=true]:text-on-primary-container md:min-w-max md:flex-none [&_svg]:size-5',
@@ -78,8 +129,23 @@ function NavbarButton<
       isActive={isActive}
       asChild
     >
-      <Link {...linkProps} />
+      <Link {...linkProps}>
+        <NavbarIcon opensInWindow={opensInWindow}>{icon}</NavbarIcon>
+        {children}
+      </Link>
     </AnimatedTabsItem>
+  )
+
+  if (!page || !sectionWindows) return button
+
+  return (
+    <RegisterContextMenu>
+      <RegisterContextMenuTrigger asChild>{button}</RegisterContextMenuTrigger>
+
+      <RegisterContextMenuContent>
+        <SectionMenuItems section={page} />
+      </RegisterContextMenuContent>
+    </RegisterContextMenu>
   )
 }
 
@@ -112,15 +178,12 @@ const ProxiesNavbarButton = (): ReactElement => {
           to="/main/proxies/group/$name"
           params={{ name: fristGroup }}
           section="/main/proxies"
+          icon={<Public />}
         >
-          <Public />
-
           <NavbarLabel>{m.navbar_label_proxies()}</NavbarLabel>
         </NavbarButton>
       ) : (
-        <NavbarButton to="/main/proxies">
-          <Public />
-
+        <NavbarButton to="/main/proxies" icon={<Public />}>
           <NavbarLabel>{m.navbar_label_proxies()}</NavbarLabel>
         </NavbarButton>
       ),
@@ -140,9 +203,7 @@ export const DefaultNavbar = () => {
       variant="pill"
       size="sm"
     >
-      <NavbarButton to="/main/dashboard">
-        <DashboardRounded />
-
+      <NavbarButton to="/main/dashboard" icon={<DashboardRounded />}>
         <NavbarLabel>{m.navbar_label_dashboard()}</NavbarLabel>
       </NavbarButton>
 
@@ -154,44 +215,36 @@ export const DefaultNavbar = () => {
           type: 'profile',
         }}
         section="/main/profiles"
+        icon={<GridViewOutlineRounded />}
       >
-        <GridViewOutlineRounded />
-
         <NavbarLabel>{m.navbar_label_profiles()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/connections">
-        <SettingsEthernetRounded />
-
+      <NavbarButton to="/main/connections" icon={<SettingsEthernetRounded />}>
         <NavbarLabel>{m.navbar_label_connections()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/topology">
-        <SchemaRounded />
+      <NavbarButton to="/main/topology" icon={<SchemaRounded />}>
         <NavbarLabel>{m.topology_title()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/rules">
-        <DesignServicesRounded />
-
+      <NavbarButton to="/main/rules" icon={<DesignServicesRounded />}>
         <NavbarLabel>{m.navbar_label_rules()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/logs">
-        <TerminalRounded />
-
+      <NavbarButton to="/main/logs" icon={<TerminalRounded />}>
         <NavbarLabel>{m.navbar_label_logs()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/settings/system/proxy" section="/main/settings">
-        <SettingsRounded />
-
+      <NavbarButton
+        to="/main/settings/system/proxy"
+        section="/main/settings"
+        icon={<SettingsRounded />}
+      >
         <NavbarLabel>{m.navbar_label_settings()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/providers">
-        <Apps />
-
+      <NavbarButton to="/main/providers" icon={<Apps />}>
         <NavbarLabel>{m.navbar_label_providers()}</NavbarLabel>
       </NavbarButton>
     </AnimatedTabs>
@@ -211,32 +264,33 @@ export const MobileNavbar = () => {
       <NavbarButton
         to="/main/dashboard"
         aria-label={m.navbar_label_dashboard()}
-      >
-        <DashboardRounded />
-      </NavbarButton>
+        icon={<DashboardRounded />}
+      />
 
-      <NavbarButton to="/main/proxies" aria-label={m.navbar_label_proxies()}>
-        <Public />
-      </NavbarButton>
+      <NavbarButton
+        to="/main/proxies"
+        aria-label={m.navbar_label_proxies()}
+        icon={<Public />}
+      />
 
       <NavbarButton
         to="/main/connections"
         aria-label={m.navbar_label_connections()}
-      >
-        <SettingsEthernetRounded />
-      </NavbarButton>
+        icon={<SettingsEthernetRounded />}
+      />
 
-      <NavbarButton to="/main/settings" aria-label={m.navbar_label_settings()}>
-        <SettingsRounded />
-      </NavbarButton>
+      <NavbarButton
+        to="/main/settings"
+        aria-label={m.navbar_label_settings()}
+        icon={<SettingsRounded />}
+      />
 
       <NavbarButton
         to="/main/more"
         section={MORE_SECTIONS}
         aria-label={m.navbar_label_more()}
-      >
-        <MenuRounded />
-      </NavbarButton>
+        icon={<MenuRounded />}
+      />
     </AnimatedTabs>
   )
 }

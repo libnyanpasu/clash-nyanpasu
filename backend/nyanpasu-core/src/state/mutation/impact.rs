@@ -226,9 +226,9 @@ mod tests {
     use nyanpasu_config::{
         application::{
             ClashCore, I18nLanguage, LoggingLevel, NetworkStatisticWidgetConfig, NoticeAcceptance,
-            NoticeRevision, ProxiesSelectorMode, ReleaseChannel, StatisticWidgetVariant, ThemeMode,
-            TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, WindowCloseBehavior,
-            WindowCloseSettings,
+            NoticeRevision, ProxiesSelectorMode, ReleaseChannel, SectionOpenBehavior,
+            StatisticWidgetVariant, ThemeMode, TrayLeftClickAction, TrayMenuMode,
+            TrayNormalIconTone, WindowCloseBehavior, WindowCloseSettings,
         },
         clash::config::{
             ClashConfigPatch,
@@ -644,6 +644,12 @@ mod tests {
                         ..WindowCloseSettings::default()
                     }
                 },
+                impact: false,
+                owners: &[],
+            },
+            AppCase {
+                field: "section_open",
+                mutate: |app| app.section_open.global = SectionOpenBehavior::Last,
                 impact: false,
                 owners: &[],
             },

@@ -82,6 +82,7 @@ command | get_core_log_status_summary | logs:read |  | query | desktop,http,loca
 command | get_core_status | system:read | sensitive | query | desktop,http,local,ubus |  |
 command | get_core_status_summary | system:read |  | query | desktop,http,local,ubus |  |
 command | get_core_version | system:read |  | query | desktop |  |
+command | get_detached_sections | system:read |  | query | desktop | window |
 command | get_first_run_status | settings:read |  | query | desktop,http,local,ubus |  |
 command | get_hotkey_functions | system:read |  | query | desktop,http |  |
 command | get_hotkeys | system:read |  | query | desktop,http |  |
@@ -168,6 +169,8 @@ command | open_native_file_dialog | system:write |  | mutation | desktop | dialo
 command | open_native_folder_dialog | system:write |  | mutation | desktop | dialog |
 command | open_profile | system:write |  | mutation | desktop | opener |
 command | open_remote_access_certificate | remote:write |  | mutation | desktop | opener |
+command | open_section_in_main_window | system:write |  | mutation | desktop | window |
+command | open_section_window | system:write |  | mutation | desktop | window |
 command | open_that | system:write |  | mutation | desktop | opener |
 command | open_web_url | system:write |  | mutation | desktop | opener |
 command | patch_app_config | settings:write |  | mutation | desktop,http,local,ubus |  | os_integration,presentation,elevation
@@ -275,6 +278,7 @@ event | core-logs-changed | logs:read | sensitive | read | desktop,http,local | 
 event | core-logs-summary-changed | logs:read |  | read | desktop,http |  |
 event | core-status-changed-event | system:read | sensitive | read | desktop,http,local |  |
 event | core-status-summary-changed-event | system:read |  | read | desktop,http |  |
+event | detached-sections-changed-event | system:read |  | read | desktop | window |
 event | scheme-request-received-event | system:read |  | read | desktop | deep_link |
 event | service-status-changed-event | system:read | sensitive | read | desktop,http,local |  |
 event | service-status-summary-changed-event | system:read |  | read | desktop,http |  |

@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@nyanpasu/ui/select'
+import { useUnsavedDraft } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { WHOLE_ITEM_DRAG_SENSORS } from '@/utils/dnd-sensors'
 import { move } from '@dnd-kit/helpers'
@@ -208,6 +209,8 @@ function CompositionMembersPanel({
   } = useProfile()
 
   const members = useCompositionMembersDraft({ profile, composition })
+
+  useUnsavedDraft(members.isChanged)
 
   const blocker = useBlocker({
     shouldBlockFn: () => true,

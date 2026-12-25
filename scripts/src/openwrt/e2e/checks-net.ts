@@ -16,7 +16,7 @@ import {
   type E2eContext,
 } from './helpers.ts'
 
-/** The payload `network.js` posts to `net_reconcile`. */
+/** A payload that sets every option `net_reconcile` accepts. */
 export const LUCI_NET_PAYLOAD = {
   enabled: true,
   mode: 'tproxy',
@@ -157,7 +157,7 @@ export const NET_CHECKS: E2eCheck[] = [
   {
     name: 'tproxy.luci-payload-accepted',
     run: async (ctx) => {
-      // The payload exactly as the Network page posts it, including `mode: "tproxy"`.
+      // The public spelling of the payload, including `mode: "tproxy"`.
       await writeNetdConfig(ctx, LUCI_NET_PAYLOAD)
       const applied = await netd(ctx, 'apply')
       await netd(ctx, 'cleanup')

@@ -7,6 +7,7 @@
     "first-run",
     "editor-*",
     "candidate-config-*",
+    "section-*",
     "tray-menu"
   ],
   "permissions": [

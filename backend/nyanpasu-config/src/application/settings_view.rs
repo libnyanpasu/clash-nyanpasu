@@ -18,9 +18,9 @@ use specta::Type;
 use super::{
     ClashCore, CoreLogSettings, CoreRunIntent, I18nLanguage, IpLookupProvider, LoggingLevel,
     NetworkStatisticWidgetConfig, NetworkStatisticWidgetLogo, NyanpasuAppConfig,
-    ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, StunServer, ThemeMode,
-    TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone, UpdateSource,
-    WindowCloseSettings,
+    ProxiesSelectorMode, ReleaseChannel, RemoteAccessConfig, SectionOpenSettings, StunServer,
+    ThemeMode, TrafficRetention, TrayLeftClickAction, TrayMenuMode, TrayNormalIconTone,
+    UpdateSource, WindowCloseSettings,
 };
 
 /// The secret-free view of [`NyanpasuAppConfig`].
@@ -71,6 +71,7 @@ pub struct ApplicationSettings {
     pub tray_left_click_action: TrayLeftClickAction,
     pub tray_normal_icon_tone: TrayNormalIconTone,
     pub window_close: WindowCloseSettings,
+    pub section_open: SectionOpenSettings,
     pub network_statistic_widget: NetworkStatisticWidgetConfig,
     pub network_statistic_widget_logo: NetworkStatisticWidgetLogo,
     pub traffic_retention: TrafficRetention,
@@ -133,6 +134,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             tray_left_click_action,
             tray_normal_icon_tone,
             window_close,
+            section_open,
             network_statistic_widget,
             network_statistic_widget_logo,
             traffic_retention,
@@ -188,6 +190,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             tray_left_click_action: *tray_left_click_action,
             tray_normal_icon_tone: *tray_normal_icon_tone,
             window_close: window_close.clone(),
+            section_open: section_open.clone(),
             network_statistic_widget: *network_statistic_widget,
             network_statistic_widget_logo: *network_statistic_widget_logo,
             traffic_retention: *traffic_retention,
@@ -298,7 +301,8 @@ mod tests {
         };
 
         let json = serialized(&config);
-        for private in ["sentinel", "aa:bb:cc", "ssid", "gateway", "rules"] {
+        // `section_open.rules` is the rules page's choice; the rules are a list.
+        for private in ["sentinel", "aa:bb:cc", "ssid", "gateway", "\"rules\":["] {
             assert!(!json.contains(private), "{private}: {json}");
         }
         assert!(ApplicationSettings::from(&config).network_automation_enabled);

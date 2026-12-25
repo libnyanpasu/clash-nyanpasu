@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager as _};
 
 use crate::{
     consts::{FIRST_RUN_WINDOW_LABEL, MAIN_WINDOW_LABEL},
+    desktop::section_windows,
     window::{
         WindowManager, WindowPresentation,
         kinds::{FirstRunWindow, MainWindow},
@@ -70,7 +71,9 @@ fn request_entry(app: &AppHandle, trigger: EntryTrigger) -> Result<Option<Window
             windows.open(&FirstRunWindow, None)?;
         }
         EntryWindow::Main if windows.is_wanted(FIRST_RUN_WINDOW_LABEL) => {
-            return windows.open_presented(&MainWindow).map(Some);
+            let presentation = windows.open_presented(&MainWindow)?;
+            section_windows::restore(app);
+            return Ok(Some(presentation));
         }
         EntryWindow::Main
             if trigger == EntryTrigger::Hotkey && windows.is_wanted(MAIN_WINDOW_LABEL) =>
@@ -79,6 +82,7 @@ fn request_entry(app: &AppHandle, trigger: EntryTrigger) -> Result<Option<Window
         }
         EntryWindow::Main => {
             windows.open(&MainWindow, None)?;
+            section_windows::restore(app);
         }
         EntryWindow::Nothing => {}
     }
@@ -108,9 +112,7 @@ pub fn on_first_run_dismissed(app: &AppHandle) {
         crate::utils::help::quit_application(app);
     } else {
         #[cfg(target_os = "macos")]
-        if !app.state::<WindowManager>().is_wanted(MAIN_WINDOW_LABEL) {
-            crate::utils::dock::macos::hide_dock_icon();
-        }
+        app.state::<WindowManager>().release_dock_icon();
     }
 }
 

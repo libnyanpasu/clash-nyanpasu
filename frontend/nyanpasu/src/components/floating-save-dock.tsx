@@ -8,6 +8,7 @@ import { useFloatingBoundary } from '@nyanpasu/ui/floating-boundary'
 import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { FloatingToolbar } from '@nyanpasu/ui/floating-toolbar'
 import { cn } from '@nyanpasu/utils'
+import { useUnsavedDraft } from './providers/unsaved-draft-provider'
 
 /**
  * The save actions of a page that edits a draft, as a pill centered at the
@@ -44,6 +45,8 @@ export function FloatingSaveDock({
   const boundary = useFloatingBoundary()
   const container = boundary instanceof Element ? boundary : null
   const dockRef = useRef<HTMLDivElement>(null)
+
+  useUnsavedDraft(dirty)
 
   useFloatingObstacle(slot, dockRef, {
     active: visible,

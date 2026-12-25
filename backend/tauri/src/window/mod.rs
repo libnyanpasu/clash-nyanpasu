@@ -256,7 +256,6 @@ impl WindowMessageEvent {
 }
 
 /// Send a message to a specific window
-#[allow(dead_code)]
 pub fn send_message_to_window(app_handle: &AppHandle, message: WindowMessageEvent) -> Result<()> {
     // Verify window exists
     let _ = app_handle
@@ -323,6 +322,7 @@ pub fn broadcast_to_all_windows(
 /// What a window kind does when its window is applied. Object safe, so the
 /// manager can keep it with the window.
 pub trait WindowHooks: Send + Sync + 'static {
+    fn on_presented(&self, window: &WebviewWindow);
     fn on_dismissed(&self, window: &WebviewWindow);
 
     fn close_override(&self, settings: &WindowCloseSettings) -> WindowCloseOverride;
@@ -331,6 +331,10 @@ pub trait WindowHooks: Send + Sync + 'static {
 }
 
 impl<K: AppWindow> WindowHooks for K {
+    fn on_presented(&self, window: &WebviewWindow) {
+        AppWindow::on_presented(self, window);
+    }
+
     fn on_dismissed(&self, window: &WebviewWindow) {
         AppWindow::on_dismissed(self, window);
     }
@@ -405,6 +409,9 @@ pub trait AppWindow: Clone + Send + Sync + 'static {
 
     /// Reacts to this window's events, before the manager's own handling.
     fn on_window_event(&self, _window: &WebviewWindow, _event: &WindowEvent) {}
+
+    /// The window was asked to be shown, whether or not it already was.
+    fn on_presented(&self, _window: &WebviewWindow) {}
 
     /// The window is about to go away or be hidden after being shown, whether
     /// the user closed it or the app did.

@@ -12,6 +12,17 @@
     "update_failed": "更新失败",
     "task_finished": "任务已完成"
   },
+  "section": {
+    "dashboard": "概览",
+    "proxies": "代理",
+    "profiles": "配置",
+    "connections": "连接",
+    "topology": "流量",
+    "rules": "规则",
+    "logs": "日志",
+    "settings": "设置",
+    "providers": "资源"
+  },
   "tray": {
     "copy_env": {
       "cmd": "复制环境变量 (Cmd)",

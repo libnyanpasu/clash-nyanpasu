@@ -4,6 +4,7 @@
 nyanpasu_rpc::namespace!(expose = [http, local]);
 
 pub mod app;
+pub mod backup;
 pub mod clash;
 pub mod first_run;
 pub mod network;

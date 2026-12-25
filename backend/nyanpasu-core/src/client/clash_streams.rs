@@ -91,6 +91,16 @@ impl NyanpasuClient {
             .await
             .map_err(|_| ClashReadError::StreamsUnavailable)
     }
+    /// The latest connection-detail frame for a transport without streams; keep polling it.
+    pub async fn clash_connection_details(
+        &self,
+    ) -> std::result::Result<Option<Arc<ClashConnectionDetails>>, ClashReadError> {
+        self.inner
+            .streams
+            .connection_details()
+            .await
+            .map_err(|_| ClashReadError::StreamsUnavailable)
+    }
 }
 
 #[cfg(test)]

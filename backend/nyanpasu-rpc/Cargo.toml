@@ -50,7 +50,9 @@ test-support = [
 
 [dependencies]
 strum = { workspace = true }
-nyanpasu-migration = { path = '../nyanpasu-migration', default-features = false }
+nyanpasu-migration = { path = '../nyanpasu-migration', default-features = false, features = [
+  'specta',
+] }
 specta-typescript = { version = '0.0.15', features = ['serde'] }
 nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = false }
 nyanpasu-runtime-values = { path = '../nyanpasu-runtime-values', default-features = false }

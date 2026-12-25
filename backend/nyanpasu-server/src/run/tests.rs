@@ -156,7 +156,13 @@ async fn server_builds_one_application_for_all_transports() {
     let client = server.client().clone();
     let stop = CancellationToken::new();
     let (ready, announced) = oneshot::channel();
-    let task = tokio::spawn(serve(server, options(&directory), stop.clone(), ready));
+    let task = tokio::spawn(serve(
+        server,
+        false,
+        options(&directory),
+        stop.clone(),
+        ready,
+    ));
     let ready = bounded(announced).await.unwrap();
     let initial = client.startup_reconcile().await;
     let web = http(&ready).await;
@@ -260,7 +266,7 @@ async fn server_readiness_waits_for_listeners_and_forwarders() {
     options.startup_gate = Some((stream_entered, stream_release));
     let stop = CancellationToken::new();
     let (ready, mut announced) = oneshot::channel();
-    let task = tokio::spawn(serve(server, options, stop.clone(), ready));
+    let task = tokio::spawn(serve(server, false, options, stop.clone(), ready));
     bounded(effects.entered.notified()).await;
     storage.set_item("web:css", &"during-startup").unwrap();
     bounded(async {
@@ -340,7 +346,13 @@ async fn server_shutdown_drains_admitted_owner_work() {
     let owner_stop = client.shutdown_child_token();
     let stop = CancellationToken::new();
     let (ready, announced) = oneshot::channel();
-    let mut task = tokio::spawn(serve(server, options(&directory), stop.clone(), ready));
+    let mut task = tokio::spawn(serve(
+        server,
+        false,
+        options(&directory),
+        stop.clone(),
+        ready,
+    ));
     let ready = bounded(announced).await.unwrap();
     effects.block.store(true, Ordering::SeqCst);
     let local = LocalClient::connect(&ready.endpoint, WATCHDOG)
@@ -399,7 +411,14 @@ async fn server_startup_failure_releases_bound_endpoints() {
     ));
     let (ready, announced) = oneshot::channel();
     assert!(matches!(
-        bounded(serve(server, options, CancellationToken::new(), ready)).await,
+        bounded(serve(
+            server,
+            false,
+            options,
+            CancellationToken::new(),
+            ready
+        ))
+        .await,
         Err(super::Error::Http { .. })
     ));
     assert!(announced.await.is_err());

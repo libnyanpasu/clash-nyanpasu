@@ -65,7 +65,8 @@ pub async fn patch_runtime_access(
 /// and its guard, the bypass list and the PAC URL.
 #[nyanpasu_rpc::rpc(
     privacy,
-    optional_capabilities(os_integration, presentation, elevation)
+    optional_capabilities(os_integration, presentation, elevation),
+    no_ubus = "OpenWrt has no system proxy or login items"
 )]
 #[specta::specta]
 pub async fn patch_system_settings(

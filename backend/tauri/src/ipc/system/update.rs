@@ -41,17 +41,6 @@ pub async fn download_app_update(
     Ok(client.download_app_update().await?.into())
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [])]
-#[tauri::command]
-#[specta::specta]
-pub async fn get_app_update_changelog(
-    client: State<'_, NyanpasuClient>,
-    from: String,
-    to: String,
-) -> Result<nyanpasu_core::client::app_update::changelog::AppUpdateChangelog> {
-    Ok(client.get_app_update_changelog(&from, &to).await?)
-}
-
 #[nyanpasu_rpc::rpc(capabilities(app_update), query, expose = [], sensitive)]
 #[tauri::command]
 #[specta::specta]

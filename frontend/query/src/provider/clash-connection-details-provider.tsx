@@ -160,6 +160,7 @@ export const ClashConnectionDetailsProvider = ({
             ),
           unsubscribe: (id) =>
             rpc.unsubscribeClashConnectionDetails(id as SubscriptionId),
+          query: () => rpc.getClashConnectionDetails(),
         },
         {
           probeAuth: () => rpc.rpcDescribe(),

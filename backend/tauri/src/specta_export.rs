@@ -106,7 +106,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::app_dirs::measure_storage_usage,
             ipc::system::app_dirs::get_storage_relocation,
             ipc::system::app_dirs::check_storage_relocation,
-            ipc::settings::backup::list_config_backups,
+            commands::settings::backup::list_config_backups,
             commands::settings::app::get_app_settings,
             commands::settings::first_run::get_first_run_status,
             commands::settings::app::get_app_config,
@@ -117,7 +117,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::system::hotkeys::get_hotkey_functions,
             commands::profile::store::get_profiles,
             commands::profile::store::get_profiles_listing,
-            ipc::profile::content::probe_profile_url,
+            commands::profile::content::probe_profile_url,
             commands::profile::sync::get_profile_sync_status,
             commands::profile::sync::get_profile_sync_runs,
             commands::profile::sync::get_profile_sync_status_summary,
@@ -137,8 +137,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::system::icons::is_widget_icon_set,
             commands::system::core::get_core_status,
             commands::system::network::get_network_automation_status,
-            ipc::proxy::delay::url_delay_test,
-            ipc::system::network::get_ipsb_asn,
+            commands::proxy::delay::url_delay_test,
+            commands::system::network::get_ipsb_asn,
             commands::system::os::is_appimage,
             ipc::system::os::get_cli_integration,
             commands::system::service::get_service_install_prompt,
@@ -149,6 +149,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::system::core::get_core_agent_skills,
             commands::system::core::get_core_agent_skills_summary,
             commands::traffic::connections::get_clash_ws_snapshot,
+            commands::traffic::connections::get_clash_connection_details,
             commands::traffic::usage::get_traffic_summary,
             commands::traffic::usage::get_meow_statistics,
             commands::traffic::usage::query_meow_traffic_ledger,
@@ -159,7 +160,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::traffic::connections::query_traffic_active_connection_ids,
             ipc::system::update::get_app_update_state,
             ipc::system::update::get_app_update_summary,
-            ipc::system::update::get_app_update_changelog,
+            commands::system::update::get_app_update_changelog,
             ipc::settings::app::get_release_channel,
             ipc::system::logo::get_logo_easter_egg,
             commands::system::os::get_system_accent_color,
@@ -203,7 +204,7 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::traffic::connections::unsubscribe_clash_connection_details,
             // Side-effecting commands
             commands::settings::network::probe_direct_egress,
-            ipc::settings::network::test_stun_server,
+            commands::settings::network::test_stun_server,
             commands::logs::core::clear_core_logs,
             commands::logs::app::open_log_session,
             commands::logs::app::query_logs,
@@ -215,8 +216,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::os::open_app_data_dir,
             ipc::system::os::open_backups_dir,
             ipc::system::os::open_config_backup,
-            ipc::settings::backup::create_config_backup,
-            ipc::settings::backup::delete_config_backup,
+            commands::settings::backup::create_config_backup,
+            commands::settings::backup::delete_config_backup,
             ipc::system::app_dirs::schedule_storage_relocation,
             ipc::system::app_dirs::retry_storage_cleanup,
             ipc::system::app_dirs::dismiss_storage_notice,
@@ -384,8 +385,15 @@ struct HttpCommand {
     sensitive: bool,
 }
 
+/// A command the application embedded in LuCI may reach.
+#[derive(serde::Serialize, specta::Type)]
+struct UbusCommand {
+    name: &'static str,
+    effect: nyanpasu_rpc_protocol::CommandEffect,
+}
+
 /// The role expansions, the anonymous limit, what a token can be granted and the commands HTTP
-/// offers, which the frontend shows and explains to the user; only the backend validates and
+/// and ubus offer, which the frontend shows and explains to the user; only the backend validates and
 /// admits.
 fn permission_constants(
     builder: tauri_specta::Builder<tauri::Wry>,
@@ -409,6 +417,14 @@ fn permission_constants(
             sensitive: command.sensitive,
         })
         .collect();
+    let ubus_commands: Vec<UbusCommand> = RESOURCES
+        .iter()
+        .filter(|resource| resource.is_command() && resource.targets.contains(&RpcTarget::Ubus))
+        .map(|command| UbusCommand {
+            name: command.name,
+            effect: command.effect,
+        })
+        .collect();
     builder
         .constant("ROLE_PERMISSIONS", roles)
         .constant("ANONYMOUS_PERMISSIONS_LIMIT", ANONYMOUS_PERMISSIONS_LIMIT)
@@ -418,6 +434,7 @@ fn permission_constants(
             Grant::grantable_resources().collect::<Vec<_>>(),
         )
         .constant("HTTP_COMMANDS", http_commands)
+        .constant("UBUS_COMMANDS", ubus_commands)
 }
 
 pub(crate) fn adapt_rpc_bindings(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {

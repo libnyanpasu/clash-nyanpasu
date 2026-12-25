@@ -18,6 +18,17 @@ pub async fn clear_clash_ws_history(
     Ok(())
 }
 
+/// The latest connection details, for the LuCI-embedded application, which has no stream. A
+/// caller polls it: each query keeps the frames coming for ten seconds. `None` before the first
+/// sample.
+#[nyanpasu_rpc::rpc(query, expose = [])]
+#[specta::specta]
+pub async fn get_clash_connection_details(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Option<std::sync::Arc<nyanpasu_core::clash::ws::ClashConnectionDetails>>> {
+    Ok(client.clash_connection_details().await?)
+}
+
 #[nyanpasu_rpc::rpc(query)]
 #[specta::specta]
 pub async fn get_clash_ws_snapshot(

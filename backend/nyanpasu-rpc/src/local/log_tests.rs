@@ -193,7 +193,7 @@ impl ServicePeer {
     }
 }
 
-async fn fixture(service: Option<Arc<IpcServiceLogs>>) -> Fixture {
+pub(super) async fn fixture(service: Option<Arc<IpcServiceLogs>>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let mut args =
         test_support::test_client_args_with_endpoint(&directory, TestControlEndpoint::succeeding())
@@ -244,7 +244,7 @@ fn delayed_open(
     }))
 }
 
-fn query(session: &str) -> QueryLogs {
+pub(super) fn query(session: &str) -> QueryLogs {
     QueryLogs {
         session: session.into(),
         filter: Filter::default(),

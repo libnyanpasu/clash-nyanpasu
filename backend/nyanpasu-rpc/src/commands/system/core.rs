@@ -67,7 +67,7 @@ pub async fn get_core_agent_skills_summary(
     Ok(client.core_agent_skills_summary(core_type).await)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive, no_ubus = "opens a directory on the desktop")]
 #[specta::specta]
 pub fn get_core_dir(resolver: RpcState<'_, dyn CoreDirectoryResolver>) -> Result<String> {
     resolver.core_directory()

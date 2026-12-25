@@ -1,9 +1,10 @@
 //! Profile files: reading and saving them. A profile file can hold subscription URLs and
 //! credentials, so reading one is sensitive.
 
-use nyanpasu_config::profile::ProfileId;
-use nyanpasu_core::client::NyanpasuClient;
+use nyanpasu_config::profile::{ProfileId, RemoteProfileOptionsPatch};
+use nyanpasu_core::client::{NyanpasuClient, profiles::ProfileUrlProbe};
 use nyanpasu_rpc_protocol::types::RpcUnitMutationOutcome;
+use nyanpasu_runtime_values::profiles::InvalidSubscriptionUrlSnafu;
 
 use crate::{error::Result, registry::RpcState};
 
@@ -27,4 +28,20 @@ pub async fn save_profile_file(
     file_data: String,
 ) -> Result<RpcUnitMutationOutcome> {
     Ok(client.save_profile_file(uid, file_data).await?.into())
+}
+
+/// Downloads a profile URL and suggests how to import it, for the user to
+/// confirm. Not on HTTP: it sends a request to any URL the caller names.
+#[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
+#[specta::specta]
+pub async fn probe_profile_url(
+    client: RpcState<'_, NyanpasuClient>,
+    url: String,
+    option: Option<RemoteProfileOptionsPatch>,
+) -> Result<ProfileUrlProbe> {
+    let url = snafu::ResultExt::context(
+        url::Url::parse(&url),
+        InvalidSubscriptionUrlSnafu { url: &url },
+    )?;
+    Ok(client.probe_profile_url(url, option).await?)
 }

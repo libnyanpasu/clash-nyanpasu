@@ -11,6 +11,7 @@ export {
   GRANTABLE_RESOURCES,
   HTTP_COMMANDS,
   ROLE_PERMISSIONS,
+  UBUS_COMMANDS,
 } from './rpc-bindings'
 export * from './rpc-failure'
 export * from './transport'

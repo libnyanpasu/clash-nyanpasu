@@ -834,6 +834,14 @@ fn command_row(
     if options.local {
         targets.push(quote!(crate::RpcTarget::Local));
     }
+    if native && options.no_ubus {
+        return Err(invalid(
+            "a native command is never offered over ubus: remove `no_ubus`",
+        ));
+    }
+    if !native && !options.no_ubus {
+        targets.push(quote!(crate::RpcTarget::Ubus));
+    }
     let required = capability_variants(&options.capabilities);
     let optional = capability_variants(&options.optional_capabilities);
     Ok(quote! {
@@ -1736,7 +1744,7 @@ fn a_registered_top_level_module_derives_resource_and_level() {
     assert!(read.contains("Resource :: Proxy , nyanpasu_config :: application :: Access :: Read"));
     assert!(read.contains("PermissionSource :: Derived"));
     assert!(read.contains(
-        "targets : & [crate :: RpcTarget :: Desktop , crate :: RpcTarget :: Http , crate :: RpcTarget :: Local]"
+        "targets : & [crate :: RpcTarget :: Desktop , crate :: RpcTarget :: Http , crate :: RpcTarget :: Local , crate :: RpcTarget :: Ubus]"
     ));
     let write = table_row(&table, "select_proxy");
     assert!(
@@ -1981,8 +1989,47 @@ fn an_exposure_below_only_narrows() {
     )
     .unwrap();
     assert!(
-        table_row(&narrowed, "only_here").contains("targets : & [crate :: RpcTarget :: Desktop]")
+        table_row(&narrowed, "only_here")
+            .contains("targets : & [crate :: RpcTarget :: Desktop , crate :: RpcTarget :: Ubus]")
     );
+}
+
+#[test]
+fn no_ubus_removes_a_shared_command_and_requires_a_reason() {
+    let table = derived_table(
+        r#"
+        mod system {
+            nyanpasu_rpc::namespace!(expose = []);
+            #[nyanpasu_rpc::rpc(no_ubus = "no global hotkeys")] fn set_hotkeys() -> bool { true }
+        }
+        "#,
+    )
+    .unwrap();
+    assert!(
+        table_row(&table, "set_hotkeys").contains("targets : & [crate :: RpcTarget :: Desktop]")
+    );
+    let blank: ItemFn =
+        syn::parse_str(r#"#[nyanpasu_rpc::rpc(no_ubus = " ")] fn set_hotkeys() -> bool { true }"#)
+            .unwrap();
+    let error = match unified_command::options(&blank) {
+        Ok(_) => panic!("a blank reason must be rejected"),
+        Err(error) => error,
+    };
+    assert_eq!(error.to_string(), "`no_ubus` requires a reason");
+
+    let mut native = declarations_in(
+        r#"
+        mod system {
+            nyanpasu_rpc::namespace!(expose = []);
+            #[nyanpasu_rpc::rpc(no_ubus = "native")] #[tauri::command] fn open_that() {}
+        }
+        "#,
+    );
+    for declaration in &mut native {
+        declaration.root = Root::Desktop;
+    }
+    let errors = render(&native).unwrap_err();
+    assert!(errors[0].to_string().contains("never offered over ubus"));
 }
 
 #[test]

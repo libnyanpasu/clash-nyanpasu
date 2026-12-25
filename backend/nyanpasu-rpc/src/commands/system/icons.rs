@@ -9,7 +9,7 @@ use crate::{error::Result, ports::HostIconFiles, registry::RpcState};
 
 nyanpasu_rpc::resource!(route "icon_fetch", targets = [http]);
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "a router has no tray")]
 #[specta::specta]
 pub async fn is_tray_icon_set(
     icons: RpcState<'_, dyn HostIconFiles>,
@@ -19,7 +19,7 @@ pub async fn is_tray_icon_set(
     Ok(icons.is_tray_icon_set(paths, mode).await)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "a router has no desktop widget")]
 #[specta::specta]
 pub async fn is_widget_icon_set(
     icons: RpcState<'_, dyn HostIconFiles>,

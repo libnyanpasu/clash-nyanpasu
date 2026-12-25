@@ -20,7 +20,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::compose::{Server, ServerSetupArgs};
+use crate::compose::{HostProfile, Server, ServerSetupArgs};
 
 #[cfg(test)]
 mod tests;
@@ -83,12 +83,14 @@ pub async fn run(
     stop: CancellationToken,
     ready: oneshot::Sender<Ready>,
 ) -> Result<(), Error> {
+    let accept_ubus = setup.host_profile == HostProfile::OpenWrt;
     let server = Server::try_new(setup).await.context(ComposeSnafu)?;
-    serve(server, options, stop, ready).await
+    serve(server, accept_ubus, options, stop, ready).await
 }
 
 async fn serve(
     server: Server,
+    accept_ubus: bool,
     options: RunOptions,
     stop: CancellationToken,
     ready: oneshot::Sender<Ready>,
@@ -203,7 +205,10 @@ async fn serve(
             let stop = transport_stop.child_token();
             listeners.spawn(async move { http.serve(stop).await.context(HttpSnafu) });
         }
-        let local_server = LocalServer::new(server.rpc().clone(), ConnectionLimits::default());
+        let mut local_server = LocalServer::new(server.rpc().clone(), ConnectionLimits::default());
+        if accept_ubus {
+            local_server = local_server.accept_ubus();
+        }
         let local_stop = transport_stop.child_token();
         listeners.spawn(async move {
             local_server

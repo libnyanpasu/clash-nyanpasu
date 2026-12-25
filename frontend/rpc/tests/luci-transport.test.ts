@@ -3,8 +3,8 @@ import type { EmbedHostAdapter } from '@nyanpasu/platform'
 import {
   createLuciRpcTransport,
   getMutationMethods,
-  HTTP_COMMANDS,
   RpcFailure,
+  UBUS_COMMANDS,
   type RpcEvent,
 } from '../src'
 
@@ -136,8 +136,8 @@ async function failureOf(call: Promise<unknown>): Promise<RpcFailure> {
   throw new Error('expected the call to fail')
 }
 
-const mutation = HTTP_COMMANDS.find((command) => command.effect === 'mutation')!
-const query = HTTP_COMMANDS.find(
+const mutation = UBUS_COMMANDS.find((command) => command.effect === 'mutation')!
+const query = UBUS_COMMANDS.find(
   (command) =>
     command.effect === 'query' && command.name !== 'get_clash_ws_snapshot',
 )!
@@ -470,15 +470,14 @@ describe('LuciCommandTransport', () => {
     expect(failure.message).toBe('socket closed')
   })
 
-  test('derives mutation methods from the generated bindings and local-only mutations', () => {
+  test('derives mutation methods from the generated bindings', () => {
     const mutations = getMutationMethods()
 
     expect(mutations.has(mutation.name)).toBe(true)
     expect(mutations.has('stop_core')).toBe(true)
     expect(mutations.has(query.name)).toBe(false)
     expect(mutations.size).toBe(
-      HTTP_COMMANDS.filter((command) => command.effect === 'mutation').length +
-        1,
+      UBUS_COMMANDS.filter((command) => command.effect === 'mutation').length,
     )
   })
 

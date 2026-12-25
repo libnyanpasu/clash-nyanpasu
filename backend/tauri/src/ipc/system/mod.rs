@@ -5,7 +5,6 @@ pub mod app_dirs;
 pub mod core;
 pub mod icons;
 pub mod logo;
-pub mod network;
 pub mod os;
 pub mod service;
 pub mod update;

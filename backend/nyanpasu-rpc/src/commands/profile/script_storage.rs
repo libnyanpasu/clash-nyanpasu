@@ -74,7 +74,10 @@ mod tests {
             Permission::new(Resource::Profile, Access::Read)
         );
         assert!(list.sensitive);
-        assert_eq!(list.targets, &[RpcTarget::Desktop, RpcTarget::Http]);
+        assert_eq!(
+            list.targets,
+            &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Ubus]
+        );
 
         for name in [
             "set_script_storage_item",
@@ -92,7 +95,10 @@ mod tests {
                 Permission::new(Resource::Profile, Access::Write)
             );
             assert!(!resource.sensitive);
-            assert_eq!(resource.targets, &[RpcTarget::Desktop, RpcTarget::Http]);
+            assert_eq!(
+                resource.targets,
+                &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Ubus]
+            );
         }
     }
 }

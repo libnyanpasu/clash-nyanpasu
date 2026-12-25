@@ -470,7 +470,12 @@ impl UnifiedRpc {
         let command = Arc::make_mut(&mut self.commands)
             .get_mut(name)
             .expect("registered test command");
-        command.metadata.targets = &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Local];
+        command.metadata.targets = &[
+            RpcTarget::Desktop,
+            RpcTarget::Http,
+            RpcTarget::Local,
+            RpcTarget::Ubus,
+        ];
         if let Some(handler) = handler {
             command.handler = Some(handler);
         }
@@ -540,11 +545,7 @@ impl UnifiedRpc {
         method: &str,
         auth: Option<&AuthContext>,
     ) -> Result<(), RpcError> {
-        let target = match transport {
-            RpcTransport::TauriIpc | RpcTransport::TauriProtocol => RpcTarget::Desktop,
-            RpcTransport::Http => RpcTarget::Http,
-            RpcTransport::Local => RpcTarget::Local,
-        };
+        let target = transport.target();
         if auth.is_none() {
             return Err(RpcError::unauthorized("authentication required"));
         }
@@ -569,11 +570,7 @@ impl UnifiedRpc {
         params: Value,
         admit_resource: impl FnOnce() -> Result<(), RpcError>,
     ) -> Result<Value, RpcError> {
-        let target = match transport {
-            RpcTransport::TauriIpc | RpcTransport::TauriProtocol => RpcTarget::Desktop,
-            RpcTransport::Http => RpcTarget::Http,
-            RpcTransport::Local => RpcTarget::Local,
-        };
+        let target = transport.target();
         dispatch_with_audit(invocation, || {
             let caller = caller.ok_or_else(|| RpcError::unauthorized("authentication required"))?;
             let command = self

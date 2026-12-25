@@ -22,7 +22,7 @@ use super::{Kind, TRANSPORTS, current, kind_name, list, parse_name, parse_permis
 
 const MAPPING: &str = "tests/fixtures/permission-mapping.txt";
 
-/// Reviewed system.activity additions have no equivalent in the frozen scope model.
+/// Reviewed additions since the switch have no equivalent in the frozen scope model.
 /// Keep their complete admission rows independent of both generated tables.
 fn activity_resources() -> super::Table {
     super::parse(
@@ -40,6 +40,11 @@ event | activity-summary-changed | system:read | | read | desktop,http | |",
     )
 }
 
+/// Reviewed traffic.connections addition: the connection list of a transport without a stream.
+fn connection_resources() -> super::Table {
+    super::parse("command | get_clash_connection_details | traffic:read | | query | desktop | |")
+}
+
 /// Reviewed system.window additions: pages that move to a window of their own.
 fn section_window_resources() -> super::Table {
     super::parse(
@@ -51,10 +56,11 @@ event | detached-sections-changed-event | system:read | | read | desktop | windo
 }
 
 /// Every reviewed addition to the frozen model, by the namespace it belongs to.
-fn additions() -> [(&'static str, super::Table); 2] {
+fn additions() -> [(&'static str, super::Table); 3] {
     [
         ("system.activity", activity_resources()),
         ("system.window", section_window_resources()),
+        ("traffic.connections", connection_resources()),
     ]
 }
 
@@ -397,6 +403,10 @@ fn mapping_report_is_fresh() {
 fn the_resource_table_holds_the_mapping() {
     let mapped = mapping();
     let mut table = current();
+    // The frozen mapping predates the ubus target, which the current baseline covers.
+    for row in table.values_mut() {
+        row.targets.retain(|target| target != "ubus");
+    }
     let additions = additions();
     for (namespace, resources) in &additions {
         for (key, expected) in resources {

@@ -35,6 +35,9 @@ pub enum Feature {
     Events,
     /// Separate watch-style connection detail demand.
     ConnectionDetails,
+    /// The peer is OpenWrt's `rpcd` plugin and is admitted on the ubus target. Only a server
+    /// composed for OpenWrt accepts it.
+    Ubus,
 }
 
 impl Feature {
@@ -44,6 +47,7 @@ impl Feature {
             Self::Rpc => "rpc",
             Self::Events => "events",
             Self::ConnectionDetails => "connection-details",
+            Self::Ubus => "ubus",
         }
     }
 }

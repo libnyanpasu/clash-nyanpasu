@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use nyanpasu_rpc_protocol::{Principal, RpcOwner};
+use nyanpasu_rpc_protocol::{Principal, RpcOwner, RpcTarget};
 use nyanpasu_runtime_values::runtime::{CommitReceipt, MutationOutcome};
 
 /// The injected audit sink, invocation counter and instance key for remote owners.
@@ -67,6 +67,8 @@ impl RpcAudit {
                 "local:{:016x}",
                 self.owner_key.hash_one(owner.label())
             )),
+            // One fixed label shared by every call; it identifies nobody.
+            RpcTransport::Ubus => RpcAuditOwner(owner.label().to_owned()),
         }
     }
 }
@@ -92,6 +94,19 @@ pub enum RpcTransport {
     TauriProtocol,
     Http,
     Local,
+    Ubus,
+}
+
+impl RpcTransport {
+    /// The exposure a call over this transport is admitted against.
+    pub(crate) fn target(self) -> RpcTarget {
+        match self {
+            Self::TauriIpc | Self::TauriProtocol => RpcTarget::Desktop,
+            Self::Http => RpcTarget::Http,
+            Self::Local => RpcTarget::Local,
+            Self::Ubus => RpcTarget::Ubus,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -389,7 +404,7 @@ impl RpcAuditSink for TracingRpcAuditSink {
             ($level:expr) => {
                 tracing::event!(target: "nyanpasu::rpc_audit", $level,
                     invocation_id = record.header.invocation_id,
-                    transport = match record.header.transport { RpcTransport::Http => "Http", RpcTransport::Local => "Local", RpcTransport::TauriIpc => "TauriIpc", RpcTransport::TauriProtocol => "TauriProtocol" },
+                    transport = match record.header.transport { RpcTransport::Http => "Http", RpcTransport::Local => "Local", RpcTransport::Ubus => "Ubus", RpcTransport::TauriIpc => "TauriIpc", RpcTransport::TauriProtocol => "TauriProtocol" },
                     command = record.header.method,
                     principal = record.header.principal.as_deref(),
                     owner = record.header.owner.as_str(),
@@ -401,7 +416,9 @@ impl RpcAuditSink for TracingRpcAuditSink {
             };
         }
         match record.header.transport {
-            RpcTransport::Http | RpcTransport::Local => emit!(tracing::Level::INFO),
+            RpcTransport::Http | RpcTransport::Local | RpcTransport::Ubus => {
+                emit!(tracing::Level::INFO)
+            }
             RpcTransport::TauriIpc | RpcTransport::TauriProtocol => emit!(tracing::Level::DEBUG),
         }
     }

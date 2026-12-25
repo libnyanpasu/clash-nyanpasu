@@ -56,7 +56,10 @@ mod tests {
             Permission::new(Resource::Profile, Access::Read)
         );
         assert!(get.sensitive);
-        assert_eq!(get.targets, &[RpcTarget::Desktop, RpcTarget::Http]);
+        assert_eq!(
+            get.targets,
+            &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Ubus]
+        );
 
         for name in [
             "set_script_transform_options",
@@ -73,7 +76,10 @@ mod tests {
                 Permission::new(Resource::Profile, Access::Write)
             );
             assert!(!resource.sensitive);
-            assert_eq!(resource.targets, &[RpcTarget::Desktop, RpcTarget::Http]);
+            assert_eq!(
+                resource.targets,
+                &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Ubus]
+            );
         }
     }
 }

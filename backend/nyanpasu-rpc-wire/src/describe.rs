@@ -14,6 +14,9 @@ pub enum RpcTarget {
     Http,
     /// Local socket access, independently opted into by the declaration.
     Local,
+    /// The LuCI-embedded application of an OpenWrt host, reached through `rpcd`. It offers every
+    /// shared command whose declaration does not opt out with `no_ubus`.
+    Ubus,
 }
 
 /// What a command does, independent of how a transport dispatches it.

@@ -141,7 +141,12 @@ async fn command_scope_is_identical_across_rpc_transports() {
             if metadata.name == "get_storage_item" && request.get("key").is_some() {
                 assert_eq!(
                     metadata.targets,
-                    &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Local]
+                    &[
+                        RpcTarget::Desktop,
+                        RpcTarget::Http,
+                        RpcTarget::Local,
+                        RpcTarget::Ubus
+                    ]
                 );
                 assert!(outcomes.iter().all(Result::is_ok));
             }

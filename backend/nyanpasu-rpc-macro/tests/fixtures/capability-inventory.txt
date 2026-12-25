@@ -67,6 +67,7 @@ get_app_update_changelog | desktop | - | - | query | system:read
 get_app_update_state | desktop | app_update | - | query | system:read
 get_app_update_summary | desktop | app_update | - | query | system:read
 get_clash_config | desktop,http,local | - | - | query | settings:read
+get_clash_connection_details | desktop | - | - | query | traffic:read
 get_clash_info | desktop,http,local | - | - | query | settings:read
 get_clash_settings | desktop,http,local | - | - | query | settings:read
 get_clash_ws_snapshot | desktop,http,local | - | - | query | traffic:read

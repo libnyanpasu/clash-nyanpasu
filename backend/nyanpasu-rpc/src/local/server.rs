@@ -6,7 +6,7 @@ use nyanpasu_contracts::logs::LogSource;
 use nyanpasu_logging::LogSession;
 use nyanpasu_owner_support::blocking;
 use nyanpasu_rpc_protocol::{
-    AuthContext, RpcError, RpcOwner, RpcTarget,
+    AuthContext, RpcError, RpcOwner,
     frame::{self, Feature, Frame, Reply, RequestId, SubscriptionErrorCode, SubscriptionTarget},
     session::{RECOVERABLE_EVENTS, Session},
 };
@@ -56,6 +56,7 @@ pub struct LocalServer {
     source: Arc<dyn SubscriptionSource>,
     instance: String,
     limits: ConnectionLimits,
+    accept_ubus: bool,
 }
 
 impl LocalServer {
@@ -73,7 +74,18 @@ impl LocalServer {
             rpc,
             instance: uuid::Uuid::new_v4().to_string(),
             limits,
+            accept_ubus: false,
         }
+    }
+
+    /// Lets a peer negotiate [`Feature::Ubus`] and be admitted as OpenWrt's `rpcd`.
+    ///
+    /// This selects the command set and the owner of stateful resources; it is not a security
+    /// boundary, because every peer of this socket already holds the owner role.
+    #[must_use]
+    pub fn accept_ubus(mut self) -> Self {
+        self.accept_ubus = true;
+        self
     }
 
     /// Accept until shutdown, then drain every connection and its accepted work.
@@ -105,6 +117,7 @@ impl LocalServer {
                                 self.rpc.clone(),
                                 self.source.clone(),
                                 self.limits,
+                                self.accept_ubus,
                                 shutdown.child_token(),
                                 CancellationToken::new(),
                             )
@@ -155,6 +168,7 @@ impl LocalServer {
                                 self.rpc.clone(),
                                 self.source.clone(),
                                 self.limits,
+                                self.accept_ubus,
                                 force_stop.child_token(),
                                 drain.child_token(),
                             )
@@ -231,6 +245,8 @@ enum Completion {
 struct Connection {
     rpc: UnifiedRpc,
     source: Arc<dyn SubscriptionSource>,
+    /// Decided once by the handshake.
+    transport: RpcTransport,
     owner: RpcOwner,
     auth: AuthContext,
     session: Session,
@@ -251,13 +267,20 @@ impl Connection {
         self.pending_resources + self.logs.len() + self.subscriptions.len() < self.limits.resources
     }
 
-    async fn send_delivery(&mut self, delivery: Delivery) {
+    async fn send_delivery(&mut self, mut delivery: Delivery) {
+        let mut oversized = frame::encode(&delivery.frame).is_err();
+        // Replaced before the session settles the request, which admits only one response.
+        if oversized && let Frame::Response { reply, .. } = &mut delivery.frame {
+            let error = RpcError::new("response_too_large", "the response exceeds the frame limit");
+            *reply = Reply::Error(serde_json::to_value(error).expect("RPC errors serialize"));
+            oversized = false;
+        }
         let frame = &delivery.frame;
         if self.session.send(frame).is_err() {
             self.stop.cancel();
             return;
         }
-        if frame::encode(frame).is_err() {
+        if oversized {
             // Subscription payload overflow ends only that stream.
             if let Some(subscription) = subscription_id(frame) {
                 let subscription = subscription.to_owned();
@@ -324,7 +347,7 @@ impl Connection {
                 let log_call = opening || method == "close_log_session";
                 let command_admitted = self
                     .rpc
-                    .admit_command(RpcTransport::Local, &method, Some(&self.auth))
+                    .admit_command(self.transport, &method, Some(&self.auth))
                     .is_ok();
                 let log_call = command_admitted && log_call;
                 if log_call {
@@ -336,10 +359,11 @@ impl Connection {
                 }
                 let resource_limit_reached = command_admitted && opening && !reserved;
                 let rpc = self.rpc.clone();
+                let transport = self.transport;
                 let owner = self.owner.clone();
                 let caller = RpcCaller::new(self.auth.clone(), owner.clone());
                 let audit = self.rpc.audit_invocation(
-                    RpcTransport::Local,
+                    transport,
                     &method,
                     &owner,
                     Some(&self.auth.principal),
@@ -350,7 +374,7 @@ impl Connection {
                         let result = rpc
                             .call_with_admission(
                                 &audit,
-                                RpcTransport::Local,
+                                transport,
                                 &method,
                                 Some(caller),
                                 params.clone(),
@@ -410,7 +434,7 @@ impl Connection {
             }
             Frame::Subscribe { id, stream, event } => {
                 let audit = self.rpc.dependencies.audit.invocation(
-                    RpcTransport::Local,
+                    self.transport,
                     &self.owner,
                     Some(&self.auth.principal),
                     "local_subscribe",
@@ -435,12 +459,12 @@ impl Connection {
                     let admission = match event {
                         Some(event) => self.rpc.authority().admit(
                             event.resource(),
-                            RpcTarget::Local,
+                            self.transport.target(),
                             Some(&self.auth.permissions),
                         ),
                         None => self.rpc.authority().admit(
                             crate::permission::declared(crate::permission::CONNECTION_DETAILS),
-                            RpcTarget::Local,
+                            self.transport.target(),
                             Some(&self.auth.permissions),
                         ),
                     };
@@ -571,7 +595,7 @@ impl Connection {
             }
             Frame::Unsubscribe { id, subscription } => {
                 let audit = self.rpc.dependencies.audit.invocation(
-                    RpcTransport::Local,
+                    self.transport,
                     &self.owner,
                     Some(&self.auth.principal),
                     "local_unsubscribe",
@@ -753,6 +777,11 @@ impl Connection {
         if self.pending_log_calls != 0 {
             return;
         }
+        if self.transport == RpcTransport::Ubus {
+            // The session has to outlive this one-call connection; its lease reclaims it.
+            self.logs.clear();
+            return;
+        }
         for log in self.logs.drain(..) {
             if let Err(error) = self
                 .rpc
@@ -816,6 +845,7 @@ pub(super) async fn serve_stream<S>(
         rpc,
         source,
         limits,
+        false,
         stop,
         CancellationToken::new(),
     )
@@ -833,16 +863,17 @@ async fn serve_stream_with_drain<S>(
     rpc: UnifiedRpc,
     source: Arc<dyn SubscriptionSource>,
     limits: ConnectionLimits,
+    accept_ubus: bool,
     stop: CancellationToken,
     drain: CancellationToken,
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let mut session = Session::new(
-        vec![Feature::Rpc, Feature::Events, Feature::ConnectionDetails],
-        limits.in_flight,
-        limits.resources,
-    );
+    let mut supported = vec![Feature::Rpc, Feature::Events, Feature::ConnectionDetails];
+    if accept_ubus {
+        supported.push(Feature::Ubus);
+    }
+    let mut session = Session::new(supported, limits.in_flight, limits.resources);
     let handshake = async {
         let first = match frame::read_frame(&mut stream).await {
             Ok(first) => first?,
@@ -873,18 +904,23 @@ async fn serve_stream_with_drain<S>(
         };
         frame::write_frame(&mut stream, &accept).await.ok()?;
         session.send(&accept).ok()?;
-        Some(())
+        let Frame::Accept { features, .. } = accept else {
+            unreachable!("the session answers a hello with an accept")
+        };
+        Some(if features.contains(&Feature::Ubus) {
+            (RpcTransport::Ubus, RpcOwner::ubus())
+        } else {
+            (RpcTransport::Local, owner)
+        })
     };
-    if tokio::select! {
+    let Some((transport, owner)) = (tokio::select! {
         biased;
         () = stop.cancelled() => None,
         () = drain.cancelled() => None,
         result = handshake => result,
-    }
-    .is_none()
-    {
+    }) else {
         return;
-    }
+    };
     let (mut reader, mut writer) = tokio::io::split(stream);
     let (incoming, mut received) = mpsc::channel(limits.in_flight);
     let admission = Arc::new(Semaphore::new(limits.in_flight));
@@ -967,6 +1003,7 @@ async fn serve_stream_with_drain<S>(
     let mut connection = Connection {
         rpc,
         source,
+        transport,
         owner,
         auth,
         session,

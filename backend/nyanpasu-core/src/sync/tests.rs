@@ -212,23 +212,6 @@ struct FakeFiles {
     text: Mutex<BTreeMap<LogicalPath, Vec<u8>>>,
 }
 
-impl FakeFiles {
-    fn put(&self, path: &str, bytes: &[u8]) {
-        self.text
-            .lock()
-            .unwrap()
-            .insert(LogicalPath::parse(path).unwrap(), bytes.to_vec());
-    }
-
-    fn get(&self, path: &str) -> Option<Vec<u8>> {
-        self.text
-            .lock()
-            .unwrap()
-            .get(&LogicalPath::parse(path).unwrap())
-            .cloned()
-    }
-}
-
 impl SyncFilePort for FakeFiles {
     fn read_text(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
         Ok(self.text.lock().unwrap().get(logical).cloned())
@@ -331,9 +314,11 @@ impl nyanpasu_contracts::sync::SecretStore for NoSecrets {
 }
 
 /// One simulated device: its owners, files, baseline and settings.
+///
+/// The file port is `ports.files` and nothing else, so replacing it (as
+/// `resolver_device` does) keeps the helpers and the cycle on one port.
 struct Device {
     portable: Arc<FakePortable>,
-    files: Arc<FakeFiles>,
     state: Arc<RedbSyncStateStore>,
     ports: SyncPorts,
     settings: SyncSettings,
@@ -342,10 +327,10 @@ struct Device {
 
 impl Device {
     fn new(store: &MemoryRemoteStore, name: &str) -> Self {
+        let files: Arc<dyn SyncFilePort> = Arc::new(FakeFiles::default());
         let directory = tempfile::tempdir().unwrap();
         let state =
             Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
-        let files = Arc::new(FakeFiles::default());
         let portable = Arc::new(FakePortable::new());
         let paths = PathResolver::with_base_dirs(
             directory.path().join("config").try_into().unwrap(),
@@ -365,7 +350,6 @@ impl Device {
         };
         Self {
             portable,
-            files,
             state,
             ports,
             settings: SyncSettings {
@@ -394,11 +378,12 @@ impl Device {
         let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
         // Both the guarded capture and the file port see a locally written file.
         self.portable.capture_file(logical.clone(), bytes.to_vec());
-        self.files.put(&format!("profiles/{name}"), bytes);
+        self.ports.files.write_text(&logical, bytes).unwrap();
     }
 
     fn read_file(&self, name: &str) -> Option<Vec<u8>> {
-        self.files.get(&format!("profiles/{name}"))
+        let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
+        self.ports.files.read_text(&logical).unwrap()
     }
 
     /// Registers a managed local profile, as the profiles owner would.
@@ -678,7 +663,6 @@ impl SyncSnapshotPort for RecordingSnapshots {
 /// capture, standing in for a write that lands after the guard is released.
 struct MismatchedDevice {
     portable: Arc<FakePortable>,
-    files: Arc<FakeFiles>,
     snapshots: Arc<RecordingSnapshots>,
     state: Arc<RedbSyncStateStore>,
     ports: SyncPorts,
@@ -712,7 +696,6 @@ impl MismatchedDevice {
         };
         Self {
             portable,
-            files,
             snapshots,
             state,
             ports,
@@ -789,7 +772,14 @@ async fn a_cycle_uses_the_guarded_capture_not_a_second_read() {
         LogicalPath::parse("profiles/local.yaml").unwrap(),
         captured.clone(),
     );
-    device.files.put("profiles/local.yaml", b"uncommitted: 2\n");
+    device
+        .ports
+        .files
+        .write_text(
+            &LogicalPath::parse("profiles/local.yaml").unwrap(),
+            b"uncommitted: 2\n",
+        )
+        .unwrap();
 
     device.sync(&vault).await;
 
@@ -824,7 +814,14 @@ async fn a_pull_snapshots_the_guarded_capture_not_a_second_read() {
         LogicalPath::parse("profiles/local.yaml").unwrap(),
         committed.clone(),
     );
-    device.files.put("profiles/local.yaml", b"rewritten: 2\n");
+    device
+        .ports
+        .files
+        .write_text(
+            &LogicalPath::parse("profiles/local.yaml").unwrap(),
+            b"rewritten: 2\n",
+        )
+        .unwrap();
 
     device.sync(&vault).await;
 
@@ -1100,7 +1097,7 @@ impl Device {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(vault.connect()))),
             portable: self.portable.clone(),
-            files: self.files.clone(),
+            files: self.ports.files.clone(),
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: self.ports.paths.clone(),
@@ -1321,5 +1318,55 @@ async fn devices_are_not_listed_while_sync_is_off() {
     assert_eq!(
         client.devices().await,
         Err(super::SyncFailure::NotConfigured)
+    );
+}
+
+/// A device whose file port is the production one: it serves only `profiles/`
+/// and `icons/`, as the resolver's paths do.
+fn resolver_device(store: &MemoryRemoteStore, name: &str) -> Device {
+    let mut device = Device::new(store, name);
+    let config = device.ports.paths.app_config_dir().to_owned();
+    std::fs::create_dir_all(&config).unwrap();
+    // An installed device has the three documents on disk, so the manifest
+    // enumerates their rows.
+    for file in ["application.yaml", "clash-config.yaml", "profiles.yaml"] {
+        std::fs::write(config.join(file), b"{}").unwrap();
+    }
+    device.ports.files = Arc::new(crate::client::sync::ResolverFilePort::new(
+        device.ports.paths.clone(),
+    ));
+    device
+}
+
+/// A document row names a configuration file, not a syncable file: the file
+/// port refuses `app/*`, so a cycle must not ask it for one.
+#[tokio::test]
+async fn a_document_row_is_not_read_through_the_file_port() {
+    let vault = store();
+    let device = resolver_device(&vault, "only");
+
+    let report = device.sync(&vault).await;
+
+    assert!(
+        report.blocked.is_empty(),
+        "a document row must not be blocked: {:?}",
+        report.blocked
+    );
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(report.pushed, 3, "the three documents are pushed");
+
+    let commits = super::engine::list_commits(&vault.connect())
+        .await
+        .unwrap()
+        .len();
+    let idle = device.sync(&vault).await;
+    assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate));
+    assert_eq!(
+        super::engine::list_commits(&vault.connect())
+            .await
+            .unwrap()
+            .len(),
+        commits,
+        "an idle cycle writes no commit"
     );
 }

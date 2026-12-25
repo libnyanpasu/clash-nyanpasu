@@ -12,7 +12,8 @@ pub use event::EventName;
 /// Canonical authentication types shared across core and transports.
 pub use nyanpasu_contracts::auth::{AuthContext, Principal};
 pub use nyanpasu_rpc_wire::{
-    CommandEffect, DescribedCommand, RpcDescribeResponse, RpcTarget, ServerInfo, ServerKind,
+    CommandEffect, DescribedCommand, RpcDescribeResponse, RpcTarget, ServerHost, ServerInfo,
+    ServerKind,
 };
 pub use owner::{ClientNonce, ClientNonceError, MAX_CLIENT_NONCE_LEN, RpcOwner};
 pub use request::Request;

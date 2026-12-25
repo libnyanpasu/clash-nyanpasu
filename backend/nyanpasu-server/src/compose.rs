@@ -84,6 +84,15 @@ fn elevation_adapters(
     }
 }
 
+impl From<HostProfile> for nyanpasu_rpc_protocol::ServerHost {
+    fn from(profile: HostProfile) -> Self {
+        match profile {
+            HostProfile::Standard => Self::Generic,
+            HostProfile::OpenWrt => Self::OpenWrt,
+        }
+    }
+}
+
 /// Host deployment profile that selects default platform adapters and hardening policies.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum HostProfile {
@@ -562,7 +571,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             events: events.clone(),
             audit: RpcAudit::new(Arc::new(nyanpasu_rpc::audit::TracingRpcAuditSink)),
         },
-        nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION")),
+        nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION"))
+            .with_host(host_profile.into()),
         &capabilities,
     )
     .context("build RPC registry")?

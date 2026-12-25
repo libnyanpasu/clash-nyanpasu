@@ -45,11 +45,23 @@ pub enum ServerKind {
     Headless,
 }
 
+/// Which system the server manages, for features only some hosts have.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerHost {
+    #[default]
+    Generic,
+    /// An OpenWrt router: no system proxy, tray or login items, and procd owns the service.
+    OpenWrt,
+}
+
 /// Non-secret host metadata disclosed to resolved callers via `rpc_describe`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct ServerInfo {
     pub kind: ServerKind,
     pub version: String,
+    #[serde(default)]
+    pub host: ServerHost,
 }
 
 impl ServerInfo {
@@ -58,6 +70,7 @@ impl ServerInfo {
         Self {
             kind: ServerKind::Desktop,
             version: version.into(),
+            host: ServerHost::Generic,
         }
     }
 
@@ -66,7 +79,15 @@ impl ServerInfo {
         Self {
             kind: ServerKind::Headless,
             version: version.into(),
+            host: ServerHost::Generic,
         }
+    }
+
+    /// Name the system this server manages.
+    #[must_use]
+    pub fn with_host(mut self, host: ServerHost) -> Self {
+        self.host = host;
+        self
     }
 }
 
@@ -139,7 +160,7 @@ mod tests {
             value,
             json!({
                 "protocol": 1,
-                "server": { "kind": "desktop", "version": "2.0.0" },
+                "server": { "kind": "desktop", "version": "2.0.0", "host": "generic" },
                 "transport": "http",
                 "principal": { "kind": "token", "id": "t_01J", "name": "skill-cli" },
                 "role": null,
@@ -164,5 +185,16 @@ mod tests {
         );
         let roundtrip: RpcDescribeResponse = serde_json::from_value(value).unwrap();
         assert_eq!(roundtrip, response);
+    }
+
+    #[test]
+    fn a_server_that_names_no_host_is_generic() {
+        let older: ServerInfo =
+            serde_json::from_value(json!({ "kind": "headless", "version": "2.0.0" })).unwrap();
+        assert_eq!(older, ServerInfo::headless("2.0.0"));
+        assert_eq!(
+            serde_json::to_value(older.with_host(ServerHost::OpenWrt)).unwrap(),
+            json!({ "kind": "headless", "version": "2.0.0", "host": "openwrt" })
+        );
     }
 }

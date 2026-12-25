@@ -216,7 +216,7 @@ fn operation_receivers_decode_existing_success_values() {
     receive::<operations::CloseLogSession>(());
     receive::<operations::RpcDescribe>(sample(json!({
         "protocol": 2,
-        "server": {"kind": "headless", "version": "2.0.0"},
+        "server": {"kind": "headless", "version": "2.0.0", "host": "generic"},
         "transport": "local",
         "principal": {"kind": "local_socket", "user": "1000"},
         "role": "owner",

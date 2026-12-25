@@ -31,7 +31,7 @@ name = 'material-color-utilities (Rust port)'
 kind = 'data'
 homepage = 'https://github.com/material-foundation/material-color-utilities'
 license = 'Apache-2.0'
-notes = 'Release 0.4.0, ported to Rust in backend/nyanpasu-color.'
+notes = 'Release 0.4.0, ported to Rust in nyanpasu-color of libnyanpasu/nyanpasu-slint.'
 
 [[component]]
 name = 'clash-rs'

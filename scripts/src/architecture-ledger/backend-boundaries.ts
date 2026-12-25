@@ -210,17 +210,6 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     package: 'nyanpasu-os',
     forbids: ['nyanpasu-ipc', 'nyanpasu-core-manager'],
   },
-  // A pure color library that foundation crates may stand on.
-  {
-    package: 'nyanpasu-color',
-    forbids: GUI,
-    allowedWorkspace: ['nyanpasu-color'],
-  },
-  {
-    package: 'nyanpasu-theme',
-    forbids: GUI,
-    allowedWorkspace: ['nyanpasu-theme', 'nyanpasu-color'],
-  },
   // Shells claim it before composing anything, so it stands on no workspace package.
   {
     package: 'nyanpasu-single-instance',

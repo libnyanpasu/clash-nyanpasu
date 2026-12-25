@@ -213,8 +213,8 @@ The service reads `config nyanpasu 'main'` in `/etc/config/nyanpasu`.
 ### Transparent proxy
 
 These are the fields of `OpenWrtTransparentConfig` in `nyanpasu-openwrt`, which
-`nyanpasu-netd` renders into the `inet nyanpasu` table. The LuCI **Network** page edits
-them, but saving does not take effect yet; see [Known gaps](#known-gaps).
+`nyanpasu-netd` renders into the `inet nyanpasu` table. No
+interface edits them yet; see [Known gaps](#known-gaps).
 
 | Setting                   | Meaning                                                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -234,7 +234,7 @@ bad rule set cannot lock you out of the router.
 
 - `logread -e nyanpasu` shows procd and service output; core logs are under `logs_dir`.
 - `ubus call nyanpasu service_status` and `ubus call nyanpasu core_status` report the service and core state.
-- **Download Diagnostics** on the LuCI overview page, or `ubus call nyanpasu
+- **Diagnostic report** on the LuCI overview page, or `ubus call nyanpasu
 diagnostics_bundle`, collects versions, service state, the rendered nftables table,
   policy routes and recent logs, with secrets redacted. Attach it to bug reports.
 - `nft list table inet nyanpasu` shows the active transparent proxy rules, and
@@ -243,12 +243,12 @@ diagnostics_bundle`, collects versions, service state, the rendered nftables tab
 
 ## Known gaps
 
-- **Transparent proxy is not wired end to end.** The LuCI **Network** page posts its
-  settings to `net_reconcile`, but nothing turns them into the netd config at
+- **Transparent proxy is not wired end to end.** The `net_reconcile` ubus method
+  accepts the settings, but nothing turns them into the netd config at
   `/tmp/nyanpasu/run/tproxy.json`, and `nyanpasu-server` does not yet configure Mihomo's
   TProxy/redirect listener, DNS listener or routing mark. `nyanpasu-netd` renders and
-  applies a correct rule set when given that file (the E2E checks write it by hand), but
-  saving the Network page fails. The `tproxy.reconcile-writes-config` E2E check fails
+  applies a correct rule set when given that file (the E2E checks write it by hand).
+  LuCI only offers to remove leftover rules. The `tproxy.reconcile-writes-config` E2E check fails
   until this is wired.
 - Only `x86_64` packages have been installed and tested; the `aarch64` packages are built
   but not run.

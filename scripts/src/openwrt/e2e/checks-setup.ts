@@ -45,7 +45,6 @@ export const EXPECTED_FILES: Record<string, string[]> = {
     '/www/luci-static/resources/nyanpasu/rpc.js',
     '/www/luci-static/resources/nyanpasu/embed.js',
     '/www/luci-static/resources/view/nyanpasu/overview.js',
-    '/www/luci-static/resources/view/nyanpasu/network.js',
     '/www/luci-static/resources/view/nyanpasu/access.js',
     '/www/luci-static/resources/view/nyanpasu/system.js',
   ],

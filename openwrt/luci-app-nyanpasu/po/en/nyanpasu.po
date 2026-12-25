@@ -9,140 +9,329 @@ msgstr "Nyanpasu"
 msgid "Overview"
 msgstr "Overview"
 
-msgid "Network"
-msgstr "Network"
+msgid "Remote access"
+msgstr "Remote access"
 
-msgid "Access"
-msgstr "Access"
+msgid "Settings"
+msgstr "Settings"
 
-msgid "System"
-msgstr "System"
+msgid "The router did not return a valid answer."
+msgstr "The router did not return a valid answer."
 
-msgid "Clash Nyanpasu — Overview"
-msgstr "Clash Nyanpasu — Overview"
+msgid "Running"
+msgstr "Running"
 
-msgid "Clash Nyanpasu — Remote Access & Credentials"
-msgstr "Clash Nyanpasu — Remote Access & Credentials"
+msgid "Starting"
+msgstr "Starting"
 
-msgid "Clash Nyanpasu — System & Storage"
-msgstr "Clash Nyanpasu — System & Storage"
+msgid "Stopped"
+msgstr "Stopped"
 
-msgid "Nyanpasu service enabled and started."
-msgstr "Nyanpasu service enabled and started."
+msgid "Unknown"
+msgstr "Unknown"
 
-msgid "Nyanpasu service enabled."
-msgstr "Nyanpasu service enabled."
+msgid "Enabled"
+msgstr "Enabled"
 
-msgid "Nyanpasu service disabled."
-msgstr "Nyanpasu service disabled."
-
-msgid "Emergency network cleanup"
-msgstr "Emergency network cleanup"
-
-msgid "This removes the transparent proxy firewall, routing and DNS rules Nyanpasu installed. Use it when the router lost connectivity because the proxy is not running. Rules come back the next time the transparent proxy is reconciled."
-msgstr "This removes the transparent proxy firewall, routing and DNS rules Nyanpasu installed. Use it when the router lost connectivity because the proxy is not running. Rules come back the next time the transparent proxy is reconciled."
-
-msgid "Cancel"
-msgstr "Cancel"
-
-msgid "Transparent proxy rules removed."
-msgstr "Transparent proxy rules removed."
-
-msgid "Remove rules"
-msgstr "Remove rules"
+msgid "Disabled"
+msgstr "Disabled"
 
 msgid "Close"
 msgstr "Close"
 
-msgid "Service Enabled (UCI)"
-msgstr "Service Enabled (UCI)"
+msgid "Cancel"
+msgstr "Cancel"
 
-msgid "Yes"
-msgstr "Yes"
+msgid "Service started."
+msgstr "Service started."
 
-msgid "No"
-msgstr "No"
+msgid "Service restarted."
+msgstr "Service restarted."
 
-msgid "The Nyanpasu daemon is stopped. Start the service to open the app."
-msgstr "The Nyanpasu daemon is stopped. Start the service to open the app."
+msgid "Service stopped."
+msgstr "Service stopped."
 
-msgid "The Nyanpasu service is disabled. Enable and start it to open the app."
-msgstr "The Nyanpasu service is disabled. Enable and start it to open the app."
+msgid "Remove transparent proxy rules"
+msgstr "Remove transparent proxy rules"
 
-msgid "The web UI files are missing. Install the nyanpasu-webui package."
-msgstr "The web UI files are missing. Install the nyanpasu-webui package."
+msgid "All devices will connect directly. The rules come back the next time the transparent proxy is applied."
+msgstr "All devices will connect directly. The rules come back the next time the transparent proxy is applied."
 
-msgid "LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing."
-msgstr "LuCI is open over plain HTTP. Switch to HTTPS LuCI to open the app, or set nyanpasu.main.allow_insecure_http_embed to 1 for local testing."
+msgid "Rules removed."
+msgstr "Rules removed."
 
-msgid "Clash Nyanpasu App"
-msgstr "Clash Nyanpasu App"
+msgid "Remove"
+msgstr "Remove"
 
-msgid "Opens the full Clash Nyanpasu interface inside LuCI, signed in with your LuCI session."
-msgstr "Opens the full Clash Nyanpasu interface inside LuCI, signed in with your LuCI session."
+msgid "The router returned an empty report."
+msgstr "The router returned an empty report."
+
+msgid "Service"
+msgstr "Service"
+
+msgid "Proxy core"
+msgstr "Proxy core"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "Nodes, subscriptions, rules and proxy settings are in the app."
+msgstr "Nodes, subscriptions, rules and proxy settings are in the app."
+
+msgid "Sign in with write access to open the app."
+msgstr "Sign in with write access to open the app."
+
+msgid "Start the service to open the app."
+msgstr "Start the service to open the app."
+
+msgid "The app files are missing. Install the nyanpasu-webui package."
+msgstr "The app files are missing. Install the nyanpasu-webui package."
+
+msgid "Open LuCI over HTTPS to use the app."
+msgstr "Open LuCI over HTTPS to use the app."
+
+msgid "Restart"
+msgstr "Restart"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "Start"
+msgstr "Start"
 
 msgid "Open Clash Nyanpasu"
 msgstr "Open Clash Nyanpasu"
 
-msgid "Enable & Start Service"
-msgstr "Enable & Start Service"
+msgid "Troubleshooting"
+msgstr "Troubleshooting"
 
-msgid "The service is disabled in the configuration (enabled = 0), so it does not run until it is enabled."
-msgstr "The service is disabled in the configuration (enabled = 0), so it does not run until it is enabled."
+msgid "Diagnostic report"
+msgstr "Diagnostic report"
 
-msgid "Disable Service"
-msgstr "Disable Service"
+msgid "Attach it to bug reports. Links and passwords are removed, but logs may still contain domain names."
+msgstr "Attach it to bug reports. Links and passwords are removed, but logs may still contain domain names."
 
-msgid "Emergency"
-msgstr "Emergency"
+msgid "Download"
+msgstr "Download"
 
-msgid "If the router lost connectivity because the transparent proxy rules outlived the proxy, remove them here."
-msgstr "If the router lost connectivity because the transparent proxy rules outlived the proxy, remove them here."
+msgid "Transparent proxy rules"
+msgstr "Transparent proxy rules"
 
-msgid "Remove Transparent Proxy Rules"
-msgstr "Remove Transparent Proxy Rules"
+msgid "Remove leftover rules if devices are still offline after the proxy stopped."
+msgstr "Remove leftover rules if devices are still offline after the proxy stopped."
 
-msgid "Standalone LAN HTTPS WebUI (optional, port %s)"
-msgstr "Standalone LAN HTTPS WebUI (optional, port %s)"
+msgid "How the service starts on this router, and where its files are."
+msgstr "How the service starts on this router, and where its files are."
 
-msgid "Allow Embedded App over Plain HTTP"
-msgstr "Allow Embedded App over Plain HTTP"
+msgid "Startup"
+msgstr "Startup"
 
-msgid "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
-msgstr "Warning: only enable this for local development or testing without TLS. Over plain HTTP the embedded app transmits your LuCI session, subscription links and configuration unencrypted, and browser features that need a secure context are limited. Keep it off and open LuCI over HTTPS."
+msgid "Enable service"
+msgstr "Enable service"
 
-msgid "Diagnostics"
-msgstr "Diagnostics"
+msgid "Start automatically at boot."
+msgstr "Start automatically at boot."
 
-msgid "Download a redacted text report with versions, service and core state, transparent proxy rules, routing and recent logs for bug reports."
-msgstr "Download a redacted text report with versions, service and core state, transparent proxy rules, routing and recent logs for bug reports."
+msgid "Boot delay (seconds)"
+msgstr "Boot delay (seconds)"
 
-msgid "Download Diagnostics"
-msgstr "Download Diagnostics"
+msgid "0 to 600. Does not affect starting by hand."
+msgstr "0 to 600. Does not affect starting by hand."
 
-msgid "The router returned an empty diagnostics bundle."
-msgstr "The router returned an empty diagnostics bundle."
+msgid "Wait for the internet connection"
+msgstr "Wait for the internet connection"
 
-msgid "Downloaded %s. URLs, secrets, tokens and passwords are redacted; core logs may still contain domain names, so review the file before sharing it."
-msgstr "Downloaded %s. URLs, secrets, tokens and passwords are redacted; core logs may still contain domain names, so review the file before sharing it."
+msgid "At boot, wait up to 60 seconds, then start anyway."
+msgstr "At boot, wait up to 60 seconds, then start anyway."
 
-msgid "Start Delay at Boot (seconds)"
-msgstr "Start Delay at Boot (seconds)"
+msgid "Scheduled restart"
+msgstr "Scheduled restart"
 
-msgid "Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately."
-msgstr "Wait this many seconds after boot before starting the service. The wait runs in the background and never delays other services. Manual starts are not delayed. 0 starts immediately."
-
-msgid "Wait for WAN at Boot"
-msgstr "Wait for WAN at Boot"
-
-msgid "At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away."
-msgstr "At boot, hold the start until the router has a default route, up to 60 seconds (then start anyway). Useful when subscriptions must be fetched right away."
-
-msgid "Scheduled Restart (cron)"
-msgstr "Scheduled Restart (cron)"
-
-msgid "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped."
-msgstr "Optional five-field cron expression (minute hour day month weekday), for example 0 4 * * *. The service then restarts on that schedule through one entry in root's crontab, which is removed when this is empty or the service is disabled or stopped."
+msgid "Cron expression: minute, hour, day, month, weekday. Leave empty for no scheduled restart."
+msgstr "Cron expression: minute, hour, day, month, weekday. Leave empty for no scheduled restart."
 
 msgid "Expected five fields of digits, *, /, , and - separated by spaces."
 msgstr "Expected five fields of digits, *, /, , and - separated by spaces."
+
+msgid "Files"
+msgstr "Files"
+
+msgid "Core program"
+msgstr "Core program"
+
+msgid "Found."
+msgstr "Found."
+
+msgid "Not found. Install the mihomo package or set another path."
+msgstr "Not found. Install the mihomo package or set another path."
+
+msgid "Geodata directory"
+msgstr "Geodata directory"
+
+msgid "Missing files: %s"
+msgstr "Missing files: %s"
+
+msgid "All files found."
+msgstr "All files found."
+
+msgid "Traffic history"
+msgstr "Traffic history"
+
+msgid "Neither option writes to flash storage."
+msgstr "Neither option writes to flash storage."
+
+msgid "Off, live data only"
+msgstr "Off, live data only"
+
+msgid "In memory, lost on restart"
+msgstr "In memory, lost on restart"
+
+msgid "Extra certificate hostname"
+msgstr "Extra certificate hostname"
+
+msgid "Set this to use another hostname for remote access."
+msgstr "Set this to use another hostname for remote access."
+
+msgid "Security"
+msgstr "Security"
+
+msgid "Allow transform scripts"
+msgstr "Allow transform scripts"
+
+msgid "Run JavaScript and Lua from profiles in a sandbox."
+msgstr "Run JavaScript and Lua from profiles in a sandbox."
+
+msgid "Allow opening the app over HTTP"
+msgstr "Allow opening the app over HTTP"
+
+msgid "For testing only. Your LuCI session and subscription links are sent unencrypted."
+msgstr "For testing only. Your LuCI session and subscription links are sent unencrypted."
+
+msgid "Read-only"
+msgstr "Read-only"
+
+msgid "Read and control"
+msgstr "Read and control"
+
+msgid "Custom"
+msgstr "Custom"
+
+msgid "Can read nodes, profiles including subscription links, the merged configuration, stored app data, logs and connection history."
+msgstr "Can read nodes, profiles including subscription links, the merged configuration, stored app data, logs and connection history."
+
+msgid "Everything read-only access allows, and also switching nodes, editing profiles, closing connections and changing non-system settings."
+msgstr "Everything read-only access allows, and also switching nodes, editing profiles, closing connections and changing non-system settings."
+
+msgid "There is no certificate yet. Enable remote access and check the router clock."
+msgstr "There is no certificate yet. Enable remote access and check the router clock."
+
+msgid "Reset certificate"
+msgstr "Reset certificate"
+
+msgid "Every device has to install and trust the new certificate again."
+msgstr "Every device has to install and trust the new certificate again."
+
+msgid "Reset"
+msgstr "Reset"
+
+msgid "Open LuCI over HTTPS first."
+msgstr "Open LuCI over HTTPS first."
+
+msgid "The browser blocked the new tab. Allow popups for LuCI and retry."
+msgstr "The browser blocked the new tab. Allow popups for LuCI and retry."
+
+msgid "Remote access is not running."
+msgstr "Remote access is not running."
+
+msgid "New token"
+msgstr "New token"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Role"
+msgstr "Role"
+
+msgid "Token created"
+msgstr "Token created"
+
+msgid "Copy it now. It will not be shown again."
+msgstr "Copy it now. It will not be shown again."
+
+msgid "Create"
+msgstr "Create"
+
+msgid "Use Clash Nyanpasu from a browser or another client without LuCI. Leave it off if you do not need it."
+msgstr "Use Clash Nyanpasu from a browser or another client without LuCI. Leave it off if you do not need it."
+
+msgid "Enable"
+msgstr "Enable"
+
+msgid "Accept connections from"
+msgstr "Accept connections from"
+
+msgid "This router only"
+msgstr "This router only"
+
+msgid "Local network"
+msgstr "Local network"
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Allowed networks"
+msgstr "Allowed networks"
+
+msgid "Detected: %s"
+msgstr "Detected: %s"
+
+msgid "No local network detected."
+msgstr "No local network detected."
+
+msgid "Serve the web interface"
+msgstr "Serve the web interface"
+
+msgid "When off, only clients with a token can connect."
+msgstr "When off, only clients with a token can connect."
+
+msgid "Start the service to manage remote access."
+msgstr "Start the service to manage remote access."
+
+msgid "Sign in with write access to manage remote access."
+msgstr "Sign in with write access to manage remote access."
+
+msgid "Web interface"
+msgstr "Web interface"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "Certificate"
+msgstr "Certificate"
+
+msgid "Install and trust it on each device before the first visit."
+msgstr "Install and trust it on each device before the first visit."
+
+msgid "SHA-256 fingerprint"
+msgstr "SHA-256 fingerprint"
+
+msgid "Not generated yet"
+msgstr "Not generated yet"
+
+msgid "Revoke"
+msgstr "Revoke"
+
+msgid "Token, %s"
+msgstr "Token, %s"
+
+msgid "Browser session"
+msgstr "Browser session"
+
+msgid "Connect a device"
+msgstr "Connect a device"
+
+msgid "Tokens and sessions"
+msgstr "Tokens and sessions"
+
+msgid "No tokens or sessions."
+msgstr "No tokens or sessions."

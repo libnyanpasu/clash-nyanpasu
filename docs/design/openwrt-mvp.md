@@ -53,7 +53,7 @@
 
    选项全部缺省时 `table inet nyanpasu` 渲染结果不变；管理端口（22/80/443/7899）永不被拦截。
 
-   **现状（2026-12-11）**：`nyanpasu-netd` 已能按上述选项渲染并加载规则，但 `net_reconcile` 尚未把设置写入 `nyanpasu-core` 并下发给 `netd`，`nyanpasu-server` 也尚未为 Mihomo 配置 TProxy/Redirect 监听、DNS 监听与 routing-mark，因此 Network 页保存暂不生效。
+   **现状（2026-12-11）**：`nyanpasu-netd` 已能按上述选项渲染并加载规则，但 `net_reconcile` 尚未把设置写入 `nyanpasu-core` 并下发给 `netd`，`nyanpasu-server` 也尚未为 Mihomo 配置 TProxy/Redirect 监听、DNS 监听与 routing-mark，因此这些选项暂不生效；LuCI 的 Network 页已移除，只保留清理残留规则，设置入口随贯通工作一并决定。
 
 3. **M5**：CI 预编译无 AES 的 `x86_64`/`aarch64` musl 二进制，由 OpenWrt 24.10 SDK（`opkg` `.ipk` + `usign`）与 25.12 SDK（`apk` 语义化版本）按 `{x86_64, aarch64_generic, aarch64_cortex-a53, aarch64_cortex-a72}` 分别封装为 `nyanpasu`、`nyanpasu-webui`（预压缩可选）、`luci-app-nyanpasu`、`nyanpasu-tproxy`（可选）4 个标准包（M3 容器验收先用测试二进制/测试包验证运行态，正式 SDK 软件包由 M5 统一交付）。
 

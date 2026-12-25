@@ -112,7 +112,6 @@ test('LuCI scripts keep their semicolons so the package-time jsmin pass cannot m
     'nyanpasu/embed.js',
     'nyanpasu/rpc.js',
     'view/nyanpasu/access.js',
-    'view/nyanpasu/network.js',
     'view/nyanpasu/overview.js',
     'view/nyanpasu/system.js',
   ].map((file) => path.join(resources, file))
@@ -139,7 +138,6 @@ test('every translatable LuCI string has a Simplified Chinese translation', asyn
     'nyanpasu/embed.js',
     'nyanpasu/rpc.js',
     'view/nyanpasu/access.js',
-    'view/nyanpasu/network.js',
     'view/nyanpasu/overview.js',
     'view/nyanpasu/system.js',
   ]

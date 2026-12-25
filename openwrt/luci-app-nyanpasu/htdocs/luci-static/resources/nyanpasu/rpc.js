@@ -27,24 +27,9 @@ const callServiceEnable = rpc.declare({
   method: 'service_enable',
 });
 
-const callServiceDisable = rpc.declare({
-  object: 'nyanpasu',
-  method: 'service_disable',
-});
-
 const callCoreStatus = rpc.declare({
   object: 'nyanpasu',
   method: 'core_status',
-});
-
-const callCoreStart = rpc.declare({
-  object: 'nyanpasu',
-  method: 'core_start',
-});
-
-const callCoreStop = rpc.declare({
-  object: 'nyanpasu',
-  method: 'core_stop',
 });
 
 const callCoreSwitch = rpc.declare({
@@ -118,22 +103,6 @@ const callListLocalNetworks = rpc.declare({
   method: 'list_local_networks',
 });
 
-const callClearCoreLogs = rpc.declare({
-  object: 'nyanpasu',
-  method: 'clear_core_logs',
-});
-
-const callNetDiagnostics = rpc.declare({
-  object: 'nyanpasu',
-  method: 'net_diagnostics',
-});
-
-const callNetReconcile = rpc.declare({
-  object: 'nyanpasu',
-  method: 'net_reconcile',
-  params: ['config'],
-});
-
 const callNetCleanup = rpc.declare({
   object: 'nyanpasu',
   method: 'net_cleanup',
@@ -144,30 +113,12 @@ const callDiagnosticsBundle = rpc.declare({
   method: 'diagnostics_bundle',
 });
 
-/**
- * Sensitive commands reachable under the OpenWrt HTTP transport allowlist for each
- * grantable role (disclosed before minting tokens per Q5 / security policy).
- */
-const ROLE_SENSITIVE_COMMANDS = {
-  viewer: [
-    'get_profiles (read profile definitions & subscription URLs)',
-    'read_profile_file (read profile YAML contents)',
-    'get_runtime_yaml / inspect_runtime (read merged Clash config)',
-    'get_all_storage_items / get_storage_item (read WebUI storage)',
-    'query_logs / query_core_logs / get_core_log (read core & app logs)',
-    'query_traffic_closed_connections (read connection history)',
-  ],
-  operator: [
-    'All viewer sensitive reads above',
-    'create_profile / import_profile / update_profile / save_profile_file',
-    'select_proxy / set_proxy_mode / clash_api_delete_connections',
-    'patch_app_config / patch_clash_config (non-system safe keys only)',
-  ],
-};
-
 function unwrap(response) {
   if (!response || response.ok === false) {
-    throw new Error((response && response.error) || _('Unknown rpcd error'));
+    throw new Error(
+      (response && response.error) ||
+        _('The router did not return a valid answer.'),
+    );
   }
   return response.result !== undefined ? response.result : response;
 }
@@ -202,16 +153,33 @@ function downloadTextFile(filename, content, mimeType) {
   }, 1000);
 }
 
+// A headerless table of `[label, value, buttons?]` rows in the theme's own style.
+function table(rows) {
+  return E(
+    'table',
+    { class: 'table' },
+    rows.map(function (row) {
+      return E('tr', { class: 'tr' }, [
+        E('td', { class: 'td left', width: '25%' }, row[0]),
+        E('td', { class: 'td left' }, row[1]),
+        // Some themes shrink this cell until button labels break apart.
+        E(
+          'td',
+          { class: 'td right', style: 'word-break:keep-all' },
+          row[2] || '',
+        ),
+      ]);
+    }),
+  );
+}
+
 return baseclass.extend({
   serviceStatus: callServiceStatus,
   serviceStart: callServiceStart,
   serviceStop: callServiceStop,
   serviceRestart: callServiceRestart,
   serviceEnable: callServiceEnable,
-  serviceDisable: callServiceDisable,
   coreStatus: callCoreStatus,
-  coreStart: callCoreStart,
-  coreStop: callCoreStop,
   coreSwitch: callCoreSwitch,
   remoteStatus: callRemoteStatus,
   setRemoteAccess: callSetRemoteAccess,
@@ -225,13 +193,10 @@ return baseclass.extend({
   listSessions: callListSessions,
   revokeSession: callRevokeSession,
   listLocalNetworks: callListLocalNetworks,
-  clearCoreLogs: callClearCoreLogs,
-  netDiagnostics: callNetDiagnostics,
-  netReconcile: callNetReconcile,
   netCleanup: callNetCleanup,
   diagnosticsBundle: callDiagnosticsBundle,
-  roleSensitiveCommands: ROLE_SENSITIVE_COMMANDS,
   unwrap: unwrap,
   resolveWebuiOrigin: resolveWebuiOrigin,
   downloadTextFile: downloadTextFile,
+  table: table,
 });

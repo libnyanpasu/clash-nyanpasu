@@ -34,7 +34,7 @@
     "@types/semver": "7.8.0",
     "@types/spdx-expression-parse": "4.0.0",
     "lua-types": "2.15.0",
-    "meta-json-schema": "1.19.34",
+    "meta-json-schema": "1.19.35",
     "nyan-builtin-dedent": "npm:dedent@1.7.0",
     "nyan-builtin-es-toolkit": "npm:es-toolkit@1.39.10",
     "nyan-builtin-js-base64": "npm:js-base64@3.7.8",

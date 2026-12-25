@@ -1696,6 +1696,7 @@
   "error_runtime_path_not_utf8": "Путь содержит неподдерживаемые символы: {path}",
   "error_runtime_install_core_binary_elevation": "Не удалось запросить права для установки ядра {core}",
   "error_runtime_install_core_binary_copy": "Не удалось скопировать ядро {core} на место",
+  "error_runtime_install_core_binary_space": "Недостаточно места для ядра {core}: нужно {required}, доступно {available}",
   "error_runtime_prepare_service_install_prompt": "Не удалось подготовить команду установки службы",
   "error_runtime_read_core_version": "Не удалось прочитать версию ядра {core}",
   "error_runtime_no_runtime_config": "Конфигурация среды выполнения ещё не создана",

@@ -1627,6 +1627,7 @@
   "error_runtime_path_not_utf8": "路径包含不受支持的字符：{path}",
   "error_runtime_install_core_binary_elevation": "无法请求安装 {core} 内核所需的权限",
   "error_runtime_install_core_binary_copy": "无法将 {core} 内核复制到位",
+  "error_runtime_install_core_binary_space": "剩余空间不足以安装 {core} 内核：需要 {required}，可用 {available}",
   "error_runtime_prepare_service_install_prompt": "无法生成服务安装命令",
   "error_runtime_read_core_version": "无法读取 {core} 内核的版本",
   "error_runtime_no_runtime_config": "尚无运行时配置",

@@ -1708,6 +1708,7 @@
   "error_runtime_path_not_utf8": "The path contains characters that are not supported: {path}",
   "error_runtime_install_core_binary_elevation": "Could not ask for the permission to install the {core} core",
   "error_runtime_install_core_binary_copy": "Could not copy the {core} core into place",
+  "error_runtime_install_core_binary_space": "Not enough free space for the {core} core: {required} needed, {available} available",
   "error_runtime_prepare_service_install_prompt": "Could not prepare the service install command",
   "error_runtime_read_core_version": "Could not read the version of the {core} core",
   "error_runtime_no_runtime_config": "There is no runtime configuration yet",

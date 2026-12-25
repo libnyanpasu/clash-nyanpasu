@@ -58,6 +58,24 @@ pub enum InstallCoreBinaryError {
         destination: ErrorPath,
         exit_code: Option<i32>,
     },
+    #[snafu(display("could not write the {core} core to {destination}"))]
+    WriteCoreBinary {
+        #[specta(type = String)]
+        core: ClashCore,
+        destination: ErrorPath,
+        #[serde(skip)]
+        source: std::io::Error,
+    },
+    #[snafu(display(
+        "installing the {core} core to {destination} needs {required} bytes, but only {available} are free"
+    ))]
+    InsufficientSpace {
+        #[specta(type = String)]
+        core: ClashCore,
+        destination: ErrorPath,
+        required: u64,
+        available: u64,
+    },
     // Constructed by the windows-only elevated copy, which needs UTF-8 paths.
     #[cfg_attr(not(windows), allow(dead_code))]
     #[snafu(display("the path {path} is not valid UTF-8"))]
@@ -67,6 +85,14 @@ pub enum InstallCoreBinaryError {
 /// Installs a binary and optionally publishes its companion files.
 #[async_trait]
 pub trait BinaryInstaller: Send + Sync + 'static {
+    /// Refuses an install that cannot fit, before the caller stops the running core.
+    async fn check_space(
+        &self,
+        _request: &CoreBinaryInstallRequest,
+    ) -> Result<(), InstallCoreBinaryError> {
+        Ok(())
+    }
+
     async fn install(
         &self,
         request: &CoreBinaryInstallRequest,

@@ -743,6 +743,17 @@ cases!(
         destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
         exit_code: if present { Some(7) } else { None },
     },
+    WriteCoreBinary {
+        core: sample(json!("mihomo")),
+        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
+        source: io_source(),
+    },
+    InsufficientSpace {
+        core: sample(json!("mihomo")),
+        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
+        required: 7,
+        available: 3,
+    },
     PathNotUtf8 {
         path: PathBuf::from("field-50/路徑\\file.yaml".to_owned()).into(),
     },

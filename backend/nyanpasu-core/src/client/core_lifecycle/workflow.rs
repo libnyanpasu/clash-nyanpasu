@@ -530,6 +530,23 @@ impl CoreLifecycleWorkflow {
         let needs_stop = not_proven_stopped
             && (applied_kind.is_none() || applied_kind == wire_core_type_to_kind(&target_type));
         let restart = desired == artifact.target || needs_stop;
+        let request = CoreBinaryInstallRequest {
+            target: artifact.target,
+            source: artifact.source.clone(),
+            destination: artifact.destination.clone(),
+            staging: artifact.staging.clone(),
+            companion: artifact
+                .companion
+                .as_ref()
+                .map(|companion| CoreBinaryCompanionPaths {
+                    staged: companion.staged(),
+                    destination: companion.destination.clone(),
+                }),
+        };
+        self.installer
+            .check_space(&request)
+            .await
+            .context(InstallCoreBinarySnafu)?;
         if needs_stop {
             match self.core.stop().await {
                 Ok(_) => {}
@@ -548,19 +565,6 @@ impl CoreLifecycleWorkflow {
             .await
             .map_err(runtime_error::core_failure)
             .context(RecoverRuntimeSnafu)?;
-        let request = CoreBinaryInstallRequest {
-            target: artifact.target,
-            source: artifact.source.clone(),
-            destination: artifact.destination.clone(),
-            staging: artifact.staging.clone(),
-            companion: artifact
-                .companion
-                .as_ref()
-                .map(|companion| CoreBinaryCompanionPaths {
-                    staged: companion.staged(),
-                    destination: companion.destination.clone(),
-                }),
-        };
         self.installer
             .install(&request)
             .await

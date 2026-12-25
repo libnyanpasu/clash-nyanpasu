@@ -1627,6 +1627,7 @@
   "error_runtime_path_not_utf8": "パスにサポートされていない文字が含まれています: {path}",
   "error_runtime_install_core_binary_elevation": "{core} コアのインストールに必要な権限を要求できませんでした",
   "error_runtime_install_core_binary_copy": "{core} コアを配置先にコピーできませんでした",
+  "error_runtime_install_core_binary_space": "空き容量が {core} コアのインストールに足りません: 必要 {required}、空き {available}",
   "error_runtime_prepare_service_install_prompt": "サービスのインストールコマンドを準備できませんでした",
   "error_runtime_read_core_version": "{core} コアのバージョンを読み取れませんでした",
   "error_runtime_no_runtime_config": "ランタイム設定はまだありません",

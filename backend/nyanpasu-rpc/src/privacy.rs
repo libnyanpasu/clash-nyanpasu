@@ -782,6 +782,19 @@ fn project_install_core_binary_error(
             core: *core,
             exit_code: *exit_code,
         },
+        InstallCoreBinaryError::WriteCoreBinary { core, .. } => {
+            PublicInstallCoreBinaryKind::WriteCoreBinary { core: *core }
+        }
+        InstallCoreBinaryError::InsufficientSpace {
+            core,
+            required,
+            available,
+            ..
+        } => PublicInstallCoreBinaryKind::InsufficientSpace {
+            core: *core,
+            required: *required,
+            available: *available,
+        },
         InstallCoreBinaryError::PathNotUtf8 { .. } => PublicInstallCoreBinaryKind::PathNotUtf8,
     }
 }

@@ -7907,6 +7907,14 @@ export type InstallCoreBinaryError_Deserialize =
       destination: ErrorPath
       exit_code?: number | null
     }
+  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
+  | {
+      kind: 'insufficient_space'
+      core: string
+      destination: ErrorPath
+      required: number
+      available: number
+    }
   | { kind: 'path_not_utf8'; path: ErrorPath }
 
 /**  A failure of installing a downloaded core binary over the installed one. */
@@ -7923,6 +7931,14 @@ export type InstallCoreBinaryError_Serialize =
       core: string
       destination: ErrorPath
       exit_code: number | null
+    }
+  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
+  | {
+      kind: 'insufficient_space'
+      core: string
+      destination: ErrorPath
+      required: number
+      available: number
     }
   | { kind: 'path_not_utf8'; path: ErrorPath }
 
@@ -12621,6 +12637,13 @@ export type PublicInstallCoreBinaryKind_Deserialize =
       core: ClashCore_Deserialize
       exit_code?: number | null
     }
+  | { kind: 'write_core_binary'; core: ClashCore_Deserialize }
+  | {
+      kind: 'insufficient_space'
+      core: ClashCore_Deserialize
+      required: number
+      available: number
+    }
   | { kind: 'path_not_utf8' }
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
@@ -12631,6 +12654,13 @@ export type PublicInstallCoreBinaryKind_Serialize =
       kind: 'elevated_copy_failed'
       core: ClashCore_Serialize
       exit_code: number | null
+    }
+  | { kind: 'write_core_binary'; core: ClashCore_Serialize }
+  | {
+      kind: 'insufficient_space'
+      core: ClashCore_Serialize
+      required: number
+      available: number
     }
   | { kind: 'path_not_utf8' }
 

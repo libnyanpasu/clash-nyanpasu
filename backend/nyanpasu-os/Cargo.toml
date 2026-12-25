@@ -33,6 +33,7 @@ async-trait = '0.1.77'
 auto-launch = { workspace = true }
 camino = '1.1.9'
 dunce = '1.0.4'
+fs4 = { workspace = true }
 getrandom = '0.4'
 hex = '0.4'
 if-addrs = '0.16'

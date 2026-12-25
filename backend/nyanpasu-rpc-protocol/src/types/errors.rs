@@ -566,6 +566,16 @@ pub enum InstallCoreBinaryError {
         destination: String,
         exit_code: Option<i32>,
     },
+    WriteCoreBinary {
+        core: ClashCore,
+        destination: String,
+    },
+    InsufficientSpace {
+        core: ClashCore,
+        destination: String,
+        required: u64,
+        available: u64,
+    },
     // Constructed by the windows-only elevated copy, which needs UTF-8 paths.
     PathNotUtf8 {
         path: String,

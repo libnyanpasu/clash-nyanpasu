@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages'
+import { formatBytes } from '@/utils/format-bytes'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type {
   ClashReadError,
@@ -751,7 +752,14 @@ function publicInstallCoreBinaryMessage(
         core: source.core,
       })
     case 'start_elevated_copy':
+    case 'write_core_binary':
       return m.error_runtime_install_core_binary_copy({ core: source.core })
+    case 'insufficient_space':
+      return m.error_runtime_install_core_binary_space({
+        core: source.core,
+        required: formatBytes(source.required),
+        available: formatBytes(source.available),
+      })
     case 'elevated_copy_failed':
       return source.exit_code !== null && source.exit_code !== undefined
         ? m.error_public_runtime_install_core_binary_failed({
@@ -1409,7 +1417,14 @@ function installCoreBinaryMessage(error: InstallCoreBinaryError): string {
         core: error.core,
       })
     case 'elevated_copy_failed':
+    case 'write_core_binary':
       return m.error_runtime_install_core_binary_copy({ core: error.core })
+    case 'insufficient_space':
+      return m.error_runtime_install_core_binary_space({
+        core: error.core,
+        required: formatBytes(error.required),
+        available: formatBytes(error.available),
+      })
     case 'path_not_utf8':
       return m.error_runtime_path_not_utf8({ path: error.path })
   }

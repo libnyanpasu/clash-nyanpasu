@@ -17,6 +17,7 @@ class FakeEventSource {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   FakeEventSource.instances = []
 })
@@ -25,7 +26,7 @@ const browser = {
   bridge: 'none',
   platform: { surface: 'browser' },
 } as unknown as RuntimeInfo
-const rpc = { subscribe: vi.fn(), unsubscribe: vi.fn() }
+const rpc = { subscribe: vi.fn(), unsubscribe: vi.fn(), query: vi.fn() }
 
 it('opens the browser stream with the tab client id and probes a closed stream', async () => {
   vi.stubGlobal('EventSource', FakeEventSource)
@@ -50,23 +51,42 @@ it('opens the browser stream with the tab client id and probes a closed stream',
   stop()
 })
 
-it('reports the stream unavailable once in a LuCI dialog and opens nothing', () => {
-  vi.stubGlobal('EventSource', FakeEventSource)
-  const onError = vi.fn()
+it('polls the latest frame in a LuCI dialog only while the page is visible', async () => {
+  vi.useFakeTimers()
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  vi.stubGlobal('document', page)
   const luci = {
     bridge: 'luci',
     platform: { surface: 'browser' },
   } as unknown as RuntimeInfo
+  const callbacks = { onOpen: vi.fn(), onMessage: vi.fn(), onError: vi.fn() }
+  const failure = new Error('ubus is busy')
+  rpc.query
+    .mockResolvedValueOnce(null)
+    .mockRejectedValueOnce(failure)
+    .mockResolvedValue({ sequence: 3 })
 
-  const stop = createConnectionDetailsTransport(luci, rpc).listen({
-    onOpen: vi.fn(),
-    onMessage: vi.fn(),
-    onError,
-  })
+  const stop = createConnectionDetailsTransport(luci, rpc).listen(callbacks)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(callbacks.onOpen).toHaveBeenCalledOnce()
+  expect(callbacks.onMessage).not.toHaveBeenCalled()
+
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(callbacks.onError).toHaveBeenCalledExactlyOnceWith(failure)
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(callbacks.onMessage).toHaveBeenCalledExactlyOnceWith({ sequence: 3 })
+
+  page.visibilityState = 'hidden'
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(rpc.query).toHaveBeenCalledTimes(3)
+
+  page.visibilityState = 'visible'
+  page.dispatchEvent(new Event('visibilitychange'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(rpc.query).toHaveBeenCalledTimes(4)
+
   stop()
-
-  expect(onError).toHaveBeenCalledOnce()
-  expect(onError.mock.calls[0][0].message).toContain('LuCI embedded mode')
-  expect(FakeEventSource.instances).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(rpc.query).toHaveBeenCalledTimes(4)
   expect(rpc.subscribe).not.toHaveBeenCalled()
 })

@@ -63,7 +63,7 @@ pub async fn list_local_networks(
 
 /// The local socket's state. Its endpoint is a filesystem path, so only a remote administrator
 /// reads it, and it is never offered over HTTP.
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "the socket is how rpcd reaches the server")]
 #[specta::specta]
 pub async fn get_local_socket_status(
     client: RpcState<'_, NyanpasuClient>,

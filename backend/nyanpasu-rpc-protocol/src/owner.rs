@@ -86,6 +86,12 @@ impl RpcOwner {
         Self(format!("local:{instance}:{connection}"))
     }
 
+    /// Every LuCI caller of an OpenWrt host. Each ubus call is its own connection, so resources
+    /// that outlive a call belong to this fixed label.
+    pub fn ubus() -> Self {
+        Self("ubus".to_owned())
+    }
+
     /// One HTTP client of an authenticated or anonymous principal.
     ///
     /// `principal` is the server-resolved audit label of the caller; it is never taken from the

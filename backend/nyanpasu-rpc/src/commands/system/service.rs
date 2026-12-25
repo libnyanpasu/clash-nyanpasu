@@ -14,7 +14,7 @@ nyanpasu_rpc::resource!(event "service-status-summary-changed-event", targets = 
 
 nyanpasu_rpc::resource!(event "service-status-changed-event", targets = [desktop, http, local], sensitive);
 
-#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive, no_ubus = "procd owns the service")]
 #[specta::specta]
 pub async fn get_service_install_prompt(
     prompt: RpcState<'_, dyn ServiceInstallPrompt>,
@@ -31,7 +31,7 @@ pub fn get_service_status_summary(client: RpcState<'_, NyanpasuClient>) -> Servi
 }
 
 // See nyanpasu_config::application::ApplicationPreferencesPatch for the command-scope and domain-split rule.
-#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [])]
+#[nyanpasu_rpc::rpc(privacy, optional_capabilities(elevation, os_integration, presentation), expose = [], no_ubus = "procd owns the service")]
 #[specta::specta]
 pub async fn set_service_mode(
     client: RpcState<'_, NyanpasuClient>,
@@ -40,7 +40,7 @@ pub async fn set_service_mode(
     Ok(client.set_service_mode(enabled).await?.into())
 }
 
-#[nyanpasu_rpc::rpc(query, sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive, no_ubus = "procd owns the service")]
 #[specta::specta]
 pub async fn status_service(client: RpcState<'_, NyanpasuClient>) -> Result<ServiceStatusInfo> {
     let info = client.service_status();

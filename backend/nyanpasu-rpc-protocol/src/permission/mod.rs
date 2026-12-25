@@ -123,7 +123,9 @@ impl HostTransportPolicy {
         match (self, target) {
             (Self::AllowAll, _) => true,
             (Self::HttpAllowlist(list), RpcTarget::Http) => list.allows(resource),
-            (Self::HttpAllowlist(_), RpcTarget::Desktop | RpcTarget::Local) => true,
+            (Self::HttpAllowlist(_), RpcTarget::Desktop | RpcTarget::Local | RpcTarget::Ubus) => {
+                true
+            }
         }
     }
 }
@@ -135,8 +137,8 @@ mod model_tests;
 mod tests {
     use nyanpasu_config::application::{Access, Permission, Resource};
 
-    use super::{PermissionSource, RESOURCES, ResourceMetadata};
-    use crate::{CommandEffect, RpcTarget, ShellCapability};
+    use super::{PermissionSource, RESOURCES, ResourceKind, ResourceMetadata};
+    use crate::{CommandEffect, CommandKind, RpcTarget, ShellCapability};
 
     /// Commands whose level differs from the one their effect derives (design section 3.3): the
     /// latency tests and the log and connection-detail subscriptions. Raising it is reviewed.
@@ -369,6 +371,65 @@ mod tests {
                     !command.targets.contains(&RpcTarget::Http),
                     "{} must not expose HTTP",
                     command.name
+                );
+            }
+        }
+    }
+
+    /// The ubus target is every shared command except the reviewed `no_ubus` declarations. A new
+    /// shared command joins it without an edit here; a new exclusion does not.
+    #[test]
+    fn ubus_offers_every_shared_command_but_the_reviewed_exclusions() {
+        let mut excluded: Vec<_> = RESOURCES
+            .iter()
+            .filter(|resource| {
+                matches!(resource.kind, ResourceKind::Command(CommandKind::Shared))
+                    && !resource.targets.contains(&RpcTarget::Ubus)
+            })
+            .map(|resource| resource.name)
+            .collect();
+        excluded.sort_unstable();
+        assert_eq!(
+            excluded,
+            [
+                "apply_network_automation",
+                "configure_sync",
+                "create_http_launch_url",
+                "disable_sync",
+                "enable_sync",
+                "get_core_dir",
+                "get_hotkey_functions",
+                "get_hotkeys",
+                "get_local_socket_status",
+                "get_network_automation_status",
+                "get_service_install_prompt",
+                "get_sync_provider_kinds",
+                "get_sync_settings",
+                "get_sync_status",
+                "is_appimage",
+                "is_portable",
+                "is_tray_icon_set",
+                "is_widget_icon_set",
+                "list_sync_conflicts",
+                "list_sync_devices",
+                "list_sync_snapshots",
+                "patch_system_settings",
+                "request_wifi_name_access",
+                "resolve_sync_conflicts",
+                "restore_sync_snapshot",
+                "set_hotkeys",
+                "set_service_mode",
+                "status_service",
+                "sync_now",
+                "test_sync_connection",
+            ]
+        );
+        for resource in RESOURCES {
+            if !matches!(resource.kind, ResourceKind::Command(CommandKind::Shared)) {
+                assert!(
+                    !resource.targets.contains(&RpcTarget::Ubus),
+                    "{} is not a shared command",
+                    resource.name
                 );
             }
         }

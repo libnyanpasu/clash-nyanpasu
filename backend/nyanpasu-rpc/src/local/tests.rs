@@ -47,6 +47,9 @@ mod client;
 #[path = "audit_tests.rs"]
 mod audit;
 
+#[path = "ubus_tests.rs"]
+mod ubus;
+
 struct Peer {
     stream: Option<Stream>,
     stop: tokio_util::sync::CancellationToken,

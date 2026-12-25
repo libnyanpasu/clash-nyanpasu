@@ -30,6 +30,11 @@ pub enum LocalRpcError {
     /// The peer violated the `nyanpasu-rpc-wire` framing or handshake contract.
     #[snafu(display("local RPC protocol error: {reason}"))]
     Protocol { reason: String },
+    /// The daemon does not offer the ubus target: the process of an older package still runs.
+    #[snafu(display(
+        "the running service does not match the installed package; restart the nyanpasu service"
+    ))]
+    ServiceVersionMismatch,
     /// Non-Unix hosts cannot open Unix domain sockets.
     #[snafu(display("local Unix socket RPC is only supported on Unix hosts"))]
     UnsupportedPlatform,
@@ -226,7 +231,7 @@ mod unix_impl {
             &Frame::Hello {
                 versions: vec![PROTOCOL_VERSION],
                 required_features: vec![Feature::Rpc.as_str().to_owned()],
-                optional_features: Vec::new(),
+                optional_features: vec![Feature::Ubus.as_str().to_owned()],
             },
             method,
             client.write_timeout,
@@ -236,7 +241,11 @@ mod unix_impl {
             Frame::Accept {
                 version: PROTOCOL_VERSION,
                 features,
-            } if features.contains(&Feature::Rpc) => {}
+            } if features.contains(&Feature::Rpc) => {
+                if !features.contains(&Feature::Ubus) {
+                    return Err(LocalRpcError::ServiceVersionMismatch);
+                }
+            }
             Frame::Reject { code } => {
                 return Err(LocalRpcError::Protocol {
                     reason: format!("daemon rejected handshake: {code:?}"),
@@ -346,7 +355,7 @@ mod tests {
                 .write_all(
                     &frame::encode(&Frame::Accept {
                         version: PROTOCOL_VERSION,
-                        features: vec![Feature::Rpc],
+                        features: vec![Feature::Rpc, Feature::Ubus],
                     })
                     .unwrap(),
                 )
@@ -377,7 +386,7 @@ mod tests {
                 .write_all(
                     &frame::encode(&Frame::Accept {
                         version: PROTOCOL_VERSION,
-                        features: vec![Feature::Rpc],
+                        features: vec![Feature::Rpc, Feature::Ubus],
                     })
                     .unwrap(),
                 )
@@ -434,7 +443,7 @@ mod tests {
                 .write_all(
                     &frame::encode(&Frame::Accept {
                         version: PROTOCOL_VERSION,
-                        features: vec![Feature::Rpc],
+                        features: vec![Feature::Rpc, Feature::Ubus],
                     })
                     .unwrap(),
                 )

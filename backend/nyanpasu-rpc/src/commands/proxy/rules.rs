@@ -49,7 +49,12 @@ mod tests {
         assert!(resource.sensitive);
         assert_eq!(
             resource.targets,
-            &[RpcTarget::Desktop, RpcTarget::Http, RpcTarget::Local]
+            &[
+                RpcTarget::Desktop,
+                RpcTarget::Http,
+                RpcTarget::Local,
+                RpcTarget::Ubus
+            ]
         );
     }
 }

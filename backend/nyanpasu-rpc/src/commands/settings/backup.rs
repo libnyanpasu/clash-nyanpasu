@@ -1,11 +1,11 @@
-//! The desktop-only `settings.backup` commands: configuration backups.
+//! Configuration backups: only the desktop and an OpenWrt host offer them.
 
 nyanpasu_rpc::namespace!(expose = []);
 
 use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_migration::backup::{Backup, BackupName, BackupOrigin, BackupTime, ListedBackup};
-use nyanpasu_rpc::error::Result;
-use tauri::State;
+
+use crate::{error::Result, registry::RpcState};
 
 #[derive(specta::Type, serde::Serialize)]
 pub struct ConfigBackupInfo {
@@ -53,9 +53,10 @@ impl From<ListedBackup> for ConfigBackupEntry {
 }
 
 #[nyanpasu_rpc::rpc]
-#[tauri::command]
 #[specta::specta]
-pub async fn create_config_backup(client: State<'_, NyanpasuClient>) -> Result<ConfigBackupInfo> {
+pub async fn create_config_backup(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<ConfigBackupInfo> {
     let backup = client.create_config_backup().await?;
     Ok(ConfigBackupInfo {
         name: backup.name,
@@ -64,19 +65,17 @@ pub async fn create_config_backup(client: State<'_, NyanpasuClient>) -> Result<C
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[tauri::command]
 #[specta::specta]
 pub async fn list_config_backups(
-    client: State<'_, NyanpasuClient>,
+    client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<ConfigBackupEntry>> {
     let backups = client.list_config_backups().await?;
     Ok(backups.into_iter().map(ConfigBackupEntry::from).collect())
 }
 
 #[nyanpasu_rpc::rpc]
-#[tauri::command]
 #[specta::specta]
-pub async fn delete_config_backup(client: State<'_, NyanpasuClient>, name: String) -> Result {
+pub async fn delete_config_backup(client: RpcState<'_, NyanpasuClient>, name: String) -> Result {
     let name = BackupName::parse(&name)?;
     client.delete_config_backup(name).await?;
     Ok(())

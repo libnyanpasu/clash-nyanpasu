@@ -223,6 +223,27 @@ desktop remains the complete surface. A native command exposed beyond the deskto
 otherwise (`exposing a command over HTTP requires a transport-neutral signature`, or the local
 socket diagnostic). A valid declaration can still
 return `unsupported` when its host lacks a required capability.
+
+`RpcTarget::Ubus` is the application embedded in LuCI on an OpenWrt host. It offers the same
+features as the desktop, so every transport-neutral command belongs to it whatever its
+`expose` says; native commands and events do not. A command whose feature a router does not
+have opts out with `no_ubus = "reason"`, and
+`ubus_offers_every_shared_command_but_the_reviewed_exclusions` lists the exclusions. Write
+the reason for the reader: it stays in the source. `rpcd` keeps no list of its own. Before
+adding a shared command, check that the headless server can complete it, or exclude it, so
+that `rpc_describe` never offers a command that always fails.
+The `rpcd` plugin reaches the server over the local socket and asks for the `ubus` feature in
+its `Hello`. Only a server composed with `HostProfile::OpenWrt` (`LocalServer::accept_ubus`)
+accepts it; every call of that connection is then admitted and audited as `Ubus`. A server
+that does not is the process of an older package, and `rpcd` reports
+`service_version_mismatch` instead of falling back to `Local`. This selects a command set; it
+is not a security boundary. The boundary is the `write` ACL of the `rpc_*` ubus methods, and
+that ACL is equivalent to root on the router, because the application chooses the core and
+the configuration that root runs.
+Each ubus call is its own process and connection, so state that spans calls has the fixed
+owner `ubus` and a lease instead of a connection: log sessions expire after 45 seconds, and
+`get_clash_connection_details` keeps frames coming for ten seconds after each query.
+
 `capabilities(...)` and `optional_capabilities(...)` record
 required facilities and reachable conditional effects. Optional elevation is
 valid on the local socket; it is not a blanket rejection or an execution policy.

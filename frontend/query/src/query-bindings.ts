@@ -576,6 +576,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getClashWsSnapshot', ...args],
         queryFn: () => commands.getClashWsSnapshot(...args),
       }),
+    getClashConnectionDetails: (
+      ...args: Parameters<typeof commands.getClashConnectionDetails>
+    ) =>
+      queryOptions({
+        queryKey: ['getClashConnectionDetails', ...args],
+        queryFn: () => commands.getClashConnectionDetails(...args),
+      }),
     getTrafficSummary: (
       ...args: Parameters<typeof commands.getTrafficSummary>
     ) =>
@@ -1032,6 +1039,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getClashWsSnapshot: (
       ...args: Partial<Parameters<typeof commands.getClashWsSnapshot>>
     ) => ['getClashWsSnapshot', ...args],
+    getClashConnectionDetails: (
+      ...args: Partial<Parameters<typeof commands.getClashConnectionDetails>>
+    ) => ['getClashConnectionDetails', ...args],
     getTrafficSummary: (
       ...args: Partial<Parameters<typeof commands.getTrafficSummary>>
     ) => ['getTrafficSummary', ...args],

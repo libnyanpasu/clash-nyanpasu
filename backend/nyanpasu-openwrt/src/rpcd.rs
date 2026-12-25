@@ -10,8 +10,8 @@
 //!     `nyanpasu-rpc-wire` framing (zero Tokio runtime, zero subprocess spawns).
 //!
 //! For the LuCI-embedded fullscreen UI (`write` ACL only), five scalar-schema methods bridge
-//! arbitrary allowed RPCs with bidirectional UTF-8 + Base64 chunking and `rpc_describe`
-//! post-filtering against [`crate::luci_policy::OPENWRT_LUCI_RPC_COMMANDS`].
+//! arbitrary RPCs with bidirectional UTF-8 + Base64 chunking. Which commands exist is decided by
+//! `nyanpasu-server`, which admits this plugin on the ubus target.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -36,7 +36,6 @@ use snafu::Snafu;
 
 use crate::{
     diagnostics::{BundleBuilder, tail_lines},
-    luci_policy::is_luci_rpc_command_allowed,
     rpcd_client::{LocalRpcError, LocalRpcTransport, UnixSocketLocalRpcClient},
 };
 
@@ -611,10 +610,9 @@ fn cleanup_upload_files(meta_path: &Path, bin_path: &Path) {
     let _ = fs::remove_file(bin_path);
 }
 
-fn unsupported_rpc_envelope(method: &str) -> Result<Value, RpcdError> {
-    let error = RpcError::unsupported(method);
-    let rpc_error_json = serde_json::to_string(&error).map_err(|err| RpcdError::CommandFailed {
-        reason: format!("failed to serialize unsupported RpcError: {err}"),
+fn rpc_error_envelope(error: &impl Serialize) -> Result<Value, RpcdError> {
+    let rpc_error_json = serde_json::to_string(error).map_err(|err| RpcdError::CommandFailed {
+        reason: format!("failed to serialize RpcError: {err}"),
     })?;
     Ok(json!({
         "ok": false,
@@ -622,24 +620,8 @@ fn unsupported_rpc_envelope(method: &str) -> Result<Value, RpcdError> {
     }))
 }
 
-/// Post-filters `rpc_describe` results so every command outside `OPENWRT_LUCI_RPC_COMMANDS`
-/// reports `allowed: false`, keeping frontend capability gating 100% aligned with `rpcd`.
-fn post_filter_rpc_describe(value: &mut Value) {
-    if let Some(commands) = value.get_mut("commands").and_then(Value::as_array_mut) {
-        for entry in commands {
-            let allowed = entry
-                .get("name")
-                .and_then(Value::as_str)
-                .is_some_and(is_luci_rpc_command_allowed);
-            if !allowed && let Some(obj) = entry.as_object_mut() {
-                obj.insert("allowed".to_owned(), Value::Bool(false));
-            }
-        }
-    }
-}
-
-/// Executes an already-authorized LuCI RPC call after privileges have been dropped, applying
-/// `rpc_describe` post-filtering and large-response tmpfs chunking (> 512 KiB).
+/// Executes a LuCI RPC call after privileges have been dropped, applying large-response tmpfs
+/// chunking (> 512 KiB). `nyanpasu-server` decides which commands the ubus target offers.
 fn execute_luci_rpc_call(
     config: &RpcdConfig,
     rpc: &dyn LocalRpcTransport,
@@ -648,10 +630,7 @@ fn execute_luci_rpc_call(
     params: Value,
 ) -> Result<Value, RpcdError> {
     match rpc.call(&config.socket_path, method, params) {
-        Ok(mut value) => {
-            if method == "rpc_describe" {
-                post_filter_rpc_describe(&mut value);
-            }
+        Ok(value) => {
             let result_json =
                 serde_json::to_string(&value).map_err(|error| RpcdError::CommandFailed {
                     reason: format!("failed to serialize RPC result: {error}"),
@@ -701,15 +680,9 @@ fn execute_luci_rpc_call(
                 "total_bytes": result_json.len(),
             }))
         }
-        Err(LocalRpcError::Rpc { error }) => {
-            let rpc_error_json =
-                serde_json::to_string(&error).map_err(|err| RpcdError::CommandFailed {
-                    reason: format!("failed to serialize RpcError: {err}"),
-                })?;
-            Ok(json!({
-                "ok": false,
-                "rpc_error_json": rpc_error_json,
-            }))
+        Err(LocalRpcError::Rpc { error }) => rpc_error_envelope(&error),
+        Err(err @ LocalRpcError::ServiceVersionMismatch) => {
+            rpc_error_envelope(&RpcError::new("service_version_mismatch", err.to_string()))
         }
         Err(err @ LocalRpcError::Timeout { .. }) => Ok(json!({
             "ok": false,
@@ -748,9 +721,6 @@ fn handle_rpc_call(
     rpc: &dyn LocalRpcTransport,
 ) -> Result<Value, RpcdError> {
     let method = require_non_empty_string(params, "method")?;
-    if !is_luci_rpc_command_allowed(method) {
-        return unsupported_rpc_envelope(method);
-    }
     let params_json = params
         .get("params_json")
         .and_then(Value::as_str)
@@ -770,9 +740,6 @@ fn handle_rpc_chunk_begin(
     dropper: &dyn PrivilegeDropper,
 ) -> Result<Value, RpcdError> {
     let method = require_non_empty_string(params, "method")?;
-    if !is_luci_rpc_command_allowed(method) {
-        return unsupported_rpc_envelope(method);
-    }
     let total_bytes_u64 = require_u64(params, "total_bytes")?;
     let total_bytes = usize::try_from(total_bytes_u64)
         .ok()
@@ -1000,9 +967,6 @@ fn handle_rpc_chunk_commit(
                 meta.total_bytes
             ),
         });
-    }
-    if !is_luci_rpc_command_allowed(&meta.method) {
-        return unsupported_rpc_envelope(&meta.method);
     }
     let text = std::str::from_utf8(&payload).map_err(|_| RpcdError::InvalidParams {
         reason: "uploaded payload is not valid UTF-8".to_owned(),
@@ -2036,109 +2000,34 @@ mod tests {
     }
 
     #[test]
-    fn rpc_call_rejects_remote_log_sessions_and_status_service_without_socket_connect() {
+    fn rpc_call_forwards_the_method_without_the_ubus_session() {
         let dir = tempfile::tempdir().unwrap();
         let config = test_config(dir.path());
         let dropper = RecordingDropper::new();
         let runner = RecordingRunner::new();
-        let rpc = MockRpcTransport::fixed(json!({}));
-
-        for forbidden in [
-            "set_remote_access",
-            "create_remote_access_token",
-            "issue_http_launch_code",
-            "list_remote_access_tokens",
-            "open_log_session",
-            "query_logs",
-            "close_log_session",
-            "status_service",
-            "set_hotkeys",
-        ] {
-            let params: Map<String, Value> = serde_json::from_value(json!({
-                "method": forbidden,
-                "params_json": "{}"
-            }))
-            .unwrap();
-            let res = dispatch_call("rpc_call", &params, &config, &dropper, &runner, &rpc).unwrap();
-            assert_eq!(res["ok"], false, "{forbidden} must be rejected");
-            let err: Value = serde_json::from_str(res["rpc_error_json"].as_str().unwrap()).unwrap();
-            assert_eq!(err["kind"], "unsupported", "{forbidden} kind mismatch");
-
-            let begin_params: Map<String, Value> = serde_json::from_value(json!({
-                "method": forbidden,
-                "total_bytes": 128
-            }))
-            .unwrap();
-            let begin_res = dispatch_call(
-                "rpc_chunk_begin",
-                &begin_params,
-                &config,
-                &dropper,
-                &runner,
-                &rpc,
-            )
-            .unwrap();
-            assert_eq!(
-                begin_res["ok"], false,
-                "chunk_begin must reject {forbidden}"
-            );
-        }
-        assert!(dropper.calls.borrow().is_empty());
-        assert!(rpc.calls.borrow().is_empty());
-        assert!(!config.blob_dir.exists());
-    }
-
-    #[test]
-    fn rpc_describe_post_filter_marks_disallowed_commands_false_and_strips_ubus_session() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = test_config(dir.path());
-        let dropper = RecordingDropper::new();
-        let runner = RecordingRunner::new();
-        let rpc = MockRpcTransport::fixed(json!({
+        let described = json!({
             "commands": [
-                { "name": "rpc_describe", "allowed": true },
                 { "name": "get_core_status", "allowed": true },
-                { "name": "patch_clash_system_config", "allowed": true },
-                { "name": "set_remote_access", "allowed": true },
-                { "name": "open_log_session", "allowed": true },
-                { "name": "query_logs", "allowed": true },
-                { "name": "close_log_session", "allowed": true },
-                { "name": "status_service", "allowed": true }
+                { "name": "set_hotkeys", "allowed": false }
             ]
-        }));
-
+        });
+        let rpc = MockRpcTransport::fixed(described.clone());
         let params: Map<String, Value> = serde_json::from_value(json!({
             "method": "rpc_describe",
             "params_json": "{}",
             "ubus_rpc_session": "super-secret-sid-value"
         }))
         .unwrap();
+
         let res = dispatch_call("rpc_call", &params, &config, &dropper, &runner, &rpc).unwrap();
+
         assert_eq!(res["ok"], true);
         let parsed: Value = serde_json::from_str(res["result_json"].as_str().unwrap()).unwrap();
-        let allowed_of = |name: &str| {
-            parsed["commands"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|c| c["name"] == name)
-                .unwrap()["allowed"]
-                .as_bool()
-                .unwrap()
-        };
-        assert!(allowed_of("rpc_describe"));
-        assert!(allowed_of("get_core_status"));
-        assert!(allowed_of("patch_clash_system_config"));
-        assert!(!allowed_of("set_remote_access"));
-        assert!(!allowed_of("open_log_session"));
-        assert!(!allowed_of("query_logs"));
-        assert!(!allowed_of("close_log_session"));
-        assert!(!allowed_of("status_service"));
-
-        // `ubus_rpc_session` must never be forwarded to `nyanpasu-server`.
-        let forwarded = &rpc.calls.borrow()[0].2;
-        assert_eq!(*forwarded, json!({}));
-        assert!(!forwarded.to_string().contains("super-secret-sid-value"));
+        assert_eq!(
+            parsed, described,
+            "the server alone decides what is allowed"
+        );
+        assert_eq!(rpc.calls.borrow()[0].2, json!({}));
     }
 
     #[test]

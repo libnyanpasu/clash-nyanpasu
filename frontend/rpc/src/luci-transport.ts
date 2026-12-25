@@ -1,7 +1,7 @@
 import type { EmbedHostAdapter } from '@nyanpasu/platform'
 import type { RpcCommandTransport } from './command-transport'
 import type { RpcEventCallback, RpcEventTransport } from './event-transport'
-import { HTTP_COMMANDS, type ClashWsSnapshot_Deserialize } from './rpc-bindings'
+import { UBUS_COMMANDS, type ClashWsSnapshot_Deserialize } from './rpc-bindings'
 import { RpcFailure, type RpcError } from './rpc-failure'
 
 /**
@@ -54,21 +54,17 @@ export interface LuciRpcTransportOptions {
 
 let mutationMethods: ReadonlySet<string> | undefined
 
-/** Local-only mutations not listed in `HTTP_COMMANDS` that still mutate state over LuCI. */
-const LOCAL_ONLY_MUTATIONS: readonly string[] = ['stop_core']
-
 /**
  * Commands that change backend state, derived from the generated bindings.
  * Built on first use: the bindings import the transport module that imports
  * this one, so a module-level read would depend on load order.
  */
 export function getMutationMethods(): ReadonlySet<string> {
-  mutationMethods ??= new Set([
-    ...HTTP_COMMANDS.filter((command) => command.effect === 'mutation').map(
+  mutationMethods ??= new Set(
+    UBUS_COMMANDS.filter((command) => command.effect === 'mutation').map(
       (command) => command.name,
     ),
-    ...LOCAL_ONLY_MUTATIONS,
-  ])
+  )
   return mutationMethods
 }
 

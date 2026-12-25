@@ -6,7 +6,12 @@ import { withClientId } from './client-id'
 export interface ConnectionDetailsRpc<T> {
   subscribe(channel: Channel<T>): Promise<unknown>
   unsubscribe(id: unknown): Promise<unknown>
+  /** The latest frame, for a bridge without streams; `null` before the first sample. */
+  query(): Promise<T | null>
 }
+
+/** Well inside the ten seconds one query keeps the backend preparing frames. */
+const POLL_INTERVAL_MS = 2_000
 
 export interface ConnectionDetailsCallbacks<T> {
   onOpen: () => void
@@ -23,6 +28,42 @@ export interface ConnectionDetailsTransportOptions {
   probeAuth?: AuthProbe
 }
 
+/** Asks for the latest frame while the page is visible; a failed poll is retried. */
+function pollConnectionDetails<T>(
+  query: () => Promise<T | null>,
+  { onOpen, onMessage, onError }: ConnectionDetailsCallbacks<T>,
+): () => void {
+  let disposed = false
+  let polling = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const poll = async () => {
+    clearTimeout(timer)
+    if (disposed || polling || document.visibilityState === 'hidden') return
+
+    polling = true
+    try {
+      const frame = await query()
+      if (!disposed && frame !== null) onMessage(frame)
+    } catch (error) {
+      if (!disposed) onError(error)
+    } finally {
+      polling = false
+      if (!disposed) timer = setTimeout(poll, POLL_INTERVAL_MS)
+    }
+  }
+
+  document.addEventListener('visibilitychange', poll)
+  onOpen()
+  poll()
+
+  return () => {
+    disposed = true
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', poll)
+  }
+}
+
 /** Selects the dedicated connection stream from the same runtime facts as RPC. */
 export function createConnectionDetailsTransport<T>(
   runtime: RuntimeInfo,
@@ -33,14 +74,12 @@ export function createConnectionDetailsTransport<T>(
 
   return {
     listen({ onOpen, onMessage, onError }) {
-      // The stream's frames are too large to poll through ubus.
       if (runtime.bridge === 'luci') {
-        onError(
-          new Error(
-            'Connection details stream is unavailable in LuCI embedded mode',
-          ),
-        )
-        return () => {}
+        return pollConnectionDetails(() => rpc.query(), {
+          onOpen,
+          onMessage,
+          onError,
+        })
       }
 
       if (runtime.platform.surface === 'browser') {

@@ -24,14 +24,14 @@ use crate::{error::Result, registry::RpcState};
 nyanpasu_rpc::resource!(event "sync-status-changed-event", targets = [desktop], sensitive);
 
 /// The sync status, without the credentials a provider may hold.
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn get_sync_status(client: RpcState<'_, NyanpasuClient>) -> Result<SyncStatus> {
     Ok(client.sync_status().await?)
 }
 
 /// Settings, whether credentials exist, and the provider kinds this build has.
-#[nyanpasu_rpc::rpc(query, sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn get_sync_settings(client: RpcState<'_, NyanpasuClient>) -> Result<SyncSettingsView> {
     let reply: SettingsReply = client.sync_settings().await?;
@@ -39,7 +39,7 @@ pub async fn get_sync_settings(client: RpcState<'_, NyanpasuClient>) -> Result<S
 }
 
 /// Provider kinds compiled into this build.
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn get_sync_provider_kinds(
     client: RpcState<'_, NyanpasuClient>,
@@ -49,7 +49,7 @@ pub async fn get_sync_provider_kinds(
 }
 
 /// Open conflicts with both values.
-#[nyanpasu_rpc::rpc(query, sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn list_sync_conflicts(
     client: RpcState<'_, NyanpasuClient>,
@@ -58,21 +58,21 @@ pub async fn list_sync_conflicts(
 }
 
 /// Pre-image snapshots this device took.
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub fn list_sync_snapshots(client: RpcState<'_, NyanpasuClient>) -> Vec<SnapshotSummary> {
     client.list_sync_snapshots()
 }
 
 /// Devices that committed to the vault, newest first; names are user-chosen.
-#[nyanpasu_rpc::rpc(query, sensitive)]
+#[nyanpasu_rpc::rpc(query, sensitive, no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn list_sync_devices(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<SyncDevice>> {
     Ok(client.list_sync_devices().await?)
 }
 
 /// Saves the provider, its secrets and the sync options.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn configure_sync(
     client: RpcState<'_, NyanpasuClient>,
@@ -86,7 +86,7 @@ pub async fn configure_sync(
 
 /// Checks reachability and credentials without saving anything, and reports
 /// the vault the endpoint already holds.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn test_sync_connection(
     client: RpcState<'_, NyanpasuClient>,
@@ -99,21 +99,21 @@ pub async fn test_sync_connection(
 }
 
 /// Runs the first cycle and keeps syncing.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn enable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
     Ok(client.enable_sync().await?.into())
 }
 
 /// Stops syncing; local data and the remote vault stay.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn disable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
     Ok(client.disable_sync().await?)
 }
 
 /// Runs one cycle now.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
     Ok(client.sync_now().await?.into())
@@ -121,7 +121,7 @@ pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunVie
 
 /// Records several conflict resolutions and runs one cycle; an unknown
 /// conflict id records none of them.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn resolve_sync_conflicts(
     client: RpcState<'_, NyanpasuClient>,
@@ -131,7 +131,7 @@ pub async fn resolve_sync_conflicts(
 }
 
 /// Re-applies a snapshot's pre-images; the next cycle pushes them.
-#[nyanpasu_rpc::rpc]
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
 pub async fn restore_sync_snapshot(
     client: RpcState<'_, NyanpasuClient>,

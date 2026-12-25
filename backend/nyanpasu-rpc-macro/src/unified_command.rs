@@ -27,6 +27,9 @@ pub struct Options {
     pub(crate) access: Option<syn::Ident>,
     /// `expose = [http, local]`: the transports beyond the desktop, a subset of the namespace's.
     pub(crate) expose: Option<Vec<syn::Ident>>,
+    /// `no_ubus = "reason"`: an OpenWrt host does not have this feature, so the LuCI-embedded
+    /// application is not offered the command. The reason documents the declaration.
+    pub(crate) no_ubus: bool,
 }
 
 impl Options {
@@ -105,6 +108,16 @@ impl syn::parse::Parse for Options {
                         return Err(Error::new(option.span(), "duplicate expose"));
                     }
                 }
+                "no_ubus" => {
+                    input.parse::<syn::Token![=]>()?;
+                    let reason: syn::LitStr = input.parse()?;
+                    if reason.value().trim().is_empty() {
+                        return Err(Error::new(reason.span(), "`no_ubus` requires a reason"));
+                    }
+                    if std::mem::replace(&mut options.no_ubus, true) {
+                        return Err(Error::new(option.span(), "duplicate no_ubus"));
+                    }
+                }
                 "operation" => {
                     input.parse::<syn::Token![=]>()?;
                     if options.operation.is_some() {
@@ -115,7 +128,7 @@ impl syn::parse::Parse for Options {
                 _ => {
                     return Err(Error::new(
                         option.span(),
-                        "expected result, owner, privacy, query, sensitive, access = read|write, expose = [...], operation = path, capabilities(...) or optional_capabilities(...)",
+                        "expected result, owner, privacy, query, sensitive, access = read|write, expose = [...], no_ubus = \"reason\", operation = path, capabilities(...) or optional_capabilities(...)",
                     ));
                 }
             }
@@ -1522,7 +1535,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 263, "{platform} command inventory");
+            assert_eq!(rows.len(), 264, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)

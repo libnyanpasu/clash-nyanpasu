@@ -139,18 +139,23 @@ impl Session {
                     }),
                 RejectCode::UnsupportedFeature,
             )?;
-            let features: Vec<_> = [Feature::Rpc, Feature::Events, Feature::ConnectionDetails]
-                .into_iter()
-                .filter(|feature| {
-                    self.supported.contains(feature)
-                        && (required_features
+            let features: Vec<_> = [
+                Feature::Rpc,
+                Feature::Events,
+                Feature::ConnectionDetails,
+                Feature::Ubus,
+            ]
+            .into_iter()
+            .filter(|feature| {
+                self.supported.contains(feature)
+                    && (required_features
+                        .iter()
+                        .any(|name| name == feature.as_str())
+                        || optional_features
                             .iter()
-                            .any(|name| name == feature.as_str())
-                            || optional_features
-                                .iter()
-                                .any(|name| name == feature.as_str()))
-                })
-                .collect();
+                            .any(|name| name == feature.as_str()))
+            })
+            .collect();
             self.phase = Phase::AcceptPending(features.clone());
             return Ok(Some(Frame::Accept {
                 version: PROTOCOL_VERSION,

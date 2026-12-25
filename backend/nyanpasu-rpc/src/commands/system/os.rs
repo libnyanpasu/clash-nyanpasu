@@ -19,13 +19,13 @@ pub async fn get_system_accent_color(
     Ok(accent.accent_color().await)
 }
 
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "describes a desktop package")]
 #[specta::specta]
 pub fn is_appimage(environment: RpcState<'_, HostEnvironment>) -> Result<bool> {
     Ok(environment.is_appimage)
 }
 
-#[nyanpasu_rpc::rpc(query)]
+#[nyanpasu_rpc::rpc(query, no_ubus = "describes a desktop package")]
 #[specta::specta]
 pub fn is_portable(client: RpcState<'_, NyanpasuClient>) -> Result<bool> {
     Ok(client.is_portable())

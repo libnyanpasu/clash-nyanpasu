@@ -54,6 +54,13 @@ pub struct ConnectionDetails {
 }
 
 impl ConnectionDetails {
+    /// A frame whose rates are not known yet, because the sample was taken before anyone asked
+    /// for details.
+    pub fn without_rates(snapshot: Arc<clash_api::ConnectionsSnapshot>) -> Self {
+        let count = snapshot.connections.as_ref().map_or(0, Vec::len);
+        Self::new(snapshot, vec![TrafficRate::default(); count])
+    }
+
     pub fn new(snapshot: Arc<clash_api::ConnectionsSnapshot>, rates: Vec<TrafficRate>) -> Self {
         debug_assert_eq!(
             snapshot.connections.as_ref().map_or(0, Vec::len),

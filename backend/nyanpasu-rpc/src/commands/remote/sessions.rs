@@ -34,7 +34,7 @@ pub async fn revoke_remote_browser_session(
 /// A URL that logs the caller into the running HTTP server. It is a credential, so it is a
 /// desktop-only mutation: a query would keep it in a client cache, and no remote transport may
 /// return it.
-#[nyanpasu_rpc::rpc(capabilities(http_server), expose = [])]
+#[nyanpasu_rpc::rpc(capabilities(http_server), expose = [], no_ubus = "LuCI opens the application itself")]
 #[specta::specta]
 pub async fn create_http_launch_url(
     client: RpcState<'_, NyanpasuClient>,

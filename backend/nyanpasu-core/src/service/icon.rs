@@ -7,7 +7,6 @@ use nyanpasu_paths::PathResolver;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{borrow::Cow, path::Path, sync::Arc, time::Duration};
-use tokio::io::AsyncWriteExt;
 use url::Url;
 
 const CACHE_TIMEOUT: Duration = Duration::from_secs(60 * 60 * 24 * 7);
@@ -24,8 +23,7 @@ async fn read_cache_file(path: &Path) -> Result<CacheFile<'static>> {
 }
 
 async fn write_cache_file(path: &Path, cache_file: &CacheFile<'_>) -> Result<()> {
-    let mut file = tokio::fs::File::create(path).await?;
-    file.write_all(&postcard::to_allocvec(cache_file)?).await?;
+    tokio::fs::write(path, postcard::to_allocvec(cache_file)?).await?;
     Ok(())
 }
 

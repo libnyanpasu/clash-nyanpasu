@@ -12,7 +12,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use adapter::NyanpasuReqwestAdapter;
 use bolt_load::{
-    adapter::AnyAdapter,
+    adapter::{AnyAdapter, BoltLoadAdapter as _},
     runtime::ThreadedRuntimeImpl,
     task::{Task, instance::TaskEvent},
 };
@@ -138,6 +138,7 @@ impl SessionInner {
 pub struct DownloadSession {
     inner: Arc<SessionInner>,
     task: Mutex<Task>,
+    adapter: NyanpasuReqwestAdapter,
 }
 
 impl DownloadSession {
@@ -151,6 +152,7 @@ impl DownloadSession {
             progress: RwLock::new(ProgressSnapshot::default()),
             cancel: CancellationToken::new(),
         });
+        let probe = NyanpasuReqwestAdapter::new(client.clone(), url.clone());
         let adapter: AnyAdapter = Box::new(NyanpasuReqwestAdapter::new(client, url));
         let cb_inner = inner.clone();
         let task = Task::builder()
@@ -165,7 +167,14 @@ impl DownloadSession {
         Ok(Self {
             inner,
             task: Mutex::new(task),
+            adapter: probe,
         })
+    }
+
+    /// The size the server states, if it states one.
+    pub async fn content_size(&self) -> Option<u64> {
+        let meta = self.adapter.retrieve_meta().await.ok()?;
+        (meta.content_size > 0).then_some(meta.content_size)
     }
 
     pub async fn start(&self) -> anyhow::Result<()> {

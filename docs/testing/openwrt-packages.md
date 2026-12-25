@@ -24,8 +24,17 @@ policy routes and the RAM-only dnsmasq fragment it renders from the server's pla
 Without `nyanpasu-tproxy` the router runs proxy-only mode (mixed port, no transparent
 interception).
 
-None of the packages ships a Mihomo binary. Install one at the `core_bin` path
-(`/usr/bin/mihomo` by default) before starting the service.
+None of the packages ships a core. Open the app from LuCI and download one under
+**Settings → Clash → Core Manager**; it is stored in `data_dir`. A core in `/usr/bin`, for
+example from the distribution's `mihomo` package, is used when `data_dir` has none.
+
+The first download also fetches `Country.mmdb` and `geosite.dat` when `data_dir` lacks
+them and the flash has room. The running core works on its own copy below `runtime_dir`,
+so geodata also takes its size once in RAM.
+
+`sysupgrade` keeps the settings, profiles, certificates and databases. It does not keep
+the packages, the cores or the geodata: install the packages again and download the core
+again afterwards.
 
 Releases and targets are listed in `OPENWRT_SDK_MATRIX` in
 `scripts/src/openwrt/matrix.ts`: 24.10 (`.ipk`, not built by CI), 25.12 and 26 snapshot
@@ -199,8 +208,6 @@ The service reads `config nyanpasu 'main'` in `/etc/config/nyanpasu`.
 | `enabled`                              | `0`                           | Start the service at boot                                                |
 | `config_dir`, `data_dir`               | `/etc/nyanpasu/{config,data}` | Persistent state on flash                                                |
 | `runtime_dir`, `logs_dir`, `cache_dir` | `/tmp/nyanpasu/…`             | High-churn state in RAM                                                  |
-| `core_bin`                             | `/usr/bin/mihomo`             | Mihomo binary                                                            |
-| `geodata_dir`                          | `/usr/share/nyanpasu/geodata` | Read-only geodata shipped by the distribution                            |
 | `webui_dir`                            | `/usr/share/nyanpasu/webui`   | WebUI assets                                                             |
 | `http_port`                            | `7899`                        | Optional standalone LAN WebUI port (off unless enabled in settings)      |
 | `traffic_db`                           | `off`                         | Traffic statistics database; `off` avoids flash writes                   |

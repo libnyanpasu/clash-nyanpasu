@@ -159,14 +159,11 @@ msgstr "Files"
 msgid "Core program"
 msgstr "Core program"
 
-msgid "Found."
-msgstr "Found."
+msgid "Not found. Download a core in the app."
+msgstr "Not found. Download a core in the app."
 
-msgid "Not found. Install the mihomo package or set another path."
-msgstr "Not found. Install the mihomo package or set another path."
-
-msgid "Geodata directory"
-msgstr "Geodata directory"
+msgid "Geodata"
+msgstr "Geodata"
 
 msgid "Missing files: %s"
 msgstr "Missing files: %s"

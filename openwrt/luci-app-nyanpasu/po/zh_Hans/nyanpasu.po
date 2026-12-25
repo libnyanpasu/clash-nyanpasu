@@ -159,14 +159,11 @@ msgstr "文件"
 msgid "Core program"
 msgstr "核心程序"
 
-msgid "Found."
-msgstr "已找到。"
+msgid "Not found. Download a core in the app."
+msgstr "未找到。请在应用中下载内核。"
 
-msgid "Not found. Install the mihomo package or set another path."
-msgstr "未找到。请安装 mihomo 软件包，或设置其他路径。"
-
-msgid "Geodata directory"
-msgstr "地理数据目录"
+msgid "Geodata"
+msgstr "地理数据"
 
 msgid "Missing files: %s"
 msgstr "缺少文件：%s"

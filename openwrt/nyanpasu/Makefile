@@ -61,10 +61,13 @@ define Package/nyanpasu/install
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/nyanpasu.config $(1)/etc/config/nyanpasu
 
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_BIN) ./files/97-nyanpasu-core.uci-defaults $(1)/etc/uci-defaults/97-nyanpasu-core
+
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/nyanpasu.keep $(1)/lib/upgrade/keep.d/nyanpasu
 
-	$(INSTALL_DIR) $(1)/etc/nyanpasu/config $(1)/etc/nyanpasu/data $(1)/usr/share/nyanpasu/geodata
+	$(INSTALL_DIR) $(1)/etc/nyanpasu/config $(1)/etc/nyanpasu/data
 endef
 
 define Package/nyanpasu/postinst

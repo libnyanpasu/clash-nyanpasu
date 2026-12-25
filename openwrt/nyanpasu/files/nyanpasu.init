@@ -34,8 +34,6 @@ read_bootstrap_config() {
 	config_get runtime_dir main runtime_dir '/tmp/nyanpasu/run'
 	config_get logs_dir main logs_dir '/tmp/nyanpasu/logs'
 	config_get cache_dir main cache_dir '/tmp/nyanpasu/cache'
-	config_get core_bin main core_bin '/usr/bin/mihomo'
-	config_get geodata_dir main geodata_dir '/usr/share/nyanpasu/geodata'
 	config_get webui_dir main webui_dir '/usr/share/nyanpasu/webui'
 	config_get http_port main http_port '7899'
 	config_get announced_host main announced_host ''
@@ -46,7 +44,7 @@ read_bootstrap_config() {
 
 bootstrap_signature() {
 	printf '%s\n' \
-		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$core_bin|$geodata_dir|$webui_dir|$http_port|$announced_host|$traffic_db|$scripts_enabled"
+		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$webui_dir|$http_port|$announced_host|$traffic_db|$scripts_enabled"
 }
 
 # Boot-time start gating (start_delay / wait_for_wan). Not part of the bootstrap signature: they
@@ -229,8 +227,6 @@ start_service() {
 		--cache-dir "$cache_dir" \
 		--jobs-path "${logs_dir}/jobs.redb" \
 		--core-working-dir "${runtime_dir}/core" \
-		--geodata-dir "$geodata_dir" \
-		--core-bin "$core_bin" \
 		--endpoint "$socket_path" \
 		--traffic-db "$traffic_db" \
 		--http-port "$http_port" \

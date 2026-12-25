@@ -1,3 +1,5 @@
+use nyanpasu_config::application::ClashCore;
+
 pub(super) fn get_arch() -> anyhow::Result<&'static str> {
     let env = {
         let arch = std::env::consts::ARCH;
@@ -14,6 +16,16 @@ pub(super) fn get_arch() -> anyhow::Result<&'static str> {
         ("aarch64", "windows") => Ok("windows-arm64"),
         _ => anyhow::bail!("unsupported platform"),
     }
+}
+
+/// Whether the releases of `core` have a build this process's platform can run.
+pub(super) fn runs_here(core: ClashCore) -> bool {
+    has_build(core, std::env::consts::ARCH, cfg!(target_env = "musl"))
+}
+
+/// clash-rs links its `aarch64` Linux build against glibc.
+fn has_build(core: ClashCore, arch: &str, musl: bool) -> bool {
+    !(musl && arch == "aarch64" && matches!(core, ClashCore::ClashRs | ClashCore::ClashRsAlpha))
 }
 
 /// Whether `version` names a rolling build as `alpha-<commit>`.
@@ -59,6 +71,17 @@ pub(super) fn get_download_path(core_type: CoreTypeMeta, artifact: &str) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_clash_rs_lacks_a_build_for_musl_on_aarch64() {
+        for core in [ClashCore::ClashRs, ClashCore::ClashRsAlpha] {
+            assert!(!has_build(core, "aarch64", true));
+            assert!(has_build(core, "x86_64", true));
+            assert!(has_build(core, "aarch64", false));
+        }
+        assert!(has_build(ClashCore::Mihomo, "aarch64", true));
+        assert!(has_build(ClashCore::Meow, "aarch64", true));
+    }
 
     #[test]
     fn meow_alpha_uses_the_fixed_prerelease_tag() {

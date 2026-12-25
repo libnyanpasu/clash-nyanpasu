@@ -61,6 +61,7 @@ nyanpasu-ipc = { workspace = true }
 nyanpasu-utils = { workspace = true, features = ['atomic_fs'] }
 anyhow = '1'
 async-trait = '0.1'
+camino = '1.1.9'
 boa_engine = { workspace = true }
 boa_utils = { path = '../boa_utils' }
 mlua = { version = '0.12', features = [

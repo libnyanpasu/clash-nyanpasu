@@ -1,9 +1,6 @@
-import {
-  THEME_CSS_VARS_KEY,
-  THEME_PALETTE_KEY,
-} from '@/components/providers/theme-provider'
 import { isCustomCssStyleId } from '@/utils/custom-css-items'
 import { CACHED_LANGUAGE_STORAGE_KEY } from '@/utils/language'
+import { applyThemeStyle, THEME_CACHE_KEY } from '@/utils/theme-cache'
 import { clearKvStorageLocalCache } from '@nyanpasu/query'
 import type { QueryClient } from '@tanstack/react-query'
 import type { RpcDescribeSnapshot, RpcPrincipal } from './capabilities'
@@ -67,16 +64,13 @@ export function clearPrincipalMarker() {
 export function clearPrincipalState(queryClient: QueryClient) {
   clearKvStorageLocalCache()
   try {
-    for (const key of [
-      THEME_PALETTE_KEY,
-      THEME_CSS_VARS_KEY,
-      CACHED_LANGUAGE_STORAGE_KEY,
-    ]) {
+    for (const key of [THEME_CACHE_KEY, CACHED_LANGUAGE_STORAGE_KEY]) {
       localStorage.removeItem(key)
     }
   } catch {
     // ignore security errors
   }
+  applyThemeStyle(undefined)
   document.head
     .querySelectorAll<HTMLStyleElement>('style[id]')
     .forEach((element) => {

@@ -27,7 +27,11 @@ export function getContrastRatio(argbA: number, argbB: number): number {
   return Contrast.ratioOfTones(getHctTone(argbA), getHctTone(argbB))
 }
 
-export const DEFAULT_COLOR = '#3e64a7'
+/**
+ * The source color while the settings follow the system and the host reports no
+ * accent color. `DEFAULT_SOURCE` in `nyanpasu-theme` is the same color.
+ */
+export const DEFAULT_COLOR = '#1867c0'
 
 export type ThemeVariant =
   | 'tonalSpot'
@@ -293,11 +297,6 @@ export function generateScopedThemeCssVars(
   for (const [key, value] of Object.entries(scheme)) {
     vars += `--color-${kebabCase(key)}: ${hexFromArgb(value)};`
   }
-
-  vars +=
-    mode === ThemeMode.DARK
-      ? '--color-tc: #8e9099;--color-ok: #7bdc95;--color-warn: #ffb870;'
-      : '--color-tc: #74777f;--color-ok: #1b6d3b;--color-warn: #8a5100;'
 
   return `${scopeSelector}{${vars}}`
 }

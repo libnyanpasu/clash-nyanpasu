@@ -77,7 +77,7 @@ export function ThemeMockup({
         canvasVariants({ mode: resolved }),
         'm-0 aspect-[16/10] w-full overflow-hidden',
         'border-outline-variant/40 rounded-large border',
-        resolved === 'dark' ? 'dark' : '',
+        resolved,
         className,
       )}
       style={{ colorScheme: resolved, ...style }}

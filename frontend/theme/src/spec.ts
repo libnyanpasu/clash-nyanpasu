@@ -1,4 +1,4 @@
-import { DEFAULT_COLOR, type ThemeColorRole, type ThemeVariant } from './index'
+import { type ThemeColorRole, type ThemeVariant } from './index'
 
 export type SurfaceCategory =
   'chrome' | 'canvas' | 'card' | 'overlay' | 'input' | 'feedback'
@@ -929,7 +929,7 @@ export const THEME_VARIANT_SPECS: readonly {
 ] as const
 
 export const THEME_PRESET_SEEDS = [
-  { name: 'Nyanpasu Indigo', hex: DEFAULT_COLOR },
+  { name: 'Nyanpasu Indigo', hex: '#3e64a7' },
   { name: 'Sakura Rose', hex: '#c84b7a' },
   { name: 'Forest Moss', hex: '#2f7d57' },
   { name: 'Terracotta Clay', hex: '#c65d3b' },

@@ -4,10 +4,9 @@ import { render } from 'vitest-browser-react'
 import { createTheme } from '@nyanpasu/theme'
 import {
   ExperimentalThemeProvider,
-  THEME_CSS_VARS_KEY,
-  THEME_PALETTE_KEY,
   useExperimentalThemeContext,
 } from '../src/components/providers/theme-provider'
+import { THEME_CACHE_KEY } from '../src/utils/theme-cache'
 
 const settings = vi.hoisted(() => ({
   theme_mode: 'light' as string | undefined,
@@ -44,9 +43,6 @@ vi.mock('@nyanpasu/theme', async (importOriginal) => {
     },
   }
 })
-
-const PALETTE_KEY = THEME_PALETTE_KEY
-const CSS_VARS_KEY = THEME_CSS_VARS_KEY
 
 let rerender: () => void = () => {}
 let palette: unknown
@@ -104,8 +100,9 @@ test('the cached theme paints until the theme color loads', async ({
   await expect.poll(() => customStyle()).toBeTruthy()
   const green = customStyle()
   await first.unmount()
-  expect(localStorage.getItem(CSS_VARS_KEY)).toBe(JSON.stringify(green))
-  expect(localStorage.getItem(PALETTE_KEY)).toBeTruthy()
+  expect(localStorage.getItem(THEME_CACHE_KEY)).toBe(
+    JSON.stringify(createTheme('#00ff00').palette),
+  )
 
   // The next launch, before the settings have loaded.
   settings.theme_color = undefined
@@ -117,7 +114,33 @@ test('the cached theme paints until the theme color loads', async ({
   settings.theme_color = '#0000ff'
   rerender()
   await expect.poll(() => customStyle()).not.toBe(green)
-  expect(localStorage.getItem(CSS_VARS_KEY)).toBe(JSON.stringify(customStyle()))
+  expect(localStorage.getItem(THEME_CACHE_KEY)).toBe(
+    JSON.stringify(createTheme('#0000ff').palette),
+  )
+})
+
+test('a new theme keeps its place before later user styles', async ({
+  onTestFinished,
+}) => {
+  localStorage.clear()
+  settings.theme_color = '#ff0000'
+  const view = await render(<Harness />)
+  onTestFinished(() => view.unmount())
+  await expect.poll(() => customStyle()).toBeTruthy()
+
+  const userStyle = document.createElement('style')
+  document.head.appendChild(userStyle)
+  onTestFinished(() => userStyle.remove())
+  const before = customStyle()
+
+  settings.theme_color = '#00ff00'
+  rerender()
+  await expect.poll(() => customStyle()).not.toBe(before)
+  expect(
+    document
+      .getElementById('custom-theme')!
+      .compareDocumentPosition(userStyle) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
 })
 
 test('the theme follows every saved option', async ({ onTestFinished }) => {
@@ -177,25 +200,22 @@ test('setThemeOptions saves only the changed options in one patch', async ({
   ])
 })
 
-test('ignores legacy v1 cache and invalid v2 cache on startup', async ({
+test('ignores the caches of earlier versions and a broken one', async ({
   onTestFinished,
 }) => {
   localStorage.clear()
-  localStorage.setItem('theme-palette-v1', JSON.stringify({ legacy: true }))
+  localStorage.setItem('theme-palette-v2', JSON.stringify({ legacy: true }))
   localStorage.setItem(
-    'theme-css-vars-v1',
+    'theme-css-vars-v2',
     JSON.stringify(':root{--color-md-primary:#000000;}'),
   )
-  localStorage.setItem(PALETTE_KEY, JSON.stringify({ broken: true }))
-  localStorage.setItem(CSS_VARS_KEY, JSON.stringify(':root{}'))
+  localStorage.setItem(THEME_CACHE_KEY, JSON.stringify({ broken: true }))
   settings.theme_color = undefined
 
   const view = await render(<Harness />)
   onTestFinished(() => view.unmount())
 
-  await expect
-    .poll(() => customStyle())
-    .toContain('--color-md-surface-container-lowest:')
+  await expect.poll(() => customStyle()).toBe(createTheme('#1867c0').cssVars)
 })
 
 test('following the system uses its accent color, or blue without one', async ({

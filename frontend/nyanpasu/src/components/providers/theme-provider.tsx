@@ -8,7 +8,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { insertStyle } from '@/utils/styled'
+import {
+  applyThemeStyle,
+  getCachedTheme,
+  setCachedTheme,
+} from '@/utils/theme-cache'
 import { useWindowAdapter } from '@nyanpasu/platform/react'
 import { useSetting, useSettings, useSystemAccentColor } from '@nyanpasu/query'
 import type { ApplicationSettings_Serialize } from '@nyanpasu/rpc/types'
@@ -18,7 +22,7 @@ import {
   DEFAULT_CONTRAST_LEVEL,
   DEFAULT_THEME_SPEC_VERSION,
   DEFAULT_THEME_VARIANT,
-  isValidThemePalette,
+  generateThemeCssVars,
   ThemeMode,
   type ResolvedThemeMode,
   type Theme,
@@ -26,49 +30,10 @@ import {
   type ThemeVariant,
 } from '@nyanpasu/theme'
 
-const CUSTOM_THEME_KEY = 'custom-theme' as const
-
-export const THEME_PALETTE_KEY = 'theme-palette-v2' as const
-export const THEME_CSS_VARS_KEY = 'theme-css-vars-v2' as const
-
-// Shown while following the system on a host without an accent color.
-const FALLBACK_THEME_COLOR = '#1867c0'
-
 /** The color "follow the system" stands for, given what the host reports. */
 export const toSystemThemeColor = (accent: string | null | undefined) =>
   // The host sends uppercase `#RRGGBB`; the picker emits lowercase.
-  accent?.toLowerCase() ?? FALLBACK_THEME_COLOR
-
-// TODO(theme-preload): Theme bootstrap currently relies on a client-side
-// localStorage cache read inside the React tree. Once the preload architecture
-// is designed, unify initial theme/CSS-var injection into either backend
-// webview startup injection or `__root.tsx`'s `beforeLoad` hook.
-const readCachedTheme = () => {
-  try {
-    const rawPalette = localStorage.getItem(THEME_PALETTE_KEY)
-    const rawCssVars = localStorage.getItem(THEME_CSS_VARS_KEY)
-
-    if (rawPalette !== null && rawCssVars !== null) {
-      const palette: unknown = JSON.parse(rawPalette)
-      const cssVars: unknown = JSON.parse(rawCssVars)
-
-      if (
-        isValidThemePalette(palette) &&
-        typeof cssVars === 'string' &&
-        cssVars.includes('--color-md-surface-container-lowest:')
-      ) {
-        return {
-          palette,
-          cssVars,
-        }
-      }
-    }
-  } catch {
-    // fall through to the default theme
-  }
-
-  return createTheme(DEFAULT_COLOR)
-}
+  accent?.toLowerCase() ?? DEFAULT_COLOR
 
 const changeHtmlThemeMode = (mode: Omit<ThemeMode, 'system'>) => {
   const root = document.documentElement
@@ -190,33 +155,28 @@ export function ExperimentalThemeProvider({
 
   // The theme of the last session paints the window until the source color is
   // known.
-  const [cachedTheme] = useState(readCachedTheme)
-
-  const theme = useMemo(
-    () =>
-      color === undefined
-        ? cachedTheme
-        : createTheme(color, { variant, contrastLevel, specVersion }),
-    [color, variant, contrastLevel, specVersion, cachedTheme],
+  const [cachedPalette] = useState(
+    () => getCachedTheme() ?? createTheme(DEFAULT_COLOR).palette,
   )
 
-  // automatically insert custom theme css vars into document head
-  useEffect(() => {
-    insertStyle(CUSTOM_THEME_KEY, theme.cssVars)
-  }, [theme.cssVars])
+  const palette = useMemo(
+    () =>
+      color === undefined
+        ? cachedPalette
+        : createTheme(color, { variant, contrastLevel, specVersion }).palette,
+    [color, variant, contrastLevel, specVersion, cachedPalette],
+  )
+  const cssVars = useMemo(() => generateThemeCssVars(palette), [palette])
 
   useEffect(() => {
-    if (theme === cachedTheme) {
-      return
-    }
+    applyThemeStyle(palette)
+  }, [palette])
 
-    try {
-      localStorage.setItem(THEME_PALETTE_KEY, JSON.stringify(theme.palette))
-      localStorage.setItem(THEME_CSS_VARS_KEY, JSON.stringify(theme.cssVars))
-    } catch {
-      // ignore quota / security errors
+  useEffect(() => {
+    if (palette !== cachedPalette) {
+      setCachedTheme(palette)
     }
-  }, [theme, cachedTheme])
+  }, [palette, cachedPalette])
 
   const themeOptions = useMemo<ThemeOptions>(
     () => ({
@@ -352,17 +312,18 @@ export function ExperimentalThemeProvider({
 
   const value = useMemo(
     () => ({
-      themePalette: theme.palette,
-      themeCssVars: theme.cssVars,
+      themePalette: palette,
+      themeCssVars: cssVars,
       themeOptions,
-      sourceColor: color ?? FALLBACK_THEME_COLOR,
+      sourceColor: color ?? DEFAULT_COLOR,
       setThemeOptions,
       themeMode: themeMode.value as ThemeMode,
       currentThemeMode,
       setThemeMode,
     }),
     [
-      theme,
+      palette,
+      cssVars,
       color,
       themeOptions,
       setThemeOptions,

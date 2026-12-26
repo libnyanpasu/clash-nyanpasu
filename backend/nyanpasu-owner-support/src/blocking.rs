@@ -4,12 +4,23 @@ use tokio::task::JoinError;
 /// panic in the closure is a bug that must interrupt the caller, not an
 /// ordinary failure, so it is resumed here instead of becoming an error.
 pub fn join<T>(joined: Result<T, JoinError>) -> T {
-    match joined {
-        Ok(value) => value,
-        Err(error) => match error.try_into_panic() {
-            Ok(panic) => std::panic::resume_unwind(panic),
-            // Nothing aborts a blocking task, so only a dropped runtime cancels one.
-            Err(error) => panic!("a blocking task was cancelled: {error}"),
-        },
+    joined
+        .map_err(resume_panic)
+        .expect("a blocking task was cancelled")
+}
+
+/// Preserve the original panic payload and let fallible callers map cancellation.
+pub fn resume_panic(error: JoinError) -> JoinError {
+    match error.try_into_panic() {
+        Ok(payload) => std::panic::resume_unwind(payload),
+        Err(cancelled) => cancelled,
     }
+}
+
+#[tokio::test]
+#[should_panic(expected = "original worker panic")]
+async fn worker_panic_is_not_a_cancellation() {
+    let _ = tokio::task::spawn_blocking(|| panic!("original worker panic"))
+        .await
+        .map_err(resume_panic);
 }

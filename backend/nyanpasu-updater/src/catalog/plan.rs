@@ -1,0 +1,256 @@
+//! Plan downloads from the verified catalog, keeping the signed evidence attached.
+
+use std::{collections::BTreeSet, path::Path, sync::Arc};
+
+use manifest_core::{
+    ChecksumKind, DownloadOptions, DownloadPlan, ResolvedChecksum, SelectedArtifact, VerifyPolicy,
+    VersionOptions,
+};
+use manifest_parser::{Limits, ParseError};
+use nyanpasu_config::application::ClashCore;
+use nyanpasu_contracts::core_compat::CorePolicy;
+use reqwest::Client;
+use semver::Version;
+use snafu::{ResultExt as _, Snafu};
+
+use super::{CoreCatalog, Geodata, SignedCatalog, SlotUnavailable, TransferError, archive, http};
+
+/// Planning failures preserve the structured upstream diagnostics.
+#[derive(Debug, Snafu)]
+#[snafu(visibility(pub(super)))]
+pub enum PlanError {
+    /// No exact variant can be used.
+    Slot { source: SlotUnavailable },
+    /// No common release or verified alpha build.
+    NoCommonRelease,
+    /// Manifest selection or rendering failed.
+    Resolve { source: manifest_core::ResolveError },
+    /// A rolling version parser rejected its response.
+    Version {
+        source: manifest_core::FinishVersionError,
+    },
+    /// Failed to read the metadata response.
+    Transfer { source: TransferError },
+    /// A remote digest could not be parsed.
+    Checksum { source: ParseError },
+    /// No digest is available.
+    MissingChecksum,
+    /// Digest type or source violates the installation policy.
+    Policy { source: manifest_core::VerifyError },
+}
+
+/// A single artifact and the exact evidence used to choose it.
+#[derive(Debug)]
+pub struct ArtifactPlan {
+    pub(super) download: DownloadPlan,
+    pub(super) checksum: ResolvedChecksum,
+    pair: Arc<SignedCatalog>,
+}
+
+impl ArtifactPlan {
+    /// Immutable proof for service ingestion during the install transaction.
+    #[must_use]
+    pub fn evidence(&self) -> &SignedCatalog {
+        &self.pair
+    }
+
+    /// Original tag, including any upstream release prefix.
+    #[must_use]
+    pub fn version(&self) -> &str {
+        self.download.version()
+    }
+
+    /// Expected archive digest, including the algorithm.
+    #[must_use]
+    pub fn checksum(&self) -> &str {
+        self.checksum.checksum().as_str()
+    }
+
+    /// Only static digests are covered by the resource signature.
+    #[must_use]
+    pub fn anchored(&self) -> bool {
+        self.checksum.kind() == ChecksumKind::Authoritative
+    }
+
+    /// Stream the artifact into a new staging path, verifying its declared digest.
+    pub async fn download(
+        &self,
+        client: &Client,
+        path: &Path,
+        progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<(), TransferError> {
+        archive::download(self, client, path, progress).await
+    }
+
+    /// Extract the only authorized program into a new file. Blocking I/O.
+    pub fn extract(&self, archive: &Path, output: &Path) -> Result<(), TransferError> {
+        archive::extract(&self.download, archive, output)
+    }
+}
+
+impl CoreCatalog {
+    /// Resolve an installed channel against the intersection of current and target rules.
+    pub async fn plan_core(
+        &self,
+        client: &Client,
+        slot: ClashCore,
+        tags: Option<&BTreeSet<String>>,
+        current: &CorePolicy,
+        target: Option<&CorePolicy>,
+    ) -> Result<ArtifactPlan, PlanError> {
+        self.plan_slot(client, slot, tags, &[Some(current), target])
+            .await
+    }
+
+    /// Prepare a base build for compatibility testing. This grants no launch permission.
+    #[cfg(feature = "prepare-cli")]
+    pub async fn plan_sample(
+        &self,
+        client: &Client,
+        slot: ClashCore,
+    ) -> Result<ArtifactPlan, PlanError> {
+        self.plan_slot(client, slot, None, &[]).await
+    }
+
+    async fn plan_slot(
+        &self,
+        client: &Client,
+        slot: ClashCore,
+        tags: Option<&BTreeSet<String>>,
+        policies: &[Option<&CorePolicy>],
+    ) -> Result<ArtifactPlan, PlanError> {
+        let variant = self.resolve(slot, tags).context(SlotSnafu)?;
+        let resource = slot.resource_id();
+        let selected = self.select(&resource, Some(&variant.id))?;
+        self.plan(
+            client,
+            &selected,
+            |version| {
+                policies
+                    .iter()
+                    .flatten()
+                    .all(|policy| policy.check_tag(slot, version).is_ok())
+            },
+            slot.is_alpha(),
+        )
+        .await
+    }
+
+    /// Plan the platform's default geodata variant, accepting live SHA-2 results.
+    pub async fn plan_geodata(
+        &self,
+        client: &Client,
+        data: Geodata,
+    ) -> Result<ArtifactPlan, PlanError> {
+        let resource: &'static str = data.into();
+        let selected = self.select(resource, None)?;
+        self.plan(client, &selected, |_| true, true).await
+    }
+
+    async fn plan(
+        &self,
+        client: &Client,
+        selected: &SelectedArtifact<'_>,
+        allowed: impl Fn(&str) -> bool,
+        allow_parsed: bool,
+    ) -> Result<ArtifactPlan, PlanError> {
+        let limits = Limits::default();
+        let policy = VerifyPolicy {
+            allow_parsed,
+            allow_snapshot: false,
+        };
+        // Let manifest-core check registry support for every request. In particular
+        // the release mirror cannot be used for clash-rs API requests.
+        let version = manifest_core::plan_version(
+            selected,
+            VersionOptions {
+                mirror: Some("nyanpasu"),
+                ..Default::default()
+            },
+            &limits,
+        )
+        .or_else(|_| manifest_core::plan_version(selected, VersionOptions::default(), &limits))
+        .context(ResolveSnafu)?;
+        let render = |tag: &str| {
+            let options = DownloadOptions {
+                version: Some(tag),
+                ..Default::default()
+            };
+            manifest_core::plan_download(
+                selected,
+                DownloadOptions {
+                    mirror: Some("nyanpasu"),
+                    ..options
+                },
+                &limits,
+            )
+            .or_else(|_| manifest_core::plan_download(selected, options, &limits))
+            .context(ResolveSnafu)
+        };
+
+        if let Some(remote) = version.remote() {
+            let mut parts = Vec::new();
+            for part in remote.parts() {
+                parts.push(
+                    http::parser_input(client, part.request(), &limits)
+                        .await
+                        .context(TransferSnafu)?,
+                );
+            }
+            let responses = parts
+                .iter()
+                .map(http::ParserInput::response)
+                .collect::<Vec<_>>();
+            let tag = manifest_core::finish_version(remote, &responses).context(VersionSnafu)?;
+            if !allowed(tag.as_ref()) {
+                return NoCommonReleaseSnafu.fail();
+            }
+            let download = render(tag.as_ref())?;
+            let checksum = download
+                .checksum_request()
+                .ok_or(PlanError::MissingChecksum)?;
+            let input = http::parser_input(client, checksum.request(), &limits)
+                .await
+                .context(TransferSnafu)?;
+            let checksum = manifest_core::finish_checksum(checksum, &input.response())
+                .context(ChecksumSnafu)?;
+            return self.bind(download, checksum, &policy);
+        }
+
+        let mut releases = version
+            .releases()
+            .iter()
+            .filter_map(|release| {
+                let tag = release.version.as_str();
+                let parsed = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
+                (parsed.pre.is_empty() && allowed(tag)).then_some((parsed, tag))
+            })
+            .collect::<Vec<_>>();
+        releases.sort_by(|a, b| b.0.cmp_precedence(&a.0));
+        for (_, tag) in releases {
+            let download = render(tag)?;
+            let Some(checksum) = download.checksum().cloned() else {
+                continue;
+            };
+            if let Ok(plan) = self.bind(download, checksum, &policy) {
+                return Ok(plan);
+            }
+        }
+        NoCommonReleaseSnafu.fail()
+    }
+
+    fn bind(
+        &self,
+        download: DownloadPlan,
+        checksum: ResolvedChecksum,
+        policy: &VerifyPolicy,
+    ) -> Result<ArtifactPlan, PlanError> {
+        manifest_core::check_policy(checksum.kind(), policy).context(PolicySnafu)?;
+        manifest_core::check_algorithm(checksum.checksum().algorithm()).context(PolicySnafu)?;
+        Ok(ArtifactPlan {
+            download,
+            checksum,
+            pair: self.pair.clone(),
+        })
+    }
+}

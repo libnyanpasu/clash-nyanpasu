@@ -1,0 +1,159 @@
+//! Host-side build preparation. Output paths are supplied by prepare:check, never the catalog.
+
+use std::{
+    fs::{self, File},
+    io::{self, Write as _},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use anyhow::{Context as _, ensure};
+use clap::Parser;
+use manifest_metadata::SupportedPlatform;
+use nyanpasu_config::application::ClashCore;
+use nyanpasu_contracts::core_compat::BinarySha256;
+use nyanpasu_updater::catalog::{ArtifactPlan, CoreCatalog, Geodata};
+use reqwest::Client;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+
+#[derive(Parser)]
+struct Args {
+    #[arg(long)]
+    platform: String,
+    #[arg(long)]
+    cache: PathBuf,
+    /// Repeat for each requested slot or geodata ID and its exact destination.
+    #[arg(long, required = true, value_name = "ID=PATH")]
+    asset: Vec<String>,
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Stamp {
+    manifest_sha256: String,
+    platform: String,
+    resource: String,
+    tags: Vec<String>,
+    version: String,
+    checksum: String,
+    output_sha256: String,
+}
+
+fn digest(path: &Path) -> io::Result<String> {
+    BinarySha256::read(File::open(path)?).map(String::from)
+}
+
+fn hit(path: &Path, stamp: &Path, expected: &Stamp) -> bool {
+    let Ok(raw) = fs::read(stamp) else {
+        return false;
+    };
+    let Ok(mut saved) = serde_json::from_slice::<Stamp>(&raw) else {
+        return false;
+    };
+    let hash = std::mem::take(&mut saved.output_sha256);
+    saved == *expected && digest(path).is_ok_and(|actual| actual == hash)
+}
+
+async fn prepare(
+    client: &Client,
+    catalog: &CoreCatalog,
+    plan: ArtifactPlan,
+    args: &Args,
+    id: &str,
+    output: &Path,
+    tags: Vec<String>,
+) -> anyhow::Result<()> {
+    let parent = output.parent().context("missing output directory")?;
+    fs::create_dir_all(parent)?;
+    let stamp = output.with_added_extension("manifest.json");
+    let mut expected = Stamp {
+        manifest_sha256: hex::encode(Sha256::digest(catalog.manifest_bytes())),
+        platform: args.platform.clone(),
+        resource: id.to_owned(),
+        tags,
+        version: plan.version().to_owned(),
+        checksum: plan.checksum().to_owned(),
+        output_sha256: String::new(),
+    };
+    if !args.force && hit(output, &stamp, &expected) {
+        println!("{id} {} cached", plan.version());
+        return Ok(());
+    }
+
+    let dir = tempfile::tempdir_in(parent)?;
+    let archive = dir.path().join("artifact");
+    let staged = dir.path().join("output");
+    plan.download(client, &archive, |_, _| {}).await?;
+    plan.extract(&archive, &staged)?;
+    expected.output_sha256 = digest(&staged)?;
+    let mut metadata = tempfile::NamedTempFile::new_in(parent)?;
+    metadata.write_all(&serde_json::to_vec(&expected)?)?;
+    metadata.as_file().sync_all()?;
+    fs::rename(staged, output)?;
+    ensure!(
+        digest(output)? == expected.output_sha256,
+        "destination digest mismatch"
+    );
+    metadata.persist(stamp)?;
+    println!("{id} {} verified", plan.version());
+    Ok(())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> anyhow::Result<()> {
+    let args = Args::parse();
+    let platform: SupportedPlatform = serde_json::from_value(args.platform.clone().into())?;
+    let client = Client::builder()
+        .user_agent("nyanpasu-manifest-prepare")
+        .timeout(Duration::from_secs(120))
+        .build()?;
+    let catalog = CoreCatalog::refresh(&client, &args.cache, platform).await?;
+    for asset in &args.asset {
+        let (id, path) = asset.split_once('=').context("expected ID=PATH")?;
+        let (plan, tags) = if let Ok(slot) = id.parse::<ClashCore>() {
+            let plan = catalog.plan_sample(&client, slot).await?;
+            (plan, vec![slot.channel_tag().to_owned()])
+        } else {
+            let data: Geodata = id.parse()?;
+            (catalog.plan_geodata(&client, data).await?, Vec::new())
+        };
+        prepare(&client, &catalog, plan, &args, id, Path::new(path), tags)
+            .await
+            .with_context(|| format!("preparing {id}"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_requires_bound_metadata_and_current_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("binary");
+        let stamp = dir.path().join("stamp");
+        fs::write(&output, b"program").unwrap();
+        let mut expected = Stamp {
+            manifest_sha256: "catalog".into(),
+            platform: "linux-amd64".into(),
+            resource: "mihomo".into(),
+            tags: vec!["channel:stable".into()],
+            version: "v1.19.35".into(),
+            checksum: "digest".into(),
+            output_sha256: String::new(),
+        };
+        assert!(!hit(&output, &stamp, &expected));
+        expected.output_sha256 = digest(&output).unwrap();
+        fs::write(&stamp, serde_json::to_vec(&expected).unwrap()).unwrap();
+        expected.output_sha256.clear();
+        assert!(hit(&output, &stamp, &expected));
+        expected.tags.push("cpu:x86-64-v3".into());
+        assert!(!hit(&output, &stamp, &expected));
+        expected.tags.pop();
+        fs::write(&output, b"replacement").unwrap();
+        assert!(!hit(&output, &stamp, &expected));
+    }
+}

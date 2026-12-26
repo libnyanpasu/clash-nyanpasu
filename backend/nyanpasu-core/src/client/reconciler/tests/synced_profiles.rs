@@ -38,7 +38,7 @@ impl Owner {
         let dir = tempfile::tempdir().unwrap();
         let adapters = profile_test_adapters(&dir);
         let endpoint = TestControlEndpoint::succeeding();
-        let mut args = test_client_args_with_endpoint(&dir, endpoint, adapters).await;
+        let mut args = test_client_args_with_endpoint(&dir, endpoint.clone(), adapters).await;
         let profiles_dir = args.paths.app_profiles_dir();
         std::fs::create_dir_all(&profiles_dir).unwrap();
         args.host_adapters.runtime_build = Arc::new(TestRuntimeBuildPort::from_directory(
@@ -46,6 +46,7 @@ impl Owner {
             args.runtime_paths.clone(),
         ));
         let client = NyanpasuClient::try_new(args).await.unwrap();
+        endpoint.prime(&client).await;
         let inner = &client.inner;
         let port = OwnerStatePort {
             application: inner.application.clone(),
@@ -127,6 +128,47 @@ async fn a_synced_overlay_is_checked_against_the_content_that_arrives_with_it() 
     }
     assert_eq!(apply(Some("mode: global\n")).await.unwrap(), COMMITTED);
     assert_eq!(owner.content(), None);
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn the_running_configuration_follows_the_files_sync_writes() {
+    let owner = Owner::new().await;
+    let reconciler = &owner.client.inner.reconciler;
+    let content = |value: &str| format!("global-client-fingerprint: {value}\n");
+    let merged = project_profiles(&owner.with_overlay()).unwrap();
+    let arriving = BTreeMap::from([("synced.yaml".to_owned(), content("chrome"))]);
+    let version = owner.port.profiles.version();
+    let catalog = owner.port.apply_profiles(version, &merged, arriving);
+    assert_eq!(catalog.await.unwrap(), COMMITTED);
+    // The build this commit asks for runs before the file is written.
+    barrier(reconciler).await;
+
+    let mut scanned = None;
+    for value in ["chrome", "firefox"] {
+        let next = content(value);
+        let change = FileChange {
+            logical: &owner.logical,
+            scanned: match &scanned {
+                None => ScannedFile::Unmanaged,
+                Some(content) => ScannedFile::Content(String::as_bytes(content)),
+            },
+            replacement: Some(next.as_bytes()),
+        };
+        let written = owner.port.apply_profile_file(&owner.files, change, None);
+        assert_eq!(written.await.unwrap(), COMMITTED);
+        // The owner answers this stale write only after it handled the notice.
+        let (none, by) = (BTreeMap::new(), Default::default());
+        let stale = owner
+            .port
+            .profiles
+            .replace_for(Profiles::default(), Some(version), none, by);
+        stale.await.unwrap_err();
+        barrier(reconciler).await;
+        let running = reconciler.runtime().promoted.unwrap().config().clone();
+        assert_eq!(running["global-client-fingerprint"].as_str(), Some(value));
+        scanned = Some(next);
+    }
     owner.shut_down().await;
 }
 

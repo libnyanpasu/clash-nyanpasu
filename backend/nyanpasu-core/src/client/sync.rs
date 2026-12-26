@@ -267,11 +267,19 @@ impl PortableStatePort for OwnerStatePort {
         change: FileChange<'_>,
         active: Option<&str>,
     ) -> Result<ApplyOutcome, ApplyError> {
-        self.profiles
+        let outcome = self
+            .profiles
             .with_content_write(|profiles| {
                 sync::ports::apply_profile_file(profiles, active, files, change)
             })
-            .await
+            .await?;
+        if matches!(outcome, ApplyOutcome::Committed { .. })
+            && change.replacement.is_some()
+            && let Some(file) = change.logical.as_str().strip_prefix("profiles/")
+        {
+            self.profiles.content_written(file);
+        }
+        Ok(outcome)
     }
 
     async fn active_profile(&self) -> Option<String> {

@@ -347,6 +347,11 @@ pub enum ProfilesActorMessage {
     ExternalFileChanged {
         uid: ProfileId,
     },
+    /// Another component replaced a managed file without changing the catalog,
+    /// so no commit follows to publish the content or rebuild the runtime.
+    ContentWritten {
+        file: String,
+    },
     ReplaceDefinition {
         uid: ProfileId,
         definition: ProfileDefinition,
@@ -400,6 +405,7 @@ impl ProfilesActorMessage {
             Self::CommitRefreshed { .. }
             | Self::CommitImported { .. }
             | Self::ExternalFileChanged { .. }
+            | Self::ContentWritten { .. }
             | Self::ReconcileMaterializations
             | Self::StartProducers => {}
         }
@@ -2754,6 +2760,26 @@ impl Actor for ProfilesActor {
                     }
                 };
                 let _ = reply.send(result);
+            }
+            ProfilesActorMessage::ContentWritten { file } => {
+                let current = state.manager.snapshot_handle().load();
+                let holds = |item: &ProfileItem| {
+                    let source = item.definition.source();
+                    source.is_some_and(|source| source.materialized().file.as_str() == file)
+                };
+                let items = current.state.items.iter();
+                let files: Vec<_> = items
+                    .filter(|(_, item)| holds(item))
+                    .map(|(uid, _)| uid.clone())
+                    .collect();
+                let closure = Self::current_closure(&current.state);
+                if files.iter().any(|uid| closure.contains(uid)) {
+                    state.mutations.runtime().committed(
+                        nyanpasu_runtime_values::mutation::ConfigDomain::Profiles,
+                        current.version,
+                    );
+                }
+                state.mutations.effects().profiles_committed(files);
             }
             ProfilesActorMessage::ReconcileMaterializations => {
                 if state.gate != ProducerGate::Running {

@@ -332,6 +332,14 @@ impl ProfilesClient {
         apply(&self.inner.snapshot.load().state)
     }
 
+    /// Publishes content written through [`Self::with_content_write`]. An owner
+    /// that has stopped needs no notice: the next start reads the file.
+    pub(crate) fn content_written(&self, file: &str) {
+        let file = file.to_owned();
+        let message = ProfilesActorMessage::ContentWritten { file };
+        let _ = self.inner.actor_ref.cast(message);
+    }
+
     /// Read-only handle for collaborators that must observe committed state
     /// without holding a client that could write it.
     pub(crate) fn snapshot_handle(&self) -> StateSnapshot<Profiles> {

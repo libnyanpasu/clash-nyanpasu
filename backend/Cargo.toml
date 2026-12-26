@@ -60,6 +60,9 @@ license = 'GPL-3.0'
 authors = ['zzzgydi', 'keiko233']
 
 [workspace.dependencies]
+manifest-core = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = '94bef8d335abad4ebb0fda861fac2cefc47c047f', default-features = false }
+manifest-parser = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = '94bef8d335abad4ebb0fda861fac2cefc47c047f', default-features = false }
+manifest-signature = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = '94bef8d335abad4ebb0fda861fac2cefc47c047f', default-features = false }
 # --- nyanpasu ---
 # These crates come from the `backend/nyanpasu-runtime` submodule; the gitlink is
 # the pin. `scripts/src/prepare/check.ts` derives the sidecar version from that submodule's

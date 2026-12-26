@@ -3,6 +3,8 @@
 mod archive;
 mod cache;
 mod http;
+#[cfg(feature = "prepare-cli")]
+mod legacy;
 mod plan;
 mod selection;
 #[cfg(test)]
@@ -11,6 +13,8 @@ mod trust;
 
 pub use cache::{CoreCatalog, SignedCatalog};
 pub use http::TransferError;
+#[cfg(feature = "prepare-cli")]
+pub use legacy::LegacyManifest;
 pub use plan::{ArtifactPlan, PlanError};
 pub use selection::{Geodata, SlotUnavailable};
 pub use trust::{CatalogError, verify_manifest};

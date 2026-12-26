@@ -179,7 +179,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
       ),
       script(
         'manifest',
-        'Resolve and write latest core versions to the version manifest',
+        'Project the verified catalog into the legacy version manifest',
         'manifest/generate-latest-version.ts',
       ),
     ],

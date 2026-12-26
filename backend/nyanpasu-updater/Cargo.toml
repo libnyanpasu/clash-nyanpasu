@@ -7,7 +7,12 @@ license.workspace = true
 authors.workspace = true
 
 [features]
+prepare-cli = ['dep:clap']
 test-support = []
+
+[[bin]]
+name = 'nyanpasu-manifest-prepare'
+required-features = ['prepare-cli']
 
 [dependencies]
 nyanpasu-owner-support = { path = '../nyanpasu-owner-support', default-features = false }
@@ -22,9 +27,12 @@ bolt-load = { version = '0.1', default-features = false, features = [
   'tracing'
 ] }
 flate2 = '1.0'
+clap = { version = '4', features = ['derive'], optional = true }
+chrono = '0.4'
 futures = '0.3'
 hex = '0.4'
 manifest-core.workspace = true
+manifest-metadata.workspace = true
 manifest-parser.workspace = true
 manifest-signature.workspace = true
 parking_lot = { version = '0.13.0' }
@@ -37,6 +45,7 @@ sha2 = '0.11'
 smol-cancellation-token = '0.1'
 snafu.workspace = true
 specta = '^2.0.0-rc.28'
+strum.workspace = true
 tar = '0.4'
 tempfile = '3.9.0'
 tokio.workspace = true

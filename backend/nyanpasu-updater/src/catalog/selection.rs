@@ -1,0 +1,109 @@
+//! Slot projection over an authenticated manifest, with no network access.
+
+use std::collections::BTreeSet;
+
+use manifest_core::{SelectedArtifact, VariantSelection};
+use manifest_metadata::ResourceVariant;
+use nyanpasu_config::application::ClashCore;
+use snafu::{ResultExt as _, Snafu};
+
+use super::{CoreCatalog, PlanError};
+
+/// Data files prepared at build time with the same checksum policy as rolling releases.
+#[derive(Debug, Clone, Copy, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum Geodata {
+    /// Country.mmdb
+    CountryMmdb,
+    /// geoip.dat
+    Geoip,
+    /// geosite.dat
+    Geosite,
+}
+
+/// Reasons a particular slot is unavailable. Other slots remain usable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Snafu)]
+pub enum SlotUnavailable {
+    /// No matching core for this platform and channel.
+    Missing,
+    /// The manifest does not identify a single channel and base variant.
+    InvalidChannel,
+    /// An explicit choice disappeared. Never silently substitute a base variant.
+    VariantUnavailable,
+}
+
+impl CoreCatalog {
+    /// Return only the supported channel's variants for the catalog platform.
+    pub fn variants(&self, slot: ClashCore) -> Result<Vec<&ResourceVariant>, SlotUnavailable> {
+        let resource = self
+            .checked
+            .manifest()
+            .resources
+            .get(&slot.resource_id())
+            .filter(|r| r.category == "core")
+            .ok_or(SlotUnavailable::Missing)?;
+        let mut variants = Vec::new();
+        for variant in &resource.variants {
+            if !variant.artifacts.contains_key(&self.platform) {
+                continue;
+            }
+            let mut channels = variant
+                .tags
+                .iter()
+                .filter(|tag| tag.group.as_deref() == Some("channel"));
+            let Some(channel) = channels.next() else {
+                return InvalidChannelSnafu.fail();
+            };
+            if channels.next().is_some() {
+                return InvalidChannelSnafu.fail();
+            }
+            if channel.id == slot.channel_tag() {
+                variants.push(variant);
+            }
+        }
+        if variants.is_empty() {
+            return MissingSnafu.fail();
+        }
+        if variants
+            .iter()
+            .filter(|variant| variant.tags.len() == 1)
+            .count()
+            != 1
+        {
+            return InvalidChannelSnafu.fail();
+        }
+        Ok(variants)
+    }
+
+    /// Resolve the complete case-sensitive tag set, independent of alias or input order.
+    pub fn resolve(
+        &self,
+        slot: ClashCore,
+        choice: Option<&BTreeSet<String>>,
+    ) -> Result<&ResourceVariant, SlotUnavailable> {
+        self.variants(slot)?
+            .into_iter()
+            .find(|variant| match choice {
+                None => variant.tags.len() == 1,
+                Some(tags) => {
+                    tags.len() == variant.tags.len()
+                        && variant.tags.iter().all(|tag| tags.contains(&tag.id))
+                }
+            })
+            .ok_or(SlotUnavailable::VariantUnavailable)
+    }
+
+    pub(super) fn select(
+        &self,
+        resource: &str,
+        id: Option<&str>,
+    ) -> Result<SelectedArtifact<'_>, PlanError> {
+        manifest_core::select_variant(
+            &self.checked,
+            resource,
+            self.platform,
+            VariantSelection { id, tags: None },
+        )
+        .context(super::plan::ResolveSnafu)
+    }
+}

@@ -1,10 +1,15 @@
 //! Pure executable identity checks. Never derive a trusted digest from a record path.
 
-use std::{fmt, str::FromStr};
+use std::{
+    fmt,
+    io::{self, Read},
+    str::FromStr,
+};
 
 use nyanpasu_config::application::ClashCore;
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use snafu::Snafu;
 
 /// Failure to bind a program to the expected slot and release.
@@ -25,6 +30,22 @@ pub enum IdentityError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct BinarySha256([u8; 32]);
+
+impl BinarySha256 {
+    /// Hash a program from its current stream position to EOF. Blocking I/O.
+    pub fn read(mut input: impl Read) -> io::Result<Self> {
+        let mut digest = Sha256::new();
+        let mut buffer = [0; 32 * 1024];
+        loop {
+            let count = input.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            digest.update(&buffer[..count]);
+        }
+        Ok(Self(digest.finalize().into()))
+    }
+}
 
 impl From<[u8; 32]> for BinarySha256 {
     fn from(digest: [u8; 32]) -> Self {

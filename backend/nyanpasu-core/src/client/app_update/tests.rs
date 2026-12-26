@@ -54,6 +54,7 @@ struct FakeBackend {
     download_started: Notify,
     cancellation_seen: Notify,
     allow_cleanup: Notify,
+    invalid_policy: AtomicBool,
     fail_next_check: AtomicBool,
     up_to_date: AtomicBool,
     fail_next_download: AtomicBool,
@@ -84,7 +85,16 @@ impl AppUpdateBackend for FakeBackend {
         if self.up_to_date.load(Ordering::SeqCst) {
             return Ok(None);
         }
+        if self.invalid_policy.load(Ordering::SeqCst) {
+            return Err(BlockReason::InvalidPolicy.into());
+        }
         Ok(Some(PreparedAppUpdate {
+            declaration: UpdateDeclaration {
+                policy: serde_json::from_slice(nyanpasu_contracts::core_compat::POLICY_BYTES)
+                    .unwrap(),
+                declaration_sha256: [1; 32].into(),
+                package_sha256: [2; 32].into(),
+            },
             release: AppUpdateRelease {
                 version: "2.1.0".into(),
                 date: None,
@@ -234,6 +244,7 @@ async fn client_with(
         download_started: Notify::new(),
         cancellation_seen: Notify::new(),
         allow_cleanup: Notify::new(),
+        invalid_policy: AtomicBool::new(false),
         fail_next_check: AtomicBool::new(false),
         up_to_date: AtomicBool::new(false),
         fail_next_download: AtomicBool::new(false),
@@ -467,6 +478,32 @@ async fn checking_the_same_release_keeps_the_verified_package() {
     let ready = wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
     assert_eq!(ready.downloaded, 3);
     assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn invalid_policy_revokes_cached_package_even_after_successful_download() {
+    let (client, mut events, backend, _, _) = test_client(false, false, false).await;
+    client.check().await.unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    client
+        .call(|reply| Message::Download {
+            automatic: true,
+            reply: Some(reply),
+        })
+        .await
+        .unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    backend.invalid_policy.store(true, Ordering::SeqCst);
+    client.check().await.unwrap();
+    let snapshot = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(
+        snapshot.core_compatibility,
+        Some(BlockReason::InvalidPolicy)
+    );
+    assert!(snapshot.release.is_none());
+    assert!(client.install().await.is_err());
+    assert!(client.download().await.is_err());
+    assert_eq!(backend.install_count.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]

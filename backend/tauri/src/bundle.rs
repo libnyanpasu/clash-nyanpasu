@@ -90,12 +90,10 @@ pub fn setup(
         .context(LocateUpdaterConfigurationSnafu)?["endpoints"] = serde_json::to_value(
         endpoints::update_endpoints(metadata.release_channel, metadata.sourceforge_project),
     )?;
-    let mut updater = tauri_plugin_updater::Builder::new();
-    if metadata.is_fixed_webview {
-        let target = tauri_plugin_updater::target().context(ResolveUpdaterTargetSnafu)?;
-        updater = updater.target(updater_target(metadata, &target));
-    }
-    Ok(updater)
+    // Tauri otherwise reports only the OS in Update.target, which cannot identify
+    // the platform-specific signed declaration or mirror.
+    let target = tauri_plugin_updater::target().context(ResolveUpdaterTargetSnafu)?;
+    Ok(tauri_plugin_updater::Builder::new().target(updater_target(metadata, &target)))
 }
 
 fn updater_target(metadata: &BundleMetadata, target: &str) -> String {

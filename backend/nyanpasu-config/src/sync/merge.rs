@@ -393,12 +393,13 @@ pub fn copy_unit(target: &mut PortableDocument, source: &PortableDocument, unit:
         .insert(section.to_owned(), Value::Object(units));
 }
 
-/// Moves `base` to the units on which `local` and `remote` already agree.
+/// Fork recovery needs the units left behind when only part of a commit is agreed.
 pub fn advance_agreed(
     base: &mut PortableDocument,
     local: &PortableDocument,
     remote: &PortableDocument,
-) {
+) -> Vec<String> {
+    let mut pending = Vec::new();
     let kind = base.document;
     let empty = Map::new();
     let keys: BTreeSet<String> = [&*base, local, remote]
@@ -410,6 +411,8 @@ pub fn advance_agreed(
         if shape(kind, &key) != Shape::Map {
             if values[1] == values[2] {
                 copy_unit(base, remote, &key);
+            } else {
+                pending.push(key);
             }
             continue;
         }
@@ -420,9 +423,12 @@ pub fn advance_agreed(
                 [&maps[1], &maps[2]].map(|map| normalize(kind, &key, map.get(unit)));
             if local == remote_value {
                 copy_unit(base, remote, &format!("{key}/{unit}"));
+            } else {
+                pending.push(format!("{key}/{unit}"));
             }
         }
     }
+    pending
 }
 
 pub(super) fn as_object<'a>(

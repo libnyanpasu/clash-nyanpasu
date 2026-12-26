@@ -138,6 +138,14 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     loaded.meta.vault_id = vault_id;
     let diverged = resolve_base_documents(store.as_ref(), &mut loaded, &history, &scan).await?;
     let head = history.into_iter().next();
+    if let Some(head) = &head {
+        loaded.meta.unapplied.retain(|path, _| {
+            let remote = head.items.get(path).and_then(CommitItem::sha256);
+            remote != loaded.baseline.get(path).map(|item| &item.sha256)
+        });
+    } else {
+        loaded.meta.unapplied.clear();
+    }
     let remote_head = remote_state(head.as_ref());
     let mut remote = remote_head.clone();
     // A document merge needs both projections, including the remote one. A
@@ -167,6 +175,23 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Planning;
     ports.status.progress(status);
     let mut baseline_state = baseline_state(&loaded.baseline);
+    // A tombstone identifies the deleted icon even after its common base
+    // expires. Profile files follow their catalog and documents stay pinned.
+    if (diverged || loaded.meta.baseline_commit.is_none())
+        && let Some(head) = &head
+    {
+        for (path, row) in &head.items {
+            if let CommitItem::Deleted(tombstone) = row
+                && path.as_str().starts_with("icons/")
+                && let Some(local) = scan.local.get(path)
+                && local.sha256.as_deref() == Some(tombstone.deleted.last_sha256.as_str())
+            {
+                baseline_state
+                    .entry(path.clone())
+                    .or_insert_with(|| local.clone());
+            }
+        }
+    }
     scan.exclude_unreadable(&mut baseline_state, &mut remote);
     let pinned = pinned();
     let input = plan::PlanInput {
@@ -260,7 +285,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
 
     status.phase = SyncPhase::Committing;
     ports.status.progress(status);
-    let expected_id = commit(
+    let proposed = commit(
         store.as_ref(),
         &mut loaded.meta,
         settings,
@@ -281,7 +306,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.head = report.head.clone();
     // An exclusive loser wrote nothing. A content-named loser is visible
     // but did not become the head. Neither plan is an agreed baseline.
-    let Some(commit) = confirmed.filter(|head| Some(&head.id) == expected_id.as_ref()) else {
+    let Some(commit) = proposed.filter(|candidate| {
+        confirmed
+            .as_ref()
+            .is_some_and(|head| head.is_ancestor_of(&candidate.id))
+    }) else {
         report.contended = true;
         report.conflicts = loaded.conflicts;
         report.outcome = Some(SyncOutcome::Failed);
@@ -292,20 +321,32 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         status.last_changes = Some(SyncChanges::default());
         return Ok(report);
     };
-    status.phase = SyncPhase::Applying;
-    ports.status.progress(status);
-    let outcomes = apply_local(
-        ports,
-        ApplyInput {
-            plan: &plan,
-            downloaded: &downloaded,
-            scan: &scan,
-            loaded: &loaded,
-            retry_blocked,
-        },
-        &mut report,
-    )
-    .await?;
+    // A descendant acknowledges this publication but may already have reverted
+    // it. Keep the published base without applying a stale pull.
+    let extended = confirmed.is_some_and(|head| head.id != commit.id);
+    let outcomes = if extended {
+        report.replan = true;
+        plan.items
+            .iter()
+            .filter(|item| item.local_change(&scan.local).is_some())
+            .map(|item| (item.logical.clone(), ApplyOutcome::VersionConflict))
+            .collect()
+    } else {
+        status.phase = SyncPhase::Applying;
+        ports.status.progress(status);
+        apply_local(
+            ports,
+            ApplyInput {
+                plan: &plan,
+                downloaded: &downloaded,
+                scan: &scan,
+                loaded: &loaded,
+                retry_blocked,
+            },
+            &mut report,
+        )
+        .await?
+    };
 
     status.phase = SyncPhase::Finalizing;
     ports.status.progress(status);
@@ -323,13 +364,12 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         }
     }
     advance_baseline(&mut loaded, &plan, &scan, &outcomes)?;
-    persist_cycle(
-        ports,
-        &mut loaded,
-        &commit,
-        &report,
-        &refusals(&plan, &scan, &downloaded, &outcomes),
-    )?;
+    let blocked = if extended {
+        loaded.blocked.clone()
+    } else {
+        refusals(&plan, &scan, &downloaded, &outcomes)
+    };
+    persist_cycle(ports, &mut loaded, &commit, &report, &blocked)?;
     status.last_success_at = loaded.meta.last_success_at;
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
@@ -683,6 +723,16 @@ fn keep_open_units(
         .get(&catalog)
         .map_or_else(BTreeMap::new, catalog_entries);
     let mut units = Vec::new();
+    for (path, pending) in &loaded.meta.unapplied {
+        if pending.is_empty() {
+            match loaded.baseline.get(path) {
+                Some(item) => items.insert(path.clone(), item.clone()),
+                None => items.remove(path),
+            };
+        } else {
+            units.extend(pending.iter().map(|unit| (path.clone(), unit.clone())));
+        }
+    }
     for conflict in &loaded.conflicts {
         let Ok(path) = LogicalPath::parse(&conflict.item) else {
             continue;
@@ -1105,7 +1155,7 @@ async fn commit(
     meta: &mut SyncMeta,
     settings: &nyanpasu_contracts::sync::SyncSettings,
     input: CommitInput<'_>,
-) -> Result<Option<super::commit::CommitId>, CycleError> {
+) -> Result<Option<CommitManifest>, CycleError> {
     let CommitInput {
         plan,
         objects,
@@ -1197,7 +1247,7 @@ async fn commit(
         && meta.baseline_commit.is_some()
         && items == head.items
     {
-        return Ok(Some(head.id.clone()));
+        return Ok(Some(head.clone()));
     }
     let manifest = CommitManifest::new(
         generation,
@@ -1225,7 +1275,7 @@ async fn commit(
         ),
     };
     match store.put(&key, bytes, condition).await {
-        Ok(()) => Ok(Some(manifest.id)),
+        Ok(()) => Ok(Some(manifest)),
         Err(RemoteError::AlreadyExists { .. }) if condition == PutCondition::IfAbsent => Ok(None),
         Err(source) => Err(CycleError::Remote { source }),
     }
@@ -1329,13 +1379,20 @@ fn advance_baseline(
                 && let Some(remote) = &item.remote.document
             {
                 let base = unit_base(documents, &item.logical, remote);
-                advance_agreed(base, local, remote);
+                let pending = advance_agreed(base, local, remote);
+                loaded.meta.unapplied.insert(item.logical.clone(), pending);
                 let sha256 = ObjectId::of(&base.to_canonical_bytes());
                 let codec = scan_codec(&item.logical);
                 baseline.insert(item.logical.clone(), BaselineItem { sha256, codec });
+            } else {
+                loaded
+                    .meta
+                    .unapplied
+                    .insert(item.logical.clone(), Vec::new());
             }
             continue;
         }
+        loaded.meta.unapplied.remove(&item.logical);
         match &item.baseline.sha256 {
             Some(sha) => {
                 baseline.insert(

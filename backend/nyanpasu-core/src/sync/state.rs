@@ -80,6 +80,9 @@ pub struct SyncMeta {
     pub baseline_generation: u64,
     pub baseline_commit: Option<CommitId>,
     pub baseline_ancestors: Vec<CommitId>,
+    /// A fork's ancestor can already contain changes the owner never installed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unapplied: BTreeMap<LogicalPath, Vec<String>>,
     pub last_success_at: Option<i64>,
 }
 

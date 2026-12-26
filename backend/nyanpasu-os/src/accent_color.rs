@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use snafu::{ResultExt as _, Snafu};
 use tokio::sync::OnceCell;
 use zbus::OwnedVariant;
 
@@ -16,21 +17,24 @@ pub struct PortalAccentColor {
     connection: OnceCell<zbus::Connection>,
 }
 
+/// The desktop's preference is not known; it may still have an accent color.
+#[derive(Debug, Snafu)]
+pub enum ReadAccentColorError {
+    #[snafu(display("the settings portal did not answer in time"))]
+    Timeout,
+    #[snafu(display("failed to ask the settings portal for the accent color"))]
+    Portal { source: zbus::Error },
+}
+
 impl PortalAccentColor {
-    /// `#RRGGBB`, or `None` when there is no session bus or portal, or the
-    /// desktop has no accent color.
-    pub async fn read(&self) -> Option<String> {
-        match tokio::time::timeout(PORTAL_TIMEOUT, self.query()).await {
-            Ok(Ok(color)) => to_hex(color),
-            Ok(Err(error)) => {
-                tracing::debug!(%error, "the settings portal has no accent color");
-                None
-            }
-            Err(_) => {
-                tracing::debug!("the settings portal did not answer in time");
-                None
-            }
-        }
+    /// `#RRGGBB`, or `None` when the desktop has no accent color.
+    pub async fn read(&self) -> Result<Option<String>, ReadAccentColorError> {
+        let color = tokio::time::timeout(PORTAL_TIMEOUT, self.query())
+            .await
+            .map_err(|_| ReadAccentColorError::Timeout)?
+            .context(PortalSnafu)?;
+
+        Ok(to_hex(color))
     }
 
     async fn query(&self) -> zbus::Result<(f64, f64, f64)> {

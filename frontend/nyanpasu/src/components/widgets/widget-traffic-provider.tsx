@@ -84,36 +84,11 @@ export function DashboardTrafficProvider({
     return uniqueTrafficReportRequests(widgetConfigs)
   }, [items, configs, configLoading, configReadError])
 
-  if (requests.length === 0) {
-    return (
-      <DashboardTrafficContext.Provider
-        value={{
-          reports: new Map(),
-          retention: undefined,
-          profileNames: undefined,
-          profilesResolved: false,
-        }}
-      >
-        {children}
-      </DashboardTrafficContext.Provider>
-    )
-  }
-
-  return (
-    <DashboardTrafficDataProvider requests={requests}>
-      {children}
-    </DashboardTrafficDataProvider>
-  )
-}
-
-function DashboardTrafficDataProvider({
-  requests,
-  children,
-}: PropsWithChildren<{
-  requests: ReturnType<typeof uniqueTrafficReportRequests>
-}>) {
-  const { query: settingsQuery } = useSettings()
-  const profilesQuery = useProfileListing()
+  // One tree whether or not anything is asked: another one would mount every
+  // widget again once the configuration has been read.
+  const isAsking = requests.length > 0
+  const { query: settingsQuery } = useSettings({ enabled: isAsking })
+  const profilesQuery = useProfileListing({ enabled: isAsking })
   const retention = settingsQuery.isError
     ? undefined
     : settingsQuery.data?.traffic_retention

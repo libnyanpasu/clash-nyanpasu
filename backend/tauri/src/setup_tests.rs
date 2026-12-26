@@ -236,8 +236,12 @@ fn rpc_failure_uses_the_same_dialog_and_exit_boundary() {
     let result = super::run_setup(
         StartupOwners::default(),
         |_| {
-            Err(StartupFailure::from_rpc(
-                &super::UnifiedRpcError::RegisterState,
+            Err(StartupFailure::from_error(
+                FailureKind::Internal,
+                None,
+                &super::Error::RegisterRpc {
+                    source: super::UnifiedRpcError::RegisterState,
+                },
             ))
         },
         &host,

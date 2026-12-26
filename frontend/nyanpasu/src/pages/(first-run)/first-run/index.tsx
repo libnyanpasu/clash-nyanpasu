@@ -66,8 +66,7 @@ export function UsageNoticePage() {
     checked &&
     notice?.kind === 'required' &&
     language !== undefined &&
-    !status.isError &&
-    !status.isFetching
+    !status.isError
 
   const continueToMain = useLockFn(async () => {
     setOpening(true)
@@ -158,7 +157,7 @@ export function UsageNoticePage() {
                 checked={checked}
                 onCheckedChange={(value) => setChecked(value === true)}
                 disabled={
-                  status.isFetching || status.isError || accept.isPending
+                  status.isPending || status.isError || accept.isPending
                 }
                 required
               />

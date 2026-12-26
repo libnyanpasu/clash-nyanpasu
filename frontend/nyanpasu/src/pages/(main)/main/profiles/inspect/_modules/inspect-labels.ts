@@ -95,7 +95,7 @@ export function stepSub(
       ? profiles.get(tag.data.transform_profile_id)
       : undefined
   const type = profile
-    ? PROFILE_TYPE_NAMES[profileTypeOf(profile)]
+    ? PROFILE_TYPE_NAMES[profileTypeOf(profile)]()
     : stepKind(tag)
   return position.total > 1
     ? m.inspect_step_sub_position({ type, ...position })

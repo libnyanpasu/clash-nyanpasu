@@ -24,14 +24,21 @@ import {
 import { routeTree } from './route-tree.gen'
 // installs error reporting before the app runs
 import { reactRootErrorOptions } from './services/error-reporting'
+import { applyWindowBoot } from './services/window-boot'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
+import { applyCachedCustomCss } from '@/utils/custom-css-cache'
 import {
   registerInAppNavigator,
   routerNavigator,
 } from '@/utils/in-app-navigation'
 import { applyDocumentFont, getCachedSystemFont } from '@/utils/system-font'
-import { applyThemeStyle, getCachedTheme } from '@/utils/theme-cache'
+import {
+  applyDocumentThemeMode,
+  applyThemeStyle,
+  getCachedTheme,
+  getCachedThemeMode,
+} from '@/utils/theme-cache'
 import { windowBoot } from '@/utils/window-boot'
 
 if (!window.ResizeObserver) {
@@ -49,23 +56,32 @@ document.addEventListener(
   true,
 )
 
+const runtime = detectRuntime()
+
+// Before any cache below is read: this fills them.
+try {
+  applyWindowBoot(windowBoot)
+} catch (error) {
+  // The queries still ask for everything the shell would have handed over.
+  console.error('failed to apply the window boot data', error)
+}
+
+if (runtime.bridge === 'tauri' && !windowBoot.constants) {
+  console.warn('the shell handed this window no boot data')
+}
+
 // prepare dark mode class on root element before React hydration to avoid FOUC
-const themeMode = windowBoot?.theme?.mode ?? 'system'
-document.documentElement.classList.toggle(
-  'dark',
-  themeMode === 'system'
-    ? window.matchMedia('(prefers-color-scheme: dark)').matches
-    : themeMode === 'dark',
-)
+applyDocumentThemeMode(getCachedThemeMode())
 
 // apply the cached font preference before the first paint to avoid a font swap
 applyDocumentFont(getCachedSystemFont())
 
-// and the theme's colors, the shell's or else the last ones shown, which also
-// places its style element before any user CSS
-applyThemeStyle(windowBoot?.theme?.palette ?? getCachedTheme())
+// and the theme's colors, which also places its style element before any user
+// CSS
+applyThemeStyle(getCachedTheme())
 
-const runtime = detectRuntime()
+// the user's CSS follows it, as last resolved
+applyCachedCustomCss()
 
 // Set up a Router instance. The LuCI dialog keeps its route in memory: its
 // document URL is one fixed endpoint, so the address bar cannot hold a route.

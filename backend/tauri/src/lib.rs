@@ -525,8 +525,9 @@ pub fn run() -> std::process::ExitCode {
 
                     install_panic_hook(Some(app.handle().clone()));
                     resolve::resolve_setup(app);
-                    setup::setup_unified_rpc(app, owners)
-                        .map_err(|error| startup_failure::StartupFailure::from_rpc(&error))?;
+                    setup::start_remote_access(
+                        &app.state::<nyanpasu_core::client::NyanpasuClient>(),
+                    );
 
                     if let Some(url) = &custom_scheme {
                         desktop::deep_link::deliver(app.handle(), url);

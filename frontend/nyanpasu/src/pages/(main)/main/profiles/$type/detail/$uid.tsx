@@ -177,7 +177,7 @@ function RouteComponent() {
               <Button variant="stroked" asChild>
                 <Link to="/main/profiles/$type" params={{ type }}>
                   {m.profile_detail_back({
-                    destination: PROFILE_TYPE_NAMES[type as ProfileType],
+                    destination: PROFILE_TYPE_NAMES[type as ProfileType](),
                   })}
                 </Link>
               </Button>
@@ -187,7 +187,7 @@ function RouteComponent() {
               <PageTitle
                 title={currentProfile.name}
                 backLabel={m.profile_detail_back({
-                  destination: PROFILE_TYPE_NAMES[type as ProfileType],
+                  destination: PROFILE_TYPE_NAMES[type as ProfileType](),
                 })}
                 onBack={goBack}
                 // The column is narrower than the page, so the backdrop

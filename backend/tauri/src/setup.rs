@@ -209,6 +209,8 @@ pub(crate) enum Error {
     SpawnShellUi {
         source: crate::desktop::shell_ui::Error,
     },
+    #[snafu(display("failed to register the unified RPC"))]
+    RegisterRpc { source: UnifiedRpcError },
     #[snafu(display("failed to install widget"))]
     InstallWidget {
         source: crate::adapters::ui_effects::adapters::InstallError,
@@ -681,8 +683,12 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             nyanpasu_rpc::ports::AccentColorQuery::accent_color(&*accent_color).await;
         }));
     }
+    // Before the window manager, so no window exists that cannot call it.
+    let desktop_rpc = register_unified_rpc(app, &client, owners).context(RegisterRpcSnafu)?;
     app.manage(crate::window::WindowManager::new(
         app_handle.clone(),
+        client.clone(),
+        desktop_rpc,
         accent_color.clone(),
     ));
     app.manage(crate::desktop::section_windows::SectionWindows::default());
@@ -822,12 +828,13 @@ pub(crate) enum UnifiedRpcError {
     RegisterState,
 }
 
-/// Registers the unified RPC command table after `resolve_setup` has managed
-/// storage and the other Tauri state dependencies.
-pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
+/// Registers the unified RPC command table and the routes the remote-access
+/// listeners serve. Listens on nothing: see [`start_remote_access`].
+fn register_unified_rpc<M: tauri::Manager<tauri::Wry>>(
     app: &M,
+    client: &NyanpasuClient,
     owners: &StartupOwners,
-) -> Result<(), UnifiedRpcError> {
+) -> Result<crate::unified_rpc::native::DesktopRpc, UnifiedRpcError> {
     let dependencies = nyanpasu_rpc::registry::RpcDependencies {
         icon_files: Some(Arc::new(crate::adapters::rpc_host::DesktopIconFiles)),
         core_directory: Some(Arc::new(crate::adapters::rpc_host::DesktopCoreDirectory)),
@@ -839,7 +846,7 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         audit: nyanpasu_rpc::audit::RpcAudit::new(Arc::new(
             nyanpasu_rpc::audit::TracingRpcAuditSink,
         )),
-        client: (*app.state::<NyanpasuClient>()).clone(),
+        client: client.clone(),
         storage: (*app.state::<nyanpasu_core::storage::Storage>()).clone(),
         paths: (*app.state::<PathResolver>()).clone(),
         events: (*app.state::<nyanpasu_rpc::events::EventBus>()).clone(),
@@ -869,9 +876,22 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
     app.state::<Arc<nyanpasu_rpc::local::control::RpcLocalRoutes>>()
         .install(&rpc)
         .context(InstallLocalRoutesSnafu)?;
-    // The routes exist now, so both listeners can follow the persisted remote-access settings.
-    // A listener that cannot start degrades the feature, never the application's startup.
-    match tauri::async_runtime::block_on(app.state::<NyanpasuClient>().reconcile_remote_access()) {
+    let desktop = crate::unified_rpc::native::DesktopRpc::new(
+        rpc,
+        owners.tasks.clone(),
+        owners.shutdown.clone(),
+    )
+    .context(BuildRpcSnafu)?;
+    snafu::ensure!(app.manage(desktop.clone()), RegisterStateSnafu);
+    Ok(desktop)
+}
+
+/// Lets both listeners follow the persisted remote-access settings. It reads
+/// certificates and binds ports, so the first window does not wait for it. A
+/// listener that cannot start degrades the feature, never the application's
+/// startup.
+pub(crate) fn start_remote_access(client: &NyanpasuClient) {
+    match tauri::async_runtime::block_on(client.reconcile_remote_access()) {
         Ok(outcome) => {
             for degradation in outcome.degradations() {
                 tracing::warn!(message = %degradation.message, "remote-access listener startup degraded");
@@ -879,14 +899,6 @@ pub(crate) fn setup_unified_rpc<M: tauri::Manager<tauri::Wry>>(
         }
         Err(error) => tracing::warn!(%error, "remote-access listener startup failed"),
     }
-    let desktop = crate::unified_rpc::native::DesktopRpc::new(
-        rpc,
-        owners.tasks.clone(),
-        owners.shutdown.clone(),
-    )
-    .context(BuildRpcSnafu)?;
-    snafu::ensure!(app.manage(desktop), RegisterStateSnafu);
-    Ok(())
 }
 
 /// Facilities supplied by the desktop composition, not per-call authorization.

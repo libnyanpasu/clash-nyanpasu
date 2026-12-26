@@ -256,7 +256,9 @@ const WidgetRender = () => {
       const dashboardItem = item as DashboardItem
       const definition = getWidgetDefinition(dashboardItem.type)
 
-      if (configLoading || configReadError) {
+      // The last known configuration paints until the saved one is read, as the
+      // layout does; only a failed read leaves nothing to show.
+      if (configReadError) {
         return (
           <WidgetItem
             id={item.id}
@@ -270,9 +272,7 @@ const WidgetRender = () => {
                 className="size-full justify-center text-sm"
                 role="status"
               >
-                {configReadError
-                  ? m.dashboard_widget_config_load_failed()
-                  : m.dashboard_widget_config_loading()}
+                {m.dashboard_widget_config_load_failed()}
               </CardContent>
             </Card>
           </WidgetItem>

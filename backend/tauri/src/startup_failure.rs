@@ -148,10 +148,6 @@ impl StartupFailure {
         Self::from_error(kind, path, error)
     }
 
-    pub(crate) fn from_rpc(error: &setup::UnifiedRpcError) -> Self {
-        Self::from_error(FailureKind::Internal, None, error)
-    }
-
     pub(crate) fn from_error(
         kind: FailureKind,
         path: Option<PathBuf>,

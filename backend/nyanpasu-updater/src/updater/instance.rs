@@ -187,7 +187,7 @@ impl UpdaterBackend for HttpUpdaterBackend {
         let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)?;
         let plan = tokio::select! {
             result = async {
-                let platform = serde_json::from_value(shared::get_arch()?.into())?;
+                let platform = crate::catalog::CoreCatalog::native_platform()?;
                 let catalog = crate::catalog::CoreCatalog::refresh(&client, cache.as_std_path(), platform).await?;
                 Ok::<_,anyhow::Error>(catalog.plan_core(&client,core_type,None,&policy,None,None).await?)
             } => result?,

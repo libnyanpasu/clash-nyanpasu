@@ -1,6 +1,5 @@
 import { readdirSync } from 'node:fs'
 import {
-  chmod,
   copyFile,
   mkdir,
   mkdtemp,
@@ -12,13 +11,11 @@ import {
 } from 'node:fs/promises'
 import * as path from 'node:path'
 import AdmZip from 'adm-zip'
-import { runCommand } from '../shared/command.ts'
 import { pathExists } from '../shared/path-exists.ts'
 import {
   downloadFile,
   extractTarGz,
   extractZip,
-  gunzipFile,
   type DebugLog,
 } from './download.ts'
 import {
@@ -26,7 +23,6 @@ import {
   type EnableLoopbackAsset,
   type EnableLoopbackInfo,
 } from './enable-loopback.ts'
-import { normalizeArch, normalizePlatform } from './platform.ts'
 import type {
   BinInfo,
   DownloadProgress,
@@ -41,37 +37,6 @@ export interface ResourceResolverOptions {
   platform: string
   arch: string
   debugLog?: DebugLog
-  warnLog?: DebugLog
-  runMeowVersion?: (executablePath: string) => Promise<string>
-}
-
-export async function resolveResource(
-  context: ResourceResolverOptions,
-  binInfo: { file: string; downloadURL: string; version?: string },
-  options?: ResolveOptions,
-): Promise<ResolveInfo> {
-  const { file, downloadURL, version } = binInfo
-  const targetPath = path.join(context.resourcesDir, file)
-  const debugLog = context.debugLog ?? (() => {})
-
-  if (!options?.force && (await pathExists(targetPath))) {
-    return {
-      file,
-      version,
-      size: (await stat(targetPath)).size,
-      cached: true,
-    }
-  }
-
-  await mkdir(context.resourcesDir, { recursive: true })
-  const { size, speed } = await downloadFile(
-    downloadURL,
-    targetPath,
-    (progress) => options?.onProgress?.({ ...progress, version }),
-    debugLog,
-  )
-  debugLog(`resolve ${file} finished`)
-  return { file, version, size, speed, cached: false }
 }
 
 async function readVersionStamp(stampPath: string): Promise<string | null> {
@@ -172,131 +137,13 @@ async function resolveEnableLoopbackAsset(
   }
 }
 
-function hasExecutableFormat(bytes: Uint8Array, platform: string): boolean {
-  if (platform === 'win32') return bytes[0] === 0x4d && bytes[1] === 0x5a
-  if (platform === 'linux') {
-    return (
-      bytes[0] === 0x7f &&
-      bytes[1] === 0x45 &&
-      bytes[2] === 0x4c &&
-      bytes[3] === 0x46
-    )
-  }
-  if (platform === 'darwin') {
-    const magic = Array.from(bytes.slice(0, 4))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('')
-    return [
-      'cffaedfe',
-      'cefaedfe',
-      'feedfacf',
-      'feedface',
-      'cafebabe',
-    ].includes(magic)
-  }
-  return false
-}
-
-export function assertMeowVersion(
-  output: string,
-  expectedVersion: string,
-): void {
-  const actualVersion = output.trim().split(/\s+/).at(-1)
-  if (!actualVersion) throw new Error('meow -v returned no version')
-
-  if (expectedVersion.startsWith('alpha-')) {
-    const expectedSha = expectedVersion.slice('alpha-'.length)
-    if (!actualVersion.endsWith(`-alpha+${expectedSha}`)) {
-      throw new Error(`unexpected Meow alpha version: ${actualVersion}`)
-    }
-  } else if (
-    actualVersion.replace(/^v/, '') !== expectedVersion.replace(/^v/, '')
-  ) {
-    throw new Error(`unexpected Meow version: ${actualVersion}`)
-  }
-}
-
-async function verifyMeowExecutable(
-  executablePath: string,
-  platform: string,
-  arch: string,
-  version: string,
-  runVersion = runMeowVersion,
-): Promise<void> {
-  const bytes = await readFile(executablePath)
-  if (!hasExecutableFormat(bytes, platform)) {
-    throw new Error(`invalid ${platform} executable format for Meow`)
-  }
-
-  if (
-    platform !== normalizePlatform(process.platform) ||
-    arch !== normalizeArch(process.arch)
-  ) {
-    return
-  }
-
-  const output = (await runVersion(executablePath)).trim()
-  if (!output) throw new Error('meow -v returned no version')
-  assertMeowVersion(output, version)
-}
-
-async function runMeowVersion(executablePath: string): Promise<string> {
-  const result = await runCommand(executablePath, {
-    args: ['-v'],
-    stdout: 'piped',
-    stderr: 'piped',
-  })
-  const output = result.stdout.toString('utf8').trim()
-  if (result.code !== 0 || !output) {
-    const stderr = result.stderr.toString('utf8').trim()
-    throw new Error(`meow -v failed (${result.code}): ${stderr}`)
-  }
-  return output
-}
-
 export async function resolveSidecar(
   context: ResourceResolverOptions,
   binInfo: BinInfo | Promise<BinInfo>,
   options?: ResolveOptions,
 ): Promise<ResolveInfo> {
-  const info = await binInfo
-  const debugLog = context.debugLog ?? (() => {})
-  const warnLog = context.warnLog ?? debugLog
-  let primaryErr: unknown
-
-  try {
-    return await materializeSidecar(context, info, options)
-  } catch (err) {
-    primaryErr = err
-  }
-
-  if (info.refresh) {
-    try {
-      const refreshed = await info.refresh()
-      debugLog(`retrying ${info.name} with version ${refreshed.version}`)
-      return await materializeSidecar(context, refreshed, options)
-    } catch (refreshErr) {
-      debugLog(`failed to refresh ${info.name}: ${String(refreshErr)}`)
-    }
-  }
-
-  if (options?.allowFallback && info.fallback) {
-    const fallback = await info.fallback()
-    warnLog(
-      `${info.name} rolling release unavailable, falling back to stable ${fallback.version ?? ''}`.trim(),
-    )
-    return await materializeSidecar(context, fallback, options)
-  }
-
-  throw primaryErr
-}
-
-async function materializeSidecar(
-  context: ResourceResolverOptions,
-  binInfo: BinInfo,
-  options?: ResolveOptions,
-): Promise<ResolveInfo> {
-  const { name, version, targetFile, tmpFile, exeFile, downloadURL } = binInfo
+  const { name, version, targetFile, tmpFile, exeFile, downloadURL } =
+    await binInfo
   const sidecarPath = path.join(context.sidecarDir, targetFile)
   const versionStampPath = `${sidecarPath}.version`
   const debugLog = context.debugLog ?? (() => {})
@@ -304,15 +151,9 @@ async function materializeSidecar(
   await mkdir(context.sidecarDir, { recursive: true })
 
   // These cached targets are only trusted alongside a matching version stamp
-  // written after successful materialization.
-  const needsVersionStamp = ['nyanpasu-service', 'meow', 'meow-alpha'].includes(
-    name,
-  )
-  const cachedTargetIsValid = needsVersionStamp
-    ? (await pathExists(sidecarPath)) &&
-      (await readVersionStamp(versionStampPath)) === version
-    : await pathExists(sidecarPath)
-
+  const cachedTargetIsValid =
+    (await pathExists(sidecarPath)) &&
+    (await readVersionStamp(versionStampPath)) === version
   if (!options?.force && cachedTargetIsValid) {
     return {
       file: targetFile,
@@ -343,58 +184,18 @@ async function materializeSidecar(
       size = (await stat(tempFile)).size
     }
 
-    const isMeow = name === 'meow' || name === 'meow-alpha'
     if (tmpFile.endsWith('.zip')) {
-      const extractedExe = await extractZip(tempFile, tempDir, name, debugLog)
-      await rename(extractedExe, tempExe)
-      if (!isMeow) await rename(tempExe, sidecarPath)
-    } else if (tmpFile.endsWith('.tar.gz')) {
-      await extractTarGz(tempFile, tempDir)
-      if (!isMeow) await rename(tempExe, sidecarPath)
-    } else if (tmpFile.endsWith('.gz')) {
-      await gunzipFile(tempFile, sidecarPath)
-      await chmod(sidecarPath, 0o755)
+      const extracted = await extractZip(tempFile, tempDir, name, debugLog)
+      await rename(extracted, sidecarPath)
     } else {
-      await rename(tempFile, sidecarPath)
-      if (context.platform !== 'win32') await chmod(sidecarPath, 0o755)
-    }
-
-    if (isMeow) {
-      if (context.platform !== 'win32') {
-        await chmod(tempExe, 0o755)
-      }
-      if (!version) throw new Error(`missing version for ${name}`)
-      await verifyMeowExecutable(
-        tempExe,
-        context.platform,
-        context.arch,
-        version,
-        context.runMeowVersion,
-      )
+      await extractTarGz(tempFile, tempDir)
       await rename(tempExe, sidecarPath)
     }
-
-    if (needsVersionStamp && version) {
-      await writeFile(versionStampPath, version)
-    }
-
+    await writeFile(versionStampPath, version)
     debugLog(`resolve ${name} finished`)
     return { file: targetFile, version, size, speed, cached: false }
-  } catch (err) {
-    if (!needsVersionStamp) {
-      try {
-        await rm(sidecarPath)
-      } catch {
-        // ignore
-      }
-    }
-    throw err
   } finally {
-    try {
-      await rm(tempDir, { recursive: true })
-    } catch {
-      // ignore
-    }
+    await rm(tempDir, { recursive: true, force: true })
   }
 }
 

@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -6,11 +5,11 @@ import figlet from 'figlet'
 import { runCommand } from '../shared/command.ts'
 import { colorize, consola } from '../shared/logger.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
-import { createBinaryResolvers } from './binaries.ts'
+import { getNyanpasuServiceInfo } from './binaries.ts'
 import { prepareCliSidecarAndCompletions, type CliBuildProfile } from './cli.ts'
 import { getEnableLoopbackInfo } from './enable-loopback.ts'
 import { resolveFixedWebview } from './fixed-webview.ts'
-import { normalizeArch, normalizePlatform } from './platform.ts'
+import { mapArch, normalizeArch, normalizePlatform } from './platform.ts'
 import {
   formatProgressSize,
   formatResolveInfo,
@@ -20,11 +19,10 @@ import {
 import {
   resolveEnableLoopback,
   resolveEnableLoopbackBootstrapper,
-  resolveResource,
   resolveSidecar,
   resolveWintun,
 } from './resources.ts'
-import type { DownloadProgress, ResolveInfo, VersionManifest } from './types.ts'
+import type { DownloadProgress, ResolveInfo } from './types.ts'
 import { resolveVCRedist } from './vc-redist.ts'
 import { normalizeVersion } from './versions.ts'
 
@@ -40,7 +38,6 @@ interface CheckArgs {
 
 export interface TaskRunContext {
   onProgress?: (progress: DownloadProgress) => void
-  allowFallback: boolean
 }
 
 export interface Task {
@@ -71,15 +68,100 @@ export function computeRetryDelayMs(
   return Math.round(cap * (0.5 + random() * 0.5))
 }
 
-export function filterTasks(
-  tasks: readonly Task[],
+interface ManifestTask {
+  name: string
+  alpha?: boolean
+  resource: string
+  output: string
+}
+
+export function manifestTasks(
+  dirs: { sidecarDir: string; resourcesDir: string },
+  sidecarHost: string,
+): ManifestTask[] {
+  const suffix = sidecarHost.includes('windows') ? '.exe' : ''
+  const cores = [
+    'mihomo',
+    'mihomo-alpha',
+    'clash-rs',
+    'clash-rs-alpha',
+    'meow',
+    'meow-alpha',
+  ]
+  return [
+    ...cores.map((name) => ({
+      name,
+      resource: name,
+      alpha: name.endsWith('-alpha'),
+      output: path.join(dirs.sidecarDir, `${name}-${sidecarHost}${suffix}`),
+    })),
+    {
+      name: 'mmdb',
+      resource: 'country_mmdb',
+      output: path.join(dirs.resourcesDir, 'Country.mmdb'),
+    },
+    {
+      name: 'geoip',
+      resource: 'geoip',
+      output: path.join(dirs.resourcesDir, 'geoip.dat'),
+    },
+    {
+      name: 'geosite',
+      resource: 'geosite',
+      output: path.join(dirs.resourcesDir, 'geosite.dat'),
+    },
+  ]
+}
+
+export function manifestCommand(
+  tasks: readonly (Task | ManifestTask)[],
+  rustHost: string,
+  platform: string,
+  arch: string,
+  force = false,
+): string[] | undefined {
+  const assets = tasks.filter((task) => 'resource' in task)
+  if (!assets.length) return undefined
+  return [
+    'run',
+    '--locked',
+    '--manifest-path',
+    'backend/Cargo.toml',
+    '--target',
+    rustHost,
+    '-p',
+    'nyanpasu-updater',
+    '--features',
+    'prepare-cli',
+    '--bin',
+    'nyanpasu-manifest-prepare',
+    '--',
+    '--platform',
+    mapArch(platform, arch),
+    '--cache',
+    path.join(WORKSPACE_ROOT, 'backend/tauri/tmp/manifest/catalog.json'),
+    ...(force ? ['--force'] : []),
+    ...assets.flatMap(({ resource, output }) => [
+      '--asset',
+      `${resource}=${output}`,
+    ]),
+  ]
+}
+
+export function filterTasks<
+  T extends Pick<
+    Task,
+    'name' | 'alpha' | 'winOnly' | 'nsisOnly' | 'fixedWebviewOnly'
+  >,
+>(
+  tasks: readonly T[],
   options: {
     platform: string
     skipAlpha?: boolean
     nsis?: boolean
     only?: string
   },
-): Task[] {
+): T[] {
   let active = tasks.filter(
     (task) => !task.winOnly || options.platform === 'win32',
   )
@@ -136,7 +218,6 @@ export async function runTask(
         task.version ? { version: task.version } : {},
       )
       const info = await task.func({
-        allowFallback: isLastAttempt,
         onProgress: (download) => {
           progress.update(task.name, 'Pulling', {
             version: normalizeVersion(download.version) ?? task.version,
@@ -186,7 +267,7 @@ async function main(
   }).values as CheckArgs,
 ): Promise<void> {
   const force = args.force
-  const arch = args.arch ?? normalizeArch(process.arch)
+  const arch = normalizeArch(args.arch ?? process.arch)
   const platform = normalizePlatform(process.platform)
   const debug = process.env['LOG_LEVEL'] !== undefined
   const debugLog = (message: string) => {
@@ -206,17 +287,6 @@ async function main(
   debugLog(colorize`platform {yellow ${platform}}`)
   debugLog(colorize`arch {yellow ${arch}}`)
 
-  const versionManifest = JSON.parse(
-    await readFile(path.join(WORKSPACE_ROOT, 'manifest/version.json'), 'utf8'),
-  ) as VersionManifest
-  const binary = createBinaryResolvers({
-    versionManifest,
-    sidecarHost,
-    platform,
-    arch,
-    workspaceRoot: WORKSPACE_ROOT,
-    debugLog,
-  })
   const resourceContext = {
     resourcesDir: path.join(WORKSPACE_ROOT, 'backend/tauri/resources'),
     sidecarDir: path.join(WORKSPACE_ROOT, 'backend/tauri/sidecar'),
@@ -224,67 +294,9 @@ async function main(
     platform,
     arch,
     debugLog,
-    warnLog: (message: string) => consola.warn(message),
   }
-  const tasks: Task[] = [
-    {
-      name: 'mihomo',
-      version: versionManifest.latest.mihomo,
-      func: ({ onProgress }) =>
-        resolveSidecar(resourceContext, binary.mihomo(), { force, onProgress }),
-      retry: 5,
-    },
-    {
-      name: 'mihomo-alpha',
-      alpha: true,
-      func: ({ onProgress, allowFallback }) =>
-        resolveSidecar(resourceContext, binary.mihomoAlpha(), {
-          force,
-          onProgress,
-          allowFallback,
-        }),
-      retry: 5,
-    },
-    {
-      name: 'clash-rs',
-      version: versionManifest.latest.clash_rs,
-      func: ({ onProgress }) =>
-        resolveSidecar(resourceContext, binary.clashRs(), {
-          force,
-          onProgress,
-        }),
-      retry: 5,
-    },
-    {
-      name: 'clash-rs-alpha',
-      alpha: true,
-      func: ({ onProgress, allowFallback }) =>
-        resolveSidecar(resourceContext, binary.clashRsAlpha(), {
-          force,
-          onProgress,
-          allowFallback,
-        }),
-      retry: 5,
-    },
-    {
-      name: 'meow',
-      version: versionManifest.latest.meow,
-      func: ({ onProgress }) =>
-        resolveSidecar(resourceContext, binary.meow(), { force, onProgress }),
-      retry: 5,
-    },
-    {
-      name: 'meow-alpha',
-      alpha: true,
-      version: versionManifest.latest.meow_alpha,
-      func: ({ onProgress, allowFallback }) =>
-        resolveSidecar(resourceContext, binary.meowAlpha(), {
-          force,
-          onProgress,
-          allowFallback,
-        }),
-      retry: 5,
-    },
+  const tasks: (Task | ManifestTask)[] = [
+    ...manifestTasks(resourceContext, sidecarHost),
     {
       name: 'wintun',
       func: ({ onProgress }) =>
@@ -329,10 +341,14 @@ async function main(
     {
       name: 'nyanpasu-service',
       func: ({ onProgress }) =>
-        resolveSidecar(resourceContext, binary.nyanpasuService(), {
-          force,
-          onProgress,
-        }),
+        resolveSidecar(
+          resourceContext,
+          getNyanpasuServiceInfo(WORKSPACE_ROOT, sidecarHost, debugLog),
+          {
+            force,
+            onProgress,
+          },
+        ),
       retry: 5,
     },
     {
@@ -354,48 +370,6 @@ async function main(
           debugLog,
         }),
       retry: 1,
-    },
-    {
-      name: 'mmdb',
-      func: ({ onProgress }) =>
-        resolveResource(
-          resourceContext,
-          {
-            file: 'Country.mmdb',
-            downloadURL:
-              'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb',
-          },
-          { force, onProgress },
-        ),
-      retry: 5,
-    },
-    {
-      name: 'geoip',
-      func: ({ onProgress }) =>
-        resolveResource(
-          resourceContext,
-          {
-            file: 'geoip.dat',
-            downloadURL:
-              'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat',
-          },
-          { force, onProgress },
-        ),
-      retry: 5,
-    },
-    {
-      name: 'geosite',
-      func: ({ onProgress }) =>
-        resolveResource(
-          resourceContext,
-          {
-            file: 'geosite.dat',
-            downloadURL:
-              'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat',
-          },
-          { force, onProgress },
-        ),
-      retry: 5,
     },
     {
       name: 'enableLoopback',
@@ -421,12 +395,31 @@ async function main(
     },
   ]
 
-  const activeTasks = filterTasks(tasks, {
+  const selected = filterTasks(tasks, {
     platform,
     skipAlpha: args['skip-alpha'],
     nsis: args.nsis,
     only: args.only,
   })
+  const command = manifestCommand(selected, rustHost, platform, arch, force)
+  if (command) {
+    if (
+      process.env['CI'] &&
+      sidecarHost === rustHost &&
+      arch === normalizeArch(process.arch)
+    ) {
+      command.push('--probe')
+    }
+    const result = await runCommand('cargo', {
+      args: command,
+      cwd: WORKSPACE_ROOT,
+      stdout: 'inherit',
+      stderr: 'inherit',
+    })
+    if (!result.success) throw new Error('Signed resource preparation failed')
+  }
+  const activeTasks = selected.filter((task) => 'func' in task)
+  if (!activeTasks.length) return
   const progress = new ProgressRenderer(
     activeTasks.map((task) => task.name),
     consola,

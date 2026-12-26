@@ -33,6 +33,21 @@ pub enum SlotUnavailable {
 }
 
 impl CoreCatalog {
+    /// The platform of this executable. Cross builds must pass their target separately.
+    pub fn native_platform() -> anyhow::Result<manifest_metadata::SupportedPlatform> {
+        use manifest_metadata::SupportedPlatform;
+        use std::env::consts::{ARCH, OS};
+        Ok(match (OS, ARCH) {
+            ("windows", "x86_64") => SupportedPlatform::WindowsX86_64,
+            ("windows", "aarch64") => SupportedPlatform::WindowsArm64,
+            ("linux", "x86_64") => SupportedPlatform::LinuxAmd64,
+            ("linux", "aarch64") => SupportedPlatform::LinuxAarch64,
+            ("macos", "x86_64") => SupportedPlatform::DarwinX64,
+            ("macos", "aarch64") => SupportedPlatform::DarwinArm64,
+            _ => anyhow::bail!("unsupported platform {OS}-{ARCH}"),
+        })
+    }
+
     /// Return only the supported channel's variants for the catalog platform.
     pub fn variants(&self, slot: ClashCore) -> Result<Vec<&ResourceVariant>, SlotUnavailable> {
         let resource = self

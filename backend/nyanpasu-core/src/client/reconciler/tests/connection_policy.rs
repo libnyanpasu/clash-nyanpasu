@@ -521,10 +521,10 @@ async fn profile_activation_and_deselection_interrupt_only_actual_current_change
                 .is_empty()
         );
         assert!(f.calls.events.lock().unwrap().is_empty());
-        assert!(f.client.delete_profile(uid.clone()).await.is_err());
-        assert!(f.calls.events.lock().unwrap().is_empty());
-        f.calls.events.lock().unwrap().clear();
-        assert_eq!(f.client.get_profiles().await.unwrap().current, Some(uid));
+        assert_eq!(
+            f.client.get_profiles().await.unwrap().current,
+            Some(uid.clone())
+        );
         assert!(
             f.client
                 .activate_profile(None)
@@ -535,6 +535,30 @@ async fn profile_activation_and_deselection_interrupt_only_actual_current_change
         );
         assert_eq!(*f.calls.events.lock().unwrap(), ["reconcile", "close"]);
         assert!(f.client.get_profiles().await.unwrap().current.is_none());
+
+        f.calls.events.lock().unwrap().clear();
+        assert!(
+            f.client
+                .activate_profile(Some(uid.clone()))
+                .await
+                .unwrap()
+                .degradations()
+                .is_empty()
+        );
+        assert_eq!(*f.calls.events.lock().unwrap(), ["reconcile", "close"]);
+        f.calls.events.lock().unwrap().clear();
+        assert!(
+            f.client
+                .delete_profile(uid)
+                .await
+                .unwrap()
+                .degradations()
+                .is_empty()
+        );
+        assert_eq!(*f.calls.events.lock().unwrap(), ["reconcile", "close"]);
+        let after = f.client.get_profiles().await.unwrap();
+        assert!(after.current.is_none());
+        assert!(after.items.is_empty());
     })
     .await;
 }

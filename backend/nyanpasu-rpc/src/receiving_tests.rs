@@ -245,7 +245,6 @@ cases!(
         } else {
             vec![]
         },
-        current: present,
         global_transforms: present,
     },
     ProfileIdCollision {

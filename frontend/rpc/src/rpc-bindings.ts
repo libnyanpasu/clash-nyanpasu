@@ -11662,8 +11662,6 @@ export type ProfilesError_Deserialize =
       kind: 'profile_in_use'
       uid: ProfileId
       referrers: ProfileId[]
-      /**  Referenced by the document-level `current` selection. */
-      current: boolean
       /**  Referenced by the document-level `global_transforms` list. */
       global_transforms: boolean
     }
@@ -11731,8 +11729,6 @@ export type ProfilesError_Serialize =
       kind: 'profile_in_use'
       uid: ProfileId
       referrers: ProfileId[]
-      /**  Referenced by the document-level `current` selection. */
-      current: boolean
       /**  Referenced by the document-level `global_transforms` list. */
       global_transforms: boolean
     }

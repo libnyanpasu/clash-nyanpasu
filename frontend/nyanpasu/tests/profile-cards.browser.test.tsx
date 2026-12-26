@@ -17,6 +17,7 @@ import ProfilesHeader from '@/pages/(main)/main/profiles/$type/_modules/profiles
 import ProfilesList from '@/pages/(main)/main/profiles/$type/_modules/profiles-list'
 import { m } from '@/paraglide/messages'
 import { getLocale, overwriteGetLocale } from '@/paraglide/runtime'
+import { ask } from '@/utils/notification'
 import { DragDropProvider } from '@dnd-kit/react'
 import type { ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
@@ -244,6 +245,11 @@ test.for(['en', 'zh-cn'] as const)(
     await expect.poll(() => edits).toEqual(['remote'])
     // Dragging is disabled, but the active card still has a context menu.
     await userEvent.click(card('remote'), { button: 'right', force: true })
+    await expect
+      .element(
+        page.getByRole('menuitem', { name: m.profile_deactivate_title() }),
+      )
+      .toBeVisible()
     await expect
       .element(page.getByRole('menuitem', { name: m.profile_delete_title() }))
       .toBeVisible()
@@ -547,3 +553,121 @@ test.for(['javascript', 'lua'] as const)(
       .toBeVisible()
   },
 )
+
+test('deactivates and deletes the last active profile from the card', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(1200, 900)
+  vi.stubGlobal('isTauri', true)
+  const remote = profile('remote', true)
+  let items: ProfileItem_Serialize[] = [remote]
+  let current: string | null = 'remote'
+  const activations: Array<string | null> = []
+  const deletions: string[] = []
+  vi.mocked(ask).mockReset()
+  vi.mocked(ask).mockResolvedValueOnce(true)
+
+  mockIPC(
+    (command, args) => {
+      const wire = args as {
+        method: string
+        params: { uid: string | null }
+      }
+      const method = command === 'call_rpc' ? wire.method : command
+      if (method === 'get_storage_item') return { value: null, revision: 0 }
+      if (method === 'get_profiles' || method === 'get_profiles_listing')
+        return { current, items, global_transforms: [], valid: [] }
+      if (method === 'activate_profile') {
+        current = wire.params.uid
+        activations.push(wire.params.uid)
+        return { status: 'committed', value: null }
+      }
+      if (method === 'delete_profile') {
+        const uid = wire.params.uid!
+        deletions.push(uid)
+        items = items.filter((item) => item.uid !== uid)
+        if (current === uid) current = null
+        return { status: 'committed', value: null }
+      }
+      if (method === 'delete_clash_connections')
+        return { status: 'committed', value: null }
+      throw new Error(`Unexpected RPC ${method}`)
+    },
+    { shouldMockEvents: true },
+  )
+
+  const queries = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const container = document.createElement('div')
+  container.style.width = '960px'
+  document.body.append(container)
+  const root = createRoot(container)
+  const route = createRootRoute({
+    component: () => (
+      <TestQueryProvider client={queries}>
+        <BlockTaskProvider>
+          <TooltipProvider>
+            <SharedTooltip>
+              <ImportUrlProvider>
+                <SnackbarProvider>
+                  <ContextMenuProvider>
+                    <div>
+                      <ProfilesLayoutProvider>
+                        <ProfilesDndProvider>
+                          <ScrollArea>
+                            <ProfilesList className="p-4 pt-0" />
+                          </ScrollArea>
+                        </ProfilesDndProvider>
+                      </ProfilesLayoutProvider>
+                    </div>
+                  </ContextMenuProvider>
+                </SnackbarProvider>
+              </ImportUrlProvider>
+            </SharedTooltip>
+          </TooltipProvider>
+        </BlockTaskProvider>
+      </TestQueryProvider>
+    ),
+  })
+  const router = createRouter({
+    routeTree: route,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  root.render(<RouterProvider router={router} />)
+  onTestFinished(() => {
+    root.unmount()
+    container.remove()
+    queries.clear()
+    vi.unstubAllGlobals()
+  })
+
+  const card = () =>
+    container.querySelector<HTMLElement>('[data-profile-uid="remote"]')
+
+  await expect.poll(() => card()?.dataset.active).toBe('true')
+
+  const deactivateButton = card()!.querySelector<HTMLButtonElement>(
+    `button[aria-label="${m.profile_deactivate_title()}"]`,
+  )!
+  deactivateButton.click()
+  await expect.poll(() => activations).toEqual([null])
+  await expect.poll(() => card()?.dataset.active).toBeUndefined()
+
+  const activateButton = card()!.querySelector<HTMLButtonElement>(
+    `button[aria-label="${m.profile_active_title()}"]`,
+  )!
+  activateButton.click()
+  await expect.poll(() => card()?.dataset.active).toBe('true')
+
+  await userEvent.click(card()!, { button: 'right', force: true })
+  await page.getByRole('menuitem', { name: m.profile_delete_title() }).click()
+  await expect.poll(() => deletions).toEqual(['remote'])
+  expect(vi.mocked(ask)).toHaveBeenCalledWith(
+    m.profile_detail_delete_confirm_active({ name: remote.name }),
+    expect.objectContaining({ title: m.profile_delete_title() }),
+  )
+  await expect
+    .poll(() => container.textContent)
+    .toContain(m.profile_empty_list_message())
+})

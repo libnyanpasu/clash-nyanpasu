@@ -2512,15 +2512,29 @@ mod tests {
             .set_current(Some(ProfileId("cfg1".into())))
             .await
             .unwrap();
-        let err = client.delete(ProfileId("cfg1".into())).await.unwrap_err();
-        assert!(matches!(err, ProfilesError::ProfileInUse { .. }));
+        let report = client.delete(ProfileId("cfg1".into())).await.unwrap();
+        assert!(report.reaches_runtime);
+        assert!(report.snapshot.current.is_none());
+        assert!(
+            report
+                .snapshot
+                .items
+                .get(&ProfileId("cfg1".into()))
+                .is_none()
+        );
 
         client
             .set_global_transforms(vec![ProfileId("ovl1".into())])
             .await
             .unwrap();
         let err = client.delete(ProfileId("ovl1".into())).await.unwrap_err();
-        assert!(matches!(err, ProfilesError::ProfileInUse { .. }));
+        assert!(matches!(
+            err,
+            ProfilesError::ProfileInUse {
+                global_transforms: true,
+                ..
+            }
+        ));
 
         let err = client.delete(ProfileId("ghost".into())).await.unwrap_err();
         assert!(matches!(err, ProfilesError::ProfileNotFound { .. }));
@@ -3114,12 +3128,10 @@ mod tests {
         match err {
             ProfilesError::ProfileInUse {
                 referrers,
-                current,
                 global_transforms,
                 ..
             } => {
                 assert_eq!(referrers, vec![ProfileId("cfg1".into())]);
-                assert!(!current);
                 assert!(!global_transforms);
             }
             other => panic!("expected ProfileInUse, got {other:?}"),
@@ -3184,12 +3196,27 @@ mod tests {
         match err {
             ProfilesError::ProfileInUse {
                 referrers,
-                current,
                 global_transforms,
                 ..
             } => {
                 assert_eq!(referrers, vec![ProfileId("comp".into())]);
-                assert!(!current);
+                assert!(!global_transforms);
+            }
+            other => panic!("expected ProfileInUse, got {other:?}"),
+        }
+        // Even if `cfg1` is active, composition references still protect it.
+        client
+            .set_current(Some(ProfileId("cfg1".into())))
+            .await
+            .unwrap();
+        let err = client.delete(ProfileId("cfg1".into())).await.unwrap_err();
+        match err {
+            ProfilesError::ProfileInUse {
+                referrers,
+                global_transforms,
+                ..
+            } => {
+                assert_eq!(referrers, vec![ProfileId("comp".into())]);
                 assert!(!global_transforms);
             }
             other => panic!("expected ProfileInUse, got {other:?}"),
@@ -3207,23 +3234,46 @@ mod tests {
     async fn delete_reports_document_level_references() {
         let (client, _dir) = seeded_client().await;
         client
-            .set_current(Some(ProfileId("cfg1".into())))
+            .set_global_transforms(vec![ProfileId("ovl1".into())])
             .await
             .unwrap();
-        let err = client.delete(ProfileId("cfg1".into())).await.unwrap_err();
+        let err = client.delete(ProfileId("ovl1".into())).await.unwrap_err();
         match err {
             ProfilesError::ProfileInUse {
                 referrers,
-                current,
                 global_transforms,
                 ..
             } => {
                 assert!(referrers.is_empty());
-                assert!(current);
-                assert!(!global_transforms);
+                assert!(global_transforms);
             }
             other => panic!("expected ProfileInUse, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn delete_active_profile_clears_current_and_allows_deleting_all_profiles() {
+        let (client, _dir) = seeded_client().await;
+        client
+            .set_current(Some(ProfileId("cfg1".into())))
+            .await
+            .unwrap();
+
+        let report = client.delete(ProfileId("cfg1".into())).await.unwrap();
+        assert!(report.reaches_runtime);
+        assert!(report.snapshot.current.is_none());
+        assert!(
+            report
+                .snapshot
+                .items
+                .get(&ProfileId("cfg1".into()))
+                .is_none()
+        );
+
+        client.delete(ProfileId("cfg2".into())).await.unwrap();
+        let report = client.delete(ProfileId("ovl1".into())).await.unwrap();
+        assert!(report.snapshot.current.is_none());
+        assert!(report.snapshot.items.is_empty());
     }
 
     #[tokio::test]

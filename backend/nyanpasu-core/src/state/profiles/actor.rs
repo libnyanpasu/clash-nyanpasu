@@ -1678,14 +1678,11 @@ impl ProfilesActor {
         }
     }
 
-    /// design §17 five reference categories. Item-level referrers plus the two
-    /// document-level flags (current / global_transforms) so the IPC layer can
-    /// render an unambiguous message even when the referrer list is empty.
-    fn referrers_of(
-        state: &ProfilesActorState,
-        profiles: &Profiles,
-        uid: &ProfileId,
-    ) -> Option<(Vec<ProfileId>, bool, bool)> {
+    /// Item-level referrers plus the document-level `global_transforms` flag so
+    /// the IPC layer can render an unambiguous message even when the referrer
+    /// list is empty. The active `current` selection is not a delete blocker:
+    /// deleting the active profile clears `current` to `None`.
+    fn referrers_of(state: &ProfilesActorState, uid: &ProfileId) -> Option<(Vec<ProfileId>, bool)> {
         let mut referrers: indexmap::IndexSet<ProfileId> = Default::default();
         if let Some(set) = state.index.composition_base_dependents.get(uid) {
             referrers.extend(set.iter().cloned());
@@ -1697,12 +1694,11 @@ impl ProfilesActor {
             referrers.extend(set.iter().cloned());
         }
 
-        let current = profiles.current.as_ref() == Some(uid);
         let global_transforms = state.index.global_transform_ids.contains(uid);
-        if referrers.is_empty() && !current && !global_transforms {
+        if referrers.is_empty() && !global_transforms {
             None
         } else {
-            Some((referrers.into_iter().collect(), current, global_transforms))
+            Some((referrers.into_iter().collect(), global_transforms))
         }
     }
 
@@ -2021,13 +2017,11 @@ impl Actor for ProfilesActor {
                 drop(versioned);
                 let result = if before.items.get(&uid).is_none() {
                     ProfileNotFoundSnafu { uid: uid.clone() }.fail()
-                } else if let Some((referrers, current, global_transforms)) =
-                    Self::referrers_of(state, &before, &uid)
+                } else if let Some((referrers, global_transforms)) = Self::referrers_of(state, &uid)
                 {
                     ProfileInUseSnafu {
                         uid: uid.clone(),
                         referrers,
-                        current,
                         global_transforms,
                     }
                     .fail()
@@ -2037,19 +2031,28 @@ impl Actor for ProfilesActor {
                         .get(&uid)
                         .and_then(|item| item.definition.source())
                         .map(|source| source.materialized().file.clone());
+                    let was_current = before.current.as_ref() == Some(&uid);
                     let mut next = before.clone();
+                    if was_current {
+                        next.clear_current();
+                    }
                     next.remove_item_unchecked(&uid);
                     for folder in &mut next.folders {
                         folder.members.retain(|member| member != &uid);
                     }
                     next.proxy_group_layouts.shift_remove(&uid);
+                    let affects = if was_current {
+                        AffectsRule::CurrentChanged
+                    } else {
+                        AffectsRule::Never
+                    };
                     Self::commit_with_resources(
                         &myself,
                         state,
                         expected_version,
                         before,
                         next,
-                        AffectsRule::Never,
+                        affects,
                         None,
                         cleanup_path,
                         None,
@@ -2965,6 +2968,16 @@ mod tests {
                 AffectsRule::CurrentChanged,
                 base.clone(),
                 with(&base, &|p| p.current = Some(id("spare"))),
+                reconcile,
+            ),
+            (
+                "delete the current profile",
+                AffectsRule::CurrentChanged,
+                base.clone(),
+                with(&base, &|p| {
+                    p.clear_current();
+                    p.remove_item_unchecked(&id("sel"));
+                }),
                 reconcile,
             ),
             (

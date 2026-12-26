@@ -68,24 +68,36 @@ const remoteProfile = (
 
 const mount = async (
   profile: ProfileItem_Serialize,
-  current: string,
+  current: string | null,
   onTestFinished: (fn: () => void) => void,
   folders: ProfileFolder[] = [],
   layouts: ProfileLayout[] = [],
+  activations: Array<string | null> = [],
 ) => {
   vi.stubGlobal('isTauri', true)
+  let currentUid = current
   mockIPC((command, args) => {
-    const wire = args as { method: string; params: { layout: ProfileLayout } }
+    const wire = args as {
+      method: string
+      params: { layout: ProfileLayout; uid: string | null }
+    }
     const method = command === 'call_rpc' ? wire.method : command
     if (method === 'get_profiles' || method === 'get_profiles_listing')
       return {
-        current,
+        current: currentUid,
         items: [profile],
         global_transforms: [],
         valid: [],
         folders,
       }
     if (method === 'read_profile_file') return 'proxies: [{name: Node}]'
+    if (method === 'activate_profile') {
+      currentUid = wire.params.uid
+      activations.push(wire.params.uid)
+      return { status: 'committed', value: null, commits: [] }
+    }
+    if (method === 'delete_clash_connections')
+      return { status: 'committed', value: null }
     if (method === 'set_profile_layout') {
       layouts.push(wire.params.layout)
       return { status: 'committed', value: null, commits: [] }
@@ -287,4 +299,32 @@ test('a profile in no folder has no chip and cannot be removed from one', async 
       page.getByRole('menuitem', { name: m.profile_move_remove_from_folder() }),
     )
     .not.toBeInTheDocument()
+})
+
+test('the overview card deactivates the active profile', async ({
+  onTestFinished,
+}) => {
+  const profile = remoteProfile({ upload: 0, download: 0, total: 100 })
+  const activations: Array<string | null> = []
+  const container = await mount(
+    profile,
+    profile.uid,
+    onTestFinished,
+    [],
+    [],
+    activations,
+  )
+  const card = () =>
+    container.querySelector<HTMLElement>(
+      '[data-slot="profile-detail-overview"]',
+    )
+
+  await expect.poll(() => card()?.getAttribute('data-active')).toBe('true')
+  await page.getByRole('button', { name: m.profile_deactivate_title() }).click()
+
+  await expect.poll(() => activations).toEqual([null])
+  await expect.poll(() => card()?.getAttribute('data-active')).toBeNull()
+  await expect
+    .element(page.getByRole('button', { name: m.profile_active_title() }))
+    .toBeVisible()
 })

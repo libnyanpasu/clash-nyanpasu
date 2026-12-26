@@ -3,6 +3,7 @@ import FolderOpenOutlineRounded from '~icons/material-symbols/folder-open-outlin
 import FolderRounded from '~icons/material-symbols/folder-rounded'
 import MoreVertRounded from '~icons/material-symbols/more-vert-rounded'
 import PowerSettingsNewRounded from '~icons/material-symbols/power-settings-new-rounded'
+import StopCircleRounded from '~icons/material-symbols/stop-circle-rounded'
 import { useRef } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Card, CardContent, CardFooter } from '@nyanpasu/ui/card'
@@ -107,16 +108,30 @@ export default function ProfileOverviewCard({
         </CardContent>
 
         <CardFooter className="relative shrink-0 flex-row items-center justify-between">
-          {isProxyProfile(profile) && !activeProfile.isActive ? (
+          {isProxyProfile(profile) ? (
             <Button
               variant="stroked"
               className="flex shrink-0 items-center gap-2 px-4 text-xs"
               disabled={activeProfile.isPending}
-              aria-label={m.profile_active_title()}
-              onClick={activeProfile.handleClick}
+              aria-label={
+                activeProfile.isActive
+                  ? m.profile_deactivate_title()
+                  : m.profile_active_title()
+              }
+              onClick={
+                activeProfile.isActive
+                  ? activeProfile.handleDeactivate
+                  : activeProfile.handleClick
+              }
             >
-              <PowerSettingsNewRounded aria-hidden />
-              {m.profile_active_title()}
+              {activeProfile.isActive ? (
+                <StopCircleRounded aria-hidden />
+              ) : (
+                <PowerSettingsNewRounded aria-hidden />
+              )}
+              {activeProfile.isActive
+                ? m.profile_deactivate_title()
+                : m.profile_active_title()}
             </Button>
           ) : (
             <span />

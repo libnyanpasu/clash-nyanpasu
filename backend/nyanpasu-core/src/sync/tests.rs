@@ -1541,3 +1541,33 @@ async fn a_withdrawn_refusal_does_not_block_the_same_value_later() {
     assert_eq!(offered_again.outcome, Some(SyncOutcome::Synced));
     assert_eq!(device.theme(), ThemeMode::Dark);
 }
+
+/// A file the scan cannot sync stays reported, but it changes nothing in the
+/// vault, so an idle device must not add a commit per interval for it.
+#[tokio::test]
+async fn a_skipped_file_is_reported_without_a_commit() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.portable.capture_file(
+        LogicalPath::parse("profiles/latin1.yaml").unwrap(),
+        b"name: caf\xe9\n".to_vec(),
+    );
+    device.sync(&vault).await;
+    let before = super::engine::list_commits(&vault.connect()).await.unwrap();
+
+    let idle = device.sync(&vault).await;
+
+    assert_eq!(idle.outcome, Some(SyncOutcome::Degraded));
+    assert!(
+        matches!(
+            idle.blocked.as_slice(),
+            [item] if item.reason == SyncBlockedReason::NotUtf8
+        ),
+        "{:?}",
+        idle.blocked
+    );
+    assert_eq!(
+        super::engine::list_commits(&vault.connect()).await.unwrap(),
+        before
+    );
+}

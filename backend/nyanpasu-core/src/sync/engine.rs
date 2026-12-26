@@ -179,9 +179,15 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     .context(PlanSnafu)?;
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
-    if plan.items.is_empty() && report.blocked.is_empty() {
+    // The next commit would repeat the head's items, so a file the scan skipped
+    // is reported without writing one.
+    if plan.items.is_empty() {
         settle_idle_cycle(ports, &loaded)?;
-        report.outcome = Some(SyncOutcome::UpToDate);
+        report.outcome = Some(if report.blocked.is_empty() {
+            SyncOutcome::UpToDate
+        } else {
+            SyncOutcome::Degraded
+        });
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
         status.last_changes = Some(SyncChanges::default());

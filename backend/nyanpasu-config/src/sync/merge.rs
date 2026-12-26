@@ -72,6 +72,10 @@ pub struct MergeInput<'a> {
     pub resolve: &'a dyn Fn(&UnitConflict) -> Option<ConflictSide>,
     /// Units the remote must not delete on this device.
     pub pinned: &'a BTreeSet<String>,
+    /// Units another row of the commit decides, such as a profile whose content
+    /// file is in conflict. `None` leaves both sides as they are; the conflict
+    /// is reported on that row, not here.
+    pub decided: &'a BTreeMap<String, Option<ConflictSide>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,17 +203,25 @@ impl Merger<'_> {
         let pinned_delete =
             remote.is_none() && local.is_some() && self.input.pinned.contains(&unit);
 
+        let open = || Sides {
+            local: local.cloned(),
+            remote: remote.cloned(),
+            baseline: base.cloned(),
+        };
         let local_same = normal_local == normal_base;
-        let chosen = if normal_local == normal_remote || (local_same && !pinned_delete) {
-            Some(ConflictSide::Remote)
+        let chosen = if let Some(decision) = self.input.decided.get(&unit) {
+            Some(*decision)
+        } else if normal_local == normal_remote || (local_same && !pinned_delete) {
+            Some(Some(ConflictSide::Remote))
         } else if normal_remote == normal_base {
-            Some(ConflictSide::Local)
+            Some(Some(ConflictSide::Local))
         } else {
             None
         };
         let sides = match chosen {
-            Some(ConflictSide::Remote) => Sides::all(remote),
-            Some(ConflictSide::Local) => Sides::all(local),
+            Some(Some(ConflictSide::Remote)) => Sides::all(remote),
+            Some(Some(ConflictSide::Local)) => Sides::all(local),
+            Some(None) => open(),
             None => {
                 let conflict = UnitConflict {
                     unit,
@@ -236,11 +248,7 @@ impl Merger<'_> {
                     Some(ConflictSide::Remote) if !pinned_delete => Sides::all(remote),
                     _ => {
                         self.conflicts.push(conflict);
-                        Sides {
-                            local: local.cloned(),
-                            remote: remote.cloned(),
-                            baseline: base.cloned(),
-                        }
+                        open()
                     }
                 }
             }
@@ -449,6 +457,7 @@ mod tests {
             policy,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap()
     }
@@ -541,6 +550,7 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             resolve: &|conflict| (conflict.unit == "language").then_some(ConflictSide::Local),
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap();
         assert_eq!(resolved.baseline, local, "a resolution outranks the policy");
@@ -643,6 +653,7 @@ mod tests {
                 policy: ConflictPolicy::RemoteWins,
                 resolve,
                 pinned: &pinned,
+                decided: &BTreeMap::new(),
             })
             .unwrap()
         };
@@ -686,6 +697,7 @@ mod tests {
             policy: ConflictPolicy::Manual,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         });
         assert_eq!(
             result.unwrap_err(),

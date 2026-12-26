@@ -167,6 +167,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let mut baseline_state = baseline_state(&loaded.baseline);
     scan.exclude_unreadable(&mut baseline_state, &mut remote);
     let pinned = pinned();
+    let active_profile = ports.portable.active_profile().await;
     let plan = plan(super::plan::PlanInput {
         baseline: &baseline_state,
         local: &scan.local,
@@ -176,6 +177,8 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         policy,
         pinned: &pinned,
         resolutions: &resolutions,
+        active_profile: active_profile.as_deref(),
+        joining: loaded.meta.baseline_commit.is_none(),
     })
     .context(PlanSnafu)?;
     report.conflicts = conflicts_from(&plan);

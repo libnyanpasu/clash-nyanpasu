@@ -15,8 +15,8 @@ pub mod scope;
 
 pub use canonical::{CanonicalError, ObjectId, canonical_json, canonical_text};
 pub use document::{
-    DocumentError, PortableDocument, apply_application, apply_clash, apply_profiles,
-    portable_profile_files, project_application, project_clash, project_profiles,
+    CatalogEntry, DocumentError, PortableDocument, apply_application, apply_clash, apply_profiles,
+    catalog_entries, portable_profile_files, project_application, project_clash, project_profiles,
 };
 pub use merge::{
     ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput, MergeOutput, UnitConflict,

@@ -5,7 +5,7 @@
 //! projection supplies the portable ones, so a merged projection can replace a
 //! document without disturbing the machine it lands on.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -18,7 +18,7 @@ use super::{
 use crate::{
     application::NyanpasuAppConfig,
     clash::config::{ClashConfig, overrides::ManageableField},
-    profile::{ConfigDefinition, ProfileDefinition, ProfileItem, Profiles, TransformDefinition},
+    profile::{ProfileItem, Profiles},
 };
 
 /// The portable revision this build writes and the highest it can read.
@@ -256,7 +256,7 @@ pub(super) fn clash_override_scope(key: &str) -> Option<FieldScope> {
     scope_of(CLASH_SCOPES, &format!("{OVERRIDES}.{key}"))
 }
 
-fn replace_field(document: &mut Map<String, Value>, field: &str, value: Option<&Value>) {
+pub(super) fn replace_field(document: &mut Map<String, Value>, field: &str, value: Option<&Value>) {
     match value {
         Some(value) => {
             document.insert(field.to_owned(), value.clone());
@@ -460,25 +460,36 @@ fn restore_device_state(item: &mut Value, existing: &Value) {
 /// device and is never an item.
 #[must_use]
 pub fn portable_profile_files(profiles: &Profiles) -> BTreeSet<String> {
-    profiles
-        .items
-        .values()
-        .filter_map(|item| {
-            let source = match &item.definition {
-                ProfileDefinition::Config {
-                    config: ConfigDefinition::File(file),
-                } => &file.source,
-                ProfileDefinition::Config {
-                    config: ConfigDefinition::Composition(_),
-                } => return None,
-                ProfileDefinition::Transform {
-                    transform: TransformDefinition::Overlay(overlay),
-                } => &overlay.source,
-                ProfileDefinition::Transform {
-                    transform: TransformDefinition::Script(script),
-                } => &script.source,
+    profiles.items.values().filter_map(portable_file).collect()
+}
+
+fn portable_file(item: &ProfileItem) -> Option<String> {
+    let source = item.definition.source()?;
+    (!source.is_remote()).then(|| source.materialized().file.as_str().to_owned())
+}
+
+/// One profile of a catalog projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogEntry {
+    /// The item in the form the merge compares.
+    value: Value,
+    /// The file its portable content lives in, if it has any.
+    pub file: Option<String>,
+}
+
+/// The profiles of a catalog projection, keyed by profile id. An item only a
+/// newer build can read names no file.
+#[must_use]
+pub fn catalog_entries(catalog: &PortableDocument) -> BTreeMap<String, CatalogEntry> {
+    super::merge::as_object(catalog.payload.get(ITEMS), &Map::new())
+        .iter()
+        .map(|(uid, raw)| {
+            let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok();
+            let entry = CatalogEntry {
+                value: normalize_item(raw),
+                file: item.as_ref().and_then(portable_file),
             };
-            (!source.is_remote()).then(|| source.materialized().file.as_str().to_owned())
+            (uid.clone(), entry)
         })
         .collect()
 }

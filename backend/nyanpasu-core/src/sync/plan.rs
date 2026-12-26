@@ -8,12 +8,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use nyanpasu_config::sync::{
-    ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput, PortableDocument,
-    UnitConflict, merge_document,
+    CatalogEntry, ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput,
+    PortableDocument, UnitConflict, catalog_entries, merge_document,
 };
 use nyanpasu_paths::LogicalPath;
 
-use super::commit::{CommitItem, CommitManifest};
+use super::{
+    commit::{CommitItem, CommitManifest},
+    ports::PROFILES_ITEM,
+};
 
 /// One item as one side sees it.
 ///
@@ -155,6 +158,11 @@ pub struct PlanInput<'a> {
     pub pinned: &'a BTreeSet<LogicalPath>,
     /// Recorded resolutions, keyed by conflict id.
     pub resolutions: &'a BTreeMap<String, ConflictSide>,
+    /// The id of the profile this device runs.
+    pub active_profile: Option<&'a str>,
+    /// Whether this device has never agreed on a commit. An empty baseline is no
+    /// substitute: a device whose history expired can have lost all of its base.
+    pub joining: bool,
 }
 
 pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
@@ -162,17 +170,14 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
         baseline,
         local,
         remote,
-        documents,
-        base_documents,
-        policy,
-        pinned,
-        resolutions,
+        ..
     } = input;
     let keys: BTreeSet<&LogicalPath> = baseline
         .keys()
         .chain(local.keys())
         .chain(remote.keys())
         .collect();
+    let ownership = ownership(&input);
     let mut plan = Plan::default();
     for logical in keys {
         let base = baseline.get(logical).cloned().unwrap_or_default();
@@ -181,11 +186,8 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
         let (item, conflicts) = plan_item(
             logical,
             [&base, &local_side, &remote_side],
-            documents.get(logical),
-            base_documents.get(logical),
-            policy,
-            pinned.contains(logical),
-            resolutions,
+            &input,
+            &ownership,
         )?;
         plan.conflicts.extend(conflicts);
         // A converged item transfers nothing, but its baseline still advances.
@@ -198,16 +200,157 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
     Ok(plan)
 }
 
+/// What settles the row of one profile file.
+#[derive(Clone, Copy)]
+enum FileRule {
+    Follow(ConflictSide),
+    /// Neither side moves until the user chooses. The conflict is on record
+    /// either here or on the catalog entry.
+    Open {
+        reported: bool,
+    },
+    /// No profile names the file, and this device never agreed on it.
+    Ignore,
+}
+
+/// One outcome for each profile whose content file only one side names.
+///
+/// The catalog entry and the file are separate rows. Settled apart, they leave
+/// an entry without its content, or content no entry names.
+#[derive(Default)]
+struct Ownership {
+    files: BTreeMap<LogicalPath, FileRule>,
+    /// Catalog units that follow a conflict in the file.
+    decided: BTreeMap<String, Option<ConflictSide>>,
+    pinned: BTreeSet<String>,
+}
+
+fn ownership(input: &PlanInput<'_>) -> Ownership {
+    let mut rules = Ownership::default();
+    let is_catalog = |key: &LogicalPath| key.as_str() == PROFILES_ITEM;
+    let pair = input.documents.iter().find(|(key, _)| is_catalog(key));
+    let Some((_, (local, remote))) = pair else {
+        return rules;
+    };
+    let base = input.base_documents.iter().find(|(key, _)| is_catalog(key));
+    let base = base.map_or_else(BTreeMap::new, |(_, document)| catalog_entries(document));
+    let (local, remote) = (catalog_entries(local), catalog_entries(remote));
+
+    let named: BTreeSet<LogicalPath> = local
+        .values()
+        .chain(remote.values())
+        .filter_map(file_of)
+        .collect();
+    for path in input.remote.keys() {
+        if path.as_str().starts_with("profiles/") && !named.contains(path) {
+            let rule = if input.baseline.contains_key(path) {
+                FileRule::Follow(ConflictSide::Local)
+            } else {
+                FileRule::Ignore
+            };
+            rules.files.insert(path.clone(), rule);
+        }
+    }
+
+    let uids: BTreeSet<&String> = local.keys().chain(remote.keys()).collect();
+    for uid in uids {
+        let (mine, theirs, agreed) = (local.get(uid), remote.get(uid), base.get(uid));
+        let unit = format!("items/{uid}");
+        let pinned = input.active_profile == Some(uid.as_str()) && theirs.is_none();
+        if pinned {
+            rules.pinned.insert(unit.clone());
+        }
+        let (my_file, their_file) = (mine.and_then(file_of), theirs.and_then(file_of));
+        if my_file == their_file {
+            // Deleting a profile removes its entry, so a file only one side holds
+            // is missing from the other and is restored there.
+            if let Some(path) = my_file {
+                match (
+                    input.local.contains_key(&path),
+                    input.remote.contains_key(&path),
+                ) {
+                    (true, false) => rules
+                        .files
+                        .insert(path, FileRule::Follow(ConflictSide::Local)),
+                    (false, true) => rules
+                        .files
+                        .insert(path, FileRule::Follow(ConflictSide::Remote)),
+                    _ => None,
+                };
+            }
+            continue;
+        }
+        let mut contested = None;
+        let choice = if pinned || (mine != agreed && theirs != agreed) {
+            let recorded = input
+                .resolutions
+                .get(&format!("{PROFILES_ITEM}#{unit}"))
+                .copied();
+            if pinned {
+                recorded.filter(|side| *side == ConflictSide::Local)
+            } else {
+                recorded.or_else(|| document_choice(input))
+            }
+        } else {
+            // Only one side changed the entry. It decides, unless the other side
+            // edited the content that decision would discard.
+            let (side, kept, state) = if mine == agreed {
+                (ConflictSide::Remote, &my_file, input.local)
+            } else {
+                (ConflictSide::Local, &their_file, input.remote)
+            };
+            contested = kept.clone().filter(|path| {
+                let sha =
+                    |state: &PortableState| state.get(path).and_then(|item| item.sha256.clone());
+                state.contains_key(path) && sha(state) != sha(input.baseline)
+            });
+            match &contested {
+                Some(path) => {
+                    let recorded = input.resolutions.get(&format!("{path}#file")).copied();
+                    let choice = recorded.or_else(|| policy_side(input.policy));
+                    rules.decided.insert(unit, choice);
+                    choice
+                }
+                None => Some(side),
+            }
+        };
+        for path in [my_file, their_file].into_iter().flatten() {
+            let reported = contested.as_ref() == Some(&path);
+            let rule = choice.map_or(FileRule::Open { reported }, FileRule::Follow);
+            rules.files.insert(path, rule);
+        }
+    }
+    rules
+}
+
+fn file_of(entry: &CatalogEntry) -> Option<LogicalPath> {
+    LogicalPath::parse(&format!("profiles/{}", entry.file.as_ref()?)).ok()
+}
+
+/// A fresh device adopts the vault's document fields. Files still require a
+/// choice, as do conflicting edits after the first sync.
+fn document_choice(input: &PlanInput<'_>) -> Option<ConflictSide> {
+    match input.policy {
+        ConflictPolicy::Manual if input.joining => Some(ConflictSide::Remote),
+        policy => policy_side(policy),
+    }
+}
+
+fn policy_side(policy: ConflictPolicy) -> Option<ConflictSide> {
+    match policy {
+        ConflictPolicy::Manual => None,
+        ConflictPolicy::LocalWins => Some(ConflictSide::Local),
+        ConflictPolicy::RemoteWins => Some(ConflictSide::Remote),
+    }
+}
+
 type Planned = (PlannedItem, Vec<UnitConflict>);
 
 fn plan_item(
     logical: &LogicalPath,
     sides: [&SideItem; 3],
-    pair: Option<&(PortableDocument, PortableDocument)>,
-    base_document: Option<&PortableDocument>,
-    policy: ConflictPolicy,
-    pinned: bool,
-    resolutions: &BTreeMap<String, ConflictSide>,
+    input: &PlanInput<'_>,
+    ownership: &Ownership,
 ) -> Result<Planned, PlanError> {
     let [base, local, remote] = sides;
     // After a successful cycle the baseline is the state both sides agree on.
@@ -223,70 +366,71 @@ fn plan_item(
             Vec::new(),
         )
     };
-    // A pinned unit the remote deleted is settled before the ordinary
+    let rule = ownership.files.get(logical).copied();
+    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open { reported: true })) {
+        return Ok(keep(ItemAction::None, local));
+    }
+    match rule {
+        Some(FileRule::Follow(ConflictSide::Local)) => return Ok(keep(ItemAction::Push, local)),
+        Some(FileRule::Follow(ConflictSide::Remote)) => return Ok(keep(ItemAction::Pull, remote)),
+        Some(FileRule::Ignore) => return Ok(keep(ItemAction::None, base)),
+        Some(FileRule::Open { reported }) => {
+            let (item, conflicts) = plan_file(logical, sides, None);
+            return Ok((item, if reported { conflicts } else { Vec::new() }));
+        }
+        None => {}
+    }
+    // A pinned item the remote deleted is settled before the ordinary
     // one-sided cases: the local side never applies that deletion. The base
     // must have held the item, or a device joining an empty vault would read
     // its own first push as a deletion. The push restores the item in this
     // cycle, so no choice is left to offer as a conflict.
-    if pinned && base.is_present() && local.is_present() && !remote.is_present() {
-        return Ok((
-            PlannedItem {
-                logical: logical.clone(),
-                action: ItemAction::Push,
-                local: local.clone(),
-                remote: local.clone(),
-                baseline: local.clone(),
-            },
-            Vec::new(),
-        ));
+    if input.pinned.contains(logical)
+        && base.is_present()
+        && local.is_present()
+        && !remote.is_present()
+    {
+        let (mut item, conflicts) = keep(ItemAction::Push, local);
+        item.remote = local.clone();
+        return Ok((item, conflicts));
     }
-    if local.sha256 == remote.sha256 {
-        return Ok(keep(ItemAction::None, local));
-    }
-    if local.sha256 == base.sha256 {
+    let pair = input.documents.get(logical);
+    let (none_pinned, none_decided) = (BTreeSet::new(), BTreeMap::new());
+    let (pinned, decided) = if logical.as_str() == PROFILES_ITEM {
+        (&ownership.pinned, &ownership.decided)
+    } else {
+        (&none_pinned, &none_decided)
+    };
+    if local.sha256 == base.sha256 && pinned.is_empty() && decided.is_empty() {
         return Ok(keep(ItemAction::Pull, remote));
     }
-    if remote.sha256 == base.sha256 {
+    if remote.sha256 == base.sha256 && decided.is_empty() {
         return Ok(keep(ItemAction::Push, local));
     }
     let Some((local_document, remote_document)) = pair else {
-        // A file has no units to merge: the policy settles the whole item.
-        let conflict = file_conflict(logical, local, remote);
-        let chosen = resolutions.get(&conflict.unit).copied().or(match policy {
-            ConflictPolicy::Manual => None,
-            ConflictPolicy::LocalWins => Some(ConflictSide::Local),
-            ConflictPolicy::RemoteWins => Some(ConflictSide::Remote),
-        });
-        let (local_side, remote_side, baseline_side, conflicts) = match chosen {
-            // An open conflict keeps each side and its base.
-            None => (local.clone(), remote.clone(), base.clone(), vec![conflict]),
-            Some(ConflictSide::Local) => (local.clone(), local.clone(), local.clone(), Vec::new()),
-            Some(ConflictSide::Remote) => {
-                (remote.clone(), remote.clone(), remote.clone(), Vec::new())
-            }
-        };
-        return Ok((
-            PlannedItem {
-                logical: logical.clone(),
-                action: ItemAction::Merge,
-                local: local_side,
-                remote: remote_side,
-                baseline: baseline_side,
-            },
-            conflicts,
-        ));
+        let recorded = input.resolutions.get(&format!("{logical}#file")).copied();
+        let choice = recorded.or_else(|| policy_side(input.policy));
+        return Ok(plan_file(logical, sides, choice));
     };
     let output = merge_document(MergeInput {
-        base: base_document,
+        base: input.base_documents.get(logical),
         local: local_document,
         remote: remote_document,
-        policy,
+        // Apply the policy per unit so even LocalWins leaves DeleteActive
+        // open until the user explicitly chooses to restore the profile.
+        policy: ConflictPolicy::Manual,
         resolve: &|unit| {
-            resolutions
+            input
+                .resolutions
                 .get(&format!("{logical}#{}", unit.unit))
                 .copied()
+                .or_else(|| match unit.kind {
+                    ConflictKind::DeleteActive => None,
+                    _ => document_choice(input),
+                })
         },
-        pinned: &BTreeSet::new(),
+        pinned,
+        decided,
     })
     .map_err(|source| PlanError::Merge {
         logical: logical.clone(),
@@ -310,6 +454,36 @@ fn plan_item(
         },
         conflicts,
     ))
+}
+
+// Files have no independent units. A choice settles the whole file,
+// including a deletion, while an open conflict keeps both sides and the base.
+fn plan_file(
+    logical: &LogicalPath,
+    sides: [&SideItem; 3],
+    choice: Option<ConflictSide>,
+) -> Planned {
+    let [base, local, remote] = sides;
+    let (local, remote, baseline, conflicts) = match choice {
+        None => (
+            local,
+            remote,
+            base,
+            vec![file_conflict(logical, local, remote)],
+        ),
+        Some(ConflictSide::Local) => (local, local, local, Vec::new()),
+        Some(ConflictSide::Remote) => (remote, remote, remote, Vec::new()),
+    };
+    (
+        PlannedItem {
+            logical: logical.clone(),
+            action: ItemAction::Merge,
+            local: local.clone(),
+            remote: remote.clone(),
+            baseline: baseline.clone(),
+        },
+        conflicts,
+    )
 }
 
 fn file_conflict(logical: &LogicalPath, local: &SideItem, remote: &SideItem) -> UnitConflict {
@@ -355,6 +529,8 @@ mod tests {
             policy,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
+            active_profile: None,
+            joining: false,
         })
         .unwrap()
     }
@@ -474,6 +650,8 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             pinned: &pinned,
             resolutions: &BTreeMap::new(),
+            active_profile: None,
+            joining: false,
         })
         .unwrap();
         assert_eq!(plan.items[0].action, ItemAction::Push);
@@ -513,6 +691,8 @@ mod tests {
             policy: ConflictPolicy::Manual,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
+            active_profile: None,
+            joining: false,
         })
         .unwrap();
         assert!(plan.conflicts.is_empty());

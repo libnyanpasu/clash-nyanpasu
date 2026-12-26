@@ -73,6 +73,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             core,
             core_run_intent,
             hotkeys,
+            hotkey_toast,
             default_latency_test,
             default_latency_timeout_ms,
             enable_builtin_enhanced,
@@ -129,6 +130,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             theme_variant,
             theme_contrast_level,
             theme_spec_version,
+            hotkey_toast,
             default_latency_test,
             default_latency_timeout_ms,
             enable_builtin_enhanced,
@@ -271,7 +273,7 @@ mod tests {
         fields
     }
 
-    const REFUSED: [&str; 45] = [
+    const REFUSED: [&str; 46] = [
         "hotkeys",
         "enable_service_mode",
         "enable_activity_notifications",
@@ -293,6 +295,7 @@ mod tests {
         "theme_variant",
         "theme_contrast_level",
         "theme_spec_version",
+        "hotkey_toast",
         "default_latency_test",
         "default_latency_timeout_ms",
         "enable_builtin_enhanced",

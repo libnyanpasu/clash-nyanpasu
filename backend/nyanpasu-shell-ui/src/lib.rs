@@ -1,4 +1,4 @@
-//! The native tray menu, in a process of its own: Slint and the application's
+//! The native tray menu and the toasts, in a process of their own: Slint and the application's
 //! webview runtime each want the main thread's event loop, and a menu that is
 //! rarely open should not cost the application memory while it is closed.
 //!
@@ -40,7 +40,7 @@ pub enum ShellUiError {
 /// main thread.
 pub fn start_shell_ui() -> Result<(), ShellUiError> {
     let bootstrap = Bootstrap::from_env().context(ReadBootstrapSnafu)?;
-    // Before the connection, which tells the application that a menu can show.
+    // Before the connection, which tells the application that windows can show.
     select_overlay_backend().context(SelectBackendSnafu)?;
     let (events, messages) = protocol::connect(&bootstrap).context(ConnectApplicationSnafu)?;
     app::run(messages, events)

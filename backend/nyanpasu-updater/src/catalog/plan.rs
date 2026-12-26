@@ -103,6 +103,7 @@ impl ArtifactPlan {
         command.creation_flags(0x08000000);
         let mut child = command
             .arg(argument)
+            .env_remove("NYANPASU_PREPARE_GITHUB_TOKEN")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -180,19 +181,23 @@ impl CoreCatalog {
                     && target.is_none_or(|policy| policy.check_tag(slot, version).is_ok())
             },
             slot.is_alpha(),
+            None,
         )
         .await
     }
 
     /// Plan the platform's default geodata variant, accepting live SHA-2 results.
+    /// The build host can supply a separate, redirect-disabled GitHub API client.
     pub async fn plan_geodata(
         &self,
         client: &Client,
         data: Geodata,
+        github_api: Option<&Client>,
     ) -> Result<ArtifactPlan, PlanError> {
         let resource: &'static str = data.into();
         let selected = self.select(resource, None)?;
-        self.plan(client, &selected, |_| true, true).await
+        self.plan(client, &selected, |_| true, true, github_api)
+            .await
     }
 
     async fn plan(
@@ -201,6 +206,7 @@ impl CoreCatalog {
         selected: &SelectedArtifact<'_>,
         allowed: impl Fn(&str) -> bool,
         allow_parsed: bool,
+        github_api: Option<&Client>,
     ) -> Result<ArtifactPlan, PlanError> {
         let limits = Limits::default();
         let policy = VerifyPolicy {
@@ -240,7 +246,7 @@ impl CoreCatalog {
             let mut parts = Vec::new();
             for part in remote.parts() {
                 parts.push(
-                    http::parser_input(client, part.request(), &limits)
+                    http::parser_input(client, part.request(), &limits, github_api)
                         .await
                         .context(TransferSnafu)?,
                 );
@@ -257,7 +263,7 @@ impl CoreCatalog {
             let checksum = download
                 .checksum_request()
                 .ok_or(PlanError::MissingChecksum)?;
-            let input = http::parser_input(client, checksum.request(), &limits)
+            let input = http::parser_input(client, checksum.request(), &limits, github_api)
                 .await
                 .context(TransferSnafu)?;
             let checksum = manifest_core::finish_checksum(checksum, &input.response())

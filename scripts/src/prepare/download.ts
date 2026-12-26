@@ -1,8 +1,5 @@
-import { createReadStream, createWriteStream } from 'node:fs'
 import { open } from 'node:fs/promises'
 import * as path from 'node:path'
-import { pipeline } from 'node:stream/promises'
-import { createGunzip } from 'node:zlib'
 import AdmZip from 'adm-zip'
 import { runCommand } from '../shared/command.ts'
 import type { DownloadProgress, DownloadResult } from './types.ts'
@@ -75,18 +72,11 @@ export async function extractZip(
   debugLog: DebugLog = () => {},
 ): Promise<string> {
   const zip = new AdmZip(zipPath)
-  const baseName = name
-    .split('-')
-    .filter((o: string) => o !== 'alpha')
-    .join('-')
   let entryName: string | undefined
 
   for (const entry of zip.getEntries()) {
     debugLog(`"${name}" entry name ${entry.entryName}`)
-    if (
-      (entry.entryName.includes(name) && entry.entryName.endsWith('.exe')) ||
-      (entry.entryName.includes(baseName) && entry.entryName.endsWith('.exe'))
-    ) {
+    if (path.basename(entry.entryName) === `${name}.exe`) {
       entryName = entry.entryName
     }
   }
@@ -108,15 +98,4 @@ export async function extractTarGz(
   if (code !== 0) {
     throw new Error(`tar extraction failed: ${stderr.toString('utf8')}`)
   }
-}
-
-export async function gunzipFile(
-  inputPath: string,
-  outputPath: string,
-): Promise<void> {
-  await pipeline(
-    createReadStream(inputPath),
-    createGunzip(),
-    createWriteStream(outputPath),
-  )
 }

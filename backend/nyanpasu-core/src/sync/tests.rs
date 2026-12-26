@@ -1385,44 +1385,26 @@ async fn a_remote_tombstone_never_deletes_a_document() {
     }
 }
 
-async fn assert_tombstone_keeps_document(key: &str) {
-    use super::commit::{
-        CommitDevice, CommitItem, CommitManifest, DeviceId, Tombstone, TombstoneBody,
-    };
+/// Another device commits on top of the head, after `edit` changes its items.
+async fn commit_elsewhere(
+    vault: &MemoryRemoteStore,
+    edit: impl FnOnce(
+        &super::commit::CommitManifest,
+        &mut BTreeMap<LogicalPath, super::commit::CommitItem>,
+    ),
+) {
+    use super::commit::{CommitDevice, CommitManifest, DeviceId};
     use nyanpasu_contracts::sync::PutCondition;
 
-    let vault = store();
-    let device = resolver_device(&vault, "only");
-    device.sync(&vault).await;
     let store = vault.connect();
     let head = super::engine::list_commits(&store)
         .await
         .unwrap()
         .into_iter()
         .next()
-        .expect("the first cycle commits");
-    let committed = device.state.load().unwrap();
-    let document = committed
-        .baseline
-        .get(&LogicalPath::parse(key).unwrap())
-        .expect("the baseline holds the document")
-        .sha256
-        .clone();
-
-    // Another device replaces the head with a commit that tombstones the
-    // document.
+        .expect("the vault has a head");
     let mut items = head.items.clone();
-    items.insert(
-        LogicalPath::parse(key).unwrap(),
-        CommitItem::Deleted(Tombstone {
-            deleted: TombstoneBody {
-                generation: head.next_generation(),
-                device: DeviceId::new("other"),
-                at: "2026-12-26T00:00:00Z".to_owned(),
-                last_sha256: document.clone(),
-            },
-        }),
-    );
+    edit(&head, &mut items);
     let manifest = CommitManifest::new(
         head.next_generation(),
         Some(head.id.clone()),
@@ -1444,6 +1426,37 @@ async fn assert_tombstone_keeps_document(key: &str) {
     )
     .await
     .unwrap();
+}
+
+async fn assert_tombstone_keeps_document(key: &str) {
+    use super::commit::{CommitItem, DeviceId, Tombstone, TombstoneBody};
+
+    let vault = store();
+    let device = resolver_device(&vault, "only");
+    device.sync(&vault).await;
+    let store = vault.connect();
+    let committed = device.state.load().unwrap();
+    let document = committed
+        .baseline
+        .get(&LogicalPath::parse(key).unwrap())
+        .expect("the baseline holds the document")
+        .sha256
+        .clone();
+
+    commit_elsewhere(&vault, |head, items| {
+        items.insert(
+            LogicalPath::parse(key).unwrap(),
+            CommitItem::Deleted(Tombstone {
+                deleted: TombstoneBody {
+                    generation: head.next_generation(),
+                    device: DeviceId::new("other"),
+                    at: "2026-12-26T00:00:00Z".to_owned(),
+                    last_sha256: document.clone(),
+                },
+            }),
+        );
+    })
+    .await;
 
     let report = device.sync(&vault).await;
 
@@ -1570,4 +1583,60 @@ async fn a_skipped_file_is_reported_without_a_commit() {
         super::engine::list_commits(&vault.connect()).await.unwrap(),
         before
     );
+}
+
+/// A device on an older version commits every interval without changing an item.
+/// An idle device must follow that head: left behind, its commit drops out of
+/// the ancestor window and the next merge has no base.
+#[tokio::test]
+async fn an_idle_device_follows_commits_that_change_nothing() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.set_language(I18nLanguage::English);
+    second.set_language(I18nLanguage::English);
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    for _ in 0..=super::commit::MAX_ANCESTORS {
+        commit_elsewhere(&vault, |_, _| {}).await;
+    }
+    let idle = second.sync(&vault).await;
+    assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate));
+    assert!(!idle.diverged, "an idle cycle merges no branch");
+
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    second.set_language(I18nLanguage::Japanese);
+    let merged = second.sync(&vault).await;
+
+    assert_eq!(merged.conflicts, Vec::new());
+    assert_eq!(second.theme(), ThemeMode::Dark);
+    assert_eq!(second.language(), I18nLanguage::Japanese);
+}
+
+/// An idle cycle still checked the vault, so the status names the head it found
+/// and when. The time is stored, because a restart shows it before any cycle.
+#[tokio::test]
+async fn an_idle_cycle_reports_the_head_and_the_sync_time() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let head = device.sync(&vault).await.head.expect("the first commit");
+    let mut stored = device.state.load().unwrap();
+    stored.meta.last_success_at = Some(1);
+    device
+        .state
+        .save_baseline(&stored.meta, &stored.baseline, &stored.baseline_documents)
+        .unwrap();
+    let client = device.client(&vault).await;
+    assert_eq!(client.status().await.unwrap().last_success_at, Some(1));
+
+    let report = client.sync_now().await.unwrap();
+
+    assert_eq!(report.outcome, Some(SyncOutcome::UpToDate));
+    let status = client.status().await.unwrap();
+    assert_eq!(status.head, Some(head));
+    assert!(status.last_success_at > Some(1), "{status:?}");
+    let stored = device.state.load().unwrap();
+    assert!(stored.meta.last_success_at > Some(1), "{:?}", stored.meta);
 }

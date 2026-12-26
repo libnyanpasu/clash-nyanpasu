@@ -182,7 +182,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The next commit would repeat the head's items, so a file the scan skipped
     // is reported without writing one.
     if plan.items.is_empty() {
-        settle_idle_cycle(ports, &loaded)?;
+        settle_idle_cycle(ports, &loaded, head.as_ref())?;
+        report.diverged = false;
+        status.diverged = false;
+        report.head = head.as_ref().map(super::status::head_of);
+        status.head = report.head.clone();
         report.outcome = Some(if report.blocked.is_empty() {
             SyncOutcome::UpToDate
         } else {
@@ -1163,12 +1167,26 @@ fn advance_baseline(
         .context(StateSnafu)
 }
 
-/// Persists what an empty plan settles. A device with nothing recorded writes
-/// nothing.
+/// Persists what an empty plan settles.
 fn settle_idle_cycle(
     ports: &SyncPorts,
     loaded: &super::state::LoadedState,
+    head: Option<&CommitManifest>,
 ) -> Result<(), CycleError> {
+    // Commits that change no item still push this device's own commit out of
+    // the ancestor window, and a later merge would then have no base. The same
+    // write stores the sync time, which a restart shows before any cycle.
+    if let Some(head) = head {
+        advance_baseline(
+            ports,
+            &Plan::default(),
+            head,
+            loaded,
+            true,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )?;
+    }
     // A restart reads these records back as open, and a stale refusal blocks
     // the same candidate when it is offered again.
     if !loaded.conflicts.is_empty() {

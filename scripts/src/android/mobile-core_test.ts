@@ -1,12 +1,5 @@
 import assert from 'node:assert/strict'
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -17,11 +10,6 @@ import { placeMobileCore } from './mobile-core.ts'
 async function workspace(t: TestContext, core: Buffer) {
   const root = await mkdtemp(path.join(tmpdir(), 'android-mobile-core-'))
   t.after(() => rm(root, { recursive: true, force: true }))
-  await mkdir(path.join(root, 'manifest'))
-  await writeFile(
-    path.join(root, 'manifest/version.json'),
-    '{"latest":{"mihomo":"v9.9.9"}}',
-  )
 
   const downloads: string[] = []
   const download = async (url: string, file: string) => {
@@ -32,7 +20,7 @@ async function workspace(t: TestContext, core: Buffer) {
   return { root, downloads, download }
 }
 
-test('placeMobileCore downloads the core once and writes it', async (t) => {
+test('placeMobileCore caches the pinned Android core without a legacy manifest', async (t) => {
   const core = elf('/system/bin/linker64')
   const { root, downloads, download } = await workspace(t, core)
 
@@ -40,7 +28,7 @@ test('placeMobileCore downloads the core once and writes it', async (t) => {
   const file = await placeMobileCore(root, download)
 
   assert.deepEqual(downloads, [
-    'https://github.com/MetaCubeX/mihomo/releases/download/v9.9.9/mihomo-android-arm64-v8-v9.9.9.gz',
+    'https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihomo-android-arm64-v8-v1.19.36.gz',
   ])
   assert.equal(
     file,

@@ -40,7 +40,7 @@ configuration and named task entrypoints. CI invokes repository tooling through
 - Separate adjacent workflow steps with one blank line, keeping each step's explanatory comments after the separator.
 - `.github/workflows/actions.lock` records the commit every action resolves to, and a workflow run is rejected when one of its `uses:` references is missing from it. After adding an action or changing its version, run `gh actions-lock` and commit the regenerated lockfile in the same change; never edit it by hand. Renovate does not regenerate the lockfile, so its action updates are not automerged: regenerate the lockfile on the update branch before merging.
 
-The repository currently keeps all 20 workflows. Reusable workflows have callers or a manual
+The repository currently keeps 19 workflows. Reusable workflows have callers or a manual
 entry point. The central-storage publisher is called by nightly and release workflows;
 the SourceForge release backfill is a manual entry point. Release publication and
 SourceForge backfills share one concurrency group so a backfill cannot race a newly
@@ -50,16 +50,14 @@ publication timestamp. Normal publication, recovery and backfill writers use the
 backend-specific `storage-publication-sourceforge` or `storage-publication-telegram`
 lock. GitHub updater generation runs directly after release asset upload, independently
 of both storage jobs. A second updater job attaches verified SourceForge metadata
-only after the base updater and mirror verification succeed. The manifest maintenance workflow updates both `main` and the still
-maintained v1 `dev` branch; a failure in one branch does not make the other job
-redundant. GitHub-generated Copilot workflows are managed by GitHub rather than
+only after the base updater and mirror verification succeed. The legacy core feed
+is frozen for older clients. GitHub-generated Copilot workflows are managed by GitHub rather than
 these YAML files.
 
 | File under `.github/workflows/`     | Display name                                          | Purpose / entry point                                                                                                                       |
 | ----------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ci.yml`                            | `[CI] Lint, Build, and Test`                          | Lint, build, and test pushes; a pull request checks only the parts it changes.                                                              |
 | `plumber.yml`                       | `[CI] Check Workflow Security with Plumber`           | Check changed workflows on main and in pull requests, and weekly; publish the score behind the README badge.                                |
-| `daily.yml`                         | `[Maintenance] Update Core Version Manifests`         | Scheduled or manual refresh of core versions on main and v1/dev.                                                                            |
 | `stale.yml`                         | `[Maintenance] Close Stale Issues and Pull Requests`  | Scheduled or manual stale issue and pull request maintenance.                                                                               |
 | `publish.yml`                       | `[Release] Prepare Version and Draft Release`         | Manual version bump, tag, and draft release creation; publishing the draft starts package builds.                                           |
 | `target-dev-build.yaml`             | `[Release] Build and Publish Nightly`                 | Scheduled or manual nightly builds and publication across six OS/architecture targets; OpenWrt packages stay run artifacts.                 |
@@ -239,15 +237,13 @@ For changes to worktree preparation tooling, verify clone support and write isol
 `git worktree add` does not create any of them. Do not download the same ~255MB
 again in every worktree. Copy `sidecar/` and `resources/` from an existing
 checkout whose pins and host platform/architecture match, then run
-`prepare:check` to fill anything missing. It also validates the version stamps
-for `nyanpasu-service`, `meow` and `meow-alpha`, but treats the other copied files
-as cached by existence. The pins to compare are `manifest/version.json`, the
+`prepare:check` to fill anything missing. It checks the three stable cores and
+three geo databases against the signed catalog, their stamps and the local file
+digests. Compare the service version stamp with the
 `backend/nyanpasu-runtime` gitlink for `nyanpasu-service`, and on Windows the
 `backend/enable-loopback` gitlink for `enableLoopback.exe`. If a pin differs,
 copy from a checkout with the new pin or run `pnpm run prepare:check --force` to
-replace the assets with that worktree's versions. The geo data and wintun files
-follow their download URLs rather than `manifest/version.json`, so a copy can be
-older; use `--force` when current data matters.
+replace the assets with that worktree's versions. Use `--force` to refresh wintun.
 
 ```powershell
 $main = <matching-checkout>

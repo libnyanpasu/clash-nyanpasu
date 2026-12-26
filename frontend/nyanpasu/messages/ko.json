@@ -1442,7 +1442,7 @@
   "profile_card_rules": "라우팅 규칙",
   "profile_card_content_summary_hint": "변환 및 provider 확장 전 원본 파일의 정적 항목",
   "profile_card_content_summary_unavailable": "프로필 요약을 읽을 수 없습니다",
-  "profile_subscription_updated_at": "{updated}에 업데이트됨",
+  "profile_subscription_updated_at": "{updated} 에 업데이트됨",
   "profile_subscription_expires_in": "{expires} 후 만료",
   "profile_subscription_update": "업데이트",
   "profile_base_info_title": "기본 정보",

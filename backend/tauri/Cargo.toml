@@ -163,6 +163,7 @@ semver = '1.0'
 # Compression & Encoding
 zip-extensions = '0.14.0'
 base64 = '0.23'
+minisign-verify = '0.3.2'
 percent-encoding = '2.3.1'
 
 # Algorithms

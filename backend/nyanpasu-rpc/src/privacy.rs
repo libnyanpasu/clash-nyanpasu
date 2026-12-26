@@ -773,6 +773,12 @@ fn project_install_core_binary_error(
         InstallCoreBinaryError::InvalidRecord { core } => {
             PublicInstallCoreBinaryKind::InvalidRecord { core: *core }
         }
+        InstallCoreBinaryError::Service {
+            core, committed, ..
+        } => PublicInstallCoreBinaryKind::Service {
+            core: *core,
+            committed: *committed,
+        },
         InstallCoreBinaryError::Storage { core, .. } => {
             PublicInstallCoreBinaryKind::Storage { core: *core }
         }
@@ -843,7 +849,8 @@ fn project_runtime_error(error: &RuntimeError) -> PublicRuntimeError {
         },
         RuntimeError::ResolveCoreBinary { source, .. } => {
             let core = match source {
-                nyanpasu_runtime_values::core_spec::CoreSpecError::FindCoreBinary {
+                nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock { core, .. }
+                | nyanpasu_runtime_values::core_spec::CoreSpecError::FindCoreBinary {
                     core, ..
                 } => *core,
             };

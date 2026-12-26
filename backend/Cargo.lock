@@ -6915,6 +6915,7 @@ dependencies = [
  "hex",
  "mockall",
  "nyanpasu-config",
+ "nyanpasu-core-metadata",
  "nyanpasu-paths",
  "semver",
  "serde",
@@ -7045,12 +7046,13 @@ dependencies = [
 name = "nyanpasu-core-metadata"
 version = "1.0.5"
 dependencies = [
- "constcat",
  "enumset",
+ "hex",
  "schemars 1.2.2",
  "semver",
  "serde",
  "specta",
+ "strum",
 ]
 
 [[package]]
@@ -7116,7 +7118,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-ipc"
-version = "2.0.5"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "derive_builder",
@@ -7124,6 +7126,7 @@ dependencies = [
  "http",
  "indexmap 2.15.0",
  "interprocess",
+ "libc",
  "nyanpasu-core-metadata",
  "nyanpasu-logging",
  "nyanpasu-utils",
@@ -7133,10 +7136,13 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+ "strum",
  "thiserror 2.0.24",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-attributes",
+ "uuid",
 ]
 
 [[package]]

@@ -82,6 +82,9 @@ pub(super) struct HostEndpoint {
     lose_reconcile: AtomicBool,
     refuse_reconcile: AtomicBool,
     lost: StdMutex<Vec<OperationId>>,
+    fail_finish: AtomicBool,
+    enrollment_error: StdMutex<Option<CoreErrorKind>>,
+    finished: StdMutex<Vec<nyanpasu_ipc::api::core::ingest::FinishReq>>,
 }
 
 impl HostEndpoint {
@@ -97,6 +100,9 @@ impl HostEndpoint {
             lose_reconcile: AtomicBool::new(false),
             refuse_reconcile: AtomicBool::new(false),
             lost: StdMutex::new(Vec::new()),
+            fail_finish: AtomicBool::default(),
+            enrollment_error: StdMutex::default(),
+            finished: StdMutex::default(),
         })
     }
 
@@ -107,6 +113,46 @@ impl HostEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for HostEndpoint {
+    async fn verify_enrollment(
+        &self,
+        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        if let Some(kind) = *self.enrollment_error.lock().unwrap() {
+            return Err(CoreError::new(kind, "failed service readback", false));
+        }
+        Ok(())
+    }
+    async fn stage_core(
+        &self,
+        artifact: &PreparedCoreBinary,
+    ) -> Result<Option<nyanpasu_ipc::api::core::ingest::FinishReq>, CoreError> {
+        Ok(Some(nyanpasu_ipc::api::core::ingest::FinishReq {
+            transaction: uuid::Uuid::new_v4(),
+            core_type: (&artifact.target).into(),
+            binary_sha256: artifact
+                .record
+                .identity
+                .binary_sha256()
+                .to_string()
+                .parse()
+                .unwrap(),
+            commit: false,
+        }))
+    }
+    async fn finish_core(
+        &self,
+        ticket: &nyanpasu_ipc::api::core::ingest::FinishReq,
+    ) -> Result<(), CoreError> {
+        self.finished.lock().unwrap().push(ticket.clone());
+        if self.fail_finish.load(Ordering::SeqCst) {
+            return Err(CoreError::new(
+                CoreErrorKind::BinaryHashMismatch,
+                "confirmation failed and readback mismatched",
+                false,
+            ));
+        }
+        Ok(())
+    }
     fn host(&self) -> ExecutionHost {
         self.delegate.host()
     }
@@ -217,6 +263,8 @@ impl ServiceProcessControl for FakeDaemon {
             DaemonState::Running => {
                 let detail = self.host.delegate.status().await.ok().and_then(|s| s.state);
                 Some(StatusResBody {
+                    core_store: Some(true),
+                    core_compat_sha256: Some(crate::service::compat::policy_digest()),
                     log_query_version: None,
                     version: Cow::Borrowed(*self.version.lock().unwrap()),
                     core_infos: CoreInfos {
@@ -282,7 +330,7 @@ impl ServiceProcessControl for FakeDaemon {
             self.release.notified().await;
         }
         self.updates.fetch_add(1, Ordering::SeqCst);
-        *self.version.lock().unwrap() = "2.0.3";
+        *self.version.lock().unwrap() = "3.0.0";
         Ok(())
     }
 }
@@ -294,6 +342,7 @@ impl crate::actor_v2::service_actor::ServiceEndpointFactory for FakeDaemon {
 }
 
 pub(super) struct Setup {
+    pub(super) blocked: bool,
     pub(super) schedule_ticks: bool,
     pub(super) service_mode: bool,
     pub(super) daemon: DaemonState,
@@ -315,12 +364,13 @@ pub(super) struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
+            blocked: false,
             schedule_ticks: false,
             service_mode: false,
             daemon: DaemonState::NotInstalled,
             residual: false,
             clash: crate::client::test_support::test_clash_config(),
-            version: "2.0.3",
+            version: "3.0.0",
             hold_update: false,
             command_timeout: Duration::from_secs(100),
             handoff_budget: None,
@@ -435,6 +485,15 @@ pub(super) async fn graph(setup: Setup) -> Graph {
             service: service.clone(),
             builder: builder.clone(),
             ports: ports.clone(),
+            versions: if setup.blocked {
+                let mut reader = nyanpasu_contracts::core_version::MockCoreVersionReader::new();
+                reader.expect_resolve().returning(|_| {
+                    Err(nyanpasu_contracts::core_compat::BlockReason::InvalidRecord)
+                });
+                Arc::new(reader)
+            } else {
+                crate::client::test_support::test_core_versions()
+            },
             installer: Arc::new(Installer::succeeding()),
             ownership: Ownership::Unproven,
             instance_config_dir: Default::default(),
@@ -448,6 +507,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
     .unwrap();
     let gate: Arc<dyn crate::state::mutation::ports::RuntimeGate> = Arc::new(
         super::super::check::CandidateCheck::new(super::super::check::Args {
+            reader: crate::client::test_support::test_core_versions(),
             application: application.snapshot_handle(),
             clash: clash.snapshot_handle(),
             script_storage_revision: Default::default(),
@@ -915,15 +975,19 @@ async fn an_unreadable_probe_keeps_the_core_on_the_service_host() {
         g.service.probe().await.unwrap().phase,
         ServicePhase::Unknown
     );
-    let id = commit_source(&g.clash, overrides(serde_json::json!({"mode": "global"})))
-        .await
-        .unwrap();
-    assert_eq!(settled(&g.client, id).await.conclusion.label(), "Converged");
+    let calls = g.log();
+    let result = commit_source(&g.clash, overrides(serde_json::json!({"mode": "global"}))).await;
+    assert!(matches!(
+        result,
+        Err(crate::state::config_error::ConfigError::Commit {
+            source: nyanpasu_runtime_values::mutation::CommitAborted::RuntimeRefused { .. },
+            ..
+        })
+    ));
     assert_eq!(g.host(), ExecutionHost::Service);
-    assert_eq!(
-        g.log().last().map(String::as_str),
-        Some("service:reconcile")
-    );
+    assert_eq!(g.log(), calls);
+    assert!(g.local.delegate.checked().is_empty());
+    assert!(g.service_host.delegate.checked().is_empty());
 }
 
 /// #5443: the core crashed on the service host and the start that followed
@@ -1234,6 +1298,7 @@ async fn a_binary_replacement_waits_for_ownership_then_runs_the_target() {
     let progress = Arc::new(Progress::default());
     g.client
         .replace_binary(PreparedCoreBinary {
+            evidence: None,
             target: ClashCore::default(),
             source,
             record: nyanpasu_updater::test_support::test_record(ClashCore::default()),
@@ -1244,7 +1309,8 @@ async fn a_binary_replacement_waits_for_ownership_then_runs_the_target() {
         .await
         .unwrap();
     assert_eq!(std::fs::read(destination).unwrap(), b"new binary");
-    assert!(progress.0.load(Ordering::SeqCst));
+    // The initial start is still pending. No running process was restarted.
+    assert!(!progress.0.load(Ordering::SeqCst));
     assert_eq!(g.conclusion(), "Waiting");
     assert_eq!(g.reconciles(), 0);
     g.daemon.unreadable.store(false, Ordering::SeqCst);
@@ -1337,7 +1403,7 @@ async fn a_startup_update_still_running_holds_back_submission_and_adoption() {
         })
         .await;
         g.daemon.held.notified().await;
-        *g.daemon.version.lock().unwrap() = "2.0.3";
+        *g.daemon.version.lock().unwrap() = "3.0.0";
 
         let report = g.start().await;
 
@@ -1583,7 +1649,53 @@ async fn a_new_target_starts_after_a_failed_explicit_start() {
 
 // Guards owing a restart only for a selected binary or a runtime that had to be stopped.
 #[tokio::test]
-async fn binary_replacement_after_an_explicit_stop_starts_only_the_selected_core() {
+async fn service_candidates_finish_the_checked_transaction_only_after_local_commit() {
+    for accepted in [false, true] {
+        let g = graph(Setup {
+            daemon: DaemonState::Running,
+            service_mode: true,
+            ..Setup::default()
+        })
+        .await;
+        g.start().await;
+        g.service_host.delegate.reset_tracking();
+        if !accepted {
+            g.service_host
+                .delegate
+                .set_check_answer(TestCheckAnswer::Unsupported);
+        }
+        let staging = Arc::new(tempfile::tempdir_in(g.dir.path()).unwrap());
+        let source = staging.path().join("new-core");
+        std::fs::write(&source, b"new binary").unwrap();
+        let target = ClashCore::default();
+        let result = g
+            .client
+            .replace_binary(PreparedCoreBinary {
+                evidence: None,
+                source,
+                target,
+                record: nyanpasu_updater::test_support::test_record(target),
+                staging: staging.clone(),
+                progress: Arc::new(Progress::default()),
+                companion: None,
+            })
+            .await;
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
+        let checked = g.service_host.delegate.checked();
+        let finished = g.service_host.finished.lock().unwrap();
+        assert_eq!(checked.len(), 1);
+        assert_eq!(finished.len(), 1);
+        assert_eq!(checked[0].transaction, Some(finished[0].transaction));
+        assert_eq!(finished[0].commit, accepted);
+        assert_eq!(staging.path().join("installed-core").is_file(), accepted);
+        if !accepted {
+            assert_eq!(g.service_host.delegate.submissions(), 0);
+        }
+    }
+}
+
+#[tokio::test]
+async fn binary_replacement_after_an_explicit_stop_preserves_stop_intent() {
     for selected in [true, false] {
         let g = graph(Setup::default()).await;
         g.start().await;
@@ -1595,6 +1707,7 @@ async fn binary_replacement_after_an_explicit_stop_starts_only_the_selected_core
         let progress = Arc::new(Progress::default());
         g.client
             .replace_binary(PreparedCoreBinary {
+                evidence: None,
                 target: if selected {
                     ClashCore::default()
                 } else {
@@ -1612,12 +1725,9 @@ async fn binary_replacement_after_an_explicit_stop_starts_only_the_selected_core
             })
             .await
             .unwrap();
-        assert_eq!(g.reconciles(), before + usize::from(selected));
-        assert_eq!(progress.0.load(Ordering::SeqCst), selected);
-        assert_eq!(
-            g.conclusion(),
-            if selected { "Converged" } else { "Inactive" }
-        );
+        assert_eq!(g.reconciles(), before);
+        assert!(!progress.0.load(Ordering::SeqCst));
+        assert_eq!(g.conclusion(), "Inactive");
     }
 }
 
@@ -1670,4 +1780,67 @@ async fn an_unexplained_service_stop_tries_service_before_falling_back() {
         );
         assert_eq!(g.daemon.converged(), 0);
     }
+}
+
+#[tokio::test]
+async fn a_blocked_slot_neither_adopts_nor_stops_a_residual_service_core() {
+    let g = graph(Setup {
+        blocked: true,
+        daemon: DaemonState::Running,
+        service_mode: true,
+        residual: true,
+        ..Setup::default()
+    })
+    .await;
+    g.start().await;
+    assert_eq!(g.host(), ExecutionHost::Local);
+    assert_eq!(g.conclusion(), "NotInEffect");
+    assert_eq!(g.local.delegate.submissions(), 0);
+    assert_eq!(g.service_host.delegate.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_failed_confirmation_and_mismatched_readback_never_start_locally() {
+    use nyanpasu_runtime_values::runtime_error::RuntimeError;
+    let g = graph(Setup {
+        daemon: DaemonState::Running,
+        service_mode: true,
+        ..Setup::default()
+    })
+    .await;
+    g.start().await;
+    assert_eq!(g.host(), ExecutionHost::Service);
+    g.local.delegate.reset_tracking();
+    g.service_host.fail_finish.store(true, Ordering::SeqCst);
+    let staging = Arc::new(tempfile::tempdir_in(g.dir.path()).unwrap());
+    let source = staging.path().join("new-core");
+    std::fs::write(&source, b"new binary").unwrap();
+    let target = ClashCore::default();
+    let result = g
+        .client
+        .replace_binary(PreparedCoreBinary {
+            evidence: None,
+            source,
+            target,
+            record: nyanpasu_updater::test_support::test_record(target),
+            staging: staging.clone(),
+            progress: Arc::new(Progress::default()),
+            companion: None,
+        })
+        .await;
+    assert!(matches!(
+        result,
+        Err(RuntimeError::InstallCoreBinary {
+            source: nyanpasu_contracts::core_install::InstallCoreBinaryError::Service {
+                committed: true,
+                ..
+            }
+        })
+    ));
+    assert!(staging.path().join("installed-core").is_file());
+    assert!(g.service_host.finished.lock().unwrap()[0].commit);
+    g.tick().await;
+    assert_eq!(g.conclusion(), "NotInEffect");
+    assert_eq!(g.host(), ExecutionHost::Service);
+    assert_eq!(g.local.delegate.submissions(), 0);
 }

@@ -63,13 +63,76 @@ pub async fn build(
     ))
 }
 
-pub fn core_spec(
-    core: &ClashCore,
-    paths: &nyanpasu_paths::PathResolver,
-) -> Result<CoreSpec, CoreSpecError> {
-    core_spec_with(core, |core| {
-        paths.find_binary_path(core.get_executable_name())
+/// Resolves the process specification for the selected core using shell-provided paths.
+pub type CoreSpecResolver = dyn Fn(
+        &nyanpasu_config::application::ClashCore,
+    ) -> futures::future::BoxFuture<
+        'static,
+        Result<nyanpasu_core_manager::CoreSpec, CoreSpecError>,
+    > + Send
+    + Sync;
+
+/// Resolve the effective program each time a candidate is checked or submitted.
+pub fn resolver(
+    reader: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
+) -> Arc<CoreSpecResolver> {
+    Arc::new(move |&core| {
+        let reader = Arc::clone(&reader);
+        Box::pin(async move {
+            let program = reader
+                .resolve(core)
+                .await
+                .map_err(|reason| CoreSpecError::CoreBlock { core, reason })?;
+            admitted_spec(core, program.path, &program.identity)
+        })
     })
+}
+
+/// Admit the actual staged binary before validating the new configuration.
+pub(crate) fn candidate_spec(
+    artifact: &nyanpasu_updater::PreparedCoreBinary,
+) -> Result<CoreSpec, CoreSpecError> {
+    admitted_spec(
+        artifact.target,
+        artifact.source.clone(),
+        &artifact.record.identity,
+    )
+}
+
+fn admitted_spec(
+    core: ClashCore,
+    path: std::path::PathBuf,
+    identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+) -> Result<CoreSpec, CoreSpecError> {
+    let blocked = |reason| CoreSpecError::CoreBlock { core, reason };
+    use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+    let policy: CorePolicy =
+        serde_json::from_slice(POLICY_BYTES).map_err(|_| blocked(BlockReason::InvalidPolicy))?;
+    if identity.slot() != core {
+        return Err(blocked(BlockReason::InvalidRecord));
+    }
+    policy.check(identity).map_err(blocked)?;
+    let path = Utf8PathBuf::from_path_buf(path).map_err(|_| blocked(BlockReason::InvalidRecord))?;
+    let mut spec = core_spec_with(&core, |_| Ok(path))?;
+    spec.version = Some(identity.version().to_owned());
+    spec.execution_guard = Some(Arc::new(ProgramGuard(identity.binary_sha256())));
+    Ok(spec)
+}
+
+/// Supervisor restarts reuse the admitted spec, so re-read its bytes on each execution.
+#[derive(Debug)]
+struct ProgramGuard(nyanpasu_contracts::core_compat::BinarySha256);
+
+impl nyanpasu_core_manager::spec::ExecutionGuard for ProgramGuard {
+    fn acquire(&self, path: &camino::Utf8Path) -> std::io::Result<Box<dyn Send + Sync>> {
+        let file = std::fs::File::open(path)?;
+        if nyanpasu_contracts::core_compat::BinarySha256::read(&file)? != self.0 {
+            return Err(std::io::Error::other(
+                "core executable changed since admission",
+            ));
+        }
+        Ok(Box::new(file))
+    }
 }
 
 fn core_spec_with(
@@ -85,6 +148,7 @@ fn core_spec_with(
     let binary_path = find_binary(&core_type).context(FindCoreBinarySnafu { core: *core })?;
 
     Ok(CoreSpec {
+        execution_guard: None,
         kind,
         binary_path,
         version: None,
@@ -145,6 +209,23 @@ mod tests {
         assert!(run.join("core").is_dir());
         assert!(!cfg.join("runtime").exists());
         assert!(!data.join("native-store").exists());
+    }
+
+    #[test]
+    fn supervisor_refuses_a_program_changed_since_admission() {
+        use nyanpasu_contracts::core_compat::{BinarySha256, CoreIdentity};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("core");
+        std::fs::write(&path, b"verified").unwrap();
+        let digest = BinarySha256::read(&b"verified"[..]).unwrap();
+        let core = ClashCore::Mihomo;
+        let id = CoreIdentity::from_banner(core, digest, "Mihomo Meta v1.19.33", None).unwrap();
+        let spec = admitted_spec(core, path.clone(), &id).unwrap();
+        let guard = spec.execution_guard.unwrap();
+        assert!(guard.acquire(&spec.binary_path).is_ok());
+        std::fs::write(&path, b"replaced").unwrap();
+        assert!(guard.acquire(&spec.binary_path).is_err());
+        assert!(admitted_spec(ClashCore::ClashRs, path, &id).is_err());
     }
 
     #[test]

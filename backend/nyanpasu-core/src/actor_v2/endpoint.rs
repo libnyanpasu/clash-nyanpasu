@@ -12,6 +12,8 @@
 //! lifecycle state (invariant I-R3). The normalized snapshot below is a
 //! field-by-field projection of what the host published, nothing more.
 
+mod store;
+use nyanpasu_ipc::api::core::ingest::FinishReq;
 use nyanpasu_runtime_values::execution_host::ExecutionHost;
 use std::{borrow::Cow, sync::Arc, time::Duration};
 
@@ -71,21 +73,19 @@ pub struct CoreSubmission {
     pub core_type: Option<nyanpasu_utils::core::CoreType>,
 }
 
-/// One advisory config check. It carries the document twice on purpose: the
-/// in-process control plane takes the bytes inline, while the daemon's
-/// `/core/check` opens a file itself, and both must see the same document the
-/// reconcile will submit.
+/// An advisory check of the exact document intended for reconciliation.
+/// Only the service adapter needs a temporary file for its IPC request.
 #[derive(Debug, Clone)]
 pub struct CheckSubmission {
     pub core_spec: nyanpasu_core_manager::CoreSpec,
+    pub transaction: Option<uuid::Uuid>,
+    /// Only present on an explicit service enable for a bundled installation.
+    pub bundle: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
     pub core_type: nyanpasu_utils::core::CoreType,
     pub config_bytes: Vec<u8>,
     /// `payload_digest` of `config_bytes`, verified on receipt where the host
     /// supports it.
     pub digest: String,
-    /// A private file holding exactly `config_bytes`, for a host that reads
-    /// the config from disk rather than from the request.
-    pub staged_config: Option<camino::Utf8PathBuf>,
 }
 
 /// A host's answer about a check. `Unsupported` is deliberately not an error:
@@ -102,6 +102,25 @@ pub enum CheckSupport {
 /// read and deliberately not routed through the actor mailbox.
 #[async_trait::async_trait]
 pub trait ControlEndpoint: Send + Sync {
+    async fn verify_enrollment(
+        &self,
+        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        Err(store::unavailable())
+    }
+
+    /// A service may reuse a matching private record without a new transaction.
+    async fn stage_core(
+        &self,
+        _artifact: &nyanpasu_updater::PreparedCoreBinary,
+    ) -> Result<Option<FinishReq>, CoreError> {
+        Err(store::unavailable())
+    }
+
+    async fn finish_core(&self, _request: &FinishReq) -> Result<(), CoreError> {
+        Err(store::unavailable())
+    }
+
     async fn reconcile_transparent_proxy(
         &self,
         _request: &nyanpasu_ipc::api::network::transparent_proxy::NetworkTransparentProxyRequest,
@@ -506,6 +525,42 @@ fn map_client_error(error: nyanpasu_ipc::client::ClientError) -> CoreError {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
+    async fn verify_enrollment(
+        &self,
+        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        self.require_store().await?;
+        self.match_current(&(&identity.slot()).into(), identity.binary_sha256())
+            .await
+            .map(|_| ())
+    }
+    async fn stage_core(
+        &self,
+        artifact: &nyanpasu_updater::PreparedCoreBinary,
+    ) -> Result<Option<FinishReq>, CoreError> {
+        self.stage_archive(artifact).await
+    }
+
+    async fn finish_core(&self, request: &FinishReq) -> Result<(), CoreError> {
+        let result = self
+            .client
+            .finish_core(request)
+            .await
+            .map_err(map_client_error);
+        if result.is_err()
+            && request.commit
+            && self.require_store().await.is_ok()
+            && self
+                .match_current(&request.core_type, request.binary_sha256.0.into())
+                .await
+                .is_ok()
+        {
+            // The daemon may have committed before losing its reply.
+            return Ok(());
+        }
+        result
+    }
+
     async fn reconcile_transparent_proxy(
         &self,
         request: &nyanpasu_ipc::api::network::transparent_proxy::NetworkTransparentProxyRequest,
@@ -637,29 +692,22 @@ impl ControlEndpoint for ServiceEndpoint {
         ExecutionHost::Service
     }
 
-    /// The daemon's check is the v1 `/core/check` operation, which takes a
-    /// path it opens itself: the v2 command surface has no check variant, so
-    /// there is no inline form to fall back to. Without a staged file the
-    /// capability simply is not available for this request.
     async fn check_config(&self, submission: CheckSubmission) -> CheckSupport {
-        let Some(path) = submission.staged_config else {
-            return CheckSupport::Unsupported {
-                reason: "the service host validates a config file, and none was staged".into(),
-            };
-        };
-        CheckSupport::Ran(
-            self.client
-                .check_config(&nyanpasu_ipc::api::core::check::CoreCheckReq {
-                    core_type: Cow::Owned(submission.core_type),
-                    config_file: Cow::Owned(path.into_std_path_buf()),
-                })
-                .await
-                .map_err(map_client_error),
-        )
+        CheckSupport::Ran(self.check_stored(submission).await)
     }
 
     async fn submit(&self, submission: CoreSubmission) -> Result<OperationInfo, CoreError> {
-        let request = wire_submit_request(&submission)?;
+        let digest = match &submission.envelope.command {
+            nyanpasu_core_manager::CoreCommand::Reconcile(request) => {
+                let core = submission
+                    .core_type
+                    .as_ref()
+                    .ok_or_else(store::unavailable)?;
+                Some(self.current_digest(core, &request.core).await?)
+            }
+            _ => None,
+        };
+        let request = wire_submit_request(&submission, digest)?;
         self.client
             .submit_core(&request)
             .await
@@ -699,6 +747,7 @@ impl ControlEndpoint for ServiceEndpoint {
 /// bug reported as such rather than silently dropped.
 pub(super) fn wire_submit_request(
     submission: &CoreSubmission,
+    digest: Option<nyanpasu_core_metadata::Sha256Hex>,
 ) -> Result<CoreSubmitReq<'static>, CoreError> {
     use nyanpasu_core_manager::{ConfigInput, CoreCommand};
     let envelope = &submission.envelope;
@@ -716,6 +765,7 @@ pub(super) fn wire_submit_request(
                 )
             })?;
             CoreCommandInfo::Reconcile {
+                binary_sha256: digest.ok_or_else(store::unavailable)?,
                 local_ipc: request.options.local_ipc.map(|settings| {
                     nyanpasu_ipc::api::core::v2::LocalIpcSettingsInfo {
                         policy: match settings.policy {
@@ -781,7 +831,7 @@ fn app_core_kind_to_type(
 
 /// The reverse of [`app_core_kind_to_type`]: a wire `CoreType`, collapsed to
 /// the coarser `CoreKind` the same way a local `CoreSpec` is built (see
-/// `local_host::core_spec`). `SingBox` has no `CoreKind` counterpart yet and
+/// `local_host::resolver`). `SingBox` has no `CoreKind` counterpart yet and
 /// stays `None` -- the same "unmapped variant stays unknown" rule
 /// `map_local_status` applies to a future `CoreState`.
 ///

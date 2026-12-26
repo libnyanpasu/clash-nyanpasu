@@ -104,6 +104,7 @@ impl RuntimeReconciler {
         })?;
         self.preparation
             .core_spec(&runtime.snapshot.target_core)
+            .await
             .map_err(|source| {
                 (
                     ApplyOutcome::Refused {

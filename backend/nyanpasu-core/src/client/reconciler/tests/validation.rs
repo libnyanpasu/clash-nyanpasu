@@ -88,11 +88,14 @@ async fn the_check_and_the_apply_consume_the_same_bytes() {
     let spec = graph
         .preparation
         .core_spec(&prepared.snapshot.target_core)
+        .await
         .unwrap();
 
     let outcome = graph
         .validator
         .check(RuntimeCheckRequest {
+            service: None,
+            bundle: None,
             core_spec: spec.clone(),
             intent: &prepared.intent,
         })
@@ -132,7 +135,7 @@ async fn the_check_and_the_apply_consume_the_same_bytes() {
 }
 
 #[tokio::test]
-async fn a_service_hosted_core_is_checked_through_the_local_endpoint() {
+async fn a_service_hosted_core_is_checked_through_the_service_store() {
     use crate::client::reconciler::startup::StartupOutcome;
 
     use super::{
@@ -168,10 +171,10 @@ async fn a_service_hosted_core_is_checked_through_the_local_endpoint() {
         settled(&graph.client, id).await.conclusion.label(),
         "Converged"
     );
-    let checked = graph.local.delegate.checked();
+    let checked = graph.service_host.delegate.checked();
     assert_eq!(checked.len(), 1);
-    assert!(graph.service_host.delegate.checked().is_empty());
-    assert!(checked[0].staged_config.is_none());
+    assert!(graph.local.delegate.checked().is_empty());
+    assert!(checked[0].transaction.is_none());
     assert!(graph.local.delegate.reconciled_bytes().is_empty());
     let applied = graph.service_host.delegate.reconciled_bytes();
     assert_eq!(applied.len(), applied_before + 1);
@@ -204,11 +207,14 @@ async fn an_unreachable_check_is_unavailable_not_a_rejection() {
     let spec = graph
         .preparation
         .core_spec(&prepared.snapshot.target_core)
+        .await
         .unwrap();
 
     let outcome = graph
         .validator
         .check(RuntimeCheckRequest {
+            service: None,
+            bundle: None,
             core_spec: spec,
             intent: &prepared.intent,
         })
@@ -249,11 +255,14 @@ async fn the_cores_own_verdict_is_a_rejection() {
     let spec = graph
         .preparation
         .core_spec(&prepared.snapshot.target_core)
+        .await
         .unwrap();
 
     let outcome = graph
         .validator
         .check(RuntimeCheckRequest {
+            service: None,
+            bundle: None,
             core_spec: spec,
             intent: &prepared.intent,
         })
@@ -297,11 +306,14 @@ async fn the_runtimes_own_check_timeout_is_unavailable_not_a_rejection() {
     let spec = graph
         .preparation
         .core_spec(&prepared.snapshot.target_core)
+        .await
         .unwrap();
 
     let outcome = graph
         .validator
         .check(RuntimeCheckRequest {
+            service: None,
+            bundle: None,
             core_spec: spec,
             intent: &prepared.intent,
         })

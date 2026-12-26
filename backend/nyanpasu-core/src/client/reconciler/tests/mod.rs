@@ -73,12 +73,12 @@ impl ports::RuntimeBuildPort for BlockingBuilder {
         self.delegate.capture_content(profiles).await
     }
 
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, nyanpasu_runtime_values::core_spec::CoreSpecError>
     {
-        self.delegate.core_spec(core)
+        self.delegate.core_spec(core).await
     }
     async fn build(
         &self,
@@ -358,6 +358,7 @@ async fn workflow_graph_with_clients(
             service,
             builder: builder.clone(),
             ports,
+            versions: crate::client::test_support::test_core_versions(),
             installer: Arc::new(Installer::succeeding()),
             ownership,
             instance_config_dir: Default::default(),
@@ -403,6 +404,12 @@ struct ParkedEndpoint {
 
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for ParkedEndpoint {
+    async fn verify_enrollment(
+        &self,
+        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        self.delegate.verify_enrollment(identity).await
+    }
     fn host(&self) -> ExecutionHost {
         self.delegate.host()
     }
@@ -626,7 +633,7 @@ async fn replacement_decisions_use_applied_identity_and_always_recover() {
         ),
         // The host omitted the kind, but the confirmed receipt names Mihomo.
         (ClashCore::Mihomo, None, false, ClashCore::ClashRs, 1, false),
-        (ClashCore::ClashRs, None, true, ClashCore::ClashRs, 1, true),
+        (ClashCore::ClashRs, None, true, ClashCore::ClashRs, 1, false),
         (ClashCore::Mihomo, None, true, ClashCore::ClashRs, 1, false),
     ];
     for (desired, kind, stopped, target, before_copy, restart) in cases {
@@ -733,6 +740,51 @@ async fn an_unverified_core_identity_keeps_the_conservative_stop() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unverified_builds_reach_neither_preflight_nor_installation() {
+    let f = Fixture::new(false, false).await;
+    let core = ClashCore::MihomoAlpha;
+    let mut patch = nyanpasu_config::application::NyanpasuAppConfig::new_empty_patch();
+    patch.core = Some(core);
+    assert!(f.client.patch_app_config(patch).await.is_err());
+    assert_ne!(f.client.inner.application.snapshot().state.core, core);
+    let (artifact, _) = f.artifact(core);
+    assert!(matches!(
+        f.client.inner.reconciler.replace_binary(artifact).await,
+        Err(RuntimeError::ResolveCoreBinary {
+            source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                reason: nyanpasu_contracts::core_compat::BlockReason::UnknownBuild,
+                ..
+            },
+            ..
+        })
+    ));
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
+    assert!(f.endpoint.checked().is_empty());
+    assert_eq!(f.endpoint.submissions(), 0);
+}
+
+#[tokio::test]
+async fn a_failed_candidate_check_keeps_the_running_core() {
+    use crate::client::test_support::TestCheckAnswer;
+    let f = Fixture::new(false, false).await;
+    f.endpoint.prime(&f.client).await;
+    f.endpoint.reset_tracking();
+    f.endpoint.set_check_answer(TestCheckAnswer::Unsupported);
+    let (artifact, _) = f.artifact(ClashCore::Mihomo);
+    assert!(
+        f.client
+            .inner
+            .reconciler
+            .replace_binary(artifact)
+            .await
+            .is_err()
+    );
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(f.endpoint.checked().len(), 1);
+    assert_eq!(f.endpoint.submissions(), 0);
+}
+
+#[tokio::test]
 async fn failed_death_proof_never_installs_even_when_status_says_stopped() {
     let f = Fixture::new(false, false).await;
     (async {
@@ -1330,4 +1382,31 @@ async fn a_queued_installation_settles_progress_when_shutdown_or_pending_work_bl
         })
         .await;
     }
+}
+
+#[tokio::test]
+async fn serialized_replacement_rejects_an_outdated_plan_before_stopping() {
+    let f = Fixture::new(false, false).await;
+    f.endpoint.prime(&f.client).await;
+    f.endpoint.reset_tracking();
+    let (mut artifact, _) = f.artifact(ClashCore::Mihomo);
+    artifact.record.identity = nyanpasu_contracts::core_compat::CoreIdentity::from_banner(
+        ClashCore::Mihomo,
+        artifact.record.identity.binary_sha256(),
+        "Mihomo Meta v0.9.9",
+        None,
+    )
+    .unwrap();
+    assert!(matches!(
+        f.client.inner.reconciler.replace_binary(artifact).await,
+        Err(RuntimeError::ResolveCoreBinary {
+            source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                reason: nyanpasu_contracts::core_compat::BlockReason::NoCommonRelease,
+                ..
+            },
+            ..
+        })
+    ));
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(f.endpoint.submissions(), 0);
 }

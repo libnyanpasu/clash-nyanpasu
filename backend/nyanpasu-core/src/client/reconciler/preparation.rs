@@ -240,10 +240,10 @@ impl RuntimePreparationPort for RuntimePreparation {
         self.builder.publish(snapshot).await
     }
 
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &nyanpasu_config::application::ClashCore,
     ) -> Result<CoreSpec, CoreSpecError> {
-        self.builder.core_spec(core)
+        self.builder.core_spec(core).await
     }
 }

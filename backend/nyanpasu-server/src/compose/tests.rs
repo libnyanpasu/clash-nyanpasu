@@ -79,8 +79,10 @@ impl CommandRunner for Runner {
         };
         let server =
             (status == ServiceStatus::Running).then(|| nyanpasu_ipc::api::status::StatusResBody {
+                core_store: Some(true),
+                core_compat_sha256: Some(nyanpasu_core::service::compat::policy_digest()),
                 log_query_version: None,
-                version: "2.0.3".into(),
+                version: "3.0.0".into(),
                 core_infos: nyanpasu_ipc::api::status::CoreInfos {
                     instance_id: None,
                     r#type: None,
@@ -106,7 +108,7 @@ impl CommandRunner for Runner {
             status: success(),
             stdout: serde_json::to_vec(&nyanpasu_ipc::types::StatusInfo {
                 name: "test-service".into(),
-                version: "2.0.3".into(),
+                version: "3.0.0".into(),
                 status,
                 server,
             })
@@ -122,6 +124,12 @@ struct ServiceEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
+    async fn verify_enrollment(
+        &self,
+        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        self.delegate.verify_enrollment(identity).await
+    }
     fn host(&self) -> ExecutionHost {
         ExecutionHost::Service
     }
@@ -349,6 +357,7 @@ async fn server_rejects_unverified_program_without_elevation() {
     std::fs::write(&source, "staged binary").unwrap();
     let error = test_support::workflow(&f.client)
         .replace_binary(nyanpasu_updater::PreparedCoreBinary {
+            evidence: None,
             target: ClashCore::Mihomo,
             source,
             record: nyanpasu_updater::test_support::test_record(ClashCore::Mihomo),

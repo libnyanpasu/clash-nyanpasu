@@ -31,6 +31,14 @@ pub struct CoreBinaryCompanionPaths {
 #[derive(Debug, Snafu, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InstallCoreBinaryError {
+    #[snafu(display("service enrollment failed for {core} (local commit: {committed}): {source}"))]
+    Service {
+        #[specta(type=String)]
+        core: ClashCore,
+        committed: bool,
+        #[serde(skip)]
+        source: anyhow::Error,
+    },
     #[snafu(display("invalid installed record or executable for {core}"))]
     InvalidRecord {
         #[specta(type = String)]

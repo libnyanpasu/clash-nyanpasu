@@ -46,6 +46,7 @@ impl UpdaterBackend for ReadyBackend {
         std::fs::write(&source, b"core binary")?;
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
+            evidence: None,
             target: core,
             source,
             record: test_record(core),

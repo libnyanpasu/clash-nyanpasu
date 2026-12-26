@@ -514,8 +514,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             )),
             os_proxy,
             binary_installer: adapters.installer,
-            core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
-                Arc::new(ExecutableSource(executable)),
+            core_versions: Arc::new(nyanpasu_os::core_version::CorePrograms::filesystem(
+                paths.clone(),
             )),
             effects,
             window: None,
@@ -570,17 +570,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         storage,
         events,
     })
-}
-
-struct ExecutableSource(PathBuf);
-
-impl nyanpasu_contracts::core_version::CoreVersionExecutableSource for ExecutableSource {
-    fn current_exe(
-        &self,
-        _: nyanpasu_config::application::ClashCore,
-    ) -> Result<PathBuf, nyanpasu_contracts::core_version::CoreVersionError> {
-        Ok(self.0.clone())
-    }
 }
 
 /// Script runner used when script execution is disabled by host policy (for example OpenWrt
@@ -754,9 +743,9 @@ fn host_adapters(
                 Arc::new(FsProfileContentSource::new(
                     paths.app_profiles_dir().into_std_path_buf(),
                 )),
-                Arc::new(move |core| {
-                    nyanpasu_core::actor_v2::local_host::core_spec(core, &spec_paths)
-                }),
+                nyanpasu_core::actor_v2::local_host::resolver(Arc::new(
+                    nyanpasu_os::core_version::CorePrograms::filesystem(spec_paths),
+                )),
                 runtime_paths.clone(),
                 script_runner_factory,
             )

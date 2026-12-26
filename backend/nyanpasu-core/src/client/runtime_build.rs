@@ -26,12 +26,7 @@ use crate::client::{
 };
 use nyanpasu_runtime_values::{core_spec::CoreSpecError, publish::PublishRuntimeError};
 
-/// Resolves the process specification for the selected core using shell-provided paths.
-pub type CoreSpecResolver = dyn Fn(
-        &nyanpasu_config::application::ClashCore,
-    ) -> Result<nyanpasu_core_manager::CoreSpec, CoreSpecError>
-    + Send
-    + Sync;
+use crate::actor_v2::local_host::CoreSpecResolver;
 
 /// Builds application runtime snapshots using injected content and script execution ports.
 pub struct RuntimeBuildService {
@@ -91,11 +86,11 @@ impl RuntimeBuildPort for RuntimeBuildService {
         content
     }
 
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &nyanpasu_config::application::ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, CoreSpecError> {
-        (self.core_specs)(core)
+        (self.core_specs)(core).await
     }
 
     async fn build(

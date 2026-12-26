@@ -226,7 +226,8 @@ fn plan_item(
     // A pinned unit the remote deleted is settled before the ordinary
     // one-sided cases: the local side never applies that deletion. The base
     // must have held the item, or a device joining an empty vault would read
-    // its own first push as a deletion.
+    // its own first push as a deletion. The push restores the item in this
+    // cycle, so no choice is left to offer as a conflict.
     if pinned && base.is_present() && local.is_present() && !remote.is_present() {
         return Ok((
             PlannedItem {
@@ -236,13 +237,7 @@ fn plan_item(
                 remote: local.clone(),
                 baseline: local.clone(),
             },
-            vec![conflict(
-                logical,
-                "delete_active",
-                ConflictKind::DeleteActive,
-                local,
-                remote,
-            )],
+            Vec::new(),
         ));
     }
     if local.sha256 == remote.sha256 {
@@ -256,7 +251,7 @@ fn plan_item(
     }
     let Some((local_document, remote_document)) = pair else {
         // A file has no units to merge: the policy settles the whole item.
-        let conflict = conflict(logical, "file", ConflictKind::ModifyModify, local, remote);
+        let conflict = file_conflict(logical, local, remote);
         let chosen = resolutions.get(&conflict.unit).copied().or(match policy {
             ConflictPolicy::Manual => None,
             ConflictPolicy::LocalWins => Some(ConflictSide::Local),
@@ -317,16 +312,10 @@ fn plan_item(
     ))
 }
 
-fn conflict(
-    logical: &LogicalPath,
-    unit: &str,
-    kind: ConflictKind,
-    local: &SideItem,
-    remote: &SideItem,
-) -> UnitConflict {
+fn file_conflict(logical: &LogicalPath, local: &SideItem, remote: &SideItem) -> UnitConflict {
     UnitConflict {
-        unit: format!("{logical}#{unit}"),
-        kind,
+        unit: format!("{logical}#file"),
+        kind: ConflictKind::ModifyModify,
         local: local.sha256.clone().map(serde_json::Value::from),
         remote: remote.sha256.clone().map(serde_json::Value::from),
     }
@@ -474,8 +463,8 @@ mod tests {
 
     #[test]
     fn a_pinned_item_is_never_deleted_by_the_remote() {
-        let base = state(&[("profiles/active.yaml", "h1")]);
-        let pinned = BTreeSet::from([path("profiles/active.yaml")]);
+        let base = state(&[("app/application", "h1")]);
+        let pinned = BTreeSet::from([path("app/application")]);
         let plan = plan(PlanInput {
             baseline: &base,
             local: &base,
@@ -488,8 +477,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(plan.items[0].action, ItemAction::Push);
-        assert_eq!(plan.items[0].remote, base[&path("profiles/active.yaml")]);
-        assert_eq!(plan.conflicts[0].kind, ConflictKind::DeleteActive);
+        assert_eq!(plan.items[0].remote, base[&path("app/application")]);
+        assert_eq!(plan.conflicts, Vec::new());
     }
 
     fn document(theme: &str) -> PortableDocument {

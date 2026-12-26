@@ -1452,6 +1452,11 @@ async fn assert_tombstone_keeps_document(key: &str) {
         "a tombstoned document must not be blocked: {:?}",
         report.blocked
     );
+    assert!(
+        report.conflicts.is_empty(),
+        "the cycle restores the document, so it asks for no choice: {:?}",
+        report.conflicts
+    );
     assert_eq!(report.outcome, Some(SyncOutcome::Synced));
     assert_eq!(
         report.pushed, 1,
@@ -1482,11 +1487,6 @@ async fn assert_tombstone_keeps_document(key: &str) {
     );
 
     let next = device.sync(&vault).await;
-    assert!(
-        next.conflicts.is_empty(),
-        "the restored document leaves no open conflict: {:?}",
-        next.conflicts
-    );
     assert_eq!(next.outcome, Some(SyncOutcome::UpToDate));
     assert!(device.state.load().unwrap().conflicts.is_empty());
 }

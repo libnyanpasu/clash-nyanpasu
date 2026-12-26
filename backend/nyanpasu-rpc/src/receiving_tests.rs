@@ -1337,6 +1337,7 @@ fn ipc_domains_and_envelope(present: bool) {
     );
     let update_public = nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome::Public(
         nyanpasu_runtime_values::app_update::AppUpdateSummary {
+            core_compatibility: None,
             revision: 4,
             phase: nyanpasu_runtime_values::app_update::AppUpdatePhase::Failed,
             release: None,

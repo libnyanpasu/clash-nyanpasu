@@ -196,6 +196,7 @@ mod tests {
         let reporter = client.reporter(Producer::AppUpdate);
         let mut run = UpdateRun::new(7, Step::Downloading, false, true);
         let mut snapshot = AppUpdateSnapshot {
+            core_compatibility: None,
             revision: 1,
             phase: Phase::Downloading,
             release: None,

@@ -1,0 +1,7 @@
+{
+  "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDMzY0Qzk4NjQzQTA2RTAKUldUZ0JqcGttRXcyekpReUprcnJXVldRaHhHdHlLRGdRMElYcnFmdXNuS2V4MjcydjB3czZ5MmQK",
+  "core_compat": {
+    "payload": "{\"schema\":1,\"slots\":{\"mihomo\":{\"kind\":\"stable\",\"min\":\"0.0.0\",\"max_exclusive\":\"2.0.0\"},\"mihomo-alpha\":{\"kind\":\"exact\",\"builds\":[]},\"clash-rs\":{\"kind\":\"stable\",\"min\":\"0.0.0\",\"max_exclusive\":\"0.14.0\"},\"clash-rs-alpha\":{\"kind\":\"exact\",\"builds\":[]},\"meow\":{\"kind\":\"stable\",\"min\":\"0.0.0\",\"max_exclusive\":\"0.34.0\"},\"meow-alpha\":{\"kind\":\"exact\",\"builds\":[]}},\"app\":\"2.1.0+abc\",\"channel\":\"stable\",\"target\":\"windows-x86_64\",\"package_sha256\":\"9c0d294c05fc1d88d698034609bb81c0c69196327594e4c69d2915c80fd9850c\"}",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUZ0JqcGttRXcyeko5cEpOVFU5ZExpMjBkRzNvQ3NETVlrc0oyekdMZlN3WDh0REUvZS9iTDUyWmZ2MWc5QkU1Y0tBOUJsWi9LSDNlOGpsL0hRWTQ5MFpBUWlqeVM0Y3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjM1MzQzCWZpbGU6ZGVjbGFyYXRpb24uanNvbgl2ZXJzaW9uOjIuMS4wK2FiYwpSbmphdmw0SFZtMm95RjdIQXJ6NktaRldSSEQyamFPKys4RDhtdnhHMUgzQ3doV3BPeldhU0hTOTY2dUJNcldFbGhpc0FXOWwyUERoWW0vVDExZ1NCdz09Cg=="
+  }
+}

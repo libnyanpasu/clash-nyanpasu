@@ -1816,6 +1816,7 @@ dependencies = [
  "log",
  "md-5",
  "mime",
+ "minisign-verify",
  "mlua",
  "mockall",
  "nanoid",

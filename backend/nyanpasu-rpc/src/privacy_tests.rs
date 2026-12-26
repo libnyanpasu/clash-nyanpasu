@@ -746,6 +746,7 @@ fn privacy_canary_app_update_mutation(
     };
 
     AppUpdateSnapshot {
+        core_compatibility: None,
         revision: 9,
         phase: AppUpdatePhase::Failed,
         release: Some(AppUpdateRelease {
@@ -1129,6 +1130,7 @@ async fn app_update_outcome_and_event_project_safely_for_readers() {
 
     let sink = crate::events::BusAppUpdateEventSink::new(fixture.rpc.dependencies.events.clone());
     sink.publish(AppUpdateSnapshot {
+        core_compatibility: None,
         revision: 11,
         phase: AppUpdatePhase::Failed,
         release: Some(AppUpdateRelease {

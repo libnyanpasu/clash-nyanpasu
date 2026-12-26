@@ -59,6 +59,10 @@ tokio = { workspace = true, features = ['full'] }
 tracing = { workspace = true }
 url = { version = '2', optional = true }
 
+# Android tags the top byte of heap pointers, which Boa's default NaN-boxed values cannot hold.
+[target.'cfg(target_os = "android")'.dependencies]
+boa_engine = { workspace = true, optional = true, features = ['jsvalue-enum'] }
+
 [target.'cfg(unix)'.dependencies]
 libc = '0.2'
 

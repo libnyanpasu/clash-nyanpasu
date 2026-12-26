@@ -7052,6 +7052,7 @@ dependencies = [
  "http",
  "indexmap 2.15.0",
  "interprocess",
+ "libc",
  "nyanpasu-core-metadata",
  "nyanpasu-logging",
  "nyanpasu-utils",
@@ -9497,7 +9498,7 @@ dependencies = [
 [[package]]
 name = "processkit"
 version = "2.2.5"
-source = "git+https://github.com/ZelAnton/ProcessKit-rs?rev=2adad322f1e3d7c471f3b9c8c625e44f356e416b#2adad322f1e3d7c471f3b9c8c625e44f356e416b"
+source = "git+https://github.com/libnyanpasu/ProcessKit-rs?rev=de3a416442dff217f0c665b2c3fcff98b7e0a4bb#de3a416442dff217f0c665b2c3fcff98b7e0a4bb"
 dependencies = [
  "async-trait",
  "encoding_rs",

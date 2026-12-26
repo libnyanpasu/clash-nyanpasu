@@ -199,6 +199,7 @@
       }
     },
     "storage_location": {
+      "heading": "儲存位置無法使用",
       "config_dir": "設定目錄",
       "data_dir": "資料目錄",
       "unavailable": "%{dir} %{path} 無法使用。它由 %{file} 指定。\n\n如果它在可移除式磁碟上，請連接磁碟後選擇「重試」。Clash Nyanpasu 不會以空目錄代替它啟動。",

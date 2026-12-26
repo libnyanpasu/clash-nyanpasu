@@ -1,6 +1,9 @@
-//! The windows that report on the application while it cannot show its
-//! own, each run in a process separate from it.
+//! The windows that report on the application or ask about it while it cannot
+//! show its own, each run in a process separate from it.
 
+mod dialog;
+#[cfg(test)]
+mod dialog_render_tests;
 mod platform;
 mod relocation;
 #[cfg(test)]
@@ -11,6 +14,7 @@ mod report;
 mod startup_failure;
 #[cfg(test)]
 mod startup_failure_render_tests;
+pub use dialog::{DialogAnswer, DialogText, show_dialog};
 pub use relocation::{
     RelocationMove, RelocationPlan, RelocationProgress, RelocationRoot, RelocationStep,
     RelocationText, show_relocation,

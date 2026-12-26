@@ -199,6 +199,7 @@
       }
     },
     "storage_location": {
+      "heading": "存储位置不可用",
       "config_dir": "配置目录",
       "data_dir": "数据目录",
       "unavailable": "%{dir} %{path} 不可用。它由 %{file} 指定。\n\n如果它在可移动磁盘上，请连接磁盘后选择「重试」。Clash Nyanpasu 不会用空目录代替它启动。",

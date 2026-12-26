@@ -97,7 +97,7 @@ pub struct PathOverrides {
     /// Defaults to `data_dir`.
     pub geodata_dir: Option<Utf8PathBuf>,
     /// Explicit per-executable core binary overrides (e.g. `"mihomo" -> "/usr/bin/mihomo"`),
-    /// checked before `data_dir`, `install_dir`, and `development_binaries`.
+    /// checked before `install_dir` and `development_binaries`.
     pub core_binaries: BTreeMap<String, Utf8PathBuf>,
     /// Fallback explicit core binary path override when no per-executable entry matches.
     pub default_core_binary: Option<Utf8PathBuf>,
@@ -402,7 +402,7 @@ impl PathResolver {
         Ok(())
     }
 
-    /// Search for a core binary: explicit override, data dir, install dir, then the
+    /// Search for a core binary: explicit override, install dir, then the
     /// development candidate. Checked on every call, because a binary may be downloaded
     /// after startup.
     pub fn find_binary_path(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
@@ -414,7 +414,6 @@ impl PathResolver {
                 .get(executable_name)
                 .cloned(),
             context.overrides.default_core_binary.clone(),
-            Some(context.data.path.join(executable_name)),
             context
                 .install_dir
                 .as_ref()
@@ -433,17 +432,22 @@ impl PathResolver {
         })
     }
 
-    /// The data dir when it holds the binary, the binary's install-dir path otherwise.
-    /// A data hit deliberately returns the directory, not the binary.
-    pub fn data_or_sidecar_path(
-        &self,
-        name: impl AsRef<str>,
-    ) -> Result<Utf8PathBuf, InstallDirError> {
-        let name = platform::executable_name(name.as_ref());
-        if self.app_data_dir().join(&name).exists() {
-            return Ok(self.app_data_dir().to_owned());
-        }
-        Ok(self.app_install_dir()?.join(name))
+    /// Managed programs are outside the replaceable companion directory.
+    pub fn core_bin_dir(&self) -> Utf8PathBuf {
+        self.app_data_dir().join("core-bin")
+    }
+
+    /// The only commit point for the given binary name.
+    pub fn core_record_path(&self, name: &str) -> Utf8PathBuf {
+        self.core_bin_dir().join(name).join("current.json")
+    }
+
+    /// Resolve an executable using a validated slot name and SHA-256.
+    pub fn managed_core_path(&self, name: &str, digest: &str) -> Utf8PathBuf {
+        self.core_bin_dir()
+            .join(name)
+            .join(digest)
+            .join(platform::executable_name(name))
     }
 }
 
@@ -537,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn binaries_are_searched_in_data_then_install_then_development_order() {
+    fn binaries_prefer_install_then_development_and_ignore_loose_data_files() {
         let root = tempfile::tempdir().unwrap();
         let (data, install, development) = (
             utf8(&root.path().join("data")),
@@ -573,12 +577,12 @@ mod tests {
         std::fs::write(data.join("core"), "").unwrap();
         assert_eq!(
             resolver.find_binary_path("core").unwrap(),
-            data.join("core")
+            install.join("core")
         );
     }
 
     #[test]
-    fn a_data_hit_names_the_directory_and_a_miss_the_install_path() {
+    fn managed_files_do_not_overlap_the_companion_directory() {
         let root = tempfile::tempdir().unwrap();
         let (data, install) = (
             utf8(&root.path().join("data")),
@@ -595,12 +599,13 @@ mod tests {
         }));
         let name = platform::executable_name("core");
 
+        let slot = data.join("core-bin/core");
+        assert_eq!(resolver.core_record_path("core"), slot.join("current.json"));
         assert_eq!(
-            resolver.data_or_sidecar_path("core").unwrap(),
-            install.join(&name)
+            resolver.managed_core_path("core", "digest"),
+            slot.join("digest").join(name)
         );
-        std::fs::write(data.join(&name), "").unwrap();
-        assert_eq!(resolver.data_or_sidecar_path("core").unwrap(), data);
+        assert_ne!(resolver.core_data_dir("core"), slot);
     }
 
     #[test]

@@ -34,6 +34,7 @@ test('files map to the parts that check them', () => {
     ['openwrt/nyanpasu/Makefile', ['backend']],
     ['skills/nyanpasu-cli/SKILL.md', ['backend']],
     ['rust-toolchain.toml', ['backend']],
+    ['core-compat.json', ['backend', 'scripts']],
     ['scripts/src/ci/changed-parts.ts', ['scripts']],
     ['scripts/package.json', ['scripts']],
     ['manifest/version.json', ['scripts']],

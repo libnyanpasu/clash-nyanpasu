@@ -92,6 +92,11 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['backend'],
   },
   {
+    // Compiled into the desktop and included in signed release metadata.
+    patterns: ['core-compat.json'],
+    parts: ['backend', 'scripts'],
+  },
+  {
     patterns: ['scripts/**', 'manifest/**', 'credits/**'],
     parts: ['scripts'],
   },

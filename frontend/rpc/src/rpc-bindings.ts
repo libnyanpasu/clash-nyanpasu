@@ -1297,8 +1297,12 @@ export function createRpcClient(
       tags: string[],
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('set_core_variant', { coreType, tags }, options),
-    updateCore: (coreType: ClashCore_Deserialize, options?: InvokeOptions) =>
-      __RPC_INVOKE<number>('update_core', { coreType }, options),
+    updateCore: (
+      coreType: ClashCore_Deserialize,
+      enrollService: boolean,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<number>('update_core', { coreType, enrollService }, options),
     collectLogs: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('collect_logs', undefined, options),
     reportIssue: (

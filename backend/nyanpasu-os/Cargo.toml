@@ -93,6 +93,7 @@ windows-sys = { version = '0.61', features = [
 winreg = { version = '0.56', features = ['transactions'] }
 
 [dev-dependencies]
+nyanpasu-paths = { path = '../nyanpasu-paths', features = ['test-support'] }
 mockall = '0.15'
 rustls = '0.23'
 tokio-rustls = '0.26'

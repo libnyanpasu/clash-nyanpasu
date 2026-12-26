@@ -780,6 +780,7 @@
   "settings_clash_core_manager_save": "選択を保存",
   "settings_clash_core_manager_save_success": "選択を保存しました。コアは変更されていません。",
   "settings_clash_core_manager_install": "選択したビルドをインストール",
+  "settings_clash_core_manager_enroll": "インストールしてサービスに登録",
   "settings_clash_core_manager_installed": "インストール済み",
   "settings_clash_core_manager_ignored": "データフォルダ内の管理外のコピーは無視されました。",
   "settings_clash_core_manager_service": "サービスモードにはサービス側の検証と登録が必要です。",

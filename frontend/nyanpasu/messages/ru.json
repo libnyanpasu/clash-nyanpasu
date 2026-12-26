@@ -794,6 +794,7 @@
   "settings_clash_core_manager_save": "Сохранить выбор",
   "settings_clash_core_manager_save_success": "Выбор сохранён. Установленное ядро не изменилось.",
   "settings_clash_core_manager_install": "Установить выбранный вариант",
+  "settings_clash_core_manager_enroll": "Установить и зарегистрировать в службе",
   "settings_clash_core_manager_installed": "Установлено",
   "settings_clash_core_manager_ignored": "Отдельный файл в папке данных пропущен.",
   "settings_clash_core_manager_service": "Для режима службы требуется отдельная проверка и регистрация.",

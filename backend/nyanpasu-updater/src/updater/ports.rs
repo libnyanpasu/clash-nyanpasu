@@ -15,6 +15,8 @@ use nyanpasu_config::application::ClashCore;
 pub struct CoreSelection {
     /// Verified at admission, then re-read before replacement.
     pub installed: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
+    /// Explicitly enroll the signed download before a later switch to service mode.
+    pub enroll_service: bool,
     pub tags: Option<std::collections::BTreeSet<String>>,
     pub target: Option<nyanpasu_contracts::core_compat::CorePolicy>,
 }

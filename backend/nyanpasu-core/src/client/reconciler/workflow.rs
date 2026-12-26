@@ -152,7 +152,11 @@ impl RuntimeReconciler {
             .await
             .map_err(|failure| failure.error)?;
         self.lifecycle
-            .replace_binary(artifact, inputs.app.enable_service_mode, &prepared.intent)
+            .replace_binary(
+                artifact,
+                inputs.app.enable_service_mode || artifact.enroll_service,
+                &prepared.intent,
+            )
             .await
     }
 

@@ -325,6 +325,7 @@ impl Fixture {
         let progress = Arc::new(Progress::default());
         (
             PreparedCoreBinary {
+                enroll_service: false,
                 evidence: None,
                 target,
                 source,

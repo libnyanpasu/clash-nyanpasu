@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { expect, test, vi } from 'vitest'
+import { onTestFinished as afterCase, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
@@ -49,6 +49,8 @@ const AllPermissions = withCapabilities(DESKTOP_CAPABILITIES)
 const state = vi.hoisted(() => ({
   queryPending: false,
   queryFetching: false,
+  servicePhase: 'ready',
+  serviceMode: false,
   currentCore: 'mihomo',
   coreKind: 'running',
   cores: {
@@ -87,9 +89,16 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     restartSidecar: vi.fn(),
     fetchRemote: { mutateAsync: vi.fn(), isPending: false },
   }),
+  useServiceStatus: () => ({
+    data: { phase: state.servicePhase, compat: { kind: 'compatible' } },
+  }),
   useCoreView: () => ({ view: { kind: state.coreKind } }),
   useDeleteClashConnections: () => ({ mutateAsync: vi.fn() }),
-  useSetting: () => ({ value: state.currentCore, upsert: vi.fn() }),
+  useSetting: (key: string) => ({
+    value:
+      key === 'enable_service_mode' ? state.serviceMode : state.currentCore,
+    upsert: vi.fn(),
+  }),
 }))
 vi.mock('@/utils', () => ({ formatError: String }))
 vi.mock('@/utils/notification', () => ({ message: state.message }))
@@ -136,7 +145,10 @@ test('the current core panel and unselected cores expose a reinstall action afte
     .nth(0)
     .click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
-  expect(state.updateCore).toHaveBeenCalledWith('mihomo')
+  expect(state.updateCore).toHaveBeenCalledWith({
+    coreType: 'mihomo',
+    enrollService: false,
+  })
 })
 
 test('equal versions do not add update actions to any core', async ({
@@ -688,7 +700,10 @@ test('an explicit install can replace the same version with a different saved va
     })
     .click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
-  expect(state.updateCore).toHaveBeenCalledWith('mihomo')
+  expect(state.updateCore).toHaveBeenCalledWith({
+    coreType: 'mihomo',
+    enrollService: false,
+  })
   expect(state.setVariant).not.toHaveBeenCalled()
 })
 
@@ -742,7 +757,10 @@ test('a blocked selected core shifts the current core hero into error tone with 
   await expect.element(downloadButton).toBeVisible()
   await downloadButton.click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
-  expect(state.updateCore).toHaveBeenCalledWith('mihomo')
+  expect(state.updateCore).toHaveBeenCalledWith({
+    coreType: 'mihomo',
+    enrollService: false,
+  })
 })
 
 test('slot disclosure exposes a distinct origin badge and toggles smoothly without overflowing', async ({
@@ -769,3 +787,45 @@ test('slot disclosure exposes a distinct origin badge and toggles smoothly witho
   summaries[1]!.click()
   expect(view.container.querySelectorAll('details[open]')).toHaveLength(1)
 })
+
+test('service enrollment requires an explicit signed install', async ({
+  onTestFinished,
+}) => {
+  const view = await slotView(true, ['channel:stable'])
+  onTestFinished(async () => view.unmount())
+  expect(state.updateCore).not.toHaveBeenCalled()
+  await view
+    .getByRole('button', { name: m.settings_clash_core_manager_enroll() })
+    .click()
+  await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
+  expect(state.updateCore).toHaveBeenCalledWith({
+    coreType: 'mihomo',
+    enrollService: true,
+  })
+  expect(state.switchCore).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['not_installed', false],
+  ['daemon_stopped', false],
+  ['incompatible', false],
+  ['ready', true],
+] as const)(
+  'enrollment is hidden with service %s and service mode %s',
+  async (phase, mode) => {
+    state.servicePhase = phase
+    state.serviceMode = mode
+    afterCase(() => {
+      state.servicePhase = 'ready'
+      state.serviceMode = false
+    })
+    const view = await slotView(true, ['channel:stable'])
+    afterCase(async () => view.unmount())
+    expect(view.container.textContent).not.toContain(
+      m.settings_clash_core_manager_enroll(),
+    )
+    expect(
+      view.container.querySelector('[data-slot=core-install]'),
+    ).toBeTruthy()
+  },
+)

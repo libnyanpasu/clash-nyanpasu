@@ -357,6 +357,7 @@ async fn server_rejects_unverified_program_without_elevation() {
     std::fs::write(&source, "staged binary").unwrap();
     let error = test_support::workflow(&f.client)
         .replace_binary(nyanpasu_updater::PreparedCoreBinary {
+            enroll_service: false,
             evidence: None,
             target: ClashCore::Mihomo,
             source,

@@ -3,7 +3,9 @@
 use async_trait::async_trait;
 use nyanpasu_config::application::ClashCore;
 use nyanpasu_contracts::{
-    core_compat::{BinarySha256, InstalledCoreRecord},
+    core_compat::{
+        BinarySha256, BlockReason, CorePolicy, CoreProvenance, InstalledCoreRecord, POLICY_BYTES,
+    },
     core_install::{
         BinaryInstaller, CoreBinaryInstallRequest, InstallCoreBinaryError, ManagedCoreStore,
     },
@@ -28,6 +30,67 @@ impl FsBinaryInstaller {
     /// Derive all publication paths from host roots and validated slot identities.
     pub fn new(paths: PathResolver) -> Self {
         Self { paths }
+    }
+
+    /// Migrate a Release N sidecar into an empty slot without conferring a service grant.
+    ///
+    /// # Errors
+    /// Fails closed on damaged state, incompatible versions or a mismatch with build evidence.
+    pub async fn migrate_bundle(
+        &self,
+        slot: ClashCore,
+        expected: BinarySha256,
+        version: &str,
+    ) -> Result<(), BlockReason> {
+        if slot == ClashCore::Mihomo
+            || self
+                .current(slot)
+                .await
+                .map_err(|_| BlockReason::InvalidRecord)?
+                .is_some()
+        {
+            return Ok(());
+        }
+        let policy: CorePolicy =
+            serde_json::from_slice(POLICY_BYTES).map_err(|_| BlockReason::InvalidPolicy)?;
+        policy.check_tag(slot, version)?;
+
+        // Never consult development overrides, the data directory or a runtime stamp.
+        let kind: nyanpasu_utils::core::CoreType = (&slot).into();
+        let name = kind.get_executable_name();
+        let source = self
+            .paths
+            .app_install_dir()
+            .map_err(|_| BlockReason::Missing)?
+            .join(name);
+        if !tokio::fs::symlink_metadata(source.as_std_path())
+            .await
+            .map_err(|_| BlockReason::Missing)?
+            .is_file()
+        {
+            return Err(BlockReason::InvalidRecord);
+        }
+        let staging =
+            std::sync::Arc::new(tempfile::tempdir().map_err(|_| BlockReason::InvalidRecord)?);
+        let path = staging.path().join(name);
+        tokio::fs::copy(source.as_std_path(), &path)
+            .await
+            .map_err(|_| BlockReason::InvalidRecord)?;
+        let program =
+            crate::core_version::CorePrograms::probe(slot, path, Some((expected, version))).await?;
+        policy.check(&program.identity)?;
+        self.install(&CoreBinaryInstallRequest {
+            target: slot,
+            source: program.path,
+            record: InstalledCoreRecord {
+                identity: program.identity,
+                provenance: CoreProvenance::Migrated,
+            },
+            staging,
+            companion: None,
+        })
+        .await
+        .map_err(|_| BlockReason::InvalidRecord)
     }
 
     fn binary(&self, record: &InstalledCoreRecord) -> PathBuf {
@@ -106,7 +169,16 @@ impl FsBinaryInstaller {
         lock.lock().map_err(storage)?;
         // Only a verified predecessor can be collected after replacement.
         // Leave damaged records untouched until a repair commits.
-        let previous = self.inspect(core).ok().flatten();
+        let current = self.inspect(core);
+        let previous = if matches!(record.provenance, CoreProvenance::Migrated) {
+            // Another process may have installed a version since the probe.
+            if current?.is_some() {
+                return Ok(());
+            }
+            None
+        } else {
+            current.ok().flatten()
+        };
         let path = self
             .paths
             .core_record_path(core.binary_name())
@@ -321,7 +393,7 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
 
-    use nyanpasu_contracts::core_compat::{CoreIdentity, CoreProvenance};
+    use nyanpasu_contracts::core_compat::CoreIdentity;
 
     fn store(dir: &TempDir) -> FsBinaryInstaller {
         let root = camino::Utf8PathBuf::from_path_buf(dir.path().to_path_buf()).unwrap();
@@ -356,6 +428,97 @@ mod tests {
                 },
             },
         }
+    }
+
+    #[tokio::test]
+    async fn migration_never_overwrites_an_install_or_a_damaged_record() {
+        let root = TempDir::new().unwrap();
+        let store = store(&root);
+        let mut migration = request(b"bundled");
+        let slot = ClashCore::ClashRs;
+        migration.target = slot;
+        migration.record = InstalledCoreRecord {
+            identity: CoreIdentity::from_banner(
+                slot,
+                hash_file(&migration.source).unwrap(),
+                "clash-rs 0.13.0",
+                Some("v0.13.0"),
+            )
+            .unwrap(),
+            provenance: CoreProvenance::Migrated,
+        };
+        store.install(&migration).await.unwrap();
+        store.install(&migration).await.unwrap();
+        assert_eq!(
+            store.current(slot).await.unwrap(),
+            Some(migration.record.clone())
+        );
+
+        let mut newer = migration.clone();
+        newer.record.provenance = CoreProvenance::Manifest {
+            tags: [slot.channel_tag().to_owned()].into(),
+            anchored: true,
+        };
+        store.install(&newer).await.unwrap();
+        store.install(&migration).await.unwrap();
+        assert_eq!(store.current(slot).await.unwrap(), Some(newer.record));
+
+        let record = store.paths.core_record_path(slot.binary_name());
+        fs::write(&record, b"broken").unwrap();
+        assert!(store.install(&migration).await.is_err());
+        assert_eq!(fs::read(&record).unwrap(), b"broken");
+    }
+
+    #[tokio::test]
+    async fn migration_ignores_loose_copies_overrides_and_disabled_builds() {
+        use nyanpasu_paths::test_support::{Sources, resolve};
+        let root = TempDir::new().unwrap();
+        let base = camino::Utf8PathBuf::from_path_buf(root.path().to_owned()).unwrap();
+        let data = base.join("data");
+        let install = base.join("install");
+        fs::create_dir_all(&install).unwrap();
+        fs::create_dir_all(&data).unwrap();
+        let slot = ClashCore::ClashRs;
+        let kind: nyanpasu_utils::core::CoreType = (&slot).into();
+        let name = kind.get_executable_name();
+        let loose = data.join(name);
+        fs::write(&loose, b"old download").unwrap();
+        let paths = resolve(&Sources {
+            default_config: base.join("config"),
+            default_data: data,
+            install_dir: Some(install.clone()),
+            ..Sources::default()
+        })
+        .unwrap()
+        .with_overrides(nyanpasu_paths::PathOverrides {
+            default_core_binary: Some(loose.clone()),
+            ..Default::default()
+        });
+        let store = FsBinaryInstaller::new(paths);
+        let digest = hash_file(loose.as_std_path()).unwrap();
+        assert_eq!(
+            store
+                .migrate_bundle(ClashCore::Mihomo, digest, "v1.19.35")
+                .await,
+            Ok(())
+        );
+        assert_eq!(
+            store.migrate_bundle(slot, digest, "v0.13.0").await,
+            Err(BlockReason::Missing)
+        );
+        assert_eq!(
+            store
+                .migrate_bundle(ClashCore::ClashRsAlpha, digest, "0.14.0-alpha+sha.155d236")
+                .await,
+            Err(BlockReason::UnknownBuild)
+        );
+        fs::write(install.join(name), b"unexpected replacement").unwrap();
+        assert_eq!(
+            store.migrate_bundle(slot, digest, "v0.13.0").await,
+            Err(BlockReason::InvalidRecord)
+        );
+        assert!(store.current(slot).await.unwrap().is_none());
+        assert!(store.current(ClashCore::Mihomo).await.unwrap().is_none());
     }
 
     #[tokio::test]

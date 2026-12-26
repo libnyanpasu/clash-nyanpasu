@@ -137,9 +137,10 @@ export const useClashCores = ({ details = true, enabled = true } = {}) => {
 
   const updateCore = useMutation({
     mutationKey: updateCoreCommand.mutationKey,
-    mutationFn: async (core: ClashCore_Deserialize) => {
-      return await invokeMutation(updateCoreCommand, { coreType: core })
-    },
+    mutationFn: (input: {
+      coreType: ClashCore_Deserialize
+      enrollService: boolean
+    }) => invokeMutation(updateCoreCommand, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: coreQueryKey })
     },

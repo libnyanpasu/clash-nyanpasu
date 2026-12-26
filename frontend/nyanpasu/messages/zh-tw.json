@@ -780,6 +780,7 @@
   "settings_clash_core_manager_save": "儲存選擇",
   "settings_clash_core_manager_save_success": "已儲存選擇，目前的核心未變更。",
   "settings_clash_core_manager_install": "安裝所選變體",
+  "settings_clash_core_manager_enroll": "安裝並交由服務驗證收錄",
   "settings_clash_core_manager_installed": "已安裝",
   "settings_clash_core_manager_ignored": "已忽略資料目錄中未受管的副本。",
   "settings_clash_core_manager_service": "服務模式需由服務另行驗證並收錄。",

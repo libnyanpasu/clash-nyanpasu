@@ -501,7 +501,7 @@ const CoreItem = ({
         repair={isSelected && (repair || isBlocked)}
         locked={locked}
         onSave={(tags) => onSave(core, tags)}
-        onInstall={() => updateCoreTask.execute()}
+        onInstall={(enrollService) => updateCoreTask.execute(enrollService)}
       />
     </div>
   )

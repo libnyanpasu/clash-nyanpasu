@@ -913,7 +913,8 @@ async fn profile_interruption_serializes_mode_host_and_binary_operations() {
         let staging = Arc::new(tempfile::tempdir().unwrap());
         let progress = Arc::new(super::Progress::default());
         let artifact = PreparedCoreBinary {
-evidence:None,
+            enroll_service: false,
+            evidence: None,
             target: f.client.get_app_config().await.unwrap().core,
             source: staging.path().join("prepared-core"),
             record: nyanpasu_updater::test_support::test_record(f.client.get_app_config().await.unwrap().core),

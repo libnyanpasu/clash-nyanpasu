@@ -56,6 +56,7 @@ command | enhance_profiles | profile:write |  | mutation | desktop,http,local,ub
 command | export_remote_access_authority | remote:write |  | mutation | desktop | dialog |
 command | fetch_latest_core_versions | system:read |  | query | desktop,http,ubus |  |
 command | flush_system_dns_cache | system:write |  | mutation | desktop | elevation |
+command | generate_themes | settings:read |  | query | desktop,http,ubus |  |
 command | get_activity | system:read | sensitive | query | desktop,ubus |  |
 command | get_activity_summary | system:read |  | query | desktop,http,ubus |  |
 command | get_all_storage_items | settings:read | sensitive | query | desktop,http,local,ubus |  |
@@ -70,6 +71,7 @@ command | get_clash_info | settings:read | sensitive | query | desktop,http,loca
 command | get_clash_settings | settings:read |  | query | desktop,http,local,ubus |  |
 command | get_clash_ws_snapshot | traffic:read |  | query | desktop,http,local,ubus |  |
 command | get_cli_integration | system:read | sensitive | query | desktop | os_integration |
+command | get_colors_from_hct | settings:read |  | query | desktop,http,ubus |  |
 command | get_config_features | system:read |  | query | desktop,http,local,ubus |  |
 command | get_configuration_status | system:read | sensitive | query | desktop,http,local,ubus |  |
 command | get_configuration_status_summary | system:read |  | query | desktop,http,local,ubus |  |
@@ -84,6 +86,7 @@ command | get_core_status_summary | system:read |  | query | desktop,http,local,
 command | get_core_version | system:read |  | query | desktop,ubus |  |
 command | get_detached_sections | system:read |  | query | desktop | window |
 command | get_first_run_status | settings:read |  | query | desktop,http,local,ubus |  |
+command | get_hct_color | settings:read |  | query | desktop,http,ubus |  |
 command | get_hotkey_functions | system:read |  | query | desktop,http |  |
 command | get_hotkeys | system:read |  | query | desktop,http |  |
 command | get_http_server_status | system:read |  | query | desktop,http,local,ubus | http_server |

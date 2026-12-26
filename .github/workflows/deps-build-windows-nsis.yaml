@@ -137,6 +137,7 @@ jobs:
           workspaces: 'backend'
           key: ${{ inputs.arch }}
           save-if: ${{ inputs.nightly == false }}
+          cache-directories: node_modules/.cache/wasm-bindgen
 
       - name: Install Node.js dependencies
         run: |

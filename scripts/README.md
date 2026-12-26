@@ -70,6 +70,7 @@ pnpm run ops test release/windows-bundle
 | `ops gen script-types`                     | Generate the script editor's `ClashConfig` types, `nyan:` module declarations and Lua docs                            |
 | `ops gen credits`                          | Generate the open source credits the about page lists                                                                 |
 | `ops gen tray-icons`                       | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
+| `ops gen theme-wasm`                       | Build the theme generator as WebAssembly into `frontend/theme/wasm/`                                                  |
 | `ops gen manifest`                         | Resolve and write the latest core versions to the version manifest                                                    |
 | `ops release prepare`                      | Prepare the Tauri configuration for a release build                                                                   |
 | `ops release prepare-nightly`              | Prepare the Tauri configuration for a nightly build                                                                   |

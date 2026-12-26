@@ -72,6 +72,7 @@ pub mod sync;
 pub mod system_proxy;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod theme;
 mod traffic;
 pub(crate) mod traffic_frames;
 mod transparent_proxy;

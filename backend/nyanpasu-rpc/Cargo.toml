@@ -50,6 +50,8 @@ test-support = [
 
 [dependencies]
 strum = { workspace = true }
+nyanpasu-color = { workspace = true, features = ['specta'] }
+nyanpasu-theme = { workspace = true, features = ['specta'] }
 nyanpasu-migration = { path = '../nyanpasu-migration', default-features = false, features = [
   'specta',
 ] }

@@ -110,6 +110,10 @@ completes and saves caches. `Build Tauri` and `Unit Test` depend only on
 | `backend`  | every OS: Clippy, rustfmt; Ubuntu: architecture ledger, backend boundaries | every OS: `cargo test`; Ubuntu: bindings freshness | every OS: `ci-release` `cargo build` |
 | `scripts`  | Ubuntu: `lint:ts:scripts`, frontend and backend boundaries                 | every OS: `test:scripts`                           | —                                    |
 
+`frontend` also builds `nyanpasu-theme-wasm` to WebAssembly, so its steps set
+up Rust too, and a change to that crate, to `backend/Cargo.toml`, which pins the
+theme crates, or to the pinned toolchain checks `frontend` with `backend`.
+
 The ruleset requires every matrix check of Lint, Build Tauri and Unit Test by
 name. A job skipped by a job-level `if` reports once without its matrix, so those
 checks would never report and block the pull request. Gate steps on the

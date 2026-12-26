@@ -54,6 +54,22 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['frontend', 'backend'],
   },
   {
+    // The theme generator, which the frontend builds to WebAssembly. Both sides
+    // build with the pinned toolchain and take the generator's `rev` from the
+    // workspace manifest.
+    patterns: [
+      'backend/Cargo.toml',
+      'backend/nyanpasu-theme-wasm/**',
+      'rust-toolchain.toml',
+    ],
+    parts: ['frontend', 'backend'],
+  },
+  {
+    // The frontend builds that WebAssembly with this script.
+    patterns: ['scripts/src/generate/theme-wasm/**'],
+    parts: ['frontend', 'scripts'],
+  },
+  {
     // The task catalog, dependency locks and lint configuration are shared
     // with the repository scripts.
     patterns: [
@@ -86,7 +102,6 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
       'openwrt/**',
       'skills/**',
       '.cargo/**',
-      'rust-toolchain.toml',
       '.gitmodules',
     ],
     parts: ['backend'],

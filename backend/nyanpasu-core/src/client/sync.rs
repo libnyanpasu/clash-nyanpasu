@@ -31,8 +31,9 @@ use crate::{
         client::SyncClient,
         engine::CycleReport,
         ports::{
-            ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, PortableStatePort,
-            SnapshotSummary, SyncFilePort, SyncPorts, SyncSnapshotPort, SyncStatusSink,
+            ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, FileChange,
+            PortableStatePort, SnapshotSummary, SyncFilePort, SyncPorts, SyncSnapshotPort,
+            SyncStatusSink,
         },
         settings::{FileSyncSettingsStore, SyncSettingsStore},
         state::{RedbSyncStateStore, SyncStateStore},
@@ -226,6 +227,7 @@ impl PortableStatePort for OwnerStatePort {
         &self,
         expected: Version,
         merged: &PortableDocument,
+        arriving: std::collections::BTreeMap<String, String>,
     ) -> Result<ApplyOutcome, ApplyError> {
         if self.profiles.version() != expected {
             return Ok(ApplyOutcome::VersionConflict);
@@ -239,24 +241,37 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
-        Ok(
-            match self.profiles.replace_for(next, Some(expected), by).await {
-                Ok(report) => {
-                    // A committed catalog whose runtime application is deferred still
-                    // saved the source, so the baseline may advance; the deferral is
-                    // reported as a degradation, not as a failed commit.
-                    let deferred =
-                        report.runtime_degradations.iter().any(|degradation| {
-                            matches!(
+        let replaced = self
+            .profiles
+            .replace_for(next, Some(expected), arriving, by);
+        Ok(match replaced.await {
+            Ok(report) => {
+                // A committed catalog whose runtime application is deferred still
+                // saved the source, so the baseline may advance; the deferral is
+                // reported as a degradation, not as a failed commit.
+                let deferred = report.runtime_degradations.iter().any(|degradation| {
+                    matches!(
                         degradation.reason,
                         nyanpasu_runtime_values::runtime::DegradationReason::RuntimeDeferred { .. }
                     )
-                        });
-                    ApplyOutcome::Committed { deferred }
-                }
-                Err(error) => outcome_from_profiles(&error),
-            },
-        )
+                });
+                ApplyOutcome::Committed { deferred }
+            }
+            Err(error) => outcome_from_profiles(&error),
+        })
+    }
+
+    async fn apply_profile_file(
+        &self,
+        files: &dyn SyncFilePort,
+        change: FileChange<'_>,
+        active: Option<&str>,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        self.profiles
+            .with_content_write(|profiles| {
+                sync::ports::apply_profile_file(profiles, active, files, change)
+            })
+            .await
     }
 
     async fn active_profile(&self) -> Option<String> {

@@ -20,6 +20,6 @@ pub use document::{
 };
 pub use merge::{
     ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput, MergeOutput, UnitConflict,
-    merge_document,
+    advance_agreed, copy_unit, merge_document,
 };
 pub use scope::{APPLICATION_SCOPES, CLASH_SCOPES, DocumentKind, FieldScope};

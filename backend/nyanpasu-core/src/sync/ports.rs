@@ -6,11 +6,13 @@
 //! is stale, so a local edit during a cycle defers the item instead of being
 //! overwritten.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use nyanpasu_config::{
-    application::NyanpasuAppConfig, clash::config::ClashConfig, profile::Profiles,
-    sync::PortableDocument,
+    application::NyanpasuAppConfig,
+    clash::config::ClashConfig,
+    profile::{ProfileSource, Profiles},
+    sync::{PortableDocument, canonical_text},
 };
 use nyanpasu_paths::LogicalPath;
 use nyanpasu_state_engine::Version;
@@ -91,10 +93,24 @@ pub trait PortableStatePort: Send + Sync + 'static {
         merged: &PortableDocument,
     ) -> Result<ApplyOutcome, ApplyError>;
 
+    /// `arriving` is the content the cycle writes to profile files once the
+    /// catalog is in place. The owner checks the catalog against it: read from
+    /// disk, a new profile would be refused for the file it is waiting for.
     async fn apply_profiles(
         &self,
         expected: Version,
         merged: &PortableDocument,
+        arriving: BTreeMap<String, String>,
+    ) -> Result<ApplyOutcome, ApplyError>;
+
+    /// Changes one profile file, unless the file or the active profile moved since the scan.
+    ///
+    /// The comparison and the write must exclude the owner's own profile writes.
+    async fn apply_profile_file(
+        &self,
+        files: &dyn SyncFilePort,
+        change: FileChange<'_>,
+        active: Option<&str>,
     ) -> Result<ApplyOutcome, ApplyError>;
 
     /// The active profile, which sync must never remove.
@@ -114,6 +130,93 @@ pub trait SyncFilePort: Send + Sync + 'static {
     /// The full on-disk bytes of a configuration document, for a pre-image that
     /// still holds the device-bound fields.
     fn read_document(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError>;
+}
+
+/// What the scan found at a path the cycle is about to change.
+#[derive(Debug, Clone, Copy)]
+pub enum ScannedFile<'a> {
+    Absent,
+    Content(&'a [u8]),
+    /// The local catalog did not name the file, so the scan never read it. A
+    /// leftover of a removed profile must not block the profile replacing it.
+    Unmanaged,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FileChange<'a> {
+    pub logical: &'a LogicalPath,
+    pub scanned: ScannedFile<'a>,
+    /// The new canonical bytes, or `None` to remove the file.
+    pub replacement: Option<&'a [u8]>,
+}
+
+/// Changes a file only while it still holds what the scan captured.
+pub(crate) fn apply_file(
+    files: &dyn SyncFilePort,
+    change: FileChange<'_>,
+) -> Result<ApplyOutcome, ApplyError> {
+    let FileChange {
+        logical,
+        scanned,
+        replacement,
+    } = change;
+    let text = logical.as_str().starts_with("profiles/");
+    let expected = match scanned {
+        ScannedFile::Absent => Some(None),
+        ScannedFile::Content(bytes) => Some(Some(bytes)),
+        ScannedFile::Unmanaged => None,
+    };
+    if let Some(expected) = expected {
+        let current = if text {
+            let Ok(current) = files
+                .read_text(logical)?
+                .as_deref()
+                .map(canonical_text)
+                .transpose()
+            else {
+                return Ok(ApplyOutcome::VersionConflict);
+            };
+            current
+        } else {
+            files.read_binary(logical)?
+        };
+        if current.as_deref() != expected && current.as_deref() != replacement {
+            return Ok(ApplyOutcome::VersionConflict);
+        }
+    }
+    match (text, replacement) {
+        (true, Some(bytes)) => files.write_text(logical, bytes)?,
+        (false, Some(bytes)) => files.write_binary(logical, bytes)?,
+        (true, None) => files.remove_text(logical)?,
+        (false, None) => files.remove_binary(logical)?,
+    }
+    Ok(ApplyOutcome::Committed { deferred: false })
+}
+
+/// Changes a profile file on behalf of the catalog that is committed now.
+pub(crate) fn apply_profile_file(
+    profiles: &Profiles,
+    active: Option<&str>,
+    files: &dyn SyncFilePort,
+    change: FileChange<'_>,
+) -> Result<ApplyOutcome, ApplyError> {
+    if profiles.current.as_ref().map(|id| id.0.as_str()) != active {
+        return Ok(ApplyOutcome::VersionConflict);
+    }
+    let name = change.logical.as_str().strip_prefix("profiles/");
+    let holder = profiles
+        .items
+        .values()
+        .filter_map(|item| item.definition.source())
+        .find(|source| Some(source.materialized().file.as_str()) == name);
+    match (change.replacement, holder.map(ProfileSource::is_remote)) {
+        // The profile was deleted or became a subscription after the plan.
+        (Some(_), None | Some(true)) => Ok(ApplyOutcome::VersionConflict),
+        // A profile that became a subscription keeps its content until the first
+        // download replaces it.
+        (None, Some(true)) => Ok(ApplyOutcome::Committed { deferred: false }),
+        _ => apply_file(files, change),
+    }
 }
 
 /// Writes pre-images before a cycle changes anything locally.

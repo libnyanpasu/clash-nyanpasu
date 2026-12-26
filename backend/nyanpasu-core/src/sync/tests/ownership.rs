@@ -1,0 +1,379 @@
+//! A profile is its catalog entry together with the file that entry names.
+//!
+//! The two are separate rows in a commit. These tests hold the rows to one
+//! outcome for every pair of edits two devices can make to the same profile.
+
+use nyanpasu_config::{
+    profile::{
+        ConfigDefinition, ManagedProfilePath, MaterializedFile, ProfileDefinition, ProfileId,
+        ProfileSource,
+    },
+    sync::ConflictPolicy,
+};
+use nyanpasu_contracts::sync::test_support::MemoryRemoteStore;
+use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflictKind, SyncOutcome};
+
+use super::{ApplyOutcome, Device, owner_device, resolution, store};
+
+const FILE: &str = "shared.yaml";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edit {
+    Nothing,
+    Content,
+    Rename,
+    ContentAndName,
+    Delete,
+    Subscribe,
+}
+
+const EDITS: [Edit; 6] = [
+    Edit::Nothing,
+    Edit::Content,
+    Edit::Rename,
+    Edit::ContentAndName,
+    Edit::Delete,
+    Edit::Subscribe,
+];
+
+/// What a device holds: `None` once the profile is deleted. A subscription has
+/// no synced content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Held {
+    name: String,
+    content: Option<String>,
+}
+
+fn after(edit: Edit, device: &str) -> Option<Held> {
+    let name = match edit {
+        Edit::Rename | Edit::ContentAndName => device,
+        _ => FILE,
+    };
+    let content = match edit {
+        Edit::Content | Edit::ContentAndName => Some(format!("{device}\n")),
+        Edit::Subscribe => None,
+        _ => Some("base\n".to_owned()),
+    };
+    (edit != Edit::Delete).then(|| Held {
+        name: name.to_owned(),
+        content,
+    })
+}
+
+/// The agreed result, and whether it took a decision to reach it.
+fn agreed(local: Edit, remote: Edit, side: ConflictChoice) -> (Option<Held>, bool) {
+    let (local_held, remote_held) = (after(local, "local"), after(remote, "remote"));
+    if remote == Edit::Nothing || local_held == remote_held {
+        return (local_held, false);
+    }
+    if local == Edit::Nothing {
+        return (remote_held, false);
+    }
+    let keeps = |edit| !matches!(edit, Edit::Delete | Edit::Subscribe);
+    if keeps(local) && keeps(remote) {
+        let base = after(Edit::Nothing, "").unwrap();
+        let (mine, theirs) = (local_held.unwrap(), remote_held.unwrap());
+        let mut decided = false;
+        let mut pick = |mine: String, theirs: String, base: &str| {
+            if mine == base {
+                return theirs;
+            }
+            if theirs != base {
+                decided = true;
+                if side == ConflictChoice::Remote {
+                    return theirs;
+                }
+            }
+            mine
+        };
+        let name = pick(mine.name, theirs.name, &base.name);
+        let content = pick(
+            mine.content.unwrap(),
+            theirs.content.unwrap(),
+            base.content.as_deref().unwrap(),
+        );
+        let content = Some(content);
+        return (Some(Held { name, content }), decided);
+    }
+    let held = if side == ConflictChoice::Local {
+        local_held
+    } else {
+        remote_held
+    };
+    (held, true)
+}
+
+fn source_mut(definition: &mut ProfileDefinition) -> &mut ProfileSource {
+    let ProfileDefinition::Config {
+        config: ConfigDefinition::File(file),
+    } = definition
+    else {
+        panic!("the shared profile is a file config")
+    };
+    &mut file.source
+}
+
+fn perform(device: &Device, edit: Edit, name: &str) {
+    let uid = ProfileId("pshared".to_owned());
+    if matches!(edit, Edit::Content | Edit::ContentAndName) {
+        device.put_file(FILE, format!("{name}\n").as_bytes());
+    }
+    let mut state = device.portable.documents.lock().unwrap();
+    state.version += 1;
+    match edit {
+        Edit::Nothing | Edit::Content => {}
+        Edit::Rename | Edit::ContentAndName => {
+            state.profiles.items.get_mut(&uid).unwrap().metadata.name = name.to_owned();
+        }
+        Edit::Delete => {
+            state.profiles.items.shift_remove(&uid);
+            drop(state);
+            let path = device.ports.paths.app_profiles_dir().join(FILE);
+            std::fs::remove_file(path).unwrap();
+        }
+        Edit::Subscribe => {
+            let item = state.profiles.items.get_mut(&uid).unwrap();
+            *source_mut(&mut item.definition) = ProfileSource::Remote {
+                url: "https://example.com/sub".parse().unwrap(),
+                option: Default::default(),
+                subscription: Default::default(),
+                materialized: MaterializedFile {
+                    file: ManagedProfilePath::new(FILE).unwrap(),
+                    updated_at: None,
+                },
+            };
+        }
+    }
+}
+
+fn held(device: &Device) -> Option<Held> {
+    let state = device.portable.documents.lock().unwrap();
+    let item = state.profiles.items.get(&ProfileId("pshared".to_owned()))?;
+    let portable = item
+        .definition
+        .source()
+        .is_some_and(|source| !source.is_remote());
+    let content = device.read_file(FILE);
+    Some(Held {
+        name: item.metadata.name.clone(),
+        content: portable.then(|| {
+            content.map_or("<missing>".into(), |bytes| {
+                String::from_utf8(bytes).unwrap()
+            })
+        }),
+    })
+}
+
+async fn devices(vault: &MemoryRemoteStore, policy: ConflictPolicy) -> [Device; 2] {
+    let publisher = owner_device(vault, "remote");
+    let mut device = owner_device(vault, "local");
+    device.settings.conflict_policy = policy;
+    publisher.add_local_profile(FILE);
+    publisher.put_file(FILE, b"base\n");
+    publisher.sync(vault).await;
+    device.sync(vault).await;
+    assert_eq!(held(&device), after(Edit::Nothing, ""));
+    [publisher, device]
+}
+
+async fn check(
+    [local, remote]: [Edit; 2],
+    policy: ConflictPolicy,
+    side: ConflictChoice,
+) -> Result<(), String> {
+    let vault = store();
+    let [publisher, device] = devices(&vault, policy).await;
+    perform(&publisher, remote, "remote");
+    perform(&device, local, "local");
+    publisher.sync(&vault).await;
+    let mut report = device.sync(&vault).await;
+
+    let (expected, decided) = agreed(local, remote, side);
+    if policy == ConflictPolicy::Manual && decided {
+        // While a conflict is open each device keeps its own side of it, and no
+        // cycle writes a commit.
+        let open = [
+            agreed(local, remote, ConflictChoice::Local).0,
+            agreed(local, remote, ConflictChoice::Remote).0,
+        ];
+        for _ in 0..2 {
+            publisher.sync(&vault).await;
+            let next = device.sync(&vault).await;
+            let now = [held(&device), held(&publisher)];
+            if next.conflicts.is_empty() || next.head != report.head || now != open {
+                return Err(format!("open: want {open:?}, got {now:?}, {next:?}"));
+            }
+            report = next;
+        }
+        let client = device.client(&vault).await;
+        let choices = report.conflicts.iter().map(|c| resolution(c, side));
+        report = client.resolve_conflicts(choices.collect()).await.unwrap();
+    }
+    if !report.conflicts.is_empty() {
+        return Err(format!("still open: {report:?}"));
+    }
+    for _ in 0..2 {
+        publisher.sync(&vault).await;
+        device.sync(&vault).await;
+    }
+    for (device, own) in [(&publisher, remote), (&device, local)] {
+        let report = device.sync(&vault).await;
+        let now = held(device);
+        // What a subscription downloaded is the device's own and never synced.
+        let orphan = now.is_none() && own != Edit::Subscribe && device.read_file(FILE).is_some();
+        if now != expected || orphan || report.outcome != Some(SyncOutcome::UpToDate) {
+            return Err(format!(
+                "want {expected:?}, got {now:?}, orphan {orphan}, {report:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_profile_and_its_file_reach_one_outcome_for_every_pair_of_edits() {
+    let mut failures = Vec::new();
+    for (policy, side) in [
+        (ConflictPolicy::Manual, ConflictChoice::Local),
+        (ConflictPolicy::Manual, ConflictChoice::Remote),
+        (ConflictPolicy::LocalWins, ConflictChoice::Local),
+        (ConflictPolicy::RemoteWins, ConflictChoice::Remote),
+    ] {
+        for local in EDITS {
+            for remote in EDITS {
+                if let Err(error) = check([local, remote], policy, side).await {
+                    failures.push(format!(
+                        "{local:?} x {remote:?} {policy:?}/{side:?}: {error}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Deleting a profile removes its entry. A file that is merely gone from disk
+/// must not take the content away from every other device.
+#[tokio::test]
+async fn a_file_missing_from_disk_is_restored_while_its_profile_exists() {
+    for edited in [false, true] {
+        let vault = store();
+        let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+        std::fs::remove_file(device.ports.paths.app_profiles_dir().join(FILE)).unwrap();
+        if edited {
+            perform(&publisher, Edit::Content, "remote");
+            publisher.sync(&vault).await;
+        }
+        let report = device.sync(&vault).await;
+        assert!(report.conflicts.is_empty(), "{report:?}");
+        publisher.sync(&vault).await;
+        let edit = if edited { Edit::Content } else { Edit::Nothing };
+        assert_eq!(held(&publisher), after(edit, "remote"));
+        assert_eq!(held(&device), after(edit, "remote"));
+    }
+}
+
+#[tokio::test]
+async fn a_refused_catalog_is_tried_again_once_its_content_is_corrected() {
+    let vault = store();
+    let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+    publisher.add_local_profile("other.yaml");
+    publisher.put_file("other.yaml", b"invalid\n");
+    publisher.portable.documents.lock().unwrap().version += 1;
+    publisher.sync(&vault).await;
+    let refused = device.sync(&vault).await;
+    assert_eq!(refused.outcome, Some(SyncOutcome::Degraded), "{refused:?}");
+    // An unchanged candidate is not offered to the core a second time.
+    let reason = "asked again".to_owned();
+    device.portable.script(ApplyOutcome::Refused { reason });
+    assert_eq!(device.sync(&vault).await.blocked, refused.blocked);
+    device.portable.take_script().unwrap();
+    assert_eq!(device.read_file("other.yaml"), None);
+
+    // The catalog row is the one that was refused; only the file differs.
+    publisher.put_file("other.yaml", b"corrected\n");
+    publisher.sync(&vault).await;
+    let report = device.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
+    assert_eq!(device.read_file("other.yaml").unwrap(), b"corrected\n");
+}
+
+#[tokio::test]
+async fn a_refused_first_sync_still_agrees_on_the_profiles_both_sides_hold() {
+    let vault = store();
+    let publisher = owner_device(&vault, "remote");
+    publisher.add_local_profile("other.yaml");
+    publisher.put_file("other.yaml", b"other\n");
+    publisher.sync(&vault).await;
+    let device = owner_device(&vault, "local");
+    device.add_local_profile(FILE);
+    device.put_file(FILE, b"base\n");
+    let reason = "the core rejected the candidate".to_owned();
+    device.portable.script(ApplyOutcome::Refused { reason });
+    let refused = device.sync(&vault).await;
+    assert_eq!(refused.outcome, Some(SyncOutcome::Degraded), "{refused:?}");
+    publisher.sync(&vault).await;
+    assert_eq!(held(&publisher), after(Edit::Nothing, ""));
+
+    perform(&device, Edit::Delete, "local");
+    device.sync(&vault).await;
+    publisher.sync(&vault).await;
+    assert_eq!([held(&device), held(&publisher)], [None, None]);
+}
+
+#[tokio::test]
+async fn an_active_profile_the_vault_deleted_stays_whole_until_it_is_restored() {
+    for policy in [
+        ConflictPolicy::Manual,
+        ConflictPolicy::LocalWins,
+        ConflictPolicy::RemoteWins,
+    ] {
+        for local in [
+            Edit::Nothing,
+            Edit::Content,
+            Edit::Rename,
+            Edit::ContentAndName,
+        ] {
+            let vault = store();
+            let [publisher, device] = devices(&vault, policy).await;
+            device.portable.documents.lock().unwrap().profiles.current =
+                Some(ProfileId("pshared".to_owned()));
+            perform(&publisher, Edit::Delete, "remote");
+            perform(&device, local, "local");
+            publisher.sync(&vault).await;
+            let mut report = device.sync(&vault).await;
+            // The peer never sees a file without a profile, so it has nothing to
+            // delete and the two devices do not answer each other's commits.
+            for _ in 0..2 {
+                assert_eq!(publisher.sync(&vault).await.head, report.head);
+                report = device.sync(&vault).await;
+                assert_eq!(report.conflicts.len(), 1, "{report:?}");
+                assert_eq!(report.conflicts[0].kind, SyncConflictKind::DeleteActive);
+                assert_eq!(held(&device), after(local, "local"));
+                assert_eq!(publisher.read_file(FILE), None);
+            }
+
+            let client = device.client(&vault).await;
+            let choice = resolution(&report.conflicts[0], ConflictChoice::Local);
+            let settled = client.resolve_conflicts(vec![choice]).await.unwrap();
+            assert!(settled.conflicts.is_empty(), "{settled:?}");
+            publisher.sync(&vault).await;
+            assert_eq!(held(&publisher), after(local, "local"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_active_profile_that_becomes_a_subscription_keeps_its_content() {
+    let vault = store();
+    let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+    device.portable.documents.lock().unwrap().profiles.current =
+        Some(ProfileId("pshared".to_owned()));
+    perform(&publisher, Edit::Subscribe, "remote");
+    publisher.sync(&vault).await;
+    let report = device.sync(&vault).await;
+    assert!(report.conflicts.is_empty(), "{report:?}");
+    assert_eq!(held(&device), after(Edit::Subscribe, "remote"));
+    // The core runs this profile, and nothing has downloaded it yet.
+    assert_eq!(device.read_file(FILE).unwrap(), b"base\n");
+}

@@ -23,6 +23,7 @@ use nyanpasu_runtime_values::sync::{
 };
 use nyanpasu_state_engine::Version;
 
+mod recovery;
 mod webdav;
 
 use super::{
@@ -33,6 +34,9 @@ use super::{
     },
     state::{LoadedState, RedbSyncStateStore, StateError, SyncMeta, SyncStateStore},
 };
+
+mod merging;
+mod ownership;
 
 #[derive(Default)]
 struct DeviceDocuments {
@@ -51,6 +55,9 @@ struct FakePortable {
     /// the file port so a test can make a later direct read answer differently
     /// and prove the cycle uses the captured bytes.
     captured: Mutex<BTreeMap<LogicalPath, Vec<u8>>>,
+    /// When set, the capture reads the files the catalog names from this port,
+    /// as the profiles owner does, instead of returning `captured`.
+    owned_files: Mutex<Option<Arc<dyn SyncFilePort>>>,
 }
 
 impl FakePortable {
@@ -58,6 +65,7 @@ impl FakePortable {
         Self {
             documents: Mutex::new(DeviceDocuments::default()),
             captured: Mutex::new(BTreeMap::new()),
+            owned_files: Mutex::new(None),
             script: Mutex::new(std::collections::VecDeque::new()),
         }
     }
@@ -104,9 +112,18 @@ impl PortableStatePort for FakePortable {
     async fn profiles(&self) -> Result<CommittedProfiles, ApplyError> {
         let state = self.documents.lock().unwrap();
         let mut files = std::collections::BTreeMap::new();
-        for (logical, bytes) in self.captured.lock().unwrap().iter() {
-            if let Some(name) = logical.as_str().strip_prefix("profiles/") {
-                files.insert(name.to_owned(), bytes.clone());
+        if let Some(port) = self.owned_files.lock().unwrap().as_ref() {
+            for name in nyanpasu_config::sync::portable_profile_files(&state.profiles) {
+                let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
+                if let Some(bytes) = port.read_text(&logical)? {
+                    files.insert(name, bytes);
+                }
+            }
+        } else {
+            for (logical, bytes) in self.captured.lock().unwrap().iter() {
+                if let Some(name) = logical.as_str().strip_prefix("profiles/") {
+                    files.insert(name.to_owned(), bytes.clone());
+                }
             }
         }
         Ok(CommittedProfiles {
@@ -177,6 +194,7 @@ impl PortableStatePort for FakePortable {
         &self,
         expected: Version,
         merged: &PortableDocument,
+        arriving: BTreeMap<String, String>,
     ) -> Result<ApplyOutcome, ApplyError> {
         let scripted = self.take_script();
         if let Some(
@@ -191,15 +209,40 @@ impl PortableStatePort for FakePortable {
         if Version::new(state.version) != expected {
             return Ok(ApplyOutcome::VersionConflict);
         }
-        state.profiles =
+        let next =
             nyanpasu_config::sync::apply_profiles(&state.profiles, merged).map_err(|error| {
                 ApplyError::Rejected {
                     item: "app/profiles".to_owned(),
                     reason: error.to_string(),
                 }
             })?;
+        // The owner's check reads every file the running configuration needs.
+        if let Some(port) = self.owned_files.lock().unwrap().as_ref() {
+            for name in nyanpasu_config::sync::portable_profile_files(&next) {
+                let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
+                let content = match arriving.get(&name) {
+                    Some(content) => Some(content.clone().into_bytes()),
+                    None => port.read_text(&logical)?,
+                };
+                if content.is_none_or(|content| content == b"invalid\n") {
+                    let reason = format!("{name} has no usable content");
+                    return Ok(ApplyOutcome::Refused { reason });
+                }
+            }
+        }
+        state.profiles = next;
         next_version(&mut state);
         Ok(scripted.unwrap_or(ApplyOutcome::Committed { deferred: false }))
+    }
+
+    async fn apply_profile_file(
+        &self,
+        files: &dyn SyncFilePort,
+        change: super::ports::FileChange<'_>,
+        active: Option<&str>,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        let state = self.documents.lock().unwrap();
+        super::ports::apply_profile_file(&state.profiles, active, files, change)
     }
 
     async fn active_profile(&self) -> Option<String> {
@@ -512,7 +555,9 @@ async fn a_refused_apply_is_blocked_and_not_retried_unchanged() {
     );
 
     // A scheduled cycle does not retry the unchanged candidate.
+    let before = super::engine::list_commits(&vault).await.unwrap();
     let scheduled = sync_with(&device, &vault, false).await;
+    assert_eq!(super::engine::list_commits(&vault).await.unwrap(), before);
     assert!(
         scheduled
             .blocked
@@ -828,6 +873,16 @@ async fn a_pull_snapshots_the_guarded_capture_not_a_second_read() {
         snapshot.get(&LogicalPath::parse("profiles/local.yaml").unwrap()),
         Some(&committed),
         "a pre-image must be the captured pair, not a later read"
+    );
+    assert_eq!(
+        device
+            .ports
+            .files
+            .read_text(&LogicalPath::parse("profiles/local.yaml").unwrap())
+            .unwrap()
+            .unwrap(),
+        b"rewritten: 2\n",
+        "a write after the guard is not overwritten"
     );
 }
 
@@ -1336,6 +1391,14 @@ fn resolver_device(store: &MemoryRemoteStore, name: &str) -> Device {
     device
 }
 
+/// A device whose capture also follows its catalog, so what one cycle writes or
+/// removes is what the next cycle scans.
+fn owner_device(store: &MemoryRemoteStore, name: &str) -> Device {
+    let device = resolver_device(store, name);
+    *device.portable.owned_files.lock().unwrap() = Some(device.ports.files.clone());
+    device
+}
+
 /// A document row names a configuration file, not a syncable file: the file
 /// port refuses `app/*`, so a cycle must not ask it for one.
 #[tokio::test]
@@ -1499,7 +1562,13 @@ async fn assert_tombstone_keeps_document(key: &str) {
         "the head carries the document live again"
     );
 
+    assert!(device.state.load().unwrap().conflicts.is_empty());
     let next = device.sync(&vault).await;
+    assert!(
+        next.conflicts.is_empty(),
+        "the restored document leaves no open conflict: {:?}",
+        next.conflicts
+    );
     assert_eq!(next.outcome, Some(SyncOutcome::UpToDate));
     assert!(device.state.load().unwrap().conflicts.is_empty());
 }

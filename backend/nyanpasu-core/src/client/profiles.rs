@@ -326,6 +326,12 @@ impl ProfilesClient {
         ProfileContentReader::new(self.inner.snapshot.clone(), self.inner.content_lock.clone())
     }
 
+    /// A local compare-and-write must exclude profile promotions and their compensation.
+    pub(crate) async fn with_content_write<T>(&self, apply: impl FnOnce(&Profiles) -> T) -> T {
+        let _guard = self.inner.content_lock.write().await;
+        apply(&self.inner.snapshot.load().state)
+    }
+
     /// Read-only handle for collaborators that must observe committed state
     /// without holding a client that could write it.
     pub(crate) fn snapshot_handle(&self) -> StateSnapshot<Profiles> {
@@ -397,21 +403,25 @@ impl ProfilesClient {
 
     #[allow(dead_code)]
     pub async fn replace(&self, profiles: Profiles) -> Result<CommitReport, ProfilesError> {
-        self.replace_for(profiles, None, Default::default()).await
+        self.replace_for(profiles, None, Default::default(), Default::default())
+            .await
     }
 
     /// [`Self::replace`] on behalf of `attribution`, unless the catalog moved past
-    /// `expected`.
+    /// `expected`. The catalog is checked against `staged` for the files whose
+    /// content the caller has yet to write.
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
         expected: Option<nyanpasu_state_engine::Version>,
+        staged: std::collections::BTreeMap<String, String>,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<CommitReport, ProfilesError> {
         self.call(
             |reply| ProfilesActorMessage::Replace {
                 profiles,
                 expected,
+                staged,
                 attribution,
                 reply,
             },

@@ -246,6 +246,8 @@ pub enum ProfilesActorMessage {
         profiles: Profiles,
         /// Refuses the replacement once the catalog has moved past this version.
         expected: Option<Version>,
+        /// Content the caller writes only after the catalog is committed.
+        staged: std::collections::BTreeMap<String, String>,
         attribution: crate::state::mutation::ports::Attribution,
         reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
@@ -1041,6 +1043,18 @@ impl ProfilesActor {
     where
         F: FnOnce(&mut Profiles) -> Result<AffectsRule, ProfilesError>,
     {
+        Self::run_staged_write(myself, state, Default::default(), mutate).await
+    }
+
+    async fn run_staged_write<F>(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        staged: std::collections::BTreeMap<String, String>,
+        mutate: F,
+    ) -> Result<CommitReport, ProfilesError>
+    where
+        F: FnOnce(&mut Profiles) -> Result<AffectsRule, ProfilesError>,
+    {
         let versioned = state.manager.snapshot_handle().load();
         let expected_version = versioned.version;
         let before = versioned.state.clone();
@@ -1049,7 +1063,8 @@ impl ProfilesActor {
         let affects = mutate(&mut next)?;
         let candidate = Self::prepare_candidate(&before, next, state.allow_external_profiles)?;
         let subject = Self::commit_subject(&affects, None, &candidate);
-        let hints = Self::candidate_content(&affects, &candidate);
+        let mut hints = Self::candidate_content(&affects, &candidate);
+        hints.staged_content.extend(staged);
         let report =
             Self::persist_candidate(state, expected_version, &before, candidate, hints, subject)
                 .await?;
@@ -1922,11 +1937,12 @@ impl Actor for ProfilesActor {
             ProfilesActorMessage::Replace {
                 profiles: next,
                 expected,
+                staged,
                 attribution,
                 reply,
             } => {
                 let actual = state.manager.snapshot_handle().load().version;
-                let result = Self::run_state_write(&myself, state, move |profiles| {
+                let result = Self::run_staged_write(&myself, state, staged, move |profiles| {
                     if let Some(expected) = expected.filter(|expected| *expected != actual) {
                         return Err(ProfilesError::VersionConflict {
                             expected: *expected.as_ref(),

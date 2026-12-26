@@ -17,7 +17,7 @@ use specta::Type;
 use super::{
     document::{
         FOLDER_ORDER, FOLDERS, ITEM_ORDER, ITEMS, OVERRIDES, PORTABLE_REVISION, PortableDocument,
-        clash_override_scope, normalize_item,
+        clash_override_scope, normalize_item, replace_field,
     },
     scope::{APPLICATION_SCOPES, CLASH_SCOPES, DocumentKind, scope_of},
 };
@@ -375,6 +375,54 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         local_changed: merger.local_changed,
         remote_changed: merger.remote_changed,
     })
+}
+
+/// Gives `target` the value `source` holds for one unit, named as in
+/// [`UnitConflict::unit`]. A unit `source` lacks is removed.
+pub fn copy_unit(target: &mut PortableDocument, source: &PortableDocument, unit: &str) {
+    let Some((section, key)) = unit.split_once('/') else {
+        replace_field(&mut target.payload, unit, source.payload.get(unit));
+        return;
+    };
+    let empty = Map::new();
+    let mut units = as_object(target.payload.get(section), &empty).clone();
+    let value = as_object(source.payload.get(section), &empty).get(key);
+    replace_field(&mut units, key, value);
+    target
+        .payload
+        .insert(section.to_owned(), Value::Object(units));
+}
+
+/// Moves `base` to the units on which `local` and `remote` already agree.
+pub fn advance_agreed(
+    base: &mut PortableDocument,
+    local: &PortableDocument,
+    remote: &PortableDocument,
+) {
+    let kind = base.document;
+    let empty = Map::new();
+    let keys: BTreeSet<String> = [&*base, local, remote]
+        .iter()
+        .flat_map(|document| document.payload.keys().cloned())
+        .collect();
+    for key in keys {
+        let values = [&*base, local, remote].map(|document| document.payload.get(&key));
+        if shape(kind, &key) != Shape::Map {
+            if values[1] == values[2] {
+                copy_unit(base, remote, &key);
+            }
+            continue;
+        }
+        let maps = values.map(|value| as_object(value, &empty).clone());
+        let units: BTreeSet<&String> = maps.iter().flat_map(Map::keys).collect();
+        for unit in units {
+            let [local, remote_value] =
+                [&maps[1], &maps[2]].map(|map| normalize(kind, &key, map.get(unit)));
+            if local == remote_value {
+                copy_unit(base, remote, &format!("{key}/{unit}"));
+            }
+        }
+    }
 }
 
 pub(super) fn as_object<'a>(

@@ -83,6 +83,22 @@ pub struct PlannedItem {
     pub baseline: SideItem,
 }
 
+impl PlannedItem {
+    /// A pull takes the head as-is. A merge can leave different values on
+    /// each side, including an absence on just one of them.
+    pub(super) fn local_change(&self, scanned: &PortableState) -> Option<&SideItem> {
+        let target = match self.action {
+            ItemAction::Pull => &self.remote,
+            ItemAction::Merge => &self.local,
+            ItemAction::None | ItemAction::Push => return None,
+        };
+        let current = scanned
+            .get(&self.logical)
+            .and_then(|side| side.sha256.as_ref());
+        (target.sha256.as_ref() != current).then_some(target)
+    }
+}
+
 /// Everything one cycle plans.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {

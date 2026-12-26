@@ -212,9 +212,6 @@ impl SyncActor {
             .iter()
             .filter(|conflict| conflict.resolution.is_none())
             .count() as u32;
-        if report.head.is_some() {
-            state.status.last_success_at = Some(super::clock::now_unix());
-        }
         state.publish();
         Ok(report)
     }

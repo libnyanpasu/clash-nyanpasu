@@ -7,6 +7,10 @@ const backend = vi.hoisted(() => ({
   take: vi.fn<() => Promise<unknown>>(),
   importUrl: vi.fn<(input: unknown) => Promise<string | null>>(),
   message: vi.fn(async () => {}),
+  navigate: vi.fn(async () => {}),
+}))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => backend.navigate,
 }))
 vi.mock('@/components/profile-import/import-url-provider', () => ({
   useImportUrl: () => backend.importUrl,
@@ -96,4 +100,18 @@ test('three confirmed imports publish independently without waiting for dismissa
   backend.importUrl.mockResolvedValue('uid')
   mount(onTestFinished)
   await expect.poll(() => backend.message.mock.calls.length).toBe(3)
+})
+
+test('a settings link opens its page and imports nothing', async ({
+  onTestFinished,
+}) => {
+  backend.listen.mockResolvedValue(() => {})
+  backend.take.mockResolvedValue(['clash-nyanpasu://settings/widget'])
+
+  mount(onTestFinished)
+  await expect
+    .poll(() => backend.navigate.mock.calls)
+    .toEqual([[{ to: '/main/settings/nyanpasu/widget' }]])
+  expect(backend.importUrl).not.toHaveBeenCalled()
+  expect(backend.message).not.toHaveBeenCalled()
 })

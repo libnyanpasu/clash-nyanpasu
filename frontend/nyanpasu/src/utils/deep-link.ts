@@ -1,10 +1,15 @@
 /**
- * Parsing of `install-config` deep links used to import a subscription profile.
+ * Parsing of the deep links the main window acts on.
+ *
+ * `install-config` links import a subscription profile.
  *
  * Supported shapes (percent-encoded `url`, optional `name`):
  *   clash://install-config?url=<http(s) url>&name=<display name>
  *   clash-nyanpasu://install-config?url=<http(s) url>
  *   clash:/install-config?url=...        (single-slash form on some platforms)
+ *
+ * `settings` links open a settings page, as the statistic widget's menu does:
+ *   clash-nyanpasu://settings/widget
  */
 
 export type InstallConfigDeepLink = {
@@ -17,6 +22,37 @@ export type InstallConfigDeepLink = {
 const SUPPORTED_SCHEMES = ['clash:', 'clash-nyanpasu:']
 
 const INSTALL_CONFIG_ACTION = 'install-config'
+
+const SETTINGS_SCHEME = 'clash-nyanpasu:'
+
+const SETTINGS_HOST = 'settings'
+
+/** The settings pages a link can open, by the path that names them. */
+const SETTINGS_PAGES = [
+  { path: '/widget', route: '/main/settings/nyanpasu/widget' },
+] as const
+
+/**
+ * The route of the settings page `raw` opens, or `null` for every other link.
+ * Any page can open these links, so only the pages listed here are reachable
+ * and nothing else in the link is used.
+ */
+export function parseSettingsDeepLink(raw: string) {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    return null
+  }
+
+  if (parsed.protocol !== SETTINGS_SCHEME || parsed.host !== SETTINGS_HOST) {
+    return null
+  }
+
+  return (
+    SETTINGS_PAGES.find(({ path }) => path === parsed.pathname)?.route ?? null
+  )
+}
 
 /**
  * Parse a raw deep link string into an install-config payload.

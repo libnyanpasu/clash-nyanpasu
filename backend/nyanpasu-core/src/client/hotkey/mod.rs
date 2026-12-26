@@ -12,7 +12,9 @@ use nyanpasu_config::{
     },
 };
 use nyanpasu_runtime_values::{
-    configuration::BackgroundChangeOrigin, hotkey::HotkeyAction, runtime::MutationOutcome,
+    configuration::BackgroundChangeOrigin,
+    hotkey::HotkeyAction,
+    runtime::{Degradation, MutationOutcome},
 };
 use snafu::ResultExt as _;
 
@@ -42,8 +44,9 @@ impl NyanpasuClient {
     ///
     /// Every action but the dashboard toggle is an ordinary config mutation, so
     /// it goes through the same commit-and-reconcile pipeline as a settings
-    /// change and reports the same degradations.
-    pub async fn dispatch_hotkey_action(&self, action: HotkeyAction) -> Result<()> {
+    /// change and returns the same degradations: the change is committed, and
+    /// this is what did not follow it.
+    pub async fn dispatch_hotkey_action(&self, action: HotkeyAction) -> Result<Vec<Degradation>> {
         // No caller waits on a tray item or a shortcut, so the owner that
         // refuses its change reports the candidate it kept, under the
         // setting the action changes.
@@ -59,7 +62,7 @@ impl NyanpasuClient {
                     .as_ref()
                     .ok_or(WindowError::ToggleDashboardUnsupported)?;
                 window.toggle_dashboard().await?;
-                Ok(())
+                Ok(Vec::new())
             }
             HotkeyAction::ClashModeRule => self.set_clash_mode(Mode::Rule, by).await,
             HotkeyAction::ClashModeGlobal => self.set_clash_mode(Mode::Global, by).await,
@@ -86,7 +89,7 @@ impl NyanpasuClient {
         }
     }
 
-    async fn set_clash_mode(&self, mode: Mode, by: Attribution) -> Result<()> {
+    async fn set_clash_mode(&self, mode: Mode, by: Attribution) -> Result<Vec<Degradation>> {
         let outcome = self
             .patch_runtime_overrides_for(
                 ClashGuardOverridesPatch {
@@ -96,11 +99,10 @@ impl NyanpasuClient {
                 by,
             )
             .await?;
-        log_degradations(&outcome);
-        Ok(())
+        Ok(logged_degradations(outcome))
     }
 
-    async fn set_system_proxy(&self, enabled: bool, by: Attribution) -> Result<()> {
+    async fn set_system_proxy(&self, enabled: bool, by: Attribution) -> Result<Vec<Degradation>> {
         let outcome = self
             .patch_app_config_for(
                 NyanpasuAppConfigPatch {
@@ -110,11 +112,14 @@ impl NyanpasuClient {
                 by,
             )
             .await?;
-        log_degradations(&outcome);
-        Ok(())
+        Ok(logged_degradations(outcome))
     }
 
-    async fn set_transparent_proxy(&self, enabled: bool, by: Attribution) -> Result<()> {
+    async fn set_transparent_proxy(
+        &self,
+        enabled: bool,
+        by: Attribution,
+    ) -> Result<Vec<Degradation>> {
         let config = self.get_clash_config().await?;
         if enabled && config.transparent_proxy.mode == TransparentProxyMode::Disabled {
             let status = self.get_transparent_proxy_status().await?;
@@ -125,11 +130,10 @@ impl NyanpasuClient {
         let outcome = self
             .patch_clash_config_for(transparent_proxy::switch_patch(&config, enabled), by)
             .await?;
-        log_degradations(&outcome);
-        Ok(())
+        Ok(logged_degradations(outcome))
     }
 
-    async fn set_tun_mode(&self, enabled: bool, by: Attribution) -> Result<()> {
+    async fn set_tun_mode(&self, enabled: bool, by: Attribution) -> Result<Vec<Degradation>> {
         let outcome = self
             .patch_clash_config_for(
                 ClashConfigPatch {
@@ -139,8 +143,7 @@ impl NyanpasuClient {
                 by,
             )
             .await?;
-        log_degradations(&outcome);
-        Ok(())
+        Ok(logged_degradations(outcome))
     }
 }
 
@@ -165,12 +168,14 @@ fn action_origin(action: HotkeyAction) -> Option<BackgroundChangeOrigin> {
 
 /// The action already committed, so a degraded side effect is reported rather
 /// than turned into a failure the caller would retry.
-fn log_degradations(outcome: &MutationOutcome<()>) {
-    for degradation in outcome.degradations() {
+fn logged_degradations(outcome: MutationOutcome<()>) -> Vec<Degradation> {
+    let (_, degradations) = outcome.into_parts();
+    for degradation in &degradations {
         tracing::warn!(
             reason = ?degradation.reason,
             message = %degradation.message,
             "a hotkey action committed with a degraded side effect"
         );
     }
+    degradations
 }

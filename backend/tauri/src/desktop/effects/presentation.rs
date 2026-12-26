@@ -6,11 +6,12 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use nyanpasu_config::application::{I18nLanguage, NetworkStatisticWidgetConfig};
+use nyanpasu_config::application::I18nLanguage;
 use nyanpasu_core::client::{
     effects::{
         plan::{
-            ApplicationEffect, ApplicationEffectPlan, TrayRefresh, TrayView, WidgetLogoDesired,
+            ApplicationEffect, ApplicationEffectPlan, TrayRefresh, TrayView, WidgetDesired,
+            WidgetLogoDesired,
         },
         ports::PresentationEffectsPort,
         status,
@@ -87,12 +88,8 @@ impl PresentationEffectExecutor {
         status::healthy(EffectKind::Locale, revision)
     }
 
-    async fn apply_widget(
-        &self,
-        revision: EffectRevision,
-        config: NetworkStatisticWidgetConfig,
-    ) -> EffectStatus {
-        match self.widget.apply(config).await {
+    async fn apply_widget(&self, revision: EffectRevision, desired: WidgetDesired) -> EffectStatus {
+        match self.widget.apply(desired).await {
             Ok(()) => status::healthy(EffectKind::Widget, revision),
             // Not yet installed is a startup-ordering fact rather than a widget
             // failure, and its code lets a caller tell them apart. A disable
@@ -174,7 +171,9 @@ impl PresentationEffectsPort for PresentationEffectExecutor {
             let status = match effect {
                 ApplicationEffect::Locale(language) => self.apply_locale(revision, *language),
                 ApplicationEffect::Hotkeys(desired) => self.apply_hotkeys(revision, desired).await,
-                ApplicationEffect::Widget(config) => self.apply_widget(revision, *config).await,
+                ApplicationEffect::Widget(desired) => {
+                    self.apply_widget(revision, desired.clone()).await
+                }
                 ApplicationEffect::WidgetLogo(logo) => {
                     self.apply_widget_logo(revision, *logo).await
                 }

@@ -1,0 +1,249 @@
+import { Motion, StateLayer, Theme, ThemeMode, Tokens } from "@nyanpasu-material";
+import { CurveLarge, CurveSmall, NumbersLarge, NumbersSmall, TintedLarge, TintedSmall } from "layouts.slint";
+import { Ink } from "parts.slint";
+import { Amount, LogoPreset, Statistic, WidgetStyle } from "state.slint";
+
+export { Amount, LogoPreset, Statistic, Theme, ThemeMode, Tokens, WidgetStyle }
+
+// The statistic widget. A left click opens the application, dragging moves the
+// window, and a right click asks for the menu.
+export component WidgetWindow inherits Window {
+    in property <bool> large;
+    in property <WidgetStyle> style;
+    in property <bool> system-proxy;
+    in property <bool> tun;
+    in property <string> open-label;
+    in property <string> view-reason;
+    // Why the last command did not take effect; it goes away by itself.
+    out property <string> failure;
+
+    callback clicked;
+    // At a point in logical pixels of the window.
+    callback menu-requested(x: length, y: length);
+    // Rust put a message into the queue.
+    callback message-queued;
+
+    // The metrics of the layout. Rust sizes the window, the logo image and the
+    // curve by them.
+    out property <length> layout-width: style == WidgetStyle.numbers ? (large ? 236px : 104px)
+        : style == WidgetStyle.curve ? (large ? 212px : 116px)
+        : (large ? 220px : 182px);
+    out property <length> layout-height: style == WidgetStyle.numbers ? (large ? 60px : 36px)
+        : style == WidgetStyle.curve ? (large ? 92px : 38px)
+        : (large ? 64px : 28px);
+    out property <length> logo-size: style == WidgetStyle.numbers ? (large ? 34px : 22px)
+        : style == WidgetStyle.curve ? (large ? 38px : 0px)
+        : (large ? 56px : 18px);
+    out property <length> curve-height: style != WidgetStyle.curve ? 0px : large ? 28px : 14px;
+    // Whether every value is drawn whole, for the render tests.
+    in-out property <bool> values-fit;
+
+    // Fills the surface once from the logo, in the color of what turned on.
+    public function celebrate(for-tun: bool) {
+        celebrates-tun = for-tun;
+        celebrating = true;
+    }
+
+    // Shows why a command did not take effect, for as long after an earlier
+    // failure as after none.
+    public function show-failure(reason: string) {
+        failure = reason;
+        celebrating = false;
+        failure-timer.restart();
+    }
+
+    public function clear-failure() {
+        failure = "";
+    }
+
+    property <bool> celebrating;
+    property <bool> celebrates-tun;
+    // The middle of the logo, or of the empty end of a layout without one.
+    property <length> logo-x: style == WidgetStyle.numbers ? (large ? 29px : 18px)
+        : style == WidgetStyle.curve ? (large ? 182px : 100px)
+        : (large ? 182px : 20px);
+    // Stays on long enough to be seen after a quick click.
+    property <bool> feedback;
+
+    property <bool> failed: failure != "";
+    property <bool> tinted: style == WidgetStyle.tinted && !failed && (tun || system-proxy);
+    property <color> on-tint: tun ? Theme.colors.on-tertiary : Theme.colors.on-primary;
+    property <color> tint: tun ? Theme.colors.tertiary : Theme.colors.primary;
+    property <Ink> ink: tinted ? {
+        text: on-tint,
+        muted: on-tint.with-alpha(0.8),
+        accent: on-tint,
+        cat: on-tint,
+        cat-face: tint,
+    } : {
+        text: Theme.colors.on-surface,
+        muted: Theme.colors.on-surface-variant,
+        accent: Theme.colors.primary,
+        cat: Theme.is-dark ? #ffffff : #2f323a,
+        cat-face: Theme.is-dark ? #1d2026 : #ffffff,
+    };
+    property <length> radius: style == WidgetStyle.numbers ? (large ? 16px : 12px)
+        : style == WidgetStyle.curve ? (large ? 20px : 12px)
+        : (large ? 20px : 14px);
+
+    title: "Nyanpasu Network Statistic Widget";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font-family;
+    // Rust applies the size on every change; a bound `width` would lose its
+    // binding to the first resize.
+    preferred-width: layout-width;
+    preferred-height: layout-height;
+    min-width: layout-width;
+    max-width: layout-width;
+    min-height: layout-height;
+    max-height: layout-height;
+
+    Timer {
+        interval: 200ms;
+        running: root.feedback;
+        triggered => {
+            root.feedback = touch.pressed;
+        }
+    }
+    Timer {
+        interval: 450ms;
+        running: root.celebrating;
+        triggered => {
+            root.celebrating = false;
+        }
+    }
+    failure-timer := Timer {
+        interval: 4s;
+        running: root.failed;
+        triggered => {
+            root.failure = "";
+        }
+    }
+
+    WindowMoveArea {
+        surface := Rectangle {
+            border-radius: root.feedback ? root.radius * 0.7 : root.radius;
+            background: root.tinted ? root.tint : Theme.colors.card;
+            clip: true;
+            animate border-radius { duration: 200ms; easing: Motion.emphasized; }
+            animate background { duration: 350ms; easing: Motion.emphasized; }
+
+            accessible-role: button;
+            accessible-label: root.failed ? root.failure + " " + root.view-reason : root.open-label;
+            accessible-action-default => {
+                root.clicked();
+            }
+
+            // Grows from the logo while celebrating, then fades.
+            celebration := Rectangle {
+                x: root.logo-x - self.width / 2;
+                y: (parent.height - self.height) / 2;
+                width: 0px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: root.celebrates-tun ? Theme.colors.tertiary : Theme.colors.primary;
+                opacity: 0;
+
+                states [
+                    shown when root.celebrating: {
+                        width: root.width * 2.4;
+                        opacity: 0.55;
+                        in {
+                            animate width { duration: 400ms; easing: Motion.emphasized; }
+                            animate opacity { duration: 100ms; }
+                        }
+                        out {
+                            animate width { delay: 500ms; duration: 1ms; }
+                            animate opacity { duration: 500ms; }
+                        }
+                    }
+                ]
+            }
+
+            if !root.failed && root.style == WidgetStyle.numbers && root.large: NumbersLarge {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+            }
+            if !root.failed && root.style == WidgetStyle.numbers && !root.large: NumbersSmall {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+            }
+            if !root.failed && root.style == WidgetStyle.curve && root.large: CurveLarge {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+            }
+            if !root.failed && root.style == WidgetStyle.curve && !root.large: CurveSmall {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+            }
+            if !root.failed && root.style == WidgetStyle.tinted && root.large: TintedLarge {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+                monochrome: root.tinted;
+            }
+            if !root.failed && root.style == WidgetStyle.tinted && !root.large: TintedSmall {
+                ink: root.ink;
+                pressed: root.feedback;
+                values-fit <=> root.values-fit;
+                monochrome: root.tinted;
+            }
+
+            if root.failed: VerticalLayout {
+                padding-left: root.large ? 14px : 8px;
+                padding-right: root.large ? 14px : 8px;
+                alignment: center;
+                spacing: 2px;
+
+                Text {
+                    text: root.failure;
+                    color: Theme.colors.error;
+                    font-size: root.large ? 13px : 10px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                if root.large: Text {
+                    text: root.view-reason;
+                    color: Theme.colors.on-surface-variant;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+            }
+
+            layer := StateLayer {
+                border-radius: surface.border-radius;
+                tint: root.ink.text;
+                hovered: touch.has-hover;
+                pressed: touch.pressed;
+            }
+
+            Rectangle {
+                border-radius: surface.border-radius;
+                border-width: 1px;
+                border-color: root.tinted ? transparent : Theme.colors.outline-variant;
+            }
+
+            touch := TouchArea {
+                pointer-event(event) => {
+                    layer.pointer-event(event, self.mouse-x, self.mouse-y);
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        root.feedback = true;
+                    }
+                    if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                        root.menu-requested(self.mouse-x, self.mouse-y);
+                    }
+                }
+                clicked => {
+                    root.clicked();
+                }
+            }
+        }
+    }
+}

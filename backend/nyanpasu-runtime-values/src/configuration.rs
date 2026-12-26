@@ -126,8 +126,9 @@ pub enum EffectKind {
     SystemProxy,
     ProxyGuard,
     Hotkeys,
-    Widget,
+    /// Before the widget, so one that starts has its logo from the first frame.
     WidgetLogo,
+    Widget,
     Tray,
 }
 

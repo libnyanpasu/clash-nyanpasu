@@ -456,6 +456,16 @@ mod tests {
                 owners: &[EffectKind::Widget],
             },
             AppCase {
+                field: "network_statistic_widget_style",
+                mutate: |app| {
+                    app.network_statistic_widget_style =
+                        nyanpasu_config::application::StatisticWidgetStyle::Curve
+                },
+                impact: false,
+                // The widget is off here; only a shown one changes its style.
+                owners: &[],
+            },
+            AppCase {
                 field: "network_statistic_widget_logo",
                 mutate: |app| {
                     app.network_statistic_widget_logo.source =

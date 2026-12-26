@@ -8,8 +8,8 @@ A widget process that costs almost nothing while it sits on the desktop:
 - at most 4 threads created by the process itself (UI, IPC receiver and at
   most two more);
 - icons and logo sharp at any scale factor;
-- real per-pixel transparency: rounded corners and the translucent large card
-  show the desktop, with no native frame, border or shadow.
+- real per-pixel transparency: the rounded corners show the desktop, with no
+  native frame, border or shadow.
 
 The egui widget it replaces used about 150 MiB of working set, 240 MiB of
 dedicated GPU memory and 32 threads, because wgpu loaded D3D12, Vulkan and
@@ -20,55 +20,54 @@ premultiplied again.
 ## Layout
 
 - `nyanpasu-widget-protocol` (separate crate): the render-free contract,
-  `Message`, `StatisticMessage`, `Logo`, `LogoPreset` and
-  `StatisticWidgetVariant`,
-  and the channel over `nyanpasu-local-channel`: behind the `ipc` feature
-  the widget's blocking client and receiver loop, behind `ipc-host` the
-  application's Tokio server and sender. `nyanpasu-config` uses the types
-  without either feature, so it depends on no IPC or GUI crate.
-- `ui/theme.slint`: colours, sizes and fonts of both windows.
-- `ui/state.slint`: the `StatisticData` global the application's data flows
-  into, and the `LogoPreset` enum.
-- `ui/components.slint`: `WidgetWindow`, `WidgetSurface` (drag to move),
-  `LogoBadge`, `IconBadge`, `StatPill`, `CompactValue`.
-- `ui/large.slint`, `ui/small.slint`: the two windows, composed from the
-  components; `ui/widgets.slint` exports them.
+  `Message`, `WidgetEvent` and their values, and the channel over
+  `nyanpasu-local-channel`: behind the `ipc` feature the widget's blocking
+  client and receiver loop, behind `ipc-host` the application's Tokio server.
+  `nyanpasu-config` uses the layout types without either feature, so it
+  depends on no IPC or GUI crate.
+- `nyanpasu-material` (in the nyanpasu-slint repository): the theme, the components, the
+  cascading menu, the fonts and the platform setup that all of the
+  application's Slint windows share.
+- `ui/widget.slint`: `WidgetWindow`, its surface, pointer feedback and the
+  failure message; `ui/layouts.slint`: the six layouts; `ui/parts.slint`: what
+  they are composed from; `ui/state.slint`: the `Statistic` global.
 - `src/lib.rs`: `start_statistic_widget`, which connects to the application,
-  selects the backend and creates the window, in that order, so a widget with
-  no application to talk to never opens a window.
-- `src/view.rs`: `StatisticView`, implemented once for every window that
-  uses `StatisticData`, so the IPC wiring does not depend on the variant.
-- `src/app.rs`: the event loop, the IPC receiver thread and `Stop` handling:
-  quit the event loop, and exit the process anyway if that has not happened
-  within 5 s.
-- `src/platform.rs`: backend and renderer selection, the Windows IME switch
-  and window attributes.
-- `src/logo.rs`: image logos, decoded from PNG and rasterized at the badge's
-  physical size.
+  waits for `Init`, selects the backend and creates the window, in that order,
+  so a widget with no application to talk to never opens a window.
+- `src/app.rs`: the window, the messages and the user's requests. `Stop` quits
+  the event loop, and exits the process anyway if that has not happened within
+  5 s.
+- `src/menu.rs`: the context menu's content and what its entries ask for.
+- `src/curve.rs`: the last minute of download speeds as a path.
+- `src/logo.rs`: image logos, decoded from PNG and rasterized at the size of
+  their place in the layout.
 - `src/format.rs`: byte and speed formatting.
 - `src/render_tests.rs`: the headless rendering test.
 
+## State
+
+The widget keeps no state of its own. A command from its menu goes to the
+application, and the widget changes only once the application reports the
+committed value. Commands run one at a time there, and one that did not take
+effect comes back as a sentence that replaces the values for 4 s.
+
 ## Logos
 
-The application sends `Message::UpdateLogo` with either the bundled cat in
-one of its three states (`Logo::Builtin`) or a PNG (`Logo::Image`), and sends
-it again after every start; the widget itself knows nothing of the settings
-behind it.
+The application sends either the bundled cat in one of its three states
+(`Logo::Builtin`) or a PNG (`Logo::Image`), in `Init` and again when it
+changes; the widget itself knows nothing of the settings behind it.
 
-- The bundled cat is drawn from `logo.svg`, `logo-tun.svg` and
-  `logo-system-proxy.svg`, the tray icon's artwork in the tray's colour for
-  each state, on the translucent disc. Being vectors, they are rasterized at
-  the physical size like the other icons.
-- An image fills the badge instead of the disc. Slint 1.18's software
+- The bundled cat is two vector shapes, body and face, which the layout colors.
+- An image takes the cat's place. Slint 1.18's software
   renderer scales an image by taking the nearest source pixel
   (`draw_texture_line`), which drops most of a 192 px artwork shrunk to 24
   to 88 px and leaves it jagged. So the IPC thread decodes the PNG into
-  premultiplied RGBA once, and the event loop fits it into the badge's
+  premultiplied RGBA once, and the event loop fits it into the logo's
   physical square with Lanczos3 (`fast_image_resize`, on premultiplied
   pixels so transparent pixels add no dark fringe), sharpens a minified
   result with a 3 × 3 unsharp mask (amount 0.35, colour clamped to alpha)
   and hands it to Slint at exactly that size,
-  so it is drawn unscaled. The decoded source stays in `StatisticData` and is
+  so it is drawn unscaled. The decoded source stays in memory and is
   rasterized again on `ScaleFactorChanged`.
 - An image that does not decode shows the bundled cat.
 
@@ -99,6 +98,9 @@ femtovg on Windows costs about 71 MiB, of which the NVIDIA GL driver accounts
 for about 45 MiB and two threads.
 
 ## Measured on Windows
+
+Measured before the three styles, the menu and the shared component library;
+not repeated since.
 
 Windows 11, 2 × 3840 × 2160 at 200 %, release builds, median of 5 runs after a
 warm-up (large / small). The Slint column is the standalone
@@ -147,6 +149,8 @@ for the GUI. That removed 32 threads from the widget process and about 30 ms
 from its startup.
 
 ## Measured on macOS
+
+Also measured before the redesign.
 
 Apple M3, macOS 27, built-in display at 2×, release builds of the standalone
 widget driven by a fake application over the widget channel (large / small).

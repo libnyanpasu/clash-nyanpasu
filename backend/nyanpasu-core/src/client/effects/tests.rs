@@ -426,6 +426,19 @@ async fn asynchronous_failure_is_status_and_never_cancels_source() {
             .await
             .unwrap();
         assert!(result.degradations().is_empty());
+        let failure = client
+            .settled_effect_failure(EffectKind::Locale)
+            .await
+            .unwrap();
+        assert!(failure.is_some(), "the caller learns what did not follow");
+        assert_eq!(
+            client
+                .settled_effect_failure(EffectKind::AutoLaunch)
+                .await
+                .unwrap(),
+            None,
+            "nothing asked for it"
+        );
         let status = wait(&client.inner.effects, |s| {
             s.effects
                 .iter()

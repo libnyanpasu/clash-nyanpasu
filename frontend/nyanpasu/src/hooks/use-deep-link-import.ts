@@ -3,7 +3,12 @@ import { usePublish } from '@/components/activity/activity-provider'
 import { useImportUrl } from '@/components/profile-import/import-url-provider'
 import { commands, events } from '@/services/rpc'
 import { formatError } from '@/utils'
-import { parseInstallConfigDeepLink, receiveDeepLinks } from '@/utils/deep-link'
+import {
+  parseInstallConfigDeepLink,
+  parseSettingsDeepLink,
+  receiveDeepLinks,
+} from '@/utils/deep-link'
+import { useNavigate } from '@tanstack/react-router'
 
 // Guard against duplicate registration across React StrictMode's double-mount
 // and against multiple hook consumers: only one global listener should exist.
@@ -11,7 +16,8 @@ let listenerRegistered = false
 
 /**
  * Imports the profile described by each `install-config` deep link, one at a
- * time, as the user confirms it in the import dialog. The backend queues every
+ * time, as the user confirms it in the import dialog, and opens the page of
+ * each `settings` link. The backend queues every
  * link until a frontend takes it and pokes listeners through the
  * `scheme-request-received` Tauri event, so a link that arrives before this
  * hook listens, or while the webview reloads, is taken once it does. Because
@@ -23,6 +29,7 @@ export function useDeepLinkImport() {
   const publish = usePublish()
   const sequence = useRef(0)
   const importUrl = useImportUrl()
+  const navigate = useNavigate()
 
   // Keep the latest importer without re-registering the listener on every render.
   const importUrlRef = useRef(importUrl)
@@ -35,6 +42,13 @@ export function useDeepLinkImport() {
     listenerRegistered = true
 
     const handleDeepLink = async (raw: string) => {
+      const settingsPage = parseSettingsDeepLink(raw)
+
+      if (settingsPage) {
+        await navigate({ to: settingsPage })
+        return
+      }
+
       const key = 'import.deep_link:' + ++sequence.current
       const parsed = parseInstallConfigDeepLink(raw)
       if (!parsed) {
@@ -111,5 +125,5 @@ export function useDeepLinkImport() {
       stop()
       listenerRegistered = false
     }
-  }, [publish])
+  }, [publish, navigate])
 }

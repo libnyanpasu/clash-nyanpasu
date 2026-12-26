@@ -1,5 +1,5 @@
 // Part of this module's public API, so consumers need not depend on the widget protocol.
-pub use nyanpasu_widget_protocol::StatisticWidgetVariant;
+pub use nyanpasu_widget_protocol::{StatisticWidgetStyle, StatisticWidgetVariant};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 

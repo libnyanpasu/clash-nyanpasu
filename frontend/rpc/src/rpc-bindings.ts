@@ -3669,6 +3669,7 @@ export type ApplicationPreferencesPatch_Deserialize = {
   window_close?: WindowCloseSettingsPatch_Deserialize
   section_open?: SectionOpenSettingsPatch_Deserialize
   network_statistic_widget?: NetworkStatisticWidgetConfig | null
+  network_statistic_widget_style?: StatisticWidgetStyle | null
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Deserialize | null
   traffic_retention?: TrafficRetention | null
   enable_local_ip_probe?: boolean | null
@@ -3723,6 +3724,7 @@ export type ApplicationPreferencesPatch_Serialize = {
   window_close: WindowCloseSettingsPatch_Serialize
   section_open: SectionOpenSettingsPatch_Serialize
   network_statistic_widget?: NetworkStatisticWidgetConfig
+  network_statistic_widget_style?: StatisticWidgetStyle
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Serialize
   traffic_retention?: TrafficRetention
   enable_local_ip_probe?: boolean
@@ -3795,6 +3797,7 @@ export type ApplicationSettings_Deserialize = {
   window_close: WindowCloseSettings_Deserialize
   section_open: SectionOpenSettings_Deserialize
   network_statistic_widget: NetworkStatisticWidgetConfig
+  network_statistic_widget_style: StatisticWidgetStyle
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Deserialize
   traffic_retention: TrafficRetention
   remote_access: RemoteAccessConfig_Deserialize
@@ -3866,6 +3869,7 @@ export type ApplicationSettings_Serialize = {
   window_close: WindowCloseSettings_Serialize
   section_open: SectionOpenSettings_Serialize
   network_statistic_widget: NetworkStatisticWidgetConfig
+  network_statistic_widget_style: StatisticWidgetStyle
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Serialize
   traffic_retention: TrafficRetention
   remote_access: RemoteAccessConfig_Serialize
@@ -7255,8 +7259,9 @@ export type EffectKind =
   | 'system_proxy'
   | 'proxy_guard'
   | 'hotkeys'
-  | 'widget'
+  /**  Before the widget, so one that starts has its logo from the first frame. */
   | 'widget_logo'
+  | 'widget'
   | 'tray'
 
 export type EffectsError =
@@ -9703,6 +9708,8 @@ export type NyanpasuAppConfig_Deserialize = {
   section_open?: SectionOpenSettings_Deserialize
   /**  是否启用网络统计信息浮窗 */
   network_statistic_widget: NetworkStatisticWidgetConfig
+  /**  What the network statistic widget looks like */
+  network_statistic_widget_style?: StatisticWidgetStyle
   /**  Which logo the network statistic widget shows */
   network_statistic_widget_logo?: NetworkStatisticWidgetLogo_Deserialize
   /**  How long recorded traffic is kept */
@@ -9868,6 +9875,8 @@ export type NyanpasuAppConfig_Serialize = {
   section_open: SectionOpenSettings_Serialize
   /**  是否启用网络统计信息浮窗 */
   network_statistic_widget: NetworkStatisticWidgetConfig
+  /**  What the network statistic widget looks like */
+  network_statistic_widget_style: StatisticWidgetStyle
   /**  Which logo the network statistic widget shows */
   network_statistic_widget_logo: NetworkStatisticWidgetLogo_Serialize
   /**  How long recorded traffic is kept */
@@ -15366,6 +15375,16 @@ export type StateChanged =
  */
 export type StateChangedEvent = StateChanged
 
+/**  What the widget looks like. */
+export type StatisticWidgetStyle =
+  /**  The speeds and totals next to the logo. */
+  | 'numbers'
+  /**  The download speed over the curve of its last minute. */
+  | 'curve'
+  /**  The speeds on a surface colored by the proxy state. */
+  | 'tinted'
+
+/**  How much the widget shows. */
 export type StatisticWidgetVariant = 'large' | 'small'
 
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize

@@ -57,6 +57,23 @@
     "tun_mode": "TUN Mode",
     "transparent_proxy": "Transparent Proxy"
   },
+  "widget": {
+    "rule": "Rule",
+    "global": "Global",
+    "direct": "Direct",
+    "switch_to_small": "Switch to Compact",
+    "switch_to_large": "Switch to Detailed",
+    "settings": "Widget Settings",
+    "hide": "Hide Widget",
+    "view_reason": "Click for details",
+    "failed": {
+      "system_proxy": "System proxy did not switch",
+      "tun_mode": "TUN mode did not switch",
+      "mode": "Mode did not change",
+      "widget": "Could not change the widget",
+      "window": "Could not open the window"
+    }
+  },
   "dialog": {
     "crash_reporter": {
       "heading": "Clash Nyanpasu ran into a problem and closed",

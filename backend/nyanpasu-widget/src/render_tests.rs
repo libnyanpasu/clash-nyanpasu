@@ -1,231 +1,61 @@
-//! Renders both windows with the software renderer, without an OS window.
+//! Renders every layout with the software renderer, without an OS window.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc, sync::mpsc, time::Duration};
 
-use nyanpasu_widget_protocol::{LogoPreset, StatisticMessage};
+use nyanpasu_material::{
+    Appearance, AppearanceMode, WindowTheme,
+    testing::{Snapshot, install_headless_platform},
+};
+use nyanpasu_widget_protocol::{
+    Logo, LogoPreset, Message, StatisticMessage, StatisticWidgetStyle, StatisticWidgetVariant,
+    WidgetEvent, WidgetInit, WidgetLayout, WidgetProxyState, WidgetText,
+};
 use slint::{
-    ComponentHandle as _, PhysicalSize, PlatformError, Rgba8Pixel, SharedPixelBuffer,
-    platform::{
-        Platform, WindowAdapter, WindowEvent,
-        software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
-    },
+    ComponentHandle as _, LogicalPosition, Rgba8Pixel, SharedPixelBuffer,
+    platform::{PointerEventButton, WindowEvent, update_timers_and_animations},
 };
 
-use crate::{format::StatisticText, logo, ui, view::StatisticView};
+use crate::{
+    app::{Update, Widget},
+    logo,
+};
 
-/// How far a logo pixel may differ from the reference, per premultiplied
-/// channel: rounding through un- and re-premultiplication and the renderer's
-/// own blending.
-const LOGO_TOLERANCE: u32 = 2;
-
-struct HeadlessPlatform;
-
-impl Platform for HeadlessPlatform {
-    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
-        Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
-    }
-}
-
-struct Snapshot {
-    pixels: SharedPixelBuffer<Rgba8Pixel>,
-    scale: f32,
-}
-
-impl Snapshot {
-    fn take(view: &impl StatisticView, logical: (f32, f32), scale: f32) -> Self {
-        let window = view.window();
-        window.dispatch_event(WindowEvent::ScaleFactorChanged {
-            scale_factor: scale,
-        });
-        window.set_size(PhysicalSize::new(
-            (logical.0 * scale) as u32,
-            (logical.1 * scale) as u32,
-        ));
-        let pixels = window.take_snapshot().unwrap();
-        assert_eq!(
-            (pixels.width(), pixels.height()),
-            ((logical.0 * scale) as u32, (logical.1 * scale) as u32)
-        );
-        Self { pixels, scale }
-    }
-
-    /// The pixel at the logical point `(x, y)`.
-    fn at(&self, x: f32, y: f32) -> Rgba8Pixel {
-        let x = (x * self.scale) as usize;
-        let y = (y * self.scale) as usize;
-        self.pixels.as_slice()[y * self.pixels.width() as usize + x]
-    }
-
-    fn assert_corners_transparent(&self) {
-        let (w, h) = (self.pixels.width() - 1, self.pixels.height() - 1);
-        for (x, y) in [(0, 0), (w, 0), (0, h), (w, h)] {
-            let pixel = self.pixels.as_slice()[(y * self.pixels.width() + x) as usize];
-            assert_eq!(pixel.a, 0, "corner ({x}, {y}) at scale {}", self.scale);
-        }
-    }
-
-    /// Counts the light, mostly opaque pixels in the logical rectangle: icon and
-    /// text pixels in the dark theme.
-    fn light_pixels(&self, x: (f32, f32), y: (f32, f32)) -> usize {
-        let range =
-            |(from, to): (f32, f32)| (from * self.scale) as usize..(to * self.scale) as usize;
-        let width = self.pixels.width() as usize;
-        range(y)
-            .flat_map(|y| range(x).map(move |x| y * width + x))
-            .map(|index| self.pixels.as_slice()[index])
-            .filter(|p| p.a > 200 && p.r > 160 && p.g > 160 && p.b > 160)
-            .count()
-    }
-
-    /// Compares the logo whose box is at the logical `origin` and `height`
-    /// with `svg` rasterized at exactly that box's physical size and
-    /// composited over the badge pixel at `badge`. A logo that is resampled,
-    /// shifted or clipped differs at its edges.
-    fn assert_logo_is_exact(&self, svg: &[u8], origin: (f32, f32), height: f32, badge: (f32, f32)) {
-        let physical = |v: f32| (v * self.scale).round() as u32;
-        let (left, top) = (physical(origin.0), physical(origin.1));
-        let width = physical(origin.0 + height * 6.0 / 7.0) - left;
-        let height = physical(origin.1 + height) - top;
-        let reference = rasterize_logo(svg, width, height);
-        let under = premultiplied(self.at(badge.0, badge.1));
-        self.assert_composited(
-            (left, top),
-            (width, height),
-            |x, y| {
-                let logo = reference.pixel(x, y).unwrap();
-                [logo.red(), logo.green(), logo.blue(), logo.alpha()].map(u32::from)
-            },
-            |_, _| under,
-        );
-    }
-
-    /// Compares the image logo filling the `size` badge at the logical
-    /// `origin` with the logo rasterized at the badge's physical size, over
-    /// the same window showing a transparent image logo: the image must be
-    /// drawn unscaled.
-    fn assert_image_logo_is_exact(
-        &self,
-        background: &Snapshot,
-        source: &SharedPixelBuffer<Rgba8Pixel>,
-        origin: (f32, f32),
-        size: f32,
-    ) {
-        let physical = |v: f32| (v * self.scale).round() as u32;
-        let (left, top) = (physical(origin.0), physical(origin.1));
-        let size = physical(origin.0 + size) - left;
-        let reference = logo::rasterize(source, size);
-        let width = self.pixels.width();
-        self.assert_composited(
-            (left, top),
-            (size, size),
-            |x, y| {
-                let pixel = reference.as_slice()[(y * size + x) as usize];
-                [pixel.r, pixel.g, pixel.b, pixel.a].map(u32::from)
-            },
-            |x, y| premultiplied(background.pixels.as_slice()[(y * width + x) as usize]),
-        );
-    }
-
-    /// Checks that the physical rectangle at `origin` shows the premultiplied
-    /// `expected` pixels composited over `under` at each physical pixel.
-    fn assert_composited(
-        &self,
-        (left, top): (u32, u32),
-        (width, height): (u32, u32),
-        expected: impl Fn(u32, u32) -> [u32; 4],
-        under: impl Fn(u32, u32) -> [u32; 4],
-    ) {
-        let mut worst = 0;
-        for y in 0..height {
-            for x in 0..width {
-                let over = expected(x, y);
-                let under = under(left + x, top + y);
-                let index = ((top + y) * self.pixels.width() + left + x) as usize;
-                let actual = premultiplied(self.pixels.as_slice()[index]);
-                for channel in 0..4 {
-                    let expected = over[channel] + under[channel] * (255 - over[3]) / 255;
-                    worst = worst.max(actual[channel].abs_diff(expected));
-                }
-            }
-        }
-        assert!(
-            worst <= LOGO_TOLERANCE,
-            "logo {width}x{height} at ({left}, {top}) differs by {worst} at scale {}",
-            self.scale
-        );
-    }
-}
-
-fn premultiplied(pixel: Rgba8Pixel) -> [u32; 4] {
-    let alpha = u32::from(pixel.a);
-    let channel = |value: u8| u32::from(value) * alpha / 255;
-    [channel(pixel.r), channel(pixel.g), channel(pixel.b), alpha]
-}
-
-/// The family name of a TrueType font as Windows names it in English: the
-/// typographic family (name ID 16), else the family (name ID 1).
-fn font_family(font: &[u8]) -> String {
-    let u16_at = |at: usize| usize::from(u16::from_be_bytes([font[at], font[at + 1]]));
-    let u32_at = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().unwrap()) as usize;
-    let table = (0..u16_at(4))
-        .map(|index| 12 + 16 * index)
-        .find(|&record| &font[record..record + 4] == b"name")
-        .expect("the font has a name table");
-    let names = u32_at(table + 8);
-    let strings = names + u16_at(names + 4);
-    let name = |id: usize| {
-        (0..u16_at(names + 2))
-            .map(|index| names + 6 + 12 * index)
-            .find(|&record| {
-                u16_at(record) == 3 && u16_at(record + 4) == 0x409 && u16_at(record + 6) == id
-            })
-            .map(|record| {
-                let start = strings + u16_at(record + 10);
-                let utf16: Vec<u16> = font[start..start + u16_at(record + 8)]
-                    .chunks(2)
-                    .map(|unit| u16::from_be_bytes([unit[0], unit[1]]))
-                    .collect();
-                String::from_utf16(&utf16).unwrap()
-            })
-    };
-    name(16)
-        .or_else(|| name(1))
-        .expect("the font has a family name")
-}
-
-const LOGOS: [(LogoPreset, &[u8]); 3] = [
-    (LogoPreset::Default, include_bytes!("../assets/logo.svg")),
-    (
-        LogoPreset::System,
-        include_bytes!("../assets/logo-system-proxy.svg"),
-    ),
-    (LogoPreset::Tun, include_bytes!("../assets/logo-tun.svg")),
+const VARIANTS: [StatisticWidgetVariant; 2] =
+    [StatisticWidgetVariant::Large, StatisticWidgetVariant::Small];
+const STYLES: [StatisticWidgetStyle; 3] = [
+    StatisticWidgetStyle::Numbers,
+    StatisticWidgetStyle::Curve,
+    StatisticWidgetStyle::Tinted,
 ];
+const SCALES: [f32; 3] = [1.0, 1.5, 2.0];
 
-fn rasterize_logo(svg: &[u8], width: u32, height: u32) -> resvg::tiny_skia::Pixmap {
-    let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).unwrap();
-    let size = tree.size();
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
-    let scale = resvg::tiny_skia::Transform::from_scale(
-        width as f32 / size.width(),
-        height as f32 / size.height(),
-    );
-    resvg::render(&tree, scale, &mut pixmap.as_mut());
-    pixmap
+const NEUTRAL: WidgetProxyState = WidgetProxyState {
+    system_proxy: false,
+    tun: false,
+    mode: nyanpasu_widget_protocol::ProxyMode::Rule,
+};
+
+fn appearance(mode: AppearanceMode) -> Appearance {
+    Appearance {
+        mode,
+        ..Appearance::default()
+    }
 }
 
-/// A 192 × 192 disc with a soft edge and a colour gradient, like the mascot
-/// artwork: detail and partial alpha that minification can blur or fringe.
-fn image_logo() -> SharedPixelBuffer<Rgba8Pixel> {
-    let mut data = Vec::new();
-    for y in 0..192 {
-        for x in 0..192 {
-            let distance = ((x as f32 - 95.5).powi(2) + (y as f32 - 95.5).powi(2)).sqrt();
-            let alpha = ((96.0 - distance) * 64.0).clamp(0.0, 255.0) as u8;
-            let stripe = if (x / 6) % 2 == 0 { 230 } else { 40 };
-            data.extend_from_slice(&[stripe, y as u8, 255 - y as u8, alpha]);
-        }
+fn text() -> WidgetText {
+    WidgetText {
+        language: "zh-cn".to_owned(),
+        open_main_window: "打开主界面".to_owned(),
+        view_reason: "点击查看原因".to_owned(),
+        ..WidgetText::default()
     }
+}
+
+/// An image without padding, so that a circle has to be cut out of it.
+fn image_logo() -> Vec<u8> {
+    let data: Vec<u8> = (0..192u32 * 192)
+        .flat_map(|index| [if index / 6 % 2 == 0 { 230 } else { 40 }, 90, 160, 255])
+        .collect();
     let mut png = Vec::new();
     let mut encoder = png::Encoder::new(&mut png, 192, 192);
     encoder.set_color(png::ColorType::Rgba);
@@ -235,135 +65,283 @@ fn image_logo() -> SharedPixelBuffer<Rgba8Pixel> {
         .unwrap()
         .write_image_data(&data)
         .unwrap();
-    logo::decode(&png).unwrap()
+    png
 }
 
-/// An image logo without a visible pixel: the window behind the badge.
-fn transparent_logo() -> SharedPixelBuffer<Rgba8Pixel> {
-    SharedPixelBuffer::new(1, 1)
+struct Fixture {
+    clock: Rc<Cell<Duration>>,
+    widget: Rc<Widget>,
+    events: mpsc::Receiver<WidgetEvent>,
+    _updates: mpsc::Sender<Update>,
 }
 
-/// Download values of ordinary width, upload values as wide as a value gets.
-fn sample() -> StatisticText {
-    StatisticText::from(&StatisticMessage {
-        download_total: 123_456_789,
-        upload_total: 888_884_999,
-        download_speed: 345_678,
-        upload_speed: 888_884_999,
-    })
+impl Fixture {
+    fn new(clock: Rc<Cell<Duration>>) -> Self {
+        let (updates, updates_rx) = mpsc::channel();
+        let (events_tx, events) = mpsc::channel();
+        let init = WidgetInit {
+            layout: WidgetLayout {
+                variant: StatisticWidgetVariant::Large,
+                style: StatisticWidgetStyle::Numbers,
+            },
+            appearance: Appearance::default(),
+            state: NEUTRAL,
+            text: text(),
+            logo: Logo::default(),
+        };
+        Self {
+            clock,
+            widget: Widget::new(init, updates_rx, events_tx).unwrap(),
+            events,
+            _updates: updates,
+        }
+    }
+
+    fn send(&self, message: Message) {
+        self.widget.apply(Update::from(message));
+    }
+
+    fn sample(&self, download: u64, upload: u64) {
+        self.send(Message::UpdateStatistic(StatisticMessage {
+            download_total: download,
+            upload_total: upload,
+            download_speed: download,
+            upload_speed: upload,
+        }));
+    }
+
+    fn size(&self) -> (f32, f32) {
+        (
+            self.widget.window.get_layout_width(),
+            self.widget.window.get_layout_height(),
+        )
+    }
+
+    /// What the window looks like once its animations are over.
+    fn settled(&self, scale: f32) -> Snapshot {
+        self.after(Duration::from_secs(1), scale)
+    }
+
+    /// What it looks like `time` after the frame that shows the latest change,
+    /// which is where animations start.
+    fn after(&self, time: Duration, scale: f32) -> Snapshot {
+        let window = self.widget.window.window();
+        Snapshot::take(window, self.size(), scale);
+        self.advance(time);
+        Snapshot::take(window, self.size(), scale)
+    }
+
+    fn advance(&self, time: Duration) {
+        self.clock.set(self.clock.get() + time);
+        update_timers_and_animations();
+    }
+
+    fn press(&self, x: f32, y: f32, button: PointerEventButton) {
+        self.dispatch(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(x, y),
+            button,
+        });
+    }
+
+    fn release(&self, x: f32, y: f32, button: PointerEventButton) {
+        self.dispatch(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x, y),
+            button,
+        });
+    }
+
+    fn dispatch(&self, event: WindowEvent) {
+        self.widget.window.window().dispatch_event(event);
+    }
+}
+
+fn near(actual: Rgba8Pixel, expected: slint::Color) -> bool {
+    let expected = expected.to_argb_u8();
+    actual.r.abs_diff(expected.red) <= 2
+        && actual.g.abs_diff(expected.green) <= 2
+        && actual.b.abs_diff(expected.blue) <= 2
+        && actual.a.abs_diff(expected.alpha) <= 2
 }
 
 /// One test: the Slint platform is per process and the components belong to
 /// the thread that created them.
 #[test]
-fn windows_render_translucent_panels_with_icons_and_values() {
-    slint::platform::set_platform(Box::new(HeadlessPlatform)).unwrap();
-    let large = ui::LargeWidget::new().unwrap();
-    large.show_statistic(sample());
-    let small = ui::SmallWidget::new().unwrap();
-    small.show_statistic(sample());
+fn the_widget_shows_every_layout_and_answers_the_pointer() {
+    let fixture = Fixture::new(install_headless_platform());
 
-    // A family the embedded font does not carry falls back to whatever the
-    // system has, which fits on one machine and elides on another.
-    assert_eq!(
-        large.global::<ui::Theme>().get_font_family(),
-        font_family(include_bytes!("../assets/Inter-Regular.ttf")),
-    );
+    every_layout_fits_and_takes_the_theme(&fixture);
+    a_tinted_surface_shows_the_proxy_state(&fixture);
+    an_image_logo_is_a_circle_and_not_scaled(&fixture);
+    a_failure_replaces_the_values_for_a_while(&fixture);
+    clicks_open_the_application(&fixture);
+}
 
-    for scale in [1.0, 1.5, 2.0] {
-        let shot = Snapshot::take(&large, (206.0, 60.0), scale);
-        shot.assert_corners_transparent();
-        // Between the two value columns and the two rows: only the panel,
-        // #1d1b20 at half alpha (give or take premultiplication rounding).
-        let panel = shot.at(123.0, 30.0);
-        let near = |actual: u8, expected: u8| actual.abs_diff(expected) <= 2;
-        assert!(
-            near(panel.r, 0x1d) && near(panel.g, 0x1b) && near(panel.b, 0x20) && near(panel.a, 128),
-            "large panel {panel:?} at scale {scale}"
-        );
-        // The first badge (logical 53..73 x 8..28) shows its icon, and its
-        // value cell its text.
-        assert!(
-            shot.light_pixels((57.0, 69.0), (12.0, 24.0)) >= 10,
-            "icon at {scale}"
-        );
-        assert!(
-            shot.light_pixels((73.0, 121.0), (8.0, 28.0)) >= 20,
-            "value at {scale}"
-        );
-        // The 44px badge at (5, 8) centers the 24x28 logo, in each state's
-        // colours.
-        for (preset, svg) in LOGOS {
-            large.show_builtin_logo(preset);
-            let shot = Snapshot::take(&large, (206.0, 60.0), scale);
-            shot.assert_logo_is_exact(svg, (15.0, 16.0), 28.0, (10.0, 30.0));
+fn every_layout_fits_and_takes_the_theme(fixture: &Fixture) {
+    for mode in [AppearanceMode::Light, AppearanceMode::Dark] {
+        let appearance = appearance(mode);
+        fixture.send(Message::UpdateAppearance(appearance));
+        let theme = WindowTheme::new(&appearance);
+        let tokens = if mode == AppearanceMode::Light {
+            theme.light
+        } else {
+            theme.dark
+        };
+        for style in STYLES {
+            for variant in VARIANTS {
+                fixture.send(Message::UpdateLayout(WidgetLayout { variant, style }));
+                for step in 0..60u64 {
+                    fixture.sample(step * step * 7_000 % 9_000_000, 2_000_000);
+                }
+                fixture.sample(12_300_000, 1_240_000);
+                for scale in SCALES {
+                    let name = format!("{style:?}-{variant:?} {mode:?} at {scale}");
+                    let shot = fixture.settled(scale);
+                    shot.save(&format!("widget-{style:?}-{variant:?}-{mode:?}-{scale}"));
+                    shot.assert_corners_transparent();
+                    // The left edge between the border and the content.
+                    let (_, height) = fixture.size();
+                    let surface = shot.at(4.0, height / 2.0);
+                    assert!(near(surface, tokens.card), "{name}: {surface:?}");
+                }
+                // Digits differ in width.
+                for digit in 0..=9 {
+                    for exponent in [100_000, 1_000_000, 10_000_000] {
+                        let widest = 111 * digit.max(1) * exponent / 100;
+                        fixture.sample(widest, widest);
+                        update_timers_and_animations();
+                        assert!(
+                            fixture.widget.window.get_values_fit(),
+                            "{style:?}-{variant:?} cuts off {widest}"
+                        );
+                    }
+                }
+            }
         }
-        // An image logo fills the badge instead of the disc, unscaled.
-        large.show_image_logo(transparent_logo(), (44.0 * scale).round() as u32);
-        let background = Snapshot::take(&large, (206.0, 60.0), scale);
-        large.show_image_logo(image_logo(), (44.0 * scale).round() as u32);
-        let shot = Snapshot::take(&large, (206.0, 60.0), scale);
-        shot.assert_image_logo_is_exact(&background, &image_logo(), (5.0, 8.0), 44.0);
-        large.show_builtin_logo(LogoPreset::Default);
-        // The sample's upload values are the widest a value gets; they fit,
-        // and a character more does not.
-        assert!(
-            large.get_values_fit(),
-            "large values elided at scale {scale}"
-        );
-        for wider in [
-            StatisticText {
-                upload_total: "888.88 MB8".into(),
-                ..sample()
-            },
-            StatisticText {
-                upload_speed: "888.88 MB/s8".into(),
-                ..sample()
-            },
+    }
+}
+
+fn a_tinted_surface_shows_the_proxy_state(fixture: &Fixture) {
+    let theme = WindowTheme::new(&appearance(AppearanceMode::Dark)).dark;
+    for variant in VARIANTS {
+        fixture.send(Message::UpdateLayout(WidgetLayout {
+            variant,
+            style: StatisticWidgetStyle::Tinted,
+        }));
+        for (system_proxy, tun, expected) in [
+            (true, false, theme.primary),
+            (true, true, theme.tertiary),
+            (false, true, theme.tertiary),
+            (false, false, theme.card),
         ] {
-            large.show_statistic(wider);
+            fixture.send(Message::UpdateState(WidgetProxyState {
+                system_proxy,
+                tun,
+                ..NEUTRAL
+            }));
+            let shot = fixture.settled(2.0);
+            shot.save(&format!("widget-state-{variant:?}-{system_proxy}-{tun}"));
+            let (_, height) = fixture.size();
+            let surface = shot.at(4.0, height / 2.0);
             assert!(
-                !large.get_values_fit(),
-                "wider large value fits at scale {scale}"
+                near(surface, expected),
+                "{variant:?} with system proxy {system_proxy} and TUN {tun}: {surface:?}"
             );
         }
-        large.show_statistic(sample());
-
-        let shot = Snapshot::take(&small, (80.0, 32.0), scale);
-        shot.assert_corners_transparent();
-        assert_eq!(shot.at(40.0, 2.0).a, 255, "small panel at scale {scale}");
-        assert!(
-            shot.light_pixels((29.0, 78.0), (4.0, 16.0)) >= 10,
-            "upload at {scale}"
-        );
-        assert!(
-            shot.light_pixels((29.0, 78.0), (16.0, 28.0)) >= 10,
-            "download at {scale}"
-        );
-        // The 24px badge at (4, 4) centers the 12x14 logo.
-        for (preset, svg) in LOGOS {
-            small.show_builtin_logo(preset);
-            let shot = Snapshot::take(&small, (80.0, 32.0), scale);
-            shot.assert_logo_is_exact(svg, (10.0, 9.0), 14.0, (6.0, 16.0));
-        }
-        small.show_image_logo(transparent_logo(), (24.0 * scale).round() as u32);
-        let background = Snapshot::take(&small, (80.0, 32.0), scale);
-        small.show_image_logo(image_logo(), (24.0 * scale).round() as u32);
-        let shot = Snapshot::take(&small, (80.0, 32.0), scale);
-        shot.assert_image_logo_is_exact(&background, &image_logo(), (4.0, 4.0), 24.0);
-        small.show_builtin_logo(LogoPreset::Default);
-        assert!(
-            small.get_values_fit(),
-            "small values elided at scale {scale}"
-        );
-        small.show_statistic(StatisticText {
-            upload_speed: "888.88 MB/s8".into(),
-            ..sample()
-        });
-        assert!(
-            !small.get_values_fit(),
-            "wider small value fits at scale {scale}"
-        );
-        small.show_statistic(sample());
     }
+}
+
+fn an_image_logo_is_a_circle_and_not_scaled(fixture: &Fixture) {
+    fixture.send(Message::UpdateLayout(WidgetLayout {
+        variant: StatisticWidgetVariant::Large,
+        style: StatisticWidgetStyle::Numbers,
+    }));
+    // The widget rasterizes for the scale factor the window has.
+    fixture.settled(1.0);
+    let png = image_logo();
+    fixture.send(Message::UpdateLogo(Logo::Image(png.clone())));
+    let source = logo::decode(&png).unwrap();
+    let shot = fixture.settled(1.0);
+    shot.save("widget-image-logo");
+    let reference = logo::rasterize(&source, 34);
+    // The logo's box is at (14, 13). Compare what is well inside the circle;
+    // the clip layer rounds each blend, while scaling would mix the stripes.
+    for (x, y) in [(17, 17), (8, 17), (26, 12), (17, 28)] {
+        let expected = pixel(&reference, x, y);
+        let actual = shot.at(14.0 + x as f32, 13.0 + y as f32);
+        assert!(
+            actual.r.abs_diff(expected.r) <= 4 && actual.g.abs_diff(expected.g) <= 4,
+            "({x}, {y}): {actual:?} instead of {expected:?}"
+        );
+    }
+    let theme = WindowTheme::new(&appearance(AppearanceMode::Dark)).dark;
+    assert!(
+        near(shot.at(15.0, 14.0), theme.card),
+        "the corner is cut off"
+    );
+    fixture.send(Message::UpdateLogo(Logo::Builtin(LogoPreset::Tun)));
+}
+
+fn pixel(image: &SharedPixelBuffer<Rgba8Pixel>, x: u32, y: u32) -> Rgba8Pixel {
+    image.as_slice()[(y * image.width() + x) as usize]
+}
+
+fn a_failure_replaces_the_values_for_a_while(fixture: &Fixture) {
+    for style in STYLES {
+        for variant in VARIANTS {
+            fixture.send(Message::UpdateLayout(WidgetLayout { variant, style }));
+            fixture.send(Message::ActionFailed(
+                "システムプロキシを切り替えられませんでした".to_owned(),
+            ));
+            fixture
+                .settled(2.0)
+                .save(&format!("widget-failure-{style:?}-{variant:?}"));
+        }
+    }
+    fixture.send(Message::UpdateLayout(WidgetLayout {
+        variant: StatisticWidgetVariant::Large,
+        style: StatisticWidgetStyle::Numbers,
+    }));
+    // The bundled font draws this one; the system may have none for Chinese.
+    fixture.send(Message::ActionFailed(
+        "The system proxy did not take effect".to_owned(),
+    ));
+    let shot = fixture.settled(2.0);
+    shot.save("widget-failure");
+    let theme = WindowTheme::new(&appearance(AppearanceMode::Dark)).dark;
+    let error = theme.error.to_argb_u8();
+    let red = shot
+        .pixels()
+        .as_slice()
+        .iter()
+        .filter(|pixel| pixel.r.abs_diff(error.red) < 8 && pixel.b.abs_diff(error.blue) < 8)
+        .count();
+    assert!(red > 100, "the reason is in the error color: {red} pixels");
+    // A second failure stays as long as the first would have.
+    fixture.advance(Duration::from_secs(3));
+    fixture.send(Message::ActionFailed("again".to_owned()));
+    fixture.advance(Duration::from_secs(3));
+    assert_eq!(fixture.widget.window.get_failure(), "again");
+    // The change the failed command committed may be reported after it.
+    fixture.send(Message::UpdateState(WidgetProxyState::default()));
+    assert_eq!(fixture.widget.window.get_failure(), "again");
+    fixture.advance(Duration::from_secs(4));
+    assert_eq!(fixture.widget.window.get_failure(), "");
+}
+
+fn clicks_open_the_application(fixture: &Fixture) {
+    fixture.press(100.0, 30.0, PointerEventButton::Left);
+    fixture
+        .after(Duration::from_millis(150), 2.0)
+        .save("widget-pressed");
+    assert!(
+        fixture.events.try_recv().is_err(),
+        "nothing before the release"
+    );
+    fixture.release(100.0, 30.0, PointerEventButton::Left);
+    assert_eq!(fixture.events.try_recv(), Ok(WidgetEvent::OpenMainWindow));
+    // Without a monitor there is nowhere to put the menu; the right button
+    // still does not count as a click.
+    fixture.press(100.0, 30.0, PointerEventButton::Right);
+    fixture.release(100.0, 30.0, PointerEventButton::Right);
+    assert!(fixture.events.try_recv().is_err());
 }

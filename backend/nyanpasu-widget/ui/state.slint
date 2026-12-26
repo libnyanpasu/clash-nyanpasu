@@ -1,19 +1,27 @@
 export enum LogoPreset { default, system, tun }
 
-// What the application sent last, already formatted. Rust writes it and both
-// windows read it, so the IPC wiring does not depend on the window variant.
-export global StatisticData {
-    in property <string> download-total;
-    in property <string> upload-total;
-    in property <string> download-speed;
-    in property <string> upload-speed;
-    // The state of the bundled cat, drawn unless an image logo is shown.
+export enum WidgetStyle { numbers, curve, tinted }
+
+// A size or a speed: the number and its unit are set apart.
+export struct Amount {
+    value: string,
+    unit: string,
+}
+
+// What the application sent last, already formatted. Rust writes it.
+export global Statistic {
+    in property <Amount> download-total;
+    in property <Amount> upload-total;
+    in property <Amount> download-speed;
+    in property <Amount> upload-speed;
+    // The download speed of the last minute as SVG path commands, in logical
+    // pixels of the curve's own area.
+    in property <string> curve-line;
+    in property <string> curve-area;
+
     in property <LogoPreset> logo;
-    // Whether the logo is an image rather than the bundled cat.
-    in property <bool> logo-image-shown;
-    // The image logo as decoded, kept for rasterizing it again when the
-    // scale factor changes. Never drawn.
-    in property <image> logo-source;
-    // The image logo rasterized at the badge's physical size.
+    // Shown instead of the cat, already rasterized at the physical size of the
+    // logo's box.
     in property <image> logo-image;
+    in property <bool> logo-image-shown;
 }

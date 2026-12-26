@@ -1,16 +1,18 @@
 //! The channel between the application and a widget process, over
 //! [`nyanpasu_local_channel`]. The application binds the server and passes its
-//! [`Bootstrap`] to the widget in [`Bootstrap::ENV`]; the widget connects and
-//! only receives.
+//! [`Bootstrap`] to the widget in [`Bootstrap::ENV`]; the widget connects,
+//! receives [`Message`]s and sends [`WidgetEvent`]s back.
 
-pub use nyanpasu_local_channel::{Bootstrap, Never};
-use nyanpasu_local_channel::{BootstrapError, ConnectError, RecvError, blocking};
+pub use nyanpasu_local_channel::{Bootstrap, RecvError};
+use nyanpasu_local_channel::{BootstrapError, ConnectError, blocking};
 use snafu::{ResultExt as _, Snafu};
 
-use crate::Message;
+use crate::{Message, WidgetEvent};
 
 /// What the widget receives the application's messages on.
 pub type WidgetReceiver = blocking::Receiver<Message>;
+/// What the widget sends the user's requests on.
+pub type WidgetEventSender = blocking::Sender<WidgetEvent>;
 
 /// Why an end of the widget channel could not be set up or used.
 #[derive(Debug, Snafu)]
@@ -37,17 +39,15 @@ pub enum WidgetIpcError {
 }
 
 /// Connects the widget to the application whose server `bootstrap` names.
-pub fn connect(bootstrap: &Bootstrap) -> Result<WidgetReceiver, WidgetIpcError> {
-    // The widget never sends, so its sending half is dropped; the connection
-    // stays open for as long as the receiver lives.
-    let (_, rx) =
-        blocking::connect::<Never, Message>(bootstrap).context(ConnectApplicationSnafu)?;
-    Ok(rx)
+pub fn connect(
+    bootstrap: &Bootstrap,
+) -> Result<(WidgetEventSender, WidgetReceiver), WidgetIpcError> {
+    blocking::connect(bootstrap).context(ConnectApplicationSnafu)
 }
 
 /// Connects the widget to the application that named its server in
 /// [`Bootstrap::ENV`].
-pub fn connect_with_env() -> Result<WidgetReceiver, WidgetIpcError> {
+pub fn connect_with_env() -> Result<(WidgetEventSender, WidgetReceiver), WidgetIpcError> {
     connect(&Bootstrap::from_env().context(ReadBootstrapSnafu)?)
 }
 
@@ -83,18 +83,20 @@ pub use self::host::*;
 /// The application's end.
 #[cfg(feature = "ipc-host")]
 mod host {
-    use nyanpasu_local_channel::{Never, tokio};
+    use nyanpasu_local_channel::tokio;
     use snafu::ResultExt as _;
 
     use super::{
         AcceptWidgetSnafu, Bootstrap, CreateServerSnafu, SendMessageSnafu, WidgetIpcError,
     };
-    use crate::Message;
+    use crate::{Message, WidgetEvent};
 
     /// The server one widget connects to, once.
-    pub type WidgetServer = tokio::OneShotServer<Message, Never>;
+    pub type WidgetServer = tokio::OneShotServer<Message, WidgetEvent>;
     /// What the application sends the widget messages on.
     pub type WidgetSender = tokio::Sender<Message>;
+    /// What the application receives the widget's events on.
+    pub type WidgetEventReceiver = tokio::Receiver<WidgetEvent>;
 
     /// Starts listening for one widget. Call it inside a Tokio runtime and
     /// pass the [`Bootstrap`] to the widget in [`Bootstrap::ENV`].
@@ -103,10 +105,10 @@ mod host {
     }
 
     /// Waits for the widget to connect. Dropping the future stops listening.
-    pub async fn accept(server: WidgetServer) -> Result<WidgetSender, WidgetIpcError> {
-        // Nothing comes back from the widget, so the receiving half goes.
-        let (tx, _) = server.accept().await.context(AcceptWidgetSnafu)?;
-        Ok(tx)
+    pub async fn accept(
+        server: WidgetServer,
+    ) -> Result<(WidgetSender, WidgetEventReceiver), WidgetIpcError> {
+        server.accept().await.context(AcceptWidgetSnafu)
     }
 
     /// Sends `message` to the widget.
@@ -133,10 +135,10 @@ mod tests {
         let (server, bootstrap) = create_server().unwrap();
         let (handled_tx, handled_rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let rx = connect(&bootstrap).unwrap();
+            let (_, rx) = connect(&bootstrap).unwrap();
             spawn_receiver(rx, move |message| handled_tx.send(message).unwrap());
         });
-        let tx = accept(server).await.unwrap();
+        let (tx, _events) = accept(server).await.unwrap();
         send(tx).await;
         handled_rx
     }
@@ -178,5 +180,21 @@ mod tests {
         ));
         assert!(matches!(handled.recv().unwrap(), Message::Stop));
         assert!(handled.recv().is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_application_receives_the_widgets_events_in_order() {
+        let (server, bootstrap) = create_server().unwrap();
+        let widget = std::thread::spawn(move || {
+            let (tx, _rx) = connect(&bootstrap).unwrap();
+            tx.send(&WidgetEvent::ToggleTunMode).unwrap();
+            tx.send(&WidgetEvent::Hide).unwrap();
+        });
+        let (_tx, mut events) = accept(server).await.unwrap();
+
+        assert_eq!(events.recv().await.unwrap(), WidgetEvent::ToggleTunMode);
+        assert_eq!(events.recv().await.unwrap(), WidgetEvent::Hide);
+        assert!(events.recv().await.is_err(), "the widget went away");
+        widget.join().unwrap();
     }
 }

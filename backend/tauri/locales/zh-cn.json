@@ -57,6 +57,23 @@
     "tun_mode": "TUN 模式",
     "transparent_proxy": "透明代理"
   },
+  "widget": {
+    "rule": "规则",
+    "global": "全局",
+    "direct": "直连",
+    "switch_to_small": "切换为简洁",
+    "switch_to_large": "切换为详细",
+    "settings": "悬浮窗设置",
+    "hide": "隐藏悬浮窗",
+    "view_reason": "点击查看原因",
+    "failed": {
+      "system_proxy": "系统代理没有切换成功",
+      "tun_mode": "TUN 模式没有切换成功",
+      "mode": "模式没有切换成功",
+      "widget": "无法更改悬浮窗",
+      "window": "无法打开窗口"
+    }
+  },
   "dialog": {
     "crash_reporter": {
       "heading": "Clash Nyanpasu 遇到问题并已关闭",

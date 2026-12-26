@@ -6,9 +6,7 @@ use nyanpasu_runtime_values::{
     configuration::{ConvergenceHealth, EffectKind},
     effects::{EffectsError, EffectsStoppedSnafu},
 };
-#[cfg(any(test, feature = "test-support"))]
-use ractor::RpcReplyPort;
-use ractor::{Actor, ActorProcessingErr, ActorRef};
+use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::OptionExt as _;
 use tokio::sync::watch;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -120,7 +118,7 @@ enum Message {
     },
     Tick(tokio::time::Instant),
     RetryNow(EffectKind),
-    #[cfg(any(test, feature = "test-support"))]
+    /// Answered once everything sent before it is handled.
     Barrier(RpcReplyPort<()>),
     #[cfg(test)]
     RetryDeadline(RpcReplyPort<Option<(tokio::time::Instant, tokio::task::Id)>>),
@@ -512,7 +510,6 @@ impl Actor for EffectsActor {
                         .map(|(at, timer)| (*at, timer.id())),
                 );
             }
-            #[cfg(any(test, feature = "test-support"))]
             Message::Barrier(reply) => {
                 let _ = reply.send(());
             }
@@ -597,6 +594,35 @@ impl EffectsClient {
     }
     pub fn subscribe(&self) -> watch::Receiver<EffectsSnapshot> {
         self.status.clone()
+    }
+
+    /// How `kind` ended for what is committed so far. An effect no commit asked
+    /// for yet is healthy.
+    pub async fn settled(&self, kind: EffectKind) -> Result<EffectHealth, EffectsError> {
+        // The commits reach the actor before this does, and mark what they
+        // change as pending.
+        self.actor
+            .call(Message::Barrier, None)
+            .await
+            .ok()
+            .and_then(|reply| reply.success_or(()).ok())
+            .context(EffectsStoppedSnafu)?;
+        let mut status = self.status.clone();
+        let find = |snapshot: &EffectsSnapshot| {
+            snapshot
+                .effects
+                .iter()
+                .find(|progress| progress.status.kind == kind)
+                .map(|progress| (progress.health, progress.status.health.clone()))
+        };
+        let settled = status
+            .wait_for(|snapshot| {
+                find(snapshot).is_none_or(|(health, _)| health != ConvergenceHealth::Pending)
+            })
+            .await
+            .ok()
+            .context(EffectsStoppedSnafu)?;
+        Ok(find(&settled).map_or(EffectHealth::Healthy, |(_, health)| health))
     }
     fn publish(&self, slice: Slice, refresh: bool, full: bool, requested: Vec<EffectKind>) {
         if let Err(error) = self.actor.cast(Message::Publish {

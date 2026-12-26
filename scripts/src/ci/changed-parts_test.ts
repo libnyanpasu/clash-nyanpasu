@@ -35,6 +35,11 @@ test('files map to the parts that check them', () => {
     ['skills/nyanpasu-cli/SKILL.md', ['backend']],
     ['rust-toolchain.toml', ['backend']],
     ['core-compat.json', ['backend', 'scripts']],
+    ['scripts/src/prepare/check.ts', ['backend', 'scripts']],
+    [
+      'backend/nyanpasu-updater/src/bin/nyanpasu-manifest-prepare.rs',
+      ['backend', 'scripts'],
+    ],
     ['scripts/src/ci/changed-parts.ts', ['scripts']],
     ['scripts/package.json', ['scripts']],
     ['manifest/version.json', ['scripts']],

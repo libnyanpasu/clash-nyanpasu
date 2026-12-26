@@ -50,7 +50,7 @@ pnpm run ops test release/windows-bundle
 | `ops test all`                             | Run all repository script tests                                                                                       |
 | `ops test release`                         | Test release preparation, versioning, packaging, and channel selection (`release/*_test.ts` + `release-channel`)      |
 | `ops test updater`                         | Test updater platform manifests, SourceForge mirrors, and release channels                                            |
-| `ops test manifest`                        | Test core version manifest resolution and Meow asset integrity metadata                                               |
+| `ops test manifest`                        | Test host resource selection, service downloads and manifest generation                                               |
 | `ops test <dir>` / `ops test <dir>/<name>` | Shorthand to run a directory or single `*_test.ts` file under `scripts/src/`                                          |
 | `ops test backend-musl`                    | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
 | `ops test http-ui`                         | Run the browser HTTP UI integration test                                                                              |
@@ -308,3 +308,17 @@ notification after the updated workflow is available on GitHub, manually run
 channel configured by the `TELEGRAM_RELEASE_CHANNEL` GitHub Actions variable; it
 does not rebuild packages. Re-running an older failed publication run uses that
 run's original workflow and scripts.
+
+### Signed build resources
+
+`prepare:check` filters tasks before building the Rust host tool. One locked
+Cargo invocation prepares all selected core and geodata outputs for the target
+architecture. For example, a Windows x64 runner can use
+`pnpm run prepare:check --arch arm64 --sidecar-host aarch64-pc-windows-msvc --only mihomo,mmdb`.
+Selecting only `fixed-webview` skips the host tool.
+
+Each output has a `.manifest.json` stamp with the catalog digest, platform,
+resource, tags, version, archive checksum and installed file hash. A mismatch
+or missing stamp triggers a fresh download. Use `--force` to bypass reuse.
+Preparation fails if verification fails or a rolling release disappears.
+Service, CLI, WebView and Windows helper tasks keep their own preparation paths.

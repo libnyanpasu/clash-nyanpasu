@@ -64,6 +64,20 @@ fn windows_banners_require_the_correct_product_and_the_whole_build() {
 }
 
 #[test]
+fn same_commit_does_not_override_a_different_clash_rs_alpha_base() {
+    let slot = ClashCore::ClashRsAlpha;
+    assert_eq!(
+        CoreIdentity::from_banner(
+            slot,
+            [7; 32].into(),
+            "clash-rs 0.14.0-alpha+sha.155d236",
+            Some("0.14.1-alpha+sha.155d236"),
+        ),
+        Err(IdentityError::VersionMismatch { slot })
+    );
+}
+
+#[test]
 fn malformed_digest_never_becomes_a_directory_component() {
     for invalid in [
         "a".repeat(63),

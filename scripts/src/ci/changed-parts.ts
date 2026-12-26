@@ -79,6 +79,15 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['frontend'],
   },
   {
+    // Build preparation and release policy span scripts and the Rust host tool.
+    patterns: [
+      'core-compat.json',
+      'backend/nyanpasu-updater/**',
+      'scripts/src/prepare/**',
+    ],
+    parts: ['backend', 'scripts'],
+  },
+  {
     // Backend submodule gitlinks also change as one path; CLI tests embed `skills/` and
     // `nyanpasu-openwrt` tests verify `openwrt/` LuCI ACL definitions.
     patterns: [
@@ -90,11 +99,6 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
       '.gitmodules',
     ],
     parts: ['backend'],
-  },
-  {
-    // Compiled into the desktop and included in signed release metadata.
-    patterns: ['core-compat.json'],
-    parts: ['backend', 'scripts'],
   },
   {
     patterns: ['scripts/**', 'manifest/**', 'credits/**'],

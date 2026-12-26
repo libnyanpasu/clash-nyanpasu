@@ -165,7 +165,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     status.phase = SyncPhase::Planning;
     ports.status.progress(status);
     let baseline_state = baseline_state(&loaded.baseline);
-    let pinned = pinned(&documents);
+    let pinned = pinned();
     let plan = plan(super::plan::PlanInput {
         baseline: &baseline_state,
         local: &scan.local,
@@ -179,8 +179,19 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     .context(PlanSnafu)?;
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
-    if plan.items.is_empty() && report.blocked.is_empty() {
-        report.outcome = Some(SyncOutcome::UpToDate);
+    // The next commit would repeat the head's items, so a file the scan skipped
+    // is reported without writing one.
+    if plan.items.is_empty() {
+        settle_idle_cycle(ports, &loaded, head.as_ref())?;
+        report.diverged = false;
+        status.diverged = false;
+        report.head = head.as_ref().map(super::status::head_of);
+        status.head = report.head.clone();
+        report.outcome = Some(if report.blocked.is_empty() {
+            SyncOutcome::UpToDate
+        } else {
+            SyncOutcome::Degraded
+        });
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
         status.last_changes = Some(SyncChanges::default());
@@ -424,20 +435,22 @@ async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
 }
 
 /// The canonical bytes of one local file, or `None` when it is absent.
+///
+/// A document row is not a file: its bytes come from the projection in `scan`,
+/// so it answers `None` and the loop skips the row.
 fn read_item(ports: &SyncPorts, item: &SyncItem) -> Result<Option<Vec<u8>>, SyncBlockedReason> {
-    let bytes = match item.codec {
-        ItemCodec::Text => ports.files.read_text(&item.logical),
-        ItemCodec::Binary | ItemCodec::Document(_) => ports.files.read_binary(&item.logical),
-    }
-    .map_err(|_| SyncBlockedReason::UnportableName)?;
-    let Some(bytes) = bytes else {
-        return Ok(None);
-    };
     match item.codec {
-        ItemCodec::Text => canonical_text(&bytes)
-            .map(Some)
-            .map_err(|_| SyncBlockedReason::NotUtf8),
-        ItemCodec::Binary | ItemCodec::Document(_) => Ok(Some(bytes)),
+        ItemCodec::Text => ports
+            .files
+            .read_text(&item.logical)
+            .map_err(|_| SyncBlockedReason::UnportableName)?
+            .map(|bytes| canonical_text(&bytes).map_err(|_| SyncBlockedReason::NotUtf8))
+            .transpose(),
+        ItemCodec::Binary => ports
+            .files
+            .read_binary(&item.logical)
+            .map_err(|_| SyncBlockedReason::UnportableName),
+        ItemCodec::Document(_) => Ok(None),
     }
 }
 
@@ -1154,6 +1167,37 @@ fn advance_baseline(
         .context(StateSnafu)
 }
 
+/// Persists what an empty plan settles.
+fn settle_idle_cycle(
+    ports: &SyncPorts,
+    loaded: &super::state::LoadedState,
+    head: Option<&CommitManifest>,
+) -> Result<(), CycleError> {
+    // Commits that change no item still push this device's own commit out of
+    // the ancestor window, and a later merge would then have no base. The same
+    // write stores the sync time, which a restart shows before any cycle.
+    if let Some(head) = head {
+        advance_baseline(
+            ports,
+            &Plan::default(),
+            head,
+            loaded,
+            true,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )?;
+    }
+    // A restart reads these records back as open, and a stale refusal blocks
+    // the same candidate when it is offered again.
+    if !loaded.conflicts.is_empty() {
+        ports.state.save_conflicts(&[]).context(StateSnafu)?;
+    }
+    if !loaded.blocked.is_empty() {
+        ports.state.save_blocked(&[]).context(StateSnafu)?;
+    }
+    Ok(())
+}
+
 /// Persists the refusals from this cycle, dropping records whose candidate is
 /// no longer the one that was refused.
 fn save_blocked(
@@ -1245,10 +1289,11 @@ fn resolution_map(
         .collect()
 }
 
-fn pinned(
-    documents: &BTreeMap<LogicalPath, (PortableDocument, PortableDocument)>,
-) -> BTreeSet<LogicalPath> {
-    documents.keys().cloned().collect()
+/// The three configuration documents always exist on every device, so a remote
+/// tombstone for one is not a deletion this device can apply: the local
+/// projection is pushed back instead.
+fn pinned() -> BTreeSet<LogicalPath> {
+    document_keys().into_iter().collect()
 }
 
 fn blocked_from(enumeration: &SyncEnumeration) -> Vec<BlockedItem> {

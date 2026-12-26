@@ -212,23 +212,6 @@ struct FakeFiles {
     text: Mutex<BTreeMap<LogicalPath, Vec<u8>>>,
 }
 
-impl FakeFiles {
-    fn put(&self, path: &str, bytes: &[u8]) {
-        self.text
-            .lock()
-            .unwrap()
-            .insert(LogicalPath::parse(path).unwrap(), bytes.to_vec());
-    }
-
-    fn get(&self, path: &str) -> Option<Vec<u8>> {
-        self.text
-            .lock()
-            .unwrap()
-            .get(&LogicalPath::parse(path).unwrap())
-            .cloned()
-    }
-}
-
 impl SyncFilePort for FakeFiles {
     fn read_text(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
         Ok(self.text.lock().unwrap().get(logical).cloned())
@@ -331,9 +314,11 @@ impl nyanpasu_contracts::sync::SecretStore for NoSecrets {
 }
 
 /// One simulated device: its owners, files, baseline and settings.
+///
+/// The file port is `ports.files` and nothing else, so replacing it (as
+/// `resolver_device` does) keeps the helpers and the cycle on one port.
 struct Device {
     portable: Arc<FakePortable>,
-    files: Arc<FakeFiles>,
     state: Arc<RedbSyncStateStore>,
     ports: SyncPorts,
     settings: SyncSettings,
@@ -345,7 +330,6 @@ impl Device {
         let directory = tempfile::tempdir().unwrap();
         let state =
             Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
-        let files = Arc::new(FakeFiles::default());
         let portable = Arc::new(FakePortable::new());
         let paths = PathResolver::with_base_dirs(
             directory.path().join("config").try_into().unwrap(),
@@ -357,7 +341,7 @@ impl Device {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(store.connect()))),
             portable: portable.clone(),
-            files: files.clone(),
+            files: Arc::new(FakeFiles::default()),
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: paths.clone(),
@@ -365,7 +349,6 @@ impl Device {
         };
         Self {
             portable,
-            files,
             state,
             ports,
             settings: SyncSettings {
@@ -394,11 +377,12 @@ impl Device {
         let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
         // Both the guarded capture and the file port see a locally written file.
         self.portable.capture_file(logical.clone(), bytes.to_vec());
-        self.files.put(&format!("profiles/{name}"), bytes);
+        self.ports.files.write_text(&logical, bytes).unwrap();
     }
 
     fn read_file(&self, name: &str) -> Option<Vec<u8>> {
-        self.files.get(&format!("profiles/{name}"))
+        let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
+        self.ports.files.read_text(&logical).unwrap()
     }
 
     /// Registers a managed local profile, as the profiles owner would.
@@ -678,7 +662,6 @@ impl SyncSnapshotPort for RecordingSnapshots {
 /// capture, standing in for a write that lands after the guard is released.
 struct MismatchedDevice {
     portable: Arc<FakePortable>,
-    files: Arc<FakeFiles>,
     snapshots: Arc<RecordingSnapshots>,
     state: Arc<RedbSyncStateStore>,
     ports: SyncPorts,
@@ -691,7 +674,6 @@ impl MismatchedDevice {
         let directory = tempfile::tempdir().unwrap();
         let state =
             Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
-        let files = Arc::new(FakeFiles::default());
         let portable = Arc::new(FakePortable::new());
         let snapshots = Arc::new(RecordingSnapshots::default());
         let paths = PathResolver::with_base_dirs(
@@ -704,7 +686,7 @@ impl MismatchedDevice {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(store.connect()))),
             portable: portable.clone(),
-            files: files.clone(),
+            files: Arc::new(FakeFiles::default()),
             snapshots: snapshots.clone(),
             status: Arc::new(NoStatus),
             paths,
@@ -712,7 +694,6 @@ impl MismatchedDevice {
         };
         Self {
             portable,
-            files,
             snapshots,
             state,
             ports,
@@ -789,7 +770,14 @@ async fn a_cycle_uses_the_guarded_capture_not_a_second_read() {
         LogicalPath::parse("profiles/local.yaml").unwrap(),
         captured.clone(),
     );
-    device.files.put("profiles/local.yaml", b"uncommitted: 2\n");
+    device
+        .ports
+        .files
+        .write_text(
+            &LogicalPath::parse("profiles/local.yaml").unwrap(),
+            b"uncommitted: 2\n",
+        )
+        .unwrap();
 
     device.sync(&vault).await;
 
@@ -824,7 +812,14 @@ async fn a_pull_snapshots_the_guarded_capture_not_a_second_read() {
         LogicalPath::parse("profiles/local.yaml").unwrap(),
         committed.clone(),
     );
-    device.files.put("profiles/local.yaml", b"rewritten: 2\n");
+    device
+        .ports
+        .files
+        .write_text(
+            &LogicalPath::parse("profiles/local.yaml").unwrap(),
+            b"rewritten: 2\n",
+        )
+        .unwrap();
 
     device.sync(&vault).await;
 
@@ -1100,7 +1095,7 @@ impl Device {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(vault.connect()))),
             portable: self.portable.clone(),
-            files: self.files.clone(),
+            files: self.ports.files.clone(),
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: self.ports.paths.clone(),
@@ -1322,4 +1317,326 @@ async fn devices_are_not_listed_while_sync_is_off() {
         client.devices().await,
         Err(super::SyncFailure::NotConfigured)
     );
+}
+
+/// A device whose file port is the production one: it serves only `profiles/`
+/// and `icons/`, as the resolver's paths do.
+fn resolver_device(store: &MemoryRemoteStore, name: &str) -> Device {
+    let mut device = Device::new(store, name);
+    let config = device.ports.paths.app_config_dir().to_owned();
+    std::fs::create_dir_all(&config).unwrap();
+    // An installed device has the three documents on disk, so the manifest
+    // enumerates their rows.
+    for file in ["application.yaml", "clash-config.yaml", "profiles.yaml"] {
+        std::fs::write(config.join(file), b"{}").unwrap();
+    }
+    device.ports.files = Arc::new(crate::client::sync::ResolverFilePort::new(
+        device.ports.paths.clone(),
+    ));
+    device
+}
+
+/// A document row names a configuration file, not a syncable file: the file
+/// port refuses `app/*`, so a cycle must not ask it for one.
+#[tokio::test]
+async fn a_document_row_is_not_read_through_the_file_port() {
+    let vault = store();
+    let device = resolver_device(&vault, "only");
+
+    let report = device.sync(&vault).await;
+
+    assert!(
+        report.blocked.is_empty(),
+        "a document row must not be blocked: {:?}",
+        report.blocked
+    );
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(report.pushed, 3, "the three documents are pushed");
+
+    let commits = super::engine::list_commits(&vault.connect())
+        .await
+        .unwrap()
+        .len();
+    let idle = device.sync(&vault).await;
+    assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate));
+    assert_eq!(
+        super::engine::list_commits(&vault.connect())
+            .await
+            .unwrap()
+            .len(),
+        commits,
+        "an idle cycle writes no commit"
+    );
+}
+
+/// A document row is not a file, so a remote tombstone for one cannot be
+/// applied: the local projection is pushed back and the document survives.
+/// Every pinned document key is exercised, because the pin is by key.
+#[tokio::test]
+async fn a_remote_tombstone_never_deletes_a_document() {
+    let keys = super::engine::document_keys();
+    assert_eq!(
+        keys.iter().map(LogicalPath::as_str).collect::<Vec<_>>(),
+        ["app/application", "app/clash", "app/profiles"],
+        "the pinned set is the three configuration documents"
+    );
+    for key in keys {
+        assert_tombstone_keeps_document(key.as_str()).await;
+    }
+}
+
+/// Another device commits on top of the head, after `edit` changes its items.
+async fn commit_elsewhere(
+    vault: &MemoryRemoteStore,
+    edit: impl FnOnce(
+        &super::commit::CommitManifest,
+        &mut BTreeMap<LogicalPath, super::commit::CommitItem>,
+    ),
+) {
+    use super::commit::{CommitDevice, CommitManifest, DeviceId};
+    use nyanpasu_contracts::sync::PutCondition;
+
+    let store = vault.connect();
+    let head = super::engine::list_commits(&store)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("the vault has a head");
+    let mut items = head.items.clone();
+    edit(&head, &mut items);
+    let manifest = CommitManifest::new(
+        head.next_generation(),
+        Some(head.id.clone()),
+        head.child_ancestors(),
+        CommitDevice {
+            id: DeviceId::new("other"),
+            name: "other".to_owned(),
+        },
+        "2026-12-26T00:00:00Z".to_owned(),
+        None,
+        items,
+    )
+    .unwrap();
+    RemoteStore::put(
+        &store,
+        &format!("commits/{:012}.json", manifest.generation),
+        manifest.to_bytes().unwrap().into(),
+        PutCondition::IfAbsent,
+    )
+    .await
+    .unwrap();
+}
+
+async fn assert_tombstone_keeps_document(key: &str) {
+    use super::commit::{CommitItem, DeviceId, Tombstone, TombstoneBody};
+
+    let vault = store();
+    let device = resolver_device(&vault, "only");
+    device.sync(&vault).await;
+    let store = vault.connect();
+    let committed = device.state.load().unwrap();
+    let document = committed
+        .baseline
+        .get(&LogicalPath::parse(key).unwrap())
+        .expect("the baseline holds the document")
+        .sha256
+        .clone();
+
+    commit_elsewhere(&vault, |head, items| {
+        items.insert(
+            LogicalPath::parse(key).unwrap(),
+            CommitItem::Deleted(Tombstone {
+                deleted: TombstoneBody {
+                    generation: head.next_generation(),
+                    device: DeviceId::new("other"),
+                    at: "2026-12-26T00:00:00Z".to_owned(),
+                    last_sha256: document.clone(),
+                },
+            }),
+        );
+    })
+    .await;
+
+    let report = device.sync(&vault).await;
+
+    assert!(
+        report.blocked.is_empty(),
+        "a tombstoned document must not be blocked: {:?}",
+        report.blocked
+    );
+    assert!(
+        report.conflicts.is_empty(),
+        "the cycle restores the document, so it asks for no choice: {:?}",
+        report.conflicts
+    );
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(
+        report.pushed, 1,
+        "the document is published again instead of pulling its tombstone"
+    );
+    assert_eq!(report.pulled, 0);
+    assert_eq!(
+        device
+            .state
+            .load()
+            .unwrap()
+            .baseline
+            .get(&LogicalPath::parse(key).unwrap())
+            .map(|item| item.sha256.clone()),
+        Some(document.clone()),
+        "the document stays live on this device"
+    );
+    let head = super::engine::list_commits(&store)
+        .await
+        .unwrap()
+        .into_iter()
+        .next()
+        .unwrap();
+    assert_eq!(
+        head.items[&LogicalPath::parse(key).unwrap()].sha256(),
+        Some(&document),
+        "the head carries the document live again"
+    );
+
+    let next = device.sync(&vault).await;
+    assert_eq!(next.outcome, Some(SyncOutcome::UpToDate));
+    assert!(device.state.load().unwrap().conflicts.is_empty());
+}
+
+/// Both devices withdraw the edits that conflicted, so the next plan is empty.
+/// A restart reads the recorded conflicts back, so they must be gone from disk.
+#[tokio::test]
+async fn withdrawn_conflicts_do_not_return_after_a_restart() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let (first, second) = two_open_conflicts(&vault).await;
+    for device in [&first, &second] {
+        device.set_theme(ThemeMode::System);
+        device.set_language(I18nLanguage::English);
+    }
+    first.sync(&vault).await;
+    let report = second.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::UpToDate));
+
+    let client = second.client(&vault).await;
+
+    assert_eq!(client.status().await.unwrap().open_conflicts, 0);
+    assert_eq!(client.conflicts().await.unwrap(), Vec::new());
+}
+
+/// A refusal holds only while its candidate is on offer. Once the remote takes
+/// the value back, publishing it again is a new offer.
+#[tokio::test]
+async fn a_withdrawn_refusal_does_not_block_the_same_value_later() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let device = Device::new(&vault, "device");
+    device.sync(&vault).await;
+    let publisher = Device::new(&vault, "publisher");
+    publisher.sync(&vault).await;
+    publisher.set_theme(ThemeMode::Dark);
+    publisher.sync(&vault).await;
+    device.portable.script(ApplyOutcome::Refused {
+        reason: "the core rejected the candidate".to_owned(),
+    });
+    let refused = device.sync(&vault).await;
+    assert_eq!(refused.outcome, Some(SyncOutcome::Degraded));
+
+    publisher.set_theme(ThemeMode::System);
+    publisher.sync(&vault).await;
+    let withdrawn = device.sync(&vault).await;
+    assert_eq!(withdrawn.outcome, Some(SyncOutcome::UpToDate));
+    publisher.set_theme(ThemeMode::Dark);
+    publisher.sync(&vault).await;
+    let offered_again = device.sync(&vault).await;
+
+    assert_eq!(offered_again.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(device.theme(), ThemeMode::Dark);
+}
+
+/// A file the scan cannot sync stays reported, but it changes nothing in the
+/// vault, so an idle device must not add a commit per interval for it.
+#[tokio::test]
+async fn a_skipped_file_is_reported_without_a_commit() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    device.portable.capture_file(
+        LogicalPath::parse("profiles/latin1.yaml").unwrap(),
+        b"name: caf\xe9\n".to_vec(),
+    );
+    device.sync(&vault).await;
+    let before = super::engine::list_commits(&vault.connect()).await.unwrap();
+
+    let idle = device.sync(&vault).await;
+
+    assert_eq!(idle.outcome, Some(SyncOutcome::Degraded));
+    assert!(
+        matches!(
+            idle.blocked.as_slice(),
+            [item] if item.reason == SyncBlockedReason::NotUtf8
+        ),
+        "{:?}",
+        idle.blocked
+    );
+    assert_eq!(
+        super::engine::list_commits(&vault.connect()).await.unwrap(),
+        before
+    );
+}
+
+/// A device on an older version commits every interval without changing an item.
+/// An idle device must follow that head: left behind, its commit drops out of
+/// the ancestor window and the next merge has no base.
+#[tokio::test]
+async fn an_idle_device_follows_commits_that_change_nothing() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.set_language(I18nLanguage::English);
+    second.set_language(I18nLanguage::English);
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    for _ in 0..=super::commit::MAX_ANCESTORS {
+        commit_elsewhere(&vault, |_, _| {}).await;
+    }
+    let idle = second.sync(&vault).await;
+    assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate));
+    assert!(!idle.diverged, "an idle cycle merges no branch");
+
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    second.set_language(I18nLanguage::Japanese);
+    let merged = second.sync(&vault).await;
+
+    assert_eq!(merged.conflicts, Vec::new());
+    assert_eq!(second.theme(), ThemeMode::Dark);
+    assert_eq!(second.language(), I18nLanguage::Japanese);
+}
+
+/// An idle cycle still checked the vault, so the status names the head it found
+/// and when. The time is stored, because a restart shows it before any cycle.
+#[tokio::test]
+async fn an_idle_cycle_reports_the_head_and_the_sync_time() {
+    let vault = store();
+    let device = Device::new(&vault, "only");
+    let head = device.sync(&vault).await.head.expect("the first commit");
+    let mut stored = device.state.load().unwrap();
+    stored.meta.last_success_at = Some(1);
+    device
+        .state
+        .save_baseline(&stored.meta, &stored.baseline, &stored.baseline_documents)
+        .unwrap();
+    let client = device.client(&vault).await;
+    assert_eq!(client.status().await.unwrap().last_success_at, Some(1));
+
+    let report = client.sync_now().await.unwrap();
+
+    assert_eq!(report.outcome, Some(SyncOutcome::UpToDate));
+    let status = client.status().await.unwrap();
+    assert_eq!(status.head, Some(head));
+    assert!(status.last_success_at > Some(1), "{status:?}");
+    let stored = device.state.load().unwrap();
+    assert!(stored.meta.last_success_at > Some(1), "{:?}", stored.meta);
 }

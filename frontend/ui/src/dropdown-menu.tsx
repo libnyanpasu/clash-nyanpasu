@@ -9,6 +9,7 @@ import { DropdownMenu as DropdownMenuPrimitive, Slot } from 'radix-ui'
 import { ComponentProps, createContext, useContext } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { useFloatingBoundary } from './floating-boundary'
 import {
   menuContentVariants,
@@ -100,6 +101,7 @@ export const DropdownMenu = ({
     defaultProp: defaultOpen ?? false,
     onChange: onOpenChange,
   })
+  useBackGestureLayer(open)
 
   return (
     <DropdownMenuContext.Provider

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { Button, type ButtonProps } from './button'
 import { useFloatingBoundary } from './floating-boundary'
 
@@ -58,6 +59,7 @@ export function FabMenu({
     defaultProp: defaultOpen ?? false,
     onChange: onOpenChange,
   })
+  useBackGestureLayer(open)
 
   return (
     <FabMenuContext.Provider value={{ open }}>

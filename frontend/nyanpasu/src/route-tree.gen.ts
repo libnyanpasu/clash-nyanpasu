@@ -14,6 +14,7 @@ import { Route as editorEditorRouteRouteImport } from './pages/(editor)/editor/r
 import { Route as firstRunFirstRunRouteRouteImport } from './pages/(first-run)/first-run/route'
 import { Route as inspectorCandidateConfigRouteRouteImport } from './pages/(inspector)/candidate-config/route'
 import { Route as trayMenuTrayMenuRouteRouteImport } from './pages/(tray-menu)/tray-menu/route'
+import { Route as editorEditorIndexRouteImport } from './pages/(editor)/editor/index'
 import { Route as firstRunFirstRunIndexRouteImport } from './pages/(first-run)/first-run/index'
 import { Route as inspectorCandidateConfigIndexRouteImport } from './pages/(inspector)/candidate-config/index'
 import { Route as mainMainIndexRouteImport } from './pages/(main)/main/index'
@@ -134,6 +135,11 @@ const trayMenuTrayMenuRouteRoute = trayMenuTrayMenuRouteRouteImport.update({
   id: '/(tray-menu)/tray-menu',
   path: '/tray-menu',
   getParentRoute: () => rootRouteImport,
+} as any)
+const editorEditorIndexRoute = editorEditorIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => editorEditorRouteRoute,
 } as any)
 const firstRunFirstRunIndexRoute = firstRunFirstRunIndexRouteImport.update({
   id: '/',
@@ -699,6 +705,7 @@ export interface FileRoutesByFullPath {
   '/main/settings': typeof mainMainSettingsRouteRouteWithChildren
   '/main/topology': typeof mainMainTopologyRouteRouteWithChildren
   '/tray-menu/proxies': typeof trayMenuTrayMenuProxiesRouteRouteWithChildren
+  '/editor/': typeof editorEditorIndexRoute
   '/first-run/': typeof firstRunFirstRunIndexRoute
   '/candidate-config/': typeof inspectorCandidateConfigIndexRoute
   '/main/': typeof mainMainIndexRoute
@@ -787,7 +794,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof mainRouteRouteWithChildren
-  '/editor': typeof editorEditorRouteRouteWithChildren
+  '/editor': typeof editorEditorIndexRoute
   '/first-run': typeof firstRunFirstRunIndexRoute
   '/candidate-config': typeof inspectorCandidateConfigIndexRoute
   '/main': typeof mainMainIndexRoute
@@ -881,6 +888,7 @@ export interface FileRoutesById {
   '/(main)/main/settings': typeof mainMainSettingsRouteRouteWithChildren
   '/(main)/main/topology': typeof mainMainTopologyRouteRouteWithChildren
   '/(tray-menu)/tray-menu/proxies': typeof trayMenuTrayMenuProxiesRouteRouteWithChildren
+  '/(editor)/editor/': typeof editorEditorIndexRoute
   '/(first-run)/first-run/': typeof firstRunFirstRunIndexRoute
   '/(inspector)/candidate-config/': typeof inspectorCandidateConfigIndexRoute
   '/(main)/main/': typeof mainMainIndexRoute
@@ -985,6 +993,7 @@ export interface FileRouteTypes {
     | '/main/settings'
     | '/main/topology'
     | '/tray-menu/proxies'
+    | '/editor/'
     | '/first-run/'
     | '/candidate-config/'
     | '/main/'
@@ -1166,6 +1175,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings'
     | '/(main)/main/topology'
     | '/(tray-menu)/tray-menu/proxies'
+    | '/(editor)/editor/'
     | '/(first-run)/first-run/'
     | '/(inspector)/candidate-config/'
     | '/(main)/main/'
@@ -1297,6 +1307,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/tray-menu'
       preLoaderRoute: typeof trayMenuTrayMenuRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(editor)/editor/': {
+      id: '/(editor)/editor/'
+      path: '/'
+      fullPath: '/editor/'
+      preLoaderRoute: typeof editorEditorIndexRouteImport
+      parentRoute: typeof editorEditorRouteRoute
     }
     '/(first-run)/first-run/': {
       id: '/(first-run)/first-run/'
@@ -2406,12 +2423,14 @@ const mainRouteRouteWithChildren = mainRouteRoute._addFileChildren(
 )
 
 interface editorEditorRouteRouteChildren {
+  editorEditorIndexRoute: typeof editorEditorIndexRoute
   editorEditorCssIndexRoute: typeof editorEditorCssIndexRoute
   editorEditorDnsHostsIndexRoute: typeof editorEditorDnsHostsIndexRoute
   editorEditorProfileIndexRoute: typeof editorEditorProfileIndexRoute
 }
 
 const editorEditorRouteRouteChildren: editorEditorRouteRouteChildren = {
+  editorEditorIndexRoute: editorEditorIndexRoute,
   editorEditorCssIndexRoute: editorEditorCssIndexRoute,
   editorEditorDnsHostsIndexRoute: editorEditorDnsHostsIndexRoute,
   editorEditorProfileIndexRoute: editorEditorProfileIndexRoute,

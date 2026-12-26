@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile-capability",
   "local": true,
-  "windows": ["main"],
+  "windows": ["main", "editor-*"],
   "permissions": ["core:default"]
 }

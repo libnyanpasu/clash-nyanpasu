@@ -42,9 +42,10 @@ vi.mock('@/components/providers/nyanpasu-update-provider', () => ({
 }))
 
 vi.mock('@/components/router/animated-outlet', () => ({
-  AnimatedOutletPreset: (props: React.ComponentProps<'div'>) => (
-    <div {...props} />
-  ),
+  AnimatedOutletPreset: ({
+    tabs: _tabs,
+    ...props
+  }: React.ComponentProps<'div'> & { tabs?: unknown }) => <div {...props} />,
 }))
 
 vi.mock('@/components/router/route-crumbs', async (importOriginal) => ({
@@ -151,3 +152,23 @@ test.for([900, 915])(
     )
   },
 )
+
+test('a leaving page keeps its insets, and none it holds decides them', async () => {
+  const find = await renderLandscape(850)
+  const content = find('app-content')!
+  const paddingTop = () => getComputedStyle(content).paddingTop
+  expect(paddingTop()).toBe(`${INSETS.top}px`)
+
+  // A header that covers the status bar, in a page of a nested outlet.
+  const nested = document.createElement('div')
+  nested.innerHTML = '<header data-safe-area="top"></header>'
+  content.append(nested)
+  expect(paddingTop()).toBe('0px')
+
+  content.dataset.outletLeaving = ''
+  expect(paddingTop()).toBe('0px')
+  delete content.dataset.outletLeaving
+
+  nested.dataset.outletLeaving = ''
+  expect(paddingTop()).toBe(`${INSETS.top}px`)
+})

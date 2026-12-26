@@ -7,6 +7,8 @@ import { cva } from 'class-variance-authority'
 import { Menubar as MenubarPrimitive, Slot } from 'radix-ui'
 import { createContext, useContext, type ComponentProps } from 'react'
 import { cn } from '@nyanpasu/utils'
+import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import {
   menuContentVariants,
   menuGroupVariants,
@@ -47,16 +49,29 @@ const useMenubarVariant = () => {
 export function Menubar({
   className,
   variant = 'default',
+  value: inputValue,
+  defaultValue,
+  onValueChange,
   ...props
 }: ComponentProps<typeof MenubarPrimitive.Root> & {
   variant?: MenuVariant
 }) {
+  // The value names the open menu; it is empty while all are closed.
+  const [value, setValue] = useControllableState({
+    prop: inputValue,
+    defaultProp: defaultValue ?? '',
+    onChange: onValueChange,
+  })
+  useBackGestureLayer(value !== '')
+
   return (
     <MenubarContext.Provider value={{ variant }}>
       <MenubarPrimitive.Root
         data-slot="menubar"
         className={cn('flex items-center gap-0.5', className)}
         {...props}
+        value={value}
+        onValueChange={setValue}
       />
     </MenubarContext.Provider>
   )

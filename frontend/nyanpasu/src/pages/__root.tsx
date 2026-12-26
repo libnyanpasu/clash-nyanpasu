@@ -91,8 +91,7 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   return (
     <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
       <SystemBarsSync />
-      <SystemBackHandler />
-      {children}
+      <SystemBackHandler>{children}</SystemBackHandler>
     </PlatformProvider>
   )
 }

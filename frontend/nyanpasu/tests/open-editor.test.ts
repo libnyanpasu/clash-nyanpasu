@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   surface: 'browser' as 'desktop' | 'mobile' | 'browser',
   createEditorWindow: vi.fn(),
   openExternal: vi.fn(),
+  shell: { open: vi.fn(), close: vi.fn() },
 }))
 
 vi.mock('@/services/rpc', () => ({
@@ -18,6 +19,8 @@ vi.mock('@nyanpasu/platform', () => ({
     bridge: mocks.bridge,
     platform: { surface: mocks.surface },
   }),
+  createShellWindowAdapter: () =>
+    mocks.surface === 'mobile' ? mocks.shell : null,
   createBrowserAdapter: () =>
     mocks.surface === 'desktop' ? null : { openExternal: mocks.openExternal },
 }))
@@ -91,7 +94,7 @@ test('the desktop app opens an editor window and closes through it', async () =>
   expect(navigator.push).not.toHaveBeenCalled()
 })
 
-test('the mobile app edits in its only window and never closes it', async () => {
+test('the mobile app edits in a window of the shell and closes that one', async () => {
   mocks.bridge = 'tauri'
   mocks.surface = 'mobile'
   const currentWindow = {
@@ -101,8 +104,10 @@ test('the mobile app edits in its only window and never closes it', async () => 
   await openEditorWindow('profile', 'p1')
   await closeEditorWindow(currentWindow)
 
-  expect(navigator.push).toHaveBeenCalledWith('/editor/profile?uid=p1')
-  expect(navigator.back).toHaveBeenCalledWith('/main/profiles')
+  expect(mocks.shell.open).toHaveBeenCalledWith('/editor/profile?uid=p1')
+  expect(mocks.shell.close).toHaveBeenCalledOnce()
+  expect(navigator.push).not.toHaveBeenCalled()
+  expect(navigator.back).not.toHaveBeenCalled()
   expect(currentWindow.close).not.toHaveBeenCalled()
   expect(mocks.createEditorWindow).not.toHaveBeenCalled()
   expect(mocks.openExternal).not.toHaveBeenCalled()

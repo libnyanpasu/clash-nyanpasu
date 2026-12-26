@@ -1,13 +1,14 @@
-import { ComponentProps } from 'react'
+import { ComponentProps, useEffect } from 'react'
+import { useBackGestureLayer } from '@nyanpasu/ui/back-gesture'
 import { BackButton } from '@/components/page-title'
 import { DefaultHeader, MacOSHeader } from '@/components/window/system-titlebar'
 import WindowControl from '@/components/window/window-control'
 import WindowTitle from '@/components/window/window-title'
 import { m } from '@/paraglide/messages'
 import { useLockFn } from '@nyanpasu/hooks'
+import { createShellWindowAdapter } from '@nyanpasu/platform'
 import { PlatformMacos, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
-import { useBlocker } from '@tanstack/react-router'
 
 const APP_NAME = 'Clash Nyanpasu'
 
@@ -58,24 +59,27 @@ const Title = ({ title, dirty }: { title?: string; dirty?: boolean }) => {
   )
 }
 
-/** The mobile app has no window: a plain bar that leads back. */
+/** The mobile app has no title bar: a plain bar that leads back. */
 const AppBar = ({
   title,
   dirty,
-  beforeLeave,
   onBack,
 }: {
   title?: string
   dirty?: boolean
-  beforeLeave?: () => boolean | undefined | Promise<boolean | undefined>
   onBack: () => void
 }) => {
-  // The system's back gesture leaves through the history, not through `onBack`.
-  useBlocker({
-    shouldBlockFn: async () => !(await beforeLeave?.()),
-    disabled: !dirty || !beforeLeave,
-    enableBeforeUnload: false,
+  // Without unsaved changes the system closes the window with its own preview.
+  useBackGestureLayer(Boolean(dirty), {
+    commit: (handled) => {
+      // The code editor closes its own widgets on Escape.
+      if (!handled) onBack()
+    },
   })
+
+  useEffect(() => {
+    if (title) createShellWindowAdapter()?.setTitle(title)
+  }, [title])
 
   return (
     <div
@@ -128,14 +132,7 @@ export default function Header({
   })
 
   if (isMobileApp) {
-    return (
-      <AppBar
-        title={title}
-        dirty={dirty}
-        beforeLeave={beforeClose}
-        onBack={handleBack}
-      />
-    )
+    return <AppBar title={title} dirty={dirty} onBack={handleBack} />
   }
 
   return (

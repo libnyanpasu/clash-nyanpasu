@@ -13,6 +13,7 @@ import {
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { useBackGestureLayer } from './back-gesture'
 import { useFloatingBoundary } from './floating-boundary'
 import { M3E_MOTION } from './m3e-motion'
 import {
@@ -244,6 +245,7 @@ export function SplitButton({
     defaultProp: defaultOpen ?? false,
     onChange: onOpenChange,
   })
+  useBackGestureLayer(open)
 
   const context = useMemo(
     () => ({ open, variant, size, disabled, surface, menuVariant, density }),

@@ -1,6 +1,6 @@
 import ArrowBackIosNewRounded from '~icons/material-symbols/arrow-back-ios-new-rounded'
 import { useReducedMotion } from 'motion/react'
-import { ComponentProps, ReactNode, useLayoutEffect, useRef } from 'react'
+import { ComponentProps, ReactNode, use, useLayoutEffect, useRef } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
@@ -8,6 +8,7 @@ import { sectionOfPath } from '@/utils/sections'
 import { cn } from '@nyanpasu/utils'
 import { Link, LinkProps } from '@tanstack/react-router'
 import { useSectionWindows } from './providers/section-windows-provider'
+import { PageBackGestureContext } from './router/page-back-gesture'
 import {
   useCrumbParent,
   useIsHubOnScreen,
@@ -61,6 +62,7 @@ export const BackButton = ({
   onBack?: () => void
 } & Omit<ComponentProps<typeof Button>, 'asChild' | 'children' | 'icon'>) => {
   const parent = useCrumbParent()
+  const pageBack = use(PageBackGestureContext)
 
   const target = to ?? parent?.to
 
@@ -119,6 +121,13 @@ export const BackButton = ({
         params={targetParams as LinkProps['params']}
         search={search}
         aria-label={accessibleLabel}
+        onClick={(event) => {
+          // On mobile it goes back as the gesture does, or the gesture would
+          // then lead from the parent to this page again.
+          if (pageBack?.returnTo(event.currentTarget.pathname)) {
+            event.preventDefault()
+          }
+        }}
       >
         <ArrowBackIosNewRounded className="size-4" />
       </Link>

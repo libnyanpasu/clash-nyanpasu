@@ -62,6 +62,12 @@ vi.mock('@/components/router/animated-outlet', () => ({
   AnimatedOutletPreset: () => <div data-testid="outlet" />,
 }))
 
+// The layout renders without a router here, and nothing swipes its pages.
+vi.mock('@/components/router/tab-swipe', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/router/tab-swipe')>()),
+  createTabSwipe: () => ({ attach: () => () => {} }),
+}))
+
 vi.mock('@/pages/(main)/_modules/header', () => ({
   default: () => <header data-testid="header" />,
 }))

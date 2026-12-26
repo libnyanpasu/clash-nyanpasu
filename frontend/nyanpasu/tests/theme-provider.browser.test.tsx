@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { SHELL_WINDOW_GLOBAL, type WindowAdapter } from '@nyanpasu/platform'
+import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
   ExperimentalThemeProvider,
   useExperimentalThemeContext,
@@ -231,4 +233,74 @@ test('following the system uses its accent color, or blue without one', async ({
   rerender()
   await expect.poll(() => customStyle()).toBe(themeCssOf('#1867c0'))
   expect(context!.themeOptions.color).toBeNull()
+})
+
+test('the mobile shell is told the theme once the settings are known', async ({
+  onTestFinished,
+}) => {
+  localStorage.clear()
+  settings.theme_color = undefined
+  settings.theme_mode = undefined
+  const setTheme = vi.fn()
+  vi.stubGlobal(SHELL_WINDOW_GLOBAL, { setTheme })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+    settings.theme_mode = 'light'
+    document.documentElement.classList.remove('dark')
+  })
+  const view = await render(<Harness />)
+  onTestFinished(() => view.unmount())
+  await expect.poll(() => customStyle()).toBe('')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(setTheme).not.toHaveBeenCalled()
+
+  settings.theme_color = '#ff0000'
+  settings.theme_mode = 'dark'
+  rerender()
+  await expect.poll(() => setTheme.mock.lastCall?.[0]).toBe('dark')
+  const [, light, dark] = setTheme.mock.lastCall!
+  // The style sheet spells its colors the same way.
+  expect(customStyle()).toContain(`--color-md-surface: ${light};`)
+  expect(customStyle()).toContain(`--color-md-surface: ${dark};`)
+  expect(light).not.toBe(dark)
+})
+
+test('the mobile app follows the webview, not the Tauri window', async ({
+  onTestFinished,
+}) => {
+  settings.theme_mode = 'system'
+  const media = new EventTarget() as EventTarget & { matches: boolean }
+  media.matches = true
+  vi.spyOn(window, 'matchMedia').mockReturnValue(
+    media as unknown as MediaQueryList,
+  )
+  const theme = vi.fn(async () => 'light' as const)
+  const view = await render(
+    <PlatformProvider
+      platform={{ surface: 'mobile', clientOs: 'unknown' }}
+      bridge="tauri"
+      window={
+        {
+          theme,
+          onThemeChanged: async () => () => {},
+        } as unknown as WindowAdapter
+      }
+    >
+      <Harness />
+    </PlatformProvider>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.restoreAllMocks()
+    settings.theme_mode = 'light'
+    document.documentElement.classList.remove('dark')
+  })
+  const root = document.documentElement
+  await expect.poll(() => root.classList.contains('dark')).toBe(true)
+  expect(theme).not.toHaveBeenCalled()
+
+  media.matches = false
+  media.dispatchEvent(new Event('change'))
+  await expect.poll(() => root.classList.contains('dark')).toBe(false)
 })

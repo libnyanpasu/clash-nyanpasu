@@ -57,6 +57,26 @@
     "tun_mode": "TUN モード",
     "transparent_proxy": "透過プロキシ"
   },
+  "tray_menu": {
+    "copy_env": "環境変数をコピー",
+    "shell": "Shell",
+    "cmd": "Cmd",
+    "pwsh": "PowerShell",
+    "restart": "再起動",
+    "test_delay": "遅延をテスト",
+    "timeout": "タイムアウト",
+    "direct_note": "ダイレクトモードではプロキシを使用しません",
+    "failed": {
+      "transparent_proxy": "透過プロキシを切り替えられませんでした",
+      "select_node": "ノードを選択できませんでした",
+      "clear_fixed": "自動選択に戻せませんでした",
+      "test_delay": "遅延テストに失敗しました",
+      "copy_env": "環境変数をコピーできませんでした",
+      "open_dir": "ディレクトリを開けませんでした",
+      "restart_core": "コアを再起動できませんでした",
+      "menu": "トレイメニューを表示できませんでした"
+    }
+  },
   "widget": {
     "rule": "ルール",
     "global": "グローバル",

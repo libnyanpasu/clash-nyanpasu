@@ -22,6 +22,7 @@ const GUI: readonly PackageMatcher[] = [
   'clash-nyanpasu',
   'nyanpasu-egui',
   'nyanpasu-widget',
+  'nyanpasu-shell-ui',
   'nyanpasu-crash-reporter',
   'slint',
   { prefix: 'slint-' },
@@ -214,6 +215,12 @@ const DEPENDENCY_RULES: readonly DependencyRule[] = [
     package: 'nyanpasu-theme-wasm',
     forbids: GUI,
     allowedWorkspace: ['nyanpasu-theme-wasm'],
+  },
+  // The native tray menu's process: everything it shows arrives over its channel.
+  {
+    package: 'nyanpasu-shell-ui',
+    forbids: ['tauri', { prefix: 'tauri-' }],
+    allowedWorkspace: ['nyanpasu-shell-ui', 'nyanpasu-local-channel'],
   },
   // Shells claim it before composing anything, so it stands on no workspace package.
   {

@@ -3,11 +3,14 @@ use crate::{
         ports::{WIDGET_STOP_BOUND, WidgetCommands},
         widget_content::WidgetContent,
     },
-    desktop::effects::ports::{
-        ConnectWidgetSnafu, CreateIpcServerSnafu, DuplicateStdioSnafu, LocateExecutableSnafu,
-        NotRunningSnafu, SendTimedOutSnafu, SendToWidgetSnafu, ShutdownBeforeConnectSnafu,
-        ShuttingDownSnafu, SpawnWidgetSnafu, StopPreviousSnafu, WaitWidgetSnafu, WidgetError,
-        WidgetExitedSnafu,
+    desktop::{
+        effects::ports::{
+            ConnectWidgetSnafu, CreateIpcServerSnafu, DuplicateStdioSnafu, LocateExecutableSnafu,
+            NotRunningSnafu, SendTimedOutSnafu, SendToWidgetSnafu, ShutdownBeforeConnectSnafu,
+            ShuttingDownSnafu, SpawnWidgetSnafu, StopPreviousSnafu, WaitWidgetSnafu, WidgetError,
+            WidgetExitedSnafu,
+        },
+        window_process::{self, WindowProcess, exit_confirmed, has_exited},
     },
 };
 use nyanpasu_core::{
@@ -38,8 +41,6 @@ use tokio::{
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
-/// How long a running widget gets to leave on its own after `Stop`.
-const STOP_GRACE: Duration = Duration::from_millis(500);
 /// How long the widget gets to take a message before it counts as stuck. A
 /// stuck widget must hold up neither its own replacement nor the effects that
 /// follow it.
@@ -55,7 +56,7 @@ pub(crate) trait WidgetHost: Send + Sync + 'static {
 }
 
 pub(crate) struct SpawnedWidget {
-    pub process: Box<dyn WidgetProcess>,
+    pub process: Box<dyn WindowProcess>,
     /// Resolves once the widget connects. Dropping it stops listening, so a
     /// start that gives up leaves nothing waiting behind it.
     pub handshake: BoxFuture<'static, Result<ConnectedWidget, WidgetError>>,
@@ -65,17 +66,6 @@ pub(crate) struct ConnectedWidget {
     pub link: Arc<dyn WidgetLink>,
     /// What the user asks for in the widget. Ends once the widget is gone.
     pub events: BoxStream<'static, WidgetEvent>,
-}
-
-#[async_trait::async_trait]
-pub(crate) trait WidgetProcess: Send + 'static {
-    /// The exit status once the process has exited, `None` while it runs. An
-    /// error means the status could not be read, which proves nothing.
-    fn try_exit(&mut self) -> std::io::Result<Option<String>>;
-    /// Resolves once the process has exited, describing how.
-    async fn exited(&mut self) -> std::io::Result<String>;
-    /// Kills the process and reaps it.
-    async fn kill(&mut self) -> std::io::Result<()>;
 }
 
 /// The parent's end of the widget's IPC channel. A send waits until the
@@ -110,10 +100,10 @@ pub struct WidgetManager {
 enum WidgetInstance {
     /// Spawned and not yet connected back. The handshake lives in the start
     /// that waits for it and ends with that start.
-    Starting { process: Box<dyn WidgetProcess> },
+    Starting { process: Box<dyn WindowProcess> },
     Running {
         link: SharedLink,
-        process: Box<dyn WidgetProcess>,
+        process: Box<dyn WindowProcess>,
     },
 }
 
@@ -313,24 +303,8 @@ impl WidgetManager {
                 return Ok(());
             }
             Some(WidgetInstance::Running { link, process }) => {
-                if !has_exited(process) {
-                    // first try to stop the process gracefully
-                    let sent = tokio::time::timeout_at(deadline, send(link, Message::Stop)).await;
-                    match sent {
-                        Ok(Ok(())) => {
-                            let grace = deadline.min(Instant::now() + STOP_GRACE);
-                            let _ = tokio::time::timeout_at(grace, process.exited()).await;
-                        }
-                        Ok(Err(error)) => {
-                            tracing::warn!(
-                                "failed to send stop message to widget: {}",
-                                failure_text(&error)
-                            )
-                        }
-                        Err(_) => tracing::warn!("widget stop message did not go out in time"),
-                    }
-                }
-                if !exit_confirmed(process, deadline).await {
+                let farewell = send(link, Message::Stop);
+                if !window_process::stop(process, farewell, deadline).await {
                     return Err(WidgetError::StillOwned);
                 }
             }
@@ -370,34 +344,6 @@ impl WidgetManager {
             Some(WidgetInstance::Running { process, .. }) => !has_exited(process),
             _ => false,
         }
-    }
-}
-
-/// Only a read exit status counts as an exit: a process whose status cannot
-/// be read is treated as still running.
-fn has_exited(process: &mut Box<dyn WidgetProcess>) -> bool {
-    match process.try_exit() {
-        Ok(status) => status.is_some(),
-        Err(error) => {
-            tracing::warn!("failed to read the widget process status: {error}");
-            false
-        }
-    }
-}
-
-/// Kills the process unless it has exited, and says whether its exit is
-/// confirmed by `deadline`.
-async fn exit_confirmed(process: &mut Box<dyn WidgetProcess>, deadline: Instant) -> bool {
-    if has_exited(process) {
-        return true;
-    }
-    match tokio::time::timeout_at(deadline, process.kill()).await {
-        Ok(Ok(())) => true,
-        Ok(Err(error)) => {
-            tracing::warn!("failed to kill widget process: {error}");
-            has_exited(process)
-        }
-        Err(_) => false,
     }
 }
 
@@ -482,21 +428,6 @@ fn event_stream(events: WidgetEventReceiver) -> BoxStream<'static, WidgetEvent> 
         }
     })
     .boxed()
-}
-
-#[async_trait::async_trait]
-impl WidgetProcess for tokio::process::Child {
-    fn try_exit(&mut self) -> std::io::Result<Option<String>> {
-        Ok(self.try_wait()?.map(|status| status.to_string()))
-    }
-
-    async fn exited(&mut self) -> std::io::Result<String> {
-        Ok(self.wait().await?.to_string())
-    }
-
-    async fn kill(&mut self) -> std::io::Result<()> {
-        tokio::process::Child::kill(self).await
-    }
 }
 
 #[async_trait::async_trait]
@@ -671,7 +602,7 @@ pub(crate) mod tests {
     }
 
     #[async_trait::async_trait]
-    impl WidgetProcess for FakeProcess {
+    impl WindowProcess for FakeProcess {
         fn try_exit(&mut self) -> std::io::Result<Option<String>> {
             if self.status_unreadable.load(Ordering::SeqCst) {
                 return Err(std::io::Error::other(

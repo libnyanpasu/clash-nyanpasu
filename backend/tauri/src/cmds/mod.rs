@@ -49,6 +49,8 @@ enum Commands {
     ReportIssue(ReporterOptions),
     /// Launch the network statistic widget, which the application tells what to show.
     StatisticWidget,
+    /// Show the native tray menu when the application asks for it.
+    ShellUi,
 }
 
 #[derive(clap::Args, Debug)]
@@ -70,6 +72,10 @@ pub(crate) enum Error {
     ShowReporter { source: anyhow::Error },
     #[snafu(display("failed to show startup failure reporter"))]
     ShowStartupFailure { source: startup_failed::Error },
+    #[snafu(display("failed to run the shell UI"))]
+    RunShellUi {
+        source: nyanpasu_shell_ui::ShellUiError,
+    },
 }
 
 pub fn parse(paths: &PathResolver) -> Result<bool, Error> {
@@ -156,6 +162,9 @@ fn dispatch(
             Commands::StatisticWidget => {
                 nyanpasu_widget::start_statistic_widget()
                     .expect("Failed to start statistic widget");
+            }
+            Commands::ShellUi => {
+                nyanpasu_shell_ui::start_shell_ui().context(RunShellUiSnafu)?;
             }
         }
         return Ok(true);

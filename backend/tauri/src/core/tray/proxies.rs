@@ -95,16 +95,15 @@ impl TrayGroup {
     }
 }
 
-/// The groups the tray lists, keyed by each group's real name. The groups
-/// follow the user's arrangement, as the sidebar shows them; GLOBAL stays
-/// first.
-fn to_tray_proxies(
+/// The groups the tray lists. They follow the user's arrangement, as the
+/// sidebar shows them; GLOBAL stays first.
+pub(crate) fn listed_groups<'a>(
     mode: Mode,
-    proxies: &Proxies,
+    proxies: &'a Proxies,
     layout: Option<&ProxyGroupLayout>,
-) -> TrayProxies {
+) -> Vec<&'a ProxyGroup> {
     if !matches!(mode, Mode::Global | Mode::Rule) {
-        return TrayProxies::new();
+        return Vec::new();
     }
     // GLOBAL stays in Global mode even when hidden, as on the page.
     let global = proxies.global.as_ref().filter(|_| mode == Mode::Global);
@@ -127,9 +126,17 @@ fn to_tray_proxies(
             .collect();
         groups.sort_by_key(|group| position[group.name.as_str()]);
     }
-    global
+    global.into_iter().chain(groups).collect()
+}
+
+/// The [`listed_groups`], keyed by each group's real name.
+fn to_tray_proxies(
+    mode: Mode,
+    proxies: &Proxies,
+    layout: Option<&ProxyGroupLayout>,
+) -> TrayProxies {
+    listed_groups(mode, proxies, layout)
         .into_iter()
-        .chain(groups)
         .map(|group| (group.name.as_str().to_owned(), TrayGroup::of(group)))
         .collect()
 }
@@ -200,6 +207,7 @@ pub async fn proxies_updated_receiver(
     let mut rx = client.subscribe_proxy_changes();
     while rx.changed().await.is_ok() {
         log_err!(Tray::request(&app_handle, TrayWork::PROXIES));
+        super::refresh_slint_menu(&app_handle);
     }
 }
 

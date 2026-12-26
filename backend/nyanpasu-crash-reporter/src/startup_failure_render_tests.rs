@@ -17,6 +17,7 @@ fn text(locale: &str, kind: &str) -> StartupFailureText {
     let strings = &json["dialog"]["startup_failure"];
     let get = |key: &str| strings[key].as_str().unwrap().to_owned();
     StartupFailureText {
+        language: locale.into(),
         heading: get("heading"),
         description: strings[kind]["description"].as_str().unwrap().into(),
         recovery: strings[kind]["recovery"].as_str().unwrap().into(),
@@ -193,8 +194,8 @@ pub(crate) fn render_and_exercise_actions(clock: &Cell<Duration>) {
                                     button: slint::platform::PointerEventButton::Left,
                                 });
                         };
-                        for x in [100.0, 270.0, 420.0] {
-                            click(x, 213.0);
+                        for x in [120.0, 320.0, 500.0] {
+                            click(x, 224.0);
                         }
                         assert_eq!(
                             *opened.borrow(),
@@ -204,10 +205,10 @@ pub(crate) fn render_and_exercise_actions(clock: &Cell<Duration>) {
                                 PathBuf::from("logs")
                             ]
                         );
-                        click(70.0, 580.0);
+                        click(90.0, 576.0);
                         assert_eq!(*copied.borrow(), details);
                         assert_eq!(exits.get(), 0);
-                        click(710.0, 580.0);
+                        click(704.0, 576.0);
                         assert_eq!(exits.get(), 1);
                         opened.borrow_mut().clear();
                         copied.borrow_mut().clear();
@@ -291,13 +292,15 @@ pub(crate) fn render_and_exercise_actions(clock: &Cell<Duration>) {
             clock.set(clock.get() + Duration::from_secs(1));
             slint::platform::update_timers_and_animations();
             let pixels = window.window().take_snapshot().unwrap();
-            let warning = if dark { (255, 204, 102) } else { (138, 87, 0) };
+            let theme = nyanpasu_material::WindowTheme::default();
+            let error = if dark { theme.dark } else { theme.light }.error;
             assert!(
                 pixels
                     .as_slice()
                     .iter()
-                    .any(|pixel| (pixel.r, pixel.g, pixel.b) == warning),
-                "failed copy/open status must use the reporter warning tint (dark={dark}, copy={copy})"
+                    .any(|pixel| (pixel.r, pixel.g, pixel.b)
+                        == (error.red(), error.green(), error.blue())),
+                "failed copy/open status must use the error color (dark={dark}, copy={copy})"
             );
         }
         open_ok.set(true);

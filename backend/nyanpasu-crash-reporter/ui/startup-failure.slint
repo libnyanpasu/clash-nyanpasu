@@ -1,5 +1,5 @@
-import { Button, Palette } from "std-widgets.slint";
-import { LogView } from "@nyanpasu-slint";
+import { Button, ButtonKind, IconName, StatusKind, Theme } from "@nyanpasu-material";
+import { Caption, Header, Path, Report } from "parts.slint";
 
 export component StartupFailureWindow inherits Window {
     title: root.heading;
@@ -10,7 +10,8 @@ export component StartupFailureWindow inherits Window {
     preferred-height: opening-height;
     min-width: 660px;
     min-height: 540px;
-    background: Palette.background;
+    background: Theme.colors.surface-low;
+    default-font-family: Theme.font-family;
     default-font-size: 14px;
     forward-focus: keys;
 
@@ -52,60 +53,31 @@ export component StartupFailureWindow inherits Window {
         VerticalLayout {
             padding: 24px;
             spacing: 16px;
-            HorizontalLayout {
-                spacing: 12px;
-                Rectangle {
-                    width: 32px;
-                    height: 32px;
-                    border-radius: 16px;
-                    background: Palette.color-scheme == ColorScheme.dark ? #FF99A4 : #C42B1C;
-                    Text {
-                        text: "!";
-                        font-size: 24px;
-                        font-weight: 700;
-                        color: Palette.color-scheme == ColorScheme.dark ? black : white;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-                VerticalLayout {
-                    spacing: 6px;
-                    Text { text: root.heading; color: Palette.foreground; font-size: 20px; font-weight: 600; wrap: word-wrap; }
-                    Text { text: root.description; color: Palette.foreground; wrap: word-wrap; }
-                }
-            }
-            if root.recovery != "": Text { text: root.recovery; color: Palette.foreground; wrap: word-wrap; }
-            Text { text: root.version; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
+            Header { kind: StatusKind.error; symbol: IconName.priority-high; heading: root.heading; description: root.description; }
+            if root.recovery != "": Text { text: root.recovery; color: Theme.colors.on-surface; wrap: word-wrap; }
+            Caption { text: root.version; }
             if root.path != "": VerticalLayout {
                 spacing: 4px;
-                Text { text: root.path-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
-                Text { text: root.path; color: Palette.foreground; font-family: root.monospace-font; font-size: 12px; wrap: word-wrap; }
+                Caption { text: root.path-label; }
+                Path { text: root.path; font-family: root.monospace-font; }
             }
             // Wraps because label widths depend on the locale and the system font.
             if root.has-containing || root.has-backups || root.has-logs: FlexboxLayout {
                 spacing: 8px;
-                if root.has-containing: Button { text: root.containing-label; clicked => { root.open-containing(); } }
-                if root.has-backups: Button { text: root.backups-label; clicked => { root.open-backups(); } }
-                if root.has-logs: Button { text: root.logs-label; clicked => { root.open-logs(); } }
+                if root.has-containing: Button { text: root.containing-label; kind: ButtonKind.tonal; clicked => { root.open-containing(); } }
+                if root.has-backups: Button { text: root.backups-label; kind: ButtonKind.tonal; clicked => { root.open-backups(); } }
+                if root.has-logs: Button { text: root.logs-label; kind: ButtonKind.tonal; clicked => { root.open-logs(); } }
             }
             VerticalLayout {
                 spacing: 8px;
-                Text { text: root.details-label; color: Palette.foreground.with-alpha(0.65); font-size: 12px; }
-                LogView {
-                    text: root.details;
-                    font-family: root.monospace-font;
-                    selectable: true;
-                    wrap: false;
-                    follow-end: false;
-                    wheel-lines: root.wheel-lines;
-                    wheel-chars: root.wheel-chars;
-                }
+                Caption { text: root.details-label; }
+                Report { text: root.details; monospace-font: root.monospace-font; wheel-lines: root.wheel-lines; wheel-chars: root.wheel-chars; }
             }
             HorizontalLayout {
                 spacing: 8px;
-                copy-button := Button { text: root.copy-label; primary: true; clicked => { root.copy-details(); } }
-                Text { text: root.status; color: root.status-is-error ? (Palette.color-scheme == ColorScheme.dark ? #FFCC66 : #8A5700) : Palette.foreground.with-alpha(0.65); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
-                Button { text: root.exit-label; clicked => { root.exit(); } }
+                copy-button := Button { text: root.copy-label; clicked => { root.copy-details(); } }
+                Text { text: root.status; color: root.status-is-error ? Theme.colors.error : Theme.colors.on-surface-variant; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
+                Button { text: root.exit-label; kind: ButtonKind.text; clicked => { root.exit(); } }
             }
         }
     }

@@ -6987,6 +6987,7 @@ dependencies = [
  "arboard",
  "i-slint-backend-winit",
  "nyanpasu-diagnose",
+ "nyanpasu-material",
  "nyanpasu-slint",
  "open",
  "opener",

@@ -253,23 +253,49 @@ mod platform {
             .map(|scheme| format!("x-scheme-handler/{scheme};"))
             .collect();
         format!(
-            "[Desktop Entry]\nType=Application\nName={name}\nExec={} %u\nTerminal=false\nMimeType={mime_types}\nNoDisplay=true\n",
+            "[Desktop Entry]\nType=Application\nName={}\nExec={} %u\nTerminal=false\nMimeType={mime_types}\nNoDisplay=true\n",
+            escape_string_value(name),
             quote_exec(exec)
         )
     }
 
-    /// Quotes one `Exec` argument as the Desktop Entry specification requires.
+    /// Quotes one `Exec` argument for a `.desktop` file: first applies the
+    /// `Exec`-key rules (literal `%` doubled to `%%`, double-quoted with `"`,
+    /// `` ` ``, `$`, and `\` escaped), then applies the general Desktop Entry
+    /// string-value escaping that parsers decode before parsing `Exec`.
     pub(super) fn quote_exec(argument: &str) -> String {
         let mut quoted = String::with_capacity(argument.len() + 2);
         quoted.push('"');
         for character in argument.chars() {
-            if matches!(character, '"' | '`' | '$' | '\\') {
-                quoted.push('\\');
+            match character {
+                '%' => quoted.push_str("%%"),
+                '"' | '`' | '$' | '\\' => {
+                    quoted.push('\\');
+                    quoted.push(character);
+                }
+                _ => quoted.push(character),
             }
-            quoted.push(character);
         }
         quoted.push('"');
-        quoted
+        escape_string_value(&quoted)
+    }
+
+    /// Applies general Desktop Entry `string`-value escaping so parsers
+    /// recover the original value without splitting lines or trimming a
+    /// leading space.
+    fn escape_string_value(value: &str) -> String {
+        let mut escaped = String::with_capacity(value.len());
+        for (index, character) in value.chars().enumerate() {
+            match character {
+                ' ' if index == 0 => escaped.push_str(r"\s"),
+                '\\' => escaped.push_str(r"\\"),
+                '\n' => escaped.push_str(r"\n"),
+                '\r' => escaped.push_str(r"\r"),
+                '\t' => escaped.push_str(r"\t"),
+                _ => escaped.push(character),
+            }
+        }
+        escaped
     }
 }
 
@@ -319,18 +345,90 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    /// Decodes a single `.desktop` `string` value and then parses the
+    /// resulting single quoted `Exec` token as specified by XDG.
+    fn decode_desktop_exec_single_arg(raw: &str) -> String {
+        let mut string_decoded = String::new();
+        let mut chars = raw.chars();
+        while let Some(character) = chars.next() {
+            if character == '\\' {
+                match chars.next().expect("dangling string escape") {
+                    's' => string_decoded.push(' '),
+                    'n' => string_decoded.push('\n'),
+                    'r' => string_decoded.push('\r'),
+                    't' => string_decoded.push('\t'),
+                    '\\' => string_decoded.push('\\'),
+                    other => panic!("unexpected string escape: \\{other}"),
+                }
+            } else {
+                string_decoded.push(character);
+            }
+        }
+
+        let mut exec_chars = string_decoded.chars();
+        assert_eq!(exec_chars.next(), Some('"'));
+        let mut argument = String::new();
+        let mut closed = false;
+        while let Some(character) = exec_chars.next() {
+            match character {
+                '"' => {
+                    closed = true;
+                    break;
+                }
+                '\\' => match exec_chars.next().expect("dangling exec escape") {
+                    escaped @ ('"' | '`' | '$' | '\\') => argument.push(escaped),
+                    other => panic!("unexpected exec escape: \\{other}"),
+                },
+                '%' => {
+                    assert_eq!(exec_chars.next(), Some('%'), "unescaped % field code");
+                    argument.push('%');
+                }
+                _ => argument.push(character),
+            }
+        }
+        assert!(closed, "unterminated quote in Exec value: {raw}");
+        assert_eq!(exec_chars.next(), None, "unexpected trailing Exec content");
+        argument
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_desktop_entry_quotes_its_executable() {
+        let tricky = r#"/opt/a b/"$x`\app"#;
         assert_eq!(
-            super::platform::quote_exec(r#"/opt/a b/"$x`\app"#),
-            r#""/opt/a b/\"\$x\`\\app""#
+            super::platform::quote_exec(tricky),
+            r#""/opt/a b/\\"\\$x\\`\\\\app""#
         );
-        let entry = super::platform::desktop_entry("Clash Nyanpasu", "/usr/bin/app");
-        assert!(entry.contains("Exec=\"/usr/bin/app\" %u\n"), "{entry}");
+        for path in [
+            "/usr/bin/Clash Nyanpasu",
+            tricky,
+            r#"/opt/my apps/a"b`c$d\e%f%u"#,
+            "/opt/dir with\ttab\nand\rcr/app'()<>~|&;*?#",
+            " leading/space/app",
+        ] {
+            let encoded = super::platform::quote_exec(path);
+            assert_eq!(decode_desktop_exec_single_arg(&encoded), path, "{encoded}");
+        }
+        let entry = super::platform::desktop_entry("Clash Nyanpasu", "/usr/bin/Clash Nyanpasu");
+        assert!(
+            entry.contains("Exec=\"/usr/bin/Clash Nyanpasu\" %u\n"),
+            "{entry}"
+        );
         assert!(
             entry.contains("MimeType=x-scheme-handler/clash-nyanpasu;x-scheme-handler/clash;\n"),
             "{entry}"
         );
         assert!(entry.contains("NoDisplay=true\n"), "{entry}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_desktop_entry_escapes_its_name() {
+        let entry = super::platform::desktop_entry(" Clash\\Nyanpasu\nEvil=1", "/usr/bin/app");
+        assert!(
+            entry.contains("Name=\\sClash\\\\Nyanpasu\\nEvil=1\n"),
+            "{entry}"
+        );
+        assert!(entry.contains("Exec=\"/usr/bin/app\" %u\n"), "{entry}");
     }
 }

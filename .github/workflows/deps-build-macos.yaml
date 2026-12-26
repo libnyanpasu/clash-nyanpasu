@@ -127,8 +127,9 @@ jobs:
 
       - name: Build Clash Nyanpasu (Stable)
         if: ${{ inputs.nightly == false }}
+        working-directory: backend/tauri
         run: |
-          pnpm tauri build --verbose ${{ inputs.aarch64 == true && '--target aarch64-apple-darwin' || '--target x86_64-apple-darwin' }}
+          pnpm exec tauri build --verbose ${{ inputs.aarch64 == true && '--target aarch64-apple-darwin' || '--target x86_64-apple-darwin' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NYANPASU_SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}

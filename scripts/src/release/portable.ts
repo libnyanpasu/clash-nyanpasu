@@ -58,13 +58,10 @@ export async function collectPortableContents(
     mainEntryPath,
     ...[
       'mihomo.exe',
-      'mihomo-alpha.exe',
       'nyanpasu-service.exe',
       'nyanpasu-cli.exe',
       'clash-rs.exe',
-      'clash-rs-alpha.exe',
       'meow.exe',
-      'meow-alpha.exe',
     ].map((name) => path.join(buildDir, name)),
   ]
   const directories = ['resources', 'skills', 'completions'].map((name) =>

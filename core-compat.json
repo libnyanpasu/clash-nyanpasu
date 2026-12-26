@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "slots": {
+    "mihomo": { "kind": "stable", "min": "0.0.0", "max_exclusive": "2.0.0" },
+    "mihomo-alpha": { "kind": "exact", "builds": [] },
+    "clash-rs": { "kind": "stable", "min": "0.0.0", "max_exclusive": "0.14.0" },
+    "clash-rs-alpha": { "kind": "exact", "builds": [] },
+    "meow": { "kind": "stable", "min": "0.0.0", "max_exclusive": "0.34.0" },
+    "meow-alpha": { "kind": "exact", "builds": [] }
+  }
+}

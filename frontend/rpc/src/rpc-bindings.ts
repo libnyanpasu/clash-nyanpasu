@@ -3911,6 +3911,11 @@ export type BlockedItem = {
   reason: SyncBlockedReason
 }
 
+export type BootTheme = {
+  mode: ThemeMode
+  palette: Theme
+}
+
 export type BrandVersion = {
   brand: string
   version: string
@@ -17026,6 +17031,16 @@ export type WifiUnavailable =
   | 'unreadable'
   /**  This host has no way to read a Wi-Fi name. */
   | 'unsupported'
+
+export type WindowBoot = WindowBoot_Serialize | WindowBoot_Deserialize
+
+export type WindowBoot_Deserialize = {
+  theme?: BootTheme | null
+}
+
+export type WindowBoot_Serialize = {
+  theme: BootTheme | null
+}
 
 /**  What closing a window does. */
 export type WindowCloseBehavior =

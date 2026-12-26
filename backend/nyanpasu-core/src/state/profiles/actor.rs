@@ -1,7 +1,12 @@
 //! ProfilesActor: single owner of the profiles document.
 //! Tauri-free; every filesystem/network effect goes through the ports.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
+
+use nyanpasu_config::sync::{ObjectId, canonical_text, portable_profile_files};
 
 use nyanpasu_config::profile::{
     ConfigDefinition, ExternalMode, ExternalProfilePath, FileConfig, FolderId, LocalBinding,
@@ -15,8 +20,8 @@ use nyanpasu_contracts::profiles::{
     error::ProfileFileError,
     ports::{
         MaterializationReconcileReport, MaterializationResource, PreparedCleanup,
-        ProfileDegradation, ProfileDegradationCode, ProfileDegradationPhase, ProfileFsPort,
-        ProfileMaterializationPort, SubscriptionFetcher,
+        PreparedMaterialization, ProfileDegradation, ProfileDegradationCode,
+        ProfileDegradationPhase, ProfileFsPort, ProfileMaterializationPort, SubscriptionFetcher,
     },
 };
 use nyanpasu_migration::modules::profiles::ProfilesFormat;
@@ -246,8 +251,9 @@ pub enum ProfilesActorMessage {
         profiles: Profiles,
         /// Refuses the replacement once the catalog has moved past this version.
         expected: Option<Version>,
-        /// Content the caller writes only after the catalog is committed.
-        staged: std::collections::BTreeMap<String, String>,
+        /// Incoming sync content and the identities seen at `expected`.
+        staged: BTreeMap<String, String>,
+        scanned: BTreeMap<String, ObjectId>,
         attribution: crate::state::mutation::ports::Attribution,
         reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
@@ -425,10 +431,18 @@ pub(super) enum AffectsRule {
     Always,
 }
 
+enum FileResource {
+    Single(ManagedProfilePath, MaterializationResource),
+    Synced {
+        staged: BTreeMap<String, String>,
+        scanned: BTreeMap<String, ObjectId>,
+    },
+}
+
 #[derive(Default)]
 struct ProfileCandidateContent {
     touched: Vec<ManagedProfilePath>,
-    staged_content: std::collections::BTreeMap<String, String>,
+    staged_content: BTreeMap<String, String>,
 }
 
 impl ProfilesActor {
@@ -1055,7 +1069,7 @@ impl ProfilesActor {
     async fn run_staged_write<F>(
         myself: &ActorRef<ProfilesActorMessage>,
         state: &mut ProfilesActorState,
-        staged: std::collections::BTreeMap<String, String>,
+        resource: Option<FileResource>,
         mutate: F,
     ) -> Result<CommitReport, ProfilesError>
     where
@@ -1067,10 +1081,24 @@ impl ProfilesActor {
         drop(versioned);
         let mut next = before.clone();
         let affects = mutate(&mut next)?;
+        if resource.is_some() {
+            return Self::commit_with_resources(
+                myself,
+                state,
+                expected_version,
+                before,
+                next,
+                affects,
+                resource,
+                None,
+                None,
+                None,
+            )
+            .await;
+        }
         let candidate = Self::prepare_candidate(&before, next, state.allow_external_profiles)?;
         let subject = Self::commit_subject(&affects, None, &candidate);
-        let mut hints = Self::candidate_content(&affects, &candidate);
-        hints.staged_content.extend(staged);
+        let hints = Self::candidate_content(&affects, &candidate);
         let report =
             Self::persist_candidate(state, expected_version, &before, candidate, hints, subject)
                 .await?;
@@ -1320,6 +1348,85 @@ impl ProfilesActor {
         hints
     }
 
+    /// Called under the content write lock, after the runtime check. A catalog
+    /// version alone cannot detect edits made directly to a managed file.
+    async fn synced_resources(
+        state: &ProfilesActorState,
+        before: &Profiles,
+        candidate: &Profiles,
+        scanned: BTreeMap<String, ObjectId>,
+        mut staged: BTreeMap<String, String>,
+    ) -> Result<Vec<(ManagedProfilePath, MaterializationResource)>, ProfilesError> {
+        let old = portable_profile_files(before);
+        let new = portable_profile_files(candidate);
+        let mut changes = Vec::new();
+        for (profiles, other, departing) in [(before, &new, true), (candidate, &old, false)] {
+            for (uid, item) in &profiles.items {
+                let Some(source) = item.definition.source() else {
+                    continue;
+                };
+                let path = &source.materialized().file;
+                if !source.is_remote() && !other.contains(path.as_str()) {
+                    changes.push((uid.clone(), path.clone(), departing));
+                }
+            }
+        }
+        let version = state.manager.snapshot_handle().load().version;
+        let fs = state.fs.clone();
+        Self::blocking(tokio::task::spawn_blocking(move || {
+            let mut resources = Vec::new();
+            for (uid, path, departing) in changes {
+                let current = match fs.read(&path) {
+                    Ok(text) => Some(text),
+                    Err(ProfileFileError::ReadFile { source, .. })
+                        if source.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        None
+                    }
+                    Err(source) => return Err(ProfilesError::ReadProfileFile { uid, source }),
+                };
+                if departing {
+                    let actual = current.map(|text| {
+                        let bytes = canonical_text(text.as_bytes()).expect("String is UTF-8");
+                        ObjectId::of(&bytes)
+                    });
+                    if actual.as_ref() != scanned.get(path.as_str()) {
+                        return Err(ProfilesError::VersionConflict {
+                            expected: *version.as_ref(),
+                            actual: *version.as_ref(),
+                            cleanup_failures: Vec::new(),
+                            candidate_snapshot_id: None,
+                        });
+                    }
+                } else if current.is_some() {
+                    // Never publish a subscription cache or an orphan as local content.
+                    // A genuinely new file can still arrive in the following file row.
+                    let content = staged.remove(path.as_str()).ok_or_else(|| {
+                        ProfilesError::ProfileFileMissing {
+                            uid,
+                            path: (&path).into(),
+                        }
+                    })?;
+                    resources.push((path, MaterializationResource::File { content }));
+                }
+            }
+            Ok(resources)
+        }))
+        .await?
+    }
+
+    fn compensate_files(
+        port: &dyn ProfileMaterializationPort,
+        prepared: &[PreparedMaterialization],
+    ) -> Result<(), ProfileFileError> {
+        let mut result = Ok(());
+        for file in prepared.iter().rev() {
+            // Attempt every backup even if one path can no longer be restored.
+            result = result.and(port.compensate(file));
+        }
+        result
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn commit_with_resources(
         myself: &ActorRef<ProfilesActorMessage>,
@@ -1328,7 +1435,7 @@ impl ProfilesActor {
         before: Profiles,
         next: Profiles,
         affects: AffectsRule,
-        resource: Option<(ManagedProfilePath, MaterializationResource)>,
+        resource: Option<FileResource>,
         cleanup_path: Option<ManagedProfilePath>,
         created: Option<ProfileId>,
         background: Option<ProfileId>,
@@ -1338,7 +1445,11 @@ impl ProfilesActor {
         let expected_revision = candidate.revision();
         state.mutations.ensure_ready()?;
         let mut hints = Self::candidate_content(&affects, &candidate);
-        if let Some((path, resource)) = &resource {
+        let mut resource = resource;
+        if let Some(FileResource::Synced { staged, .. }) = &mut resource {
+            hints.staged_content = std::mem::take(staged);
+        }
+        if let Some(FileResource::Single(path, resource)) = &resource {
             let content = match &resource {
                 MaterializationResource::File { content } => Some(content.clone()),
                 MaterializationResource::Symlink { .. }
@@ -1364,19 +1475,57 @@ impl ProfilesActor {
         let (reaches, pass) =
             Self::check_candidate(state, &before, &candidate, &hints, &subject, background).await?;
         let operation = reaches.then(OperationId::generate);
-        let prepared = if let Some((path, resource)) = resource {
-            match Self::materialization_call(
+        let content_lock = state.content_lock.clone();
+        let mut sync_guard = None;
+        let resources = match resource {
+            Some(FileResource::Synced { scanned, .. }) => {
+                sync_guard = Some(content_lock.write().await);
+                match Self::synced_resources(
+                    state,
+                    &before,
+                    &candidate,
+                    scanned,
+                    hints.staged_content,
+                )
+                .await
+                {
+                    Ok(resources) => resources,
+                    Err(error) => {
+                        drop(sync_guard);
+                        return Err(pass.keep_for(error).await);
+                    }
+                }
+            }
+            Some(FileResource::Single(path, resource)) => vec![(path, resource)],
+            None => Vec::new(),
+        };
+        let prepared = if resources.is_empty() {
+            Vec::new()
+        } else {
+            let prepare = Self::materialization_call(
                 state,
                 MaterializationOperation::PrepareFileFirst,
-                move |port| port.prepare_file_first(&path, resource, expected_revision),
-            )
-            .await
-            {
-                Ok(prepared) => Some(prepared),
-                Err(error) => return Err(pass.keep_for(error).await),
+                move |port| {
+                    let mut prepared = Vec::new();
+                    for (path, resource) in resources {
+                        match port.prepare_file_first(&path, resource, expected_revision) {
+                            Ok(file) => prepared.push(file),
+                            Err(error) => {
+                                Self::compensate_files(port, &prepared)?;
+                                return Err(error);
+                            }
+                        }
+                    }
+                    Ok(prepared)
+                },
+            );
+            match prepare.await {
+                Ok(prepared) => prepared,
+                Err(error) => {
+                    drop(sync_guard);
+                    return Err(pass.keep_for(error).await);
+                }
             }
-        } else {
-            None
         };
         let cleanup = if let Some(path) = cleanup_path {
             match Self::materialization_call(
@@ -1388,12 +1537,15 @@ impl ProfilesActor {
             {
                 Ok(cleanup) => Some(cleanup),
                 Err(error) => {
-                    if let Some(prepared) = prepared {
-                        let guard = state.content_lock.write().await;
+                    if !prepared.is_empty() {
+                        let guard = match sync_guard {
+                            Some(guard) => guard,
+                            None => state.content_lock.write().await,
+                        };
                         let compensated = Self::materialization_call(
                             state,
                             MaterializationOperation::Compensate,
-                            move |port| port.compensate(&prepared),
+                            move |port| Self::compensate_files(port, &prepared),
                         )
                         .await;
                         // Keeping the candidate writes a file; independent
@@ -1418,7 +1570,7 @@ impl ProfilesActor {
         // port error is kept as their source and shows in the abort's detail.
         let write = move || async move {
             tokio::task::spawn_blocking(move || {
-                if let Some(prepared) = write_resource {
+                for prepared in write_resource {
                     write_port.promote(&prepared)?;
                 }
                 anyhow::Ok(())
@@ -1431,10 +1583,7 @@ impl ProfilesActor {
         };
         let recover = move || async move {
             tokio::task::spawn_blocking(move || {
-                let resource = recover_resource
-                    .as_ref()
-                    .map(|p| recover_port.compensate(p))
-                    .transpose();
+                let resource = Self::compensate_files(recover_port.as_ref(), &recover_resource);
                 let cleanup = recover_cleanup
                     .as_ref()
                     .map(|c| recover_port.cancel_cleanup(c))
@@ -1452,7 +1601,10 @@ impl ProfilesActor {
                 Err(error) => error,
             })?
         };
-        let guard = state.content_lock.write().await;
+        let guard = match sync_guard {
+            Some(guard) => guard,
+            None => state.content_lock.write().await,
+        };
         let result = state
             .manager
             .replace_if_version_with_local_write(
@@ -1470,11 +1622,11 @@ impl ProfilesActor {
                 let before_write = matches!(&result, Ok(ReplaceIfVersionResult::Conflict { .. }));
                 let mut failures = Vec::new();
                 if before_write {
-                    if let Some(prepared) = prepared {
+                    if !prepared.is_empty() {
                         if let Err(error) = Self::materialization_call(
                             state,
                             MaterializationOperation::Compensate,
-                            move |port| port.compensate(&prepared),
+                            move |port| Self::compensate_files(port, &prepared),
                         )
                         .await
                         {
@@ -1518,7 +1670,7 @@ impl ProfilesActor {
         let snapshot = &report.snapshot;
         Self::reconcile_committed(myself, state, snapshot).await;
         let mut degradations = Vec::new();
-        if let Some(prepared) = prepared {
+        for prepared in prepared {
             if let Err(error) =
                 Self::materialization_call(state, MaterializationOperation::Complete, move |port| {
                     port.complete(&prepared)
@@ -1530,8 +1682,10 @@ impl ProfilesActor {
                     code: ProfileDegradationCode::MaterializationDeferred,
                     message: format!("materialization completion deferred: {}", error.report()),
                 });
-                report.deferred_candidate = pass.keep().await;
             }
+        }
+        if !degradations.is_empty() {
+            report.deferred_candidate = pass.keep().await;
         }
         if let Some(cleanup) = cleanup {
             degradations.extend(Self::finish_cleanup(state, cleanup, snapshot).await);
@@ -1559,7 +1713,10 @@ impl ProfilesActor {
             before,
             next,
             affects,
-            Some((path, MaterializationResource::File { content })),
+            Some(FileResource::Single(
+                path,
+                MaterializationResource::File { content },
+            )),
             None,
             None,
             background,
@@ -1944,11 +2101,13 @@ impl Actor for ProfilesActor {
                 profiles: next,
                 expected,
                 staged,
+                scanned,
                 attribution,
                 reply,
             } => {
                 let actual = state.manager.snapshot_handle().load().version;
-                let result = Self::run_staged_write(&myself, state, staged, move |profiles| {
+                let files = expected.map(|_| FileResource::Synced { staged, scanned });
+                let result = Self::run_staged_write(&myself, state, files, move |profiles| {
                     if let Some(expected) = expected.filter(|expected| *expected != actual) {
                         return Err(ProfilesError::VersionConflict {
                             expected: *expected.as_ref(),
@@ -2036,7 +2195,8 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Never,
-                                    resource.map(|resource| (canonical, resource)),
+                                    resource
+                                        .map(|resource| FileResource::Single(canonical, resource)),
                                     None,
                                     Some(uid),
                                     None,
@@ -2595,7 +2755,10 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Never,
-                                    Some((canonical, MaterializationResource::File { content })),
+                                    Some(FileResource::Single(
+                                        canonical,
+                                        MaterializationResource::File { content },
+                                    )),
                                     None,
                                     Some(uid),
                                     None,
@@ -2749,7 +2912,8 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Touched(uid),
-                                    resource.map(|resource| (canonical, resource)),
+                                    resource
+                                        .map(|resource| FileResource::Single(canonical, resource)),
                                     cleanup_path,
                                     None,
                                     None,

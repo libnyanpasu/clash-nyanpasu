@@ -194,7 +194,7 @@ impl PortableStatePort for FakePortable {
         &self,
         expected: Version,
         merged: &PortableDocument,
-        arriving: BTreeMap<String, String>,
+        files: super::ports::ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError> {
         let scripted = self.take_script();
         if let Some(
@@ -220,7 +220,7 @@ impl PortableStatePort for FakePortable {
         if let Some(port) = self.owned_files.lock().unwrap().as_ref() {
             for name in nyanpasu_config::sync::portable_profile_files(&next) {
                 let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
-                let content = match arriving.get(&name) {
+                let content = match files.arriving.get(&name) {
                     Some(content) => Some(content.clone().into_bytes()),
                     None => port.read_text(&logical)?,
                 };

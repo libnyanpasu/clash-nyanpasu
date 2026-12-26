@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use nyanpasu_config::{
     profile::{MaterializedFile, ProfileSource, Profiles},
-    sync::project_profiles,
+    sync::{ObjectId, project_profiles},
 };
 use nyanpasu_paths::LogicalPath;
 use nyanpasu_profile_io::fs_service::ProfileFileService;
@@ -21,7 +21,9 @@ use crate::{
         },
     },
     state::config_error::ConfigError,
-    sync::ports::{ApplyOutcome, FileChange, PortableStatePort as _, ScannedFile, SyncFilePort},
+    sync::ports::{
+        ApplyOutcome, FileChange, PortableStatePort as _, ProfileFiles, ScannedFile, SyncFilePort,
+    },
 };
 
 const COMMITTED: ApplyOutcome = ApplyOutcome::Committed { deferred: false };
@@ -142,7 +144,14 @@ async fn a_synced_overlay_is_checked_against_the_content_that_arrives_with_it() 
             .map(|content| ("synced.yaml".to_owned(), content.to_owned()))
             .into_iter()
             .collect();
-        owner.port.apply_profiles(version, &merged, arriving)
+        owner.port.apply_profiles(
+            version,
+            &merged,
+            ProfileFiles {
+                arriving,
+                ..Default::default()
+            },
+        )
     };
 
     for broken in [None, Some("rules: [")] {
@@ -166,7 +175,14 @@ async fn the_running_configuration_follows_the_files_sync_writes() {
     let merged = project_profiles(&owner.with_overlay()).unwrap();
     let arriving = BTreeMap::from([("synced.yaml".to_owned(), content("chrome"))]);
     let version = owner.port.profiles.version();
-    let catalog = owner.port.apply_profiles(version, &merged, arriving);
+    let catalog = owner.port.apply_profiles(
+        version,
+        &merged,
+        ProfileFiles {
+            arriving,
+            ..Default::default()
+        },
+    );
     assert_eq!(catalog.await.unwrap(), COMMITTED);
     // The build this commit asks for runs before the file is written.
     barrier(reconciler).await;
@@ -185,7 +201,7 @@ async fn the_running_configuration_follows_the_files_sync_writes() {
         let written = owner.port.apply_profile_file(&owner.files, change, None);
         assert_eq!(written.await.unwrap(), COMMITTED);
         // The owner answers this stale write only after it handled the notice.
-        let (none, by) = (BTreeMap::new(), Default::default());
+        let (none, by) = (ProfileFiles::default(), Default::default());
         let stale = owner
             .port
             .profiles
@@ -212,7 +228,7 @@ async fn a_synced_document_does_not_replace_an_edit_queued_before_it() {
     profiles.replace(owner.with_overlay()).await.unwrap();
     clash.replace(clash.snapshot().state).await.unwrap();
 
-    let staged = BTreeMap::new();
+    let staged = ProfileFiles::default();
     let stale = profiles.replace_for(
         Profiles::default(),
         Some(scanned),
@@ -285,7 +301,14 @@ async fn a_subscription_cache_never_becomes_portable_before_the_file_row_runs() 
     let arriving = BTreeMap::from([("synced.yaml".to_owned(), "mode: global\n".to_owned())]);
     let result = owner
         .port
-        .apply_profiles(scan.version, &merged, arriving)
+        .apply_profiles(
+            scan.version,
+            &merged,
+            ProfileFiles {
+                arriving,
+                ..Default::default()
+            },
+        )
         .await
         .unwrap();
     assert_eq!(result, COMMITTED);
@@ -293,6 +316,21 @@ async fn a_subscription_cache_never_becomes_portable_before_the_file_row_runs() 
     // A cycle interrupted here starts its next scan without applying the file row.
     let restarted = owner.port.profiles().await.unwrap();
     assert_eq!(restarted.files["synced.yaml"], b"mode: global\n");
+
+    // The original cycle can also resume after a user has edited the new local file.
+    let replay = FileChange {
+        logical: &owner.logical,
+        scanned: ScannedFile::Unmanaged,
+        replacement: Some(b"mode: global\n"),
+    };
+    let apply = || owner.port.apply_profile_file(&owner.files, replay, None);
+    assert_eq!(apply().await.unwrap(), COMMITTED);
+    owner
+        .files
+        .write_text(&owner.logical, b"mode: direct\n")
+        .unwrap();
+    assert_eq!(apply().await.unwrap(), ApplyOutcome::VersionConflict);
+    assert_eq!(owner.content().unwrap(), b"mode: direct\n");
     owner.shut_down().await;
 }
 
@@ -311,7 +349,14 @@ async fn a_failed_subscription_conversion_keeps_the_cache_private_and_retries() 
     let merged = project_profiles(&owner.with_overlay()).unwrap();
     let apply = || {
         let arriving = BTreeMap::from([("synced.yaml".to_owned(), "mode: global\n".to_owned())]);
-        owner.port.apply_profiles(scan.version, &merged, arriving)
+        owner.port.apply_profiles(
+            scan.version,
+            &merged,
+            ProfileFiles {
+                arriving,
+                ..Default::default()
+            },
+        )
     };
     let file = owner.port.paths.app_profiles_dir().join("synced.yaml");
     let document = owner.port.paths.profiles_path();
@@ -346,13 +391,13 @@ async fn a_catalog_cannot_detach_a_local_file_edited_after_the_scan() {
     let profiles = &owner.port.profiles;
     profiles.replace(owner.with_overlay()).await.unwrap();
     let scan = owner.port.profiles().await.unwrap();
+    let files = || ProfileFiles {
+        scanned: BTreeMap::from([("synced.yaml".to_owned(), ObjectId::of(b"mode: rule\n"))]),
+        ..Default::default()
+    };
     for next in [removed.as_ref(), &owner.with_subscription()] {
         let merged = project_profiles(next).unwrap();
-        let mut pending = Box::pin(owner.port.apply_profiles(
-            scan.version,
-            &merged,
-            BTreeMap::new(),
-        ));
+        let mut pending = Box::pin(owner.port.apply_profiles(scan.version, &merged, files()));
         profiles
             .content_reader()
             .committed(|_| async {
@@ -375,7 +420,7 @@ async fn a_catalog_cannot_detach_a_local_file_edited_after_the_scan() {
     let merged = project_profiles(&owner.with_subscription()).unwrap();
     let applied = owner
         .port
-        .apply_profiles(scan.version, &merged, BTreeMap::new())
+        .apply_profiles(scan.version, &merged, files())
         .await
         .unwrap();
     assert_eq!(applied, COMMITTED);
@@ -396,6 +441,16 @@ async fn a_synced_profile_file_belongs_to_the_profile_that_names_it_now() {
     let write = owner.write(scanned, Some(b"mode: global\n")).await;
     assert_eq!(write, ApplyOutcome::VersionConflict);
     assert_eq!(owner.write(scanned, None).await, COMMITTED);
+    assert_eq!(owner.content().unwrap(), scanned);
+
+    // A queued deletion cannot take the file from a new local holder, even
+    // when its bytes and the active profile still match the original scan.
+    profiles.replace(before.clone()).await.unwrap();
+    profiles.replace(owner.with_overlay()).await.unwrap();
+    assert_eq!(
+        owner.write(scanned, None).await,
+        ApplyOutcome::VersionConflict
+    );
     assert_eq!(owner.content().unwrap(), scanned);
 
     profiles.replace(before).await.unwrap();

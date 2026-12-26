@@ -416,20 +416,20 @@ impl ProfilesClient {
     }
 
     /// [`Self::replace`] on behalf of `attribution`, unless the catalog moved past
-    /// `expected`. The catalog is checked against `staged` for the files whose
-    /// content the caller has yet to write.
+    /// `expected`. Sync supplies both the scan and the incoming file contents.
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
         expected: Option<nyanpasu_state_engine::Version>,
-        staged: std::collections::BTreeMap<String, String>,
+        files: crate::sync::ports::ProfileFiles,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<CommitReport, ProfilesError> {
         self.call(
             |reply| ProfilesActorMessage::Replace {
                 profiles,
                 expected,
-                staged,
+                staged: files.arriving,
+                scanned: files.scanned,
                 attribution,
                 reply,
             },

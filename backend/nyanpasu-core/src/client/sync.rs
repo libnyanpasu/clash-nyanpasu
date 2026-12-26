@@ -227,7 +227,7 @@ impl PortableStatePort for OwnerStatePort {
         &self,
         expected: Version,
         merged: &PortableDocument,
-        arriving: std::collections::BTreeMap<String, String>,
+        files: sync::ports::ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError> {
         if self.profiles.version() != expected {
             return Ok(ApplyOutcome::VersionConflict);
@@ -241,9 +241,7 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
-        let replaced = self
-            .profiles
-            .replace_for(next, Some(expected), arriving, by);
+        let replaced = self.profiles.replace_for(next, Some(expected), files, by);
         Ok(match replaced.await {
             Ok(report) => {
                 // A committed catalog whose runtime application is deferred still
@@ -264,9 +262,16 @@ impl PortableStatePort for OwnerStatePort {
     async fn apply_profile_file(
         &self,
         files: &dyn SyncFilePort,
-        change: FileChange<'_>,
+        mut change: FileChange<'_>,
         active: Option<&str>,
     ) -> Result<ApplyOutcome, ApplyError> {
+        // The catalog transaction replaced any leftover at this path. The file
+        // row may fill a gap or confirm those bytes, never overwrite a later edit.
+        if change.replacement.is_some()
+            && matches!(change.scanned, sync::ports::ScannedFile::Unmanaged)
+        {
+            change.scanned = sync::ports::ScannedFile::Absent;
+        }
         let outcome = self
             .profiles
             .with_content_write(|profiles| {

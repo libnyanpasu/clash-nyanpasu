@@ -1017,7 +1017,7 @@ async fn apply_local(
                 .context(ApplySnafu)?,
             (PROFILES_ITEM, Some(document)) => ports
                 .portable
-                .apply_profiles(scan.profiles_version, document, arriving(downloaded))
+                .apply_profiles(scan.profiles_version, document, arriving(scan, downloaded))
                 .await
                 .context(ApplySnafu)?,
             (APPLICATION_ITEM | CLASH_ITEM | PROFILES_ITEM, None) => {
@@ -1087,15 +1087,30 @@ async fn apply_local(
     Ok(outcomes)
 }
 
-/// The content the catalog's files are about to receive, by file name.
-fn arriving(downloaded: &BTreeMap<LogicalPath, Vec<u8>>) -> BTreeMap<String, String> {
-    downloaded
+/// The identities captured before planning and the verified incoming content.
+fn arriving(
+    scan: &Scan,
+    downloaded: &BTreeMap<LogicalPath, Vec<u8>>,
+) -> super::ports::ProfileFiles {
+    let scanned = scan
+        .local
+        .iter()
+        .filter_map(|(logical, item)| {
+            let name = logical.as_str().strip_prefix("profiles/")?;
+            Some((
+                name.to_owned(),
+                ObjectId::parse(item.sha256.as_deref()?).ok()?,
+            ))
+        })
+        .collect();
+    let arriving = downloaded
         .iter()
         .filter_map(|(logical, bytes)| {
             let name = logical.as_str().strip_prefix("profiles/")?;
             Some((name.to_owned(), String::from_utf8(bytes.clone()).ok()?))
         })
-        .collect()
+        .collect();
+    super::ports::ProfileFiles { scanned, arriving }
 }
 
 // A refused merge can become a pull when the agreed fields advance.

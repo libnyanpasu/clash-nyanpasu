@@ -41,6 +41,14 @@ pub struct CommittedProfiles {
     pub document: Vec<u8>,
 }
 
+/// Inputs to a catalog change, keyed by managed file name. An absent scan
+/// entry means a previously portable file was missing, not that it can be ignored.
+#[derive(Default)]
+pub struct ProfileFiles {
+    pub scanned: BTreeMap<String, nyanpasu_config::sync::ObjectId>,
+    pub arriving: BTreeMap<String, String>,
+}
+
 /// What an apply did, as the owner reported it.
 ///
 /// A committed source advances the baseline even when the runtime has not
@@ -93,14 +101,13 @@ pub trait PortableStatePort: Send + Sync + 'static {
         merged: &PortableDocument,
     ) -> Result<ApplyOutcome, ApplyError>;
 
-    /// `arriving` is the content the cycle writes to profile files once the
-    /// catalog is in place. The owner checks the catalog against it: read from
-    /// disk, a new profile would be refused for the file it is waiting for.
+    /// Check departing files against the scan and replace subscription caches
+    /// before publishing the catalog that makes them portable.
     async fn apply_profiles(
         &self,
         expected: Version,
         merged: &PortableDocument,
-        arriving: BTreeMap<String, String>,
+        files: ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError>;
 
     /// Changes one profile file, unless the file or the active profile moved since the scan.
@@ -180,6 +187,10 @@ pub(crate) fn apply_file(
         } else {
             files.read_binary(logical)?
         };
+        if text && replacement.is_some() && current.as_deref() == replacement {
+            // A file-first catalog commit already installed the requested content.
+            return Ok(ApplyOutcome::Committed { deferred: false });
+        }
         if current.as_deref() != expected && current.as_deref() != replacement {
             return Ok(ApplyOutcome::VersionConflict);
         }
@@ -210,8 +221,9 @@ pub(crate) fn apply_profile_file(
         .filter_map(|item| item.definition.source())
         .find(|source| Some(source.materialized().file.as_str()) == name);
     match (change.replacement, holder.map(ProfileSource::is_remote)) {
-        // The profile was deleted or became a subscription after the plan.
-        (Some(_), None | Some(true)) => Ok(ApplyOutcome::VersionConflict),
+        // Only a local holder can accept content. A deletion requires the path
+        // to be unclaimed, even if its new local holder kept the same bytes.
+        (Some(_), None | Some(true)) | (None, Some(false)) => Ok(ApplyOutcome::VersionConflict),
         // A profile that became a subscription keeps its content until the first
         // download replaces it.
         (None, Some(true)) => Ok(ApplyOutcome::Committed { deferred: false }),

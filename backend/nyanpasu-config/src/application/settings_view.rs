@@ -117,6 +117,7 @@ impl From<&NyanpasuAppConfig> for ApplicationSettings {
             theme_spec_version,
             core,
             core_run_intent,
+            core_variants: _,
             hotkeys,
             default_latency_test,
             default_latency_timeout_ms,

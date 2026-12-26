@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use csscolorparser::Color as CssColor;
 use nyanpasu_color::{ThemeSpecVersion, ThemeVariant};
 use serde::{Deserialize, Serialize};
@@ -252,6 +254,11 @@ pub struct NyanpasuAppConfig {
     #[patch(attribute(serde(alias = "clash_core")))]
     pub core: ClashCore,
 
+    /// Exact tag IDs per slot. Dedicated catalog commands own selection and presentation.
+    #[serde(default)]
+    #[specta(skip)]
+    pub core_variants: BTreeMap<ClashCore, BTreeSet<String>>,
+
     /// Durable desired lifecycle state of the proxy core (`running` or `stopped`).
     /// Written only by dedicated core lifecycle operations, never by preference or
     /// system-settings patches.
@@ -459,6 +466,7 @@ impl Default for NyanpasuAppConfig {
             theme_contrast_level: 0.0,
             theme_spec_version: ThemeSpecVersion::default(),
             core: ClashCore::default(),
+            core_variants: BTreeMap::new(),
             core_run_intent: CoreRunIntent::default(),
             hotkeys: Vec::new(),
             default_latency_test: "http://www.gstatic.com/generate_204".into(),
@@ -544,6 +552,14 @@ mod patch_tests {
             TrayLeftClickAction::default()
         );
         assert_eq!(config.tray_normal_icon_tone, TrayNormalIconTone::Auto);
+    }
+
+    #[test]
+    fn missing_core_variants_use_the_channel_base() {
+        let mut value = serde_json::to_value(NyanpasuAppConfig::default()).unwrap();
+        value.as_object_mut().unwrap().remove("core_variants");
+        let config: NyanpasuAppConfig = serde_json::from_value(value).unwrap();
+        assert!(config.core_variants.is_empty());
     }
 
     #[test]

@@ -281,8 +281,8 @@ nix = { version = '0.32.0', features = ['user', 'fs', 'process'] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { version = '0.56', features = ['transactions'] }
-windows-registry = '0.6.0'
-windows-sys = { version = '0.61', features = [
+windows-registry = '0.101.0'
+windows-sys = { version = '0.101', features = [
   'Win32_Foundation',
   'Win32_Security',
   'Win32_Security_Cryptography_UI',
@@ -299,7 +299,7 @@ windows-sys = { version = '0.61', features = [
 ] }
 # windows-core and webview2-com must stay in lockstep with the versions used
 # by tauri/wry, since we cast COM interfaces obtained from tauri's webview.
-windows-core = '0.62'
+windows-core = '0.101'
 webview2-com = '0.39'
 
 [dev-dependencies]
@@ -317,7 +317,7 @@ nyanpasu-state-engine = { path = '../nyanpasu-state-engine', default-features = 
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false, features = [
   'test-support'
 ] }
-windows-sys = { version = '0.61', features = [
+windows-sys = { version = '0.101', features = [
   'Win32_System_Console',
   'Win32_UI_WindowsAndMessaging',
 ] }

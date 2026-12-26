@@ -1927,9 +1927,9 @@ dependencies = [
  "webview2-com",
  "whoami",
  "window-vibrancy 0.9.0",
- "windows-core 0.62.2",
- "windows-registry 0.6.1",
- "windows-sys 0.61.2",
+ "windows-core 0.101.0",
+ "windows-registry 0.101.0",
+ "windows-sys 0.101.0",
  "winreg 0.56.0",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
  "zip 9.10.1",
@@ -6774,7 +6774,7 @@ dependencies = [
  "tokio-util",
  "toml 1.2.1+spec-1.1.0",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7012,7 +7012,7 @@ dependencies = [
  "specta",
  "sysinfo",
  "tempfile",
- "windows-registry 0.6.1",
+ "windows-registry 0.101.0",
  "zip 9.10.1",
 ]
 
@@ -7103,7 +7103,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "widestring",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7182,7 +7182,7 @@ dependencies = [
  "thiserror 2.0.24",
  "tracing",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
 ]
 
@@ -7307,7 +7307,7 @@ dependencies = [
  "tracing",
  "url",
  "whoami",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winreg 0.56.0",
  "zbus 6.8.0",
  "zeroize",
@@ -7329,7 +7329,7 @@ dependencies = [
  "backtrace",
  "scopeguard",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7687,7 +7687,7 @@ dependencies = [
  "tokio",
  "tracing",
  "widestring",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -14467,6 +14467,17 @@ dependencies = [
  "windows-link 0.2.1",
  "windows-result 0.4.1",
  "windows-strings 0.5.1",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
+dependencies = [
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
 ]
 
 [[package]]

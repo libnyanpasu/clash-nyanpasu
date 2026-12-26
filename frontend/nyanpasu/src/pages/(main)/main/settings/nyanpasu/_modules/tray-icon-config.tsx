@@ -18,6 +18,7 @@ import { IconPlate } from './icon-plate'
 import {
   ICON_SET_MODES,
   iconLibrary,
+  MACOS_TRAY_ICON_PRESETS,
   stateLabels,
   type IconPreview,
   type IconSetPreset,
@@ -134,9 +135,14 @@ const useActivePreset = (revisions: Record<TrayIconStateMode, number>) => {
       stored.every((value) => value !== undefined) &&
       tone !== undefined,
     queryFn: async (): Promise<ActivePreset> => {
-      const tonePreset = store.presets.find(
-        (preset) => preset.kind === 'tone' && preset.tone === tone,
+      const tonePresets = store.presets.filter(
+        (preset) => preset.kind === 'tone',
       )
+      // When a platform offers only one tone preset (macOS), any saved tone
+      // without stored icons resolves to it.
+      const tonePreset =
+        tonePresets.find((preset) => preset.tone === tone) ??
+        (tonePresets.length === 1 ? tonePresets[0] : undefined)
       if (tonePreset && !stored.some(Boolean)) return tonePreset.id
 
       const current = await Promise.all(
@@ -409,15 +415,15 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
 
   const modeLabels = stateLabels()
 
-  const library: TrayIconLibraryItem[] = iconLibrary(store.modes).map(
-    ({ id, src, bar, group, family, mode }) => ({
-      id,
-      src,
-      bar,
-      group,
-      label: `${family()} · ${modeLabels[mode]}`,
-    }),
-  )
+  const library: TrayIconLibraryItem[] = iconLibrary(store.modes, {
+    includeBlackCat: store.includeBlackCat,
+  }).map(({ id, src, bar, group, family, mode }) => ({
+    id,
+    src,
+    bar,
+    group,
+    label: `${family()} · ${modeLabels[mode]}`,
+  }))
 
   return (
     <IconSetSelectionProvider
@@ -507,18 +513,28 @@ export default function TrayIconConfig({ preview }: { preview?: ReactNode }) {
   const inheritedStore = useIconSetStore()
 
   const linux = useMatchesPlatform({ surface: 'desktop', clientOs: 'linux' })
+  const macos = useMatchesPlatform({ surface: 'desktop', clientOs: 'macos' })
 
-  // Only a Linux tray shows the transparent proxy state.
-  const store = useMemo<IconSetStore>(
-    () =>
-      inheritedStore === TRAY_ICON_STORE && linux
-        ? {
-            ...TRAY_ICON_STORE,
-            modes: [...ICON_SET_MODES, 'transparent_proxy'],
-          }
-        : inheritedStore,
-    [inheritedStore, linux],
-  )
+  // Only a Linux tray shows the transparent proxy state, and macOS does not
+  // offer the automatic or black normal cat.
+  const store = useMemo<IconSetStore>(() => {
+    if (inheritedStore !== TRAY_ICON_STORE) return inheritedStore
+    if (linux) {
+      return {
+        ...TRAY_ICON_STORE,
+        modes: [...ICON_SET_MODES, 'transparent_proxy'],
+      }
+    }
+    if (macos) {
+      return {
+        ...TRAY_ICON_STORE,
+        presets: MACOS_TRAY_ICON_PRESETS,
+        includeBlackCat: false,
+      }
+    }
+
+    return inheritedStore
+  }, [inheritedStore, linux, macos])
 
   return (
     <IconSetStoreProvider value={store}>

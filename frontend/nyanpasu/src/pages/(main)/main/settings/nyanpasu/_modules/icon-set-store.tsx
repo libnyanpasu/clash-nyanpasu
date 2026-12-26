@@ -31,6 +31,8 @@ export interface IconSetStore {
   /** The states the set has an icon for. */
   modes: TrayIconStateMode[]
   presets: IconSetPreset[]
+  /** Whether the custom icon library offers the black normal cat. */
+  includeBlackCat?: boolean
   messages: {
     label: () => string
     presetTitle: () => string

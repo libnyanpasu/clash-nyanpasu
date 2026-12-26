@@ -127,7 +127,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .meta
         .device_id
         .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
-    let resolutions = resolution_map(&loaded.conflicts);
+    let mut resolutions = resolution_map(&loaded.conflicts);
     let scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
@@ -169,7 +169,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let mut baseline_state = baseline_state(&loaded.baseline);
     scan.exclude_unreadable(&mut baseline_state, &mut remote);
     let pinned = pinned();
-    let plan = plan::plan(plan::PlanInput {
+    let input = plan::PlanInput {
         baseline: &baseline_state,
         local: &scan.local,
         remote: &remote,
@@ -177,9 +177,28 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         base_documents: &loaded.baseline_documents,
         policy,
         pinned: &pinned,
-        resolutions: &resolutions,
+        resolutions: &BTreeMap::new(),
         active_profile: scan.active_profile.as_deref(),
         joining: loaded.meta.baseline_commit.is_none(),
+    };
+    // A stable unit id can refer to a new pair of edits after a delayed retry.
+    if !resolutions.is_empty() {
+        let pending = plan::plan(plan::PlanInput {
+            policy: nyanpasu_config::sync::ConflictPolicy::Manual,
+            ..input
+        })
+        .context(PlanSnafu)?;
+        let current = conflicts_from(&pending);
+        resolutions.retain(|id, _| {
+            loaded
+                .conflicts
+                .iter()
+                .any(|old| old.id == *id && current.iter().any(|new| same_conflict(old, new)))
+        });
+    }
+    let plan = plan::plan(plan::PlanInput {
+        resolutions: &resolutions,
+        ..input
     })
     .context(PlanSnafu)?;
     report.conflicts = conflicts_from(&plan);
@@ -188,7 +207,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // is reported without writing one.
     if plan.items.is_empty() {
         if let Some(head) = &head {
-            persist_cycle(ports, &mut loaded, head, &report.conflicts, &[])?;
+            persist_cycle(ports, &mut loaded, head, &report, &[])?;
             status.last_success_at = loaded.meta.last_success_at;
         }
         report.diverged = false;
@@ -290,22 +309,42 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
 
     status.phase = SyncPhase::Finalizing;
     ports.status.progress(status);
+    let incomplete = |path: &LogicalPath| {
+        outcomes
+            .get(path)
+            .is_some_and(|result| !matches!(result, ApplyOutcome::Committed { .. }))
+    };
+    for old in &loaded.conflicts {
+        if resolutions.contains_key(&old.id)
+            && LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(&path))
+            && !report.conflicts.iter().any(|new| new.id == old.id)
+        {
+            report.conflicts.push(old.clone());
+        }
+    }
     advance_baseline(&mut loaded, &plan, &scan, &outcomes)?;
     persist_cycle(
         ports,
         &mut loaded,
         &commit,
-        &report.conflicts,
+        &report,
         &refusals(&plan, &scan, &downloaded, &outcomes),
     )?;
     status.last_success_at = loaded.meta.last_success_at;
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
 
-    report.pushed = count(&plan, ItemAction::Push);
-    report.pulled = count(&plan, ItemAction::Pull);
-    report.merged = count(&plan, ItemAction::Merge);
-    report.outcome = Some(if report.blocked.is_empty() {
+    let count = |action| {
+        plan.with_action(action)
+            .filter(|item| !incomplete(&item.logical))
+            .count() as u32
+    };
+    report.pushed = count(ItemAction::Push);
+    report.pulled = count(ItemAction::Pull);
+    report.merged = count(ItemAction::Merge);
+    report.outcome = Some(if report.replan {
+        SyncOutcome::Failed
+    } else if report.blocked.is_empty() {
         SyncOutcome::Synced
     } else {
         SyncOutcome::Degraded
@@ -321,11 +360,8 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     Ok(report)
 }
 
-fn count(plan: &Plan, action: ItemAction) -> u32 {
-    plan.items
-        .iter()
-        .filter(|item| item.action == action)
-        .count() as u32
+pub(super) fn same_conflict(old: &SyncConflict, new: &SyncConflict) -> bool {
+    old.id == new.id && old.local == new.local && old.remote == new.remote && old.kind == new.kind
 }
 
 struct Scan {
@@ -873,7 +909,7 @@ async fn apply_local(
         // waits until either side's content moves, or the user retries.
         if !retry_blocked
             && let Some(record) = refused.get(&item.logical)
-            && record.local == item_resulting_local(item)
+            && record.local == scanned_id(item, scan)
             && record.remote == offered(item, scan, downloaded)
         {
             report.blocked.push(BlockedItem {
@@ -984,9 +1020,10 @@ fn arriving(downloaded: &BTreeMap<LogicalPath, Vec<u8>>) -> BTreeMap<String, Str
         .collect()
 }
 
-/// The local content identity an apply would leave behind for this item.
-fn item_resulting_local(item: &super::plan::PlannedItem) -> Option<ObjectId> {
-    item.local
+// A refused merge can become a pull when the agreed fields advance.
+fn scanned_id(item: &super::plan::PlannedItem, scan: &Scan) -> Option<ObjectId> {
+    scan.local
+        .get(&item.logical)?
         .sha256
         .as_deref()
         .and_then(|sha| ObjectId::parse(sha).ok())
@@ -1340,7 +1377,7 @@ fn refusals(
             };
             Some(super::state::BlockedRecord {
                 logical: item.logical.clone(),
-                local: item_resulting_local(item),
+                local: scanned_id(item, scan),
                 remote: offered(item, scan, downloaded),
                 reason: reason.clone(),
                 at: super::clock::now_iso8601(),
@@ -1353,21 +1390,26 @@ fn persist_cycle(
     ports: &SyncPorts,
     loaded: &mut super::state::LoadedState,
     head: &CommitManifest,
-    conflicts: &[SyncConflict],
+    report: &CycleReport,
     blocked: &[super::state::BlockedRecord],
 ) -> Result<(), CycleError> {
     // Even unchanged content can fall out of the remote ancestor window.
     loaded.meta.baseline_generation = head.generation;
     loaded.meta.baseline_commit = Some(head.id.clone());
     loaded.meta.baseline_ancestors = head.child_ancestors();
-    loaded.meta.last_success_at = Some(super::clock::now_unix());
+    if !report.replan {
+        loaded.meta.last_success_at = Some(super::clock::now_unix());
+    }
     ports
         .state
         .save_baseline(&loaded.meta, &loaded.baseline, &loaded.baseline_documents)
         .context(StateSnafu)?;
     // A restart reloads both sets even when the previous plan was empty.
-    if loaded.conflicts != conflicts {
-        ports.state.save_conflicts(conflicts).context(StateSnafu)?;
+    if loaded.conflicts != report.conflicts {
+        ports
+            .state
+            .save_conflicts(&report.conflicts)
+            .context(StateSnafu)?;
     }
     if loaded.blocked != blocked {
         ports.state.save_blocked(blocked).context(StateSnafu)?;

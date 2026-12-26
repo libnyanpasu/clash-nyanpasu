@@ -7,6 +7,7 @@ use nyanpasu_config::{
     sync::project_profiles,
 };
 use nyanpasu_paths::LogicalPath;
+use nyanpasu_profile_io::fs_service::ProfileFileService;
 use nyanpasu_profile_transform::test_support::overlay;
 use nyanpasu_runtime_values::profiles::ProfilesError;
 
@@ -41,6 +42,16 @@ impl Owner {
         let mut args = test_client_args_with_endpoint(&dir, endpoint.clone(), adapters).await;
         let profiles_dir = args.paths.app_profiles_dir();
         std::fs::create_dir_all(&profiles_dir).unwrap();
+        let service = Arc::new(ProfileFileService::new(args.paths.clone()));
+        let factory = args.host_adapters.profile_files;
+        args.host_adapters.profile_files =
+            Arc::new(
+                move |ports| crate::client::host_adapters::ProfileFilePorts {
+                    fs: service.clone(),
+                    materialization: service.clone(),
+                    ..factory(ports)
+                },
+            );
         args.host_adapters.runtime_build = Arc::new(TestRuntimeBuildPort::from_directory(
             profiles_dir.into(),
             args.runtime_paths.clone(),
@@ -68,8 +79,24 @@ impl Owner {
     fn with_overlay(&self) -> Profiles {
         let mut next = self.port.profiles.snapshot().as_ref().clone();
         let item = overlay("synced", "synced.yaml");
-        next.global_transforms.push(item.uid.clone());
+        if !next.global_transforms.contains(&item.uid) {
+            next.global_transforms.push(item.uid.clone());
+        }
         next.items.insert(item.uid.clone(), item);
+        next
+    }
+
+    fn with_subscription(&self) -> Profiles {
+        let mut next = self.with_overlay();
+        let item = next.items.values_mut().last().unwrap();
+        let source = item.definition.source_mut().unwrap();
+        let materialized: MaterializedFile = source.materialized().clone();
+        *source = ProfileSource::Remote {
+            materialized,
+            url: "https://example.com/overlay".parse().unwrap(),
+            option: Default::default(),
+            subscription: Default::default(),
+        };
         next
     }
 
@@ -240,23 +267,130 @@ async fn a_synced_profile_file_waits_for_the_owner_and_keeps_a_later_edit() {
 }
 
 #[tokio::test]
+async fn a_subscription_cache_never_becomes_portable_before_the_file_row_runs() {
+    let owner = Owner::new().await;
+    owner
+        .files
+        .write_text(&owner.logical, b"mode: rule\n")
+        .unwrap();
+    owner
+        .port
+        .profiles
+        .replace(owner.with_subscription())
+        .await
+        .unwrap();
+    let scan = owner.port.profiles().await.unwrap();
+    assert!(!scan.files.contains_key("synced.yaml"));
+    let merged = project_profiles(&owner.with_overlay()).unwrap();
+    let arriving = BTreeMap::from([("synced.yaml".to_owned(), "mode: global\n".to_owned())]);
+    let result = owner
+        .port
+        .apply_profiles(scan.version, &merged, arriving)
+        .await
+        .unwrap();
+    assert_eq!(result, COMMITTED);
+
+    // A cycle interrupted here starts its next scan without applying the file row.
+    let restarted = owner.port.profiles().await.unwrap();
+    assert_eq!(restarted.files["synced.yaml"], b"mode: global\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_failed_subscription_conversion_keeps_the_cache_private_and_retries() {
+    let owner = Owner::new().await;
+    let cache = b"mode: rule\n";
+    owner.files.write_text(&owner.logical, cache).unwrap();
+    owner
+        .port
+        .profiles
+        .replace(owner.with_subscription())
+        .await
+        .unwrap();
+    let scan = owner.port.profiles().await.unwrap();
+    let merged = project_profiles(&owner.with_overlay()).unwrap();
+    let apply = || {
+        let arriving = BTreeMap::from([("synced.yaml".to_owned(), "mode: global\n".to_owned())]);
+        owner.port.apply_profiles(scan.version, &merged, arriving)
+    };
+    let file = owner.port.paths.app_profiles_dir().join("synced.yaml");
+    let document = owner.port.paths.profiles_path();
+    // Fail once before promotion and once when saving the catalog after promotion.
+    for path in [&file, &document] {
+        let backup = path.with_extension("saved");
+        std::fs::rename(path, &backup).unwrap();
+        std::fs::create_dir(path).unwrap();
+        let failed = apply().await.unwrap();
+        std::fs::remove_dir(path).unwrap();
+        std::fs::rename(backup, path).unwrap();
+        assert!(
+            matches!(failed, ApplyOutcome::Unavailable { .. }),
+            "{failed:?}"
+        );
+        let after = owner.port.profiles().await.unwrap();
+        assert_eq!(after.version, scan.version);
+        assert!(!after.files.contains_key("synced.yaml"));
+        assert_eq!(owner.content().unwrap(), cache);
+    }
+    assert_eq!(apply().await.unwrap(), COMMITTED);
+    assert_eq!(owner.content().unwrap(), b"mode: global\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_catalog_cannot_detach_a_local_file_edited_after_the_scan() {
+    let owner = Owner::new().await;
+    let removed = owner.port.profiles.snapshot();
+    let original = b"mode: rule\r\n";
+    owner.files.write_text(&owner.logical, original).unwrap();
+    let profiles = &owner.port.profiles;
+    profiles.replace(owner.with_overlay()).await.unwrap();
+    let scan = owner.port.profiles().await.unwrap();
+    for next in [removed.as_ref(), &owner.with_subscription()] {
+        let merged = project_profiles(next).unwrap();
+        let mut pending = Box::pin(owner.port.apply_profiles(
+            scan.version,
+            &merged,
+            BTreeMap::new(),
+        ));
+        profiles
+            .content_reader()
+            .committed(|_| async {
+                assert!((&mut pending).now_or_never().is_none());
+                owner
+                    .files
+                    .write_text(&owner.logical, b"mode: global\n")
+                    .unwrap();
+            })
+            .await;
+        assert_eq!(pending.await.unwrap(), ApplyOutcome::VersionConflict);
+        let after = owner.port.profiles().await.unwrap();
+        assert_eq!(after.version, scan.version);
+        assert_eq!(after.files["synced.yaml"], b"mode: global\n");
+        owner
+            .files
+            .write_text(&owner.logical, b"mode: rule\n")
+            .unwrap();
+    }
+    let merged = project_profiles(&owner.with_subscription()).unwrap();
+    let applied = owner
+        .port
+        .apply_profiles(scan.version, &merged, BTreeMap::new())
+        .await
+        .unwrap();
+    assert_eq!(applied, COMMITTED);
+    assert_eq!(owner.content().unwrap(), b"mode: rule\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
 async fn a_synced_profile_file_belongs_to_the_profile_that_names_it_now() {
     let owner = Owner::new().await;
     let scanned = b"mode: rule\n";
     owner.files.write_text(&owner.logical, scanned).unwrap();
     let profiles = &owner.port.profiles;
     let before = profiles.snapshot().as_ref().clone();
-    let mut next = owner.with_overlay();
-    let item = next.items.values_mut().last().unwrap();
-    let source = item.definition.source_mut().unwrap();
-    let materialized: MaterializedFile = source.materialized().clone();
-    *source = ProfileSource::Remote {
-        materialized,
-        url: "https://example.com/overlay".parse().unwrap(),
-        option: Default::default(),
-        subscription: Default::default(),
-    };
-    profiles.replace(next).await.unwrap();
+    profiles.replace(owner.with_subscription()).await.unwrap();
 
     // The subscription downloads into this file; sync neither writes nor clears it.
     let write = owner.write(scanned, Some(b"mode: global\n")).await;

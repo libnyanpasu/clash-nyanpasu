@@ -196,6 +196,103 @@ async fn remove_profile(device: &Device, vault: &MemoryRemoteStore) {
 }
 
 #[tokio::test]
+async fn retry_a_refused_merge_only_when_its_inputs_change() {
+    let vault = super::store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.set_language(I18nLanguage::English);
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    second.set_language(I18nLanguage::Japanese);
+    second.portable.script(super::ApplyOutcome::Refused {
+        reason: "refused".into(),
+    });
+    assert_eq!(
+        second.sync(&vault).await.outcome,
+        Some(SyncOutcome::Degraded)
+    );
+    let scheduled = second.sync(&vault).await;
+    assert_eq!(scheduled.outcome, Some(SyncOutcome::Degraded));
+    assert_eq!(second.theme(), ThemeMode::System);
+    second.set_language(I18nLanguage::Korean);
+    assert!(second.sync(&vault).await.blocked.is_empty());
+    assert_eq!(second.theme(), ThemeMode::Dark);
+    assert_eq!(second.language(), I18nLanguage::Korean);
+}
+
+#[tokio::test]
+async fn retry_a_file_choice_only_for_the_same_conflict_after_a_refused_catalog() {
+    for edited in [false, true] {
+        let vault = super::store();
+        let first = with_profile(&vault, "first").await;
+        let second = with_profile(&vault, "second").await;
+        first.put_file("active.yaml", b"peer\n");
+        first.sync(&vault).await;
+        second.put_file("active.yaml", b"local\n");
+        let conflict = second.sync(&vault).await.conflicts.remove(0);
+        first.add_local_profile("another.yaml");
+        first.put_file("another.yaml", b"other\n");
+        first.sync(&vault).await;
+        second.portable.script(super::ApplyOutcome::Refused {
+            reason: "refused".into(),
+        });
+        let client = second.client(&vault).await;
+        let choice = super::resolution(&conflict, ConflictChoice::Remote);
+        let refused = client.resolve_conflicts(vec![choice]).await.unwrap();
+        assert_eq!(refused.outcome, Some(SyncOutcome::Degraded));
+        assert_eq!(second.read_file("active.yaml").unwrap(), b"local\n");
+        if edited {
+            second.put_file("active.yaml", b"later\n");
+        }
+        let restarted = second.client(&vault).await;
+        let retry = restarted.sync_now().await.unwrap();
+        if edited {
+            assert_eq!(retry.conflicts.len(), 1);
+            assert_eq!(retry.conflicts[0].resolution, None);
+            assert_eq!(restarted.status().await.unwrap().open_conflicts, 1);
+            assert_eq!(second.read_file("active.yaml").unwrap(), b"later\n");
+        } else {
+            assert!(retry.conflicts.is_empty());
+            assert_eq!(second.read_file("active.yaml").unwrap(), b"peer\n");
+        }
+    }
+}
+
+#[tokio::test]
+async fn retry_exhaustion_does_not_count_an_unapplied_pull_as_a_success() {
+    let vault = super::store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    let mut before = second.state.load().unwrap();
+    before.meta.last_success_at = Some(1);
+    second
+        .state
+        .save_baseline(&before.meta, &before.baseline, &before.baseline_documents)
+        .unwrap();
+    first.set_theme(ThemeMode::Dark);
+    first.sync(&vault).await;
+    for _ in 0..2 {
+        second.portable.script(super::ApplyOutcome::VersionConflict);
+    }
+    let client = second.client(&vault).await;
+    let exhausted = client.sync_now().await.unwrap();
+    assert!(exhausted.replan);
+    assert_eq!(exhausted.outcome, Some(SyncOutcome::Failed));
+    assert_eq!(exhausted.pulled, 0);
+    let status = client.status().await.unwrap();
+    assert_eq!(status.last_result, Some(SyncOutcome::Failed));
+    assert_eq!(status.last_success_at, Some(1));
+    assert_eq!(second.state.load().unwrap().meta.last_success_at, Some(1));
+    assert_eq!(second.theme(), ThemeMode::System);
+    assert_eq!(client.sync_now().await.unwrap().pulled, 1);
+    assert_eq!(second.theme(), ThemeMode::Dark);
+}
+
+#[tokio::test]
 async fn a_stale_catalog_cannot_delete_a_profile_file_before_replanning() {
     let vault = super::store();
     let first = with_profile(&vault, "first").await;

@@ -303,7 +303,7 @@ fn merge_resolutions(previous: &[SyncConflict], current: Vec<SyncConflict>) -> V
             if conflict.resolution.is_none()
                 && let Some(recorded) = previous
                     .iter()
-                    .find(|old| old.id == conflict.id)
+                    .find(|old| super::engine::same_conflict(old, &conflict))
                     .and_then(|old| old.resolution)
             {
                 conflict.resolution = Some(recorded);

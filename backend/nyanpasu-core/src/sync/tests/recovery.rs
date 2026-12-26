@@ -26,6 +26,113 @@ async fn format(vault: &MemoryRemoteStore) -> VaultFormat {
 }
 
 #[tokio::test]
+async fn history_a_confirmed_descendant_can_revert_a_published_edit() {
+    for mode in [ConditionalCreate::Honored, ConditionalCreate::Unsupported] {
+        let vault = MemoryRemoteStore::new(mode);
+        let mut writer = Device::new(&vault, "writer");
+        writer.sync(&vault).await;
+        let peer = Device::new(&vault, "peer");
+        peer.sync(&vault).await;
+        let remote = vault.connect();
+        writer.set_theme(ThemeMode::Dark);
+        writer.ports.status = Arc::new(EditDuring {
+            phase: SyncPhase::Confirming,
+            edit: Mutex::new(Some(Box::new(move || {
+                futures::executor::block_on(async {
+                    peer.sync(&remote).await;
+                    assert_eq!(peer.theme(), ThemeMode::Dark);
+                    peer.set_theme(ThemeMode::System);
+                    peer.sync(&remote).await;
+                });
+            }))),
+        });
+        let raced = writer.sync(&vault).await;
+        assert!(raced.contended || raced.replan);
+        let retry = writer.sync(&vault).await;
+        assert_eq!(writer.theme(), ThemeMode::System);
+        assert_eq!(retry.pushed, 0);
+        assert_eq!(raced.head, retry.head);
+    }
+}
+
+#[tokio::test]
+async fn history_a_fork_cannot_turn_a_held_back_profile_into_a_deletion() {
+    for outcome in [
+        super::ApplyOutcome::Refused {
+            reason: "refused".into(),
+        },
+        super::ApplyOutcome::VersionConflict,
+        super::ApplyOutcome::Unavailable {
+            reason: "offline".into(),
+        },
+    ] {
+        let vault = store();
+        let writer = super::owner_device(&vault, "writer");
+        let peer = super::owner_device(&vault, "peer");
+        writer.sync(&vault).await;
+        peer.sync(&vault).await;
+        peer.add_local_profile("incoming.yaml");
+        peer.put_file("incoming.yaml", b"incoming\n");
+        peer.sync(&vault).await;
+        writer.set_theme(ThemeMode::Dark);
+        writer.portable.script(outcome);
+        let lost = writer.sync(&vault).await.head.unwrap();
+        assert_eq!(writer.read_file("incoming.yaml"), None);
+        vault
+            .delete(&format!("commits/{:012}.json", lost.generation))
+            .await
+            .unwrap();
+        super::commit_elsewhere(&vault, |_, _| {}).await;
+        let recovered = super::sync_with(&writer, &vault, true).await;
+        assert!(recovered.diverged);
+        peer.sync(&vault).await;
+        assert_eq!(
+            peer.read_file("incoming.yaml").as_deref(),
+            Some(b"incoming\n".as_slice())
+        );
+        assert_eq!(peer.theme(), ThemeMode::Dark);
+        assert_eq!(
+            writer.read_file("incoming.yaml"),
+            peer.read_file("incoming.yaml")
+        );
+    }
+}
+
+#[tokio::test]
+async fn history_an_icon_tombstone_deletes_only_the_original_bytes_on_rejoin() {
+    let vault = store();
+    let path = LogicalPath::parse("icons/tun.png").unwrap();
+    let first = super::resolver_device(&vault, "first");
+    let offline = super::resolver_device(&vault, "offline");
+    first.ports.files.write_binary(&path, b"original").unwrap();
+    first.sync(&vault).await;
+    offline.sync(&vault).await;
+    assert_eq!(
+        offline.ports.files.read_binary(&path).unwrap().unwrap(),
+        b"original"
+    );
+    first.ports.files.remove_binary(&path).unwrap();
+    first.sync(&vault).await;
+    for _ in 0..=crate::sync::commit::MAX_ANCESTORS {
+        super::commit_elsewhere(&vault, |_, _| {}).await;
+    }
+    let new = super::resolver_device(&vault, "new");
+    new.ports.files.write_binary(&path, b"original").unwrap();
+    for device in [&offline, &new] {
+        device.sync(&vault).await;
+        assert_eq!(device.ports.files.read_binary(&path).unwrap(), None);
+    }
+    let edited = super::resolver_device(&vault, "edited");
+    edited.ports.files.write_binary(&path, b"edited").unwrap();
+    edited.sync(&vault).await;
+    first.sync(&vault).await;
+    assert_eq!(
+        first.ports.files.read_binary(&path).unwrap().unwrap(),
+        b"edited"
+    );
+}
+
+#[tokio::test]
 async fn a_mismatched_document_does_not_enter_a_merge_or_advance_the_baseline() {
     let vault = store();
     let writer = Device::new(&vault, "writer");

@@ -252,6 +252,145 @@ async fn a_profile_and_its_file_reach_one_outcome_for_every_pair_of_edits() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+fn move_file(device: &Device, uid: &str, to: &str) {
+    let mut state = device.portable.documents.lock().unwrap();
+    let item = state
+        .profiles
+        .items
+        .get_mut(&ProfileId(uid.to_owned()))
+        .unwrap();
+    let file = &mut source_mut(&mut item.definition).materialized_mut().file;
+    let dir = device.ports.paths.app_profiles_dir();
+    std::fs::rename(dir.join(file.as_str()), dir.join(to)).unwrap();
+    *file = ManagedProfilePath::new(to).unwrap();
+    state.version += 1;
+}
+
+fn assert_profile(device: &Device, uid: &str, file: &str, bytes: &[u8]) {
+    let state = device.portable.documents.lock().unwrap();
+    state.profiles.validate().unwrap();
+    assert_eq!(state.profiles.items.len(), 1);
+    let item = &state.profiles.items[&ProfileId(uid.to_owned())];
+    let source = item.definition.source().unwrap();
+    assert_eq!(source.materialized().file.as_str(), file);
+    assert_eq!(device.read_file(file).as_deref(), Some(bytes));
+}
+
+#[tokio::test]
+async fn a_new_active_profile_publishes_its_file_with_the_first_catalog_entry() {
+    for joining in [true, false] {
+        let vault = store();
+        let peer = owner_device(&vault, "peer");
+        peer.sync(&vault).await;
+        let device = owner_device(&vault, "local");
+        if !joining {
+            device.sync(&vault).await;
+        }
+        device.add_local_profile(FILE);
+        device.put_file(FILE, b"local\n");
+        device.portable.documents.lock().unwrap().profiles.current =
+            Some(ProfileId("pshared".to_owned()));
+        let published = device.sync(&vault).await;
+        assert!(published.conflicts.is_empty(), "{published:?}");
+        let installed = peer.sync(&vault).await;
+        assert!(installed.blocked.is_empty(), "{installed:?}");
+        assert_profile(&peer, "pshared", FILE, b"local\n");
+        assert_eq!(
+            device.sync(&vault).await.outcome,
+            Some(SyncOutcome::UpToDate)
+        );
+    }
+}
+
+#[tokio::test]
+async fn different_profiles_claiming_one_path_settle_as_a_single_choice() {
+    for (policy, choice) in [
+        (ConflictPolicy::Manual, ConflictChoice::Local),
+        (ConflictPolicy::Manual, ConflictChoice::Remote),
+        (ConflictPolicy::LocalWins, ConflictChoice::Local),
+        (ConflictPolicy::RemoteWins, ConflictChoice::Remote),
+    ] {
+        for local in [b"local\n".as_slice(), b"remote\n"] {
+            let vault = store();
+            let publisher = owner_device(&vault, "remote");
+            publisher.add_local_profile(FILE);
+            publisher.put_file(FILE, b"remote\n");
+            publisher.sync(&vault).await;
+            let mut device = owner_device(&vault, "local");
+            device.settings.conflict_policy = policy;
+            device.add_local_profile("other.yaml");
+            device.put_file("other.yaml", local);
+            move_file(&device, "pother", FILE);
+            let mut report = device.sync(&vault).await;
+            let reader = owner_device(&vault, "reader");
+            if policy == ConflictPolicy::Manual {
+                assert_profile(&device, "pother", FILE, local);
+                assert_eq!(report.conflicts.len(), 1, "{report:?}");
+                assert_eq!(device.sync(&vault).await.conflicts, report.conflicts);
+                reader.sync(&vault).await;
+                assert_profile(&reader, "pshared", FILE, b"remote\n");
+                let client = device.client(&vault).await;
+                let decision = resolution(&report.conflicts[0], choice);
+                report = client.resolve_conflicts(vec![decision]).await.unwrap();
+            }
+            assert!(report.conflicts.is_empty(), "{report:?}");
+            let (uid, content) = if choice == ConflictChoice::Local {
+                ("pother", local)
+            } else {
+                ("pshared", b"remote\n".as_slice())
+            };
+            for peer in [&publisher, &reader, &device] {
+                let synced = peer.sync(&vault).await;
+                assert!(synced.conflicts.is_empty(), "{synced:?}");
+                assert_profile(peer, uid, FILE, content);
+                assert_eq!(peer.sync(&vault).await.outcome, Some(SyncOutcome::UpToDate));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn moving_a_profile_file_does_not_discard_the_other_devices_edits() {
+    for joining in [false, true] {
+        for choice in [ConflictChoice::Local, ConflictChoice::Remote] {
+            let vault = store();
+            let [publisher, device] = if joining {
+                ["remote", "local"].map(|name| {
+                    let device = owner_device(&vault, name);
+                    device.add_local_profile(FILE);
+                    device.put_file(FILE, b"base\n");
+                    device
+                })
+            } else {
+                devices(&vault, ConflictPolicy::Manual).await
+            };
+            move_file(&device, "pshared", "moved.yaml");
+            publisher.put_file(FILE, b"remote\n");
+            publisher.sync(&vault).await;
+            let report = device.sync(&vault).await;
+            assert_eq!(report.conflicts.len(), 1, "{report:?}");
+            assert_profile(&device, "pshared", "moved.yaml", b"base\n");
+            publisher.sync(&vault).await;
+            assert_profile(&publisher, "pshared", FILE, b"remote\n");
+            let client = device.client(&vault).await;
+            let decision = resolution(&report.conflicts[0], choice);
+            let settled = client.resolve_conflicts(vec![decision]).await.unwrap();
+            assert!(settled.conflicts.is_empty(), "{settled:?}");
+            let (file, old, content) = if choice == ConflictChoice::Local {
+                ("moved.yaml", FILE, b"base\n".as_slice())
+            } else {
+                (FILE, "moved.yaml", b"remote\n".as_slice())
+            };
+            for peer in [&publisher, &device] {
+                peer.sync(&vault).await;
+                assert_profile(peer, "pshared", file, content);
+                assert_eq!(peer.read_file(old), None);
+                assert_eq!(peer.sync(&vault).await.outcome, Some(SyncOutcome::UpToDate));
+            }
+        }
+    }
+}
+
 /// Deleting a profile removes its entry. A file that is merely gone from disk
 /// must not take the content away from every other device.
 #[tokio::test]

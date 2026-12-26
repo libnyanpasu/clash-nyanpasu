@@ -15,7 +15,7 @@ nyanpasu-material = { workspace = true }
 futures-channel = '0.3'
 futures-util = { version = '0.3', default-features = false }
 serde = { version = '1', features = ['derive'] }
-slint = { version = '=1.19.0', default-features = false, features = [
+slint = { version = '=1.19.1', default-features = false, features = [
   'std',
   'compat-1-2',
   'renderer-software',

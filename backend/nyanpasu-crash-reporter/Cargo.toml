@@ -12,7 +12,7 @@ nyanpasu-diagnose = { path = '../nyanpasu-diagnose' }
 # installer. It pins the same exact Slint version as below.
 nyanpasu-slint = { workspace = true }
 nyanpasu-material = { workspace = true }
-slint = { version = '=1.19.0', default-features = false, features = [
+slint = { version = '=1.19.1', default-features = false, features = [
   'std',
   'compat-1-2',
   'renderer-software',
@@ -42,7 +42,7 @@ i-slint-backend-winit = { version = '=1.19.0', default-features = false, feature
 
 [dev-dependencies]
 nyanpasu-material = { workspace = true, features = ['testing'] }
-slint = { version = '=1.19.0', default-features = false, features = [
+slint = { version = '=1.19.1', default-features = false, features = [
   'unstable-fontique-012',
 ] }
 nyanpasu-slint = { workspace = true, features = [

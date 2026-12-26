@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "activity": {
+    "core_blocked": "選択中のコアを使用できません。トレイからコア管理を開いて修復してください。",
     "core_stopped": "コアが異常終了しました",
     "unresponsive": "コアが応答していません",
     "service_lost": "サービスへの接続が切れました",
@@ -32,6 +33,7 @@
     "no_proxies": "プロキシなし",
     "select_proxy": "プロキシを選択",
     "restore_auto_selection": "自動選択に戻す",
+    "core_manager": "コア管理",
     "dashboard": "Clash Nyanpasu を表示",
     "direct_mode": "ダイレクトモード",
     "global_mode": "グローバルモード",

@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "activity": {
+    "core_blocked": "目前的核心無法使用，請從系統匣開啟「核心管理」進行修復。",
     "core_stopped": "核心異常結束",
     "unresponsive": "核心沒有回應",
     "service_lost": "服務連線已中斷",
@@ -32,6 +33,7 @@
     "no_proxies": "無 Proxy",
     "select_proxy": "選取 Proxy",
     "restore_auto_selection": "還原自動選擇",
+    "core_manager": "核心管理",
     "dashboard": "顯示 Clash Nyanpasu",
     "direct_mode": "直連模式",
     "global_mode": "全域模式",

@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "activity": {
+    "core_blocked": "The selected core is unavailable. Open Manage cores from the tray to repair it.",
     "core_stopped": "The core stopped unexpectedly",
     "unresponsive": "The core is unresponsive",
     "service_lost": "Lost connection to the service",
@@ -32,6 +33,7 @@
     "no_proxies": "No Proxies",
     "select_proxy": "Select Proxy",
     "restore_auto_selection": "Restore Automatic Selection",
+    "core_manager": "Manage cores",
     "dashboard": "Show Clash Nyanpasu",
     "direct_mode": "Direct Mode",
     "global_mode": "Global Mode",

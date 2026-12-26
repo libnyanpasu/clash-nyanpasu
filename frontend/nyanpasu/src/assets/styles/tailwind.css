@@ -85,3 +85,27 @@
     scale: 0.96;
   }
 }
+
+/*
+ * Progressive-enhancement slide animation for the core-variants disclosure
+ * panel. Falls back to instant open/close where `interpolate-size` or
+ * `::details-content` is unsupported.
+ */
+details[data-slot='core-variants']::details-content {
+  contain: layout;
+  overflow: clip;
+  interpolate-size: allow-keywords;
+}
+
+details[data-slot='core-variants']:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details[data-slot='core-variants']::details-content {
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    transition-duration: 220ms;
+    transition-property: block-size, content-visibility;
+    transition-behavior: allow-discrete;
+  }
+}

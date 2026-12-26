@@ -27,6 +27,7 @@ export type Action =
         | 'service'
         | 'channel'
         | 'update'
+        | 'repair_core'
         | 'sync'
         | 'profiles'
         | 'settings'

@@ -50,7 +50,7 @@ export function CoreDownloads({ children }: PropsWithChildren) {
     (ticket: Ticket, task: Task_Serialize, live: boolean) => {
       if (tickets.current.get(ticket.core) !== ticket) return
       tickets.current.delete(ticket.core)
-      if (task.status === 'succeeded') ticket.api.refetchVersions()
+      ticket.api.refetchVersions()
       if (!live || document.hidden) return
       const name = ticket.item?.name ?? ticket.core
       const success = task.status === 'succeeded'
@@ -59,10 +59,7 @@ export function CoreDownloads({ children }: PropsWithChildren) {
         : m.activity_core_download_failed({ name })
       if (viewers.size && success) {
         toast.show({
-          message: m.activity_core_updated({
-            name,
-            version: ticket.item?.latestVersion ?? '',
-          }),
+          message: title,
           duration: 'short',
         })
         return

@@ -235,15 +235,17 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // system proxy, hotkey and widget owners are built outside it.
     let shutdown = owners.shutdown.clone();
     let tasks = owners.tasks.clone();
+    let desktop_notifications = Arc::new(crate::adapters::os_notification::TauriOsNotification {
+        app: app_handle.clone(),
+        executor: main_thread.clone(),
+        portable: bundle_metadata.is_portable,
+        shutdown: shutdown.clone(),
+    });
+    app.manage(desktop_notifications.clone());
     let notifications = Arc::new(
         tauri::async_runtime::block_on(
             nyanpasu_core::client::activity::policy::NotificationClient::spawn(
-                Arc::new(crate::adapters::os_notification::TauriOsNotification {
-                    app: app_handle.clone(),
-                    executor: main_thread.clone(),
-                    portable: bundle_metadata.is_portable,
-                    shutdown: shutdown.clone(),
-                }),
+                desktop_notifications,
                 shutdown.child_token(),
                 &tasks,
             ),

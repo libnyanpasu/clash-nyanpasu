@@ -5,9 +5,12 @@ import { LoadingIndicator } from '@nyanpasu/ui/loading-indicator'
 import { useLanguage } from '@/components/providers/language-provider'
 import { UsageNoticeContent } from '@/components/usage-notice/usage-notice-content'
 import { m } from '@/paraglide/messages'
+import { coreBlockMessage } from '@/utils/core-compatibility'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
+  ClashCores,
   useAcceptUsageNotice,
+  useFirstRunCore,
   useFirstRunStatus,
   useRpc,
 } from '@nyanpasu/query'
@@ -37,6 +40,20 @@ function ErrorNote({ error }: { error: string }) {
     >
       {error}
     </p>
+  )
+}
+
+function AcceptedCoreStatus() {
+  const { data: slot } = useFirstRunCore()
+  if (!slot) return null
+  return (
+    <span data-slot="first-run-core" className="block wrap-anywhere">
+      {ClashCores[slot.core]} ·{' '}
+      {slot.blocked ? coreBlockMessage(slot.blocked) : slot.version}
+      {slot.source === 'bundled' && (
+        <> · {m.settings_clash_core_manager_bundled()}</>
+      )}
+    </span>
   )
 }
 
@@ -145,6 +162,7 @@ export function UsageNoticePage() {
           {accepted ? (
             <p className="text-on-surface-variant py-2 text-sm">
               {m.first_run_notice_accepted()}
+              <AcceptedCoreStatus />
             </p>
           ) : (
             <label

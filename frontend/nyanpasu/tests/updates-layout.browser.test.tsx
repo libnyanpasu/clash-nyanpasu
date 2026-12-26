@@ -229,4 +229,33 @@ test('Updates page exposes the two-column sections and navigates cleanly without
   expect(router.state.location.pathname).toBe('/main/settings/about/updates')
   expect(router.state.location.search).toEqual({})
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+
+  backend.phase = 'failed'
+  backend.snapshot = {
+    ...backend.snapshot,
+    phase: 'failed',
+    core_compatibility: 'too_old',
+    error: 'internal details',
+  }
+  await view.rerender(
+    <TooltipProvider>
+      <ScrollArea className="h-screen w-full">
+        <RouterProvider router={router} key="blocked" />
+      </ScrollArea>
+    </TooltipProvider>,
+  )
+  await expect
+    .element(
+      view.getByRole('link', { name: m.settings_clash_core_manager_repair() }),
+    )
+    .toHaveAttribute('href', '/main/settings/clash/core-manager#core-repair')
+  await expect
+    .element(view.getByText(m.error_runtime_core_too_old()))
+    .toBeVisible()
+  expect(view.container.textContent).not.toContain('internal details')
+  await view
+    .getByRole('button', { name: m.settings_about_update_check_again() })
+    .click()
+  expect(backend.check).toHaveBeenCalled()
+  expect(backend.download).not.toHaveBeenCalled()
 })

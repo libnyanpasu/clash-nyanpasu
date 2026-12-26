@@ -17,6 +17,7 @@ const LONG_TASK_MS: i64 = 10_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::IntoStaticStr, strum::VariantArray)]
 #[strum(serialize_all = "snake_case")]
 pub enum NotificationClass {
+    CoreBlocked,
     CoreStopped,
     Unresponsive,
     ServiceLost,

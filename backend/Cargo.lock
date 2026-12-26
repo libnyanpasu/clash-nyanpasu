@@ -1889,7 +1889,7 @@ dependencies = [
  "specta-util",
  "struct-patch",
  "strum",
- "sysinfo",
+ "sysinfo 0.40.5",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
@@ -7036,7 +7036,7 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
- "sysinfo",
+ "sysinfo 0.40.5",
  "tempfile",
  "windows-registry 0.6.1",
  "zip 9.10.1",
@@ -7324,7 +7324,7 @@ dependencies = [
  "sha2 0.11.3",
  "snafu 0.9.2",
  "specta",
- "sysinfo",
+ "sysinfo 0.40.5",
  "sysproxy",
  "tempfile",
  "time",
@@ -7879,7 +7879,7 @@ dependencies = [
  "serde",
  "shared_child",
  "specta",
- "sysinfo",
+ "sysinfo 0.39.6",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
@@ -11747,6 +11747,21 @@ name = "sysinfo"
 version = "0.39.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "objc2-open-directory",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
 dependencies = [
  "libc",
  "memchr",

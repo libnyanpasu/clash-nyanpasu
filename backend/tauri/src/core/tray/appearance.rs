@@ -1,17 +1,21 @@
 //! Whether the bar the tray icon sits on is light or dark, so the bundled
 //! normal cat stays visible on it.
 //!
-//! An adapter over each OS's own setting: the Windows taskbar theme and the
-//! macOS menu bar appearance. Linux panels are colored by the desktop or the
-//! user, and the portal's color scheme describes applications rather than the
-//! panel (GNOME keeps a dark top bar in its light theme), so Linux reports a
-//! dark bar and shows the white cat.
+//! An adapter over each OS's own setting: the Windows taskbar theme. Linux
+//! panels are colored by the desktop or the user, and the portal's color
+//! scheme describes applications rather than the panel (GNOME keeps a dark top
+//! bar in its light theme). macOS does not offer automatic black/white
+//! switching either. Both therefore report a dark bar and show the white cat.
 
 use tauri::{Runtime, tray::TrayIcon};
 
 /// The brightness of the taskbar or menu bar behind the tray icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarAppearance {
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(dead_code, reason = "only Windows detects a light bar")
+    )]
     Light,
     Dark,
 }
@@ -23,23 +27,7 @@ pub fn bar_appearance<R: Runtime>(_tray: &TrayIcon<R>) -> BarAppearance {
 }
 
 /// The appearance of the bar `tray` sits on now.
-///
-/// Reads the status item button's own appearance, which follows the menu bar
-/// it is shown in, wallpaper tinting included.
-#[cfg(target_os = "macos")]
-pub fn bar_appearance<R: Runtime>(tray: &TrayIcon<R>) -> BarAppearance {
-    tray.with_inner_tray_icon(|inner| {
-        inner
-            .ns_status_item()
-            .map(|item| macos::bar_appearance(&item))
-    })
-    .ok()
-    .flatten()
-    .unwrap_or(BarAppearance::Dark)
-}
-
-/// The appearance of the bar `tray` sits on now.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(windows))]
 pub fn bar_appearance<R: Runtime>(_tray: &TrayIcon<R>) -> BarAppearance {
     BarAppearance::Dark
 }
@@ -57,7 +45,7 @@ impl Drop for BarAppearanceWatch {
     }
 }
 
-/// Keeps the menu bar observer, which lives as long as the process.
+/// No-op watch where the bar appearance is fixed.
 #[cfg(not(windows))]
 pub struct BarAppearanceWatch;
 
@@ -73,27 +61,12 @@ pub fn watch(on_change: impl Fn() + Send + 'static) -> std::io::Result<BarAppear
     windows::watch(on_change).map(|stop| BarAppearanceWatch { stop })
 }
 
-/// Calls `on_change` on the main thread whenever the system appearance
-/// changes.
-///
-/// The observer stays registered for the life of the process, as the tray it
-/// repaints does; dropping the watch does not remove it.
-///
-/// # Errors
-///
-/// Never fails; the signature matches Windows.
-#[cfg(target_os = "macos")]
-pub fn watch(on_change: impl Fn() + Send + 'static) -> std::io::Result<BarAppearanceWatch> {
-    macos::watch(on_change);
-    Ok(BarAppearanceWatch)
-}
-
 /// Never calls `on_change`: the appearance is fixed here.
 ///
 /// # Errors
 ///
 /// Never fails; the signature matches Windows.
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(windows))]
 pub fn watch(_on_change: impl Fn() + Send + 'static) -> std::io::Result<BarAppearanceWatch> {
     Ok(BarAppearanceWatch)
 }
@@ -206,58 +179,6 @@ mod windows {
                 }
             })?;
         Ok(stop)
-    }
-}
-
-#[cfg(target_os = "macos")]
-mod macos {
-    use std::ptr::NonNull;
-
-    use block2::RcBlock;
-    use objc2_app_kit::{
-        NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-        NSStatusItem,
-    };
-    use objc2_foundation::{
-        MainThreadMarker, NSArray, NSDistributedNotificationCenter, NSNotification,
-        NSOperationQueue, NSString,
-    };
-
-    use super::BarAppearance;
-
-    pub(super) fn bar_appearance(item: &NSStatusItem) -> BarAppearance {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return BarAppearance::Dark;
-        };
-        let Some(button) = item.button(mtm) else {
-            return BarAppearance::Dark;
-        };
-        // SAFETY: the appearance names are immutable AppKit constants.
-        let (aqua, dark_aqua) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
-        let best = button
-            .effectiveAppearance()
-            .bestMatchFromAppearancesWithNames(&NSArray::from_slice(&[aqua, dark_aqua]));
-        match best {
-            Some(name) if &*name == aqua => BarAppearance::Light,
-            _ => BarAppearance::Dark,
-        }
-    }
-
-    pub(super) fn watch(on_change: impl Fn() + Send + 'static) {
-        let block = RcBlock::new(move |_: NonNull<NSNotification>| on_change());
-        let name = NSString::from_str("AppleInterfaceThemeChangedNotification");
-        // SAFETY: there is no object filter, and the block, which is `Send`,
-        // runs on the main queue. The center keeps the observer it returns, so
-        // dropping that keeps the registration.
-        let _observer = unsafe {
-            NSDistributedNotificationCenter::defaultCenter()
-                .addObserverForName_object_queue_usingBlock(
-                    Some(&name),
-                    None,
-                    Some(&NSOperationQueue::mainQueue()),
-                    &block,
-                )
-        };
     }
 }
 

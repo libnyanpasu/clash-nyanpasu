@@ -209,8 +209,16 @@ fn icon_mode(part: &TrayPartDesired, transparent_proxy_shown: bool) -> TrayIconM
     }
 }
 
+/// macOS does not offer the black normal cat or automatic black/white
+/// switching, so it always uses the white cat.
+#[cfg(target_os = "macos")]
+fn normal_cat(_tone: TrayNormalIconTone, _bar: BarAppearance) -> NormalCat {
+    NormalCat::White
+}
+
 /// The bundled normal cat for `tone`, the automatic one standing out from a
 /// bar with the `bar` appearance.
+#[cfg(not(target_os = "macos"))]
 fn normal_cat(tone: TrayNormalIconTone, bar: BarAppearance) -> NormalCat {
     match (tone, bar) {
         (TrayNormalIconTone::White, _) | (TrayNormalIconTone::Auto, BarAppearance::Dark) => {
@@ -904,6 +912,23 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_always_uses_the_white_normal_cat() {
+        use BarAppearance::{Dark, Light};
+        use TrayNormalIconTone::{Auto, Black, White};
+        for tone in [Auto, White, Black] {
+            for bar in [Dark, Light] {
+                assert_eq!(
+                    normal_cat(tone, bar),
+                    NormalCat::White,
+                    "{tone:?} on {bar:?}"
+                );
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn the_automatic_normal_cat_stands_out_from_the_bar() {
         use BarAppearance::{Dark, Light};

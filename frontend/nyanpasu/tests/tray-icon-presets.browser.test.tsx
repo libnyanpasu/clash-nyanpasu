@@ -31,9 +31,9 @@ vi.mock('@nyanpasu/platform/react', () => ({
   usePlatform: () => ({ clientOs: state.os }),
   useMatchesPlatform: (condition: unknown) => {
     if (condition === 'browser') return false
-    if ((condition as { clientOs?: string }).clientOs === 'linux') {
-      return state.linux
-    }
+    const clientOs = (condition as { clientOs?: string }).clientOs
+    if (clientOs === 'linux') return state.linux
+    if (clientOs === 'macos') return state.os === 'macos'
 
     return true
   },
@@ -583,4 +583,85 @@ test('the macOS preview shows the status word only when the tray text is on', as
   await expect.poll(() => slot('tun')).not.toBeNull()
   slot('tun').querySelector('button')!.click()
   await expect.poll(() => word()).toContain('TUN')
+})
+
+test('macOS omits the automatic and black cat presets and library icon', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, {
+    os: 'macos',
+    tone: 'auto',
+    withPreview: true,
+  })
+
+  await expect.poll(() => view.getByRole('radio').elements().length).toBe(3)
+  await expect
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat()))
+    .toBeChecked()
+  expect(
+    view
+      .getByRole('radio', {
+        name: new RegExp(
+          escapeRegExp(m.settings_nyanpasu_tray_icon_preset_cat_auto()),
+        ),
+      })
+      .elements(),
+  ).toHaveLength(0)
+  expect(
+    view
+      .getByRole('radio', {
+        name: new RegExp(
+          escapeRegExp(m.settings_nyanpasu_tray_icon_preset_cat_black()),
+        ),
+      })
+      .elements(),
+  ).toHaveLength(0)
+  expect(
+    platePlates(
+      document.querySelector<HTMLElement>(
+        '[data-slot="tray-icon-mode"][value="cat_white"]',
+      )!,
+    ).every(({ alt }) => !alt),
+  ).toBe(true)
+  expect(
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-slot="tray-bar-preview"]',
+      ),
+    ].map((bar) => bar.dataset.bar),
+  ).toEqual(['dark'])
+
+  await customRadio(view).click()
+  await expect
+    .poll(
+      () =>
+        document.querySelectorAll('[data-slot="tray-icon-library-item"]')
+          .length,
+    )
+    .toBe(6)
+  expect(libraryIcon('cat-normal_black')).toBeNull()
+})
+
+test('macOS selects Minimal cat for a saved black tone and writes white when applied', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, MASCOT_ICONS, {
+    os: 'macos',
+    tone: 'black',
+    stored: false,
+  })
+  const cat = presetRadio(view, m.settings_nyanpasu_tray_icon_preset_cat())
+
+  await expect.element(cat).toBeChecked()
+
+  await customRadio(view).click()
+  await cat.click()
+  await expect.poll(() => state.upsertTone.mock.calls.length).toBe(1)
+
+  expect(state.upload.mock.calls).toEqual([
+    ['normal', null],
+    ['tun', null],
+    ['system_proxy', null],
+  ])
+  expect(state.upsertTone).toHaveBeenCalledWith('white')
 })

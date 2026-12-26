@@ -131,6 +131,18 @@ export const TRAY_ICON_PRESETS: IconSetPreset[] = [
   MASCOT_PRESET,
 ]
 
+export const MACOS_TRAY_ICON_PRESETS: IconSetPreset[] = [
+  {
+    kind: 'tone',
+    id: 'cat_white',
+    tone: 'white',
+    label: m.settings_nyanpasu_tray_icon_preset_cat,
+    bars: ['dark'],
+    previews: [{ src: catNormal, bar: 'dark' }, ...proxyPreviews('dark')],
+  },
+  MASCOT_PRESET,
+]
+
 export const WIDGET_ICON_PRESETS: IconSetPreset[] = [
   {
     kind: 'upload',
@@ -163,7 +175,10 @@ export const ICON_LIBRARY_GROUPS: {
 ]
 
 /** The bundled artwork a custom set can take, for the states in `modes`. */
-export const iconLibrary = (modes: TrayIconStateMode[]): IconLibraryItem[] => [
+export const iconLibrary = (
+  modes: TrayIconStateMode[],
+  options?: { includeBlackCat?: boolean },
+): IconLibraryItem[] => [
   ...modes.map((mode) => ({
     id: `cat-${mode}`,
     src: CAT_ICONS[mode],
@@ -172,14 +187,18 @@ export const iconLibrary = (modes: TrayIconStateMode[]): IconLibraryItem[] => [
     family: m.settings_nyanpasu_tray_icon_preset_cat,
     mode,
   })),
-  {
-    id: 'cat-normal_black',
-    src: catNormalBlack,
-    bar: 'light' as const,
-    group: 'cat' as const,
-    family: m.settings_nyanpasu_tray_icon_preset_cat_black,
-    mode: 'normal',
-  },
+  ...(options?.includeBlackCat === false
+    ? []
+    : [
+        {
+          id: 'cat-normal_black',
+          src: catNormalBlack,
+          bar: 'light' as const,
+          group: 'cat' as const,
+          family: m.settings_nyanpasu_tray_icon_preset_cat_black,
+          mode: 'normal' as const,
+        },
+      ]),
   // The mascot's transparent proxy artwork is its TUN one.
   ...ICON_SET_MODES.map((mode) => ({
     id: `mascot-${mode}`,

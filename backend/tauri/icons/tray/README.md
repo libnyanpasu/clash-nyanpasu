@@ -5,12 +5,12 @@ on, pink for the system proxy, blue for TUN and, on Linux with Mihomo, navy for
 the transparent proxy. TUN wins over the transparent proxy, which wins over the
 system proxy.
 
-The normal cat follows the `tray_normal_icon_tone` setting. `auto` shows the
-black cat on a light taskbar or menu bar and the white cat on a dark one, read
-from `SystemUsesLightTheme` on Windows and the status item's appearance on
-macOS, and repaints when either changes. Linux cannot tell a panel's color, so
-`auto` shows the white cat there. A normal icon the user stored replaces the
-cat whatever the tone.
+The normal cat follows the `tray_normal_icon_tone` setting. On Windows, `auto`
+shows the black cat on a light taskbar and the white cat on a dark one, read
+from `SystemUsesLightTheme`, and repaints when it changes. Linux cannot tell a
+panel's color, and macOS does not offer automatic black/white switching or the
+black cat, so both show the white cat. A normal icon the user stored replaces
+the cat whatever the tone.
 
 On macOS the tray cache centers the icon in a transparent 22 pt square at 18 pt,
 as menu bar items expect; Windows and Linux fill a 32 px square. The cache is

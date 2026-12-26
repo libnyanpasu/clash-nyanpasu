@@ -97,6 +97,28 @@ async fn history_uses_the_highest_verifiable_common_release() {
             .version(),
         "v1.19.35"
     );
+    let view = catalog.describe_variant(
+        ClashCore::Mihomo,
+        catalog.resolve(ClashCore::Mihomo, None).unwrap(),
+        &current,
+        Some(&target),
+        None,
+    );
+    assert_eq!(view.version.as_deref(), Some(plan.version()));
+    assert_eq!(view.blocked, None);
+    assert_eq!(view.checksum, manifest_core::ChecksumKind::Authoritative);
+    let blocked = catalog.describe_variant(
+        slot,
+        catalog.resolve(slot, None).unwrap(),
+        &current,
+        Some(&target),
+        Some(&installed),
+    );
+    assert_eq!(blocked.version, None);
+    assert_eq!(
+        blocked.blocked,
+        Some(nyanpasu_contracts::core_compat::BlockReason::NoCommonRelease)
+    );
     assert!(plan.anchored());
     assert_eq!(plan.evidence().manifest, RAW);
 }

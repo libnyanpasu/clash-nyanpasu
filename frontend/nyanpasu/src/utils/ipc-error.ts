@@ -55,6 +55,7 @@ import type {
   TransparentProxyMode,
   TransparentProxyValidationError,
 } from '@nyanpasu/rpc/types'
+import { coreBlockMessage } from './core-compatibility'
 import { stepParts, type ProfileLabel } from './profile-label'
 
 /** The candidate a failed runtime operation kept for inspection, if any. */
@@ -631,7 +632,7 @@ function publicRuntimeErrorMessage(error: PublicRuntimeError): string {
     case 'resolve_core_binary':
       return m.error_runtime_find_core_binary({ core: error.core })
     case 'install_core_binary':
-      return publicInstallCoreBinaryMessage(error.source)
+      return installCoreBinaryMessage(error.source)
     case 'prepare_service_install_prompt':
       return m.error_runtime_prepare_service_install_prompt()
     case 'read_core_version':
@@ -739,28 +740,6 @@ function publicPortResolveMessage(source: PublicPortResolveKind): string {
         second: portFieldName(source.second),
         port: source.port,
       })
-  }
-}
-
-function publicInstallCoreBinaryMessage(
-  source: PublicInstallCoreBinaryKind,
-): string {
-  switch (source.kind) {
-    case 'authorize_core_copy':
-      return m.error_runtime_install_core_binary_elevation({
-        core: source.core,
-      })
-    case 'start_elevated_copy':
-      return m.error_runtime_install_core_binary_copy({ core: source.core })
-    case 'elevated_copy_failed':
-      return source.exit_code !== null && source.exit_code !== undefined
-        ? m.error_public_runtime_install_core_binary_failed({
-            core: source.core,
-            code: source.exit_code,
-          })
-        : m.error_runtime_install_core_binary_copy({ core: source.core })
-    case 'path_not_utf8':
-      return m.error_public_runtime_path_not_utf8()
   }
 }
 
@@ -1134,6 +1113,8 @@ export function runtimeErrorMessage(
     case 'resolve_port':
       return portResolveMessage(error.source)
     case 'resolve_core_binary':
+      if (error.source.kind === 'core_block')
+        return coreBlockMessage(error.source.reason)
       return m.error_runtime_find_core_binary({ core: error.source.core })
     case 'install_core_binary':
       return installCoreBinaryMessage(error.source)
@@ -1190,6 +1171,17 @@ function hostName(host: ExecutionHost): string {
 
 function coreReasonMessage(kind: CoreErrorKind): string {
   switch (kind) {
+    case 'core_not_ingested':
+    case 'ingest_rejected':
+      return coreBlockMessage('service_not_ready')
+    case 'binary_hash_mismatch':
+      return coreBlockMessage('invalid_record')
+    case 'unanchored_disabled':
+      return m.error_runtime_core_unanchored()
+    case 'unknown_build':
+    case 'too_old':
+    case 'too_new':
+      return coreBlockMessage(kind)
     case 'native_store_unavailable':
       return m.error_runtime_core_reason_native_store_unavailable()
     case 'not_started':
@@ -1400,18 +1392,18 @@ function portFieldName(field: PortField): string {
   }
 }
 
-function installCoreBinaryMessage(error: InstallCoreBinaryError): string {
+function installCoreBinaryMessage(
+  error: InstallCoreBinaryError | PublicInstallCoreBinaryKind,
+): string {
   switch (error.kind) {
-    case 'authorize_core_copy':
-      return elevationConsentErrorMessage(error.source)
-    case 'start_elevated_copy':
-      return m.error_runtime_install_core_binary_elevation({
-        core: error.core,
-      })
-    case 'elevated_copy_failed':
+    case 'service':
+      return error.committed
+        ? m.error_runtime_core_service_pending()
+        : coreBlockMessage('service_not_ready')
+    case 'invalid_record':
+      return coreBlockMessage('invalid_record')
+    case 'storage':
       return m.error_runtime_install_core_binary_copy({ core: error.core })
-    case 'path_not_utf8':
-      return m.error_runtime_path_not_utf8({ path: error.path })
   }
 }
 

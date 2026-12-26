@@ -4,8 +4,9 @@ use nyanpasu_config::{application::ClashCore, clash::features::ConfigFeatures};
 use nyanpasu_core::client::{
     NyanpasuClient,
     agent_skills::{CoreAgentSkill, CoreAgentSkillSummary},
+    core_catalog::{CatalogSlot, CatalogSlotSummary, CoreSlot, CoreSlotSummary},
 };
-use nyanpasu_updater::{ManifestVersionLatest, UpdaterProgressSummary};
+use nyanpasu_updater::UpdaterProgressSummary;
 
 use crate::{error::Result, ports::CoreDirectoryResolver, registry::RpcState};
 
@@ -31,12 +32,44 @@ pub async fn clash_api_get_version(
     Ok(client.clash_version().await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive, no_ubus = "desktop core installation details")]
 #[specta::specta]
-pub async fn fetch_latest_core_versions(
+pub async fn list_core_slots(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<CoreSlot>> {
+    Ok(client.list_core_slots().await?)
+}
+
+#[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "desktop core installation status")]
+#[specta::specta]
+pub async fn list_core_slots_summary(
     client: RpcState<'_, NyanpasuClient>,
-) -> Result<ManifestVersionLatest> {
-    Ok(client.fetch_latest_core_versions().await?)
+) -> Result<Vec<CoreSlotSummary>> {
+    Ok(client
+        .list_core_slots()
+        .await?
+        .into_iter()
+        .map(|slot| slot.summary)
+        .collect())
+}
+
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive, no_ubus = "desktop core variant details")]
+#[specta::specta]
+pub async fn inspect_core_catalog(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Vec<CatalogSlot>> {
+    Ok(client.inspect_core_catalog().await?)
+}
+
+#[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "desktop core catalog status")]
+#[specta::specta]
+pub async fn inspect_core_catalog_summary(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Vec<CatalogSlotSummary>> {
+    Ok(client
+        .inspect_core_catalog()
+        .await?
+        .into_iter()
+        .map(|slot| slot.summary)
+        .collect())
 }
 
 #[nyanpasu_rpc::rpc(query)]

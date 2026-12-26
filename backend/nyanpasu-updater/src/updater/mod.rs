@@ -2,8 +2,7 @@ use anyhow::{Result, anyhow};
 use nyanpasu_config::application::ClashCore;
 pub use ports::CoreSelection;
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
-use serde::{Deserialize, Serialize};
-use specta::Type;
+
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -13,9 +12,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod artifact;
 mod instance;
-mod mirrors;
 pub(crate) mod ports;
-mod shared;
 pub use instance::{
     HttpUpdaterBackend, UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
 };
@@ -27,67 +24,12 @@ pub enum Error {
     SpawnActor { source: ractor::SpawnErr },
 }
 
-#[derive(Deserialize, Serialize, Clone, Debug)]
-pub struct ManifestVersion {
-    manifest_version: u64,
-    latest: ManifestVersionLatest,
-    arch_template: ArchTemplate,
-    updated_at: String,
-}
-
-// TODO: manifest v2 should be kebad-case
-#[derive(Deserialize, Serialize, Clone, Debug, Type)]
-pub struct ManifestVersionLatest {
-    mihomo: String,
-    mihomo_alpha: String,
-    clash_rs: String,
-    clash_rs_alpha: String,
-    meow: String,
-    #[serde(default)]
-    meow_alpha: String,
-}
-
-#[derive(Deserialize, Serialize, Default, Clone, Debug)]
-pub struct ArchTemplate {
-    mihomo: HashMap<String, String>,
-    mihomo_alpha: HashMap<String, String>,
-    clash_rs: HashMap<String, String>,
-    clash_rs_alpha: HashMap<String, String>,
-    meow: HashMap<String, String>,
-    #[serde(default)]
-    meow_alpha: HashMap<String, String>,
-}
-
-impl Default for ManifestVersion {
-    fn default() -> Self {
-        Self {
-            manifest_version: 0,
-            latest: ManifestVersionLatest::default(),
-            arch_template: ArchTemplate::default(),
-            updated_at: "".to_string(),
-        }
-    }
-}
-
-impl Default for ManifestVersionLatest {
-    fn default() -> Self {
-        Self {
-            mihomo: "".to_string(),
-            mihomo_alpha: "".to_string(),
-            clash_rs: "".to_string(),
-            clash_rs_alpha: "".to_string(),
-            meow: "".to_string(),
-            meow_alpha: "".to_string(),
-        }
-    }
-}
-
 const RETENTION: Duration = Duration::from_secs(300);
 const MAX_TASKS: usize = 64;
 
 enum Message {
-    Fetch(RpcReplyPort<Result<ManifestVersionLatest>>),
-    Fetched(Box<Result<(ManifestVersion, (String, Instant))>>),
+    Fetch(RpcReplyPort<Result<()>>),
+    Fetched(Result<()>),
     Start(ClashCore, CoreSelection, RpcReplyPort<Result<usize>>),
     Inspect(usize, RpcReplyPort<Result<UpdaterSummary>>),
     Progress(usize, UpdaterState, Option<crate::download::DownloadStatus>),
@@ -120,12 +62,10 @@ struct Args {
 }
 struct State {
     args: Args,
-    manifest: ManifestVersion,
-    mirror: Option<(String, Instant)>,
     tasks: HashMap<usize, Task>,
     next_id: usize,
     fetch: Option<tokio::task::JoinHandle<()>>,
-    fetch_waiters: Vec<RpcReplyPort<Result<ManifestVersionLatest>>>,
+    fetch_waiters: Vec<RpcReplyPort<Result<()>>>,
     timer: tokio::task::JoinHandle<()>,
 }
 impl Drop for State {
@@ -161,8 +101,6 @@ impl Actor for UpdaterActor {
         });
         Ok(State {
             args,
-            manifest: ManifestVersion::default(),
-            mirror: None,
             tasks: HashMap::new(),
             next_id: 0,
             fetch: None,
@@ -188,20 +126,14 @@ impl Actor for UpdaterActor {
                 state.fetch_waiters.push(reply);
                 if state.fetch.is_none() {
                     let backend = state.args.backend.clone();
-                    let mirror = state.mirror.clone();
                     state.fetch = Some(tokio::spawn(async move {
-                        let result = backend.fetch_manifest(mirror).await;
-                        let _ = actor.cast(Message::Fetched(Box::new(result)));
+                        let result = backend.refresh().await;
+                        let _ = actor.cast(Message::Fetched(result));
                     }));
                 }
             }
             Message::Fetched(result) => {
                 state.fetch.take();
-                let result = (*result).map(|(manifest, mirror)| {
-                    state.manifest = manifest;
-                    state.mirror = Some(mirror);
-                    state.manifest.latest.clone()
-                });
                 for reply in state.fetch_waiters.drain(..) {
                     let _ = reply.send(
                         result
@@ -417,7 +349,7 @@ impl UpdaterClient {
             _ => Err(anyhow!("updater is unavailable")),
         }
     }
-    pub async fn fetch_latest(&self) -> Result<ManifestVersionLatest> {
+    pub async fn refresh(&self) -> Result<()> {
         self.call(Message::Fetch).await
     }
     pub async fn update(&self, core: ClashCore, selection: CoreSelection) -> Result<usize> {

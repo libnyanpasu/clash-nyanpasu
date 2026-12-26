@@ -19,16 +19,34 @@ pub async fn get_core_version(
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
 #[specta::specta]
-pub fn open_core_dir() -> Result<()> {
-    let core_dir = (tauri::utils::platform::current_exe())?;
-    let core_dir = core_dir
-        .parent()
-        .ok_or("failed to get core dir".to_string())?;
-    (crate::utils::open::that(core_dir))?;
+pub fn open_core_dir(paths: State<'_, nyanpasu_paths::PathResolver>) -> Result<()> {
+    let dir = paths.core_bin_dir();
+    std::fs::create_dir_all(&dir)?;
+    crate::utils::open::that(dir.as_std_path())?;
     Ok(())
 }
 
-#[nyanpasu_rpc::rpc(optional_capabilities(elevation, presentation), expose = [])]
+#[nyanpasu_rpc::rpc(expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub async fn refresh_core_catalog(client: State<'_, NyanpasuClient>) -> Result<()> {
+    client.refresh_core_catalog().await?;
+    Ok(())
+}
+
+#[nyanpasu_rpc::rpc(expose = [])]
+#[tauri::command]
+#[specta::specta]
+pub async fn set_core_variant(
+    client: State<'_, NyanpasuClient>,
+    core_type: ClashCore,
+    tags: std::collections::BTreeSet<String>,
+) -> Result<()> {
+    client.set_core_variant(core_type, tags).await?;
+    Ok(())
+}
+
+#[nyanpasu_rpc::rpc(optional_capabilities(presentation), expose = [])]
 #[tauri::command]
 #[specta::specta]
 pub async fn update_core(client: State<'_, NyanpasuClient>, core_type: ClashCore) -> Result<usize> {

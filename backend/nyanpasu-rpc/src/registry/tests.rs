@@ -27,34 +27,30 @@ use crate::{
 #[test]
 fn http_update_core_is_unsupported_before_job_admission() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    use std::{
-        sync::atomic::{AtomicUsize, Ordering},
-        time::Instant,
-    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use nyanpasu_config::application::ClashCore;
     use nyanpasu_contracts::core_install::{
         BinaryInstaller, CoreBinaryInstallRequest, InstallCoreBinaryError,
     };
     use nyanpasu_updater::{
-        CoreSelection, ManifestVersion, PreparedCoreBinary, UpdaterBackend, UpdaterProgress,
+        CoreSelection, PreparedCoreBinary, UpdaterBackend, UpdaterProgress,
         test_support::ReadyBackend,
     };
     use tokio_util::sync::CancellationToken;
 
     #[derive(Default)]
     struct UpdateEffects {
+        refreshes: AtomicUsize,
         prepares: AtomicUsize,
         installs: AtomicUsize,
     }
 
     #[async_trait::async_trait]
     impl UpdaterBackend for UpdateEffects {
-        async fn fetch_manifest(
-            &self,
-            mirror: Option<(String, Instant)>,
-        ) -> anyhow::Result<(ManifestVersion, (String, Instant))> {
-            ReadyBackend.fetch_manifest(mirror).await
+        async fn refresh(&self) -> anyhow::Result<()> {
+            self.refreshes.fetch_add(1, Ordering::SeqCst);
+            ReadyBackend.refresh().await
         }
 
         async fn prepare(
@@ -97,8 +93,37 @@ fn http_update_core_is_unsupported_before_job_admission() {
         args.binary_installer = effects.clone();
         let paths = args.paths.clone();
         let client = NyanpasuClient::try_new(args).await.unwrap();
-        // Prime a valid update so an opted-in handler would admit a job.
-        client.fetch_latest_core_versions().await.unwrap();
+        let tags = std::collections::BTreeSet::from([ClashCore::Mihomo.channel_tag().to_owned()]);
+        assert!(
+            client
+                .set_core_variant(ClashCore::Mihomo, tags.clone())
+                .await
+                .is_err()
+        );
+        assert!(client.inspect_core_catalog().await.unwrap().is_empty());
+        let cache = paths.cache_dir().join("manifest/catalog.json");
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        let pair = nyanpasu_updater::catalog::SignedCatalog {
+            manifest: include_str!(
+                "../../../nyanpasu-updater/tests/fixtures/manifest/resources.json"
+            )
+            .into(),
+            signature: include_str!(
+                "../../../nyanpasu-updater/tests/fixtures/manifest/resources.json.minisig"
+            )
+            .into(),
+        };
+        std::fs::write(cache, serde_json::to_vec(&pair).unwrap()).unwrap();
+        assert!(
+            client
+                .set_core_variant(ClashCore::MihomoAlpha, tags.clone())
+                .await
+                .is_err()
+        );
+        client
+            .set_core_variant(ClashCore::Mihomo, tags)
+            .await
+            .unwrap();
         assert!(client.inspect_updater(1).await.is_err());
         let app = with_http_auth(
             UnifiedRpc::new(
@@ -129,6 +154,29 @@ fn http_update_core_is_unsupported_before_job_admission() {
             None,
         )
         .await;
+        for method in ["refresh_core_catalog", "set_core_variant"] {
+            let (code, error) = rpc_for_test_call(&app, method, serde_json::json!({}), None).await;
+            assert_eq!(code, StatusCode::NOT_IMPLEMENTED, "{method}");
+            assert_eq!(error["kind"], "unsupported");
+        }
+        for method in [
+            "inspect_core_catalog",
+            "inspect_core_catalog_summary",
+            "list_core_slots",
+            "list_core_slots_summary",
+        ] {
+            let (code, value) = rpc_for_test_call(&app, method, serde_json::json!({}), None).await;
+            assert_eq!(code, StatusCode::OK, "{method} {value}");
+            let rows = value.as_array().unwrap();
+            assert_eq!(rows.len(), 6);
+            for row in rows {
+                assert!(row.get("path").is_none() && row.get("url").is_none());
+                if method.ends_with("_summary") {
+                    assert!(row.get("variants").is_none() && row.get("installed_tags").is_none());
+                }
+            }
+        }
+        assert_eq!(effects.refreshes.load(Ordering::SeqCst), 0);
         let admitted = client.inspect_updater(1).await.is_ok();
         assert!(!admitted, "HTTP update_core must not admit an updater job");
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED);

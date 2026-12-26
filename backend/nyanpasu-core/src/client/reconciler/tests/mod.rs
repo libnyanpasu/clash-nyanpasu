@@ -1109,7 +1109,7 @@ async fn an_installation_the_workflow_never_received_is_refused_as_not_run() {
         )
         .await
         .unwrap();
-        updater.fetch_latest().await.unwrap();
+        updater.refresh().await.unwrap();
         let id = updater
             .update(ClashCore::Mihomo, Default::default())
             .await

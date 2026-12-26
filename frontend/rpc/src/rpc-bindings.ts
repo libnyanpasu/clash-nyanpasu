@@ -307,9 +307,23 @@ export function createRpcClient(
         { name, recordType },
         options,
       ),
-    fetchLatestCoreVersions: (options?: InvokeOptions) =>
-      __RPC_INVOKE<ManifestVersionLatest_Serialize>(
-        'fetch_latest_core_versions',
+    inspectCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlot_Serialize[]>(
+        'inspect_core_catalog',
+        undefined,
+        options,
+      ),
+    inspectCoreCatalogSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlotSummary_Serialize[]>(
+        'inspect_core_catalog_summary',
+        undefined,
+        options,
+      ),
+    listCoreSlots: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlot_Serialize[]>('list_core_slots', undefined, options),
+    listCoreSlotsSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlotSummary_Serialize[]>(
+        'list_core_slots_summary',
         undefined,
         options,
       ),
@@ -1276,6 +1290,13 @@ export function createRpcClient(
       __RPC_INVOKE<null>('clash_api_update_providers_rules', { name }, options),
     invokeUwpTool: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('invoke_uwp_tool', undefined, options),
+    refreshCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('refresh_core_catalog', undefined, options),
+    setCoreVariant: (
+      coreType: ClashCore_Deserialize,
+      tags: string[],
+      options?: InvokeOptions,
+    ) => __RPC_INVOKE<null>('set_core_variant', { coreType, tags }, options),
     updateCore: (coreType: ClashCore_Deserialize, options?: InvokeOptions) =>
       __RPC_INVOKE<number>('update_core', { coreType }, options),
     collectLogs: (options?: InvokeOptions) =>
@@ -2572,7 +2593,28 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
-    name: 'fetch_latest_core_versions',
+    name: 'list_core_slots',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'list_core_slots_summary',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'inspect_core_catalog',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'inspect_core_catalog_summary',
     namespace: 'system.core',
     permission: { resource: 'system', access: 'read' },
     effect: 'query',
@@ -3029,7 +3071,6 @@ export const UBUS_COMMANDS = [
   { name: 'set_activity_notifications', effect: 'mutation' },
   { name: 'change_clash_core', effect: 'mutation' },
   { name: 'clash_api_get_version', effect: 'query' },
-  { name: 'fetch_latest_core_versions', effect: 'query' },
   { name: 'get_config_features', effect: 'query' },
   { name: 'get_core_agent_skills', effect: 'query' },
   { name: 'get_core_agent_skills_summary', effect: 'query' },
@@ -3177,6 +3218,7 @@ export type ActivityAction =
   | { kind: 'settings' }
   | { kind: 'sync' }
   | { kind: 'update' }
+  | { kind: 'repair_core' }
   | { kind: 'install' }
   | { kind: 'details' }
   | { kind: 'profile'; profile: ProfileId }
@@ -3282,6 +3324,7 @@ export type ActivityMessage =
   | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
+  | { kind: 'update_blocked'; reason: BlockReason }
   | { kind: 'install_failed' }
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
@@ -3499,6 +3542,8 @@ export type AppUpdateSnapshot =
 export type AppUpdateSnapshot_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateRelease_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3513,6 +3558,8 @@ export type AppUpdateSnapshot_Deserialize = {
 export type AppUpdateSnapshot_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateRelease_Serialize | null
   downloaded: number
   total: number | null
@@ -3546,6 +3593,8 @@ export type AppUpdateSummaryChanged_Serialize = AppUpdateSummary_Serialize
 export type AppUpdateSummary_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateReleaseSummary_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3560,6 +3609,8 @@ export type AppUpdateSummary_Deserialize = {
 export type AppUpdateSummary_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateReleaseSummary_Serialize | null
   downloaded: number
   total: number | null
@@ -3861,6 +3912,29 @@ export type BackgroundChangeOrigin =
   /**  A tray item or a global shortcut changing the transparent proxy. */
   | 'action_transparent_proxy'
 
+/**  A failed comparison with a syntactically valid policy. */
+export type BlockReason =
+  /**  A conflicting core change or application handoff is in progress. */
+  | 'busy'
+  /**  No installed or bundled program. */
+  | 'missing'
+  /**  Stable version falls below the inclusive minimum. */
+  | 'too_old'
+  /**  Stable version meets or exceeds the exclusive ceiling. */
+  | 'too_new'
+  /**  Alpha build has not been verified. */
+  | 'unknown_build'
+  /**  Local identity or executable cannot be confirmed. */
+  | 'invalid_record'
+  /**  The policy explicitly disables this slot. */
+  | 'unsupported_slot'
+  /**  Target declaration is unavailable or invalid. */
+  | 'invalid_policy'
+  /**  No verifiable version is currently available for both applications. */
+  | 'no_common_release'
+  /**  Service version, policy or stored binary is not ready. */
+  | 'service_not_ready'
+
 export type BlockedItem = {
   /**  The logical key, or the physical path when it has no valid key. */
   item: string
@@ -4007,12 +4081,45 @@ export type CandidateStage =
   /**  It took effect, but the files derived from it were not published. */
   | 'applied_unpublished'
 
+export type CatalogSlot = CatalogSlot_Serialize | CatalogSlot_Deserialize
+
+export type CatalogSlotSummary =
+  CatalogSlotSummary_Serialize | CatalogSlotSummary_Deserialize
+
+export type CatalogSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CatalogSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  version: string | null
+  blocked: BlockReason | null
+}
+
+export type CatalogSlot_Deserialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Deserialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Deserialize[]
+}
+
+export type CatalogSlot_Serialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Serialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Serialize[]
+}
+
 /**  The files of one category. */
 export type CategoryUsage = {
   category: UsageCategory
   bytes: number
   files: number
 }
+
+export type ChecksumKind = 'authoritative' | 'parsed' | 'snapshot' | 'none'
 
 /**
  *  A patch of the controller exposure: whether the core accepts connections from the LAN, and the
@@ -5613,6 +5720,15 @@ export type CoreErrorKind =
   | 'config_check_failed'
   | 'config_not_found'
   | 'binary_not_found'
+  | 'core_not_ingested'
+  | 'busy'
+  | 'unsupported_slot'
+  | 'binary_hash_mismatch'
+  | 'unanchored_disabled'
+  | 'ingest_rejected'
+  | 'unknown_build'
+  | 'too_old'
+  | 'too_new'
   /**  The config could not be parsed or canonicalized. */
   | 'invalid_config'
   /**
@@ -6039,8 +6155,48 @@ export type CoreLogsSummaryChanged_Serialize = {
 
 export type CoreRunIntent = 'running' | 'stopped'
 
+export type CoreSlot = CoreSlot_Serialize | CoreSlot_Deserialize
+
+export type CoreSlotSummary =
+  CoreSlotSummary_Serialize | CoreSlotSummary_Deserialize
+
+export type CoreSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  selected: boolean
+  version?: string | null
+  source: CoreSource
+  blocked?: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  selected: boolean
+  version: string | null
+  source: CoreSource
+  blocked: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlot_Deserialize = {
+  summary: CoreSlotSummary_Deserialize
+  installed_tags: string[]
+  ignored_loose_copy: boolean
+}
+
+export type CoreSlot_Serialize = {
+  summary: CoreSlotSummary_Serialize
+  installed_tags: string[]
+  ignored_loose_copy: boolean
+}
+
+export type CoreSource =
+  'bundled' | 'managed' | 'migrated' | 'missing' | 'invalid'
+
 /**  A failure of locating the binary a core is started from. */
-export type CoreSpecError = { kind: 'find_core_binary'; core: string }
+export type CoreSpecError =
+  | { kind: 'core_block'; core: string; reason: BlockReason }
+  | { kind: 'find_core_binary'; core: string }
 
 export type CoreState = CoreState_Serialize | CoreState_Deserialize
 
@@ -6447,6 +6603,23 @@ export type CoreStatusSummary_Serialize = {
 }
 
 export type CoreType = { clash: ClashCoreType } | 'singbox'
+
+export type CoreVariantInfo =
+  CoreVariantInfo_Serialize | CoreVariantInfo_Deserialize
+
+export type CoreVariantInfo_Deserialize = {
+  tags: ResourceTag_Deserialize[]
+  checksum: ChecksumKind
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CoreVariantInfo_Serialize = {
+  tags: ResourceTag_Serialize[]
+  checksum: ChecksumKind
+  version: string | null
+  blocked: BlockReason | null
+}
 
 export type CoreVersionError =
   | { kind: 'run_core_version'; core: string }
@@ -7200,9 +7373,7 @@ export type ElevationConsentError = {
 
 /**  The action requesting authorization, never an executable or command string. */
 export type ElevationOperation =
-  | { kind: 'service'; command: ServiceCommand }
-  | { kind: 'dns_flush' }
-  | { kind: 'core_binary_copy' }
+  { kind: 'service'; command: ServiceCommand } | { kind: 'dns_flush' }
 
 export type EndpointConnectivity =
   | { kind: 'connected' }
@@ -7888,43 +8059,11 @@ export type ImportSignal =
   /**  Lines that read as the script language. */
   | 'script_syntax'
 
-/**  A failure of installing a downloaded core binary over the installed one. */
+/**  Failures before the record commit. No local path is sent over RPC. */
 export type InstallCoreBinaryError =
-  InstallCoreBinaryError_Serialize | InstallCoreBinaryError_Deserialize
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Deserialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code?: number | null
-    }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Serialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code: number | null
-    }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
+  | { kind: 'service'; core: string; committed: boolean }
+  | { kind: 'invalid_record'; core: string }
+  | { kind: 'storage'; core: string }
 
 /**  The link type of the primary network interface. */
 export type InterfaceKind = 'wifi' | 'ethernet' | 'other'
@@ -8456,27 +8595,6 @@ export type ManageableField<T> =
 
 /**  A path relative to the application-managed profile directory. */
 export type ManagedProfilePath = string
-
-export type ManifestVersionLatest =
-  ManifestVersionLatest_Serialize | ManifestVersionLatest_Deserialize
-
-export type ManifestVersionLatest_Deserialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha?: string
-}
-
-export type ManifestVersionLatest_Serialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha: string
-}
 
 /**  What the materialization port was doing when it failed. */
 export type MaterializationOperation =
@@ -12614,25 +12732,15 @@ export type PublicInstallCoreBinaryKind =
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Deserialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Deserialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Deserialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Deserialize
-      exit_code?: number | null
-    }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'service'; core: ClashCore_Deserialize; committed: boolean }
+  | { kind: 'invalid_record'; core: ClashCore_Deserialize }
+  | { kind: 'storage'; core: ClashCore_Deserialize }
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Serialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Serialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Serialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Serialize
-      exit_code: number | null
-    }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'service'; core: ClashCore_Serialize; committed: boolean }
+  | { kind: 'invalid_record'; core: ClashCore_Serialize }
+  | { kind: 'storage'; core: ClashCore_Serialize }
 
 /**  Safe public local-socket control error discriminant. */
 export type PublicLocalSocketError =
@@ -13332,6 +13440,25 @@ export type Resource =
   | 'system'
   /**  Traffic, connection lists and their history. */
   | 'traffic'
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag = ResourceTag_Serialize | ResourceTag_Deserialize
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Deserialize = {
+  id: string
+  name: string
+  group?: string | null
+  description?: string | null
+}
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Serialize = {
+  id: string
+  name: string
+  group?: string
+  description?: string
+}
 
 /**  Actual restoration result after merging with newer history. */
 export type RestoreReceipt = {
@@ -14073,7 +14200,7 @@ export type RuntimeError_Deserialize =
        */
       candidate_snapshot_id?: string | null
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Deserialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Deserialize
@@ -14192,7 +14319,7 @@ export type RuntimeError_Serialize =
        */
       candidate_snapshot_id?: string
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Serialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Serialize
@@ -14988,6 +15115,9 @@ export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
 
+/**  The digest of the executable, independent of its packaging. */
+export type Sha256Hex = string
+
 /**  A lower-priority source that also names a directory, elsewhere. */
 export type ShadowedSource = {
   source: DirSource
@@ -15209,6 +15339,8 @@ export type StatisticWidgetVariant = 'large' | 'small'
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  core_store?: boolean | null
+  core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
   runtime_infos: RuntimeInfos
@@ -15224,6 +15356,8 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  core_store?: boolean
+  core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize
   runtime_infos: RuntimeInfos

@@ -54,7 +54,6 @@ command | download_app_update | system:write |  | mutation | desktop | app_updat
 command | enable_sync | settings:write |  | mutation | desktop |  |
 command | enhance_profiles | profile:write |  | mutation | desktop,http,local,ubus |  | elevation,os_integration,presentation
 command | export_remote_access_authority | remote:write |  | mutation | desktop | dialog |
-command | fetch_latest_core_versions | system:read |  | query | desktop,http,ubus |  |
 command | flush_system_dns_cache | system:write |  | mutation | desktop | elevation |
 command | get_activity | system:read | sensitive | query | desktop,ubus |  |
 command | get_activity_summary | system:read |  | query | desktop,http,ubus |  |
@@ -130,6 +129,8 @@ command | import_profile | profile:write |  | mutation | desktop,http,local,ubus
 command | inspect_applied_runtime | profile:read | sensitive | query | desktop,http,local,ubus |  |
 command | inspect_candidate_node | profile:read | sensitive | query | desktop,ubus |  |
 command | inspect_candidate_runtime | profile:read | sensitive | query | desktop,ubus |  |
+command | inspect_core_catalog | system:read | sensitive | query | desktop,http |  |
+command | inspect_core_catalog_summary | system:read |  | query | desktop,http |  |
 command | inspect_proxy_node | proxy:read | sensitive | query | desktop,http,ubus |  |
 command | inspect_runtime | profile:read | sensitive | query | desktop,http,local,ubus |  |
 command | inspect_runtime_node | profile:read | sensitive | query | desktop,http,local,ubus |  |
@@ -146,6 +147,8 @@ command | is_tray_icon_set | system:read |  | query | desktop,http |  |
 command | is_widget_icon_set | system:read |  | query | desktop,http |  |
 command | issue_http_launch_code | remote:write |  | mutation | desktop,local,ubus | http_server |
 command | list_config_backups | settings:read | sensitive | query | desktop,ubus |  |
+command | list_core_slots | system:read | sensitive | query | desktop,http |  |
+command | list_core_slots_summary | system:read |  | query | desktop,http |  |
 command | list_local_networks | remote:read |  | query | desktop,local,ubus |  |
 command | list_log_files | logs:read |  | query | desktop,http,local,ubus |  |
 command | list_remote_access_tokens | remote:read |  | query | desktop,local,ubus |  |
@@ -197,6 +200,7 @@ command | query_traffic_usage_by_keys | traffic:read |  | query | desktop,http,l
 command | quit_application | system:write |  | mutation | desktop | lifecycle |
 command | read_clipboard_text | system:read | sensitive | query | desktop | clipboard |
 command | read_profile_file | profile:read | sensitive | query | desktop,http,local,ubus |  |
+command | refresh_core_catalog | system:write |  | mutation | desktop |  |
 command | remove_storage_item | settings:write |  | mutation | desktop,http,local,ubus |  |
 command | reorder_profile | profile:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | reorder_profiles_by_list | profile:write |  | mutation | desktop,http,local,ubus |  | presentation
@@ -228,6 +232,7 @@ command | select_proxy | proxy:write |  | mutation | desktop,http,local,ubus |  
 command | set_activity_notifications | system:write |  | mutation | desktop,ubus | notification |
 command | set_clash_ws_recording | traffic:write |  | mutation | desktop,http,local,ubus |  |
 command | set_cli_user_path | system:write |  | mutation | desktop | os_integration |
+command | set_core_variant | system:write |  | mutation | desktop |  |
 command | set_global_transforms | profile:write |  | mutation | desktop,http,local,ubus |  | elevation,os_integration,presentation
 command | set_hotkeys | system:write |  | mutation | desktop |  | hotkey
 command | set_logo_easter_egg_preview | system:write |  | mutation | desktop | presentation |
@@ -260,7 +265,7 @@ command | test_stun_server | settings:write |  | mutation | desktop,ubus |  |
 command | test_sync_connection | settings:write |  | mutation | desktop |  |
 command | uninstall_service | system:write |  | mutation | desktop | elevation | presentation
 command | unsubscribe_clash_connection_details | traffic:read |  | mutation | desktop | caller_webview |
-command | update_core | system:write |  | mutation | desktop |  | elevation,presentation
+command | update_core | system:write |  | mutation | desktop |  | presentation
 command | update_profile | profile:write |  | mutation | desktop,http,local,ubus |  | elevation,os_integration,presentation
 command | update_proxy_provider | profile:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | update_service | system:write |  | mutation | desktop | elevation | presentation

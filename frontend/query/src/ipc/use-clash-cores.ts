@@ -1,8 +1,11 @@
-import { kebabCase } from 'es-toolkit'
 import { RpcFailure } from '@nyanpasu/rpc'
 import type {
+  CatalogSlot_Serialize,
+  CatalogSlotSummary_Serialize,
   ClashCore_Deserialize,
   ClashCore_Serialize,
+  CoreSlot_Serialize,
+  CoreSlotSummary_Serialize,
 } from '@nyanpasu/rpc/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
@@ -24,9 +27,26 @@ export type ClashCoresDetail = {
   currentVersion: string
   latestVersion?: string
   versionReadError?: boolean
+  slot?: CoreSlotSummary_Serialize
+  installedTags?: string[]
+  ignoredLooseCopy?: boolean
+  offer?: CatalogSlotSummary_Serialize
+  catalog?: CatalogSlot_Serialize
 }
 
-export const useClashCores = () => {
+const managerKey = ['coreManager'] as const
+
+async function readIfSupported<T>(read: () => Promise<T>) {
+  try {
+    return await read()
+  } catch (error) {
+    if (error instanceof RpcFailure && error.envelope.kind === 'unsupported')
+      return
+    throw error
+  }
+}
+
+export const useClashCores = ({ details = true, enabled = true } = {}) => {
   const api = useQueryApi()
   const queryClient = useQueryClient()
   const coreQueryKey = api.queries.getCoreVersion('mihomo').queryKey.slice(0, 1)
@@ -36,94 +56,81 @@ export const useClashCores = () => {
   const agentSkillsSummaryQueryKey = api.queries
     .getCoreAgentSkillsSummary('mihomo')
     .queryKey.slice(0, 1)
-  const fetchLatestCoreVersions = api.queries.fetchLatestCoreVersions()
+  const refreshCommand = api.mutations.refreshCoreCatalog()
+  const variantCommand = api.mutations.setCoreVariant()
+  const invalidateManager = () =>
+    queryClient.invalidateQueries({ queryKey: managerKey })
   const updateCoreCommand = api.mutations.updateCore()
   const changeClashCoreCommand = api.mutations.changeClashCore()
   const restartSidecarCommand = api.mutations.restartSidecar()
 
   const query = useQuery({
-    queryKey: coreQueryKey,
-    // Reading a version runs that core's binary; versions change only through
-    // the update and switch mutations, which refetch them.
+    queryKey: [...managerKey, details],
+    enabled,
     staleTime: Infinity,
     queryFn: async () => {
-      // A host that offers no version reads (LuCI, headless) refuses every core.
-      let versionsUnsupported = false
-
-      return await Object.keys(ClashCores).reduce(
-        async (acc, key) => {
-          const result = await acc
-          if (versionsUnsupported) {
-            result[key as ClashCore_Serialize] = {
-              name: ClashCores[key as ClashCore_Serialize],
-              currentVersion: 'N/A',
-            }
-            return result
+      const slots:
+        (CoreSlot_Serialize | CoreSlotSummary_Serialize)[] | undefined =
+        await readIfSupported(async () =>
+          details
+            ? await invokeQuery(api.queries.listCoreSlots())
+            : await invokeQuery(api.queries.listCoreSlotsSummary()),
+        )
+      // A bad or missing cache must never hide the installed programs.
+      let catalog: (CatalogSlot_Serialize | CatalogSlotSummary_Serialize)[] = []
+      if (slots) {
+        try {
+          const offers = details
+            ? await invokeQuery(api.queries.inspectCoreCatalog())
+            : await invokeQuery(api.queries.inspectCoreCatalogSummary())
+          catalog = offers ?? []
+        } catch (error) {
+          if (!(
+            error instanceof RpcFailure && error.envelope.kind === 'unsupported'
+          )) {
+            console.error('Failed to read the verified core catalog', error)
           }
-          try {
-            const currentVersion =
-              (await invokeQuery(
-                api.queries.getCoreVersion(key as ClashCore_Deserialize),
-              )) ?? 'N/A'
-
-            result[key as ClashCore_Serialize] = {
-              name: ClashCores[key as ClashCore_Serialize],
-              currentVersion,
-            }
-          } catch (e) {
-            if (e instanceof RpcFailure && e.envelope.kind === 'unsupported') {
-              versionsUnsupported = true
-              result[key as ClashCore_Serialize] = {
-                name: ClashCores[key as ClashCore_Serialize],
-                currentVersion: 'N/A',
-              }
-              return result
-            }
-            console.error('failed to fetch core version', e)
-            result[key as ClashCore_Serialize] = {
-              name: ClashCores[key as ClashCore_Serialize],
-              currentVersion: 'N/A',
-              versionReadError: true,
-            }
-          }
-          return result
-        },
-        Promise.resolve({} as ClashCoresInfo),
-      )
+        }
+      }
+      const result = {} as ClashCoresInfo
+      for (const core of Object.keys(ClashCores) as ClashCore_Serialize[]) {
+        const local = slots?.find(
+          (row) => ('summary' in row ? row.summary : row).core === core,
+        )
+        const remote = catalog.find(
+          (row) => ('summary' in row ? row.summary : row).core === core,
+        )
+        const slot = local && 'summary' in local ? local.summary : local
+        const offer = remote && 'summary' in remote ? remote.summary : remote
+        result[core] = {
+          name: ClashCores[core],
+          currentVersion: slot?.version ?? 'N/A',
+          versionReadError: slot && slot.source === 'invalid',
+          latestVersion: offer?.version ?? undefined,
+          slot,
+          offer,
+          catalog: remote && 'summary' in remote ? remote : undefined,
+          installedTags:
+            local && 'summary' in local ? local.installed_tags : undefined,
+          ignoredLooseCopy:
+            local && 'summary' in local ? local.ignored_loose_copy : undefined,
+        }
+      }
+      return result
     },
   })
 
   const fetchRemote = useMutation({
-    mutationKey: fetchLatestCoreVersions.queryKey,
-    mutationFn: async () => {
-      const results = await invokeQuery(fetchLatestCoreVersions)
+    mutationKey: refreshCommand.mutationKey,
+    mutationFn: () => invokeMutation(refreshCommand),
+    onSuccess: invalidateManager,
+  })
 
-      if (!results) {
-        return
-      }
-
-      const currentData = queryClient.getQueryData(
-        coreQueryKey,
-      ) as ClashCoresInfo
-
-      if (currentData && results) {
-        const updatedData = { ...currentData }
-
-        Object.entries(results).forEach(([_key, latestVersion]) => {
-          const key = kebabCase(_key)
-
-          if (updatedData[key as ClashCore_Serialize]) {
-            updatedData[key as ClashCore_Serialize] = {
-              ...updatedData[key as ClashCore_Serialize],
-              latestVersion,
-            }
-          }
-        })
-
-        queryClient.setQueryData(coreQueryKey, updatedData)
-      }
-      return results
-    },
+  const setVariant = useMutation({
+    mutationKey: variantCommand.mutationKey,
+    mutationFn: (input: { coreType: ClashCore_Serialize; tags: string[] }) =>
+      invokeMutation(variantCommand, input),
+    onSuccess: invalidateManager,
   })
 
   const updateCore = useMutation({
@@ -143,6 +150,7 @@ export const useClashCores = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: coreQueryKey })
+      invalidateManager()
       queryClient.invalidateQueries({
         queryKey: api.queries.getAppSettings().queryKey,
       })
@@ -171,6 +179,7 @@ export const useClashCores = () => {
   // `updateCore` resolves, so its caller refetches once the updater is done.
   const refetchVersions = () =>
     Promise.all([
+      invalidateManager(),
       queryClient.invalidateQueries({ queryKey: coreQueryKey }),
       queryClient.invalidateQueries({ queryKey: agentSkillsQueryKey }),
       queryClient.invalidateQueries({ queryKey: agentSkillsSummaryQueryKey }),
@@ -184,6 +193,7 @@ export const useClashCores = () => {
     upsert,
     restartSidecar,
     fetchRemote,
+    setVariant,
     refetchVersions,
   }
 }

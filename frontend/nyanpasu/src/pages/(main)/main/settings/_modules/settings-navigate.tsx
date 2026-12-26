@@ -107,7 +107,7 @@ export default function SettingsNavigate() {
   const canOpenService = canCall('status_service')
   // Switching cores needs no remote version list, which a LuCI dialog lacks.
   const canOpenCoreManager =
-    canCall('change_clash_core') || canCall('fetch_latest_core_versions')
+    canCall('change_clash_core') || canCall('list_core_slots_summary')
   const canReadClashConfig = canCall('get_clash_config')
   const canReadControl = canReadClashConfig || canCall('get_clash_info')
   const canReadRuntime = canReadClashConfig && canCall('get_profiles')

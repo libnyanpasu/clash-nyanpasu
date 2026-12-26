@@ -33,6 +33,7 @@ mod clash_api;
 pub(crate) mod clash_config;
 mod clash_streams;
 pub mod configuration_status;
+pub mod core_catalog;
 pub mod core_lifecycle;
 mod core_run_intent;
 pub mod effects;
@@ -389,6 +390,7 @@ struct NyanpasuClientInner {
     streams: crate::clash::ws::StreamsClient,
     traffic: Option<TrafficClient>,
     updater: nyanpasu_updater::UpdaterClient,
+    variant_write: tokio::sync::Mutex<()>,
     core_versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     app_updater: app_update::AppUpdateClient,
     changelog_http: Arc<dyn ChangelogHttp>,
@@ -949,6 +951,7 @@ impl NyanpasuClient {
                 streams,
                 traffic,
                 updater,
+                variant_write: Default::default(),
                 core_versions,
                 app_updater,
                 changelog_http,
@@ -1560,12 +1563,6 @@ impl NyanpasuClient {
             self.inner.core_versions.read(core).await,
             nyanpasu_runtime_values::runtime_error::ReadCoreVersionSnafu,
         )
-    }
-
-    pub async fn fetch_latest_core_versions(
-        &self,
-    ) -> Result<nyanpasu_updater::ManifestVersionLatest> {
-        Ok(self.inner.updater.fetch_latest().await?)
     }
 
     pub async fn download_core_update(

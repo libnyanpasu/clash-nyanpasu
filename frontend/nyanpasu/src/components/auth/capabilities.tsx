@@ -43,11 +43,9 @@ export function canCallCommand(
 ): boolean {
   const command = snapshot.commands.find((item) => item.name === name)
   if (!command || !command.allowed) return false
-  const isDesktop = snapshot.principal.kind === 'desktop'
-  const permission: PermissionName = `${command.permission.resource}:${command.permission.access}`
-  return (
-    permits(snapshot.permissions, permission) &&
-    (!permission.startsWith('remote:') || isDesktop)
+  return permits(
+    snapshot.permissions,
+    `${command.permission.resource}:${command.permission.access}`,
   )
 }
 
@@ -76,12 +74,10 @@ export function useCapabilities() {
   return useMemo(() => {
     const { principal, role, permissions, transport, commands, server } =
       snapshot
-    // `remote` controls exist only in the desktop app.
     const isDesktop = principal.kind === 'desktop'
     const isHeadless = server.kind === 'headless'
     const hasPermission = (permission: PermissionName) =>
-      permits(permissions, permission) &&
-      (!permission.startsWith('remote:') || isDesktop)
+      permits(permissions, permission)
     const byName = new Map(commands.map((command) => [command.name, command]))
 
     return {

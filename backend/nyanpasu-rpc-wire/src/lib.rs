@@ -13,6 +13,7 @@ pub mod frame;
 pub mod client;
 
 pub use describe::{
-    CommandEffect, DescribedCommand, RpcDescribeResponse, RpcTarget, ServerInfo, ServerKind,
+    CommandEffect, DescribedCommand, RpcDescribeResponse, RpcTarget, ServerHost, ServerInfo,
+    ServerKind,
 };
 pub use error::{RpcError, RpcErrorKind};

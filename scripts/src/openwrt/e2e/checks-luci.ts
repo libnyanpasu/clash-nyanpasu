@@ -14,7 +14,7 @@ import {
   type E2eContext,
 } from './helpers.ts'
 
-const VIEWS = ['overview', 'access', 'system']
+const VIEWS = ['overview', 'system']
 const APP_PATH = '/cgi-bin/luci/admin/services/nyanpasu/app'
 
 async function luciLogin(

@@ -27,6 +27,7 @@ import type { HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useRemoteAccessTokens } from '@nyanpasu/query'
 import { ASSIGNABLE_ROLES, ROLE_PERMISSIONS } from '@nyanpasu/rpc'
 import type { CreatedRemoteAccessToken, Grant } from '@nyanpasu/rpc/types'
@@ -61,7 +62,17 @@ function expiryLabel(id: ExpiryId) {
 /** A role, or `custom` for a hand-picked permission map. */
 type GrantChoice = (typeof ASSIGNABLE_ROLES)[number] | 'custom'
 
+const GRANT_CHOICES: readonly GrantChoice[] = [...ASSIGNABLE_ROLES, 'custom']
+
+/** The router's policy grants a token no more than these. */
+const OPENWRT_GRANT_CHOICES: readonly GrantChoice[] = ['viewer', 'operator']
+
 const DEFAULT_CHOICE: GrantChoice = 'viewer'
+
+const grantChoiceLabel = (choice: GrantChoice) =>
+  choice === 'custom'
+    ? m.settings_remote_access_role_custom()
+    : ROLE_LABELS[choice]()
 
 /** What each choice is for; the grid below it shows exactly what it grants. */
 const GRANT_DESCRIPTIONS = {
@@ -75,6 +86,9 @@ const GRANT_DESCRIPTIONS = {
 function CreateTokenDialog() {
   const { setOpen } = useDialog()
   const { create } = useRemoteAccessTokens()
+  const choices = useMatchesPlatform('openwrt')
+    ? OPENWRT_GRANT_CHOICES
+    : GRANT_CHOICES
 
   const [name, setName] = useState('')
   const [choice, setChoice] = useState<GrantChoice>(DEFAULT_CHOICE)
@@ -235,15 +249,11 @@ function CreateTokenDialog() {
                   </SelectTrigger>
 
                   <SelectContent>
-                    {ASSIGNABLE_ROLES.map((role) => (
-                      <SelectItem key={role} value={role}>
-                        {ROLE_LABELS[role]()}
+                    {choices.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {grantChoiceLabel(option)}
                       </SelectItem>
                     ))}
-
-                    <SelectItem value="custom">
-                      {m.settings_remote_access_role_custom()}
-                    </SelectItem>
                   </SelectContent>
                 </Select>
 

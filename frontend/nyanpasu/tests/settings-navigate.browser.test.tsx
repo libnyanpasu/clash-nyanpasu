@@ -16,8 +16,13 @@ import {
   hideDebugPage,
   unlockDebugPage,
 } from '../src/pages/(main)/main/settings/_modules/debug-visibility'
+import { isAbsentOnOpenwrt } from '../src/pages/(main)/main/settings/_modules/openwrt-settings'
 import SettingsNavigate from '../src/pages/(main)/main/settings/_modules/settings-navigate'
-import { AllPermissions, withPermissions } from './all-permissions'
+import {
+  AllPermissions,
+  LuciPermissions,
+  withPermissions,
+} from './all-permissions'
 import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
 const state = vi.hoisted(() => ({
@@ -172,7 +177,36 @@ test('a caller that may not read the documents a page edits is not offered it', 
   }
 })
 
-test('Remote Access is offered to the desktop app alone', async () => {
+test('a router offers no page about features it does not have', async () => {
+  const view = await renderAt('/main/settings/about', LuciPermissions, {
+    ...browser,
+    backendHost: 'openwrt',
+  })
+
+  await expect
+    .element(item(view, m.settings_label_remote_access_description()))
+    .toBeInTheDocument()
+  for (const label of [
+    m.settings_label_storage_description(),
+    m.settings_label_core_manager_description(),
+  ]) {
+    await expect.element(item(view, label)).toBeInTheDocument()
+  }
+
+  const links = Array.from(view.container.querySelectorAll('a')).map(
+    (link) => link.getAttribute('href') ?? '',
+  )
+  expect(links.filter(isAbsentOnOpenwrt)).toEqual([])
+})
+
+test('only the pages a router lacks, and those below them, are refused', () => {
+  expect(isAbsentOnOpenwrt('/main/settings/nyanpasu/tray')).toBe(true)
+  expect(isAbsentOnOpenwrt('/main/settings/sync/conflicts')).toBe(true)
+  expect(isAbsentOnOpenwrt('/main/settings/system/proxy')).toBe(false)
+  expect(isAbsentOnOpenwrt('/main/settings/system/service-x')).toBe(false)
+})
+
+test('Remote Access is not offered over HTTP', async () => {
   const desktop = await renderAt('/main/settings/about/developer-debug')
   await expect
     .element(item(desktop, m.settings_label_remote_access_description()))
@@ -245,7 +279,11 @@ test('Integrations follows Remote Access and is offered to the WebUI too', async
 })
 
 test('the WebUI does not offer Storage', async () => {
-  const view = await renderAt('/main/settings/about', AllPermissions, browser)
+  const view = await renderAt(
+    '/main/settings/about',
+    withPermissions({ settings: 'write', logs: 'read' }),
+    browser,
+  )
 
   await expect
     .element(item(view, m.settings_label_logs_description()))

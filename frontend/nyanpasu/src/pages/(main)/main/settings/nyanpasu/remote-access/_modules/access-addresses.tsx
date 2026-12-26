@@ -5,6 +5,7 @@ import { CopyButton } from '@nyanpasu/ui/copy-button'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useLocalNetworks, useRemoteAccess } from '@nyanpasu/query'
 import {
   ItemLabel,
@@ -13,13 +14,16 @@ import {
   SettingsCard,
   SettingsCardContent,
 } from '../../../../_modules/settings-card'
+import OpenRouterWebUi from './open-router-web-ui'
 
 /**
  * The addresses the running server answers at: this computer's loopback, then every address of
- * this computer the listen scope reaches. Shown only while the server listens.
+ * this computer the listen scope reaches. A router's loopback is left out, since the visitor's
+ * browser would look for it on their own computer. Shown only while the server listens.
  */
 export default function AccessAddresses() {
   const { status, http, openInBrowser } = useRemoteAccess()
+  const isOpenwrt = useMatchesPlatform('openwrt')
   const [error, setError] = useState<string | null>(null)
 
   const listen = http?.listen ?? 'local'
@@ -42,10 +46,14 @@ export default function AccessAddresses() {
           ({ network }) => listen === 'any' || lanAllow.includes(network),
         )
   const addresses = [
-    {
-      url: `${scheme}://127.0.0.1:${port}/`,
-      detail: m.settings_remote_access_address_this_computer(),
-    },
+    ...(isOpenwrt
+      ? []
+      : [
+          {
+            url: `${scheme}://127.0.0.1:${port}/`,
+            detail: m.settings_remote_access_address_this_computer(),
+          },
+        ]),
     ...reached.map(({ address, interface: name }) => ({
       url: `${scheme}://${address}:${port}/`,
       detail: name,
@@ -72,7 +80,9 @@ export default function AccessAddresses() {
 
           <ItemLabelDescription>
             {listen === 'local'
-              ? m.settings_remote_access_addresses_local_description()
+              ? isOpenwrt
+                ? m.settings_remote_access_addresses_router_description()
+                : m.settings_remote_access_addresses_local_description()
               : m.settings_remote_access_addresses_network_description()}
           </ItemLabelDescription>
         </ItemLabel>
@@ -103,21 +113,25 @@ export default function AccessAddresses() {
           ))}
         </ul>
 
-        <div>
-          <Button
-            variant="flat"
-            data-slot="remote-access-open"
-            disabled={openInBrowser.isPending}
-            onClick={() => {
-              setError(null)
-              openInBrowser.mutate(undefined, {
-                onError: (failure) => setError(formatError(failure)),
-              })
-            }}
-          >
-            {m.settings_remote_access_open()}
-          </Button>
-        </div>
+        {isOpenwrt ? (
+          <OpenRouterWebUi port={port} />
+        ) : (
+          <div>
+            <Button
+              variant="flat"
+              data-slot="remote-access-open"
+              disabled={openInBrowser.isPending}
+              onClick={() => {
+                setError(null)
+                openInBrowser.mutate(undefined, {
+                  onError: (failure) => setError(formatError(failure)),
+                })
+              }}
+            >
+              {m.settings_remote_access_open()}
+            </Button>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="text-error text-sm">

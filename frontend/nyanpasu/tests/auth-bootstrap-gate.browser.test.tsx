@@ -281,10 +281,10 @@ test('useCapabilities enforces permissions and per-command allowance', async () 
     .toBeInTheDocument()
 })
 
-test('remote permissions are available only to the desktop principal', async () => {
+test('remote permissions follow what the server describes, whoever calls', async () => {
   const permissions = { profile: 'read', remote: 'write' } as const
   const remote = await renderProbe(
-    snapshot({ permissions }),
+    snapshot({ permissions: { profile: 'read' } }),
     (c) =>
       `remote:${c.hasPermission('remote:write')}:${c.isReadOnly('remote:write')}`,
   )
@@ -292,6 +292,18 @@ test('remote permissions are available only to the desktop principal', async () 
     .element(remote.getByText('remote:false:true'))
     .toBeInTheDocument()
   await remote.unmount()
+
+  const luci = await renderProbe(
+    snapshot({
+      permissions,
+      transport: 'ubus',
+      principal: { kind: 'local_socket', user: '0' },
+    }),
+    (c) =>
+      `luci:${c.isDesktop}:${c.hasPermission('remote:write')}:${c.isReadOnly('remote:write')}`,
+  )
+  await expect.element(luci.getByText('luci:false:true:false')).toBeVisible()
+  await luci.unmount()
 
   const desktop = await renderProbe(
     snapshot({ permissions, principal: { kind: 'desktop', window: 'main' } }),

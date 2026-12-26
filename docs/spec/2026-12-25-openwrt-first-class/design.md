@@ -427,7 +427,7 @@ service 的修改在 `nyanpasu-runtime` 仓库先行，合并后本仓库再更�
 
 - PR 5 必须一次完成 service 与 netd 的交替，否则两套规则会同时存在。提交仍按职责拆分。
 - PR 1 至 PR 3 期间内核仍由 server 以 650 运行，代理功能与现在相同。TUN 磁贴目前没有平台限制，PR 3 用 `<Platform unless="openwrt">` 隐藏它和 TUN 快捷方式；PR 5 再同时开放 TUN、透明代理、DNS 劫持和访问控制的界面。
-- 每个 PR 合并后 nightly 都可安装和使用。`overview.js` 仍用的 `remote_status`、`tls_info`、`export_ca_pem`、`webui_launch` 留到 PR 6。版本依赖放在 PR 1，因为 PR 2、PR 3 就会删除旧 LuCI 包所用的 rpcd 方法。
+- 每个 PR 合并后 nightly 都可安装和使用。`remote_status`、`tls_info`、`export_ca_pem`、`webui_launch` 只有 `access.js` 使用，随它在 PR 3 删除。版本依赖放在 PR 1，因为 PR 2、PR 3 就会删除旧 LuCI 包所用的 rpcd 方法。
 
 ## 10. 验证
 

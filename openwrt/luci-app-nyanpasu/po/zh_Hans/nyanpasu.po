@@ -9,9 +9,6 @@ msgstr "Nyanpasu"
 msgid "Overview"
 msgstr "概览"
 
-msgid "Remote access"
-msgstr "远程访问"
-
 msgid "Settings"
 msgstr "设置"
 
@@ -29,12 +26,6 @@ msgstr "已停止"
 
 msgid "Unknown"
 msgstr "未知"
-
-msgid "Enabled"
-msgstr "已启用"
-
-msgid "Disabled"
-msgstr "已禁用"
 
 msgid "Close"
 msgstr "关闭"
@@ -204,131 +195,14 @@ msgstr "允许通过 HTTP 打开应用"
 msgid "For testing only. Your LuCI session and subscription links are sent unencrypted."
 msgstr "仅供测试。LuCI 会话和订阅链接会明文传输。"
 
-msgid "Read-only"
-msgstr "只读"
-
-msgid "Read and control"
-msgstr "读取和控制"
-
-msgid "Custom"
-msgstr "自定义"
-
-msgid "Can read nodes, profiles including subscription links, the merged configuration, stored app data, logs and connection history."
-msgstr "可以查看节点、配置（包括订阅链接）、合并后的完整配置、应用存储的数据、日志和连接记录。"
-
-msgid "Everything read-only access allows, and also switching nodes, editing profiles, closing connections and changing non-system settings."
-msgstr "除只读权限外，还可以切换节点、修改配置、断开连接，以及更改非系统设置。"
-
-msgid "There is no certificate yet. Enable remote access and check the router clock."
-msgstr "还没有证书。请启用远程访问，并检查路由器的时间。"
-
-msgid "Reset certificate"
-msgstr "重置证书"
-
-msgid "Every device has to install and trust the new certificate again."
-msgstr "重置后，所有设备都要重新安装并信任新证书。"
-
 msgid "Reset"
 msgstr "重置"
-
-msgid "Open LuCI over HTTPS first."
-msgstr "请先通过 HTTPS 访问 LuCI。"
-
-msgid "The browser blocked the new tab. Allow popups for LuCI and retry."
-msgstr "浏览器拦截了新标签页。请允许 LuCI 弹出窗口后重试。"
-
-msgid "Remote access is not running."
-msgstr "远程访问未运行。"
-
-msgid "New token"
-msgstr "新建令牌"
 
 msgid "Name"
 msgstr "名称"
 
-msgid "Role"
-msgstr "权限"
-
-msgid "Token created"
-msgstr "令牌已创建"
-
-msgid "Copy it now. It will not be shown again."
-msgstr "请立即复制，之后不会再显示。"
-
-msgid "Create"
-msgstr "创建"
-
-msgid "Use Clash Nyanpasu from a browser or another client without LuCI. Leave it off if you do not need it."
-msgstr "不经过 LuCI，直接在浏览器或其他客户端里使用。不需要时保持关闭。"
-
 msgid "Enable"
 msgstr "启用"
 
-msgid "Accept connections from"
-msgstr "接受来自以下位置的连接"
-
-msgid "This router only"
-msgstr "仅这台路由器"
-
-msgid "Local network"
-msgstr "局域网"
-
-msgid "Port"
-msgstr "端口"
-
-msgid "Allowed networks"
-msgstr "允许的网段"
-
-msgid "Detected: %s"
-msgstr "检测到：%s"
-
-msgid "No local network detected."
-msgstr "未检测到局域网。"
-
-msgid "Serve the web interface"
-msgstr "提供网页界面"
-
-msgid "When off, only clients with a token can connect."
-msgstr "关闭后，只能用客户端和令牌连接。"
-
-msgid "Start the service to manage remote access."
-msgstr "服务未运行，启动后才能管理远程访问。"
-
-msgid "Sign in with write access to manage remote access."
-msgstr "使用有写入权限的账户登录后才能管理远程访问。"
-
-msgid "Web interface"
-msgstr "网页界面"
-
 msgid "Open"
 msgstr "打开"
-
-msgid "Certificate"
-msgstr "证书"
-
-msgid "Install and trust it on each device before the first visit."
-msgstr "首次访问前，在每台设备上安装并信任。"
-
-msgid "SHA-256 fingerprint"
-msgstr "SHA-256 指纹"
-
-msgid "Not generated yet"
-msgstr "尚未生成"
-
-msgid "Revoke"
-msgstr "撤销"
-
-msgid "Token, %s"
-msgstr "令牌，%s"
-
-msgid "Browser session"
-msgstr "浏览器会话"
-
-msgid "Connect a device"
-msgstr "连接设备"
-
-msgid "Tokens and sessions"
-msgstr "令牌与会话"
-
-msgid "No tokens or sessions."
-msgstr "没有令牌或会话。"

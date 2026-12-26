@@ -10,6 +10,7 @@ import {
 import { Switch } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { Platform, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useLocalNetworks, useRemoteAccess } from '@nyanpasu/query'
 import { ANONYMOUS_PERMISSIONS_LIMIT } from '@nyanpasu/rpc'
 import type {
@@ -36,6 +37,9 @@ import PortSettings from './port-settings'
 
 const LISTEN_SCOPES = ['local', 'lan', 'any'] as const satisfies HttpListen[]
 
+// The router's policy refuses the rest: it faces the internet, so it never listens everywhere.
+const OPENWRT_LISTEN_SCOPES = ['local', 'lan'] as const satisfies HttpListen[]
+
 const AUTH_MODES = [
   'required',
   'optional',
@@ -49,6 +53,7 @@ const AUTH_MODES = [
 export default function ServerSettings() {
   const { status, http, update } = useRemoteAccess()
   const networks = useLocalNetworks({ enabled: http != null })
+  const isOpenwrt = useMatchesPlatform('openwrt')
   const [error, setError] = useState<string | null>(null)
 
   const reportFailure = (value: unknown) => setError(formatError(value))
@@ -65,7 +70,9 @@ export default function ServerSettings() {
   } satisfies Record<NonNullable<HttpServerStatus['fault']>, string>
 
   const listenLabels = {
-    local: m.settings_remote_access_listen_local(),
+    local: isOpenwrt
+      ? m.settings_remote_access_listen_router()
+      : m.settings_remote_access_listen_local(),
     lan: m.settings_remote_access_listen_lan(),
     any: m.settings_remote_access_listen_any(),
   } satisfies Record<HttpListen, string>
@@ -76,6 +83,7 @@ export default function ServerSettings() {
   } satisfies Record<HttpAuthentication, string>
 
   const loaded = http != null
+  const listenScopes = isOpenwrt ? OPENWRT_LISTEN_SCOPES : LISTEN_SCOPES
   const locked = !loaded || update.isPending
   const listen = http?.listen ?? 'local'
   const auth = http?.auth ?? 'required'
@@ -119,7 +127,9 @@ export default function ServerSettings() {
                 </ItemLabelText>
 
                 <ItemLabelDescription>
-                  {m.settings_remote_access_enabled_description()}
+                  {isOpenwrt
+                    ? m.settings_remote_access_enabled_router_description()
+                    : m.settings_remote_access_enabled_description()}
                 </ItemLabelDescription>
               </ItemLabel>
 
@@ -197,15 +207,18 @@ export default function ServerSettings() {
                 </ItemLabelDescription>
               </ItemLabel>
 
-              <Switch
-                aria-label={m.settings_remote_access_tls_title()}
-                checked={http?.tls === 'self_signed'}
-                // A network scope cannot run without HTTPS.
-                disabled={locked || listen !== 'local'}
-                onCheckedChange={(on) =>
-                  change({ tls: on ? 'self_signed' : 'http' })
-                }
-              />
+              {/* A router always serves HTTPS. */}
+              <Platform unless="openwrt">
+                <Switch
+                  aria-label={m.settings_remote_access_tls_title()}
+                  checked={http?.tls === 'self_signed'}
+                  // A network scope cannot run without HTTPS.
+                  disabled={locked || listen !== 'local'}
+                  onCheckedChange={(on) =>
+                    change({ tls: on ? 'self_signed' : 'http' })
+                  }
+                />
+              </Platform>
             </ItemContainer>
 
             {http?.tls === 'self_signed' && <CertificateSettings />}
@@ -242,7 +255,7 @@ export default function ServerSettings() {
                 </SelectTrigger>
 
                 <SelectContent>
-                  {LISTEN_SCOPES.map((scope) => (
+                  {listenScopes.map((scope) => (
                     <SelectItem
                       key={scope}
                       value={scope}
@@ -279,88 +292,93 @@ export default function ServerSettings() {
           </SettingsCardContent>
         </SettingsCard>
 
-        <SettingsCard>
-          <SettingsCardContent>
-            <ItemContainer data-slot="remote-access-auth">
-              <ItemLabel>
-                <ItemLabelText>
-                  {m.settings_remote_access_auth_title()}
-                </ItemLabelText>
+        {/* Everyone signs in on a router. */}
+        <Platform unless="openwrt">
+          <SettingsCard>
+            <SettingsCardContent>
+              <ItemContainer data-slot="remote-access-auth">
+                <ItemLabel>
+                  <ItemLabelText>
+                    {m.settings_remote_access_auth_title()}
+                  </ItemLabelText>
 
-                <ItemLabelDescription>
-                  {listen === 'local'
-                    ? m.settings_remote_access_auth_description()
-                    : m.settings_remote_access_auth_optional_unavailable()}
-                </ItemLabelDescription>
-              </ItemLabel>
+                  <ItemLabelDescription>
+                    {listen === 'local'
+                      ? m.settings_remote_access_auth_description()
+                      : m.settings_remote_access_auth_optional_unavailable()}
+                  </ItemLabelDescription>
+                </ItemLabel>
 
-              <Select
-                variant="chip"
-                disabled={locked}
-                value={auth}
-                onValueChange={(next) => {
-                  if (next !== auth) {
-                    change({ auth: next as HttpAuthentication })
-                  }
-                }}
-              >
-                <SelectTrigger
-                  aria-label={m.settings_remote_access_auth_title()}
+                <Select
+                  variant="chip"
+                  disabled={locked}
+                  value={auth}
+                  onValueChange={(next) => {
+                    if (next !== auth) {
+                      change({ auth: next as HttpAuthentication })
+                    }
+                  }}
                 >
-                  <SelectValue />
-                </SelectTrigger>
+                  <SelectTrigger
+                    aria-label={m.settings_remote_access_auth_title()}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
 
-                <SelectContent>
-                  {AUTH_MODES.map((mode) => (
-                    <SelectItem
-                      key={mode}
-                      value={mode}
-                      disabled={mode === 'optional' && listen !== 'local'}
-                    >
-                      {authLabels[mode]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </ItemContainer>
+                  <SelectContent>
+                    {AUTH_MODES.map((mode) => (
+                      <SelectItem
+                        key={mode}
+                        value={mode}
+                        disabled={mode === 'optional' && listen !== 'local'}
+                      >
+                        {authLabels[mode]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </ItemContainer>
 
-            {auth === 'optional' && (
-              <>
-                <Alert
-                  tone="error"
-                  role="note"
-                  data-slot="remote-access-auth-optional-warning"
-                >
-                  {m.settings_remote_access_auth_optional_warning()}
-                </Alert>
+              {auth === 'optional' && (
+                <>
+                  <Alert
+                    tone="error"
+                    role="note"
+                    data-slot="remote-access-auth-optional-warning"
+                  >
+                    {m.settings_remote_access_auth_optional_warning()}
+                  </Alert>
 
-                <div
-                  className="flex flex-col gap-3"
-                  data-slot="remote-access-anonymous-permissions"
-                >
-                  <ItemLabel>
-                    <ItemLabelText>
-                      {m.settings_remote_access_anonymous_permissions_title()}
-                    </ItemLabelText>
+                  <div
+                    className="flex flex-col gap-3"
+                    data-slot="remote-access-anonymous-permissions"
+                  >
+                    <ItemLabel>
+                      <ItemLabelText>
+                        {m.settings_remote_access_anonymous_permissions_title()}
+                      </ItemLabelText>
 
-                    <ItemLabelDescription>
-                      {m.settings_remote_access_anonymous_permissions_description()}
-                    </ItemLabelDescription>
-                  </ItemLabel>
+                      <ItemLabelDescription>
+                        {m.settings_remote_access_anonymous_permissions_description()}
+                      </ItemLabelDescription>
+                    </ItemLabel>
 
-                  <PermissionGrid
-                    value={anonymousPermissions}
-                    limit={ANONYMOUS_PERMISSIONS_LIMIT}
-                    disabled={locked}
-                    onChange={(next) => change({ anonymous_permissions: next })}
-                  />
+                    <PermissionGrid
+                      value={anonymousPermissions}
+                      limit={ANONYMOUS_PERMISSIONS_LIMIT}
+                      disabled={locked}
+                      onChange={(next) =>
+                        change({ anonymous_permissions: next })
+                      }
+                    />
 
-                  <GrantReach held={anonymousPermissions} />
-                </div>
-              </>
-            )}
-          </SettingsCardContent>
-        </SettingsCard>
+                    <GrantReach held={anonymousPermissions} />
+                  </div>
+                </>
+              )}
+            </SettingsCardContent>
+          </SettingsCard>
+        </Platform>
       </SettingsGroup>
     </div>
   )

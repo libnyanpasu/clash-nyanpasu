@@ -13,7 +13,11 @@ import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
 import { useLockFn } from '@nyanpasu/hooks'
-import { PlatformDesktop, PlatformLinux } from '@nyanpasu/platform/react'
+import {
+  Platform,
+  PlatformDesktop,
+  PlatformLinux,
+} from '@nyanpasu/platform/react'
 import {
   useNetworkAutomation,
   useSetting,
@@ -184,13 +188,22 @@ const CurrentProxy = () => {
         <SettingsCard>
           <SettingsCardContent>
             <CurrentSystemProxy />
-            <PlatformLinux>
-              <TransparentProxyDiagnostics />
-            </PlatformLinux>
           </SettingsCardContent>
         </SettingsCard>
       </ItemGroup>
     </ItemSection>
+  )
+}
+
+const TransparentProxyStatus = () => {
+  return (
+    <ItemGroup data-slot="transparent-proxy-diagnostics-container">
+      <SettingsCard>
+        <SettingsCardContent>
+          <TransparentProxyDiagnostics />
+        </SettingsCardContent>
+      </SettingsCard>
+    </ItemGroup>
   )
 }
 
@@ -200,21 +213,33 @@ function RouteComponent() {
       <PageTitle />
 
       <div className="space-y-4 px-4 pb-4">
-        <ProxyCapture />
+        <Platform unless="openwrt">
+          <ProxyCapture />
+        </Platform>
 
         <ProxyRouting />
 
-        <RequireCapability command="patch_system_settings">
-          <ProxyGuardEntry />
-        </RequireCapability>
+        <Platform unless="openwrt">
+          <RequireCapability command="patch_system_settings">
+            <ProxyGuardEntry />
+          </RequireCapability>
+        </Platform>
 
         <PlatformDesktop>
           <NetworkRulesEntry />
         </PlatformDesktop>
 
-        <RequireCapability command="get_sysproxy">
-          <CurrentProxy />
-        </RequireCapability>
+        <Platform unless="openwrt">
+          <RequireCapability command="get_sys_proxy">
+            <CurrentProxy />
+          </RequireCapability>
+        </Platform>
+
+        <PlatformLinux>
+          <RequireCapability command="get_transparent_proxy_diagnostics">
+            <TransparentProxyStatus />
+          </RequireCapability>
+        </PlatformLinux>
       </div>
     </>
   )

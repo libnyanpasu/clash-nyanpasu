@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { Switch } from '@nyanpasu/ui/switch'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { WHOLE_ITEM_DRAG_SENSORS } from '@/utils/dnd-sensors'
@@ -19,7 +20,7 @@ import { move } from '@dnd-kit/helpers'
 import { DragDropProvider } from '@dnd-kit/react'
 import { useSortable } from '@dnd-kit/react/sortable'
 import { useLockFn } from '@nyanpasu/hooks'
-import { PlatformDesktop } from '@nyanpasu/platform/react'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import type { StunServer } from '@nyanpasu/rpc/types'
 import { SettingsLabel } from '../../../../_modules/settings-card'
@@ -164,6 +165,9 @@ function StunServerItem({
  * row menu changes that order. Built-in servers can only be turned off.
  */
 export default function StunServerList() {
+  // The test opens sockets to an arbitrary host, which not every caller may ask for.
+  const canTest = useCapabilities().canCall('test_stun_server')
+  const isOpenwrt = useMatchesPlatform('openwrt')
   const { value: servers, upsert, isPending } = useSetting('stun_servers')
 
   // Resolves whether the list was saved; a failure is already reported.
@@ -215,9 +219,12 @@ export default function StunServerList() {
               </p>
               <p>
                 {m.settings_public_ip_stun_description()}
-                <PlatformDesktop
-                  fallback={` ${m.settings_public_ip_stun_desktop_only()}`}
-                />
+                {!canTest &&
+                  ` ${
+                    isOpenwrt
+                      ? m.settings_public_ip_stun_luci_only()
+                      : m.settings_public_ip_stun_desktop_only()
+                  }`}
               </p>
             </>
           }
@@ -245,17 +252,14 @@ export default function StunServerList() {
         </SettingsListContent>
       </DragDropProvider>
 
-      {/* The test opens sockets to an arbitrary host, which only the desktop app may do. */}
-      <PlatformDesktop>
-        {servers && (
-          <SettingsListActions>
-            <AddStunServerDialog
-              servers={servers}
-              onAdd={(server) => save([...servers, server])}
-            />
-          </SettingsListActions>
-        )}
-      </PlatformDesktop>
+      {canTest && servers && (
+        <SettingsListActions>
+          <AddStunServerDialog
+            servers={servers}
+            onAdd={(server) => save([...servers, server])}
+          />
+        </SettingsListActions>
+      )}
     </SettingsList>
   )
 }

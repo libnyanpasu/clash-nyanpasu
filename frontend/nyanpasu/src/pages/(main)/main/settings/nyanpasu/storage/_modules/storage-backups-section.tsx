@@ -20,6 +20,7 @@ import { formatError } from '@/utils'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
+import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useAppDirs, useConfigBackups, useQueryApi } from '@nyanpasu/query'
 import type { ConfigBackupEntry } from '@nyanpasu/rpc/types'
 import {
@@ -52,25 +53,10 @@ const createDescription = (
   })
 }
 
-function StorageBackupActions({
-  backups,
-}: {
-  backups: ConfigBackupEntry[] | undefined
-}) {
+/** Opens the folder on the computer running the app. */
+function StorageBackupsFolder() {
   const api = useQueryApi()
-  const { create } = useConfigBackups()
   const { locations } = useAppDirs()
-
-  const handleCreate = useLockFn(async () => {
-    try {
-      await create.mutateAsync()
-    } catch (error) {
-      await message(
-        m.settings_storage_backup_create_failed({ error: formatError(error) }),
-        { kind: 'error', error },
-      )
-    }
-  })
 
   const handleOpenFolder = useLockFn(async () => {
     try {
@@ -81,6 +67,42 @@ function StorageBackupActions({
   })
 
   const backupsDir = locations.data?.backups
+
+  return (
+    <ItemAction
+      leading={<FolderOpenRounded />}
+      leadingVariant="tonal"
+      title={m.settings_storage_backup_open_folder()}
+      description={
+        backupsDir && (
+          <span className="block truncate font-mono text-xs" title={backupsDir}>
+            {backupsDir}
+          </span>
+        )
+      }
+      showChevron={false}
+      onClick={handleOpenFolder}
+      data-slot="storage-backup-open-folder"
+    />
+  )
+}
+
+function StorageBackupActions({
+  backups,
+}: {
+  backups: ConfigBackupEntry[] | undefined
+}) {
+  const { create } = useConfigBackups()
+  const handleCreate = useLockFn(async () => {
+    try {
+      await create.mutateAsync()
+    } catch (error) {
+      await message(
+        m.settings_storage_backup_create_failed({ error: formatError(error) }),
+        { kind: 'error', error },
+      )
+    }
+  })
 
   return (
     <ItemGroup data-slot="storage-backup-actions">
@@ -96,24 +118,9 @@ function StorageBackupActions({
       />
 
       {backups != null && backups.length > 0 && (
-        <ItemAction
-          leading={<FolderOpenRounded />}
-          leadingVariant="tonal"
-          title={m.settings_storage_backup_open_folder()}
-          description={
-            backupsDir && (
-              <span
-                className="block truncate font-mono text-xs"
-                title={backupsDir}
-              >
-                {backupsDir}
-              </span>
-            )
-          }
-          showChevron={false}
-          onClick={handleOpenFolder}
-          data-slot="storage-backup-open-folder"
-        />
+        <PlatformDesktop>
+          <StorageBackupsFolder />
+        </PlatformDesktop>
       )}
     </ItemGroup>
   )

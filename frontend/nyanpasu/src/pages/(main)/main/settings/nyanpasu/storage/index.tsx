@@ -4,9 +4,10 @@ import {
   ItemGroup,
   ItemTitle,
 } from '@nyanpasu/ui/item-group'
+import { useCapabilities } from '@/components/auth/capabilities'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
-import { PlatformDesktop } from '@nyanpasu/platform/react'
+import { PlatformDesktop, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import StorageBackupsSection from './_modules/storage-backups-section'
 import StorageLocationsSection from './_modules/storage-locations-section'
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/(main)/main/settings/nyanpasu/storage/')(
   },
 )
 
-/** WebUI has no navigation entry here; a direct visit lands on this. */
+/** The WebUI over HTTP has no navigation entry here; a direct visit lands on this. */
 const StorageDesktopOnly = () => {
   return (
     <ItemGroup data-slot="storage-desktop-only">
@@ -33,18 +34,25 @@ const StorageDesktopOnly = () => {
 }
 
 function RouteComponent() {
+  const isDesktop = useMatchesPlatform('desktop')
+  const { canCall } = useCapabilities()
+
   return (
     <>
       <PageTitle />
 
       <div className="space-y-4 px-4 pb-4">
-        <PlatformDesktop fallback={<StorageDesktopOnly />}>
+        <PlatformDesktop>
           <StorageUsageSection />
 
           <StorageLocationsSection />
-
-          <StorageBackupsSection />
         </PlatformDesktop>
+
+        {isDesktop || canCall('list_config_backups') ? (
+          <StorageBackupsSection />
+        ) : (
+          <StorageDesktopOnly />
+        )}
       </div>
     </>
   )

@@ -253,7 +253,9 @@ lifecycle completion and proxy-cache notifications, even for reads that refresh
 that cache. These presentation effects remain optional. Native admission errors
 name the unavailable shell command; HTTP retains its existing rejection message.
 The composition root explicitly supplies `ServerInfo` and available capabilities;
-metadata describes availability, not authorization or elevation consent. The shared
+metadata describes availability, not authorization or elevation consent. `ServerInfo.host` names
+the managed system (`openwrt`, or `generic` when absent), so a client can leave out features that
+host does not have. The shared
 authorization slice (part of design Layer 05) adds `rpc_describe` as the
 fourteenth reviewed production local command (and on Desktop/HTTP) and enforces
 fail-closed admission in `nyanpasu-rpc::permission::Authority`: authentication resolution (and

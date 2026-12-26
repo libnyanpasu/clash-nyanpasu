@@ -15,6 +15,7 @@ import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { formatDate } from '@/utils/date'
 import { ask } from '@/utils/notification'
+import { PlatformDesktop, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useRemoteAccess, useRemoteAccessCertificate } from '@nyanpasu/query'
 import type { TlsCertificateDetails } from '@nyanpasu/rpc/types'
 import {
@@ -22,6 +23,21 @@ import {
   ItemLabelDescription,
   ItemLabelText,
 } from '../../../../_modules/settings-card'
+
+/** The file name the desktop app's save dialog suggests too. */
+const AUTHORITY_FILE = 'clash-nyanpasu-local-ca.crt'
+
+const saveAuthority = (pem: string) => {
+  const url = URL.createObjectURL(
+    new Blob([pem], { type: 'application/x-x509-ca-cert' }),
+  )
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = AUTHORITY_FILE
+  anchor.click()
+  // The browser reads the blob after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 /** One labelled field of a certificate. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -160,20 +176,23 @@ function CertificateDetailsModal({
       </DialogBody>
 
       <DialogFooter>
-        <Button
-          icon
-          aria-label={m.settings_remote_access_certificate_open_viewer()}
-          title={m.settings_remote_access_certificate_open_viewer()}
-          disabled={openInViewer.isPending}
-          onClick={() => {
-            setError(null)
-            openInViewer.mutate(undefined, {
-              onError: (failure) => setError(formatError(failure)),
-            })
-          }}
-        >
-          <OpenInNewRounded className="size-5" aria-hidden />
-        </Button>
+        {/* The system's viewer opens on the computer running the app. */}
+        <PlatformDesktop>
+          <Button
+            icon
+            aria-label={m.settings_remote_access_certificate_open_viewer()}
+            title={m.settings_remote_access_certificate_open_viewer()}
+            disabled={openInViewer.isPending}
+            onClick={() => {
+              setError(null)
+              openInViewer.mutate(undefined, {
+                onError: (failure) => setError(formatError(failure)),
+              })
+            }}
+          >
+            <OpenInNewRounded className="size-5" aria-hidden />
+          </Button>
+        </PlatformDesktop>
 
         <div className="flex-1" />
 
@@ -191,11 +210,31 @@ function CertificateDetailsModal({
  */
 export default function CertificateSettings() {
   const { resetCertificate } = useRemoteAccess()
-  const { query, exportAuthority } = useRemoteAccessCertificate()
+  const { query, exportAuthority, readAuthorityPem } =
+    useRemoteAccessCertificate()
+  const isDesktop = useMatchesPlatform('desktop')
   const [error, setError] = useState<string | null>(null)
 
   const authority = query.data?.authority ?? null
   const leaf = query.data?.leaf ?? null
+
+  // The desktop app writes the file itself; a browser downloads it.
+  const handleExport = async () => {
+    setError(null)
+    try {
+      if (isDesktop) {
+        await exportAuthority.mutateAsync()
+        return
+      }
+
+      const pem = await readAuthorityPem.mutateAsync()
+      if (pem != null) {
+        saveAuthority(pem)
+      }
+    } catch (failure) {
+      setError(formatError(failure))
+    }
+  }
 
   const handleReset = async () => {
     setError(null)
@@ -277,13 +316,8 @@ export default function CertificateSettings() {
 
             <Button
               variant="stroked"
-              disabled={exportAuthority.isPending}
-              onClick={() => {
-                setError(null)
-                exportAuthority.mutate(undefined, {
-                  onError: (failure) => setError(formatError(failure)),
-                })
-              }}
+              disabled={exportAuthority.isPending || readAuthorityPem.isPending}
+              onClick={handleExport}
             >
               {m.settings_remote_access_certificate_export()}
             </Button>

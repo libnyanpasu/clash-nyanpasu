@@ -237,6 +237,14 @@ interface edits them yet; see [Known gaps](#known-gaps).
 Management ports (SSH, LuCI HTTP/HTTPS and the LAN WebUI port) are always exempt so a
 bad rule set cannot lock you out of the router.
 
+## Remote access
+
+Open the app from LuCI and go to **Settings → Remote Access** to choose the port and the allowed
+networks, export the root certificate, and manage access tokens and signed-in browsers. The router
+always serves HTTPS with sign-in, and tokens hold the viewer or operator role. **Open WebUI**
+signs a new tab in; it needs LuCI over HTTPS and a server that local networks can reach. The app
+opened over the LAN cannot change these settings.
+
 ## Troubleshoot
 
 - `logread -e nyanpasu` shows procd and service output; core logs are under `logs_dir`.

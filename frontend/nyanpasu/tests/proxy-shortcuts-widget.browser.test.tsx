@@ -14,6 +14,7 @@ import { DashboardProvider } from '@/components/widgets/provider'
 import { WidgetId } from '@/components/widgets/widget-config'
 import { m } from '@/paraglide/messages'
 import { DndContext } from '@dnd-kit/core'
+import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import {
   createIconTransport,
@@ -80,6 +81,7 @@ function Scene() {
 async function renderWidget(
   onTestFinished: TestContext['onTestFinished'],
   responses: Record<string, unknown> = {},
+  platform: PlatformInfo = { surface: 'desktop', clientOs: 'linux' },
 ) {
   const invoke = async (method: string) => {
     if (method in responses) {
@@ -125,7 +127,7 @@ async function renderWidget(
     history: createMemoryHistory({ initialEntries: ['/main/dashboard'] }),
   })
   const screen = await render(
-    <PlatformProvider platform={{ surface: 'desktop', clientOs: 'linux' }}>
+    <PlatformProvider platform={platform}>
       <TestQueryProvider client={queryClient} rpc={rpc}>
         <RouterProvider router={router} />
       </TestQueryProvider>
@@ -302,4 +304,23 @@ test('three tiles fit the smallest widget', async ({ onTestFinished }) => {
       expect(rect.right).toBeLessThanOrEqual(bounds.right)
     }
   }
+})
+
+test('a router, which has no system proxy, offers no desktop tile', async ({
+  onTestFinished,
+}) => {
+  await renderWidget(
+    onTestFinished,
+    {},
+    { surface: 'browser', clientOs: 'linux', backendHost: 'openwrt' },
+  )
+
+  await expect
+    .poll(() =>
+      document.querySelector('#host [data-slot="proxy-shortcuts-unavailable"]'),
+    )
+    .not.toBeNull()
+  expect(
+    document.querySelector('#host [data-slot="proxy-status-tile"]'),
+  ).toBeNull()
 })

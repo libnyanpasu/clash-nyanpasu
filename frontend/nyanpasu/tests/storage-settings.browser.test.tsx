@@ -22,6 +22,11 @@ import {
   type RpcHandler,
 } from '../../query/tests/rpc-test-utils'
 import { Route } from '../src/pages/(main)/main/settings/nyanpasu/storage/index'
+import {
+  AllPermissions,
+  LuciPermissions,
+  withPermissions,
+} from './all-permissions'
 
 const dialogs = vi.hoisted(() => ({
   message: vi.fn(async () => undefined),
@@ -144,6 +149,7 @@ async function mount(
   onTestFinished: TestContext['onTestFinished'],
   handlers: Record<string, RpcHandler> = {},
   platform: PlatformInfo = desktop,
+  wrapper: typeof AllPermissions = AllPermissions,
 ) {
   // The usage query hands the command a Tauri channel for its progress.
   mockIPC(() => undefined)
@@ -168,6 +174,7 @@ async function mount(
         </TooltipProvider>
       </Wrapper>
     </PlatformProvider>,
+    { wrapper },
   )
   onTestFinished(async () => {
     await view.unmount()
@@ -518,10 +525,52 @@ test('deleting a backup asks first and cannot be dismissed while it runs', async
 test('the WebUI shows only that storage is a desktop feature', async ({
   onTestFinished,
 }) => {
-  const { view, testRpc } = await mount(onTestFinished, {}, browser)
+  const { view, testRpc } = await mount(
+    onTestFinished,
+    {},
+    browser,
+    withPermissions({ settings: 'write', system: 'write' }),
+  )
 
   await expect
     .element(view.getByText(m.settings_storage_desktop_only()))
     .toBeVisible()
   expect(testRpc.invoke).not.toHaveBeenCalled()
+})
+
+test('a LuCI dialog manages the backups but opens no folder on the router', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(
+    onTestFinished,
+    {},
+    { ...browser, backendHost: 'openwrt' },
+    LuciPermissions,
+  )
+
+  await expect
+    .poll(
+      () =>
+        view.container.querySelectorAll('[data-slot="storage-backup-item"]')
+          .length,
+    )
+    .toBe(3)
+  expect(
+    view.getByText(m.settings_storage_backup_open_folder()).query(),
+  ).toBeNull()
+
+  await userEvent.click(backupMenus(view)[0])
+  await expect
+    .element(
+      view.getByRole('menuitem', { name: m.settings_storage_backup_delete() }),
+    )
+    .toBeVisible()
+  expect(
+    view
+      .getByRole('menuitem', { name: m.settings_storage_backup_open() })
+      .query(),
+  ).toBeNull()
+  for (const method of ['get_storage_locations', 'measure_storage_usage']) {
+    expect(testRpc.invoke).not.toHaveBeenCalledWith(method, expect.anything())
+  }
 })

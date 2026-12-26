@@ -4,8 +4,10 @@ import { Sidebar, SidebarContent } from '@nyanpasu/ui/sidebar'
 import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { useLeafRouteLayout } from '@/components/router/route-layout'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Navigate, useLocation } from '@tanstack/react-router'
+import { isAbsentOnOpenwrt } from './_modules/openwrt-settings'
 import SettingsNavigate from './_modules/settings-navigate'
 
 export const Route = createFileRoute('/(main)/main/settings')({
@@ -41,6 +43,14 @@ const settingsOutletVariants = cva('flex flex-1 flex-col', {
 
 function RouteComponent() {
   const layout = useLeafRouteLayout() ?? 'scroll'
+  const isAbsent = useLocation({
+    select: ({ pathname }) => isAbsentOnOpenwrt(pathname),
+  })
+  const isOpenwrt = useMatchesPlatform('openwrt')
+
+  if (isOpenwrt && isAbsent) {
+    return <Navigate to="/main/settings/system/proxy" replace />
+  }
 
   return (
     <Sidebar data-slot="settings-container">

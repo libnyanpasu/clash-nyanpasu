@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
-import type { PlatformInfo } from '@nyanpasu/platform'
+import type { Bridge, PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import { RpcFailure } from '@nyanpasu/rpc'
 import type {
@@ -27,7 +27,11 @@ import { Route } from '../src/pages/(main)/main/settings/nyanpasu/integrations'
 import AgentSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/agent-section'
 import CliSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/cli-section'
 import HttpSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/http-section'
-import { AllPermissions, withPermissions } from './all-permissions'
+import {
+  AllPermissions,
+  LuciPermissions,
+  withPermissions,
+} from './all-permissions'
 
 const dialogs = vi.hoisted(() => ({
   message: vi.fn(async () => undefined),
@@ -125,6 +129,7 @@ async function mount(
   ui: ReactNode,
   {
     platform = windows,
+    bridge,
     handlers = {},
     appImage = false,
     wrapper = AllPermissions,
@@ -132,6 +137,7 @@ async function mount(
     coreSkills = [],
   }: {
     platform?: PlatformInfo
+    bridge?: Bridge
     handlers?: Record<string, RpcHandler>
     appImage?: boolean
     wrapper?: typeof AllPermissions
@@ -206,7 +212,7 @@ async function mount(
     history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   const view = await render(
-    <PlatformProvider platform={platform}>
+    <PlatformProvider platform={platform} bridge={bridge}>
       <Wrapper>
         <RouterProvider router={router} />
       </Wrapper>
@@ -787,6 +793,7 @@ test('the WebUI shows the server without tokens or links to the remote access pa
 }) => {
   const { view, testRpc } = await mount(onTestFinished, <HttpSection />, {
     platform: browser,
+    wrapper: withPermissions({ system: 'read', settings: 'read' }),
   })
 
   await expect
@@ -907,6 +914,59 @@ test('the WebUI connects the CLI at the page origin with the token on stdin', as
   ) as HTMLElement
   card.querySelector<HTMLButtonElement>('[data-slot="copy-button"]')!.click()
   await expect.poll(() => dialogs.copy.mock.calls.at(-1)).toEqual([command])
+})
+
+test('a LuCI dialog names the router server, never LuCI, and manages its tokens', async ({
+  onTestFinished,
+}) => {
+  const Page = Route.options.component!
+  const luci = (listen: string) =>
+    mount(onTestFinished, <Page />, {
+      platform: { ...browser, backendHost: 'openwrt' },
+      bridge: 'luci',
+      wrapper: LuciPermissions,
+      handlers: {
+        get_http_server_status: () => ({
+          ...httpOn,
+          url: 'https://127.0.0.1:7899/',
+          port: 7899,
+        }),
+        get_app_settings: () => ({
+          remote_access: { http: { enabled: true, port: 7899, listen } },
+        }),
+      },
+    })
+
+  const lan = await luci('lan')
+  const origin = `https://${window.location.hostname}:7899`
+  await expect
+    .poll(() => commandOf(lan.view, 'integrations-remote-connect-card'))
+    .toContain(`--url ${origin} `)
+  await expect
+    .element(
+      lan.view.getByText(
+        m.settings_integrations_http_server_running({ url: origin }),
+      ),
+    )
+    .toBeVisible()
+  await expect
+    .element(
+      lan.view.getByRole('link', {
+        name: m.settings_remote_access_tokens_title(),
+        exact: false,
+      }),
+    )
+    .toHaveAttribute('href', '/main/settings/nyanpasu/remote-access')
+  await lan.view.unmount()
+
+  // Nothing outside the router reaches a server that listens locally.
+  const local = await luci('local')
+  await expect
+    .element(local.view.getByText(m.settings_integrations_http_label()))
+    .toBeVisible()
+  expect(
+    commandOf(local.view, 'integrations-remote-connect-card'),
+  ).toBeUndefined()
 })
 
 test('over HTTPS the WebUI pins the certificate authority', async ({

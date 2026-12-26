@@ -3,6 +3,7 @@ import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { commands } from '@/services/rpc'
 import { message } from '@/utils/notification'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   useProfileMutations,
   useUpdateClashProxiesProvider,
@@ -97,6 +98,7 @@ export function ActivityAction({
   notice?: Notice
 }) {
   const { hasPermission, canCall } = useCapabilities()
+  const isOpenwrt = useMatchesPlatform('openwrt')
   const publish = usePublish()
   const [open, setOpen] = useState(false)
   const controls = useActivityControls()
@@ -116,6 +118,9 @@ export function ActivityAction({
       'profiles',
     ].includes(action.kind)
   )
+    return null
+  // These lead to pages a router does not have.
+  if (isOpenwrt && ['sync', 'update', 'service'].includes(action.kind))
     return null
   const close = () => publish({ type: 'panel', open: false })
   const props = { size: 'xs', variant: 'basic' } as const

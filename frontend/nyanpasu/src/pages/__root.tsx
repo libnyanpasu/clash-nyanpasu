@@ -2,6 +2,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -82,6 +83,22 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   const [runtime] = useState(() => contextRuntime ?? detectRuntime())
   return (
     <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
+      {children}
+    </PlatformProvider>
+  )
+}
+
+/** Adds the backend's host, known only after `rpc_describe`, to the detected platform. */
+export function BackendPlatformBoundary({ children }: { children: ReactNode }) {
+  const { server } = useCapabilities()
+  const { platform, bridge } = useRuntime()
+  const appWindow = useWindowAdapter()
+  const hosted = useMemo(
+    () => ({ ...platform, backendHost: server.host }),
+    [platform, server.host],
+  )
+  return (
+    <PlatformProvider platform={hosted} bridge={bridge} window={appWindow}>
       {children}
     </PlatformProvider>
   )
@@ -425,7 +442,9 @@ export default function App() {
           <BootstrapErrorFallback error={error} retry={retry} />
         )}
       >
-        <AuthenticatedApp />
+        <BackendPlatformBoundary>
+          <AuthenticatedApp />
+        </BackendPlatformBoundary>
       </AuthBootstrapGate>
     </RootPlatformBoundary>
   )

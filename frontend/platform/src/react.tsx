@@ -78,42 +78,43 @@ export function useMatchesPlatform(when: PlatformCondition): boolean {
   return matchesPlatform(usePlatform(), when)
 }
 
+type PlatformProps = { fallback?: ReactNode; children?: ReactNode } & (
+  | { when: PlatformCondition; unless?: never }
+  | { unless: PlatformCondition; when?: never }
+)
+
+/**
+ * Renders `children` on the platforms `when` names, or on all but the ones `unless` names. It
+ * says whether a feature exists there; whether this caller may use it is a capability question.
+ */
 export function Platform({
   when,
+  unless,
   fallback = null,
   children,
-}: {
-  when: PlatformCondition
-  fallback?: ReactNode
-  children?: ReactNode
-}) {
-  return useMatchesPlatform(when)
-    ? createElement(Fragment, null, children)
-    : fallback
+}: PlatformProps) {
+  const platform = usePlatform()
+  const shown =
+    when !== undefined
+      ? matchesPlatform(platform, when)
+      : !matchesPlatform(platform, unless)
+  return shown ? createElement(Fragment, null, children) : fallback
 }
 
-export function PlatformDesktop(
-  props: Omit<Parameters<typeof Platform>[0], 'when'>,
-) {
+type PlatformShortcutProps = { fallback?: ReactNode; children?: ReactNode }
+
+export function PlatformDesktop(props: PlatformShortcutProps) {
   return <Platform when="desktop" {...props} />
 }
-export function PlatformBrowser(
-  props: Omit<Parameters<typeof Platform>[0], 'when'>,
-) {
+export function PlatformBrowser(props: PlatformShortcutProps) {
   return <Platform when="browser" {...props} />
 }
-export function PlatformWindows(
-  props: Omit<Parameters<typeof Platform>[0], 'when'>,
-) {
+export function PlatformWindows(props: PlatformShortcutProps) {
   return <Platform when="windows" {...props} />
 }
-export function PlatformMacos(
-  props: Omit<Parameters<typeof Platform>[0], 'when'>,
-) {
+export function PlatformMacos(props: PlatformShortcutProps) {
   return <Platform when="macos" {...props} />
 }
-export function PlatformLinux(
-  props: Omit<Parameters<typeof Platform>[0], 'when'>,
-) {
+export function PlatformLinux(props: PlatformShortcutProps) {
   return <Platform when="linux" {...props} />
 }

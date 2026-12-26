@@ -23,11 +23,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
-use ipnet::IpNet;
-use nyanpasu_config::application::{
-    ClashCore, HttpAccessConfig, HttpAuthentication, HttpListen, HttpTls, LocalSocketAccessConfig,
-    RemoteAccessConfig,
-};
+use nyanpasu_config::application::ClashCore;
 use nyanpasu_rpc_protocol::RpcError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -285,38 +281,16 @@ pub fn list_methods_schema() -> Value {
         // Read-only methods (granted to `read` ACL; NEVER includes `rpc_call`)
         "service_status": {},
         "core_status": {},
-        "remote_status": {},
-        "tls_info": {},
         "net_diagnostics": {},
-        "list_local_networks": {},
         // Write / administrative methods (granted ONLY to `write` ACL)
         "service_start": {},
         "service_stop": {},
         "service_restart": {},
         "service_enable": {},
         "service_disable": {},
-        "webui_launch": { "role": "string" },
         "core_start": {},
         "core_stop": {},
         "core_switch": { "clash_core": "string" },
-        "set_remote_access": {
-            "enabled": true,
-            "listen": "string",
-            "port": 7899,
-            "serve_webui": true,
-            "lan_allow": ["string"]
-        },
-        "list_tokens": {},
-        "create_token": {
-            "name": "string",
-            "role": "string",
-            "expires_at_ms": 0
-        },
-        "revoke_token": { "id": "string" },
-        "list_sessions": {},
-        "revoke_session": { "id": "string" },
-        "reset_tls": {},
-        "export_ca_pem": {},
         "clear_core_logs": {},
         "net_reconcile": { "config": {} },
         "net_cleanup": {},
@@ -1046,100 +1020,6 @@ fn handle_rpc_response_read(
     }))
 }
 
-/// OpenWrt Q1/Q5 lock: LuCI only issues `viewer` or `operator` roles (never `admin` or `owner`).
-fn validate_openwrt_role(raw: &str) -> Result<&'static str, RpcdError> {
-    match raw {
-        "viewer" => Ok("viewer"),
-        "operator" => Ok("operator"),
-        other => Err(RpcdError::InvalidParams {
-            reason: format!(
-                "role `{other}` is not allowed on OpenWrt; only `viewer` and `operator` are permitted"
-            ),
-        }),
-    }
-}
-
-fn validate_set_remote_access(params: &Map<String, Value>) -> Result<Value, RpcdError> {
-    let enabled = params
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| RpcdError::InvalidParams {
-            reason: "missing boolean `enabled`".to_owned(),
-        })?;
-    let listen_raw = params
-        .get("listen")
-        .and_then(Value::as_str)
-        .unwrap_or("lan");
-    let listen = match listen_raw {
-        "local" => HttpListen::Local,
-        "lan" => HttpListen::Lan,
-        other => {
-            return Err(RpcdError::InvalidParams {
-                reason: format!(
-                    "listen scope `{other}` is not allowed on OpenWrt MVP; use `local` or `lan`"
-                ),
-            });
-        }
-    };
-    let port = match params.get("port") {
-        None | Some(Value::Null) => Some(crate::bootstrap::DEFAULT_OPENWRT_HTTP_PORT),
-        Some(v) => {
-            let n = v.as_u64().ok_or_else(|| RpcdError::InvalidParams {
-                reason: "`port` must be an integer between 1 and 65535".to_owned(),
-            })?;
-            let p = u16::try_from(n).ok().filter(|&p| p > 0).ok_or_else(|| {
-                RpcdError::InvalidParams {
-                    reason: "`port` must be between 1 and 65535".to_owned(),
-                }
-            })?;
-            Some(p)
-        }
-    };
-    let serve_webui = params
-        .get("serve_webui")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    let mut lan_allow = Vec::new();
-    if let Some(arr) = params.get("lan_allow") {
-        let items = arr.as_array().ok_or_else(|| RpcdError::InvalidParams {
-            reason: "`lan_allow` must be an array of CIDR strings".to_owned(),
-        })?;
-        for item in items {
-            let text = item.as_str().ok_or_else(|| RpcdError::InvalidParams {
-                reason: "`lan_allow` entries must be strings".to_owned(),
-            })?;
-            let net: IpNet = text.parse().map_err(|error| RpcdError::InvalidParams {
-                reason: format!("invalid CIDR `{text}` in `lan_allow`: {error}"),
-            })?;
-            lan_allow.push(net.trunc());
-        }
-    }
-    let config = RemoteAccessConfig {
-        http: HttpAccessConfig {
-            enabled,
-            listen,
-            // Q3: Mandatory HTTPS + required authentication on OpenWrt.
-            tls: HttpTls::SelfSigned,
-            auth: HttpAuthentication::Required,
-            port,
-            serve_webui,
-            lan_allow,
-            ..HttpAccessConfig::default()
-        },
-        // Structural invariant: LocalSocket stays enabled so LuCI can never lock itself out.
-        local_socket: LocalSocketAccessConfig { enabled: true },
-    };
-    config
-        .validate()
-        .map_err(|error| RpcdError::InvalidParams {
-            reason: error.to_string(),
-        })?;
-    let serialized = serde_json::to_value(&config).map_err(|error| RpcdError::InvalidParams {
-        reason: error.to_string(),
-    })?;
-    Ok(json!({ "config": serialized }))
-}
-
 /// Invokes a local RPC over the synchronous Unix socket transport for validated legacy wrappers,
 /// preserving the `{ "ok": true, "result": <value> }` wire shape expected by existing LuCI views.
 fn invoke_legacy_local_rpc(
@@ -1448,16 +1328,6 @@ pub fn dispatch_call(
         "core_status" => {
             invoke_legacy_local_rpc(config, dropper, rpc, "get_core_status", json!({}))
         }
-        "remote_status" => {
-            invoke_legacy_local_rpc(config, dropper, rpc, "get_http_server_status", json!({}))
-        }
-        "tls_info" => invoke_legacy_local_rpc(
-            config,
-            dropper,
-            rpc,
-            "get_remote_access_certificate",
-            json!({}),
-        ),
         "net_diagnostics" => invoke_legacy_local_rpc(
             config,
             dropper,
@@ -1465,25 +1335,8 @@ pub fn dispatch_call(
             "get_transparent_proxy_diagnostics",
             json!({}),
         ),
-        "list_local_networks" => {
-            invoke_legacy_local_rpc(config, dropper, rpc, "list_local_networks", json!({}))
-        }
 
         // --- Write / privileged legacy local RPC wrappers ---
-        "webui_launch" => {
-            let raw_role = params
-                .get("role")
-                .and_then(Value::as_str)
-                .unwrap_or("operator");
-            let role = validate_openwrt_role(raw_role)?;
-            invoke_legacy_local_rpc(
-                config,
-                dropper,
-                rpc,
-                "issue_http_launch_code",
-                json!({ "grant": { "role": role } }),
-            )
-        }
         "core_start" => invoke_legacy_local_rpc(config, dropper, rpc, "restart_sidecar", json!({})),
         "core_stop" => invoke_legacy_local_rpc(config, dropper, rpc, "stop_core", json!({})),
         "core_switch" => {
@@ -1500,75 +1353,6 @@ pub fn dispatch_call(
                 json!({ "clash_core": core }),
             )
         }
-        "set_remote_access" => {
-            let payload = validate_set_remote_access(params)?;
-            invoke_legacy_local_rpc(config, dropper, rpc, "set_remote_access", payload)
-        }
-        "list_tokens" => {
-            invoke_legacy_local_rpc(config, dropper, rpc, "list_remote_access_tokens", json!({}))
-        }
-        "create_token" => {
-            let name = require_non_empty_string(params, "name")?;
-            let raw_role = require_non_empty_string(params, "role")?;
-            let role = validate_openwrt_role(raw_role)?;
-            let expires_at_ms = match params.get("expires_at_ms") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(v.as_i64().ok_or_else(|| RpcdError::InvalidParams {
-                    reason: "`expires_at_ms` must be an integer millisecond timestamp".to_owned(),
-                })?),
-            };
-            let mut request = json!({
-                "name": name,
-                "grant": { "role": role },
-            });
-            if let Some(ts) = expires_at_ms {
-                request["expires_at_ms"] = json!(ts);
-            }
-            invoke_legacy_local_rpc(
-                config,
-                dropper,
-                rpc,
-                "create_remote_access_token",
-                json!({ "request": request }),
-            )
-        }
-        "revoke_token" => {
-            let id = require_non_empty_string(params, "id")?;
-            invoke_legacy_local_rpc(
-                config,
-                dropper,
-                rpc,
-                "revoke_remote_access_token",
-                json!({ "id": id }),
-            )
-        }
-        "list_sessions" => invoke_legacy_local_rpc(
-            config,
-            dropper,
-            rpc,
-            "list_remote_browser_sessions",
-            json!({}),
-        ),
-        "revoke_session" => {
-            let id = require_non_empty_string(params, "id")?;
-            invoke_legacy_local_rpc(
-                config,
-                dropper,
-                rpc,
-                "revoke_remote_browser_session",
-                json!({ "id": id }),
-            )
-        }
-        "reset_tls" => {
-            invoke_legacy_local_rpc(config, dropper, rpc, "reset_remote_access_tls", json!({}))
-        }
-        "export_ca_pem" => invoke_legacy_local_rpc(
-            config,
-            dropper,
-            rpc,
-            "get_remote_access_authority_pem",
-            json!({}),
-        ),
         "clear_core_logs" => {
             invoke_legacy_local_rpc(config, dropper, rpc, "clear_core_logs", json!({}))
         }
@@ -1828,18 +1612,6 @@ mod tests {
             "core_start",
             "core_stop",
             "core_switch",
-            "remote_status",
-            "set_remote_access",
-            "tls_info",
-            "reset_tls",
-            "export_ca_pem",
-            "webui_launch",
-            "list_tokens",
-            "create_token",
-            "revoke_token",
-            "list_sessions",
-            "revoke_session",
-            "list_local_networks",
             "clear_core_logs",
             "net_diagnostics",
             "net_reconcile",
@@ -1920,119 +1692,19 @@ mod tests {
         let config = RpcdConfig::default();
         let dropper = RecordingDropper::new();
         let runner = RecordingRunner::new();
-        let rpc = MockRpcTransport::fixed(json!({
-            "code": "secret-123",
-            "issued_at_ms": 1,
-            "expires_at_ms": 61000
-        }));
+        let rpc = MockRpcTransport::fixed(json!({ "state": "Running" }));
 
-        let res = dispatch_call(
-            "webui_launch",
-            &Map::new(),
-            &config,
-            &dropper,
-            &runner,
-            &rpc,
-        )
-        .unwrap();
+        let res =
+            dispatch_call("core_status", &Map::new(), &config, &dropper, &runner, &rpc).unwrap();
         assert_eq!(res["ok"], true);
-        assert_eq!(res["result"]["code"], "secret-123");
+        assert_eq!(res["result"]["state"], "Running");
         assert_eq!(*dropper.calls.borrow(), vec![(650, 650)]);
 
         let calls = rpc.calls.borrow();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, PathBuf::from("/tmp/nyanpasu/run/rpc.sock"));
-        assert_eq!(calls[0].1, "issue_http_launch_code");
-        assert_eq!(calls[0].2, json!({ "grant": { "role": "operator" } }));
-    }
-
-    #[test]
-    fn rejects_admin_and_owner_roles_for_webui_launch_and_create_token() {
-        let config = RpcdConfig::default();
-        let dropper = RecordingDropper::new();
-        let runner = RecordingRunner::new();
-        let rpc = MockRpcTransport::fixed(json!({}));
-
-        for bad_role in ["admin", "owner", "anonymous", "root"] {
-            let launch_params: Map<String, Value> =
-                serde_json::from_value(json!({ "role": bad_role })).unwrap();
-            assert!(
-                dispatch_call(
-                    "webui_launch",
-                    &launch_params,
-                    &config,
-                    &dropper,
-                    &runner,
-                    &rpc
-                )
-                .is_err(),
-                "webui_launch must reject role {bad_role}"
-            );
-
-            let token_params: Map<String, Value> =
-                serde_json::from_value(json!({ "name": "ci", "role": bad_role })).unwrap();
-            assert!(
-                dispatch_call(
-                    "create_token",
-                    &token_params,
-                    &config,
-                    &dropper,
-                    &runner,
-                    &rpc
-                )
-                .is_err(),
-                "create_token must reject role {bad_role}"
-            );
-        }
-        assert!(dropper.calls.borrow().is_empty());
-        assert!(rpc.calls.borrow().is_empty());
-    }
-
-    #[test]
-    fn set_remote_access_enforces_https_auth_and_always_on_local_socket() {
-        let config = RpcdConfig::default();
-        let dropper = RecordingDropper::new();
-        let runner = RecordingRunner::new();
-        let rpc = MockRpcTransport::fixed(json!({ "kind": "committed" }));
-
-        let params: Map<String, Value> = serde_json::from_value(json!({
-            "enabled": true,
-            "listen": "lan",
-            "port": 7899,
-            "serve_webui": true,
-            "lan_allow": ["192.168.1.5/24", "fd00:1234::1/64"]
-        }))
-        .unwrap();
-        dispatch_call(
-            "set_remote_access",
-            &params,
-            &config,
-            &dropper,
-            &runner,
-            &rpc,
-        )
-        .unwrap();
-
-        let calls = rpc.calls.borrow();
-        let piped = &calls[0].2;
-        assert_eq!(piped["config"]["http"]["tls"], "self_signed");
-        assert_eq!(piped["config"]["http"]["auth"], "required");
-        assert_eq!(piped["config"]["local_socket"]["enabled"], true);
-        assert_eq!(
-            piped["config"]["http"]["lan_allow"],
-            json!(["192.168.1.0/24", "fd00:1234::/64"])
-        );
-
-        let bad: Map<String, Value> = serde_json::from_value(json!({
-            "enabled": true,
-            "listen": "all",
-            "port": 7899,
-            "lan_allow": ["192.168.1.0/24"]
-        }))
-        .unwrap();
-        assert!(
-            dispatch_call("set_remote_access", &bad, &config, &dropper, &runner, &rpc).is_err()
-        );
+        assert_eq!(calls[0].1, "get_core_status");
+        assert_eq!(calls[0].2, json!({}));
     }
 
     #[test]
@@ -2729,8 +2401,7 @@ mod tests {
             }
         }
 
-        // Read-only ACL must never contain webui_launch, token/session lists, write methods,
-        // or the LuCI RPC bridge methods.
+        // Read-only ACL must never contain write methods or the LuCI RPC bridge methods.
         let read_methods: Vec<&str> = entry["read"]["ubus"]["nyanpasu"]
             .as_array()
             .unwrap()
@@ -2738,18 +2409,9 @@ mod tests {
             .map(|v| v.as_str().unwrap())
             .collect();
         for forbidden_in_read in [
-            "webui_launch",
-            "list_tokens",
-            "create_token",
-            "revoke_token",
-            "list_sessions",
-            "revoke_session",
             "service_start",
             "service_stop",
             "service_restart",
-            "set_remote_access",
-            "reset_tls",
-            "export_ca_pem",
             "clear_core_logs",
             "core_start",
             "core_stop",

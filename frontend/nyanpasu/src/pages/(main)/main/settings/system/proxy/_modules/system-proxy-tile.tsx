@@ -8,7 +8,7 @@ import { formatSystemProxyServer } from './current-system-proxy'
 
 export default function SystemProxyTile() {
   const { execute, isPending, isActive, disabled } = useSystemProxy()
-  const canReadStatus = useCapabilities().canCall('get_sysproxy')
+  const canReadStatus = useCapabilities().canCall('get_sys_proxy')
   const status = useSystemProxyStatus({ enabled: canReadStatus })
 
   const server = canReadStatus ? formatSystemProxyServer(status.data) : null

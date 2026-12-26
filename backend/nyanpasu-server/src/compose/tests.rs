@@ -741,6 +741,10 @@ async fn openwrt_host_profile_cold_boots_and_enforces_http_allowlist() {
             .find(|c| c.name == name)
             .is_some_and(|c| c.allowed)
     };
+    assert_eq!(
+        http_desc.server.host,
+        nyanpasu_rpc_protocol::ServerHost::OpenWrt
+    );
     assert!(http_allowed("get_proxies"));
     assert!(http_allowed("get_app_settings"));
     for denied in [

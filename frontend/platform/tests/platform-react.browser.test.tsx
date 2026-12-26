@@ -80,6 +80,32 @@ test('PlatformProvider injects an explicit window adapter and stable context val
   await expect.element(page.getByTestId('stable')).toHaveTextContent('true')
 })
 
+test('unless hides content on the named host and an absent host matches nothing', async ({
+  onTestFinished,
+}) => {
+  const tree = (backendHost?: 'openwrt' | 'generic') => (
+    <PlatformProvider
+      platform={{ surface: 'browser', clientOs: 'linux', backendHost }}
+    >
+      <Platform when="openwrt" fallback="not a router">
+        router
+      </Platform>
+      <Platform unless="openwrt" fallback=" without tray">
+        {' '}
+        with tray
+      </Platform>
+    </PlatformProvider>
+  )
+  const view = await render(tree('openwrt'))
+  onTestFinished(() => view.unmount())
+  expect(view.container.textContent).toBe('router without tray')
+
+  for (const host of ['generic', undefined] as const) {
+    await view.rerender(tree(host))
+    expect(view.container.textContent).toBe('not a router with tray')
+  }
+})
+
 test('an explicit null window stays unavailable instead of resolving the bridge', async ({
   onTestFinished,
 }) => {

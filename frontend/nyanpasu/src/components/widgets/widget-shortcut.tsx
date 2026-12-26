@@ -9,7 +9,7 @@ import {
 } from '@nyanpasu/ui/dropdown-menu'
 import { LauncherMenuChipButton } from '@nyanpasu/ui/launcher-menu'
 import { m } from '@/paraglide/messages'
-import { PlatformLinux, useMatchesPlatform } from '@nyanpasu/platform/react'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   defineWidget,
   useWidgetConfig,
@@ -38,13 +38,31 @@ const proxyShortcutButtons = [
     value: 'tun',
     label: m.settings_system_proxy_tun_mode_label,
   },
+  {
+    value: 'transparent',
+    label: m.settings_clash_transparent_proxy_label,
+  },
 ] as const
+
+type ProxyShortcut = 'system' | 'tun' | 'transparent'
+
+/** The proxies this host can switch. A router has none of the desktop's yet. */
+function useSupportedShortcuts(): readonly ProxyShortcut[] {
+  const isOpenwrt = useMatchesPlatform('openwrt')
+  const isLinux = useMatchesPlatform('linux')
+  if (isOpenwrt) return []
+  return isLinux ? ['system', 'tun', 'transparent'] : ['system', 'tun']
+}
 
 function ProxyShortcutsTiles({ preview }: { preview: boolean }) {
   const config = useWidgetConfig(WidgetId.ProxyShortcuts)
   const interactive = useWidgetInteractive()
   const { definition } = useWidgetContext()
   const elastic = config.layout === 'flex'
+  const supported = useSupportedShortcuts()
+  const chosen = supported.filter((button) => config.buttons.includes(button))
+  // A dashboard saved on another host may hold only what this one lacks.
+  const shown = chosen.length > 0 ? chosen : supported
   const buttons = [
     ...(config.order === 'system-first'
       ? (['system', 'tun'] as const)
@@ -67,7 +85,7 @@ function ProxyShortcutsTiles({ preview }: { preview: boolean }) {
         data-slot="proxy-shortcut-buttons"
       >
         {buttons
-          .filter((button) => config.buttons.includes(button))
+          .filter((button) => shown.includes(button))
           .map((button) => {
             const content = preview ? (
               <ProxyStatusPreviewTile kind={button} elastic={elastic} />
@@ -85,12 +103,17 @@ function ProxyShortcutsTiles({ preview }: { preview: boolean }) {
               />
             )
 
-            return button === 'transparent' ? (
-              <PlatformLinux key={button}>{content}</PlatformLinux>
-            ) : (
-              <Fragment key={button}>{content}</Fragment>
-            )
+            return <Fragment key={button}>{content}</Fragment>
           })}
+
+        {supported.length === 0 && (
+          <p
+            className="text-on-surface-variant m-auto text-sm"
+            data-slot="proxy-shortcuts-unavailable"
+          >
+            {m.settings_system_proxy_capture_state_unavailable()}
+          </p>
+        )}
       </WidgetContent>
     </Widget>
   )
@@ -105,22 +128,18 @@ function ProxyShortcutsPreview() {
 }
 
 function ProxyShortcutsConfigForm() {
-  const showTransparent = useMatchesPlatform({
-    surface: 'desktop',
-    clientOs: 'linux',
-  })
+  const supported = useSupportedShortcuts()
   const { config, disabled, updateConfig } = useWidgetConfigActions(
     WidgetId.ProxyShortcuts,
   )
 
-  const visibleButtons = config.buttons.filter(
-    (button) => button !== 'transparent' || showTransparent,
+  const visibleButtons = config.buttons.filter((button) =>
+    supported.includes(button),
   )
   const buttonsLabel =
-    visibleButtons.length === (showTransparent ? 3 : 2)
+    visibleButtons.length === supported.length
       ? m.dashboard_widget_proxy_shortcuts_config_both()
-      : config.buttons
-          .filter((button) => button !== 'transparent' || showTransparent)
+      : visibleButtons
           .map((button) =>
             button === 'system'
               ? m.dashboard_widget_proxy_shortcuts_config_system()
@@ -163,45 +182,33 @@ function ProxyShortcutsConfigForm() {
             </LauncherMenuChipButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            {(
-              [
-                ...proxyShortcutButtons,
-                ...(showTransparent
-                  ? [
-                      {
-                        value: 'transparent' as const,
-                        label: m.settings_clash_transparent_proxy_label,
-                      },
-                    ]
-                  : []),
-              ] as const
-            ).map(({ value, label }) => (
-              <DropdownMenuCheckboxItem
-                key={value}
-                checked={config.buttons.includes(value)}
-                disabled={
-                  disabled ||
-                  (config.buttons.includes(value) &&
-                    config.buttons.filter(
-                      (button) => button !== 'transparent' || showTransparent,
-                    ).length === 1)
-                }
-                onSelect={(event) => event.preventDefault()}
-                onCheckedChange={(checked) =>
-                  updateConfig({
-                    buttons: checked
-                      ? [...config.buttons, value]
-                      : config.buttons.filter((button) => button !== value),
-                  })
-                }
-              >
-                {label()}
-              </DropdownMenuCheckboxItem>
-            ))}
+            {proxyShortcutButtons
+              .filter(({ value }) => supported.includes(value))
+              .map(({ value, label }) => (
+                <DropdownMenuCheckboxItem
+                  key={value}
+                  checked={config.buttons.includes(value)}
+                  disabled={
+                    disabled ||
+                    (config.buttons.includes(value) &&
+                      visibleButtons.length === 1)
+                  }
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={(checked) =>
+                    updateConfig({
+                      buttons: checked
+                        ? [...config.buttons, value]
+                        : config.buttons.filter((button) => button !== value),
+                    })
+                  }
+                >
+                  {label()}
+                </DropdownMenuCheckboxItem>
+              ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </ConfigRow>
-      {config.buttons.includes('system') && config.buttons.includes('tun') && (
+      {visibleButtons.includes('system') && visibleButtons.includes('tun') && (
         <ConfigChoice
           label={m.dashboard_widget_proxy_shortcuts_config_order()}
           value={config.order}

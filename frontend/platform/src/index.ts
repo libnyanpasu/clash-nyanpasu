@@ -4,11 +4,20 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 export type Surface = 'desktop' | 'browser' | 'unknown'
 export type ClientOs = 'windows' | 'macos' | 'linux' | 'unknown'
 export type Bridge = 'tauri' | 'luci' | 'none'
-export type PlatformInfo = Readonly<{ surface: Surface; clientOs: ClientOs }>
+/** The system the backend manages, which the visitor's own device does not tell. */
+export type BackendHost = 'generic' | 'openwrt'
+export type PlatformInfo = Readonly<{
+  surface: Surface
+  clientOs: ClientOs
+  /** Known once the backend described itself. */
+  backendHost?: BackendHost
+}>
 export type RuntimeInfo = Readonly<{ platform: PlatformInfo; bridge: Bridge }>
 export type PlatformKey = 'desktop' | 'browser' | Exclude<ClientOs, 'unknown'>
 export type PlatformSelector =
   | PlatformKey
+  // Matches an OpenWrt backend from LuCI and from a browser on the network.
+  | 'openwrt'
   | { surface: Surface; clientOs?: ClientOs }
   | { surface?: Surface; clientOs: ClientOs }
 export type PlatformCondition =
@@ -22,6 +31,7 @@ export function matchesPlatform(
     return when.some((condition) => matchesPlatform(platform, condition))
   }
   if (typeof when === 'string') {
+    if (when === 'openwrt') return platform.backendHost === 'openwrt'
     if (when === 'desktop' || when === 'browser')
       return platform.surface === when
     return platform.clientOs === when && platform.surface === 'desktop'

@@ -13492,7 +13492,7 @@ export type RpcDescribeResponse =
 /**  Canonical caller-specific discovery document returned by `rpc_describe`. */
 export type RpcDescribeResponse_Deserialize = {
   protocol: number
-  server: ServerInfo
+  server: ServerInfo_Deserialize
   transport: RpcTarget
   principal: Principal
   /**  The role the caller's permissions expand from; absent for a custom permission map. */
@@ -13504,7 +13504,7 @@ export type RpcDescribeResponse_Deserialize = {
 /**  Canonical caller-specific discovery document returned by `rpc_describe`. */
 export type RpcDescribeResponse_Serialize = {
   protocol: number
-  server: ServerInfo
+  server: ServerInfo_Serialize
   transport: RpcTarget
   principal: Principal
   /**  The role the caller's permissions expand from; absent for a custom permission map. */
@@ -14775,10 +14775,27 @@ export type SectionOpenSettings_Serialize = {
   providers: SectionOpenOverride
 }
 
+/**  Which system the server manages, for features only some hosts have. */
+export type ServerHost =
+  | 'generic'
+  /**  An OpenWrt router: no system proxy, tray or login items, and procd owns the service. */
+  | 'openwrt'
+
 /**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */
-export type ServerInfo = {
+export type ServerInfo = ServerInfo_Serialize | ServerInfo_Deserialize
+
+/**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */
+export type ServerInfo_Deserialize = {
   kind: ServerKind
   version: string
+  host?: ServerHost
+}
+
+/**  Non-secret host metadata disclosed to resolved callers via `rpc_describe`. */
+export type ServerInfo_Serialize = {
+  kind: ServerKind
+  version: string
+  host: ServerHost
 }
 
 /**  Which runtime hosts the RPC endpoint. */

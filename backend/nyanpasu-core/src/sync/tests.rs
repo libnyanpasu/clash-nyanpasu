@@ -327,7 +327,6 @@ struct Device {
 
 impl Device {
     fn new(store: &MemoryRemoteStore, name: &str) -> Self {
-        let files: Arc<dyn SyncFilePort> = Arc::new(FakeFiles::default());
         let directory = tempfile::tempdir().unwrap();
         let state =
             Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
@@ -342,7 +341,7 @@ impl Device {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(store.connect()))),
             portable: portable.clone(),
-            files: files.clone(),
+            files: Arc::new(FakeFiles::default()),
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: paths.clone(),
@@ -675,7 +674,6 @@ impl MismatchedDevice {
         let directory = tempfile::tempdir().unwrap();
         let state =
             Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
-        let files = Arc::new(FakeFiles::default());
         let portable = Arc::new(FakePortable::new());
         let snapshots = Arc::new(RecordingSnapshots::default());
         let paths = PathResolver::with_base_dirs(
@@ -688,7 +686,7 @@ impl MismatchedDevice {
             secrets: Arc::new(NoSecrets),
             remote: Arc::new(FixedFactory(Arc::new(store.connect()))),
             portable: portable.clone(),
-            files: files.clone(),
+            files: Arc::new(FakeFiles::default()),
             snapshots: snapshots.clone(),
             status: Arc::new(NoStatus),
             paths,

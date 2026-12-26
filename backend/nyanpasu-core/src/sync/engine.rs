@@ -428,21 +428,19 @@ async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
 /// A document row is not a file: its bytes come from the projection in `scan`,
 /// so it answers `None` and the loop skips the row.
 fn read_item(ports: &SyncPorts, item: &SyncItem) -> Result<Option<Vec<u8>>, SyncBlockedReason> {
-    let bytes = match item.codec {
-        ItemCodec::Text => ports.files.read_text(&item.logical),
-        ItemCodec::Binary => ports.files.read_binary(&item.logical),
-        ItemCodec::Document(_) => return Ok(None),
+    match item.codec {
+        ItemCodec::Text => ports
+            .files
+            .read_text(&item.logical)
+            .map_err(|_| SyncBlockedReason::UnportableName)?
+            .map(|bytes| canonical_text(&bytes).map_err(|_| SyncBlockedReason::NotUtf8))
+            .transpose(),
+        ItemCodec::Binary => ports
+            .files
+            .read_binary(&item.logical)
+            .map_err(|_| SyncBlockedReason::UnportableName),
+        ItemCodec::Document(_) => Ok(None),
     }
-    .map_err(|_| SyncBlockedReason::UnportableName)?;
-    let Some(bytes) = bytes else {
-        return Ok(None);
-    };
-    if matches!(item.codec, ItemCodec::Text) {
-        return canonical_text(&bytes)
-            .map(Some)
-            .map_err(|_| SyncBlockedReason::NotUtf8);
-    }
-    Ok(Some(bytes))
 }
 
 pub(super) async fn fetch_head(

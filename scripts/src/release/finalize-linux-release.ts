@@ -149,6 +149,14 @@ async function main() {
     }
   }
 
+  await renameLinuxBundles(root, tauriVersion, version)
+}
+
+export async function renameLinuxBundles(
+  root: string,
+  tauriVersion: string,
+  version: string,
+) {
   if (version === tauriVersion) return
   const bundles = await globby(
     [
@@ -156,6 +164,7 @@ async function main() {
       'backend/target/**/bundle/appimage/*.AppImage',
       'backend/target/**/bundle/appimage/*.AppImage.tar.gz',
       'backend/target/**/bundle/appimage/*.AppImage.tar.gz.sig',
+      'backend/target/**/bundle/appimage/*.AppImage.tar.gz.core-compat.json',
     ],
     { cwd: root, absolute: true },
   )

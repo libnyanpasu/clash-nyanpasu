@@ -224,6 +224,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'release/finalize-macos-dmg.ts',
       ),
       script(
+        'sign-core-compat',
+        'Bind the built core policy to each updater archive',
+        'release/sign-core-compat.ts',
+      ),
+      script(
         'sign-nightly-updater',
         'Sign updater artifacts for a nightly build',
         'release/sign-nightly-updater.ts',

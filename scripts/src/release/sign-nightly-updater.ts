@@ -22,18 +22,22 @@ async function main() {
 
   // Installer versions differ from the release version for Windows and RPM/DEB.
   // Bind updater signatures to the version compiled as NYANPASU_VERSION instead.
+  for (const archive of archives) {
+    await signFile(archive, version)
+  }
+}
+
+export async function signFile(archive: string, version: string) {
   const tauriCli = createRequire(import.meta.url).resolve(
     '@tauri-apps/cli/tauri.js',
   )
-  for (const archive of archives) {
-    const result = await runCommand('node', {
-      args: [tauriCli, 'signer', 'sign', '--app-version', version, archive],
-      cwd: workspaceRoot,
-      stdout: 'null',
-      stderr: 'inherit',
-    })
-    if (!result.success) throw new Error(`Failed to sign ${archive}`)
-  }
+  const result = await runCommand('node', {
+    args: [tauriCli, 'signer', 'sign', '--app-version', version, archive],
+    cwd: process.cwd(),
+    stdout: 'null',
+    stderr: 'inherit',
+  })
+  if (!result.success) throw new Error(`Failed to sign ${archive}`)
 }
 
 if (import.meta.main) {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -64,7 +65,15 @@ test('nightly updater signatures bind all installer variants to the release vers
       })
       assert.deepStrictEqual(signed.success, true)
       assets.push(
-        { name, browser_download_url: archive },
+        {
+          name,
+          browser_download_url: archive,
+          digest:
+            'sha256:' +
+            createHash('sha256')
+              .update(await readFile(archive))
+              .digest('hex'),
+        },
         { name: `${name}.sig`, browser_download_url: `${archive}.sig` },
       )
     }
@@ -87,13 +96,46 @@ test('nightly updater signatures bind all installer variants to the release vers
       stderr: 'piped',
     })
     assert.deepStrictEqual(result.success, true, result.stderr.toString('utf8'))
+    await writeFile(
+      path.join(directory, 'core-compat.json'),
+      await readFile(new URL('../../../core-compat.json', import.meta.url)),
+    )
+    const policyResult = await runCommand(process.execPath, {
+      args: [
+        fileURLToPath(new URL('sign-core-compat.ts', import.meta.url)),
+        '--nightly',
+      ],
+      cwd: directory,
+      env,
+      stdout: 'piped',
+      stderr: 'piped',
+    })
+    assert.deepStrictEqual(
+      policyResult.success,
+      true,
+      policyResult.stderr.toString('utf8'),
+    )
+    for (const name of archives) {
+      const file = `${name}.core-compat.json`
+      assets.push({
+        name: file,
+        browser_download_url: path.join(bundleDir, file),
+      })
+    }
     const platforms = await collectUpdaterPlatforms(
       assets,
       (file: string) => readFile(file, 'utf8'),
       `v${version}`,
+      'nightly',
     )
     assert.deepStrictEqual(Object.keys(platforms).length, 7)
-    for (const { signature } of Object.values(platforms)) {
+    for (const [target, { signature, core_compat: policy }] of Object.entries(
+      platforms,
+    )) {
+      assert.ok(policy)
+      assert.equal(JSON.parse(policy.payload).target, target)
+      assert.equal(JSON.parse(policy.payload).app, version)
+      assert.ok(atob(policy.signature).includes(`version:${version}`))
       assert.deepStrictEqual(
         atob(signature).split('\n')[2].endsWith(`\tversion:${version}`),
         true,

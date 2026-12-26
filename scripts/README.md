@@ -78,6 +78,7 @@ pnpm run ops test release/windows-bundle
 | `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
 | `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
+| `ops release sign-core-compat`             | Sign the build's core policy for each updater target and package digest. Pass `--nightly` for nightly builds.         |
 | `ops release sign-nightly-updater`         | Sign updater artifacts for a nightly build                                                                            |
 | `ops release updater`                      | Generate and upload stable or beta updater metadata                                                                   |
 | `ops release updater-nightly`              | Generate and upload nightly updater metadata                                                                          |

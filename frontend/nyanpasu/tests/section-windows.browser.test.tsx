@@ -1,3 +1,5 @@
+import '@csstools/normalize.css/normalize.css'
+import '@csstools/normalize.css/opinionated.css'
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { useSyncExternalStore } from 'react'
@@ -354,9 +356,13 @@ test('closing a page window with a draft asks first', async () => {
     section: 'settings',
     draft: true,
   })
-  await expect
-    .element(page.getByRole('heading', { name: m.navbar_label_settings() }))
-    .toBeVisible()
+  const heading = page.getByRole('heading', { name: m.navbar_label_settings() })
+  await expect.element(heading).toBeVisible()
+  // Matches main.tsx header title size despite unlayered normalize.css `:where(h1)`.
+  const headingStyle = getComputedStyle(heading.element())
+  expect(headingStyle.fontSize).toBe('16px')
+  expect(headingStyle.marginTop).toBe('0px')
+  expect(headingStyle.marginBottom).toBe('0px')
   const closeButton = () =>
     document.querySelector<HTMLButtonElement>(
       '[data-slot="window-control-close-button"]',

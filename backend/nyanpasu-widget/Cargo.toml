@@ -31,6 +31,6 @@ snafu = { workspace = true }
 nyanpasu-material = { workspace = true, features = ['testing'] }
 
 [build-dependencies]
-slint-build = { version = '=1.19.0', default-features = false, features = [
+slint-build = { version = '=1.19.1', default-features = false, features = [
   'compat-1-18',
 ] }

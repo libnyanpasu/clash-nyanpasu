@@ -147,6 +147,14 @@ pub struct ServerSetupArgs {
     pub logger: Arc<dyn LoggerRefresher>,
     /// Capture supplied by the shell's logging setup.
     pub jobs_capture: nyanpasu_jobs::LogCapture,
+    /// The bus the shell's transports observe; a shell with a webview gives it native delivery.
+    pub events: EventBus,
+    /// How the registry describes this host to its callers.
+    pub server_info: nyanpasu_rpc_protocol::ServerInfo,
+    /// Capabilities the shell's own transport adds; composition adds the ones it wires.
+    pub shell_capabilities: Vec<nyanpasu_rpc_protocol::ShellCapability>,
+    /// Whether the managed HTTP server is composed.
+    pub enable_http_server: bool,
     /// Optional frontend assets served by the managed HTTP server actor.
     pub frontend: Option<nyanpasu_rpc::http::Frontend>,
     /// Traffic TSDB persistence mode.
@@ -280,6 +288,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         executable,
         logger,
         jobs_capture,
+        events,
+        server_info,
+        shell_capabilities,
+        enable_http_server,
         frontend,
         traffic_db,
         min_tls_clock_unix_ms,
@@ -354,7 +366,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     )
     .await
     .context("build core host")?;
-    let events = EventBus::new();
     let activity = nyanpasu_core::client::activity::ActivityLogClient::spawn(
         nyanpasu_core::client::activity::ActivityArgs {
             shutdown: owners.shutdown.child_token(),
@@ -465,6 +476,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 outbound_policy,
                 host_profile,
                 scripts_enabled,
+                enable_http_server,
             );
             let logging = logging(&storage_paths, service_ipc);
             let traffic = open_traffic_store(&storage_paths, &traffic_db);
@@ -567,7 +579,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         })
         .await
         .context("build application client")?;
-    let mut capabilities = vec![nyanpasu_rpc_protocol::ShellCapability::HttpServer];
+    let mut capabilities = shell_capabilities;
+    if enable_http_server {
+        capabilities.push(nyanpasu_rpc_protocol::ShellCapability::HttpServer);
+    }
     if enable_os_proxy {
         capabilities.push(nyanpasu_rpc_protocol::ShellCapability::OsIntegration);
     }
@@ -586,8 +601,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             events: events.clone(),
             audit: RpcAudit::new(Arc::new(nyanpasu_rpc::audit::TracingRpcAuditSink)),
         },
-        nyanpasu_rpc_protocol::ServerInfo::headless(env!("CARGO_PKG_VERSION"))
-            .with_host(host_profile.into()),
+        server_info,
         &capabilities,
     )
     .context("build RPC registry")?
@@ -722,6 +736,7 @@ fn host_adapters(
     outbound_policy: OutboundPolicy,
     host_profile: HostProfile,
     scripts_enabled: bool,
+    enable_http_server: bool,
 ) -> ClientHostAdapters {
     let network = Arc::new(
         ReqwestNetworkAdapter::new(metadata, system_proxy_source())
@@ -796,24 +811,28 @@ fn host_adapters(
     ClientHostAdapters {
         icon_fetcher: network.clone(),
         network_diagnostics: network,
-        http_server: Some(Arc::new(move || {
-            let (frontend, routes, authenticator, tls) = (
-                frontend.clone(),
-                http_routes.clone(),
-                http_authenticator.clone(),
-                http_tls.clone(),
-            );
-            Box::pin(async move {
-                let server = nyanpasu_rpc::http::HttpServerClient::spawn_with_tls(
-                    frontend,
-                    routes,
-                    authenticator,
-                    Some(tls),
-                )
-                .await?;
-                Ok(Arc::new(server) as Arc<dyn HttpServerControl>)
-            })
-        })),
+        http_server: if enable_http_server {
+            Some(Arc::new(move || {
+                let (frontend, routes, authenticator, tls) = (
+                    frontend.clone(),
+                    http_routes.clone(),
+                    http_authenticator.clone(),
+                    http_tls.clone(),
+                );
+                Box::pin(async move {
+                    let server = nyanpasu_rpc::http::HttpServerClient::spawn_with_tls(
+                        frontend,
+                        routes,
+                        authenticator,
+                        Some(tls),
+                    )
+                    .await?;
+                    Ok(Arc::new(server) as Arc<dyn HttpServerControl>)
+                })
+            }))
+        } else {
+            None
+        },
         local_socket: None,
         network_environment: None,
         local_networks: Arc::new(nyanpasu_os::local_networks::IfAddrsLocalNetworks),

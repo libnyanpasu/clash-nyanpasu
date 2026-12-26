@@ -2,6 +2,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
+use nyanpasu_core::client::NyanpasuClient;
 use nyanpasu_owner_support::blocking;
 use nyanpasu_rpc::{
     events::BusUiEventSink,
@@ -96,30 +97,11 @@ async fn serve(
     ready: oneshot::Sender<Ready>,
 ) -> Result<(), Error> {
     let client = server.client();
-    // Subscription acquisition is synchronous and precedes every activation.
-    let forwarders = forward::forwarders(
-        client,
-        server.storage(),
-        server.events(),
-        Arc::new(BusUiEventSink::new(server.events().clone())),
-    );
-    let mut forwarding = JoinSet::new();
-    for forwarder in forwarders {
-        let token = client.shutdown_child_token();
-        forwarding.spawn(client.track_until_shutdown(&token, forwarder));
-    }
+    let mut forwarding = spawn_forwarders(&server);
     let transport_stop = CancellationToken::new();
     let mut listeners = JoinSet::new();
     let started = async {
-        let report = client.startup_reconcile().await;
-        tracing::info!(outcome = ?report.outcome, "application startup reconciled");
-        client
-            .start_background_sources()
-            .context(ObservationsSnafu)?;
-        client
-            .start_clash_streams()
-            .await
-            .context(ObservationsSnafu)?;
+        activate(client).await?;
         #[cfg(test)]
         if let Some((entered, release)) = options.startup_gate {
             let _ = entered.send(());
@@ -247,6 +229,40 @@ async fn serve(
         blocking::join::<()>(Err(error));
     }
     result
+}
+
+/// Forwards the application's observations to the server's bus until shutdown. Subscriptions
+/// are acquired synchronously, so a shell calls this before [`activate`].
+pub fn spawn_forwarders(server: &Server) -> JoinSet<()> {
+    let client = server.client();
+    let forwarders = forward::forwarders(
+        client,
+        server.storage(),
+        server.events(),
+        Arc::new(BusUiEventSink::new(server.events().clone())),
+    );
+    let mut forwarding = JoinSet::new();
+    for forwarder in forwarders {
+        let token = client.shutdown_child_token();
+        forwarding.spawn(client.track_until_shutdown(&token, forwarder));
+    }
+    forwarding
+}
+
+/// Reconciles the committed state, then starts the observations. A shell admits calls after it.
+///
+/// # Errors
+/// Returns [`Error::Observations`] when a source or stream cannot start.
+pub async fn activate(client: &NyanpasuClient) -> Result<(), Error> {
+    let report = client.startup_reconcile().await;
+    tracing::info!(outcome = ?report.outcome, "application startup reconciled");
+    client
+        .start_background_sources()
+        .context(ObservationsSnafu)?;
+    client
+        .start_clash_streams()
+        .await
+        .context(ObservationsSnafu)
 }
 
 fn collect(

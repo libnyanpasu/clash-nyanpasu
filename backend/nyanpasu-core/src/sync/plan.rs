@@ -7,9 +7,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use nyanpasu_config::sync::{
-    CatalogEntry, ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput,
-    PortableDocument, UnitConflict, catalog_entries, merge_document,
+use nyanpasu_config::{
+    profile::ProfileItem,
+    sync::{
+        CatalogEntry, ConflictKind, ConflictPolicy, ConflictSide, MergeError, MergeInput,
+        PortableDocument, UnitConflict, catalog_entries, merge_document,
+    },
 };
 use nyanpasu_paths::LogicalPath;
 
@@ -213,6 +216,7 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
             plan.items.push(item);
         }
     }
+    plan.conflicts.extend(ownership.conflicts);
     Ok(plan)
 }
 
@@ -229,7 +233,7 @@ enum FileRule {
     Ignore,
 }
 
-/// One outcome for each profile whose content file only one side names.
+/// One outcome for each set of profiles that disagree about file ownership.
 ///
 /// The catalog entry and the file are separate rows. Settled apart, they leave
 /// an entry without its content, or content no entry names.
@@ -238,19 +242,104 @@ struct Ownership {
     files: BTreeMap<LogicalPath, FileRule>,
     /// Catalog units that follow a conflict in the file.
     decided: BTreeMap<String, Option<ConflictSide>>,
+    /// A catalog conflict that also decides which file survives must use the
+    /// file policy even when joining a vault.
+    file_choices: BTreeMap<String, Option<ConflictSide>>,
     pinned: BTreeSet<String>,
+    conflicts: Vec<UnitConflict>,
+}
+
+type Catalog = BTreeMap<String, CatalogEntry>;
+
+/// Subscriptions reserve a materialized path even though their bytes never sync.
+fn owners<'a>(document: &PortableDocument, catalog: &'a Catalog) -> BTreeMap<LogicalPath, &'a str> {
+    catalog
+        .iter()
+        .filter_map(|(uid, entry)| {
+            let path = file_of(entry).or_else(|| {
+                let raw = document.payload.get("items")?.get(uid)?;
+                let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok()?;
+                let file = &item.definition.source()?.materialized().file;
+                LogicalPath::parse(&format!("profiles/{}", file.as_str())).ok()
+            })?;
+            Some((path, uid.as_str()))
+        })
+        .collect()
+}
+
+/// A move can hand one path to another profile and claim a third profile's path.
+/// Keep the whole chain on one side, leaving unrelated profiles free to merge.
+fn competing_owners<'a>(
+    local: BTreeMap<LogicalPath, &'a str>,
+    remote: BTreeMap<LogicalPath, &'a str>,
+) -> Vec<(LogicalPath, BTreeSet<&'a str>)> {
+    let mut links = BTreeMap::<_, Vec<_>>::new();
+    for (path, mine) in local {
+        if let Some(&theirs) = remote.get(&path)
+            && mine != theirs
+        {
+            links.entry(mine).or_default().push((path.clone(), theirs));
+            links.entry(theirs).or_default().push((path, mine));
+        }
+    }
+    let mut groups = Vec::new();
+    while let Some((&first, edges)) = links.first_key_value() {
+        let path = edges[0].0.clone();
+        let mut group = BTreeSet::new();
+        let mut pending = vec![first];
+        while let Some(uid) = pending.pop() {
+            if let Some(edges) = links.remove(uid) {
+                group.insert(uid);
+                pending.extend(edges.into_iter().map(|(_, other)| other));
+            }
+        }
+        groups.push((path, group));
+    }
+    groups
+}
+
+fn content_changed(input: &PlanInput<'_>, state: &PortableState, path: &LogicalPath) -> bool {
+    let base = input
+        .baseline
+        .get(path)
+        .and_then(|item| item.sha256.as_ref());
+    state
+        .get(path)
+        .is_some_and(|item| item.sha256.as_ref() != base)
+}
+
+// Include the owners even for identical bytes, and the hashes so that a
+// delayed resolution cannot silently discard a subsequent file edit.
+fn owner_claims(
+    group: &BTreeSet<&str>,
+    catalog: &Catalog,
+    state: &PortableState,
+) -> serde_json::Value {
+    let claims = group.iter().filter_map(|&uid| {
+        let entry = catalog.get(uid)?;
+        let item = file_of(entry).and_then(|file| state.get(&file));
+        Some(serde_json::json!({
+            "uid": uid,
+            "file": entry.file,
+            "sha256": item.and_then(|item| item.sha256.as_ref()),
+        }))
+    });
+    serde_json::Value::Array(claims.collect())
 }
 
 fn ownership(input: &PlanInput<'_>) -> Ownership {
     let mut rules = Ownership::default();
     let is_catalog = |key: &LogicalPath| key.as_str() == PROFILES_ITEM;
     let pair = input.documents.iter().find(|(key, _)| is_catalog(key));
-    let Some((_, (local, remote))) = pair else {
+    let Some((_, (local_document, remote_document))) = pair else {
         return rules;
     };
     let base = input.base_documents.iter().find(|(key, _)| is_catalog(key));
     let base = base.map_or_else(BTreeMap::new, |(_, document)| catalog_entries(document));
-    let (local, remote) = (catalog_entries(local), catalog_entries(remote));
+    let (local, remote) = (
+        catalog_entries(local_document),
+        catalog_entries(remote_document),
+    );
 
     let named: BTreeSet<LogicalPath> = local
         .values()
@@ -268,14 +357,70 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
         }
     }
 
+    // An active profile without an agreed entry is a first publication, not a
+    // deletion. A real deletion needs explicit restoration even on a path handoff.
+    let active = input
+        .active_profile
+        .filter(|uid| !remote.contains_key(*uid));
+    let pinned = active.filter(|uid| base.contains_key(*uid));
+    let restore = pinned.and_then(|uid| {
+        let unit = format!("items/{uid}");
+        rules.pinned.insert(unit.clone());
+        input
+            .resolutions
+            .get(&format!("{PROFILES_ITEM}#{unit}"))
+            .copied()
+            .filter(|side| *side == ConflictSide::Local)
+    });
+    for (path, group) in competing_owners(
+        owners(local_document, &local),
+        owners(remote_document, &remote),
+    ) {
+        let unchanged = |catalog: &Catalog, state: &PortableState| {
+            group.iter().all(|&uid| {
+                let entry = catalog.get(uid);
+                entry == base.get(uid)
+                    && !entry
+                        .and_then(file_of)
+                        .is_some_and(|file| content_changed(input, state, &file))
+            })
+        };
+        let protects_active = active.is_some_and(|uid| group.contains(uid));
+        let choice = if pinned.is_some() && protects_active {
+            restore
+        } else if unchanged(&local, input.local) {
+            Some(ConflictSide::Remote)
+        } else if unchanged(&remote, input.remote) {
+            Some(ConflictSide::Local)
+        } else {
+            let unit = format!("{path}#owner");
+            let choice = input
+                .resolutions
+                .get(&unit)
+                .copied()
+                .or_else(|| policy_side(input.policy))
+                .filter(|side| !protects_active || *side == ConflictSide::Local);
+            if choice.is_none() {
+                rules.conflicts.push(UnitConflict {
+                    unit,
+                    kind: ConflictKind::ModifyModify,
+                    local: Some(owner_claims(&group, &local, input.local)),
+                    remote: Some(owner_claims(&group, &remote, input.remote)),
+                });
+            }
+            choice
+        };
+        for uid in group {
+            // The merger reports DeleteActive on the pinned unit itself.
+            if pinned != Some(uid) {
+                rules.decided.insert(format!("items/{uid}"), choice);
+            }
+        }
+    }
     let uids: BTreeSet<&String> = local.keys().chain(remote.keys()).collect();
     for uid in uids {
         let (mine, theirs, agreed) = (local.get(uid), remote.get(uid), base.get(uid));
         let unit = format!("items/{uid}");
-        let pinned = input.active_profile == Some(uid.as_str()) && theirs.is_none();
-        if pinned {
-            rules.pinned.insert(unit.clone());
-        }
         let (my_file, their_file) = (mine.and_then(file_of), theirs.and_then(file_of));
         if my_file == their_file {
             // Deleting a profile removes its entry, so a file only one side holds
@@ -297,16 +442,18 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
             continue;
         }
         let mut contested = None;
-        let choice = if pinned || (mine != agreed && theirs != agreed) {
-            let recorded = input
+        let choice = if pinned == Some(uid.as_str()) {
+            restore
+        } else if let Some(choice) = rules.decided.get(&unit) {
+            *choice
+        } else if mine != agreed && theirs != agreed {
+            let choice = input
                 .resolutions
                 .get(&format!("{PROFILES_ITEM}#{unit}"))
-                .copied();
-            if pinned {
-                recorded.filter(|side| *side == ConflictSide::Local)
-            } else {
-                recorded.or_else(|| document_choice(input))
-            }
+                .copied()
+                .or_else(|| policy_side(input.policy));
+            rules.file_choices.insert(unit, choice);
+            choice
         } else {
             // Only one side changed the entry. It decides, unless the other side
             // edited the content that decision would discard.
@@ -315,11 +462,9 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
             } else {
                 (ConflictSide::Local, &their_file, input.remote)
             };
-            contested = kept.clone().filter(|path| {
-                let sha =
-                    |state: &PortableState| state.get(path).and_then(|item| item.sha256.clone());
-                state.contains_key(path) && sha(state) != sha(input.baseline)
-            });
+            contested = kept
+                .clone()
+                .filter(|path| content_changed(input, state, path));
             match &contested {
                 Some(path) => {
                     let recorded = input.resolutions.get(&format!("{path}#file")).copied();
@@ -383,7 +528,9 @@ fn plan_item(
         )
     };
     let rule = ownership.files.get(logical).copied();
-    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open { reported: true })) {
+    // Equal edits to the bytes do not settle ownership. Advancing this base
+    // would make one side look unchanged on the next cycle.
+    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open { .. })) {
         return Ok(keep(ItemAction::None, local));
     }
     match rule {
@@ -436,6 +583,11 @@ fn plan_item(
         // open until the user explicitly chooses to restore the profile.
         policy: ConflictPolicy::Manual,
         resolve: &|unit| {
+            if logical.as_str() == PROFILES_ITEM
+                && let Some(choice) = ownership.file_choices.get(&unit.unit)
+            {
+                return *choice;
+            }
             input
                 .resolutions
                 .get(&format!("{logical}#{}", unit.unit))

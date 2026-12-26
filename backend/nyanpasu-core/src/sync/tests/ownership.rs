@@ -350,6 +350,60 @@ async fn different_profiles_claiming_one_path_settle_as_a_single_choice() {
 }
 
 #[tokio::test]
+async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
+    for active in [false, true] {
+        let vault = store();
+        let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+        perform(&publisher, Edit::Delete, "remote");
+        publisher.add_local_profile("other.yaml");
+        publisher.put_file("other.yaml", b"same\n");
+        move_file(&publisher, "pother", FILE);
+        publisher.sync(&vault).await;
+        if active {
+            device.portable.documents.lock().unwrap().profiles.current =
+                Some(ProfileId("pshared".to_owned()));
+        } else {
+            device.put_file(FILE, b"same\n");
+        }
+        let pending = device.sync(&vault).await;
+        assert_eq!(pending.conflicts.len(), 1, "{pending:?}");
+        if active {
+            assert_eq!(pending.conflicts[0].kind, SyncConflictKind::DeleteActive);
+        }
+        assert_eq!(device.sync(&vault).await.conflicts, pending.conflicts);
+        assert_profile(&publisher, "pother", FILE, b"same\n");
+        let client = device.client(&vault).await;
+        let decision = resolution(&pending.conflicts[0], ConflictChoice::Local);
+        let settled = client.resolve_conflicts(vec![decision]).await.unwrap();
+        assert!(settled.conflicts.is_empty(), "{settled:?}");
+        publisher.sync(&vault).await;
+        let content = if active { b"base\n" } else { b"same\n" };
+        assert_profile(&publisher, "pshared", FILE, content);
+    }
+}
+
+#[tokio::test]
+async fn a_subscription_reserves_its_path_without_publishing_its_download() {
+    let vault = store();
+    let publisher = owner_device(&vault, "remote");
+    publisher.add_local_profile(FILE);
+    perform(&publisher, Edit::Subscribe, "remote");
+    publisher.put_file(FILE, b"download\n");
+    publisher.sync(&vault).await;
+    let device = owner_device(&vault, "local");
+    device.add_local_profile("other.yaml");
+    device.put_file("other.yaml", b"local\n");
+    move_file(&device, "pother", FILE);
+    let report = device.sync(&vault).await;
+    assert_eq!(report.conflicts.len(), 1, "{report:?}");
+    assert_profile(&device, "pother", FILE, b"local\n");
+    let reader = owner_device(&vault, "reader");
+    reader.sync(&vault).await;
+    assert_eq!(held(&reader), after(Edit::Subscribe, "remote"));
+    assert_eq!(reader.read_file(FILE), None);
+}
+
+#[tokio::test]
 async fn moving_a_profile_file_does_not_discard_the_other_devices_edits() {
     for joining in [false, true] {
         for choice in [ConflictChoice::Local, ConflictChoice::Remote] {

@@ -551,14 +551,14 @@ impl CoreLifecycleWorkflow {
         let request = CoreBinaryInstallRequest {
             target: artifact.target,
             source: artifact.source.clone(),
-            destination: artifact.destination.clone(),
+            record: artifact.record.clone(),
             staging: artifact.staging.clone(),
             companion: artifact
                 .companion
                 .as_ref()
                 .map(|companion| CoreBinaryCompanionPaths {
                     staged: companion.staged(),
-                    destination: companion.destination.clone(),
+                    staging: companion.staging.clone(),
                 }),
         };
         self.installer

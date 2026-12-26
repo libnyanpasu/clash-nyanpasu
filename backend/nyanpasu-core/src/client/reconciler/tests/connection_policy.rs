@@ -915,7 +915,7 @@ async fn profile_interruption_serializes_mode_host_and_binary_operations() {
         let artifact = PreparedCoreBinary {
             target: f.client.get_app_config().await.unwrap().core,
             source: staging.path().join("prepared-core"),
-            destination: f._dir.path().join("installed-core"),
+            record: nyanpasu_updater::test_support::test_record(f.client.get_app_config().await.unwrap().core),
             staging,
             progress: progress.clone(),
             companion: None,

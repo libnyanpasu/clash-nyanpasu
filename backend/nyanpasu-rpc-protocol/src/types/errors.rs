@@ -552,24 +552,8 @@ pub enum SubscriptionFetchError {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InstallCoreBinaryError {
-    AuthorizeCoreCopy {
-        core: ClashCore,
-        destination: String,
-        source: ElevationConsentError,
-    },
-    StartElevatedCopy {
-        core: ClashCore,
-        destination: String,
-    },
-    ElevatedCopyFailed {
-        core: ClashCore,
-        destination: String,
-        exit_code: Option<i32>,
-    },
-    // Constructed by the windows-only elevated copy, which needs UTF-8 paths.
-    PathNotUtf8 {
-        path: String,
-    },
+    InvalidRecord { core: ClashCore },
+    Storage { core: ClashCore },
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

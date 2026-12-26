@@ -1227,17 +1227,17 @@ async fn a_binary_replacement_waits_for_ownership_then_runs_the_target() {
     let g = graph(Setup::default()).await;
     g.daemon.unreadable.store(true, Ordering::SeqCst);
     g.start().await;
-    let staging = Arc::new(tempfile::tempdir().unwrap());
+    let staging = Arc::new(tempfile::tempdir_in(g.dir.path()).unwrap());
     let source = staging.path().join("new-core");
     std::fs::write(&source, b"new binary").unwrap();
-    let destination = g.dir.path().join("installed-core");
+    let destination = staging.path().join("installed-core");
     let progress = Arc::new(Progress::default());
     g.client
         .replace_binary(PreparedCoreBinary {
             target: ClashCore::default(),
             source,
-            destination: destination.clone(),
-            staging,
+            record: nyanpasu_updater::test_support::test_record(ClashCore::default()),
+            staging: staging.clone(),
             progress: progress.clone(),
             companion: None,
         })
@@ -1601,7 +1601,11 @@ async fn binary_replacement_after_an_explicit_stop_starts_only_the_selected_core
                     ClashCore::ClashRs
                 },
                 source,
-                destination: g.dir.path().join("installed-core"),
+                record: nyanpasu_updater::test_support::test_record(if selected {
+                    ClashCore::default()
+                } else {
+                    ClashCore::ClashRs
+                }),
                 staging,
                 progress: progress.clone(),
                 companion: None,

@@ -728,24 +728,8 @@ cases!(
     InstallCoreBinaryError,
     received::InstallCoreBinaryError,
     present;
-    AuthorizeCoreCopy {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-47/路徑\\file.yaml".to_owned()).into(),
-        source: elevation_consent_error_cases(present).remove(0),
-    },
-    StartElevatedCopy {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-48/路徑\\file.yaml".to_owned()).into(),
-        source: io_source(),
-    },
-    ElevatedCopyFailed {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
-        exit_code: if present { Some(7) } else { None },
-    },
-    PathNotUtf8 {
-        path: PathBuf::from("field-50/路徑\\file.yaml".to_owned()).into(),
-    },
+    InvalidRecord {core: sample(json!("mihomo"))},
+    Storage {core: sample(json!("mihomo")),source:io_source()},
 );
 
 cases!(

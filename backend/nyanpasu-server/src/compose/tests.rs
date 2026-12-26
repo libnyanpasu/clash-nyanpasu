@@ -342,18 +342,16 @@ impl nyanpasu_updater::BinaryInstallProgress for Progress {
 }
 
 #[tokio::test]
-async fn server_refuses_elevation_on_config_retry_compensation_and_copy_paths_copy_fallback() {
+async fn server_rejects_unverified_program_without_elevation() {
     let f = fixture(false).await;
     let staging = Arc::new(tempfile::tempdir().unwrap());
     let source = staging.path().join("core");
-    let destination = staging.path().join("destination");
     std::fs::write(&source, "staged binary").unwrap();
-    std::fs::create_dir(&destination).unwrap();
     let error = test_support::workflow(&f.client)
         .replace_binary(nyanpasu_updater::PreparedCoreBinary {
             target: ClashCore::Mihomo,
             source,
-            destination,
+            record: nyanpasu_updater::test_support::test_record(ClashCore::Mihomo),
             staging: staging.clone(),
             companion: None,
             progress: Arc::new(Progress::default()),
@@ -364,8 +362,7 @@ async fn server_refuses_elevation_on_config_retry_compensation_and_copy_paths_co
         matches!(
             error,
             nyanpasu_runtime_values::runtime_error::RuntimeError::InstallCoreBinary {
-                source:
-                    nyanpasu_contracts::core_install::InstallCoreBinaryError::AuthorizeCoreCopy { .. }
+                source: nyanpasu_contracts::core_install::InstallCoreBinaryError::InvalidRecord { .. }
             }
         ),
         "{error:?}"

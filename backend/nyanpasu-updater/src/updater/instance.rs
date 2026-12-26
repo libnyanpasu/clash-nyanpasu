@@ -8,8 +8,10 @@ use std::{
 
 use anyhow::Context as _;
 use async_trait::async_trait;
+use nyanpasu_contracts::core_compat::{
+    BinarySha256, CorePolicy, CoreProvenance, InstalledCoreRecord, POLICY_BYTES,
+};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 use specta::Type;
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::PermissionsExt;
@@ -23,7 +25,7 @@ use super::{
     ports::{UpdaterBackend, UpdaterProgress},
     shared::{self, CoreTypeMeta},
 };
-use crate::download::{DownloadProgressSummary, DownloadSession, DownloadStatus};
+use crate::download::{DownloadProgressSummary, DownloadStatus, DownloaderState};
 use nyanpasu_config::application::ClashCore;
 use nyanpasu_contracts::{bundle_metadata::BundleMetadata, net::SelfProxyPortSource};
 use nyanpasu_paths::PathResolver;
@@ -101,7 +103,6 @@ impl From<&UpdaterSummary> for UpdaterProgressSummary {
 /// Prepares core artifacts using the session proxy source and bundle metadata.
 pub struct HttpUpdaterBackend {
     proxy_port: Arc<dyn SelfProxyPortSource>,
-    destination_dir: PathBuf,
     /// Resolves where the agent skills a core archive ships go.
     paths: PathResolver,
     bundle_metadata: BundleMetadata,
@@ -109,14 +110,12 @@ pub struct HttpUpdaterBackend {
 
 impl HttpUpdaterBackend {
     pub fn new(
-        destination_dir: PathBuf,
         paths: PathResolver,
         proxy_port: Arc<dyn SelfProxyPortSource>,
         bundle_metadata: BundleMetadata,
     ) -> Self {
         Self {
             proxy_port,
-            destination_dir,
             paths,
             bundle_metadata,
         }
@@ -133,16 +132,6 @@ impl HttpUpdaterBackend {
             builder = builder.proxy(reqwest::Proxy::all(format!("http://127.0.0.1:{port}"))?);
         }
         Ok(builder.build()?)
-    }
-}
-
-// DownloadSession drives background IO internally; cancelling its owner must also
-// cancel those tasks before the worker releases its staging directory.
-struct OwnedDownload(DownloadSession);
-
-impl Drop for OwnedDownload {
-    fn drop(&mut self) {
-        self.0.cancel();
     }
 }
 
@@ -187,140 +176,94 @@ impl UpdaterBackend for HttpUpdaterBackend {
     async fn prepare(
         &self,
         core_type: ClashCore,
-        mirror: String,
-        artifact: String,
-        tag: CoreTypeMeta,
+        _mirror: String,
+        _artifact: String,
+        _tag: CoreTypeMeta,
         progress: UpdaterProgress,
         shutdown: &CancellationToken,
     ) -> anyhow::Result<PreparedCoreBinary> {
-        let staging = Arc::new(TempDir::new()?);
-        let mut url = url::Url::parse("https://github.com")?;
-        let meow_version = match &tag {
-            CoreTypeMeta::Meow(version) if core_type == ClashCore::Meow => {
-                Some((core_type, version.to_string()))
-            }
-            CoreTypeMeta::MeowAlpha(version) if core_type == ClashCore::MeowAlpha => {
-                Some((core_type, version.to_string()))
-            }
-            _ => None,
-        };
-        url.set_path(&shared::get_download_path(tag, &artifact));
-        // Meow publishes `<artifact>.sha256` beside each archive.
-        let checksum_url = meow_version
-            .is_some()
-            .then(|| mirrors::parse_gh_url(&mirror, &format!("{url}.sha256")))
-            .transpose()?;
-        let url = mirrors::parse_gh_url(&mirror, url.as_str())?;
-        let session =
-            DownloadSession::new(self.http_client()?, url, staging.path().join(&artifact));
-        let downloader = OwnedDownload(tokio::select! {
-            session = session => session?,
+        let client = self.http_client()?;
+        let cache = self.paths.cache_dir().join("manifest/catalog.json");
+        let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)?;
+        let plan = tokio::select! {
+            result = async {
+                let platform = serde_json::from_value(shared::get_arch()?.into())?;
+                let catalog = crate::catalog::CoreCatalog::refresh(&client, cache.as_std_path(), platform).await?;
+                Ok::<_,anyhow::Error>(catalog.plan_core(&client,core_type,None,&policy,None,None).await?)
+            } => result?,
             () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
-        });
-        let download = downloader.0.start();
-        tokio::pin!(download);
-        let mut interval = tokio::time::interval(Duration::from_millis(250));
-        loop {
-            tokio::select! {
-                result = &mut download => {
-                    progress.report(UpdaterState::Downloading, Some(downloader.0.status()));
-                    result?;
-                    break;
-                }
-                _ = interval.tick() => {
-                    progress.report(UpdaterState::Downloading, Some(downloader.0.status()));
-                }
-                () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
-            }
-        }
-        let checksum = match checksum_url {
-            Some(url) => Some(tokio::select! {
-                checksum = fetch_text(self.http_client()?, url) => {
-                    checksum.context("could not fetch the archive's published SHA-256")?
-                }
-                () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
-            }),
-            None => None,
         };
+        let parent = self.paths.core_bin_dir().join(".staging");
+        tokio::fs::create_dir_all(&parent).await?;
+        let staging = Arc::new(TempDir::new_in(&parent)?);
+        let archive = staging.path().join("archive");
+        let started = Instant::now();
+        let mut last = None;
+        let report = |downloaded, total: Option<u64>| {
+            if last.is_some_and(|at: Instant| at.elapsed() < Duration::from_millis(250))
+                && total != Some(downloaded)
+            {
+                return;
+            }
+            last = Some(Instant::now());
+            progress.report(
+                UpdaterState::Downloading,
+                Some(DownloadStatus {
+                    state: DownloaderState::Downloading,
+                    downloaded,
+                    total: total.unwrap_or_default(),
+                    speed: downloaded as f64 / started.elapsed().as_secs_f64().max(0.001),
+                }),
+            );
+        };
+        tokio::select! {
+            result = plan.download(&client, &archive,report) => result?,
+            () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
+        }
         progress.report(UpdaterState::Decompressing, None);
-        let filename = format!(
+        let source = staging.path().join(format!(
             "{}{}",
             core_type.binary_name(),
             std::env::consts::EXE_SUFFIX
-        );
-        let prepared_dir = staging.path().join("prepared");
-        tokio::fs::create_dir(&prepared_dir).await?;
-        let source = prepared_dir.join(&filename);
-        let extraction_staging = staging.clone();
-        let extraction_source = source.clone();
-        let expected_archive_binary = match core_type {
-            ClashCore::Meow | ClashCore::MeowAlpha => {
-                Some(format!("meow{}", std::env::consts::EXE_SUFFIX))
-            }
-            _ => None,
-        };
-        let extraction_artifact = artifact.clone();
-        // A blocking extraction cannot be aborted midway. It owns staging until
-        // completion, and the shutdown waits for it.
-        tokio::task::spawn_blocking(move || {
-            let archive = extraction_staging.path().join(&extraction_artifact);
-            if let Some(checksum) = checksum {
-                verify_sha256(&archive, &extraction_artifact, &checksum)?;
-            }
-            extract_core(
-                archive,
-                &extraction_artifact,
-                expected_archive_binary.as_deref(),
-                extraction_source,
-            )
+        ));
+        let destination = self
+            .paths
+            .core_data_dir(core_type.binary_name())
+            .into_std_path_buf();
+        let (staging, source, digest, companion, plan) = tokio::task::spawn_blocking(move || {
+            plan.extract(&archive, &source)?;
+            let digest = BinarySha256::read(std::fs::File::open(&source)?)?;
+            let skills = core_type.agent_skills();
+            let companion = if skills.is_empty() {
+                None
+            } else {
+                stage_companion(&archive, plan.artifact(), skills, destination).unwrap_or_else(
+                    |error| {
+                        tracing::warn!(%error, core=%core_type,"could not stage companion files");
+                        None
+                    },
+                )
+            };
+            Ok::<_, anyhow::Error>((staging, source, digest, companion, plan))
         })
         .await
-        .map_err(|error| match error.try_into_panic() {
-            Ok(panic) => std::panic::resume_unwind(panic),
-            Err(error) => error,
-        })??;
-        if let Some((core, expected_version)) = meow_version {
-            let output = tokio::process::Command::new(&source)
-                .arg("-v")
-                .output()
-                .await?;
-            anyhow::ensure!(output.status.success(), "Meow version probe failed");
-            let banner = String::from_utf8_lossy(&output.stdout);
-            verify_meow_version(core, &expected_version, &banner)?;
-        }
-        // Staged now and published by the installer once the core binary is in place.
-        // Nothing Nyanpasu runs uses them, so failing to stage them fails no core update.
-        let skills = core_type.agent_skills();
-        let companion = if skills.is_empty() {
-            None
-        } else {
-            let archive = staging.path().join(&artifact);
-            let destination = self
-                .paths
-                .core_data_dir(core_type.binary_name())
-                .into_std_path_buf();
-            let staged = tokio::task::spawn_blocking(move || {
-                stage_companion(&archive, &artifact, skills, destination)
-            })
-            .await
-            .map_err(|error| match error.try_into_panic() {
-                Ok(panic) => std::panic::resume_unwind(panic),
-                Err(error) => error,
-            })?;
-            staged.unwrap_or_else(|error| {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    core = %core_type,
-                    "could not stage the agent skills the core archive ships"
-                );
-                None
-            })
+        .map_err(nyanpasu_owner_support::blocking::resume_panic)??;
+        let identity = tokio::select! {
+            identity = plan.probe(core_type,&source,digest) => identity?,
+            () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
+        };
+        let record = InstalledCoreRecord {
+            identity,
+            provenance: CoreProvenance::Manifest {
+                tags: [core_type.channel_tag().to_owned()].into(),
+                anchored: plan.anchored(),
+            },
         };
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
             target: core_type,
             source,
-            destination: self.destination_dir.join(filename),
+            record,
             staging,
             progress: Arc::new(progress),
             companion,
@@ -505,111 +448,6 @@ fn clash_rs_alpha_version(stable_tag: &str, commit: &str) -> Option<String> {
     Some(format!("{stable}-alpha+sha.{short}"))
 }
 
-async fn fetch_text(client: reqwest::Client, url: url::Url) -> anyhow::Result<String> {
-    Ok(client
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?)
-}
-
-/// Checks `archive` against `checksum`, the contents of a release's
-/// `<artifact>.sha256`: a hex digest, optionally followed by the file name.
-fn verify_sha256(archive: &Path, artifact: &str, checksum: &str) -> anyhow::Result<()> {
-    let mut fields = checksum.split_whitespace();
-    let expected = fields
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("the published SHA-256 of {artifact} is empty"))?;
-    if let Some(name) = fields.next() {
-        // `sha256sum` marks a file it read in binary mode with `*`.
-        let name = name.strip_prefix('*').unwrap_or(name);
-        anyhow::ensure!(
-            name == artifact,
-            "the published SHA-256 is for {name}, not {artifact}"
-        );
-    }
-    let mut hasher = Sha256::new();
-    let mut file = std::fs::File::open(archive)?;
-    let mut buffer = vec![0; 64 * 1024];
-    loop {
-        match file.read(&mut buffer)? {
-            0 => break,
-            read => hasher.update(&buffer[..read]),
-        }
-    }
-    anyhow::ensure!(
-        hex::encode(hasher.finalize()).eq_ignore_ascii_case(expected),
-        "{artifact} does not match its published SHA-256"
-    );
-    Ok(())
-}
-
-fn extract_core(
-    archive_path: PathBuf,
-    artifact: &str,
-    expected_archive_binary: Option<&str>,
-    destination: PathBuf,
-) -> anyhow::Result<()> {
-    let mut source = std::fs::File::open(archive_path)?;
-    if artifact.ends_with(".gz") {
-        if artifact.ends_with(".tar.gz") {
-            let decoder = flate2::read::GzDecoder::new(source);
-            let mut archive = tar::Archive::new(decoder);
-            let expected = expected_archive_binary.map(|name| {
-                name.strip_suffix(std::env::consts::EXE_SUFFIX)
-                    .unwrap_or(name)
-            });
-            let mut found = false;
-            for entry in archive.entries()? {
-                let mut entry = entry?;
-                if !entry.header().entry_type().is_file() {
-                    continue;
-                }
-                let path = entry.path()?;
-                if path.file_name().and_then(|name| name.to_str()) == expected {
-                    let mut output = std::fs::File::create(&destination)?;
-                    std::io::copy(&mut entry, &mut output)?;
-                    found = true;
-                    break;
-                }
-            }
-            anyhow::ensure!(found, "failed to find core file in a tar.gz archive");
-        } else {
-            let mut output = std::fs::File::create(&destination)?;
-            std::io::copy(&mut flate2::read::GzDecoder::new(source), &mut output)?;
-        }
-    } else if artifact.ends_with(".zip") {
-        let mut archive = zip::ZipArchive::new(source)?;
-        let mut found = false;
-        for index in 0..archive.len() {
-            let mut file = archive.by_index(index)?;
-            let name = file.name()?;
-            let matches = expected_archive_binary.map_or_else(
-                || {
-                    name.ends_with(".exe")
-                        && ["mihomo", "meow"].iter().any(|core| name.contains(core))
-                },
-                |expected| name.rsplit('/').next() == Some(expected),
-            );
-            if !file.is_dir() && matches {
-                let mut output = std::fs::File::create(&destination)?;
-                std::io::copy(&mut file, &mut output)?;
-                found = true;
-                break;
-            }
-        }
-        anyhow::ensure!(found, "failed to find core file in a zip archive");
-    } else {
-        let mut output = std::fs::File::create(&destination)?;
-        std::io::copy(&mut source, &mut output)?;
-    }
-    #[cfg(target_family = "unix")]
-    std::fs::set_permissions(destination, std::fs::Permissions::from_mode(0o755))?;
-    Ok(())
-}
-
 /// Where `path`, a file in a core release archive, belongs among the core's
 /// agent skills: one of the `skills` executables, or a file of one of their
 /// folders under `skills/`. The archive's top-level directory is dropped, and
@@ -645,6 +483,7 @@ fn extract_companion(
     destination: &Path,
 ) -> anyhow::Result<bool> {
     let mut found = Vec::new();
+    let mut remaining = 64 * 1024 * 1024;
     let mut extract = |path: &Path, contents: &mut dyn Read| -> anyhow::Result<()> {
         let Some(member) = companion_member(path, skills) else {
             return Ok(());
@@ -653,7 +492,13 @@ fn extract_companion(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::io::copy(contents, &mut std::fs::File::create(&target)?)?;
+        let size = std::io::copy(
+            &mut contents.take(remaining + 1),
+            &mut std::fs::File::create_new(&target)?,
+        )?;
+        remaining = remaining
+            .checked_sub(size)
+            .context("oversized companion files")?;
         #[cfg(target_family = "unix")]
         if !member.starts_with("skills") {
             std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
@@ -705,38 +550,15 @@ fn stage_companion(
     let mut prefix = name.to_os_string();
     prefix.push(".staging-");
     let companion = PreparedCoreCompanion {
-        staging: tempfile::Builder::new()
-            .prefix(&prefix)
-            .tempdir_in(parent)?,
+        staging: Arc::new(
+            tempfile::Builder::new()
+                .prefix(&prefix)
+                .tempdir_in(parent)?,
+        ),
         destination,
     };
     let complete = extract_companion(archive_path, artifact, skills, &companion.staged())?;
     Ok(complete.then_some(companion))
-}
-
-fn verify_meow_version(core: ClashCore, expected: &str, banner: &str) -> anyhow::Result<()> {
-    let parsed = nyanpasu_contracts::core_version::parse_version(core, banner)?;
-    let actual = semver::Version::parse(parsed.strip_prefix('v').unwrap_or(&parsed))?;
-    match core {
-        ClashCore::Meow => {
-            let expected = semver::Version::parse(expected.strip_prefix('v').unwrap_or(expected))?;
-            anyhow::ensure!(
-                actual == expected,
-                "Meow binary version did not match the release tag"
-            );
-        }
-        ClashCore::MeowAlpha => {
-            let sha = expected
-                .strip_prefix("alpha-")
-                .ok_or_else(|| anyhow::anyhow!("invalid Meow Alpha version identity"))?;
-            anyhow::ensure!(
-                actual.build.as_str().eq_ignore_ascii_case(sha),
-                "Meow Alpha binary version did not match the release commit"
-            );
-        }
-        _ => anyhow::bail!("unsupported Meow core version verification"),
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -797,7 +619,6 @@ mod tests {
         )));
         let dir = TempDir::new().unwrap();
         let backend = HttpUpdaterBackend::new(
-            dir.path().to_path_buf(),
             test_paths(&dir),
             port.clone(),
             nyanpasu_contracts::bundle_metadata::TEST_BUNDLE_METADATA,
@@ -880,7 +701,6 @@ mod tests {
         let mirror = tokio::spawn(stalling_mirror(listener, stall_probe, stalled));
         let dir = TempDir::new().unwrap();
         let backend = HttpUpdaterBackend::new(
-            dir.path().to_path_buf(),
             test_paths(&dir),
             port,
             nyanpasu_contracts::bundle_metadata::TEST_BUNDLE_METADATA,
@@ -927,112 +747,6 @@ mod tests {
     async fn the_shutdown_ends_a_download_whose_probe_never_returns() {
         let error = prepare_cancelled_at_the_stall(true).await;
         assert_eq!(error.to_string(), "updater shut down");
-    }
-
-    #[test]
-    fn raw_artifact_with_core_filename_is_preserved_during_extraction() {
-        let dir = TempDir::new().unwrap();
-        let filename = format!("mihomo{}", std::env::consts::EXE_SUFFIX);
-        let archive = dir.path().join(&filename);
-        std::fs::write(&archive, b"raw core binary").unwrap();
-        let prepared_dir = dir.path().join("prepared");
-        std::fs::create_dir(&prepared_dir).unwrap();
-        let destination = prepared_dir.join(&filename);
-        extract_core(archive.clone(), &filename, None, destination.clone()).unwrap();
-        assert_eq!(std::fs::read(archive).unwrap(), b"raw core binary");
-        assert_eq!(std::fs::read(destination).unwrap(), b"raw core binary");
-    }
-
-    #[test]
-    fn extracts_gzip_and_sets_executable_permission() {
-        let dir = TempDir::new().unwrap();
-        let archive = dir.path().join("core.gz");
-        let mut encoder = flate2::write::GzEncoder::new(
-            std::fs::File::create(&archive).unwrap(),
-            flate2::Compression::default(),
-        );
-        encoder.write_all(b"core binary").unwrap();
-        encoder.finish().unwrap();
-        let destination = dir.path().join("core");
-        extract_core(archive, "core.gz", None, destination.clone()).unwrap();
-        assert_eq!(std::fs::read(&destination).unwrap(), b"core binary");
-        #[cfg(target_family = "unix")]
-        assert_eq!(
-            std::fs::metadata(destination).unwrap().permissions().mode() & 0o777,
-            0o755
-        );
-    }
-
-    #[test]
-    fn zip_ignores_directories_and_rejects_missing_core() {
-        let dir = TempDir::new().unwrap();
-        let archive = dir.path().join("core.zip");
-        let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
-        writer
-            .add_directory("mihomo/", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        writer.finish().unwrap();
-        let error = extract_core(archive, "core.zip", None, dir.path().join("core")).unwrap_err();
-        assert!(error.to_string().contains("failed to find core file"));
-    }
-
-    #[test]
-    fn zip_extracts_core_without_using_archive_paths() {
-        let dir = TempDir::new().unwrap();
-        let archive = dir.path().join("core.zip");
-        let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
-        writer
-            .start_file(
-                "nested/mihomo.exe",
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
-        writer.write_all(b"core binary").unwrap();
-        writer.finish().unwrap();
-        let destination = dir.path().join("core");
-        extract_core(archive, "core.zip", None, destination.clone()).unwrap();
-        assert_eq!(std::fs::read(destination).unwrap(), b"core binary");
-        assert!(!dir.path().join("nested").exists());
-    }
-
-    #[test]
-    fn tar_gz_selects_the_exact_meow_executable_instead_of_readme() {
-        let dir = TempDir::new().unwrap();
-        let archive_path = dir.path().join("meow.tar.gz");
-        let encoder = flate2::write::GzEncoder::new(
-            std::fs::File::create(&archive_path).unwrap(),
-            flate2::Compression::default(),
-        );
-        let mut archive = tar::Builder::new(encoder);
-        let mut readme = tar::Header::new_gnu();
-        readme.set_size(b"Meow setup instructions".len() as u64);
-        readme.set_mode(0o644);
-        readme.set_cksum();
-        archive
-            .append_data(
-                &mut readme,
-                "README-meow.md",
-                &b"Meow setup instructions"[..],
-            )
-            .unwrap();
-        let mut binary = tar::Header::new_gnu();
-        binary.set_size(b"meow executable".len() as u64);
-        binary.set_mode(0o755);
-        binary.set_cksum();
-        archive
-            .append_data(&mut binary, "release/meow", &b"meow executable"[..])
-            .unwrap();
-        archive.into_inner().unwrap().finish().unwrap();
-
-        let destination = dir.path().join("meow-alpha");
-        extract_core(
-            archive_path,
-            "meow-alpha-3c27aca-aarch64-apple-darwin.tar.gz",
-            Some("meow"),
-            destination.clone(),
-        )
-        .unwrap();
-        assert_eq!(std::fs::read(destination).unwrap(), b"meow executable");
     }
 
     fn write_tar_gz(path: &Path, files: &[(&str, &[u8])]) {
@@ -1211,51 +925,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn archives_are_checked_against_their_published_sha256() {
-        let dir = TempDir::new().unwrap();
-        let artifact = "meow-alpha-33ec533-x86_64-pc-windows-msvc.zip";
-        let archive = dir.path().join(artifact);
-        std::fs::write(&archive, b"meow archive").unwrap();
-        let digest = hex::encode(Sha256::digest(b"meow archive"));
-
-        // As Meow publishes it, and as `sha256sum` writes it in text mode.
-        verify_sha256(&archive, artifact, &format!("{digest} *{artifact}\n")).unwrap();
-        verify_sha256(&archive, artifact, &format!("{digest}  {artifact}")).unwrap();
-        verify_sha256(&archive, artifact, &digest.to_uppercase()).unwrap();
-
-        let tampered = hex::encode(Sha256::digest(b"another archive"));
-        let error = verify_sha256(&archive, artifact, &tampered).unwrap_err();
-        assert!(error.to_string().contains("does not match"), "{error}");
-        let error =
-            verify_sha256(&archive, artifact, &format!("{digest} *meow-v0.26.1.zip")).unwrap_err();
-        assert!(
-            error.to_string().contains("is for meow-v0.26.1.zip"),
-            "{error}"
-        );
-        verify_sha256(&archive, artifact, " \n").unwrap_err();
-    }
-
-    #[test]
-    fn meow_versions_are_verified_before_replacement() {
-        verify_meow_version(ClashCore::Meow, "v0.22.0", "meow version 0.22.0").unwrap();
-        verify_meow_version(
-            ClashCore::MeowAlpha,
-            "alpha-3c27aca",
-            "meow version 0.22.0-alpha+3c27aca",
-        )
-        .unwrap();
-        assert!(
-            verify_meow_version(
-                ClashCore::MeowAlpha,
-                "alpha-3c27aca",
-                "meow version 0.22.0-alpha+deadbee",
-            )
-            .is_err()
-        );
-        assert!(verify_meow_version(ClashCore::Meow, "v0.22.0", "not a version").is_err());
-    }
-
     #[tokio::test]
     async fn mihomo_alpha_version_is_read_from_the_rolling_release_through_the_mirror() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -1350,34 +1019,5 @@ mod tests {
         assert_eq!(latest.mihomo_alpha, "alpha-6780eee");
         assert_eq!(latest.meow_alpha, "alpha-1111111");
         assert_eq!(latest.clash_rs_alpha, "0.10.10-alpha+sha.3333333");
-    }
-
-    #[test]
-    fn meow_zip_selects_the_exact_executable_member() {
-        let dir = TempDir::new().unwrap();
-        let archive_path = dir.path().join("meow.zip");
-        let mut archive = zip::ZipWriter::new(std::fs::File::create(&archive_path).unwrap());
-        archive
-            .start_file(
-                "README-meow.exe.txt",
-                zip::write::SimpleFileOptions::default(),
-            )
-            .unwrap();
-        archive.write_all(b"documentation").unwrap();
-        archive
-            .start_file("release/meow.exe", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        archive.write_all(b"meow executable").unwrap();
-        archive.finish().unwrap();
-
-        let destination = dir.path().join("meow-alpha.exe");
-        extract_core(
-            archive_path,
-            "meow-alpha-3c27aca-x86_64-pc-windows-msvc.zip",
-            Some("meow.exe"),
-            destination.clone(),
-        )
-        .unwrap();
-        assert_eq!(std::fs::read(destination).unwrap(), b"meow executable");
     }
 }

@@ -410,14 +410,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         updater_backend_factory: {
             let paths = paths.clone();
             Arc::new(move |ports| {
-                let executable = std::env::current_exe().map_err(|source| {
-                    nyanpasu_updater::BackendFactoryError::LocateExecutable { source }
-                })?;
-                let destination = executable
-                    .parent()
-                    .ok_or(nyanpasu_updater::BackendFactoryError::LocateExecutableParent)?;
                 Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
-                    destination.to_path_buf(),
                     paths.clone(),
                     ports,
                     bundle_metadata,
@@ -616,7 +609,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         geo_index,
         os_proxy: Some(os_proxy.clone()),
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(
-            elevation_consent,
+            paths.clone(),
         )),
         core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
             Arc::new(crate::adapters::core_version::TauriCoreVersionExecutableSource),

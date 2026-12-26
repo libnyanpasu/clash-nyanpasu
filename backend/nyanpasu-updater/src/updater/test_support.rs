@@ -48,10 +48,33 @@ impl UpdaterBackend for ReadyBackend {
         Ok(PreparedCoreBinary {
             target: core,
             source,
-            destination: staging.path().join("installed"),
+            record: test_record(core),
             staging,
             progress: Arc::new(progress),
             companion: None,
         })
+    }
+}
+
+/// Stable fixture for fake installers. Deliberately does not match arbitrary staging bytes.
+pub fn test_record(slot: ClashCore) -> nyanpasu_contracts::core_compat::InstalledCoreRecord {
+    use nyanpasu_contracts::core_compat::{CoreProvenance, InstalledCoreRecord};
+    let version = if !slot.is_alpha() {
+        "0.10.0"
+    } else if slot == ClashCore::ClashRsAlpha {
+        "0.10.0-alpha+sha.1234567"
+    } else {
+        "alpha-1234567"
+    };
+    let identity = serde_json::from_value(
+        serde_json::json!({"slot":slot,"version":version,"binary_sha256":"0".repeat(64)}),
+    )
+    .unwrap();
+    InstalledCoreRecord {
+        identity,
+        provenance: CoreProvenance::Manifest {
+            tags: [slot.channel_tag().to_owned()].into(),
+            anchored: !slot.is_alpha(),
+        },
     }
 }

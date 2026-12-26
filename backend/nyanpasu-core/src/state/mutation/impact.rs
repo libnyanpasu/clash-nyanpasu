@@ -693,6 +693,17 @@ mod tests {
             owners: &[],
         });
         cases.push(AppCase {
+            field: "core_variants",
+            mutate: |app| {
+                app.core_variants.insert(
+                    nyanpasu_config::application::ClashCore::Mihomo,
+                    ["channel:stable".to_owned()].into(),
+                );
+            },
+            impact: false,
+            owners: &[],
+        });
+        cases.push(AppCase {
             field: "core_run_intent",
             mutate: |app| {
                 app.core_run_intent = nyanpasu_config::application::CoreRunIntent::Stopped

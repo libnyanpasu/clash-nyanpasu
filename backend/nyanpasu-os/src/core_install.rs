@@ -1,48 +1,224 @@
-//! Core binary installation and best-effort companion directory publication.
-
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+//! The only commit point is the atomic replacement of current.json.
 
 use async_trait::async_trait;
-#[cfg(target_os = "windows")]
-use nyanpasu_contracts::core_install::PathNotUtf8Snafu;
+use nyanpasu_config::application::ClashCore;
 use nyanpasu_contracts::{
+    core_compat::{BinarySha256, InstalledCoreRecord},
     core_install::{
-        AuthorizeCoreCopySnafu, BinaryInstaller, CoreBinaryInstallRequest, ElevatedCopyFailedSnafu,
-        InstallCoreBinaryError, StartElevatedCopySnafu,
+        BinaryInstaller, CoreBinaryInstallRequest, InstallCoreBinaryError, ManagedCoreStore,
     },
-    elevation::{ElevationConsent, ElevationOperation},
 };
-#[cfg(target_os = "windows")]
-use snafu::OptionExt;
-use snafu::{ResultExt, Snafu, ensure};
+use nyanpasu_paths::PathResolver;
+use snafu::{ResultExt as _, Snafu, ensure};
+use std::{
+    fs::{self, File},
+    io::{self, Read as _, Write as _},
+    path::{Path, PathBuf},
+};
 
-use crate::elevation::runner::{CommandRunner, OsCommandRunner};
+const RECORD_LIMIT: u64 = 64 * 1024;
 
-/// Copies a staged binary, falling back to elevation, then publishes its companion.
+/// Device-local, content-addressed core storage. The lifecycle owner serializes installs.
+#[derive(Clone)]
 pub struct FsBinaryInstaller {
-    consent: Arc<dyn ElevationConsent>,
-    runner: Arc<dyn CommandRunner>,
+    paths: PathResolver,
 }
 
 impl FsBinaryInstaller {
-    /// Uses the shell's policy only when an ordinary copy needs an elevated fallback.
-    pub fn new(consent: Arc<dyn ElevationConsent>) -> Self {
-        Self {
-            consent,
-            runner: Arc::new(OsCommandRunner),
-        }
+    /// Derive all publication paths from host roots and validated slot identities.
+    pub fn new(paths: PathResolver) -> Self {
+        Self { paths }
     }
 
-    /// Intercepts fallback commands while retaining ordinary copy and staging ownership.
-    #[cfg(feature = "test-support")]
-    pub fn new_with_runner(
-        consent: Arc<dyn ElevationConsent>,
-        runner: Arc<dyn CommandRunner>,
-    ) -> Self {
-        Self { consent, runner }
+    fn binary(&self, record: &InstalledCoreRecord) -> PathBuf {
+        self.paths
+            .managed_core_path(
+                record.identity.slot().binary_name(),
+                &record.identity.binary_sha256().to_string(),
+            )
+            .into_std_path_buf()
+    }
+
+    fn inspect(
+        &self,
+        core: ClashCore,
+    ) -> Result<Option<InstalledCoreRecord>, InstallCoreBinaryError> {
+        let path = self
+            .paths
+            .core_record_path(core.binary_name())
+            .into_std_path_buf();
+        let invalid = || InstallCoreBinaryError::InvalidRecord { core };
+        let storage = |source| InstallCoreBinaryError::Storage { core, source };
+        let slot = path.parent().ok_or_else(invalid)?;
+        if !ordinary_directory(slot).map_err(storage)? {
+            return Ok(None);
+        }
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_file() && meta.len() <= RECORD_LIMIT => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if fs::read_dir(slot).map_err(storage)?.next().is_none() {
+                    return Ok(None);
+                }
+                return Err(invalid());
+            }
+            _ => return Err(invalid()),
+        }
+        let mut bytes = Vec::new();
+        File::open(path)
+            .map_err(storage)?
+            .take(RECORD_LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(storage)?;
+        let record: InstalledCoreRecord = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        let binary = self.binary(&record);
+        if bytes.len() as u64 > RECORD_LIMIT
+            || record.identity.slot() != core
+            || !ordinary_directory(binary.parent().ok_or_else(invalid)?).map_err(storage)?
+        {
+            return Err(invalid());
+        }
+        let digest = hash_file(&binary).map_err(|_| invalid())?;
+        record.verify(core, digest).map_err(|_| invalid())?;
+        Ok(Some(record))
+    }
+
+    fn commit(&self, request: &CoreBinaryInstallRequest) -> Result<(), InstallCoreBinaryError> {
+        let core = request.target;
+        let record = &request.record;
+        let invalid = || InstallCoreBinaryError::InvalidRecord { core };
+        let storage = |source| InstallCoreBinaryError::Storage { core, source };
+        let digest = hash_file(&request.source).map_err(storage)?;
+        record.verify(core, digest).map_err(|_| invalid())?;
+        let bytes = serde_json::to_vec(record).map_err(|_| invalid())?;
+        if bytes.len() as u64 > RECORD_LIMIT {
+            return Err(invalid());
+        }
+        let root = self.paths.core_bin_dir().into_std_path_buf();
+        fs::create_dir_all(&root).map_err(storage)?;
+        ordinary_directory(&root).map_err(storage)?;
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(root.join(format!("{}.lock", core.binary_name())))
+            .map_err(storage)?;
+        lock.lock().map_err(storage)?;
+        // Only a verified predecessor can be collected after replacement.
+        // Leave damaged records untouched until a repair commits.
+        let previous = self.inspect(core).ok().flatten();
+        let path = self
+            .paths
+            .core_record_path(core.binary_name())
+            .into_std_path_buf();
+        let slot = path.parent().ok_or_else(invalid)?;
+        let binary = self.binary(record);
+        let folder = binary.parent().ok_or_else(invalid)?;
+        if !ordinary_directory(slot).map_err(storage)? {
+            fs::create_dir(slot).map_err(storage)?;
+        }
+        let has_folder = ordinary_directory(folder).map_err(storage)?;
+        let mut pending = tempfile::NamedTempFile::new_in(&root).map_err(storage)?;
+        pending.write_all(&bytes).map_err(storage)?;
+        pending.as_file().sync_all().map_err(storage)?;
+        let new_file = !binary.try_exists().map_err(storage)?;
+        let staged = if hash_file(&binary).ok() != Some(digest) {
+            let staged = tempfile::NamedTempFile::new_in(&root).map_err(storage)?;
+            fs::copy(&request.source, staged.path()).map_err(storage)?;
+            staged.as_file().sync_all().map_err(storage)?;
+            if hash_file(staged.path()).map_err(storage)? != digest {
+                return Err(invalid());
+            }
+            Some(staged)
+        } else {
+            None
+        };
+        let publish = || {
+            if !has_folder {
+                fs::create_dir(folder).map_err(storage)?;
+            }
+            if let Some(staged) = staged {
+                staged.persist(&binary).map_err(|err| storage(err.error))?;
+            }
+            let actual = hash_file(&binary).map_err(storage)?;
+            record.verify(core, actual).map_err(|_| invalid())?;
+            for dir in [folder, slot, &root] {
+                sync_directory(dir).map_err(storage)?;
+            }
+            pending.persist(&path).map_err(|err| storage(err.error))?;
+            Ok(())
+        };
+        if let Err(error) = publish()
+            && self.inspect(core).ok().flatten().as_ref() != Some(record)
+        {
+            if new_file {
+                let _ = fs::remove_file(&binary);
+            }
+            if !has_folder {
+                let _ = fs::remove_dir(folder);
+            }
+            return Err(error);
+        }
+        if let Err(error) = sync_directory(slot) {
+            tracing::warn!(%core,%error,"managed core committed but directory sync failed");
+        } else if let Some(old) = previous
+            && old.identity.binary_sha256() != digest
+        {
+            let old_binary = self.binary(&old);
+            if let Err(error) = fs::remove_file(&old_binary) {
+                tracing::warn!(%core, %error, "could not remove the previous managed binary");
+            } else if let Some(dir) = old_binary.parent() {
+                let _ = fs::remove_dir(dir);
+            }
+        }
+        if let Some(companion) = &request.companion {
+            let destination = self.paths.core_data_dir(core.binary_name());
+            if let Err(error) = publish_companion(&companion.staged, destination.as_std_path()) {
+                tracing::warn!(%core, error=%snafu::Report::from_error(error),"managed core committed but companion publication failed");
+            }
+        }
+        Ok(())
+    }
+}
+
+fn ordinary_directory(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => Ok(true),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid managed directory",
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn hash_file(path: &Path) -> io::Result<BinarySha256> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "not an ordinary program",
+        ));
+    }
+    BinarySha256::read(File::open(path)?)
+}
+
+// Windows does not expose a portable directory fsync. Both files are synced
+// before replacement there as well.
+fn sync_directory(_path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(_path)?.sync_all()?;
+    Ok(())
+}
+
+#[async_trait]
+impl ManagedCoreStore for FsBinaryInstaller {
+    async fn current(
+        &self,
+        core: ClashCore,
+    ) -> Result<Option<InstalledCoreRecord>, InstallCoreBinaryError> {
+        let store = self.clone();
+        crate::blocking::join(tokio::task::spawn_blocking(move || store.inspect(core)).await)
     }
 }
 
@@ -52,105 +228,10 @@ impl BinaryInstaller for FsBinaryInstaller {
         &self,
         request: &CoreBinaryInstallRequest,
     ) -> Result<(), InstallCoreBinaryError> {
-        install_binary(request, self.consent.as_ref(), self.runner.clone()).await?;
-        // Nothing Nyanpasu runs uses the companion, so failing to publish it fails no
-        // core installation; the previous companion stays in place.
-        if let Some(companion) = &request.companion
-            && let Err(error) = {
-                let (staged, destination) =
-                    (companion.staged.clone(), companion.destination.clone());
-                crate::blocking::join(
-                    tokio::task::spawn_blocking(move || publish_companion(&staged, &destination))
-                        .await,
-                )
-            }
-        {
-            tracing::warn!(
-                error = %snafu::Report::from_error(error),
-                core = %request.target,
-                "could not publish the files the core archive ships beside the core"
-            );
-        }
-        Ok(())
+        let store = self.clone();
+        let request = request.clone();
+        crate::blocking::join(tokio::task::spawn_blocking(move || store.commit(&request)).await)
     }
-}
-
-async fn install_binary(
-    request: &CoreBinaryInstallRequest,
-    consent: &dyn ElevationConsent,
-    runner: Arc<dyn CommandRunner>,
-) -> Result<(), InstallCoreBinaryError> {
-    if let Err(error) = tokio::fs::copy(&request.source, &request.destination).await {
-        tracing::warn!(%error, "core copy failed; an elevated copy is needed");
-        consent
-            .authorize(ElevationOperation::CoreBinaryCopy)
-            .context(AuthorizeCoreCopySnafu {
-                core: request.target,
-                destination: &request.destination,
-            })?;
-        let source = request.source.clone();
-        let destination = request.destination.clone();
-        #[cfg(target_os = "windows")]
-        let (source, destination) = (
-            source
-                .to_str()
-                .context(PathNotUtf8Snafu { path: &source })?
-                .to_owned(),
-            destination
-                .to_str()
-                .context(PathNotUtf8Snafu { path: &destination })?
-                .to_owned(),
-        );
-        let status = crate::blocking::join(
-            spawn_staged_copy(&request.staging, move || {
-                #[cfg(target_os = "windows")]
-                {
-                    runner.runas(runas::Command::new("cmd").args(&[
-                        "/C",
-                        "copy",
-                        "/Y",
-                        source.as_str(),
-                        destination.trim_start_matches(r"\?\"),
-                    ]))
-                }
-                #[cfg(not(target_os = "windows"))]
-                {
-                    runner.runas(
-                        runas::Command::new("cp")
-                            .arg("-f")
-                            .arg(source)
-                            .arg(destination),
-                    )
-                }
-            })
-            .await,
-        )
-        .context(StartElevatedCopySnafu {
-            core: request.target,
-            destination: &request.destination,
-        })?;
-        ensure!(
-            status.success(),
-            ElevatedCopyFailedSnafu {
-                core: request.target,
-                destination: &request.destination,
-                exit_code: status.code(),
-            }
-        );
-    }
-    Ok(())
-}
-
-/// The task, rather than its waiter, owns the files an elevated copy reads.
-fn spawn_staged_copy(
-    staging: &std::sync::Arc<tempfile::TempDir>,
-    copy: impl FnOnce() -> std::io::Result<std::process::ExitStatus> + Send + 'static,
-) -> tokio::task::JoinHandle<std::io::Result<std::process::ExitStatus>> {
-    let staging = staging.clone();
-    tokio::task::spawn_blocking(move || {
-        let _staging = staging;
-        copy()
-    })
 }
 
 /// A failure of replacing a companion with the files of a newer core archive.
@@ -240,136 +321,114 @@ mod tests {
     use std::sync::Arc;
     use tempfile::TempDir;
 
-    struct CountingConsent(std::sync::atomic::AtomicUsize);
+    use nyanpasu_contracts::core_compat::{CoreIdentity, CoreProvenance};
 
-    impl ElevationConsent for CountingConsent {
-        fn authorize(
-            &self,
-            operation: ElevationOperation,
-        ) -> Result<(), nyanpasu_contracts::elevation::ElevationConsentError> {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            crate::elevation::RefuseElevation.authorize(operation)
-        }
+    fn store(dir: &TempDir) -> FsBinaryInstaller {
+        let root = camino::Utf8PathBuf::from_path_buf(dir.path().to_path_buf()).unwrap();
+        FsBinaryInstaller::new(PathResolver::with_base_dirs(
+            root.join("config"),
+            root.join("data"),
+        ))
     }
 
-    fn copy_request() -> CoreBinaryInstallRequest {
+    fn request(bytes: &[u8]) -> CoreBinaryInstallRequest {
         let staging = Arc::new(TempDir::new().unwrap());
-        let source = staging.path().join("staged");
-        std::fs::write(&source, "core binary").unwrap();
+        let source = staging.path().join("binary");
+        fs::write(&source, bytes).unwrap();
+        let target = ClashCore::Mihomo;
+        let identity = CoreIdentity::from_banner(
+            target,
+            hash_file(&source).unwrap(),
+            "Mihomo Meta v1.19.33 windows amd64",
+            Some("v1.19.33"),
+        )
+        .unwrap();
         CoreBinaryInstallRequest {
-            target: nyanpasu_config::application::ClashCore::Mihomo,
+            target,
             source,
-            destination: staging.path().join("installed"),
             staging,
             companion: None,
+            record: InstalledCoreRecord {
+                identity,
+                provenance: CoreProvenance::Manifest {
+                    tags: [target.channel_tag().to_owned()].into(),
+                    anchored: true,
+                },
+            },
         }
     }
 
     #[tokio::test]
-    async fn refused_copy_fallback_never_spawns() {
-        use crate::elevation::runner::CountingRunner;
-        use nyanpasu_contracts::elevation::ElevationConsentError;
-        use std::sync::atomic::Ordering;
-
-        let request = copy_request();
-        // A directory is a deterministic copy failure, without changing permissions.
-        std::fs::create_dir(&request.destination).unwrap();
-        let runner = Arc::new(CountingRunner::default());
-        let consent = CountingConsent(Default::default());
-        let error = install_binary(&request, &consent, runner.clone())
-            .await
-            .unwrap_err();
-        assert_eq!(runner.0.load(Ordering::SeqCst), 0);
-        assert_eq!(consent.0.load(Ordering::SeqCst), 1);
+    async fn commits_verified_files_and_reuses_the_same_program() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let first = request(b"first");
+        let core = first.target;
+        assert_eq!(store.current(core).await.unwrap(), None);
+        store.install(&first).await.unwrap();
+        let program = store.binary(&first.record);
+        let opened = File::open(&program).unwrap();
+        store.install(&first).await.unwrap();
+        let next = request(b"second");
+        fs::write(&next.source, b"changed").unwrap();
         assert!(matches!(
-            error,
-            InstallCoreBinaryError::AuthorizeCoreCopy {
-                core: nyanpasu_config::application::ClashCore::Mihomo,
-                source: ElevationConsentError::AuthorizeElevation {
-                    operation: ElevationOperation::CoreBinaryCopy
-                },
-                ..
-            }
+            store.install(&next).await,
+            Err(InstallCoreBinaryError::InvalidRecord { .. })
         ));
-        assert!(request.destination.is_dir());
         assert_eq!(
-            std::fs::read_to_string(&request.source).unwrap(),
-            "core binary"
+            store.current(core).await.unwrap(),
+            Some(first.record.clone())
+        );
+        let next = request(b"second");
+        store.install(&next).await.unwrap();
+        assert_eq!(store.current(core).await.unwrap(), Some(next.record));
+        assert_eq!(
+            BinarySha256::read(opened).unwrap(),
+            first.record.identity.binary_sha256()
         );
     }
 
     #[tokio::test]
-    async fn successful_plain_copy_does_not_request_elevation() {
-        use crate::elevation::runner::CountingRunner;
-        use std::sync::atomic::Ordering;
-
-        let request = copy_request();
-        let runner = Arc::new(CountingRunner::default());
-        let consent = CountingConsent(Default::default());
-        install_binary(&request, &consent, runner.clone())
-            .await
-            .unwrap();
-        assert_eq!(consent.0.load(Ordering::SeqCst), 0);
-        assert_eq!(runner.0.load(Ordering::SeqCst), 0);
-        assert_eq!(
-            std::fs::read_to_string(&request.destination).unwrap(),
-            "core binary"
-        );
+    async fn missing_or_broken_records_never_identify_a_bundled_slot() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let first = request(b"first");
+        let core = first.target;
+        store.install(&first).await.unwrap();
+        let path = store.paths.core_record_path(core.binary_name());
+        fs::write(store.binary(&first.record), b"bad").unwrap();
+        assert!(store.current(core).await.is_err());
+        store.install(&first).await.unwrap();
+        assert_eq!(store.current(core).await.unwrap(), Some(first.record));
+        fs::write(&path, b"{}").unwrap();
+        assert!(store.current(core).await.is_err());
+        fs::remove_file(&path).unwrap();
+        assert!(store.current(core).await.is_err());
     }
 
     #[tokio::test]
-    async fn install_request_keeps_staging_when_waiter_is_dropped() {
-        use futures::FutureExt as _;
-
-        let staging = Arc::new(TempDir::new().unwrap());
-        let source = staging.path().join("core");
-        std::fs::write(&source, "staged binary").unwrap();
-        let request = CoreBinaryInstallRequest {
-            target: nyanpasu_config::application::ClashCore::Mihomo,
-            source: source.clone(),
-            destination: staging.path().join("installed"),
-            staging,
-            companion: None,
-        };
-        let (entered, started) = tokio::sync::oneshot::channel();
-        let (release, released) = std::sync::mpsc::channel();
-        let copy_source = source.clone();
-        let mut task = spawn_staged_copy(&request.staging, move || {
-            entered.send(()).unwrap();
-            released.recv().unwrap();
-            assert_eq!(
-                std::fs::read_to_string(copy_source).unwrap(),
-                "staged binary"
-            );
-            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    async fn companion_follows_only_a_successful_commit() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let mut first = request(b"first");
+        let destination = store
+            .paths
+            .core_data_dir(first.target.binary_name())
+            .into_std_path_buf();
+        fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        let (staging, staged) = staged(&destination, "new");
+        first.companion = Some(CoreBinaryCompanionPaths {
+            staging: Arc::new(staging),
+            staged,
         });
-        started.await.unwrap();
-        let waiter = async {
-            let request = request;
-            let result = (&mut task).await;
-            drop(request);
-            result
-        };
-        assert!(waiter.now_or_never().is_none());
-        let exists_after_drop = source.exists();
-        // Always unblock the task, even when the lifetime assertion will fail.
-        release.send(()).unwrap();
-        let result = task.await;
-        assert!(
-            exists_after_drop,
-            "the blocking copy must retain the staging lease"
-        );
-        assert_eq!(
-            result.unwrap().unwrap_err().kind(),
-            std::io::ErrorKind::PermissionDenied
-        );
-        assert!(
-            !source.exists(),
-            "the completed task releases its staging lease"
-        );
+        fs::write(&first.source, b"wrong").unwrap();
+        assert!(store.install(&first).await.is_err());
+        assert!(!destination.exists());
+        fs::write(&first.source, b"first").unwrap();
+        store.install(&first).await.unwrap();
+        assert_eq!(skill(&destination), "new");
     }
 
-    /// A companion staged beside `destination` with a `SKILL.md` that says `skill`.
     fn staged(destination: &Path, skill: &str) -> (TempDir, PathBuf) {
         let staging = tempfile::Builder::new()
             .prefix("meow-alpha.staging-")
@@ -383,48 +442,6 @@ mod tests {
 
     fn skill(destination: &Path) -> String {
         std::fs::read_to_string(destination.join("skills/meow-cli/SKILL.md")).unwrap()
-    }
-
-    #[tokio::test]
-    async fn the_companion_is_published_once_the_binary_is_installed() {
-        let dir = TempDir::new().unwrap();
-        let destination = dir.path().join("meow-alpha");
-        std::fs::create_dir_all(destination.join("skills/meow-cli")).unwrap();
-        std::fs::write(destination.join("skills/meow-cli/stale.md"), "stale").unwrap();
-        let staging = Arc::new(TempDir::new().unwrap());
-        let source = staging.path().join("meow");
-        std::fs::write(&source, "new core").unwrap();
-        let (companion, staged) = staged(&destination, "new skill");
-        let request = CoreBinaryInstallRequest {
-            target: nyanpasu_config::application::ClashCore::MeowAlpha,
-            source,
-            destination: dir.path().join("installed-core"),
-            staging,
-            companion: Some(CoreBinaryCompanionPaths {
-                staged,
-                destination: destination.clone(),
-            }),
-        };
-        FsBinaryInstaller::new(Arc::new(crate::elevation::RefuseElevation))
-            .install(&request)
-            .await
-            .unwrap();
-        drop(request);
-
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("installed-core")).unwrap(),
-            "new core"
-        );
-        assert_eq!(skill(&destination), "new skill");
-        assert!(!destination.join("skills/meow-cli/stale.md").exists());
-        drop(companion);
-        // Only the installed core and the companion remain.
-        let mut names = std::fs::read_dir(dir.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect::<Vec<_>>();
-        names.sort();
-        assert_eq!(names, ["installed-core", "meow-alpha"]);
     }
 
     #[test]

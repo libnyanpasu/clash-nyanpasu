@@ -8,7 +8,7 @@ use tempfile::TempDir;
 pub struct PreparedCoreBinary {
     pub target: nyanpasu_config::application::ClashCore,
     pub source: PathBuf,
-    pub destination: PathBuf,
+    pub record: nyanpasu_contracts::core_compat::InstalledCoreRecord,
     pub staging: Arc<TempDir>,
     pub progress: Arc<dyn BinaryInstallProgress>,
     /// What the archive ships beside the core, published once the binary is installed.
@@ -20,7 +20,7 @@ pub struct PreparedCoreBinary {
 /// binary is installed, so they never run ahead of the installed core.
 pub struct PreparedCoreCompanion {
     /// Staged beside `destination`, so that publishing it is a rename on one file system.
-    pub staging: TempDir,
+    pub staging: Arc<TempDir>,
     pub destination: PathBuf,
 }
 

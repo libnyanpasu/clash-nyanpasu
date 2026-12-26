@@ -66,11 +66,8 @@ fn elevation_adapters(
                 consent.clone(),
                 runner.clone(),
             )),
-            dns: Arc::new(OsSystemDnsCache::new_with_runner(
-                consent.clone(),
-                runner.clone(),
-            )),
-            installer: Arc::new(FsBinaryInstaller::new_with_runner(consent, runner)),
+            dns: Arc::new(OsSystemDnsCache::new_with_runner(consent, runner)),
+            installer: Arc::new(FsBinaryInstaller::new(paths.clone())),
         };
     }
     ElevationAdapters {
@@ -79,8 +76,8 @@ fn elevation_adapters(
             paths.clone(),
             consent.clone(),
         )),
-        dns: Arc::new(OsSystemDnsCache::new(consent.clone())),
-        installer: Arc::new(FsBinaryInstaller::new(consent)),
+        dns: Arc::new(OsSystemDnsCache::new(consent)),
+        installer: Arc::new(FsBinaryInstaller::new(paths.clone())),
     }
 }
 
@@ -451,7 +448,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             Ok(payload) => std::panic::resume_unwind(payload),
             Err(error) => anyhow::Error::from(error),
         })??;
-    let destination = install_dir.to_owned();
     let updater_paths = paths.clone();
     let secret_store = nyanpasu_os::remote_auth::FsSecretStore::new(
         paths.remote_access_secrets_path().into_std_path_buf(),
@@ -488,7 +484,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             host_adapters,
             updater_backend_factory: Arc::new(move |ports| {
                 Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
-                    destination.clone(),
                     updater_paths.clone(),
                     ports,
                     bundle_metadata,

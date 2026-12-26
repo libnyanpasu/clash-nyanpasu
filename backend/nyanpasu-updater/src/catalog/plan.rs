@@ -1,6 +1,6 @@
 //! Plan downloads from the verified catalog, keeping the signed evidence attached.
 
-use std::{collections::BTreeSet, path::Path, sync::Arc};
+use std::{collections::BTreeSet, path::Path, process::Stdio, sync::Arc, time::Duration};
 
 use manifest_core::{
     ChecksumKind, DownloadOptions, DownloadPlan, ResolvedChecksum, SelectedArtifact, VerifyPolicy,
@@ -8,12 +8,41 @@ use manifest_core::{
 };
 use manifest_parser::{Limits, ParseError};
 use nyanpasu_config::application::ClashCore;
-use nyanpasu_contracts::core_compat::CorePolicy;
+use nyanpasu_contracts::core_compat::{BinarySha256, CoreIdentity, CorePolicy};
 use reqwest::Client;
 use semver::Version;
 use snafu::{ResultExt as _, Snafu};
+use tokio::io::{AsyncRead, AsyncReadExt as _};
 
 use super::{CoreCatalog, Geodata, SignedCatalog, SlotUnavailable, TransferError, archive, http};
+
+async fn probe_output(stream: impl AsyncRead + Unpin) -> std::io::Result<Vec<u8>> {
+    const LIMIT: usize = 16 * 1024;
+    let mut bytes = Vec::new();
+    stream
+        .take((LIMIT + 1) as u64)
+        .read_to_end(&mut bytes)
+        .await?;
+    if bytes.len() > LIMIT {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "core version output exceeds 16 KiB",
+        ));
+    }
+    Ok(bytes)
+}
+
+#[tokio::test]
+async fn probe_rejects_overflow_before_the_writer_closes() {
+    let (mut writer, reader) = tokio::io::duplex(32 * 1024);
+    tokio::io::AsyncWriteExt::write_all(&mut writer, &[1; 16 * 1024 + 1])
+        .await
+        .unwrap();
+    assert_eq!(
+        probe_output(reader).await.unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+}
 
 /// Planning failures preserve the structured upstream diagnostics.
 #[derive(Debug, Snafu)]
@@ -48,10 +77,50 @@ pub struct ArtifactPlan {
 }
 
 impl ArtifactPlan {
+    pub(crate) fn artifact(&self) -> &str {
+        self.download.artifact()
+    }
+
     /// Immutable proof for service ingestion during the install transaction.
     #[must_use]
     pub fn evidence(&self) -> &SignedCatalog {
         &self.pair
+    }
+
+    /// Check the staged program's version on its native host after archive verification.
+    pub async fn probe(
+        &self,
+        slot: ClashCore,
+        source: &Path,
+        digest: BinarySha256,
+    ) -> anyhow::Result<CoreIdentity> {
+        let argument = match slot {
+            ClashCore::ClashRs | ClashCore::ClashRsAlpha => "-V",
+            _ => "-v",
+        };
+        let mut command = tokio::process::Command::new(source);
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
+        let mut child = command
+            .arg(argument)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let stdout = child.stdout.take().expect("probe stdout was piped");
+        let stderr = child.stderr.take().expect("probe stderr was piped");
+        let (status, stdout, _) = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::try_join!(child.wait(), probe_output(stdout), probe_output(stderr))
+        })
+        .await??;
+        anyhow::ensure!(status.success(), "core version probe failed");
+        Ok(CoreIdentity::from_banner(
+            slot,
+            digest,
+            std::str::from_utf8(&stdout)?,
+            Some(self.version()),
+        )?)
     }
 
     /// Original tag, including any upstream release prefix.
@@ -97,9 +166,26 @@ impl CoreCatalog {
         tags: Option<&BTreeSet<String>>,
         current: &CorePolicy,
         target: Option<&CorePolicy>,
+        installed: Option<&CoreIdentity>,
     ) -> Result<ArtifactPlan, PlanError> {
-        self.plan_slot(client, slot, tags, &[Some(current), target])
+        self.plan_slot(client, slot, tags, &[Some(current), target], installed)
             .await
+    }
+
+    /// Apply production rules to bundled programs except unapproved alpha samples.
+    #[cfg(feature = "prepare-cli")]
+    pub async fn plan_bundle(
+        &self,
+        client: &Client,
+        slot: ClashCore,
+        current: &CorePolicy,
+    ) -> Result<ArtifactPlan, PlanError> {
+        if current.needs_sample(slot) {
+            self.plan_sample(client, slot).await
+        } else {
+            self.plan_core(client, slot, None, current, None, None)
+                .await
+        }
     }
 
     /// Prepare a base build for compatibility testing. This grants no launch permission.
@@ -109,7 +195,7 @@ impl CoreCatalog {
         client: &Client,
         slot: ClashCore,
     ) -> Result<ArtifactPlan, PlanError> {
-        self.plan_slot(client, slot, None, &[]).await
+        self.plan_slot(client, slot, None, &[], None).await
     }
 
     async fn plan_slot(
@@ -118,6 +204,7 @@ impl CoreCatalog {
         slot: ClashCore,
         tags: Option<&BTreeSet<String>>,
         policies: &[Option<&CorePolicy>],
+        installed: Option<&CoreIdentity>,
     ) -> Result<ArtifactPlan, PlanError> {
         let variant = self.resolve(slot, tags).context(SlotSnafu)?;
         let resource = slot.resource_id();
@@ -126,10 +213,11 @@ impl CoreCatalog {
             client,
             &selected,
             |version| {
-                policies
-                    .iter()
-                    .flatten()
-                    .all(|policy| policy.check_tag(slot, version).is_ok())
+                installed.is_none_or(|id| id.allows_replacement(slot, version))
+                    && policies
+                        .iter()
+                        .flatten()
+                        .all(|policy| policy.check_tag(slot, version).is_ok())
             },
             slot.is_alpha(),
         )

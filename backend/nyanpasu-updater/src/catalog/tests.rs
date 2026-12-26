@@ -62,10 +62,41 @@ async fn history_uses_the_highest_verifiable_common_release() {
             None,
             &current,
             Some(&target),
+            None,
         )
         .await
         .unwrap();
     assert_eq!(plan.version(), "v1.19.35");
+    let slot = ClashCore::Mihomo;
+    let installed = nyanpasu_contracts::core_compat::CoreIdentity::from_banner(
+        slot,
+        [1; 32].into(),
+        "Mihomo Meta v1.19.36",
+        None,
+    )
+    .unwrap();
+    assert!(matches!(
+        catalog
+            .plan_core(
+                &Client::new(),
+                slot,
+                None,
+                &current,
+                Some(&target),
+                Some(&installed)
+            )
+            .await,
+        Err(super::PlanError::NoCommonRelease)
+    ));
+    #[cfg(feature = "prepare-cli")]
+    assert_eq!(
+        catalog
+            .plan_bundle(&Client::new(), ClashCore::Mihomo, &target)
+            .await
+            .unwrap()
+            .version(),
+        "v1.19.35"
+    );
     assert!(plan.anchored());
     assert_eq!(plan.evidence().manifest, RAW);
 }
@@ -88,7 +119,14 @@ async fn history_skips_weak_and_absent_digests() {
     catalog.checked =
         manifest_core::validate_manifest(serde_json::from_value(doc).unwrap()).unwrap();
     let plan = catalog
-        .plan_core(&Client::new(), ClashCore::Mihomo, None, &current, None)
+        .plan_core(
+            &Client::new(),
+            ClashCore::Mihomo,
+            None,
+            &current,
+            None,
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(expected, plan.version());

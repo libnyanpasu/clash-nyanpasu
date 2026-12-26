@@ -1,4 +1,4 @@
-//! Installation inputs retain staging independently of the update workflow.
+//! Installation and lookup of managed cores without updater or shell types.
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -8,63 +8,53 @@ use serde::Serialize;
 use snafu::Snafu;
 use tempfile::TempDir;
 
-use crate::profiles::error::ErrorPath;
+use crate::core_compat::InstalledCoreRecord;
 
-/// One core binary install, without updater types. The caller keeps the files
-/// alive until `install` returns; a blocking copy holds its own clone of `staging`.
-#[derive(Debug)]
+/// The worker owns staging even when the caller drops its reply.
+#[derive(Clone, Debug)]
 pub struct CoreBinaryInstallRequest {
     pub target: ClashCore,
     pub source: PathBuf,
-    pub destination: PathBuf,
+    pub record: InstalledCoreRecord,
     pub staging: Arc<TempDir>,
-    /// The workflow retains the companion owner until installation returns.
     pub companion: Option<CoreBinaryCompanionPaths>,
 }
 
-/// Companion paths published only after the corresponding core binary is installed.
-#[derive(Debug)]
+/// Companion files are published only after committing the executable.
+#[derive(Clone, Debug)]
 pub struct CoreBinaryCompanionPaths {
     pub staged: PathBuf,
-    pub destination: PathBuf,
+    pub staging: Arc<TempDir>,
 }
 
-/// A failure of installing a downloaded core binary over the installed one.
+/// Failures before the record commit. No local path is sent over RPC.
 #[derive(Debug, Snafu, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[snafu(visibility(pub))]
 pub enum InstallCoreBinaryError {
-    #[snafu(display("could not authorize copying the {core} core to {destination}"))]
-    AuthorizeCoreCopy {
+    #[snafu(display("invalid installed record or executable for {core}"))]
+    InvalidRecord {
         #[specta(type = String)]
         core: ClashCore,
-        destination: ErrorPath,
-        source: crate::elevation::ElevationConsentError,
     },
-    #[snafu(display("could not start the elevated copy of the {core} core to {destination}"))]
-    StartElevatedCopy {
+    #[snafu(display("could not access the managed store for {core}: {source}"))]
+    Storage {
         #[specta(type = String)]
         core: ClashCore,
-        destination: ErrorPath,
         #[serde(skip)]
         source: std::io::Error,
     },
-    #[snafu(display(
-        "the elevated copy of the {core} core to {destination} failed (exit code {exit_code:?})"
-    ))]
-    ElevatedCopyFailed {
-        #[specta(type = String)]
-        core: ClashCore,
-        destination: ErrorPath,
-        exit_code: Option<i32>,
-    },
-    // Constructed by the windows-only elevated copy, which needs UTF-8 paths.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    #[snafu(display("the path {path} is not valid UTF-8"))]
-    PathNotUtf8 { path: ErrorPath },
 }
 
-/// Installs a binary and optionally publishes its companion files.
+/// An absent slot may use a bundled program. A damaged slot must be repaired.
+#[async_trait]
+pub trait ManagedCoreStore: Send + Sync + 'static {
+    async fn current(
+        &self,
+        slot: ClashCore,
+    ) -> Result<Option<InstalledCoreRecord>, InstallCoreBinaryError>;
+}
+
+/// Commit the verified executable and atomically publish its record.
 #[async_trait]
 pub trait BinaryInstaller: Send + Sync + 'static {
     async fn install(

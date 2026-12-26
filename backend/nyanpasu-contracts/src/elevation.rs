@@ -11,7 +11,6 @@ use crate::service::ServiceCommand;
 pub enum ElevationOperation {
     Service { command: ServiceCommand },
     DnsFlush,
-    CoreBinaryCopy,
 }
 
 impl std::fmt::Display for ElevationOperation {
@@ -19,7 +18,6 @@ impl std::fmt::Display for ElevationOperation {
         match self {
             Self::Service { command } => write!(f, "the service {command} command"),
             Self::DnsFlush => f.write_str("the DNS cache flush"),
-            Self::CoreBinaryCopy => f.write_str("the core binary copy"),
         }
     }
 }

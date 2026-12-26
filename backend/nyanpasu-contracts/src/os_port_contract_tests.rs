@@ -209,39 +209,20 @@ fn os_port_errors_keep_display_source_and_wire_shape() {
         json!({"kind":"write_os_proxy","enable":true,"host":"localhost","port":7890}),
     );
 
-    let error = InstallCoreBinaryError::StartElevatedCopy {
+    let error = InstallCoreBinaryError::Storage {
         core: ClashCore::Mihomo,
-        destination: PathBuf::from("installed-core").into(),
         source: io_error(),
     };
     assert_error(
         &error,
-        "could not start the elevated copy of the mihomo core to installed-core",
+        &format!("could not access the managed store for mihomo: {io_text}"),
         &[&io_text],
     );
-    assert_wire(
-        &error,
-        json!({"kind":"start_elevated_copy","core":"mihomo","destination":"installed-core"}),
-    );
-    let error = InstallCoreBinaryError::ElevatedCopyFailed {
+    assert_wire(&error, json!({"kind":"storage","core":"mihomo"}));
+    let error = InstallCoreBinaryError::InvalidRecord {
         core: ClashCore::Mihomo,
-        destination: PathBuf::from("installed-core").into(),
-        exit_code: Some(5),
     };
-    assert_error(
-        &error,
-        "the elevated copy of the mihomo core to installed-core failed (exit code Some(5))",
-        &[],
-    );
-    assert_wire(
-        &error,
-        json!({"kind":"elevated_copy_failed","core":"mihomo","destination":"installed-core","exit_code":5}),
-    );
-    let error = InstallCoreBinaryError::PathNotUtf8 {
-        path: PathBuf::from("core-path").into(),
-    };
-    assert_error(&error, "the path core-path is not valid UTF-8", &[]);
-    assert_wire(&error, json!({"kind":"path_not_utf8","path":"core-path"}));
+    assert_wire(&error, json!({"kind":"invalid_record","core":"mihomo"}));
 
     // These errors intentionally have no serde implementation; their enclosing
     // application errors own the wire representation.
@@ -388,11 +369,6 @@ fn elevation_refusal_keeps_display_source_and_wire_shape() {
             "administrator access cannot be requested for the DNS cache flush",
             json!({"kind":"dns_flush"}),
         ),
-        (
-            ElevationOperation::CoreBinaryCopy,
-            "administrator access cannot be requested for the core binary copy",
-            json!({"kind":"core_binary_copy"}),
-        ),
     ] {
         let error = ElevationConsentError::AuthorizeElevation { operation };
         assert_error(&error, display, &[]);
@@ -418,11 +394,6 @@ fn consent_consumer_errors_keep_typed_sources_and_wire_shape() {
     let dns = SystemDnsError::AuthorizeDnsFlush {
         source: refusal(ElevationOperation::DnsFlush),
     };
-    let copy = InstallCoreBinaryError::AuthorizeCoreCopy {
-        core: ClashCore::Mihomo,
-        destination: PathBuf::from("installed-core").into(),
-        source: refusal(ElevationOperation::CoreBinaryCopy),
-    };
     let service_refusal = refusal(service_operation).to_string();
     for (error, operation, display) in [
         (
@@ -434,14 +405,6 @@ fn consent_consumer_errors_keep_typed_sources_and_wire_shape() {
             &dns as &dyn Error,
             ElevationOperation::DnsFlush,
             "could not authorize flushing the system DNS cache".to_owned(),
-        ),
-        (
-            &copy as &dyn Error,
-            ElevationOperation::CoreBinaryCopy,
-            format!(
-                "could not authorize copying the {} core to installed-core",
-                ClashCore::Mihomo
-            ),
         ),
     ] {
         let source_text = refusal(operation).to_string();
@@ -464,10 +427,5 @@ fn consent_consumer_errors_keep_typed_sources_and_wire_shape() {
         &dns,
         json!({"kind":"authorize_dns_flush",
         "source":{"kind":"authorize_elevation", "operation":{"kind":"dns_flush"}}}),
-    );
-    assert_wire(
-        &copy,
-        json!({"kind":"authorize_core_copy", "core":"mihomo", "destination":"installed-core",
-        "source":{"kind":"authorize_elevation", "operation":{"kind":"core_binary_copy"}}}),
     );
 }

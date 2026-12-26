@@ -218,6 +218,7 @@ jobs:
             pnpm run ops release sign-nightly-updater
             if ($LASTEXITCODE -ne 0) { throw 'Failed to sign nightly updater' }
           }
+          pnpm run ops release sign-core-compat ${{ inputs.nightly && '--nightly' || '' }}
 
       - name: Portable Bundle
         if: ${{ inputs.portable == true && inputs.bundle-type != 'fixed-webview' }}
@@ -236,6 +237,7 @@ jobs:
             ./backend/target/**/bundle/**/*.exe
             ./backend/target/**/bundle/**/*.zip
             ./backend/target/**/bundle/**/*.zip.sig
+            ./backend/target/**/bundle/**/*.nsis.zip.core-compat.json
 
       - name: Upload portable
         if: ${{ inputs.portable == true && inputs.bundle-type != 'fixed-webview' }}
@@ -304,6 +306,9 @@ jobs:
 
       - name: Rename fixed webview bundle name
         if: ${{ inputs.bundle-type != 'standard' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
         run: |
           $files = Get-ChildItem -Path "./backend/target" -Recurse -Include "*.exe", "*.zip", "*.zip.sig" | Where-Object { $_.FullName -like "*\bundle\*" }
           $condition = '${{ inputs.arch }}'
@@ -321,6 +326,7 @@ jobs:
             $newname = $file.Name -replace $arch, "fixed-webview-$arch"
             Rename-Item -LiteralPath $file.FullName -NewName $newname
           }
+          pnpm run ops release sign-core-compat ${{ inputs.nightly && '--nightly' || '' }}
 
       - name: Portable Bundle with fixed WebView
         if: ${{ inputs.portable == true && inputs.bundle-type != 'standard' }}
@@ -339,6 +345,7 @@ jobs:
             ./backend/target/**/bundle/**/*.exe
             ./backend/target/**/bundle/**/*.zip
             ./backend/target/**/bundle/**/*.zip.sig
+            ./backend/target/**/bundle/**/*.nsis.zip.core-compat.json
 
       - name: Upload portable with fixed WebView
         if: ${{ inputs.portable == true && inputs.bundle-type != 'standard' }}

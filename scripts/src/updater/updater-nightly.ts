@@ -132,6 +132,7 @@ async function resolveUpdater() {
     latestPreRelease.assets,
     getSignature,
     `${tauriNightly.version}-alpha+${shortHash}`,
+    'nightly',
   )
   const sourceforgeJson = process.env['SOURCEFORGE_MIRRORS_JSON']?.trim()
   const sourceforgeManifest = sourceforgeJson

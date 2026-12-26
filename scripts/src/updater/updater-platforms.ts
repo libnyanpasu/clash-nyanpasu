@@ -1,3 +1,4 @@
+import { selectDeclaration, type UpdateChannel } from './core-compat.ts'
 import type { ReleaseAsset, UpdaterPlatform } from './sourceforge-mirrors.ts'
 
 export type { ReleaseAsset, UpdaterPlatform } from './sourceforge-mirrors.ts'
@@ -16,7 +17,7 @@ export const UPDATER_TARGETS = [
   'windows-aarch64-fixed-webview',
 ] as const
 
-function targetsForArchive(name: string): string[] {
+export function targetsForArchive(name: string): string[] {
   if (name.endsWith('.nsis.zip')) {
     const fixed = name.includes('fixed-webview')
     if (name.includes('x64')) {
@@ -40,6 +41,7 @@ export async function collectUpdaterPlatforms(
   assets: readonly ReleaseAsset[],
   loadSignature: (url: string) => Promise<string>,
   announcedVersion: string,
+  channel?: UpdateChannel,
 ): Promise<Record<string, UpdaterPlatform>> {
   const byName = new Map(assets.map((asset) => [asset.name, asset]))
   const platforms: Record<string, UpdaterPlatform> = {}
@@ -69,11 +71,27 @@ export async function collectUpdaterPlatforms(
         `Signed version mismatch for ${asset.name}: ${signedVersion} != ${announcedVersion}`,
       )
     }
+    const declarations = byName.get(`${asset.name}.core-compat.json`)
+    if (channel && !declarations)
+      throw new Error(`Missing core policy for ${asset.name}`)
+    const policies: unknown =
+      channel && declarations
+        ? JSON.parse(await loadSignature(declarations.browser_download_url))
+        : undefined
     for (const target of targets) {
       if (platforms[target]) {
         throw new Error(`Multiple updater archives for ${target}`)
       }
       platforms[target] = { signature, url: asset.browser_download_url }
+      if (channel) {
+        platforms[target].core_compat = selectDeclaration(
+          policies,
+          announcedVersion,
+          channel,
+          target,
+          asset.digest,
+        )
+      }
     }
   }
   return platforms

@@ -180,6 +180,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
     if plan.items.is_empty() && report.blocked.is_empty() {
+        settle_idle_cycle(ports, &loaded)?;
         report.outcome = Some(SyncOutcome::UpToDate);
         status.phase = SyncPhase::Idle;
         status.last_result = report.outcome;
@@ -1154,6 +1155,23 @@ fn advance_baseline(
         .state
         .save_baseline(&meta, &baseline, &documents)
         .context(StateSnafu)
+}
+
+/// Persists what an empty plan settles. A device with nothing recorded writes
+/// nothing.
+fn settle_idle_cycle(
+    ports: &SyncPorts,
+    loaded: &super::state::LoadedState,
+) -> Result<(), CycleError> {
+    // A restart reads these records back as open, and a stale refusal blocks
+    // the same candidate when it is offered again.
+    if !loaded.conflicts.is_empty() {
+        ports.state.save_conflicts(&[]).context(StateSnafu)?;
+    }
+    if !loaded.blocked.is_empty() {
+        ports.state.save_blocked(&[]).context(StateSnafu)?;
+    }
+    Ok(())
 }
 
 /// Persists the refusals from this cycle, dropping records whose candidate is

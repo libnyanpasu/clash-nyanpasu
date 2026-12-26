@@ -1488,4 +1488,56 @@ async fn assert_tombstone_keeps_document(key: &str) {
         next.conflicts
     );
     assert_eq!(next.outcome, Some(SyncOutcome::UpToDate));
+    assert!(device.state.load().unwrap().conflicts.is_empty());
+}
+
+/// Both devices withdraw the edits that conflicted, so the next plan is empty.
+/// A restart reads the recorded conflicts back, so they must be gone from disk.
+#[tokio::test]
+async fn withdrawn_conflicts_do_not_return_after_a_restart() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let (first, second) = two_open_conflicts(&vault).await;
+    for device in [&first, &second] {
+        device.set_theme(ThemeMode::System);
+        device.set_language(I18nLanguage::English);
+    }
+    first.sync(&vault).await;
+    let report = second.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::UpToDate));
+
+    let client = second.client(&vault).await;
+
+    assert_eq!(client.status().await.unwrap().open_conflicts, 0);
+    assert_eq!(client.conflicts().await.unwrap(), Vec::new());
+}
+
+/// A refusal holds only while its candidate is on offer. Once the remote takes
+/// the value back, publishing it again is a new offer.
+#[tokio::test]
+async fn a_withdrawn_refusal_does_not_block_the_same_value_later() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let device = Device::new(&vault, "device");
+    device.sync(&vault).await;
+    let publisher = Device::new(&vault, "publisher");
+    publisher.sync(&vault).await;
+    publisher.set_theme(ThemeMode::Dark);
+    publisher.sync(&vault).await;
+    device.portable.script(ApplyOutcome::Refused {
+        reason: "the core rejected the candidate".to_owned(),
+    });
+    let refused = device.sync(&vault).await;
+    assert_eq!(refused.outcome, Some(SyncOutcome::Degraded));
+
+    publisher.set_theme(ThemeMode::System);
+    publisher.sync(&vault).await;
+    let withdrawn = device.sync(&vault).await;
+    assert_eq!(withdrawn.outcome, Some(SyncOutcome::UpToDate));
+    publisher.set_theme(ThemeMode::Dark);
+    publisher.sync(&vault).await;
+    let offered_again = device.sync(&vault).await;
+
+    assert_eq!(offered_again.outcome, Some(SyncOutcome::Synced));
+    assert_eq!(device.theme(), ThemeMode::Dark);
 }

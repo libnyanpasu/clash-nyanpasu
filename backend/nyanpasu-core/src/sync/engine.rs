@@ -597,8 +597,36 @@ async fn fetch_history(
         Err(source) => return Err(CycleError::Remote { source }),
     };
     let format = VaultFormat::parse(&bytes).context(CommitSnafu)?;
-    check_vault(meta, &format)?;
+    if let Err(error) = check_vault(meta, &format) {
+        let (Some(previous), Some(baseline)) = (&meta.vault_id, &meta.baseline_commit) else {
+            return Err(error);
+        };
+        if format.commit_naming != CommitNaming::Content
+            || !registered_creator(store, previous).await?
+            || !registered_creator(store, &format.vault_id).await?
+        {
+            return Err(error);
+        }
+        let history = list_commits(store).await?;
+        if !history.iter().any(|commit| &commit.id == baseline) {
+            return Err(error);
+        }
+        return Ok((Some(format.vault_id), history));
+    }
     Ok((Some(format.vault_id), list_commits(store).await?))
+}
+
+// A vault id read from format.json must not supply path segments to the store.
+fn creator_key(id: &VaultId) -> String {
+    format!("bootstrap/{}", ObjectId::of(id.as_str().as_bytes()))
+}
+
+async fn registered_creator(store: &dyn RemoteStore, id: &VaultId) -> Result<bool, CycleError> {
+    match store.get(&creator_key(id)).await {
+        Ok(bytes) => Ok(bytes.as_ref() == id.as_str().as_bytes()),
+        Err(RemoteError::NotFound { .. }) => Ok(false),
+        Err(source) => Err(CycleError::Remote { source }),
+    }
 }
 
 fn check_vault(meta: &SyncMeta, format: &VaultFormat) -> Result<(), CycleError> {
@@ -1292,33 +1320,36 @@ async fn ensure_vault(store: &dyn RemoteStore) -> Result<VaultFormat, CycleError
                 commit_naming: capability_self_test(store).await?,
                 encryption: VaultEncryption::None,
             };
-            let bytes = format.to_bytes().context(CommitSnafu)?;
-            // A provider that cannot create conditionally still needs a vault.
-            // A racing creator may win; read back whichever record landed so
-            // every device settles on one vault id.
-            let created = match store
-                .put(FORMAT_KEY, bytes.clone().into(), PutCondition::IfAbsent)
-                .await
-            {
-                Ok(()) => true,
-                Err(RemoteError::Unsupported { .. }) => {
-                    store
-                        .put(FORMAT_KEY, bytes.into(), PutCondition::Any)
-                        .await
-                        .map_err(|source| CycleError::Remote { source })?;
-                    true
-                }
-                Err(RemoteError::AlreadyExists { .. }) => false,
-                Err(source) => return Err(CycleError::Remote { source }),
-            };
-            if created {
-                Ok(format)
-            } else {
-                let bytes = store
-                    .get(FORMAT_KEY)
+            let condition = if format.commit_naming == CommitNaming::Content {
+                // A second creator can replace format.json after our confirmation.
+                // Keep both creation ids so a later cycle can verify the race.
+                let id = &format.vault_id;
+                store
+                    .put(
+                        &creator_key(id),
+                        id.as_str().as_bytes().to_vec().into(),
+                        PutCondition::Any,
+                    )
                     .await
                     .map_err(|source| CycleError::Remote { source })?;
-                VaultFormat::parse(&bytes).context(CommitSnafu)
+                match store.get(FORMAT_KEY).await {
+                    Ok(bytes) => return VaultFormat::parse(&bytes).context(CommitSnafu),
+                    Err(RemoteError::NotFound { .. }) => PutCondition::Any,
+                    Err(source) => return Err(CycleError::Remote { source }),
+                }
+            } else {
+                PutCondition::IfAbsent
+            };
+            let bytes = format.to_bytes().context(CommitSnafu)?;
+            match store.put(FORMAT_KEY, bytes.into(), condition).await {
+                Ok(()) | Err(RemoteError::AlreadyExists { .. }) => {
+                    let bytes = store
+                        .get(FORMAT_KEY)
+                        .await
+                        .map_err(|source| CycleError::Remote { source })?;
+                    VaultFormat::parse(&bytes).context(CommitSnafu)
+                }
+                Err(source) => Err(CycleError::Remote { source }),
             }
         }
         Err(source) => Err(CycleError::Remote { source }),

@@ -377,6 +377,67 @@ async fn a_listed_content_commit_must_also_win_confirmation() {
 }
 
 #[tokio::test]
+async fn competing_content_creators_can_recover_only_with_the_bound_history() {
+    for mode in [ConditionalCreate::Unsupported, ConditionalCreate::Ignored] {
+        let vault = MemoryRemoteStore::new(mode);
+        let writer = Device::new(&vault, "first");
+        writer.set_theme(ThemeMode::Dark);
+        writer.sync(&vault).await;
+        let original = writer.state.load().unwrap();
+        let parallel = MemoryRemoteStore::new(mode);
+        let second = Device::new(&parallel, "second");
+        second.sync(&parallel).await;
+        let other = format(&parallel).await;
+        assert_ne!(Some(&other.vault_id), original.meta.vault_id.as_ref());
+
+        // Both creators observed an empty root. Replay the other creator's
+        // initialization writes after the first one has saved its baseline.
+        for key in parallel
+            .keys()
+            .into_iter()
+            .filter(|key| !key.starts_with("commits/") && !key.starts_with("objects/"))
+        {
+            vault
+                .put(&key, parallel.get(&key).await.unwrap(), PutCondition::Any)
+                .await
+                .unwrap();
+        }
+        let client = writer.client(&vault).await;
+        let recovered = client.sync_now().await.unwrap();
+        assert_eq!(recovered.outcome, Some(SyncOutcome::UpToDate));
+        assert_eq!(
+            writer.state.load().unwrap().meta.vault_id,
+            Some(other.vault_id)
+        );
+        assert_eq!(writer.theme(), ThemeMode::Dark);
+
+        // Even a copy of the initialization records is insufficient when the
+        // bound commit does not exist in that root.
+        for key in vault
+            .keys()
+            .into_iter()
+            .filter(|key| key.starts_with("bootstrap/"))
+        {
+            parallel
+                .put(&key, vault.get(&key).await.unwrap(), PutCondition::Any)
+                .await
+                .unwrap();
+        }
+        writer
+            .state
+            .save_baseline(
+                &original.meta,
+                &original.baseline,
+                &original.baseline_documents,
+            )
+            .unwrap();
+        let foreign = writer.client(&parallel).await;
+        assert!(foreign.sync_now().await.is_err());
+        assert_eq!(writer.state.load().unwrap(), original);
+    }
+}
+
+#[tokio::test]
 async fn an_empty_endpoint_receives_local_files_and_binds_its_own_vault_id() {
     let old = store();
     let device = Device::new(&old, "writer");

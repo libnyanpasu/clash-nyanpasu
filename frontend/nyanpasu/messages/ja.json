@@ -1674,6 +1674,7 @@
   "error_runtime_find_core_binary": "{core} コアが見つかりませんでした",
   "error_runtime_path_not_utf8": "パスにサポートされていない文字が含まれています: {path}",
   "error_runtime_install_core_binary_elevation": "{core} コアのインストールに必要な権限を要求できませんでした",
+  "error_runtime_core_invalid_record": "コアの検証に失敗しました。再ダウンロードしてください。",
   "error_runtime_install_core_binary_copy": "{core} コアを配置先にコピーできませんでした",
   "error_runtime_install_core_binary_space": "空き容量が {core} コアのインストールに足りません: 必要 {required}、空き {available}",
   "error_runtime_prepare_service_install_prompt": "サービスのインストールコマンドを準備できませんでした",

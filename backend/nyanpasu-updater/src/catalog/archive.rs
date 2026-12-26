@@ -35,6 +35,15 @@ pub(super) async fn download(
     if total.is_some_and(|len| len > ARCHIVE_LIMIT) {
         return Err(TransferError::TooLarge);
     }
+    if let (Some(size), Some(directory)) = (total, path.parent()) {
+        // Keep three archive sizes free for extraction in addition to the download.
+        let name = plan.artifact();
+        if name.ends_with(".gz") || name.ends_with(".zip") {
+            crate::space::require(directory, size * 4)
+                .map_err(io::Error::other)
+                .context(IoSnafu)?;
+        }
+    }
     let digest = plan.checksum.checksum();
     let mut hasher: Box<dyn sha2::digest::DynDigest + Send> = match digest.algorithm() {
         ChecksumAlgorithm::Sha256 => Box::new(Sha256::new()),

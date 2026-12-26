@@ -632,7 +632,7 @@ function publicRuntimeErrorMessage(error: PublicRuntimeError): string {
     case 'resolve_core_binary':
       return m.error_runtime_find_core_binary({ core: error.core })
     case 'install_core_binary':
-      return publicInstallCoreBinaryMessage(error.source)
+      return installCoreBinaryMessage(error.source)
     case 'prepare_service_install_prompt':
       return m.error_runtime_prepare_service_install_prompt()
     case 'read_core_version':
@@ -740,35 +740,6 @@ function publicPortResolveMessage(source: PublicPortResolveKind): string {
         second: portFieldName(source.second),
         port: source.port,
       })
-  }
-}
-
-function publicInstallCoreBinaryMessage(
-  source: PublicInstallCoreBinaryKind,
-): string {
-  switch (source.kind) {
-    case 'authorize_core_copy':
-      return m.error_runtime_install_core_binary_elevation({
-        core: source.core,
-      })
-    case 'start_elevated_copy':
-    case 'write_core_binary':
-      return m.error_runtime_install_core_binary_copy({ core: source.core })
-    case 'insufficient_space':
-      return m.error_runtime_install_core_binary_space({
-        core: source.core,
-        required: formatBytes(source.required),
-        available: formatBytes(source.available),
-      })
-    case 'elevated_copy_failed':
-      return source.exit_code !== null && source.exit_code !== undefined
-        ? m.error_public_runtime_install_core_binary_failed({
-            core: source.core,
-            code: source.exit_code,
-          })
-        : m.error_runtime_install_core_binary_copy({ core: source.core })
-    case 'path_not_utf8':
-      return m.error_public_runtime_path_not_utf8()
   }
 }
 
@@ -1408,16 +1379,13 @@ function portFieldName(field: PortField): string {
   }
 }
 
-function installCoreBinaryMessage(error: InstallCoreBinaryError): string {
+function installCoreBinaryMessage(
+  error: InstallCoreBinaryError | PublicInstallCoreBinaryKind,
+): string {
   switch (error.kind) {
-    case 'authorize_core_copy':
-      return elevationConsentErrorMessage(error.source)
-    case 'start_elevated_copy':
-      return m.error_runtime_install_core_binary_elevation({
-        core: error.core,
-      })
-    case 'elevated_copy_failed':
-    case 'write_core_binary':
+    case 'invalid_record':
+      return m.error_runtime_core_invalid_record()
+    case 'storage':
       return m.error_runtime_install_core_binary_copy({ core: error.core })
     case 'insufficient_space':
       return m.error_runtime_install_core_binary_space({
@@ -1425,8 +1393,6 @@ function installCoreBinaryMessage(error: InstallCoreBinaryError): string {
         required: formatBytes(error.required),
         available: formatBytes(error.available),
       })
-    case 'path_not_utf8':
-      return m.error_runtime_path_not_utf8({ path: error.path })
   }
 }
 

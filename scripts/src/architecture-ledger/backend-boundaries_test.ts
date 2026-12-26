@@ -137,11 +137,9 @@ test('server composition retains refusal, concrete effects and all server musl t
     /InteractiveElevationConsent|UnsupportedEffects|NoopApplicationEffects|nyanpasu_core::logs::UnavailableCoreLogStore/,
   )
   assert.match(source, /Arc::new\(RefuseElevation\)/)
-  for (const constructor of [
-    'OsServiceProcessControl',
-    'OsSystemDnsCache',
-    'FsBinaryInstaller',
-  ]) {
+  assert.match(source, /FsBinaryInstaller::new\(paths\.clone\(\)\)/)
+  assert.doesNotMatch(source, /FsBinaryInstaller::new_with_runner/)
+  for (const constructor of ['OsServiceProcessControl', 'OsSystemDnsCache']) {
     assert.match(source, new RegExp(`${constructor}::new\\([^;]*?consent`, 's'))
   }
   assert.match(
@@ -167,7 +165,10 @@ test('server composition retains refusal, concrete effects and all server musl t
     new URL('backend/nyanpasu-server/src/compose/tests.rs', root),
     'utf8',
   )
-  for (const suffix of ['config_on', 'config_off', 'retry', 'copy_fallback']) {
+  assert.ok(
+    tests.includes('server_rejects_unverified_program_without_elevation'),
+  )
+  for (const suffix of ['config_on', 'config_off', 'retry']) {
     assert.ok(
       tests.includes(
         `server_refuses_elevation_on_config_retry_compensation_and_copy_paths_${suffix}`,

@@ -770,32 +770,21 @@ fn project_install_core_binary_error(
     error: &InstallCoreBinaryError,
 ) -> PublicInstallCoreBinaryKind {
     match error {
-        InstallCoreBinaryError::AuthorizeCoreCopy { core, .. } => {
-            PublicInstallCoreBinaryKind::AuthorizeCoreCopy { core: *core }
-        }
-        InstallCoreBinaryError::StartElevatedCopy { core, .. } => {
-            PublicInstallCoreBinaryKind::StartElevatedCopy { core: *core }
-        }
-        InstallCoreBinaryError::ElevatedCopyFailed {
-            core, exit_code, ..
-        } => PublicInstallCoreBinaryKind::ElevatedCopyFailed {
-            core: *core,
-            exit_code: *exit_code,
-        },
-        InstallCoreBinaryError::WriteCoreBinary { core, .. } => {
-            PublicInstallCoreBinaryKind::WriteCoreBinary { core: *core }
-        }
         InstallCoreBinaryError::InsufficientSpace {
             core,
             required,
             available,
-            ..
         } => PublicInstallCoreBinaryKind::InsufficientSpace {
             core: *core,
             required: *required,
             available: *available,
         },
-        InstallCoreBinaryError::PathNotUtf8 { .. } => PublicInstallCoreBinaryKind::PathNotUtf8,
+        InstallCoreBinaryError::InvalidRecord { core } => {
+            PublicInstallCoreBinaryKind::InvalidRecord { core: *core }
+        }
+        InstallCoreBinaryError::Storage { core, .. } => {
+            PublicInstallCoreBinaryKind::Storage { core: *core }
+        }
     }
 }
 

@@ -115,7 +115,7 @@ async fn main() -> anyhow::Result<()> {
         let (id, path) = asset.split_once('=').context("expected ID=PATH")?;
         let (plan, tags) = if let Ok(slot) = id.parse::<ClashCore>() {
             let plan = catalog
-                .plan_core(&client, slot, None, &policy, None)
+                .plan_core(&client, slot, None, &policy, None, None)
                 .await?;
             (plan, vec![slot.channel_tag().to_owned()])
         } else {

@@ -14,6 +14,10 @@ test-support = []
 name = 'nyanpasu-manifest-prepare'
 required-features = ['prepare-cli']
 
+[[bin]]
+name = 'nyanpasu-manifest-project'
+required-features = ['prepare-cli']
+
 [dependencies]
 nyanpasu-owner-support = { path = '../nyanpasu-owner-support', default-features = false }
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false }

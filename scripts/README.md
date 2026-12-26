@@ -50,7 +50,7 @@ pnpm run ops test release/windows-bundle
 | `ops test all`                             | Run all repository script tests                                                                                       |
 | `ops test release`                         | Test release preparation, versioning, packaging, and channel selection (`release/*_test.ts` + `release-channel`)      |
 | `ops test updater`                         | Test updater platform manifests, SourceForge mirrors, and release channels                                            |
-| `ops test manifest`                        | Test host resource selection, service downloads and manifest generation                                               |
+| `ops test manifest`                        | Test host resource selection and service downloads                                                                    |
 | `ops test <dir>` / `ops test <dir>/<name>` | Shorthand to run a directory or single `*_test.ts` file under `scripts/src/`                                          |
 | `ops test backend-musl`                    | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
 | `ops test http-ui`                         | Run the browser HTTP UI integration test                                                                              |
@@ -70,7 +70,7 @@ pnpm run ops test release/windows-bundle
 | `ops gen script-types`                     | Generate the script editor's `ClashConfig` types, `nyan:` module declarations and Lua docs                            |
 | `ops gen credits`                          | Generate the open source credits the about page lists                                                                 |
 | `ops gen tray-icons`                       | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
-| `ops gen manifest`                         | Resolve and write the latest core versions to the version manifest                                                    |
+| `ops gen manifest`                         | Project the verified catalog into the legacy version manifest                                                         |
 | `ops release prepare`                      | Prepare the Tauri configuration for a release build                                                                   |
 | `ops release prepare-nightly`              | Prepare the Tauri configuration for a nightly build                                                                   |
 | `ops release prepare-preview`              | Prepare the Tauri configuration for a preview build                                                                   |
@@ -322,3 +322,5 @@ resource, tags, version, archive checksum and installed file hash. A mismatch
 or missing stamp triggers a fresh download. Use `--force` to bypass reuse.
 Preparation fails if verification fails or a rolling release disappears.
 Service, CLI, WebView and Windows helper tasks keep their own preparation paths.
+
+The daily job runs `ops gen manifest` on main only. This host command refreshes the signed catalog, projects the base variants for 2.0.x, and checks all legacy asset URLs. The previous `manifest/version.json` supplies only the retired premium placeholder. A missing release, unsupported template or failed HEAD request leaves the file untouched. The legacy feed is never an input for builds or for v2 updates.

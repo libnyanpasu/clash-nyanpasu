@@ -25,6 +25,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
+          ref: main
+          submodules: recursive
           # Persist the allowed app credentials for the later git push.
           token: ${{ steps.app-token.outputs.token }}
 
@@ -39,17 +41,23 @@ jobs:
           run_install: false
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
-      - name: Generate Manifest
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
+
+      - name: Project verified manifest for 2.0.x
         run: pnpm run ops gen manifest
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # if nothing changed, skip commit
       - name: Check for changes
         id: git-check
-        run: echo ::set-output name=has-changes::$(if git diff --quiet; then echo "false"; else echo "true"; fi)
+        run: |
+          if git diff --quiet -- manifest/version.json; then
+            echo "has-changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-changes=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: oleksiyrudenko/gha-git-credentials@v2.1.2
         if: steps.git-check.outputs.has-changes == 'true'
@@ -62,54 +70,6 @@ jobs:
       - name: Commit Manifest
         if: steps.git-check.outputs.has-changes == 'true'
         run: |
-          git add .
-          git commit -m "chore(manifest): update manifest [skip ci]"
-          git push
-  generate_manifest_v1:
-    name: Generate Manifest V1
-    runs-on: ubuntu-latest
-    if: startsWith(github.repository, 'libnyanpasu')
-    permissions:
-      contents: write # pushes the regenerated manifest to dev with the job token
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: dev
-
-      - name: Install Node
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: latest
-
-      - uses: pnpm/action-setup@v6.1.1
-        name: Install pnpm
-        with:
-          run_install: false
-
-      - name: Install dependencies
-        run: pnpm install
-
-      - name: Generate Manifest
-        run: pnpm run ops gen manifest
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # if nothing changed, skip commit
-      - name: Check for changes
-        id: git-check
-        run: echo ::set-output name=has-changes::$(if git diff --quiet; then echo "false"; else echo "true"; fi)
-
-      - uses: oleksiyrudenko/gha-git-credentials@v2.1.2
-        if: steps.git-check.outputs.has-changes == 'true'
-        with:
-          token: '${{ secrets.GITHUB_TOKEN }}'
-          name: 'github-actions[bot]'
-          email: '41898282+github-actions[bot]@users.noreply.github.com'
-
-      - name: Commit Manifest
-        if: steps.git-check.outputs.has-changes == 'true'
-        run: |
-          git add .
+          git add -- manifest/version.json
           git commit -m "chore(manifest): update manifest [skip ci]"
           git push

@@ -122,7 +122,7 @@ impl TrayMenuFailure {
             Self::TransparentProxy => "tray_menu.failed.transparent_proxy",
             Self::SelectNode => "tray_menu.failed.select_node",
             Self::ClearFixed => "tray_menu.failed.clear_fixed",
-            Self::TestDelay => "tray_menu.failed.test_delay",
+            Self::TestDelay => "tray_menu.failed.test_latency",
             Self::CopyEnv => "tray_menu.failed.copy_env",
             Self::OpenDirectory => "tray_menu.failed.open_dir",
             Self::RestartCore => "tray_menu.failed.restart_core",
@@ -325,7 +325,7 @@ impl TrayMenuState<'_> {
         } else {
             fixed.push(MenuItem::Action {
                 id: TrayMenuCommand::TestDelay { group: name.into() }.id(),
-                label: self.text("tray_menu.test_delay"),
+                label: self.text("tray_menu.test_latency"),
                 icon: MenuIcon::Bolt,
                 keeps_open: true,
                 enabled: !progress.testing.contains(name),

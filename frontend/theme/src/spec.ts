@@ -881,7 +881,7 @@ export const THEME_VARIANT_SPECS: readonly {
   summary: string
 }[] = [
   {
-    id: 'tonalSpot',
+    id: 'tonal_spot',
     label: 'Tonal Spot',
     summary: 'Default calm neutral surfaces faithful to the user seed.',
   },
@@ -922,7 +922,7 @@ export const THEME_VARIANT_SPECS: readonly {
     summary: 'Chromatic accents over purely neutral surfaces.',
   },
   {
-    id: 'fruitSalad',
+    id: 'fruit_salad',
     label: 'Fruit Salad',
     summary: 'Playful contrasting accent rotation across roles.',
   },

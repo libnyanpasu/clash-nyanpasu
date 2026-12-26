@@ -1,21 +1,17 @@
 import type { ColorSchemeSwatchColors } from '@nyanpasu/ui/color-scheme-swatch'
-import type { ResolvedThemeOptions } from '@/components/providers/theme-provider'
 import {
-  createTheme,
   getThemeScheme,
   hexFromArgb,
   type ResolvedThemeMode,
+  type Theme,
 } from '@nyanpasu/theme'
 
-/** The swatch colors of the scheme `options` generate in `mode`. */
+/** The swatch colors of the `mode` scheme of `theme`. */
 export const themeSwatchColors = (
-  { color, variant, contrastLevel, specVersion }: ResolvedThemeOptions,
+  theme: Theme,
   mode: ResolvedThemeMode,
 ): ColorSchemeSwatchColors => {
-  const scheme = getThemeScheme(
-    createTheme(color, { variant, contrastLevel, specVersion }).palette,
-    mode,
-  )
+  const scheme = getThemeScheme(theme, mode)
 
   return {
     primary: hexFromArgb(scheme.primary),

@@ -4,9 +4,9 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
-import { createTheme } from '@nyanpasu/theme'
 import { Route } from '../src/pages/(main)/main/settings/nyanpasu/interface/theme/index'
 import { AllPermissions } from './all-permissions'
+import { themeCssOf } from './theme-backend'
 
 const backend = vi.hoisted(() => {
   let settings: Record<string, unknown> = {}
@@ -27,21 +27,29 @@ const backend = vi.hoisted(() => {
     save: vi.fn<(patch: Record<string, unknown>) => Promise<void>>(),
   }
 })
-vi.mock('@nyanpasu/query', () => ({
-  useSetting: (key: string) => ({
-    value: useSyncExternalStore(backend.subscribe, () => backend.settings)[key],
-    upsert: vi.fn(),
-  }),
-  useSettings: () => ({
-    upsert: {
-      mutateAsync: async (patch: Record<string, unknown>) => {
-        await backend.save(patch)
-        backend.reset({ ...backend.settings, ...patch })
+vi.mock('@nyanpasu/query', async () => {
+  const { colorRpc, useThemes } = await import('./theme-backend')
+
+  return {
+    useThemes,
+    useRpc: () => colorRpc,
+    useSetting: (key: string) => ({
+      value: useSyncExternalStore(backend.subscribe, () => backend.settings)[
+        key
+      ],
+      upsert: vi.fn(),
+    }),
+    useSettings: () => ({
+      upsert: {
+        mutateAsync: async (patch: Record<string, unknown>) => {
+          await backend.save(patch)
+          backend.reset({ ...backend.settings, ...patch })
+        },
       },
-    },
-  }),
-  useSystemAccentColor: () => ({ systemAccentColor: '#1867C0' }),
-}))
+    }),
+    useSystemAccentColor: () => ({ systemAccentColor: '#1867C0' }),
+  }
+})
 vi.mock('@/components/page-title', () => ({ PageTitle: () => null }))
 const notify = vi.hoisted(() => vi.fn())
 vi.mock('@/utils/notification', () => ({ message: notify }))
@@ -90,7 +98,7 @@ async function renderPage(
   )
   onTestFinished(() => view.unmount())
 
-  await expect.poll(customStyle).toBe(createTheme(SAVED).cssVars)
+  await expect.poll(customStyle).toBe(themeCssOf(SAVED))
 
   return {
     view,
@@ -124,7 +132,7 @@ test('editing previews on the mockups and leaves the app theme alone', async ({
   await expect.poll(mockup).not.toBe(before)
   await expect.poll(dockVisible).toBe(true)
   await expect.element(apply).toBeEnabled()
-  expect(customStyle()).toBe(createTheme(SAVED).cssVars)
+  expect(customStyle()).toBe(themeCssOf(SAVED))
   expect(backend.save).not.toHaveBeenCalled()
 })
 
@@ -164,11 +172,11 @@ test('Apply saves every changed option in one patch, then the dock leaves', asyn
       ],
     ])
   await expect.poll(customStyle).toBe(
-    createTheme(SAVED, {
-      variant: 'fruitSalad',
+    themeCssOf(SAVED, {
+      variant: 'fruit_salad',
       contrastLevel: 1,
       specVersion: '2021',
-    }).cssVars,
+    }),
   )
   await expect.poll(dockVisible).toBe(false)
 })
@@ -205,7 +213,7 @@ test('a failed save reports the error and keeps the draft', async ({
   // The dock stays, since the draft is still there to save.
   await expect.poll(dockVisible).toBe(true)
   expect((hex.element() as HTMLInputElement).value).toBe('#00ff00')
-  expect(customStyle()).toBe(createTheme(SAVED).cssVars)
+  expect(customStyle()).toBe(themeCssOf(SAVED))
 })
 
 test('picking the system accent saves following the system', async ({

@@ -426,9 +426,6 @@ importers:
       '@juggle/resize-observer':
         specifier: 3.4.0
         version: 3.4.0
-      '@material/material-color-utilities':
-        specifier: 0.4.0
-        version: 0.4.0
       '@nyanpasu/constants':
         specifier: workspace:^
         version: link:../constants
@@ -671,12 +668,13 @@ importers:
 
   frontend/theme:
     dependencies:
-      '@material/material-color-utilities':
-        specifier: 0.4.0
-        version: 0.4.0
       es-toolkit:
         specifier: 1.54.0
         version: 1.54.0
+    devDependencies:
+      '@material/material-color-utilities':
+        specifier: 0.4.0
+        version: 0.4.0
 
   frontend/ui:
     dependencies:
@@ -692,9 +690,6 @@ importers:
       '@internationalized/date':
         specifier: 3.12.4
         version: 3.12.4
-      '@material/material-color-utilities':
-        specifier: 0.4.0
-        version: 0.4.0
       '@nyanpasu/hooks':
         specifier: workspace:^
         version: link:../hooks
@@ -738,6 +733,9 @@ importers:
       '@iconify/json':
         specifier: 2.2.573
         version: 2.2.573
+      '@material/material-color-utilities':
+        specifier: 0.4.0
+        version: 0.4.0
       '@types/d3':
         specifier: 7.4.3
         version: 7.4.3

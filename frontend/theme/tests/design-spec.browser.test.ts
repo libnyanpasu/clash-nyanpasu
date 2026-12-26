@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { Contrast, Hct } from '@material/material-color-utilities'
 import {
-  createTheme,
-  DEFAULT_COLOR,
+  argbFromHex,
   generateScopedThemeCssVars,
-  getContrastRatio,
   getThemeScheme,
   THEME_COLOR_ROLES,
   ThemeMode,
@@ -14,6 +13,10 @@ import {
   SURFACE_LADDER,
   THEME_PRESET_SEEDS,
 } from '@nyanpasu/theme/spec'
+import { oracleTheme } from './mcu-oracle'
+
+const contrastRatio = (a: number, b: number) =>
+  Contrast.ratioOfTones(Hct.fromInt(a).tone, Hct.fromInt(b).tone)
 
 describe('M3E / A17 design-as-code spec', () => {
   it('documents every single one of the 49 M3E color roles without gaps or duplicates', () => {
@@ -37,14 +40,17 @@ describe('M3E / A17 design-as-code spec', () => {
 
   it('maintains WCAG AA contrast (>= 4.5:1) for canonical X/on-X pairs across preset seeds', () => {
     for (const preset of THEME_PRESET_SEEDS) {
-      for (const variant of ['tonalSpot', 'expressive'] as const) {
-        const { palette } = createTheme(preset.hex, { variant })
+      for (const variant of ['tonal_spot', 'expressive'] as const) {
+        const palette = oracleTheme({
+          source: argbFromHex(preset.hex),
+          variant,
+        })
 
         for (const mode of [ThemeMode.LIGHT, ThemeMode.DARK] as const) {
           const scheme = getThemeScheme(palette, mode)
 
           for (const pair of CONTRAST_PAIRS) {
-            const ratio = getContrastRatio(
+            const ratio = contrastRatio(
               scheme[pair.background],
               scheme[pair.foreground],
             )
@@ -59,7 +65,7 @@ describe('M3E / A17 design-as-code spec', () => {
   })
 
   it('emits scoped CSS variables for split light/dark previews', () => {
-    const { palette } = createTheme(DEFAULT_COLOR)
+    const palette = oracleTheme()
     const scopedDark = generateScopedThemeCssVars(
       palette,
       '.gallery-theme-dark',

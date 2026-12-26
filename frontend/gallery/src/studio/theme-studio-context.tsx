@@ -10,18 +10,19 @@ import {
   type PropsWithChildren,
 } from 'react'
 import {
-  createTheme,
-  DEFAULT_COLOR,
   DEFAULT_CONTRAST_LEVEL,
   DEFAULT_THEME_SPEC_VERSION,
   DEFAULT_THEME_VARIANT,
   generateScopedThemeCssVars,
+  generateThemeCssVars,
+  hexFromArgb,
   ThemeMode,
   type ResolvedThemeMode,
   type Theme,
   type ThemeSpecVersion,
   type ThemeVariant,
 } from '@nyanpasu/theme'
+import { buildTheme } from './theme'
 
 export type GalleryViewMode = 'light' | 'dark' | 'split'
 
@@ -58,6 +59,8 @@ export interface ThemeStudioState {
   resetTheme: () => void
 }
 
+const defaultSeed = () => hexFromArgb(buildTheme(null).source)
+
 const STYLE_ELEMENT_ID = 'nyanpasu-gallery-theme-vars'
 
 const ThemeStudioContext = createContext<ThemeStudioState | null>(null)
@@ -80,7 +83,7 @@ function getInitialMode(): GalleryViewMode {
 }
 
 export function ThemeStudioProvider({ children }: PropsWithChildren) {
-  const [seedColor, setSeedColor] = useState(DEFAULT_COLOR)
+  const [seedColor, setSeedColor] = useState(defaultSeed)
   const [variant, setVariant] = useState<ThemeVariant>(DEFAULT_THEME_VARIANT)
   const [contrastLevel, setContrastLevel] = useState(DEFAULT_CONTRAST_LEVEL)
   const [specVersion, setSpecVersion] = useState<ThemeSpecVersion>(
@@ -94,13 +97,8 @@ export function ThemeStudioProvider({ children }: PropsWithChildren) {
 
   const deferredSeed = useDeferredValue(seedColor)
 
-  const generated = useMemo(
-    () =>
-      createTheme(deferredSeed, {
-        variant,
-        contrastLevel,
-        specVersion,
-      }),
+  const palette = useMemo(
+    () => buildTheme(deferredSeed, { variant, contrastLevel, specVersion }),
     [deferredSeed, variant, contrastLevel, specVersion],
   )
 
@@ -125,21 +123,21 @@ export function ThemeStudioProvider({ children }: PropsWithChildren) {
     }
 
     const scopedLight = generateScopedThemeCssVars(
-      generated.palette,
+      palette,
       '.gallery-theme-light',
       ThemeMode.LIGHT,
     )
     const scopedDark = generateScopedThemeCssVars(
-      generated.palette,
+      palette,
       '.gallery-theme-dark',
       ThemeMode.DARK,
     )
 
-    styleEl.textContent = `${generated.cssVars}${scopedLight}${scopedDark}`
-  }, [generated])
+    styleEl.textContent = `${generateThemeCssVars(palette)}${scopedLight}${scopedDark}`
+  }, [palette])
 
   const resetTheme = useCallback(() => {
-    setSeedColor(DEFAULT_COLOR)
+    setSeedColor(defaultSeed())
     setVariant(DEFAULT_THEME_VARIANT)
     setContrastLevel(DEFAULT_CONTRAST_LEVEL)
     setSpecVersion(DEFAULT_THEME_SPEC_VERSION)
@@ -161,7 +159,7 @@ export function ThemeStudioProvider({ children }: PropsWithChildren) {
       reducedMotion,
       reducedTransparency,
       xraySlots,
-      palette: generated.palette,
+      palette,
       setSeedColor,
       setVariant,
       setContrastLevel,
@@ -184,7 +182,7 @@ export function ThemeStudioProvider({ children }: PropsWithChildren) {
       reducedMotion,
       reducedTransparency,
       xraySlots,
-      generated.palette,
+      palette,
       resetTheme,
     ],
   )

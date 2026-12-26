@@ -13,7 +13,9 @@
     "./styles/*": "./src/styles/*"
   },
   "dependencies": {
-    "@material/material-color-utilities": "0.4.0",
     "es-toolkit": "1.54.0"
+  },
+  "devDependencies": {
+    "@material/material-color-utilities": "0.4.0"
   }
 }

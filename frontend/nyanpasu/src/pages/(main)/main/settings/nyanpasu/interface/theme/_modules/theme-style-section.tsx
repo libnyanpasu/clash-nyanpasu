@@ -1,11 +1,14 @@
-import { useDeferredValue, useMemo } from 'react'
 import {
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
 } from '@nyanpasu/ui/color-scheme-swatch'
-import type { ResolvedThemeOptions } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
-import type { ResolvedThemeMode, ThemeVariant } from '@nyanpasu/theme'
+import { useThemes } from '@nyanpasu/query'
+import type {
+  ResolvedThemeMode,
+  ThemeRequest,
+  ThemeVariant,
+} from '@nyanpasu/theme'
 import { THEME_STYLE_MESSAGES } from '../../_modules/theme-style-messages'
 import { ThemeSection } from './theme-section'
 import { themeSwatchColors } from './theme-swatches'
@@ -17,24 +20,24 @@ export function ThemeStyleSection({
   onChange,
 }: {
   className?: string
-  draft: ResolvedThemeOptions
+  draft: ThemeRequest
   swatchMode: ResolvedThemeMode
   onChange: (variant: ThemeVariant) => void
 }) {
   // Each style is shown as the scheme it generates from the source color.
-  const { color, contrastLevel, specVersion } = useDeferredValue(draft)
-
-  const styles = useMemo(
-    () =>
-      THEME_STYLE_MESSAGES.map((style) => ({
-        ...style,
-        colors: themeSwatchColors(
-          { color, variant: style.variant, contrastLevel, specVersion },
-          swatchMode,
-        ),
-      })),
-    [color, contrastLevel, specVersion, swatchMode],
+  const { source, contrastLevel, specVersion } = draft
+  const themes = useThemes(
+    THEME_STYLE_MESSAGES.map(({ variant }) => ({
+      source,
+      variant,
+      contrastLevel,
+      specVersion,
+    })),
   )
+  const styles = THEME_STYLE_MESSAGES.map((style, index) => ({
+    ...style,
+    colors: themes && themeSwatchColors(themes[index], swatchMode),
+  }))
 
   const selected = styles.find((style) => style.variant === draft.variant)
 
@@ -50,14 +53,17 @@ export function ThemeStyleSection({
         value={draft.variant}
         onValueChange={(variant) => onChange(variant as ThemeVariant)}
       >
-        {styles.map((style) => (
-          <ColorSchemeSwatch
-            key={style.variant}
-            value={style.variant}
-            label={style.label()}
-            colors={style.colors}
-          />
-        ))}
+        {styles.map(
+          (style) =>
+            style.colors && (
+              <ColorSchemeSwatch
+                key={style.variant}
+                value={style.variant}
+                label={style.label()}
+                colors={style.colors}
+              />
+            ),
+        )}
       </ColorSchemeSwatchGroup>
 
       {selected && (

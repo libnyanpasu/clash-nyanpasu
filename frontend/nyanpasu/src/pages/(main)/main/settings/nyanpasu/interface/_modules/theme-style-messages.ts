@@ -8,7 +8,7 @@ export const THEME_STYLE_MESSAGES: readonly {
   summary: () => string
 }[] = [
   {
-    variant: 'tonalSpot',
+    variant: 'tonal_spot',
     label: m.settings_user_interface_theme_style_tonal_spot,
     summary: m.settings_user_interface_theme_style_tonal_spot_summary,
   },
@@ -48,7 +48,7 @@ export const THEME_STYLE_MESSAGES: readonly {
     summary: m.settings_user_interface_theme_style_rainbow_summary,
   },
   {
-    variant: 'fruitSalad',
+    variant: 'fruit_salad',
     label: m.settings_user_interface_theme_style_fruit_salad,
     summary: m.settings_user_interface_theme_style_fruit_salad_summary,
   },

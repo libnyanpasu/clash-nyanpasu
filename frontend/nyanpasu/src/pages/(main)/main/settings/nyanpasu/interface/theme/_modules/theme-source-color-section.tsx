@@ -1,4 +1,3 @@
-import { useDeferredValue, useMemo } from 'react'
 import {
   ColorSchemeSwatch,
   ColorSchemeSwatchGroup,
@@ -9,11 +8,20 @@ import {
   HctColorPickerSlider,
   HctColorPickerSliders,
 } from '@nyanpasu/ui/hct-color-picker'
-import type { ThemeOptions } from '@/components/providers/theme-provider'
+import {
+  toThemeRequest,
+  type ThemeOptions,
+} from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
-import type { ResolvedThemeMode } from '@nyanpasu/theme'
+import { useThemes } from '@nyanpasu/query'
+import {
+  argbFromHex,
+  hexFromArgb,
+  type ResolvedThemeMode,
+} from '@nyanpasu/theme'
 import { ThemeSection } from './theme-section'
 import { themeSwatchColors } from './theme-swatches'
+import { useHctColorEngine } from './use-hct-color-engine'
 
 const PRESETS = [
   '#fa89af',
@@ -44,31 +52,31 @@ export function ThemeSourceColorSection({
 }: {
   className?: string
   draft: ThemeOptions
-  /** The color "follow the system" currently stands for. */
-  systemColor: string
+  /** The color "follow the system" currently stands for, once known. */
+  systemColor: string | undefined
   swatchMode: ResolvedThemeMode
   onChange: (color: string | null) => void
 }) {
-  // Each preset is shown as the scheme it generates with the other options.
-  const { variant, contrastLevel, specVersion } = useDeferredValue(draft)
+  const hctColorEngine = useHctColorEngine()
+  // A saved color may carry an alpha, which themes ignore and the picker does
+  // not take.
+  const sourceColor = draft.color
+    ? hexFromArgb(argbFromHex(draft.color))
+    : systemColor
 
-  const presets = useMemo(
-    () =>
-      [
-        ...PRESETS.map((color) => ({ value: color, color, label: color })),
-        {
-          value: SYSTEM_PRESET,
-          color: systemColor,
-          label: m.settings_user_interface_theme_color_system_accent(),
-        },
-      ].map((preset) => ({
-        ...preset,
-        colors: themeSwatchColors(
-          { color: preset.color, variant, contrastLevel, specVersion },
-          swatchMode,
-        ),
-      })),
-    [systemColor, variant, contrastLevel, specVersion, swatchMode],
+  const presets = [
+    ...PRESETS.map((color) => ({ value: color, color, label: color })),
+    {
+      value: SYSTEM_PRESET,
+      color: null,
+      label: m.settings_user_interface_theme_color_system_accent(),
+    },
+  ]
+  // Each preset is shown as the scheme it generates with the other options.
+  const themes = useThemes(
+    presets.map(({ color }) =>
+      toThemeRequest({ ...draft, color }, systemColor),
+    ),
   )
 
   const selectedPreset =
@@ -91,42 +99,46 @@ export function ThemeSourceColorSection({
           onChange(value === SYSTEM_PRESET ? null : value)
         }
       >
-        {presets.map((preset) => (
-          <ColorSchemeSwatch
-            key={preset.value}
-            value={preset.value}
-            label={preset.label}
-            colors={preset.colors}
-          />
-        ))}
+        {themes &&
+          presets.map((preset, index) => (
+            <ColorSchemeSwatch
+              key={preset.value}
+              value={preset.value}
+              label={preset.label}
+              colors={themeSwatchColors(themes[index], swatchMode)}
+            />
+          ))}
       </ColorSchemeSwatchGroup>
 
-      <HctColorPicker
-        className="gap-3"
-        value={draft.color ?? systemColor}
-        onValueChange={onChange}
-      >
-        <HctColorPickerHexField
-          label={m.settings_user_interface_theme_color_hex_source()}
-        />
-
-        <HctColorPickerSliders>
-          <HctColorPickerSlider
-            channel="hue"
-            label={m.settings_user_interface_theme_color_hue()}
+      {sourceColor && (
+        <HctColorPicker
+          engine={hctColorEngine}
+          className="gap-3"
+          value={sourceColor}
+          onValueChange={onChange}
+        >
+          <HctColorPickerHexField
+            label={m.settings_user_interface_theme_color_hex_source()}
           />
 
-          <HctColorPickerSlider
-            channel="chroma"
-            label={m.settings_user_interface_theme_color_chroma()}
-          />
+          <HctColorPickerSliders>
+            <HctColorPickerSlider
+              channel="hue"
+              label={m.settings_user_interface_theme_color_hue()}
+            />
 
-          <HctColorPickerSlider
-            channel="tone"
-            label={m.settings_user_interface_theme_color_tone()}
-          />
-        </HctColorPickerSliders>
-      </HctColorPicker>
+            <HctColorPickerSlider
+              channel="chroma"
+              label={m.settings_user_interface_theme_color_chroma()}
+            />
+
+            <HctColorPickerSlider
+              channel="tone"
+              label={m.settings_user_interface_theme_color_tone()}
+            />
+          </HctColorPickerSliders>
+        </HctColorPicker>
+      )}
     </ThemeSection>
   )
 }

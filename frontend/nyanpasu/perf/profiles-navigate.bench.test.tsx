@@ -50,10 +50,9 @@ declare module 'vitest/browser' {
 }
 
 vi.mock('@/components/providers/theme-provider', async () => {
-  const { argbFromHex, themeFromSourceColor } =
-    await import('@material/material-color-utilities')
+  const { themeOf } = await import('../tests/theme-backend')
   const context = {
-    themePalette: themeFromSourceColor(argbFromHex('#1867C0')),
+    themePalette: themeOf('#1867C0'),
     themeCssVars: '',
     themeColor: '#1867C0',
     setThemeColor: async () => {},

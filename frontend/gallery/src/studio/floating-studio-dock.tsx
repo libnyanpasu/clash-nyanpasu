@@ -39,6 +39,7 @@ import {
   useFloatingObstacle,
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
+import { hctColorEngine } from './hct-color-engine'
 import {
   useThemeStudio,
   type GalleryViewMode,
@@ -139,7 +140,11 @@ export function FloatingStudioDock() {
                   </Button>
                 </div>
 
-                <HctColorPicker value={seedColor} onValueChange={setSeedColor}>
+                <HctColorPicker
+                  engine={hctColorEngine}
+                  value={seedColor}
+                  onValueChange={setSeedColor}
+                >
                   <HctColorPickerPresets className="flex flex-wrap gap-2">
                     {THEME_PRESET_SEEDS.map((preset) => (
                       <HctColorPickerPreset

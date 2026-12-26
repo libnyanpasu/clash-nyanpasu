@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { createTheme } from '@nyanpasu/theme'
 import {
   ExperimentalThemeProvider,
   useExperimentalThemeContext,
 } from '../src/components/providers/theme-provider'
 import { THEME_CACHE_KEY } from '../src/utils/theme-cache'
+import { themeCssOf, themeOf } from './theme-backend'
 
 const settings = vi.hoisted(() => ({
   theme_mode: 'light' as string | undefined,
@@ -24,7 +24,8 @@ const patch = vi.hoisted(() =>
   vi.fn<(patch: object) => Promise<void>>(async () => {}),
 )
 // Like the real hook, every call returns a new object.
-vi.mock('@nyanpasu/query', () => ({
+vi.mock('@nyanpasu/query', async () => ({
+  useThemes: (await import('./theme-backend')).useThemes,
   useSetting: (key: keyof typeof settings) => ({
     value: settings[key],
     upsert,
@@ -32,18 +33,6 @@ vi.mock('@nyanpasu/query', () => ({
   useSettings: () => ({ upsert: { mutateAsync: patch } }),
   useSystemAccentColor: () => accent,
 }))
-const themes = vi.hoisted(() => ({ created: 0 }))
-vi.mock('@nyanpasu/theme', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@nyanpasu/theme')>()
-  return {
-    ...original,
-    createTheme: (...args: Parameters<typeof original.createTheme>) => {
-      themes.created += 1
-      return original.createTheme(...args)
-    },
-  }
-})
-
 let rerender: () => void = () => {}
 let palette: unknown
 function Harness() {
@@ -64,7 +53,7 @@ function Reader() {
 
 const customStyle = () => document.getElementById('custom-theme')?.innerHTML
 
-test('re-rendering with the same theme color rebuilds and stores nothing', async ({
+test('re-rendering with the same theme color stores nothing', async ({
   onTestFinished,
 }) => {
   localStorage.clear()
@@ -72,7 +61,6 @@ test('re-rendering with the same theme color rebuilds and stores nothing', async
   const view = await render(<Harness />)
   onTestFinished(() => view.unmount())
   await expect.poll(() => customStyle()).toBeTruthy()
-  const created = themes.created
   const setItem = vi.spyOn(Storage.prototype, 'setItem')
   onTestFinished(() => setItem.mockRestore())
 
@@ -82,7 +70,6 @@ test('re-rendering with the same theme color rebuilds and stores nothing', async
   }
   await new Promise((resolve) => setTimeout(resolve, 50))
 
-  expect(themes.created - created).toBe(0)
   expect(setItem).not.toHaveBeenCalled()
   // Readers receive the plain palette the cache holds.
   const light = (palette as { schemes: { light: object } }).schemes.light
@@ -101,7 +88,7 @@ test('the cached theme paints until the theme color loads', async ({
   const green = customStyle()
   await first.unmount()
   expect(localStorage.getItem(THEME_CACHE_KEY)).toBe(
-    JSON.stringify(createTheme('#00ff00').palette),
+    JSON.stringify(themeOf('#00ff00')),
   )
 
   // The next launch, before the settings have loaded.
@@ -115,7 +102,7 @@ test('the cached theme paints until the theme color loads', async ({
   rerender()
   await expect.poll(() => customStyle()).not.toBe(green)
   expect(localStorage.getItem(THEME_CACHE_KEY)).toBe(
-    JSON.stringify(createTheme('#0000ff').palette),
+    JSON.stringify(themeOf('#0000ff')),
   )
 })
 
@@ -159,15 +146,15 @@ test('the theme follows every saved option', async ({ onTestFinished }) => {
   await expect
     .poll(() => customStyle())
     .toBe(
-      createTheme('#ff0000', {
-        variant: 'fruitSalad',
+      themeCssOf('#ff0000', {
+        variant: 'fruit_salad',
         contrastLevel: 1,
         specVersion: '2021',
-      }).cssVars,
+      }),
     )
   expect(context!.themeOptions).toEqual({
     color: '#ff0000',
-    variant: 'fruitSalad',
+    variant: 'fruit_salad',
     contrastLevel: 1,
     specVersion: '2021',
   })
@@ -185,13 +172,13 @@ test('setThemeOptions saves only the changed options in one patch', async ({
   await context!.setThemeOptions({
     ...context!.themeOptions,
     color: '#FF0000',
-    variant: 'tonalSpot',
+    variant: 'tonal_spot',
   })
   expect(patch).not.toHaveBeenCalled()
 
   await context!.setThemeOptions({
     color: '#00ff00',
-    variant: 'fruitSalad',
+    variant: 'fruit_salad',
     contrastLevel: 0,
     specVersion: '2025',
   })
@@ -214,8 +201,13 @@ test('ignores the caches of earlier versions and a broken one', async ({
 
   const view = await render(<Harness />)
   onTestFinished(() => view.unmount())
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  // Nothing of them is painted, so the built-in theme shows.
+  expect(customStyle()).toBe('')
 
-  await expect.poll(() => customStyle()).toBe(createTheme('#1867c0').cssVars)
+  settings.theme_color = '#00ff00'
+  rerender()
+  await expect.poll(() => customStyle()).toBe(themeCssOf('#00ff00'))
 })
 
 test('following the system uses its accent color, or blue without one', async ({
@@ -233,10 +225,10 @@ test('following the system uses its accent color, or blue without one', async ({
   accent.systemAccentColor = '#00FF00'
   accent.isFetched = true
   rerender()
-  await expect.poll(() => customStyle()).toBe(createTheme('#00ff00').cssVars)
+  await expect.poll(() => customStyle()).toBe(themeCssOf('#00ff00'))
 
   accent.systemAccentColor = null
   rerender()
-  await expect.poll(() => customStyle()).toBe(createTheme('#1867c0').cssVars)
+  await expect.poll(() => customStyle()).toBe(themeCssOf('#1867c0'))
   expect(context!.themeOptions.color).toBeNull()
 })

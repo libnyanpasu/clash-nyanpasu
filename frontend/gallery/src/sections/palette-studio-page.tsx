@@ -9,8 +9,6 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  createTheme,
-  getContrastRatio,
   getThemeScheme,
   hexFromArgb,
   ThemeMode,
@@ -21,6 +19,7 @@ import {
   type ThemeVariant,
 } from '@nyanpasu/theme'
 import { THEME_PRESET_SEEDS, THEME_VARIANT_SPECS } from '@nyanpasu/theme/spec'
+import { contrastRatio } from '@nyanpasu/theme/wasm'
 import {
   ActionSwapText,
   Button,
@@ -37,7 +36,9 @@ import {
   ThemeMockup,
 } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
+import { hctColorEngine } from '../studio/hct-color-engine'
 import { PageHeader } from '../studio/stage'
+import { buildTheme } from '../studio/theme'
 import { useThemeStudio } from '../studio/theme-studio-context'
 
 type ThemeDraft = {
@@ -267,8 +268,7 @@ function PalettePreviewSection({ draft }: { draft: ThemeDraft }) {
     useDeferredValue(draft)
 
   const palette = useMemo(
-    () =>
-      createTheme(seedColor, { variant, contrastLevel, specVersion }).palette,
+    () => buildTheme(seedColor, { variant, contrastLevel, specVersion }),
     [seedColor, variant, contrastLevel, specVersion],
   )
 
@@ -320,7 +320,7 @@ export function PaletteStudioPage() {
   const scheme = useMemo(
     () =>
       getThemeScheme(
-        createTheme(seedColor, { variant, contrastLevel, specVersion }).palette,
+        buildTheme(seedColor, { variant, contrastLevel, specVersion }),
         swatchMode,
       ),
     [seedColor, variant, contrastLevel, specVersion, swatchMode],
@@ -332,8 +332,7 @@ export function PaletteStudioPage() {
         ...preset,
         colors: swatchColors(
           getThemeScheme(
-            createTheme(preset.hex, { variant, contrastLevel, specVersion })
-              .palette,
+            buildTheme(preset.hex, { variant, contrastLevel, specVersion }),
             swatchMode,
           ),
         ),
@@ -347,11 +346,11 @@ export function PaletteStudioPage() {
         ...spec,
         colors: swatchColors(
           getThemeScheme(
-            createTheme(seedColor, {
+            buildTheme(seedColor, {
               variant: spec.id,
               contrastLevel,
               specVersion,
-            }).palette,
+            }),
             swatchMode,
           ),
         ),
@@ -390,7 +389,7 @@ export function PaletteStudioPage() {
         eyebrow="Patterns · Palette Studio"
         title="Palette Studio"
         description="A settings-page prototype of the full Theme Studio: pick a source color, a DynamicScheme style, a contrast level and the color spec, and check the result on a live Clash Nyanpasu preview in light and dark before applying it."
-        badges={['createTheme', 'DynamicScheme', `${swatchMode} swatches`]}
+        badges={['nyanpasu-theme', 'DynamicScheme', `${swatchMode} swatches`]}
       />
 
       <PalettePreviewSection draft={draft} />
@@ -417,6 +416,7 @@ export function PaletteStudioPage() {
           </ColorSchemeSwatchGroup>
 
           <HctColorPicker
+            engine={hctColorEngine}
             className="gap-3"
             value={draft.seedColor}
             onValueChange={(hex) => update({ seedColor: hex })}
@@ -529,7 +529,7 @@ export function PaletteStudioPage() {
             className="grid grid-cols-2 gap-2"
           >
             {CONTRAST_PAIRS.map((pair) => {
-              const ratio = getContrastRatio(
+              const ratio = contrastRatio(
                 scheme[pair.foreground],
                 scheme[pair.background],
               )

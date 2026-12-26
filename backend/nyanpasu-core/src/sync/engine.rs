@@ -164,7 +164,8 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
 
     status.phase = SyncPhase::Planning;
     ports.status.progress(status);
-    let baseline_state = baseline_state(&loaded.baseline);
+    let mut baseline_state = baseline_state(&loaded.baseline);
+    scan.exclude_unreadable(&mut baseline_state, &mut remote);
     let pinned = pinned();
     let plan = plan(super::plan::PlanInput {
         baseline: &baseline_state,
@@ -332,6 +333,25 @@ struct Scan {
     /// The codec of every enumerated file, for commit and baseline rows.
     codecs: BTreeMap<LogicalPath, ItemCodec>,
     blocked: Vec<BlockedItem>,
+}
+
+impl Scan {
+    fn exclude_unreadable(&self, baseline: &mut PortableState, remote: &mut PortableState) {
+        // An omitted file otherwise looks like a deletion here or an addition on the peer.
+        for item in &self.blocked {
+            let Ok(key) = LogicalPath::parse(&item.item) else {
+                continue;
+            };
+            if item.reason == SyncBlockedReason::CaseCollision {
+                for state in [&mut *baseline, &mut *remote] {
+                    state.retain(|path, _| !path.as_str().eq_ignore_ascii_case(key.as_str()));
+                }
+            } else {
+                baseline.remove(&key);
+                remote.remove(&key);
+            }
+        }
+    }
 }
 
 async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {

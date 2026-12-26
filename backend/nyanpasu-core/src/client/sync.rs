@@ -154,13 +154,14 @@ impl PortableStatePort for OwnerStatePort {
                 let mut files = std::collections::BTreeMap::new();
                 for file in nyanpasu_config::sync::portable_profile_files(&state) {
                     let path = paths.app_profiles_dir().join(&file);
-                    if let Ok(bytes) = std::fs::read(path.as_std_path()) {
+                    // Only NotFound can represent a deletion. A failed read must not publish one.
+                    if let Some(bytes) = read_bytes(path.as_std_path())? {
                         files.insert(file, bytes);
                     }
                 }
-                (state, version, files, document)
+                Ok::<_, ApplyError>((state, version, files, document))
             })
-            .await;
+            .await?;
         let (state, version, files, document) = capture;
         Ok(CommittedProfiles {
             state,

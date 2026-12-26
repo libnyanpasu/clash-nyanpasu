@@ -1585,6 +1585,45 @@ async fn a_skipped_file_is_reported_without_a_commit() {
     );
 }
 
+#[tokio::test]
+async fn a_skipped_profile_keeps_its_last_good_copy_and_retries_after_repair() {
+    use nyanpasu_config::application::ThemeMode;
+    let vault = store();
+    let publisher = resolver_device(&vault, "publisher");
+    let peer = resolver_device(&vault, "peer");
+    let path = LogicalPath::parse("profiles/local.yaml").unwrap();
+    for device in [&publisher, &peer] {
+        device.add_local_profile("local.yaml");
+        device.put_file("local.yaml", b"original\n");
+        device.sync(&vault).await;
+    }
+    let before = publisher.state.load().unwrap();
+    publisher.put_file("local.yaml", b"invalid: \xff\n");
+    publisher.set_theme(ThemeMode::Dark);
+    let degraded = publisher.sync(&vault).await;
+    assert_eq!(degraded.outcome, Some(SyncOutcome::Degraded));
+    assert_eq!(degraded.pushed, 1, "only the theme can be published");
+    assert_eq!(
+        publisher.state.load().unwrap().baseline[&path],
+        before.baseline[&path]
+    );
+    peer.sync(&vault).await;
+    assert_eq!(peer.theme(), ThemeMode::Dark);
+    assert_eq!(peer.read_file("local.yaml").unwrap(), b"original\n");
+
+    peer.put_file("local.yaml", b"peer edit\n");
+    peer.sync(&vault).await;
+    let blocked = publisher.sync(&vault).await;
+    assert_eq!(blocked.outcome, Some(SyncOutcome::Degraded));
+    assert_eq!(
+        publisher.read_file("local.yaml").unwrap(),
+        b"invalid: \xff\n"
+    );
+    publisher.put_file("local.yaml", b"original\n");
+    publisher.sync(&vault).await;
+    assert_eq!(publisher.read_file("local.yaml").unwrap(), b"peer edit\n");
+}
+
 /// A device on an older version commits every interval without changing an item.
 /// An idle device must follow that head: left behind, its commit drops out of
 /// the ancestor window and the next merge has no base.

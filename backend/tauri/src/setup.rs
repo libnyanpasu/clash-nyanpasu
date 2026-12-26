@@ -618,8 +618,8 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(
             elevation_consent,
         )),
-        core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
-            Arc::new(crate::adapters::core_version::TauriCoreVersionExecutableSource),
+        core_versions: Arc::new(nyanpasu_os::core_version::ProcessCoreVersionReader::new(
+            Arc::new(crate::adapters::core_version::TauriCoreBinarySource),
         )),
         effects,
         window: Some(Arc::new(TauriWindowControl::new(app_handle.clone()))),

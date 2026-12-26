@@ -451,7 +451,13 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             Ok(payload) => std::panic::resume_unwind(payload),
             Err(error) => anyhow::Error::from(error),
         })??;
-    let destination = install_dir.to_owned();
+    // A router's packages own `/usr/bin`, and its unprivileged service cannot write there.
+    let unbundled = host_profile == HostProfile::OpenWrt;
+    let destination = if unbundled {
+        paths.app_data_dir().as_std_path().to_owned()
+    } else {
+        install_dir.to_owned()
+    };
     let updater_paths = paths.clone();
     let secret_store = nyanpasu_os::remote_auth::FsSecretStore::new(
         paths.remote_access_secrets_path().into_std_path_buf(),
@@ -487,12 +493,17 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             bundle_metadata,
             host_adapters,
             updater_backend_factory: Arc::new(move |ports| {
-                Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
+                let backend = nyanpasu_updater::HttpUpdaterBackend::new(
                     destination.clone(),
                     updater_paths.clone(),
                     ports,
                     bundle_metadata,
-                )))
+                );
+                Ok(Arc::new(if unbundled {
+                    backend.unbundled()
+                } else {
+                    backend
+                }))
             }),
             jobs,
             logging,
@@ -519,8 +530,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             )),
             os_proxy,
             binary_installer: adapters.installer,
-            core_versions: Arc::new(nyanpasu_os::core_version::SidecarCoreVersionReader::new(
-                Arc::new(ExecutableSource(executable)),
+            core_versions: Arc::new(nyanpasu_os::core_version::ProcessCoreVersionReader::new(
+                Arc::new(InstalledCores(paths.clone())),
             )),
             effects,
             window: None,
@@ -577,14 +588,24 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
     })
 }
 
-struct ExecutableSource(PathBuf);
+/// The cores the runtime starts, found the same way.
+struct InstalledCores(PathResolver);
 
-impl nyanpasu_contracts::core_version::CoreVersionExecutableSource for ExecutableSource {
-    fn current_exe(
+impl nyanpasu_contracts::core_version::CoreBinarySource for InstalledCores {
+    fn core_binary(
         &self,
-        _: nyanpasu_config::application::ClashCore,
+        core: nyanpasu_config::application::ClashCore,
     ) -> Result<PathBuf, nyanpasu_contracts::core_version::CoreVersionError> {
-        Ok(self.0.clone())
+        let core_type: nyanpasu_utils::core::CoreType = (&core).into();
+        let path = self
+            .0
+            .find_binary_path(core_type.get_executable_name())
+            .map_err(anyhow::Error::from);
+        snafu::ResultExt::context(
+            path,
+            nyanpasu_contracts::core_version::RunCoreVersionSnafu { core },
+        )
+        .map(Into::into)
     }
 }
 

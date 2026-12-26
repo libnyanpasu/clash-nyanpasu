@@ -96,6 +96,8 @@ pub(super) struct Attempt {
     pub target: String,
     pub host: ExecutionHost,
     pub outcome: AttemptOutcome,
+    /// The selected core is not installed, which no other host would change.
+    pub binary_missing: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -186,8 +188,10 @@ pub(super) fn plan(facts: &Facts) -> Step {
     let failed = matches!(facts.core, CoreFact::Stopped { failed: true });
     if facts.owner == ExecutionHost::Service
         && matches!(facts.core, CoreFact::Stopped { .. })
-        && previous
-            .is_some_and(|attempt| matches!(attempt.outcome, AttemptOutcome::Refused(_)) || failed)
+        && previous.is_some_and(|attempt| {
+            !attempt.binary_missing
+                && (matches!(attempt.outcome, AttemptOutcome::Refused(_)) || failed)
+        })
     {
         return Step::FallBackToLocal;
     }
@@ -699,13 +703,25 @@ mod tests {
             host: ExecutionHost::Service,
         };
         fallback.attempt = Some(Attempt {
+            binary_missing: false,
             target: fallback.target.clone(),
             host: ExecutionHost::Service,
             outcome: AttemptOutcome::Refused(refusal()),
         });
+        // Another host would not find the missing core either.
+        let mut missing = facts();
+        missing.owner = fallback.owner;
+        missing.desired_host = fallback.desired_host;
+        missing.ownership = fallback.ownership;
+        missing.attempt = fallback.attempt.clone().map(|attempt| Attempt {
+            binary_missing: true,
+            ..attempt
+        });
         cases.push((fallback, "Fallback"));
+        cases.push((missing, "NotInEffect"));
         let mut blocked = facts();
         blocked.attempt = Some(Attempt {
+            binary_missing: false,
             target: blocked.target.clone(),
             host: ExecutionHost::Local,
             outcome: AttemptOutcome::Refused(refusal()),
@@ -748,6 +764,7 @@ mod tests {
                         };
                         facts.core = CoreFact::Stopped { failed: false };
                         facts.attempt = Some(Attempt {
+                            binary_missing: false,
                             target: facts.target.clone(),
                             host: ExecutionHost::Service,
                             outcome: AttemptOutcome::Refused(refusal()),
@@ -785,6 +802,7 @@ mod tests {
                 facts.attempt = match previous {
                     0 => None,
                     _ => Some(Attempt {
+                        binary_missing: false,
                         target: if previous == 3 {
                             "other".into()
                         } else {

@@ -50,7 +50,7 @@ export const E2E_USAGE = `Usage: pnpm run ops openwrt e2e-podman --packages-dir 
 
   --release <24.10|25.12|26|all>  Release line to test (default: all)
   --packages-dir <dir>            Holds <release>-${E2E_ARCH}/ package directories
-  --core <file>                   Static mihomo binary installed as the configured core_bin
+  --core <file>                   Static mihomo binary installed as /usr/bin/mihomo
   --only <name[,name]>            Run only these checks or check groups (e.g. tproxy)
   --keep                          Keep the container for debugging`
 

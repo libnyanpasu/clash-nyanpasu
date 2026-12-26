@@ -85,7 +85,7 @@ UCI 选项 `core_bin` 删除。`uci-defaults` 脚本：若旧值不是 `/usr/bin
 桌面端随包提供 geodata，OpenWrt 不提供。Mihomo 缺少它时从 github.com 下载；`mihomo -t` 每次都在新的临时目录中运行，所以每次保存配置都会重新下载，无法访问 GitHub 时第一份带 `GEOIP`、`GEOSITE` 规则的订阅永远通不过校验。
 
 - 在 OpenWrt 上安装内核的同一个任务里，若 `data_dir` 缺少 `Country.mmdb` 或 `geosite.dat`，用更新器已有的镜像选择一并下载并原子写入。来源与 `scripts/src/prepare` 为桌面端打包的相同。写入前确认闪存在扣除内核与 4 MiB 余量后仍放得下，否则跳过。跳过或下载失败只记录警告，不影响内核安装；再次安装内核时重试。
-- 位置就是 `data_dir`，即不传 `--geodata-dir` 时的默认值。`FsNativeStore` 已从这里复制到各内核的工作目录，`FsCountryIndexSource` 也读取这里，不需要改动。闪存上因此有两份，体积按实测写入文档。
+- 位置就是 `data_dir`，即不传 `--geodata-dir` 时的默认值。`FsNativeStore` 已从这里复制到各内核的工作目录，`FsCountryIndexSource` 也读取这里，不需要改动。PR 5 之前内核工作目录在 `runtime_dir`，第二份在内存；改由 service 运行后在闪存上，体积届时按实测写入文档。
 - `check_home()` 在 Unix 上改为符号链接，不再把几十 MiB 复制到内存。Mihomo 若判定文件损坏，只会替换临时目录中的链接。`acquire()` 仍然复制普通文件，因为它拒绝符号链接；`check_config` 的 `SAFE_PATHS` 要加上 `resource_dir`，server 端它与 `data_dir` 不同。
 - 只有使用 `geodata-mode` 或 ASN 规则的配置仍由 Mihomo 自行下载对应文件。
 
@@ -385,7 +385,7 @@ transparent_proxy:
 
 ### 7.3 LuCI
 
-删除 `network.js`、`access.js`。保留：
+删除 `access.js`（`network.js` 已由 #7123 删除）。保留：
 
 - 概览：应用入口、运行状态、启动/停止/重启、开机启用、下载诊断包。
 - 系统：启动延时、等待 WAN、定时重启、数据目录，以及只有启动参数能决定的 `scripts_enabled`、`traffic_db`、`announced_host`、`allow_insecure_http_embed`。
@@ -422,12 +422,12 @@ service 的修改在 `nyanpasu-runtime` 仓库先行，合并后本仓库再更�
 | 2   | §3 内核管理与 geodata；同时改 init、rpcd、`system.js` 和 E2E 中的 `core_bin`、`geodata_dir`，以及 `keep.d`、下载进度                    |
 | 3   | §7.1、§7.2 中的隐藏、重定向、备份、STUN 和远程访问页；删除 `access.js`、它的菜单与 ACL 条目，以及只有它使用的 rpcd 方法                 |
 | 4   | `nyanpasu-runtime`：§6.1、§6.2、§6.4、§6.5 的规则、残留与漂移处理、IPC；§3.3 的 `check_home()`                                          |
-| 5   | §5、§6 接入 server、配置、运行时构建和界面；打包 service；同时删除 netd、`nyanpasu-tproxy`、`network.js`；§8 的替换关系与升级脚本       |
+| 5   | §5、§6 接入 server、配置、运行时构建和界面；打包 service；同时删除 netd、`nyanpasu-tproxy`；§8 的替换关系与升级脚本                     |
 | 6   | 清理 LuCI/rpcd 剩余代码和旧文档；文档站                                                                                                 |
 
 - PR 5 必须一次完成 service 与 netd 的交替，否则两套规则会同时存在。提交仍按职责拆分。
 - PR 1 至 PR 3 期间内核仍由 server 以 650 运行，代理功能与现在相同。TUN 磁贴目前没有平台限制，PR 3 用 `<Platform unless="openwrt">` 隐藏它和 TUN 快捷方式；PR 5 再同时开放 TUN、透明代理、DNS 劫持和访问控制的界面。
-- 每个 PR 合并后 nightly 都可安装和使用。`overview.js` 仍用的 `remote_status`、`tls_info`、`export_ca_pem`、`webui_launch` 留到 PR 6，`network.js` 仍用的 `list_local_networks` 留到 PR 5。版本依赖放在 PR 1，因为 PR 2、PR 3 就会删除旧 LuCI 包所用的 rpcd 方法。
+- 每个 PR 合并后 nightly 都可安装和使用。`overview.js` 仍用的 `remote_status`、`tls_info`、`export_ca_pem`、`webui_launch` 留到 PR 6。版本依赖放在 PR 1，因为 PR 2、PR 3 就会删除旧 LuCI 包所用的 rpcd 方法。
 
 ## 10. 验证
 
@@ -472,5 +472,5 @@ Podman E2E（25.12 与 26，x86_64）：
 - A8：uid 650 能对含 TUN 与 `auto-redirect` 的配置执行 `mihomo -t`。PR 5 开始时先试；不成立则校验改由 service 执行，先更新本文件。
 - A9：SDK 接受 `!包名 (<版本)` 形式的依赖（PR 1 开始时先试）。
 - A10：Mihomo 的 `nameserver-policy` 接受 `*` 作为单标签匹配（E2E 4）。
-- A12：`sysupgrade` 接受 `keep.d` 中 `native-store/v1/*/cache.db` 这样的通配路径；不接受则保留整个 `native-store/`（PR 2，E2E 3）。
+- A12：`sysupgrade` 接受 `keep.d` 中 `native-store/v1/*/cache.db` 这样的通配路径；不接受则保留整个 `native-store/`（PR 2，E2E 3）。已在 24.10、25.12 与快照的 rootfs 中确认：列表未加引号传给 `find`，由 shell 展开。
 - A13：`tun.exclude-uid` 使 dnsmasq 的上游查询不进入 TUN，`auto-redirect` 开启时同样成立（源码已确认有对应规则，E2E 4 运行验证）。

@@ -11,6 +11,7 @@ import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
+import { useRuntime } from '@nyanpasu/platform/react'
 import { useClashCores, type ClashCoresDetail } from '@nyanpasu/query'
 import type { ClashCore, Task_Serialize } from '@nyanpasu/rpc/types'
 import { useBlockTask } from '../../providers/block-task-provider'
@@ -30,12 +31,24 @@ const Downloads = createContext<{
   viewers: Set<symbol>
 } | null>(null)
 
+/** Why the updater gave up; nothing when this session may not read it. */
+async function failureReason(ticket: Ticket) {
+  try {
+    const summary = await ticket.api.inspectUpdater(Number(ticket.run))
+    if (typeof summary?.state === 'object') return summary.state.failed
+  } catch {
+    // The failure is still announced, without its reason.
+  }
+}
+
 export function CoreDownloads({ children }: PropsWithChildren) {
   const toast = useToast()
   const [viewers] = useState(() => new Set<symbol>())
   const { report, snackbar } = useActivityControls() ?? {}
   const tickets = useRef(new Map<ClashCore, Ticket>())
   const alive = useRef(false)
+  // Without event push no row ever arrives live, so a ticket alone announces its result.
+  const polled = useRuntime().bridge === 'luci'
 
   useEffect(() => {
     alive.current = true
@@ -47,11 +60,11 @@ export function CoreDownloads({ children }: PropsWithChildren) {
   }, [])
 
   const finish = useCallback(
-    (ticket: Ticket, task: Task_Serialize, live: boolean) => {
+    async (ticket: Ticket, task: Task_Serialize, live: boolean) => {
       if (tickets.current.get(ticket.core) !== ticket) return
       tickets.current.delete(ticket.core)
       if (task.status === 'succeeded') ticket.api.refetchVersions()
-      if (!live || document.hidden) return
+      if ((!live && !polled) || document.hidden) return
       const name = ticket.item?.name ?? ticket.core
       const success = task.status === 'succeeded'
       const title = success
@@ -67,9 +80,14 @@ export function CoreDownloads({ children }: PropsWithChildren) {
         })
         return
       }
-      snackbar?.({ message: title, tone: success ? 'default' : 'error' })
+      const reason = success ? undefined : await failureReason(ticket)
+      if (!alive.current) return
+      snackbar?.({
+        message: reason ? `${title}: ${reason}` : title,
+        tone: success ? 'default' : 'error',
+      })
     },
-    [viewers, snackbar, toast],
+    [polled, viewers, snackbar, toast],
   )
 
   useEffect(() => {

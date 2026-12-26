@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { m } from '@/paraglide/messages'
+import { formatBytes } from '@/utils/format-bytes'
 import {
   candidateSnapshotId,
   degradationCandidateId,
@@ -764,6 +765,29 @@ test('core_copy_elevation_refusal_uses_the_elevation_message', () => {
       }),
     ),
   ).toBe(m.error_elevation_authorize())
+})
+
+test('a full disk names the space a core needs', () => {
+  expect(
+    ipcErrorMessage(
+      runtime({
+        kind: 'install_core_binary',
+        source: {
+          kind: 'insufficient_space',
+          core: 'mihomo',
+          destination: 'installed-core',
+          required: 48 * 1024 * 1024,
+          available: 1024 * 1024,
+        },
+      }),
+    ),
+  ).toBe(
+    m.error_runtime_install_core_binary_space({
+      core: 'mihomo',
+      required: formatBytes(48 * 1024 * 1024),
+      available: formatBytes(1024 * 1024),
+    }),
+  )
 })
 
 const scriptOperations: ScriptOperation[] = [

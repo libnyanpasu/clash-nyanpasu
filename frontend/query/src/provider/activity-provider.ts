@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRuntime } from '@nyanpasu/platform/react'
 import type {
   ActivityDelta_Serialize,
   ActivitySnapshot_Serialize,
@@ -33,6 +34,7 @@ type Control = {
 }
 
 const RECONCILE_MS = 60_000
+const DOWNLOAD_POLL_MS = 1_000
 
 /** The projection belongs to one authenticated RPC session. Discard the old
  * view at render time, before the previous effect and its listeners retire. */
@@ -110,6 +112,24 @@ export function useActivityFeed(principal: Principal, projection: Projection) {
     [session],
   )
   const report = view?.session === session ? view : undefined
+  const { bridge } = useRuntime()
+
+  // LuCI has no event push, so the progress of a core download is read instead.
+  useEffect(() => {
+    if (bridge !== 'luci' || !report || report.stale) return
+    const { snapshot } = report
+    if (
+      !snapshot ||
+      !('tasks' in snapshot) ||
+      !snapshot.tasks.some((task) => task.run_ref.kind === 'core_download')
+    )
+      return
+    const timer = setTimeout(() => {
+      if (!document.hidden) refresh()
+    }, DOWNLOAD_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [bridge, report, refresh])
+
   const writable = projection === 'desktop' && report?.snapshot && !report.stale
 
   return {

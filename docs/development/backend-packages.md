@@ -108,7 +108,9 @@ core can load it. The server does not copy desktop bundled resources at startup.
 Missing geodata leaves country lookup unavailable and can cause core startup or
 configuration application to fail when the selected configuration needs those
 files; missing Wintun can prevent Windows TUN startup. These files are not required
-merely to assemble the server or bind its listeners.
+merely to assemble the server or bind its listeners. The OpenWrt package ships
+neither a core nor geodata: a core installed through the core manager brings the
+geodata it lacks.
 
 Phase D boundaries are defined in [tasks §4](../spec/2026-11-03-core-package-split/tasks.md#4-a2b-与-phase-d-的-pr-划分). `nyanpasu-state-engine` enforces the document persistence and snapshot dependency boundary, not a compile-time claim. Its only parent-workspace dependency is `nyanpasu-persistence`, with default features disabled; dependencies brought by persistence from the separate runtime workspace do not authorize new direct engine dependencies. The gate rejects every other core-family member and every other parent-workspace package. The original foundation leaves explicitly reject the new upper-foundation values package, which in turn rejects core-family/implementation/GUI/core-manager dependencies.
 

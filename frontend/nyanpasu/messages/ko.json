@@ -1627,6 +1627,7 @@
   "error_runtime_path_not_utf8": "경로에 지원되지 않는 문자가 있습니다: {path}",
   "error_runtime_install_core_binary_elevation": "{core} 코어를 설치하는 데 필요한 권한을 요청하지 못했습니다",
   "error_runtime_install_core_binary_copy": "{core} 코어를 제자리에 복사하지 못했습니다",
+  "error_runtime_install_core_binary_space": "여유 공간이 부족하여 {core} 코어를 설치할 수 없습니다: 필요 {required}, 사용 가능 {available}",
   "error_runtime_prepare_service_install_prompt": "서비스 설치 명령을 준비하지 못했습니다",
   "error_runtime_read_core_version": "{core} 코어의 버전을 읽지 못했습니다",
   "error_runtime_no_runtime_config": "아직 런타임 구성이 없습니다",

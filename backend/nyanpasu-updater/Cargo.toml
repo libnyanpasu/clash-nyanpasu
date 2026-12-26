@@ -22,6 +22,7 @@ bolt-load = { version = '0.1', default-features = false, features = [
   'tracing'
 ] }
 flate2 = '1.0'
+fs4 = { workspace = true }
 futures = '0.3'
 hex = '0.4'
 parking_lot = { version = '0.13.0' }

@@ -199,6 +199,14 @@ pub enum PublicInstallCoreBinaryKind {
         core: ClashCore,
         exit_code: Option<i32>,
     },
+    WriteCoreBinary {
+        core: ClashCore,
+    },
+    InsufficientSpace {
+        core: ClashCore,
+        required: u64,
+        available: u64,
+    },
     PathNotUtf8,
 }
 

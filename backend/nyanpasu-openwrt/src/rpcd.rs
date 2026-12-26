@@ -76,9 +76,11 @@ pub struct RpcdConfig {
     pub init_script: PathBuf,
     pub socket_path: PathBuf,
     pub blob_dir: PathBuf,
-    pub geodata_dir: PathBuf,
+    /// Data directory when UCI does not name one.
+    pub data_dir: PathBuf,
     pub webui_dir: PathBuf,
-    pub core_bin: PathBuf,
+    /// Where a package puts a core; searched after the data directory.
+    pub install_dir: PathBuf,
     pub server_bin: PathBuf,
     /// Privileged helper from the optional `nyanpasu-tproxy` package.
     pub netd_bin: PathBuf,
@@ -93,9 +95,9 @@ impl Default for RpcdConfig {
             init_script: PathBuf::from("/etc/init.d/nyanpasu"),
             socket_path: PathBuf::from("/tmp/nyanpasu/run/rpc.sock"),
             blob_dir: PathBuf::from(DEFAULT_BLOB_DIR),
-            geodata_dir: PathBuf::from("/usr/share/nyanpasu/geodata"),
+            data_dir: PathBuf::from("/etc/nyanpasu/data"),
             webui_dir: PathBuf::from("/usr/share/nyanpasu/webui"),
-            core_bin: PathBuf::from("/usr/bin/mihomo"),
+            install_dir: PathBuf::from("/usr/bin"),
             server_bin: PathBuf::from("/usr/bin/nyanpasu-server"),
             netd_bin: PathBuf::from("/usr/bin/nyanpasu-netd"),
             release_file: PathBuf::from("/etc/openwrt_release"),
@@ -1164,8 +1166,39 @@ fn invoke_legacy_local_rpc(
     }
 }
 
+/// Executable names of the cores the application manages.
+const CORE_EXECUTABLES: [&str; 6] = [
+    "mihomo",
+    "mihomo-alpha",
+    "clash-rs",
+    "clash-rs-alpha",
+    "meow",
+    "meow-alpha",
+];
+
+fn data_dir(config: &RpcdConfig, runner: &dyn ProcessRunner) -> PathBuf {
+    let configured = capture_text(
+        runner,
+        "/sbin/uci",
+        &["-q", "get", "nyanpasu.main.data_dir"],
+    );
+    Some(configured.trim())
+        .filter(|path| Path::new(path).is_absolute() && !path.contains('\n'))
+        .map_or_else(|| config.data_dir.clone(), PathBuf::from)
+}
+
+/// The first installed core, looked up in the directories the server uses, in its order.
+fn installed_core(data_dir: &Path, install_dir: &Path) -> Option<PathBuf> {
+    CORE_EXECUTABLES.iter().find_map(|name| {
+        [data_dir, install_dir]
+            .into_iter()
+            .map(|directory| directory.join(name))
+            .find(|path| path.is_file())
+    })
+}
+
 fn collect_geodata_status(geodata_dir: &Path) -> Value {
-    let files = ["geoip.dat", "geosite.dat", "country.mmdb"];
+    let files = ["Country.mmdb", "geosite.dat"];
     let mut map = Map::new();
     for name in files {
         let path = geodata_dir.join(name);
@@ -1267,14 +1300,7 @@ fn handle_diagnostics_bundle(
         packages = keep_lines_containing(&packages, &["nyanpasu", "mihomo"]);
     }
     let uci = capture_text(runner, "/sbin/uci", &["show", "nyanpasu"]);
-    let configured_core = capture_text(
-        runner,
-        "/sbin/uci",
-        &["-q", "get", "nyanpasu.main.core_bin"],
-    );
-    let core_bin = Some(configured_core.trim())
-        .filter(|path| path.starts_with('/') && !path.contains('\n'))
-        .map_or_else(|| config.core_bin.clone(), PathBuf::from);
+    let core = installed_core(&data_dir(config, runner), &config.install_dir);
     let netd = if config.netd_bin.is_file() {
         capture_text(runner, &config.netd_bin.to_string_lossy(), &["diagnostics"])
     } else {
@@ -1290,7 +1316,10 @@ fn handle_diagnostics_bundle(
     // --- Phase 2: service user (650) ---
     dropper.drop_to(config.target_uid, config.target_gid)?;
     let server_version = capture_text(runner, &config.server_bin.to_string_lossy(), &["--version"]);
-    let core_version = capture_text(runner, &core_bin.to_string_lossy(), &["-v"]);
+    let core_version = core.map_or_else(
+        || "(no core installed)".to_owned(),
+        |core| capture_text(runner, &core.to_string_lossy(), &["-v"]),
+    );
     let core_status = pretty_rpc(rpc, config, "get_core_status_summary");
     let core_log_status = pretty_rpc(rpc, config, "get_core_log_status_summary");
     let core_logs = tail_lines(&core_log_tail(rpc, config), 200, 32 * 1024);
@@ -1319,7 +1348,7 @@ fn handle_diagnostics_bundle(
         "nyanpasu-server --version (uid 650)",
         &server_version,
     );
-    bundle.section("Core version", "<core_bin> -v (uid 650)", &core_version);
+    bundle.section("Core version", "<core> -v (uid 650)", &core_version);
     bundle.section(
         "Core status",
         "nyanpasu-server RPC get_core_status_summary",
@@ -1370,7 +1399,8 @@ pub fn dispatch_call(
             let running = runner.run_init(&config.init_script, "running")? == 0;
             let enabled = runner.run_init(&config.init_script, "enabled")? == 0;
             let socket_present = config.socket_path.exists();
-            let core_bin_present = config.core_bin.is_file();
+            let data_dir = data_dir(config, runner);
+            let core = installed_core(&data_dir, &config.install_dir);
             let webui_present = config.webui_dir.join("index.html").is_file();
             Ok(json!({
                 "ok": true,
@@ -1378,10 +1408,8 @@ pub fn dispatch_call(
                 "enabled": enabled,
                 "socket_path": config.socket_path.to_string_lossy(),
                 "socket_present": socket_present,
-                "core_bin": config.core_bin.to_string_lossy(),
-                "core_bin_present": core_bin_present,
-                "geodata_dir": config.geodata_dir.to_string_lossy(),
-                "geodata": collect_geodata_status(&config.geodata_dir),
+                "core": core.map(|core| core.to_string_lossy().into_owned()),
+                "geodata": collect_geodata_status(&data_dir),
                 "webui_dir": config.webui_dir.to_string_lossy(),
                 "webui_present": webui_present,
             }))
@@ -1827,6 +1855,39 @@ mod tests {
         }
         assert!(!obj.contains_key("call"));
         assert!(!obj.contains_key("rc_init"));
+    }
+
+    #[test]
+    fn service_status_looks_for_a_core_in_the_data_dir_before_the_package_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, packaged) = (dir.path().join("data"), dir.path().join("bin"));
+        std::fs::create_dir(&data).unwrap();
+        std::fs::create_dir(&packaged).unwrap();
+        std::fs::write(data.join("Country.mmdb"), "db").unwrap();
+        let config = RpcdConfig {
+            data_dir: data.clone(),
+            install_dir: packaged.clone(),
+            ..test_config(dir.path())
+        };
+        let status = || {
+            dispatch_call(
+                "service_status",
+                &Map::new(),
+                &config,
+                &RecordingDropper::new(),
+                &RecordingRunner::new(),
+                &MockRpcTransport::with_handler(|_, _, _| Ok(json!({}))),
+            )
+            .unwrap()
+        };
+        assert_eq!(status()["core"], Value::Null);
+        assert_eq!(status()["geodata"]["Country.mmdb"]["size_bytes"], 2);
+        assert_eq!(status()["geodata"]["geosite.dat"]["present"], false);
+
+        std::fs::write(packaged.join("mihomo"), "").unwrap();
+        assert_eq!(status()["core"], packaged.join("mihomo").to_str().unwrap());
+        std::fs::write(data.join("mihomo"), "").unwrap();
+        assert_eq!(status()["core"], data.join("mihomo").to_str().unwrap());
     }
 
     #[test]
@@ -2449,6 +2510,12 @@ mod tests {
         std::fs::write(&release, "DISTRIB_RELEASE='24.10.7'\n").unwrap();
         let netd = dir.path().join("nyanpasu-netd");
         std::fs::write(&netd, "").unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let core = data.join("mihomo");
+        std::fs::write(&core, "").unwrap();
+        let core_key = format!("{} -v", core.display());
+        let configured_data = format!("{}\n", data.display());
         let config = RpcdConfig {
             release_file: release,
             netd_bin: netd.clone(),
@@ -2470,7 +2537,10 @@ mod tests {
                 "/sbin/uci show nyanpasu",
                 "nyanpasu.main.enabled='1'\nnyanpasu.main.secret='uci-secret-value'\nnyanpasu.main.sub_token='tok-9'",
             ),
-            ("/sbin/uci -q get nyanpasu.main.core_bin", "/opt/mihomo\n"),
+            (
+                "/sbin/uci -q get nyanpasu.main.data_dir",
+                configured_data.as_str(),
+            ),
             (
                 "/sbin/logread -l 2000",
                 "Dec 11 daemon.err nyanpasu-server[1]: fetch https://sub.example.com/x?token=leak-1 failed\n\
@@ -2481,7 +2551,7 @@ mod tests {
                 "/usr/bin/nyanpasu-server --version",
                 "nyanpasu-server 2.0.0",
             ),
-            ("/opt/mihomo -v", "Mihomo Meta v1.19.0 linux amd64"),
+            (core_key.as_str(), "Mihomo Meta v1.19.0 linux amd64"),
         ] {
             runner
                 .captures
@@ -2536,7 +2606,7 @@ mod tests {
         }
         for after in [
             "nyanpasu-server --version",
-            "/opt/mihomo -v",
+            core_key.as_str(),
             "rpc:get_core_status_summary",
             "rpc:query_core_logs",
         ] {

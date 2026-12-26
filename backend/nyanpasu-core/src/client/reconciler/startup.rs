@@ -356,6 +356,11 @@ impl RuntimeReconciler {
                             }
                         };
                     let outcome = self.name_attempt(&target, outcome, candidate).await;
+                    let binary_missing = matches!(
+                        &outcome,
+                        ApplyOutcome::Refused { cause }
+                            if matches!(**cause, RuntimeError::ResolveCoreBinary { .. })
+                    );
                     let recorded = match &outcome {
                         ApplyOutcome::Applied(_) => Some(AttemptOutcome::Applied),
                         ApplyOutcome::Refused { cause } => {
@@ -379,6 +384,7 @@ impl RuntimeReconciler {
                             target: target.clone(),
                             host: owner,
                             outcome,
+                            binary_missing,
                         });
                     }
                     round.conclusion = match outcome {
@@ -388,6 +394,7 @@ impl RuntimeReconciler {
                         }
                         ApplyOutcome::Refused { cause } => {
                             if owner == ExecutionHost::Service
+                                && !binary_missing
                                 && matches!(
                                     self.lifecycle
                                         .core

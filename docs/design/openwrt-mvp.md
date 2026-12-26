@@ -102,7 +102,7 @@
 | `uci show nyanpasu`                                                                                                  | rpcd（root）                                                                                     |
 | 透明代理冲突报告、`nft list table inet nyanpasu`、`ip rule`、`ip -6 rule`、`ip [-6] route show table <本程序路由表>` | `nyanpasu-netd diagnostics`（root；`nyanpasu-tproxy` 未安装时标注 `not installed`）              |
 | 相关 `logread` 行（含 `nyanpasu`/`mihomo`/`fw4`/`firewall`，最近 200 行）                                            | rpcd（root）                                                                                     |
-| `nyanpasu-server --version`、核心 `-v`（读取 UCI `core_bin`）                                                        | 降权后（650）执行                                                                                |
+| `nyanpasu-server --version`、核心 `-v`（先查数据目录，再查 `/usr/bin`）                                              | 降权后（650）执行                                                                                |
 | 核心状态摘要、核心日志状态与最近 200 条核心日志                                                                      | 降权后经本地 Socket：`get_core_status_summary`、`get_core_log_status_summary`、`query_core_logs` |
 
 应用日志经 procd `stderr` 进入 syslog，故由 `logread` 覆盖；核心日志存于 redb，只能经 RPC 读取。任何一项失败只在该节内标注 `(unavailable: …)`，不影响其余内容。

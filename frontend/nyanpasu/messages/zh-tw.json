@@ -1627,6 +1627,7 @@
   "error_runtime_path_not_utf8": "路徑含有不支援的字元：{path}",
   "error_runtime_install_core_binary_elevation": "無法要求安裝 {core} 核心所需的權限",
   "error_runtime_install_core_binary_copy": "無法將 {core} 核心複製到位",
+  "error_runtime_install_core_binary_space": "剩餘空間不足以安裝 {core} 核心：需要 {required}，可用 {available}",
   "error_runtime_prepare_service_install_prompt": "無法產生服務安裝指令",
   "error_runtime_read_core_version": "無法讀取 {core} 核心的版本",
   "error_runtime_no_runtime_config": "尚無執行階段設定",

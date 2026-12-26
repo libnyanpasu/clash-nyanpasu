@@ -178,6 +178,20 @@ impl PathResolver {
         }))
     }
 
+    /// Return a new resolver that looks for binaries in `install_dir` after the data dir, for
+    /// a host that names its roots explicitly.
+    #[must_use]
+    pub fn with_install_dir(&self, install_dir: Utf8PathBuf) -> Self {
+        Self(Arc::new(Context {
+            config: self.0.config.clone(),
+            data: self.0.data.clone(),
+            location_file: self.0.location_file.clone(),
+            install_dir: Ok(install_dir),
+            development_binaries: self.0.development_binaries.clone(),
+            overrides: self.0.overrides.clone(),
+        }))
+    }
+
     /// Return a new resolver with volatile and host-provided path overrides applied.
     #[must_use]
     pub fn with_overrides(&self, overrides: PathOverrides) -> Self {

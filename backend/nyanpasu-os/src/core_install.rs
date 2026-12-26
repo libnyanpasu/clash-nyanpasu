@@ -11,7 +11,8 @@ use nyanpasu_contracts::core_install::PathNotUtf8Snafu;
 use nyanpasu_contracts::{
     core_install::{
         AuthorizeCoreCopySnafu, BinaryInstaller, CoreBinaryInstallRequest, ElevatedCopyFailedSnafu,
-        InstallCoreBinaryError, StartElevatedCopySnafu,
+        InstallCoreBinaryError, InsufficientSpaceSnafu, StartElevatedCopySnafu,
+        WriteCoreBinarySnafu,
     },
     elevation::{ElevationConsent, ElevationOperation},
 };
@@ -21,7 +22,10 @@ use snafu::{ResultExt, Snafu, ensure};
 
 use crate::elevation::runner::{CommandRunner, OsCommandRunner};
 
-/// Copies a staged binary, falling back to elevation, then publishes its companion.
+/// What an installation leaves free on the destination's file system.
+const FREE_SPACE_MARGIN: u64 = 4 * 1024 * 1024;
+
+/// Replaces a binary with a staged one, falling back to elevation, then publishes its companion.
 pub struct FsBinaryInstaller {
     consent: Arc<dyn ElevationConsent>,
     runner: Arc<dyn CommandRunner>,
@@ -48,6 +52,38 @@ impl FsBinaryInstaller {
 
 #[async_trait]
 impl BinaryInstaller for FsBinaryInstaller {
+    async fn check_space(
+        &self,
+        request: &CoreBinaryInstallRequest,
+    ) -> Result<(), InstallCoreBinaryError> {
+        let (source, destination) = (request.source.clone(), request.destination.clone());
+        let sizes = crate::blocking::join(
+            tokio::task::spawn_blocking(move || -> std::io::Result<_> {
+                let directory = parent(&destination)?;
+                remove_leftover(directory, &destination)?;
+                Ok((
+                    std::fs::metadata(source)?.len() + FREE_SPACE_MARGIN,
+                    fs4::available_space(directory)?,
+                ))
+            })
+            .await,
+        );
+        match sizes {
+            Ok((required, available)) => ensure!(
+                required <= available,
+                InsufficientSpaceSnafu {
+                    core: request.target,
+                    destination: &request.destination,
+                    required,
+                    available,
+                }
+            ),
+            // The installation itself reports what is wrong with the paths.
+            Err(error) => tracing::warn!(%error, "could not read the free space for the core"),
+        }
+        Ok(())
+    }
+
     async fn install(
         &self,
         request: &CoreBinaryInstallRequest,
@@ -75,12 +111,92 @@ impl BinaryInstaller for FsBinaryInstaller {
     }
 }
 
+fn parent(destination: &Path) -> std::io::Result<&Path> {
+    destination
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the core has no parent directory"))
+}
+
+/// The name the new binary has until it is complete. It is fixed, so that an installation
+/// after a power loss replaces what the interrupted one left.
+fn incomplete_name(destination: &Path) -> std::ffi::OsString {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(destination.file_name().unwrap_or_default());
+    name.push(".new");
+    name
+}
+
+fn remove_leftover(directory: &Path, destination: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(directory.join(incomplete_name(destination))) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Why [`replace_binary`] left the installed binary as it was.
+enum ReplaceError {
+    /// The directory or the file refuses this user; an elevated copy may succeed.
+    Refused(std::io::Error),
+    Write(std::io::Error),
+}
+
+/// Writes the new binary beside the installed one and renames it into place, so that the
+/// installed one stays complete until then.
+fn replace_binary(source: &Path, destination: &Path) -> Result<(), ReplaceError> {
+    let directory = parent(destination).map_err(ReplaceError::Refused)?;
+    remove_leftover(directory, destination).map_err(ReplaceError::Refused)?;
+    let mut incomplete = tempfile::Builder::new()
+        .prefix(&incomplete_name(destination))
+        .rand_bytes(0)
+        .tempfile_in(directory)
+        .map_err(ReplaceError::Refused)?;
+    let mut source = std::fs::File::open(source).map_err(ReplaceError::Write)?;
+    std::io::copy(&mut source, &mut incomplete).map_err(ReplaceError::Write)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        incomplete
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(0o755))
+            .map_err(ReplaceError::Write)?;
+    }
+    incomplete
+        .as_file()
+        .sync_all()
+        .map_err(ReplaceError::Write)?;
+    incomplete
+        .into_temp_path()
+        .persist(destination)
+        .map_err(|error| ReplaceError::Refused(error.error))?;
+    #[cfg(unix)]
+    if let Err(error) = std::fs::File::open(directory).and_then(|directory| directory.sync_all()) {
+        tracing::warn!(%error, "could not sync the directory of the installed core");
+    }
+    Ok(())
+}
+
 async fn install_binary(
     request: &CoreBinaryInstallRequest,
     consent: &dyn ElevationConsent,
     runner: Arc<dyn CommandRunner>,
 ) -> Result<(), InstallCoreBinaryError> {
-    if let Err(error) = tokio::fs::copy(&request.source, &request.destination).await {
+    let (source, destination) = (request.source.clone(), request.destination.clone());
+    let replaced = crate::blocking::join(
+        spawn_staged_copy(&request.staging, move || {
+            replace_binary(&source, &destination)
+        })
+        .await,
+    );
+    if let Err(error) = replaced {
+        let error = match error {
+            ReplaceError::Refused(error) => error,
+            ReplaceError::Write(error) => {
+                return Err(error).context(WriteCoreBinarySnafu {
+                    core: request.target,
+                    destination: &request.destination,
+                });
+            }
+        };
         tracing::warn!(%error, "core copy failed; an elevated copy is needed");
         consent
             .authorize(ElevationOperation::CoreBinaryCopy)
@@ -141,11 +257,11 @@ async fn install_binary(
     Ok(())
 }
 
-/// The task, rather than its waiter, owns the files an elevated copy reads.
-fn spawn_staged_copy(
+/// The task, rather than its waiter, owns the files a copy reads.
+fn spawn_staged_copy<T: Send + 'static>(
     staging: &std::sync::Arc<tempfile::TempDir>,
-    copy: impl FnOnce() -> std::io::Result<std::process::ExitStatus> + Send + 'static,
-) -> tokio::task::JoinHandle<std::io::Result<std::process::ExitStatus>> {
+    copy: impl FnOnce() -> T + Send + 'static,
+) -> tokio::task::JoinHandle<T> {
     let staging = staging.clone();
     tokio::task::spawn_blocking(move || {
         let _staging = staging;
@@ -318,6 +434,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_interrupted_write_keeps_the_installed_core_and_its_leftover_is_replaced() {
+        use crate::elevation::runner::CountingRunner;
+
+        let mut request = copy_request();
+        std::fs::write(&request.destination, "previous core").unwrap();
+        let leftover = request.staging.path().join(".installed.new");
+        let staged = std::mem::replace(&mut request.source, request.staging.path().into());
+        let runner = Arc::new(CountingRunner::default());
+        let consent = CountingConsent(Default::default());
+
+        // A directory opens and then fails to be read, as a full disk fails a write.
+        let error = install_binary(&request, &consent, runner.clone())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, InstallCoreBinaryError::WriteCoreBinary { .. }),
+            "{error:?}"
+        );
+        assert_eq!(consent.0.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(
+            std::fs::read_to_string(&request.destination).unwrap(),
+            "previous core"
+        );
+        assert!(!leftover.exists());
+
+        std::fs::write(&leftover, "half a core").unwrap();
+        request.source = staged;
+        install_binary(&request, &consent, runner).await.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&request.destination).unwrap(),
+            "core binary"
+        );
+        assert!(!leftover.exists());
+    }
+
+    // Windows allocates the whole length of a file that is not marked sparse.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_core_larger_than_the_free_space_is_refused_with_both_sizes() {
+        let mut request = copy_request();
+        let huge = request.staging.path().join("huge");
+        // Sparse: only its length matters.
+        std::fs::File::create(&huge)
+            .unwrap()
+            .set_len(1 << 42)
+            .unwrap();
+        let installer = FsBinaryInstaller::new(Arc::new(crate::elevation::RefuseElevation));
+        installer.check_space(&request).await.unwrap();
+        request.source = huge;
+        let error = installer.check_space(&request).await.unwrap_err();
+        assert!(matches!(
+            error,
+            InstallCoreBinaryError::InsufficientSpace { required, available, .. }
+                if required == (1 << 42) + FREE_SPACE_MARGIN && available < required
+        ));
+    }
+
+    #[tokio::test]
     async fn install_request_keeps_staging_when_waiter_is_dropped() {
         use futures::FutureExt as _;
 
@@ -341,7 +515,7 @@ mod tests {
                 std::fs::read_to_string(copy_source).unwrap(),
                 "staged binary"
             );
-            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            Err::<(), _>(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
         });
         started.await.unwrap();
         let waiter = async {

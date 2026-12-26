@@ -19,9 +19,11 @@ use tokio_util::sync::CancellationToken;
 use super::{
     ManifestVersion, ManifestVersionLatest,
     artifact::{PreparedCoreBinary, PreparedCoreCompanion},
+    geodata,
     mirrors::{self, ReqwestSpeedTestExt},
     ports::{UpdaterBackend, UpdaterProgress},
     shared::{self, CoreTypeMeta},
+    space,
 };
 use crate::download::{DownloadProgressSummary, DownloadSession, DownloadStatus};
 use nyanpasu_config::application::ClashCore;
@@ -105,6 +107,8 @@ pub struct HttpUpdaterBackend {
     /// Resolves where the agent skills a core archive ships go.
     paths: PathResolver,
     bundle_metadata: BundleMetadata,
+    /// A host without bundled resources, such as a router.
+    unbundled: bool,
 }
 
 impl HttpUpdaterBackend {
@@ -119,7 +123,16 @@ impl HttpUpdaterBackend {
             destination_dir,
             paths,
             bundle_metadata,
+            unbundled: false,
         }
+    }
+
+    /// For a host whose package brings no geo databases and which has little flash: a core
+    /// download also fetches the databases that are missing, and leaves out the agent skills.
+    #[must_use]
+    pub fn unbundled(mut self) -> Self {
+        self.unbundled = true;
+        self
     }
 
     fn http_client(&self) -> anyhow::Result<reqwest::Client> {
@@ -217,6 +230,10 @@ impl UpdaterBackend for HttpUpdaterBackend {
             session = session => session?,
             () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
         });
+        // The archive and the binary extracted from it share the staging file system.
+        if let Some(size) = downloader.0.content_size().await {
+            space::require(staging.path(), size.saturating_mul(4))?;
+        }
         let download = downloader.0.start();
         tokio::pin!(download);
         let mut interval = tokio::time::interval(Duration::from_millis(250));
@@ -288,10 +305,25 @@ impl UpdaterBackend for HttpUpdaterBackend {
             let banner = String::from_utf8_lossy(&output.stdout);
             verify_meow_version(core, &expected_version, &banner)?;
         }
+        if self.unbundled {
+            let core_size = tokio::fs::metadata(&source).await?.len();
+            progress.report(UpdaterState::Downloading, None);
+            let (client, directory) = (self.http_client()?, self.paths.geodata_dir());
+            tokio::select! {
+                () = geodata::fetch_missing(
+                    &client,
+                    &mirror,
+                    directory.as_std_path(),
+                    core_type,
+                    core_size,
+                ) => {}
+                () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
+            }
+        }
         // Staged now and published by the installer once the core binary is in place.
         // Nothing Nyanpasu runs uses them, so failing to stage them fails no core update.
         let skills = core_type.agent_skills();
-        let companion = if skills.is_empty() {
+        let companion = if skills.is_empty() || self.unbundled {
             None
         } else {
             let archive = staging.path().join(&artifact);

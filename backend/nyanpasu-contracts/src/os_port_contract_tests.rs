@@ -237,6 +237,21 @@ fn os_port_errors_keep_display_source_and_wire_shape() {
         &error,
         json!({"kind":"elevated_copy_failed","core":"mihomo","destination":"installed-core","exit_code":5}),
     );
+    let error = InstallCoreBinaryError::InsufficientSpace {
+        core: ClashCore::Mihomo,
+        destination: PathBuf::from("installed-core").into(),
+        required: 7,
+        available: 3,
+    };
+    assert_error(
+        &error,
+        "installing the mihomo core to installed-core needs 7 bytes, but only 3 are free",
+        &[],
+    );
+    assert_wire(
+        &error,
+        json!({"kind":"insufficient_space","core":"mihomo","destination":"installed-core","required":7,"available":3}),
+    );
     let error = InstallCoreBinaryError::PathNotUtf8 {
         path: PathBuf::from("core-path").into(),
     };

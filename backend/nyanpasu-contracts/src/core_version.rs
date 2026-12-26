@@ -14,10 +14,10 @@ pub trait CoreVersionReader: Send + Sync + 'static {
     async fn read(&self, core: ClashCore) -> Result<String, CoreVersionError>;
 }
 
-/// Resolves the host executable on each version read, preserving read-time failures.
+/// Finds a core's binary on each version read, preserving read-time failures.
 #[cfg_attr(any(test, feature = "test-support"), mockall::automock)]
-pub trait CoreVersionExecutableSource: Send + Sync + 'static {
-    fn current_exe(&self, core: ClashCore) -> Result<PathBuf, CoreVersionError>;
+pub trait CoreBinarySource: Send + Sync + 'static {
+    fn core_binary(&self, core: ClashCore) -> Result<PathBuf, CoreVersionError>;
 }
 
 // A failure to execute a core or obtain a version from its banner. Not a doc

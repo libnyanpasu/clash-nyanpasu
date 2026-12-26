@@ -187,6 +187,7 @@ impl RuntimeReconciler {
                                     outcome: AttemptOutcome::Refused(startup::cause(
                                         error.to_string(),
                                     )),
+                                    binary_missing: false,
                                 });
                             }
                             Err(error)
@@ -284,8 +285,13 @@ impl RuntimeReconciler {
                     }
                 }
                 Some(_) => Ok(Output::Unit),
+                // The binary is installed. What the core then makes of the committed
+                // configuration is the reconciler's status, not the update's result.
                 None if trigger == (Trigger::BinaryReplaced { restart: true })
-                    && matches!(round.conclusion, Conclusion::Waiting { .. }) =>
+                    && matches!(
+                        round.conclusion,
+                        Conclusion::Waiting { .. } | Conclusion::NotInEffect { .. }
+                    ) =>
                 {
                     Ok(Output::Unit)
                 }

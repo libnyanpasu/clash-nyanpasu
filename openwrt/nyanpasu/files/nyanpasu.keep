@@ -1,3 +1,10 @@
 /etc/config/nyanpasu
 /etc/nyanpasu/config/
-/etc/nyanpasu/data/
+/etc/nyanpasu/data/*.db
+/etc/nyanpasu/data/*.redb
+/etc/nyanpasu/data/backups/
+/etc/nyanpasu/data/native-store/*.json
+/etc/nyanpasu/data/native-store/v1/*/cache.db
+/etc/nyanpasu/data/native-store/v1/*/selector-cache.json
+/etc/nyanpasu/data/remote-access/
+/etc/nyanpasu/data/sync/

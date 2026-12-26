@@ -6,6 +6,8 @@ mod panic_injection;
 
 use std::{path::PathBuf, process::ExitCode, sync::Arc};
 
+use anyhow::Context as _;
+use camino::Utf8PathBuf;
 use clap::Parser as _;
 use nyanpasu_contracts::{
     auth::RemoteAuthPolicy, bundle_metadata::BundleMetadata, net::OutboundPolicy,
@@ -125,6 +127,13 @@ impl Options {
                 default_core_binary: self.core_bin.clone().map(Into::into),
             })
     }
+
+    /// The directory of this executable, where a package puts a core.
+    fn install_dir() -> anyhow::Result<Utf8PathBuf> {
+        let executable = std::env::current_exe()?;
+        let directory = executable.parent().context("locate executable parent")?;
+        Ok(Utf8PathBuf::try_from(directory.to_owned())?)
+    }
 }
 
 fn main() -> ExitCode {
@@ -149,7 +158,9 @@ fn main() -> ExitCode {
 }
 
 fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
-    let paths = options.path_resolver();
+    let paths = options
+        .path_resolver()
+        .with_install_dir(Options::install_dir()?);
     paths.create_base_dirs()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -527,8 +538,6 @@ mod tests {
             "/tmp/nyanpasu/cache/traffic",
             "--geodata-dir",
             "/usr/share/nyanpasu/geodata",
-            "--core-bin",
-            "/usr/bin/mihomo",
         ])
         .unwrap();
         let paths = options.path_resolver();
@@ -539,5 +548,35 @@ mod tests {
         assert_eq!(paths.jobs_path(), "/tmp/nyanpasu/run/jobs.redb");
         assert_eq!(paths.traffic_dir(), "/tmp/nyanpasu/cache/traffic");
         assert_eq!(paths.geodata_dir(), "/usr/share/nyanpasu/geodata");
+    }
+
+    #[test]
+    fn cores_come_from_the_data_dir_before_the_package_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, packaged) = (dir.path().join("data"), dir.path().join("bin"));
+        std::fs::create_dir(&data).unwrap();
+        std::fs::create_dir(&packaged).unwrap();
+        let options = Options::try_parse_from([
+            "server",
+            "--config-dir",
+            "/etc/nyanpasu/config",
+            "--data-dir",
+            data.to_str().unwrap(),
+        ])
+        .unwrap();
+        let paths = options
+            .path_resolver()
+            .with_install_dir(packaged.clone().try_into().unwrap());
+        paths.find_binary_path("mihomo").unwrap_err();
+        std::fs::write(packaged.join("mihomo"), "").unwrap();
+        assert_eq!(
+            paths.find_binary_path("mihomo").unwrap(),
+            packaged.join("mihomo")
+        );
+        std::fs::write(data.join("mihomo"), "").unwrap();
+        assert_eq!(
+            paths.find_binary_path("mihomo").unwrap(),
+            data.join("mihomo")
+        );
     }
 }

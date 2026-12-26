@@ -55,6 +55,8 @@ test('a failed version read offers repair only when a valid remote version exist
     true,
   )
   expect(canUpdateCoreVersion('meow-alpha', 'N/A', 'N/A', true)).toBe(false)
+  // No build for this host.
+  expect(canUpdateCoreVersion('clash-rs', 'N/A', '', true)).toBe(false)
   expect(canUpdateCoreVersion('meow-alpha', 'N/A', 'not-a-version', true)).toBe(
     false,
   )

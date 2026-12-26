@@ -13,10 +13,12 @@ use std::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub mod artifact;
+mod geodata;
 mod instance;
 mod mirrors;
 pub(crate) mod ports;
 mod shared;
+mod space;
 pub use instance::{
     HttpUpdaterBackend, UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
 };
@@ -85,6 +87,9 @@ impl Default for ManifestVersionLatest {
 
 impl ManifestVersion {
     pub(self) fn get_matches(&self, core_type: &ClashCore) -> Option<(String, CoreTypeMeta)> {
+        if !shared::runs_here(*core_type) {
+            return None;
+        }
         let arch = get_arch().ok()?;
         match core_type {
             ClashCore::Mihomo => Some((
@@ -258,7 +263,16 @@ impl Actor for UpdaterActor {
             }
             Message::Fetched(result) => {
                 state.fetch.take();
-                let result = (*result).map(|(manifest, mirror)| {
+                let result = (*result).map(|(mut manifest, mirror)| {
+                    // An empty version offers no download.
+                    for (core, version) in [
+                        (ClashCore::ClashRs, &mut manifest.latest.clash_rs),
+                        (ClashCore::ClashRsAlpha, &mut manifest.latest.clash_rs_alpha),
+                    ] {
+                        if !shared::runs_here(core) {
+                            version.clear();
+                        }
+                    }
                     state.manifest = manifest;
                     state.mirror = Some(mirror);
                     state.manifest.latest.clone()
@@ -291,6 +305,12 @@ impl Actor for UpdaterActor {
                 }
                 if state.tasks.len() >= MAX_TASKS {
                     let _ = reply.send(Err(anyhow!("too many retained updater tasks")));
+                    return Ok(());
+                }
+                if !shared::runs_here(core) {
+                    let _ = reply.send(Err(anyhow!(
+                        "{core} publishes no build that runs on this platform"
+                    )));
                     return Ok(());
                 }
                 let Some((artifact, tag)) = state.manifest.get_matches(&core) else {

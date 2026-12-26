@@ -136,8 +136,18 @@ pub trait CheckStore: Send + Sync {
     async fn save(&self, check: AppUpdateCheckState) -> Result<()>;
 }
 
+#[async_trait]
+pub trait UpgradeGate: Send + Sync {
+    /// A successful reservation is held only through installer handoff.
+    async fn admit(
+        &self,
+        policy: &nyanpasu_contracts::core_compat::CorePolicy,
+    ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, BlockReason>;
+}
+
 #[derive(Clone)]
 pub struct AppUpdateArgs {
+    pub gate: Arc<dyn UpgradeGate>,
     pub clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     pub jitter: fn() -> u32,
     pub check_store: Arc<dyn CheckStore>,
@@ -164,6 +174,7 @@ enum OperationMessage {
     Install(
         PreparedAppUpdate,
         VerifiedAppUpdate,
+        tokio::sync::OwnedRwLockWriteGuard<()>,
         RpcReplyPort<OperationResult>,
     ),
 }
@@ -255,7 +266,7 @@ impl Actor for OperationActor {
                 };
                 let _ = reply.send(OperationResult::Downloaded(result));
             }
-            OperationMessage::Install(update, package, reply) => {
+            OperationMessage::Install(update, package, _lease, reply) => {
                 let result = state.backend.install(update, package).await;
                 let _ = reply.send(OperationResult::Installed(result));
             }
@@ -266,6 +277,8 @@ impl Actor for OperationActor {
 
 enum Message {
     Get(RpcReplyPort<Result<AppUpdateSnapshot>>),
+    RecheckCore,
+    Target(RpcReplyPort<Option<nyanpasu_contracts::core_compat::CorePolicy>>),
     Configure(AppUpdateSettings),
     Check(RpcReplyPort<Result<AppUpdateSnapshot>>),
     AutoCheckDue(Timestamp),
@@ -468,7 +481,23 @@ struct AppUpdateActor;
 
 impl AppUpdateActor {
     fn update_snapshot(state: &mut State, change: impl FnOnce(&mut AppUpdateSnapshot)) {
+        let previous = state.snapshot.core_compatibility;
         change(&mut state.snapshot);
+        if let Some(reason) = state.snapshot.core_compatibility
+            && previous != Some(reason)
+            && state.activity_run.as_ref().is_none_or(UpdateRun::finished)
+        {
+            state.next_id = state.next_id.saturating_add(1);
+            state.activity_run = Some(UpdateRun::new(
+                state.next_id,
+                TaskStep::Checking,
+                false,
+                false,
+            ));
+        }
+        if previous.is_some() && state.snapshot.core_compatibility.is_none() {
+            UpdateRun::resolve_block(state.args.activity.as_ref());
+        }
         state.snapshot.revision = state.snapshot.revision.saturating_add(1);
         state.args.events.publish(state.snapshot.clone());
         if let Some(run) = &mut state.activity_run {
@@ -589,6 +618,60 @@ impl AppUpdateActor {
         Ok(())
     }
 
+    // Reconcile a retained offer without a feed request or automatic install.
+    async fn recheck_core(state: &mut State, offline: Option<String>) {
+        if state.operation.is_some() || state.args.shutdown.is_cancelled() {
+            return;
+        }
+        let Some(offer) = &state.offer else { return };
+        let blocked = state.args.gate.admit(&offer.declaration.policy).await.err();
+        if offline.is_none() && blocked == state.snapshot.core_compatibility {
+            return;
+        }
+        if blocked.is_some() {
+            state.cancelled_release = Some(offer.identity.clone());
+        }
+        let ready = state.package.is_some();
+        let now = (state.args.clock)();
+        Self::update_snapshot(state, |snapshot| {
+            snapshot.core_compatibility = blocked;
+            snapshot.phase = if blocked.is_some() {
+                AppUpdatePhase::Failed
+            } else if ready {
+                AppUpdatePhase::Ready
+            } else {
+                AppUpdatePhase::Available
+            };
+            if offline.is_some() {
+                snapshot.last_checked_at = Some(now.to_string());
+            }
+            snapshot.error = blocked.map(|reason| reason.to_string()).or(offline);
+        });
+    }
+
+    async fn reserve(
+        state: &mut State,
+        offer: &PreparedAppUpdate,
+    ) -> Option<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        match state.args.gate.admit(&offer.declaration.policy).await {
+            Ok(lease) => {
+                if state.snapshot.core_compatibility.is_some() {
+                    Self::update_snapshot(state, |snapshot| snapshot.core_compatibility = None);
+                }
+                Some(lease)
+            }
+            Err(reason) => {
+                state.cancelled_release = Some(offer.identity.clone());
+                Self::update_snapshot(state, |snapshot| {
+                    snapshot.core_compatibility = Some(reason);
+                    snapshot.phase = AppUpdatePhase::Failed;
+                    snapshot.error = Some(reason.to_string());
+                });
+                None
+            }
+        }
+    }
+
     async fn start_download(
         myself: ActorRef<Message>,
         state: &mut State,
@@ -617,6 +700,12 @@ impl AppUpdateActor {
             }
             return Ok(());
         };
+        if Self::reserve(state, &offer).await.is_none() {
+            if let Some(reply) = reply {
+                let _ = reply.send(Ok(state.snapshot.clone()));
+            }
+            return Ok(());
+        }
         if let Some(package) = state.package.clone() {
             if install_after_download {
                 Self::start_install(myself, state, offer, package).await?;
@@ -683,6 +772,9 @@ impl AppUpdateActor {
         offer: PreparedAppUpdate,
         package: VerifiedAppUpdate,
     ) -> Result<(), ActorProcessingErr> {
+        let Some(lease) = Self::reserve(state, &offer).await else {
+            return Ok(());
+        };
         let id = state.next_id.saturating_add(1);
         state.next_id = id;
         let cancellation = state.args.shutdown.child_token();
@@ -693,7 +785,7 @@ impl AppUpdateActor {
             child.clone(),
             child_task,
             myself.clone(),
-            move |reply| OperationMessage::Install(offer, package, reply),
+            move |reply| OperationMessage::Install(offer, package, lease, reply),
             |error| OperationResult::Installed(Err(error)),
         ));
         state.operation = Some(Operation {
@@ -786,6 +878,15 @@ impl Actor for AppUpdateActor {
         state: &mut State,
     ) -> Result<(), ActorProcessingErr> {
         match message {
+            Message::RecheckCore => Self::recheck_core(state, None).await,
+            Message::Target(reply) => {
+                let _ = reply.send(
+                    state
+                        .offer
+                        .as_ref()
+                        .map(|offer| offer.declaration.policy.clone()),
+                );
+            }
             Message::Get(reply) => {
                 let _ = reply.send(Ok(state.snapshot.clone()));
             }
@@ -877,9 +978,16 @@ impl Actor for AppUpdateActor {
                             if let Ok(offer) = &result {
                                 state.record_success(now, offer.as_ref()).await;
                             }
+                            let blocked = match &result {
+                                Ok(Some(offer)) => {
+                                    state.args.gate.admit(&offer.declaration.policy).await.err()
+                                }
+                                _ => None,
+                            };
                             match result {
                                 Ok(Some(offer))
-                                    if automatic
+                                    if blocked.is_none()
+                                        && automatic
                                         && (state.snapshot.phase == AppUpdatePhase::Cancelled
                                             || (state.snapshot.phase
                                                 == AppUpdatePhase::Available
@@ -911,6 +1019,9 @@ impl Actor for AppUpdateActor {
                                     if !same_release {
                                         state.package = None;
                                     }
+                                    if blocked.is_some() {
+                                        state.cancelled_release = Some(offer.identity.clone());
+                                    }
                                     let release = offer.release.clone();
                                     state.offer = Some(offer);
                                     let package_ready = same_release && state.package.is_some();
@@ -918,9 +1029,11 @@ impl Actor for AppUpdateActor {
                                         state.package.as_ref().map(|p| p.bytes.len() as u64);
                                     let package_source = state.package.as_ref().map(|p| p.source);
                                     Self::update_snapshot(state, |snapshot| {
-                                        snapshot.core_compatibility = None;
+                                        snapshot.core_compatibility = blocked;
                                         snapshot.release = Some(release);
-                                        snapshot.phase = if package_ready {
+                                        snapshot.phase = if blocked.is_some() {
+                                            AppUpdatePhase::Failed
+                                        } else if package_ready {
                                             AppUpdatePhase::Ready
                                         } else {
                                             AppUpdatePhase::Available
@@ -928,10 +1041,11 @@ impl Actor for AppUpdateActor {
                                         snapshot.downloaded = package_size.unwrap_or(0);
                                         snapshot.total = package_size;
                                         snapshot.source = package_source;
-                                        snapshot.error = None;
+                                        snapshot.error = blocked.map(|reason| reason.to_string());
                                         snapshot.last_checked_at = Some(now.to_string());
                                     });
-                                    if state.settings.auto_download
+                                    if blocked.is_none()
+                                        && state.settings.auto_download
                                         && state.settings.auto_check
                                         && state.cancelled_release.as_deref()
                                             != state
@@ -1008,11 +1122,7 @@ impl Actor for AppUpdateActor {
                                         state.schedule(false);
                                     }
                                     if state.package.is_some() {
-                                        Self::update_snapshot(state, |snapshot| {
-                                            snapshot.phase = AppUpdatePhase::Ready;
-                                            snapshot.error = Some(format!("{error:#}"));
-                                            snapshot.last_checked_at = Some(now.to_string());
-                                        });
+                                        Self::recheck_core(state, Some(format!("{error:#}"))).await;
                                     } else {
                                         state.offer = None;
                                         Self::update_snapshot(state, |snapshot| {
@@ -1071,6 +1181,8 @@ impl Actor for AppUpdateActor {
                                         );
                                         Self::start_install(myself.clone(), state, offer, package)
                                             .await?;
+                                    } else {
+                                        Self::recheck_core(state, None).await;
                                     }
                                 }
                                 Err(error) => Self::update_snapshot(state, |snapshot| {
@@ -1318,6 +1430,20 @@ impl AppUpdateClient {
         match self.0.0.call(make, None).await? {
             ractor::rpc::CallResult::Success(result) => result,
             _ => Err(anyhow!("application updater is unavailable")),
+        }
+    }
+
+    /// Notify the update owner after the core or service lease has been released.
+    pub(crate) fn recheck_core(&self) {
+        let _ = self.0.0.cast(Message::RecheckCore);
+    }
+
+    pub(crate) async fn target_policy(
+        &self,
+    ) -> Result<Option<nyanpasu_contracts::core_compat::CorePolicy>> {
+        match self.0.0.call(Message::Target, None).await? {
+            ractor::rpc::CallResult::Success(result) => Ok(result),
+            _ => Err(anyhow!("application update target unavailable")),
         }
     }
 

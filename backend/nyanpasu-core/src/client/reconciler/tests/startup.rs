@@ -1844,3 +1844,34 @@ async fn a_failed_confirmation_and_mismatched_readback_never_start_locally() {
     assert_eq!(g.host(), ExecutionHost::Service);
     assert_eq!(g.local.delegate.submissions(), 0);
 }
+
+#[tokio::test]
+async fn missing_corrupt_and_obsolete_service_copies_block_handoff_until_repaired() {
+    use crate::client::app_update::UpgradeGate as _;
+    use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+    let g = graph(Setup {
+        daemon: DaemonState::Running,
+        service_mode: true,
+        ..Setup::default()
+    })
+    .await;
+    g.start().await;
+    let gate = super::super::CoreUpgradeGate {
+        runtime: g.client.clone(),
+        reader: crate::client::test_support::test_core_versions(),
+    };
+    let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();
+    for kind in [
+        CoreErrorKind::CoreNotIngested,
+        CoreErrorKind::BinaryHashMismatch,
+        CoreErrorKind::TooOld,
+    ] {
+        *g.service_host.enrollment_error.lock().unwrap() = Some(kind);
+        assert!(matches!(
+            gate.admit(&policy).await,
+            Err(BlockReason::ServiceNotReady)
+        ));
+        *g.service_host.enrollment_error.lock().unwrap() = None;
+        assert!(gate.admit(&policy).await.is_ok());
+    }
+}

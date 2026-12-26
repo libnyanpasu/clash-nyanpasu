@@ -37,7 +37,7 @@ fn http_update_core_is_unsupported_before_job_admission() {
         BinaryInstaller, CoreBinaryInstallRequest, InstallCoreBinaryError,
     };
     use nyanpasu_updater::{
-        CoreTypeMeta, ManifestVersion, PreparedCoreBinary, UpdaterBackend, UpdaterProgress,
+        CoreSelection, ManifestVersion, PreparedCoreBinary, UpdaterBackend, UpdaterProgress,
         test_support::ReadyBackend,
     };
     use tokio_util::sync::CancellationToken;
@@ -60,15 +60,13 @@ fn http_update_core_is_unsupported_before_job_admission() {
         async fn prepare(
             &self,
             core_type: ClashCore,
-            mirror: String,
-            artifact: String,
-            tag: CoreTypeMeta,
+            selection: CoreSelection,
             progress: UpdaterProgress,
             shutdown: &CancellationToken,
         ) -> anyhow::Result<PreparedCoreBinary> {
             self.prepares.fetch_add(1, Ordering::SeqCst);
             ReadyBackend
-                .prepare(core_type, mirror, artifact, tag, progress, shutdown)
+                .prepare(core_type, selection, progress, shutdown)
                 .await
         }
     }

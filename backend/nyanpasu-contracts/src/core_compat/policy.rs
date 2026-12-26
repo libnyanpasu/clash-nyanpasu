@@ -95,6 +95,8 @@ impl TryFrom<PolicyDocument> for CorePolicy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize, specta::Type, Snafu)]
 #[serde(rename_all = "snake_case")]
 pub enum BlockReason {
+    /// A conflicting core change or application handoff is in progress.
+    Busy,
     /// No installed or bundled program.
     Missing,
     /// Stable version falls below the inclusive minimum.

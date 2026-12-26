@@ -215,6 +215,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'release/publish.ts',
       ),
       script(
+        'android-mobile-core',
+        'Place mihomo in the Android app as its bundled core',
+        'android/mobile-core.ts',
+      ),
+      script(
         'portable',
         'Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime',
         'release/portable.ts',

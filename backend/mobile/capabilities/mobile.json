@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-capability",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

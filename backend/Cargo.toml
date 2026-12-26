@@ -2,6 +2,7 @@
 resolver = '2'
 members = [
   'tauri',
+  'mobile',
   'boa_utils',
   'nyanpasu-macro',
   'nyanpasu-rpc-macro',

@@ -1937,6 +1937,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "clash-nyanpasu-mobile"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jni 0.22.4",
+ "libc",
+ "nyanpasu-config",
+ "nyanpasu-contracts",
+ "nyanpasu-core",
+ "nyanpasu-paths",
+ "nyanpasu-rpc",
+ "nyanpasu-rpc-protocol",
+ "nyanpasu-server",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "clipboard-win"
 version = "5.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -30,7 +30,6 @@ nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false }
 anyhow = '1'
 async-trait = '0.1.77'
-auto-launch = { workspace = true }
 camino = '1.1.9'
 dunce = '1.0.4'
 fs4 = { workspace = true }
@@ -61,6 +60,9 @@ tracing = { workspace = true }
 url = '2'
 whoami = '2.0.0'
 zeroize = '1.8'
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+auto-launch = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = '6', optional = true }

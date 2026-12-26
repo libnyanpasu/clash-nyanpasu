@@ -181,6 +181,18 @@ async function resolveUpdater(channel: ReleaseChannel) {
   const latestRelease = selectChannelRelease(releases, channel)
   if (!latestRelease) throw new Error(`No release found for ${channel}`)
   const tag = latestRelease.tag_name
+  // The first beta carrying signed policies can precede the first stable
+  // release carrying them. Preserve that older feed without fabricating data.
+  if (
+    channel === 'stable' &&
+    process.env['RELEASE_TAG'] !== tag &&
+    !latestRelease.assets.some((item) =>
+      item.name.endsWith('.core-compat.json'),
+    )
+  ) {
+    consola.info(`Leaving the historical stable feed for ${tag} unchanged`)
+    return
+  }
   consola.debug(`${channel} release: ${tag}`)
 
   let updateLog: string | null = null
@@ -194,6 +206,7 @@ async function resolveUpdater(channel: ReleaseChannel) {
     latestRelease.assets,
     getSignature,
     tag,
+    channel,
   )
   const releaseMirrors =
     persistedIncomingMirrors?.buildId === tag

@@ -15,6 +15,7 @@ export interface SourceforgeMirrorManifest {
 }
 
 export interface UpdaterPlatform {
+  core_compat?: import('./core-compat.ts').SignedCorePolicy
   signature: string
   url: string
   mirrors?: { sourceforge: string }
@@ -23,6 +24,7 @@ export interface UpdaterPlatform {
 }
 
 export interface ReleaseAsset {
+  digest?: string | null
   name: string
   browser_download_url: string
   size?: number

@@ -99,7 +99,6 @@ test('a profiles error is localized with the context it carries', () => {
         kind: 'profile_in_use',
         uid,
         referrers: ['a', 'b'],
-        current: false,
         global_transforms: false,
       }),
     ),
@@ -110,8 +109,7 @@ test('a profiles error is localized with the context it carries', () => {
         kind: 'profile_in_use',
         uid,
         referrers: [],
-        current: true,
-        global_transforms: false,
+        global_transforms: true,
       }),
     ),
   ).toBe(m.error_profiles_profile_in_use_by_selection())

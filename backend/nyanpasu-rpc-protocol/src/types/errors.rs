@@ -178,8 +178,6 @@ pub enum ProfilesError {
     ProfileInUse {
         uid: ProfileId,
         referrers: Vec<ProfileId>,
-        /// Referenced by the document-level `current` selection.
-        current: bool,
         /// Referenced by the document-level `global_transforms` list.
         global_transforms: bool,
     },

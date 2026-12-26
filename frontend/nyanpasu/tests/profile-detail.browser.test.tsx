@@ -126,6 +126,7 @@ const deferred = () => {
 
 const mountDetail = async ({
   items,
+  current = 'other',
   initialEntries,
   initialIndex,
   globalTransforms = [],
@@ -136,6 +137,7 @@ const mountDetail = async ({
   onTestFinished,
 }: {
   items: ProfileItem_Serialize[]
+  current?: string | null
   globalTransforms?: string[]
   runs?: RunDto[]
   nextRunAt?: string | null
@@ -153,9 +155,9 @@ const mountDetail = async ({
     const wire = args as { method: string; params: Record<string, unknown> }
     const method = command === 'call_rpc' ? wire.method : command
     calls.push(method)
-    if (method === 'get_profiles')
+    if (method === 'get_profiles' || method === 'get_profiles_listing')
       return {
-        current: 'other',
+        current,
         items,
         global_transforms: globalTransforms,
         valid: [],
@@ -360,6 +362,37 @@ test('deleting asks with the profile name and leaves for the list', async ({
 
   await row.click()
   await expect.poll(() => calls).toContain('delete_profile')
+  await expect
+    .poll(() => router.state.location.pathname)
+    .toBe('/main/profiles/profile')
+})
+
+test('deleting the active profile warns and leaves for the list', async ({
+  onTestFinished,
+}) => {
+  const { router, calls } = await mountDetail({
+    items: [remote],
+    current: remote.uid,
+    initialEntries: ['/main/profiles/profile/detail/remote'],
+    rpc: (method) =>
+      method === 'delete_profile' || method === 'delete_clash_connections'
+        ? { status: 'committed', value: null }
+        : undefined,
+    onTestFinished,
+  })
+  vi.mocked(ask).mockReset()
+  vi.mocked(ask).mockResolvedValueOnce(true)
+
+  const row = page.getByRole('button', {
+    name: new RegExp(m.profile_delete_title()),
+  })
+  await row.click()
+
+  await expect.poll(() => calls).toContain('delete_profile')
+  expect(vi.mocked(ask)).toHaveBeenCalledWith(
+    m.profile_detail_delete_confirm_active({ name: remote.name }),
+    expect.objectContaining({ title: m.profile_delete_title() }),
+  )
   await expect
     .poll(() => router.state.location.pathname)
     .toBe('/main/profiles/profile')

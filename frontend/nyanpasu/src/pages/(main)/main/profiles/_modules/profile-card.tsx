@@ -3,6 +3,7 @@ import DragClickRounded from '~icons/material-symbols/drag-click-rounded'
 import EditSquareOutlineRounded from '~icons/material-symbols/edit-square-outline-rounded'
 import InfoOutlineRounded from '~icons/material-symbols/info-outline-rounded'
 import PowerSettingsNewRounded from '~icons/material-symbols/power-settings-new-rounded'
+import StopCircleRounded from '~icons/material-symbols/stop-circle-rounded'
 import StorageRounded from '~icons/material-symbols/storage-rounded'
 import { AnimatePresence, motion } from 'motion/react'
 import { memo, useRef, useState } from 'react'
@@ -203,16 +204,30 @@ export const GridViewProfile = memo(function GridViewProfile({
                 </CardContent>
 
                 <CardFooter className="relative shrink-0 flex-row items-center justify-between">
-                  {isProxyProfile(profile) && !activeProfile.isActive ? (
+                  {isProxyProfile(profile) ? (
                     <Button
                       variant="stroked"
                       className="flex shrink-0 items-center gap-2 px-4 text-xs"
                       disabled={isPending}
-                      aria-label={m.profile_active_title()}
-                      onClick={activeProfile.handleClick}
+                      aria-label={
+                        activeProfile.isActive
+                          ? m.profile_deactivate_title()
+                          : m.profile_active_title()
+                      }
+                      onClick={
+                        activeProfile.isActive
+                          ? activeProfile.handleDeactivate
+                          : activeProfile.handleClick
+                      }
                     >
-                      <PowerSettingsNewRounded aria-hidden />
-                      {m.profile_active_title()}
+                      {activeProfile.isActive ? (
+                        <StopCircleRounded aria-hidden />
+                      ) : (
+                        <PowerSettingsNewRounded aria-hidden />
+                      )}
+                      {activeProfile.isActive
+                        ? m.profile_deactivate_title()
+                        : m.profile_active_title()}
                     </Button>
                   ) : (
                     <span />
@@ -295,10 +310,22 @@ export const GridViewProfile = memo(function GridViewProfile({
           {isProxyProfile(profile) && (
             <ContextMenuItem
               disabled={isPending}
-              onClick={activeProfile.handleClick}
+              onClick={
+                activeProfile.isActive
+                  ? activeProfile.handleDeactivate
+                  : activeProfile.handleClick
+              }
             >
-              <DragClickRounded />
-              <span>{m.profile_active_title()}</span>
+              {activeProfile.isActive ? (
+                <StopCircleRounded aria-hidden />
+              ) : (
+                <DragClickRounded aria-hidden />
+              )}
+              <span>
+                {activeProfile.isActive
+                  ? m.profile_deactivate_title()
+                  : m.profile_active_title()}
+              </span>
             </ContextMenuItem>
           )}
 

@@ -3,7 +3,11 @@ import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { ask, message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
-import { useProfileMutations } from '@nyanpasu/query'
+import {
+  useCurrentProfileUid,
+  useDeleteClashConnections,
+  useProfileMutations,
+} from '@nyanpasu/query'
 import { type ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 
 export const useDeleteProfile = (
@@ -15,35 +19,55 @@ export const useDeleteProfile = (
   },
 ) => {
   const { drop } = useProfileMutations()
+  const deleteConnections = useDeleteClashConnections()
 
-  const blockTask = useBlockTask(`delete-profile-${profile.uid}`, async () => {
-    try {
-      await drop.mutateAsync(profile.uid)
+  const isActive = useCurrentProfileUid() === profile.uid
+
+  const blockTask = useBlockTask(
+    `delete-profile-${profile.uid}`,
+    async (wasActive: boolean) => {
+      try {
+        await drop.mutateAsync(profile.uid)
+      } catch (error) {
+        message(m.profile_delete_failed({ error: formatError(error) }), {
+          title: m.profile_error_title(),
+          kind: 'error',
+          error,
+        })
+
+        return
+      }
+
+      if (wasActive) {
+        try {
+          await deleteConnections.mutateAsync(null)
+        } catch (err) {
+          console.warn('[delete-profile] failed to delete connections:', err)
+        }
+      }
+
       await options?.onSuccess?.()
-    } catch (error) {
-      message(m.profile_delete_failed({ error: formatError(error) }), {
-        title: m.profile_error_title(),
-        kind: 'error',
-        error,
-      })
-    }
-  })
+    },
+  )
 
   const handleClick = useLockFn(async () => {
-    const answer = await ask(
-      options?.description ?? m.profile_delete_description(),
-      {
-        title: m.profile_delete_title(),
-        kind: 'warning',
-      },
-    )
+    const description =
+      options?.description ??
+      (isActive
+        ? m.profile_detail_delete_confirm_active({ name: profile.name })
+        : m.profile_delete_description())
+
+    const answer = await ask(description, {
+      title: m.profile_delete_title(),
+      kind: 'warning',
+    })
 
     // user cancelled the deletion
     if (!answer) {
       return
     }
 
-    await blockTask.execute()
+    await blockTask.execute(isActive)
   })
 
   return {

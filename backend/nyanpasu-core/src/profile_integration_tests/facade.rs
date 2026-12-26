@@ -523,19 +523,19 @@ async fn delete_profile_cascades_script_and_profile_scoped_storage_cleanup() {
 
     let store = client.script_storage().unwrap().clone();
 
-    // Attempting to delete the active profile is rejected and must leave storage untouched.
-    assert!(client.delete_profile(cfg_active.clone()).await.is_err());
+    // Attempting to delete a referenced transform (global_transforms) is rejected
+    // and must leave its script storage untouched.
+    client
+        .set_global_transforms(vec![tx_two.clone()])
+        .await
+        .unwrap();
+    assert!(client.delete_profile(tx_two.clone()).await.is_err());
     assert!(
         store
-            .has(
-                &tx_one,
-                &ScriptStorageScope::Profile {
-                    target_profile_id: cfg_active.clone(),
-                },
-                "p_act",
-            )
+            .has(&tx_two, &ScriptStorageScope::Script, "s2")
             .unwrap()
     );
+    client.set_global_transforms(vec![]).await.unwrap();
 
     // Deleting Config Profile `cfg_delete` cascades cleanup across BOTH transforms
     // for `p:*:<cfg_delete>:*`, leaving script-scoped keys and `cfg_active` intact.
@@ -584,23 +584,32 @@ async fn delete_profile_cascades_script_and_profile_scoped_storage_cleanup() {
             .unwrap()
     );
 
-    // Deleting Transform Profile `tx_one` clears both its `s:<tx_one>:*` and
-    // remaining `p:<tx_one>:*:*`, leaving `tx_two` intact.
-    client.delete_profile(tx_one.clone()).await.unwrap();
-    assert!(
-        !store
-            .has(&tx_one, &ScriptStorageScope::Script, "s1")
-            .unwrap()
-    );
+    // Deleting the active Config Profile `cfg_active` succeeds, clears `current`,
+    // and cleans up its profile-scoped storage while leaving script-scoped keys intact.
+    client.delete_profile(cfg_active.clone()).await.unwrap();
+    assert!(client.get_profiles().await.unwrap().current.is_none());
     assert!(
         !store
             .has(
                 &tx_one,
                 &ScriptStorageScope::Profile {
-                    target_profile_id: cfg_active,
+                    target_profile_id: cfg_active.clone(),
                 },
                 "p_act",
             )
+            .unwrap()
+    );
+    assert!(
+        store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
+            .unwrap()
+    );
+
+    // Deleting Transform Profile `tx_one` clears its `s:<tx_one>:*`, leaving `tx_two` intact.
+    client.delete_profile(tx_one.clone()).await.unwrap();
+    assert!(
+        !store
+            .has(&tx_one, &ScriptStorageScope::Script, "s1")
             .unwrap()
     );
     assert!(

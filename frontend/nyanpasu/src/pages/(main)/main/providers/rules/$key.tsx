@@ -137,7 +137,7 @@ function RuleProviderDetail({
 
             <ProviderRulesSearch
               className={cn(
-                'sticky top-16 z-20 px-4 py-2',
+                'sticky top-[calc(4rem+var(--safe-area-top,0px))] z-20 px-4 py-2',
                 'bg-surface-container-low dark:bg-surface',
               )}
             />

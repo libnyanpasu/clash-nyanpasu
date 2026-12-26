@@ -269,6 +269,7 @@
   "settings_system_proxy_rule_mode_label": "規則模式",
   "settings_system_proxy_direct_mode_label": "直連模式",
   "settings_system_proxy_tun_mode_label": "TUN 模式",
+  "settings_system_proxy_tun_mode_unsupported": "本應用程式目前尚無法接管裝置流量。",
   "settings_system_proxy_proxy_guard_label": "Proxy 守衛",
   "settings_system_proxy_proxy_guard_switch_label": "系統 Proxy 守衛",
   "settings_system_proxy_proxy_guard_switch_description": "開啟後將持續監控系統的 Proxy 設定。若被第三方應用程式更改，將自動還原為本應用程式的設定。",

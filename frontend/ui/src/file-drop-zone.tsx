@@ -130,6 +130,11 @@ export interface FileDropZoneProps
   onChange?: (filePath: string) => void
   onFileRead?: (content: string) => void
   accept: string[]
+  /**
+   * Whether the system's picker is narrowed to `accept`. Turn it off where the
+   * picker cannot match extensions; the caller then validates the choice.
+   */
+  filterPicker?: boolean
   disabled?: boolean
 }
 
@@ -138,6 +143,7 @@ export function FileDropZone({
   onChange,
   onFileRead,
   accept,
+  filterPicker = true,
   className,
   disabled = false,
   variant,
@@ -290,7 +296,7 @@ export function FileDropZone({
           data-slot="file-drop-zone-input"
           ref={fileInputRef}
           type="file"
-          accept={accept.join(',')}
+          accept={filterPicker ? accept.join(',') : undefined}
           className="hidden"
           onChange={handleFileInputChange}
           disabled={disabled}

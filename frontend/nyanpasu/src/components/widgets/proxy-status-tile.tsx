@@ -228,7 +228,7 @@ export function SystemProxyStatusTile({
   elastic,
   interactive,
 }: LiveProxyStatusTileProps) {
-  const { execute, isPending, isActive, disabled } = useSystemProxy()
+  const { visible, execute, isPending, isActive, disabled } = useSystemProxy()
 
   const { data: status } = useSystemProxyStatus()
   const {
@@ -241,6 +241,8 @@ export function SystemProxyStatusTile({
     status?.enable &&
     mixedPort != null &&
     Number(status.server.split(':')[1]) !== mixedPort
+
+  if (!visible) return null
 
   return (
     <ProxyStatusTile
@@ -263,7 +265,7 @@ export function TunModeStatusTile({
   elastic,
   interactive,
 }: LiveProxyStatusTileProps) {
-  const { execute, isPending, isActive, disabled } = useTunMode()
+  const { execute, isPending, isActive, disabled, reason } = useTunMode()
 
   const {
     view: { tunInactive },
@@ -283,7 +285,7 @@ export function TunModeStatusTile({
       elastic={elastic}
       disabled={disabled || !interactive}
       unavailable={disabled}
-      title={disabled ? m.error_transparent_proxy_tun_conflict() : undefined}
+      title={reason}
       onClick={execute}
     />
   )

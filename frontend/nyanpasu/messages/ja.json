@@ -269,6 +269,7 @@
   "settings_system_proxy_rule_mode_label": "ルールモード",
   "settings_system_proxy_direct_mode_label": "ダイレクトモード",
   "settings_system_proxy_tun_mode_label": "TUN モード",
+  "settings_system_proxy_tun_mode_unsupported": "このアプリはまだデバイスの通信を捕捉できません。",
   "settings_system_proxy_proxy_guard_label": "プロキシガード",
   "settings_system_proxy_proxy_guard_switch_label": "システムプロキシガード",
   "settings_system_proxy_proxy_guard_switch_description": "システムプロキシの設定を継続的に監視し、サードパーティ製アプリによって変更された場合は自動的に元に戻します。",

@@ -1,9 +1,24 @@
 :root {
   color-scheme: light;
+
+  /*
+   * The edges the system covers. The mobile shell, which draws the page behind
+   * its system bars, sets these on the root element.
+   */
+  --safe-area-top: env(safe-area-inset-top);
+  --safe-area-right: env(safe-area-inset-right);
+  --safe-area-bottom: env(safe-area-inset-bottom);
+  --safe-area-left: env(safe-area-inset-left);
 }
 
 :root.dark {
   color-scheme: dark;
+}
+
+/* Overlays and bottom-anchored content keep clear of the system bars. */
+:root[data-system-bars] {
+  --app-top-inset: var(--safe-area-top);
+  --app-bottom-inset: var(--safe-area-bottom);
 }
 
 /*
@@ -29,7 +44,7 @@
  * and while a subpage hides it.
  */
 :root:has([data-slot='app-navbar-mobile']:not([data-hidden])) {
-  --app-bottom-inset: calc(5rem + env(safe-area-inset-bottom));
+  --app-bottom-inset: calc(5rem + var(--safe-area-bottom));
 }
 
 body {

@@ -19,6 +19,8 @@ import { SwitchItem } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { pickFile } from '@/utils/file-picker'
 import { formatBytes } from '@/utils/format-bytes'
+import { canFilterFileInput } from '@nyanpasu/platform'
+import { usePlatform } from '@nyanpasu/platform/react'
 import { isConfigItem, useProfile } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { ACCEPT_EXTENSIONS, type FormValues } from './create-profile-schema'
@@ -152,7 +154,8 @@ export const RemoteFields = () => {
 }
 
 export const LocalFileField = ({ disabled }: { disabled: boolean }) => {
-  const { control, setValue } = useFormContext<FormValues>()
+  const { control, setValue, clearErrors } = useFormContext<FormValues>()
+  const platform = usePlatform()
   const kind = useWatch({ control, name: 'kind' })
   const fileContent = useWatch({ control, name: 'fileContent' })
   const accept = ACCEPT_EXTENSIONS[kind]
@@ -165,8 +168,12 @@ export const LocalFileField = ({ disabled }: { disabled: boolean }) => {
         render={({ field }) => (
           <FileDropZone
             accept={accept}
+            filterPicker={canFilterFileInput(platform)}
             value={field.value}
-            onChange={(path) => field.onChange(path)}
+            onChange={(path) => {
+              field.onChange(path)
+              clearErrors('fileName')
+            }}
             onFileRead={(content) => setValue('fileContent', content)}
             disabled={disabled}
           >
@@ -200,6 +207,14 @@ export const LocalFileField = ({ disabled }: { disabled: boolean }) => {
               </div>
             </FileDropZoneFileSelected>
           </FileDropZone>
+        )}
+      />
+
+      <Controller
+        control={control}
+        name="fileName"
+        render={({ fieldState }) => (
+          <FieldError message={fieldState.error?.message} />
         )}
       />
 

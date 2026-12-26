@@ -1,9 +1,9 @@
 import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
 import { ItemAction, ItemGroup, ItemSection } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
-import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
+import { openEditorWindow } from '@/utils/open-editor'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useDnsDraft } from './dns-draft'
 
@@ -21,7 +21,7 @@ export default function DnsYamlEntry() {
     }
 
     try {
-      await rpc.createEditorWindow('dns-hosts', null)
+      await openEditorWindow('dns-hosts', null)
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
     }

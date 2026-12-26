@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
 import { LauncherMenuChipButton } from '@nyanpasu/ui/launcher-menu'
+import { useSystemProxyVisible } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
@@ -50,8 +51,13 @@ type ProxyShortcut = 'system' | 'tun' | 'transparent'
 function useSupportedShortcuts(): readonly ProxyShortcut[] {
   const isOpenwrt = useMatchesPlatform('openwrt')
   const isLinux = useMatchesPlatform('linux')
+  const showSystem = useSystemProxyVisible()
   if (isOpenwrt) return []
-  return isLinux ? ['system', 'tun', 'transparent'] : ['system', 'tun']
+  return [
+    ...(showSystem ? (['system'] as const) : []),
+    'tun',
+    ...(isLinux ? (['transparent'] as const) : []),
+  ]
 }
 
 function ProxyShortcutsTiles({ preview }: { preview: boolean }) {
@@ -137,7 +143,7 @@ function ProxyShortcutsConfigForm() {
     supported.includes(button),
   )
   const buttonsLabel =
-    visibleButtons.length === supported.length
+    supported.length > 1 && visibleButtons.length === supported.length
       ? m.dashboard_widget_proxy_shortcuts_config_both()
       : visibleButtons
           .map((button) =>

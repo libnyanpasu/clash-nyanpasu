@@ -126,7 +126,7 @@ export default function SettingsNavigate() {
           description={m.settings_label_proxy_description()}
         />
 
-        <Platform unless="openwrt">
+        <Platform unless={['mobile', 'openwrt']}>
           {canOpenService && (
             <SettingsNavigationItem
               to="/main/settings/system/service"
@@ -208,7 +208,7 @@ export default function SettingsNavigate() {
           description={m.settings_label_user_interface_description()}
         />
 
-        <Platform unless="openwrt">
+        <Platform unless={['mobile', 'openwrt']}>
           <SettingsNavigationItem
             to="/main/settings/nyanpasu/tray"
             color="cyan"
@@ -216,9 +216,7 @@ export default function SettingsNavigate() {
             label={m.settings_label_tray()}
             description={m.settings_label_tray_description()}
           />
-        </Platform>
 
-        <Platform unless="openwrt">
           <SettingsNavigationItem
             to="/main/settings/nyanpasu/widget"
             color="green"
@@ -226,9 +224,7 @@ export default function SettingsNavigate() {
             label={m.settings_label_widget()}
             description={m.settings_label_widget_description()}
           />
-        </Platform>
 
-        <Platform unless="openwrt">
           <SettingsNavigationItem
             to="/main/settings/nyanpasu/shortcuts"
             color="neutral"
@@ -274,23 +270,27 @@ export default function SettingsNavigate() {
           />
         )}
 
-        <RequireCapability command="set_remote_access">
-          <SettingsNavigationItem
-            to="/main/settings/nyanpasu/remote-access"
-            color="green"
-            icon={<RouterRounded />}
-            label={m.settings_label_remote_access()}
-            description={m.settings_label_remote_access_description()}
-          />
-        </RequireCapability>
+        <Platform unless="mobile">
+          <RequireCapability command="set_remote_access">
+            <SettingsNavigationItem
+              to="/main/settings/nyanpasu/remote-access"
+              color="green"
+              icon={<RouterRounded />}
+              label={m.settings_label_remote_access()}
+              description={m.settings_label_remote_access_description()}
+            />
+          </RequireCapability>
+        </Platform>
 
-        <SettingsNavigationItem
-          to="/main/settings/nyanpasu/integrations"
-          color="blue"
-          icon={<HubRounded />}
-          label={m.settings_label_integrations()}
-          description={m.settings_label_integrations_description()}
-        />
+        <Platform when={['desktop', 'browser']}>
+          <SettingsNavigationItem
+            to="/main/settings/nyanpasu/integrations"
+            color="blue"
+            icon={<HubRounded />}
+            label={m.settings_label_integrations()}
+            description={m.settings_label_integrations_description()}
+          />
+        </Platform>
       </NavigationListGroup>
 
       <NavigationListGroup label={m.settings_group_about()}>

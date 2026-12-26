@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ctrlButtonVariants } from '@/components/window/window-control'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   ActivityEntryButton,
   Drawer,
@@ -49,16 +50,50 @@ export function useRunningTasks() {
   return selectRunningTasks(state, Date.now())
 }
 
-export function ActivityEntry() {
+export function useActivityAttention() {
   const state = useActivity()
-  const publish = usePublish()
-  const mobile = useIsMobile()
-  const running = useRunningTasks()
-  const progress = running.length === 1 ? running[0].progress : undefined
   const count = selectAttentionCount(state)
   const unread =
     state.notices.some((n) => n.seenRevision < n.revision) ||
     state.tasks.some((t) => !pending(t) && !t.seen)
+  return { count, unread }
+}
+
+/** The panel as a bottom sheet, opened through the activity state. */
+export function ActivityDrawer() {
+  const state = useActivity()
+  const publish = usePublish()
+
+  return (
+    <Drawer
+      open={state.open}
+      onOpenChange={(open) => publish({ type: 'panel', open })}
+    >
+      <DrawerContent
+        aria-describedby={undefined}
+        className="bg-surface-container-low dark:bg-surface-container max-h-[82dvh]"
+      >
+        <DrawerHandle aria-label={m.common_close()} />
+        <DrawerTitle className="sr-only">{m.activity_title()}</DrawerTitle>
+        <ActivityPanel
+          running={selectPanelTasks(state, Date.now())}
+          surface="solid"
+        />
+      </DrawerContent>
+    </Drawer>
+  )
+}
+
+export function ActivityEntry() {
+  const state = useActivity()
+  const publish = usePublish()
+  const mobile = useIsMobile()
+  // The mobile app's layout owns the drawer: a notice can open the panel on a
+  // page that shows no entry.
+  const isMobileApp = useMatchesPlatform('mobile')
+  const running = useRunningTasks()
+  const progress = running.length === 1 ? running[0].progress : undefined
+  const { count, unread } = useActivityAttention()
   const setOpen = (open: boolean) => publish({ type: 'panel', open })
   const entry = (
     <ActivityEntryButton
@@ -75,29 +110,15 @@ export function ActivityEntry() {
         state.open &&
           'bg-on-primary-container/20 text-on-primary-container hover:bg-on-primary-container/20',
       )}
-      onClick={mobile ? () => setOpen(true) : undefined}
+      onClick={mobile || isMobileApp ? () => setOpen(true) : undefined}
     />
   )
-  const panel = (
-    <ActivityPanel
-      running={selectPanelTasks(state, Date.now())}
-      surface={mobile ? 'solid' : 'glass'}
-    />
-  )
+  if (isMobileApp) return entry
   if (mobile)
     return (
       <>
         {entry}
-        <Drawer open={state.open} onOpenChange={setOpen}>
-          <DrawerContent
-            aria-describedby={undefined}
-            className="bg-surface-container-low dark:bg-surface-container max-h-[82dvh]"
-          >
-            <DrawerHandle aria-label={m.common_close()} />
-            <DrawerTitle className="sr-only">{m.activity_title()}</DrawerTitle>
-            {panel}
-          </DrawerContent>
-        </Drawer>
+        <ActivityDrawer />
       </>
     )
   return (
@@ -114,7 +135,10 @@ export function ActivityEntry() {
         )}
         aria-label={m.activity_title()}
       >
-        {panel}
+        <ActivityPanel
+          running={selectPanelTasks(state, Date.now())}
+          surface="glass"
+        />
       </PopoverContent>
     </Popover>
   )

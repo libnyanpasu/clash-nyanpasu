@@ -219,7 +219,7 @@ function RouteComponent() {
 
         <ProxyRouting />
 
-        <Platform unless="openwrt">
+        <Platform unless={['mobile', 'openwrt']}>
           <RequireCapability command="patch_system_settings">
             <ProxyGuardEntry />
           </RequireCapability>
@@ -229,7 +229,7 @@ function RouteComponent() {
           <NetworkRulesEntry />
         </PlatformDesktop>
 
-        <Platform unless="openwrt">
+        <Platform unless={['mobile', 'openwrt']}>
           <RequireCapability command="get_sys_proxy">
             <CurrentProxy />
           </RequireCapability>

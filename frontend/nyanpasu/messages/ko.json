@@ -269,6 +269,7 @@
   "settings_system_proxy_rule_mode_label": "규칙 모드",
   "settings_system_proxy_direct_mode_label": "다이렉트 모드",
   "settings_system_proxy_tun_mode_label": "TUN 모드",
+  "settings_system_proxy_tun_mode_unsupported": "이 앱은 아직 기기의 트래픽을 가로챌 수 없습니다.",
   "settings_system_proxy_proxy_guard_label": "프록시 가드",
   "settings_system_proxy_proxy_guard_switch_label": "시스템 프록시 가드",
   "settings_system_proxy_proxy_guard_switch_description": "시스템 프록시 설정을 계속 감시하다가 다른 앱이 바꾸면 자동으로 되돌립니다.",

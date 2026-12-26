@@ -9,9 +9,9 @@ import {
 import { Switch } from '@nyanpasu/ui/switch'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
-import { rpc } from '@/services/rpc'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useProfile } from '@nyanpasu/query'
+import { openExternal } from '../../../../_modules/open-external'
 
 export default function FieldFilterRow({
   name,
@@ -36,7 +36,7 @@ export default function FieldFilterRow({
   })
 
   const handleOpen = useLockFn(async () => {
-    await rpc.openThat(url)
+    await openExternal(url)
   })
 
   return (

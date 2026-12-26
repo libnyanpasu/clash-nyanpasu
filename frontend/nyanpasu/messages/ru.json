@@ -247,6 +247,7 @@
   "settings_system_proxy_rule_mode_label": "Режим правил",
   "settings_system_proxy_direct_mode_label": "Прямой режим",
   "settings_system_proxy_tun_mode_label": "TUN режим",
+  "settings_system_proxy_tun_mode_unsupported": "Это приложение пока не может перехватывать трафик устройства.",
   "settings_system_proxy_proxy_guard_label": "Охрана прокси",
   "settings_system_proxy_proxy_guard_switch_label": "Системный прокси",
   "settings_system_proxy_proxy_guard_switch_description": "После включения, системный прокси будет автоматически обнаруживать настройки прокси и автоматически изменять их на настройки в программе",

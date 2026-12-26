@@ -19,6 +19,7 @@ mod profile_content;
 mod recovery;
 mod service_recovery;
 mod startup;
+mod synced_profiles;
 mod validation;
 
 use super::{super::NyanpasuClient, *};

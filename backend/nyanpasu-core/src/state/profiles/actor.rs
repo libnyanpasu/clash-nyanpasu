@@ -244,6 +244,8 @@ pub enum ProfilesActorMessage {
     },
     Replace {
         profiles: Profiles,
+        /// Refuses the replacement once the catalog has moved past this version.
+        expected: Option<Version>,
         attribution: crate::state::mutation::ports::Attribution,
         reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
@@ -1919,10 +1921,20 @@ impl Actor for ProfilesActor {
             }
             ProfilesActorMessage::Replace {
                 profiles: next,
+                expected,
                 attribution,
                 reply,
             } => {
+                let actual = state.manager.snapshot_handle().load().version;
                 let result = Self::run_state_write(&myself, state, move |profiles| {
+                    if let Some(expected) = expected.filter(|expected| *expected != actual) {
+                        return Err(ProfilesError::VersionConflict {
+                            expected: *expected.as_ref(),
+                            actual: *actual.as_ref(),
+                            cleanup_failures: Vec::new(),
+                            candidate_snapshot_id: None,
+                        });
+                    }
                     // Client-supplied documents must not reset the server-owned
                     // materialization recovery generation; state writes bump once.
                     profiles.current = next.current;

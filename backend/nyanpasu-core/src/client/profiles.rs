@@ -397,18 +397,21 @@ impl ProfilesClient {
 
     #[allow(dead_code)]
     pub async fn replace(&self, profiles: Profiles) -> Result<CommitReport, ProfilesError> {
-        self.replace_for(profiles, Default::default()).await
+        self.replace_for(profiles, None, Default::default()).await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
+    /// [`Self::replace`] on behalf of `attribution`, unless the catalog moved past
+    /// `expected`.
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
+        expected: Option<nyanpasu_state_engine::Version>,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<CommitReport, ProfilesError> {
         self.call(
             |reply| ProfilesActorMessage::Replace {
                 profiles,
+                expected,
                 attribution,
                 reply,
             },

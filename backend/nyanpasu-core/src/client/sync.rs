@@ -214,10 +214,12 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncClash);
-        Ok(match self.clash.replace_for(next, by).await {
-            Ok(_) => ApplyOutcome::Committed { deferred: false },
-            Err(error) => outcome_from_config(&error),
-        })
+        Ok(
+            match self.clash.replace_for(next, Some(expected), by).await {
+                Ok(_) => ApplyOutcome::Committed { deferred: false },
+                Err(error) => outcome_from_config(&error),
+            },
+        )
     }
 
     async fn apply_profiles(
@@ -237,21 +239,24 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
-        Ok(match self.profiles.replace_for(next, by).await {
-            Ok(report) => {
-                // A committed catalog whose runtime application is deferred still
-                // saved the source, so the baseline may advance; the deferral is
-                // reported as a degradation, not as a failed commit.
-                let deferred = report.runtime_degradations.iter().any(|degradation| {
-                    matches!(
+        Ok(
+            match self.profiles.replace_for(next, Some(expected), by).await {
+                Ok(report) => {
+                    // A committed catalog whose runtime application is deferred still
+                    // saved the source, so the baseline may advance; the deferral is
+                    // reported as a degradation, not as a failed commit.
+                    let deferred =
+                        report.runtime_degradations.iter().any(|degradation| {
+                            matches!(
                         degradation.reason,
                         nyanpasu_runtime_values::runtime::DegradationReason::RuntimeDeferred { .. }
                     )
-                });
-                ApplyOutcome::Committed { deferred }
-            }
-            Err(error) => outcome_from_profiles(&error),
-        })
+                        });
+                    ApplyOutcome::Committed { deferred }
+                }
+                Err(error) => outcome_from_profiles(&error),
+            },
+        )
     }
 
     async fn active_profile(&self) -> Option<String> {

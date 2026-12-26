@@ -27,7 +27,9 @@ export function SectionHeader({
   const title = (
     <WindowTitle>
       <h1
-        className="text-on-primary-container text-base font-bold text-nowrap"
+        // `!` overrides unlayered normalize.css `:where(h1)` (font-size: 2em,
+        // margin-block: 0.67em), which beats Tailwind's `@layer utilities`.
+        className="text-on-primary-container m-0! text-base! font-bold text-nowrap"
         data-slot="section-header-title"
         data-tauri-drag-region
       >

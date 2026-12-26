@@ -190,6 +190,30 @@ Oxlint enforces this boundary with `no-restricted-imports`: `radix-ui` and
 This prevents bypassing project styling; it cannot judge Material You fidelity or
 whether a new component should have reused an existing one.
 
+### Account for unlayered normalize.css rules
+
+Both `frontend/nyanpasu/src/main.tsx` and `frontend/gallery/src/main.tsx` import
+`@csstools/normalize.css/normalize.css` and `@csstools/normalize.css/opinionated.css`
+outside any CSS cascade layer. Under CSS Cascade Layers, unlayered rules override
+every rule inside Tailwind v4's `@layer utilities` regardless of selector
+specificity—even zero-specificity `:where(...)` selectors:
+
+- `:where(h1)` forces `font-size: 2em` and `margin-block: 0.67em`, overriding
+  plain utilities like `text-base` and `m-0`.
+- `::-webkit-input-placeholder` forces `color: inherit; opacity: 0.54`,
+  overriding plain placeholder color utilities.
+- `:where(html)`, `:where(small)`, `:where(code, kbd, pre, samp)`, and
+  `:where(dialog)` similarly outrank layered utilities.
+
+When styling affected elements (such as `<h1>` headings) with Tailwind utilities
+while `normalize.css` remains unlayered, append `!` to the overridden utilities
+(for example `m-0! text-base!`) with a brief comment explaining why, or use a
+non-heading element when heading semantics are unnecessary. Browser tests that
+assert heading typography or other styles affected by `normalize.css` should
+import `@csstools/normalize.css/normalize.css` and
+`@csstools/normalize.css/opinionated.css` too; importing only `tailwind.css`
+will hide this cascade bug.
+
 ## Compose components around their responsibilities
 
 - For compound controls, keep the meaningful parts visible in JSX and follow the

@@ -4,6 +4,10 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { ResizeObserver } from '@juggle/resize-observer'
 // Styles
+// NOTE: Loaded unlayered (kept for WebKit font rendering), so these rules beat
+// Tailwind v4 `@layer utilities` regardless of specificity—e.g. `:where(h1)`
+// enforces `font-size: 2em` / `margin-block: 0.67em` unless overridden with `!`.
+// See docs/development/typescript.md#account-for-unlayered-normalizecss-rules.
 import '@csstools/normalize.css/normalize.css'
 import '@csstools/normalize.css/opinionated.css'
 import '@fontsource-variable/inter'

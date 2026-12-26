@@ -315,7 +315,7 @@ impl Harness {
     }
 }
 
-fn test_delay() -> TrayMenuCommand {
+fn test_latency() -> TrayMenuCommand {
     TrayMenuCommand::TestDelay {
         group: "Proxy".into(),
     }
@@ -413,8 +413,8 @@ async fn a_menu_that_cannot_be_shown_is_reported() {
 async fn a_delay_test_shows_until_it_is_done_and_runs_once() {
     let mut harness = Harness::new().await;
     harness.open().await;
-    harness.choose(1, &test_delay());
-    harness.choose(1, &test_delay());
+    harness.choose(1, &test_latency());
+    harness.choose(1, &test_latency());
     let mut steps = [harness.next().await, harness.next().await];
     steps.sort_by_key(|step| matches!(step, Step::Updated { .. }));
     let updated = |testing, failed| Step::Updated {
@@ -422,7 +422,7 @@ async fn a_delay_test_shows_until_it_is_done_and_runs_once() {
         testing,
         failed,
     };
-    assert_eq!(steps, [Step::Ran(test_delay()), updated(true, false)]);
+    assert_eq!(steps, [Step::Ran(test_latency()), updated(true, false)]);
 
     harness
         .outcomes

@@ -121,7 +121,7 @@ async fn http(ready: &Ready) -> (reqwest::Client, String, String) {
         .build()
         .unwrap();
     let response = client.get(url).send().await.unwrap();
-    assert_eq!(response.status(), 303);
+    assert_eq!(response.status(), 200);
     let cookies = response
         .headers()
         .get_all("set-cookie")

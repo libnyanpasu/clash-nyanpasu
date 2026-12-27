@@ -66,6 +66,7 @@ test('the ordinary core and service status read only the safe summaries', async 
       status: 'Running',
       startAt: 42,
       type: 'service',
+      handingOff: false,
       controller: 'UnixSocket',
     })
   await expect

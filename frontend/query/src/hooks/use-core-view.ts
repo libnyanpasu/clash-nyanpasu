@@ -9,6 +9,7 @@ import { invokeQuery } from '../ipc/query-options'
 import { useServiceStatus } from '../ipc/use-service-status'
 import { useClashSettings, useSetting } from '../ipc/use-settings'
 import { useQueryApi } from '../provider/rpc-provider'
+import { useServiceModeSwitching } from './use-service-mode'
 import { deriveServiceView, type ServiceView } from './use-service-view'
 
 export type CoreViewKind =
@@ -248,6 +249,10 @@ export function useCoreView() {
 
   const { data: serviceStatus } = useServiceStatus()
 
+  const switching = useServiceModeSwitching()
+  const hostSwitching =
+    switching || summaryQuery.data?.connectivity.kind === 'handing_off'
+
   const { value: enableSystemProxy } = useSetting('enable_system_proxy')
 
   const { data: clashSettings, dataUpdatedAt: settingsReadAt } =
@@ -287,8 +292,9 @@ export function useCoreView() {
         modeEnabled: serviceMode.value ?? undefined,
         coreHost: summaryQuery.data?.host,
         service: serviceStatus,
+        hostSwitching,
       }),
-    [serviceMode.value, summaryQuery.data?.host, serviceStatus],
+    [serviceMode.value, summaryQuery.data?.host, serviceStatus, hostSwitching],
   )
 
   const view = useMemo(

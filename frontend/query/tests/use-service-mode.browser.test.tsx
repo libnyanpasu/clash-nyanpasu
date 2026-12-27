@@ -2,7 +2,10 @@ import { expect, test } from 'vitest'
 import { renderHook } from 'vitest-browser-react'
 import type { MutationOutcome } from '@nyanpasu/rpc/types'
 import { MutationCache, QueryClient } from '@tanstack/react-query'
-import { useServiceMode } from '../src/hooks/use-service-mode'
+import {
+  useServiceMode,
+  useServiceModeSwitching,
+} from '../src/hooks/use-service-mode'
 import { createTestRpc, rpcWrapper } from './rpc-test-utils'
 
 const degraded: MutationOutcome<null> = {
@@ -124,4 +127,44 @@ test('service mode mutation waits for config readback', async ({
   })
   expect(hook.result.current.value).toBe(true)
   expect(hook.result.current.isPending).toBe(false)
+})
+
+test('other readers see service mode switching until the save ends', async ({
+  onTestFinished,
+}) => {
+  let release = () => {}
+  const saving = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const testRpc = createTestRpc({
+    get_app_settings: () => ({ enable_service_mode: false }),
+    set_service_mode: async () => {
+      await saving
+      return degraded
+    },
+  })
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  })
+  const wrapper = rpcWrapper(testRpc.rpc, client)
+  const writer = await renderHook(useServiceMode, { wrapper })
+  const reader = await renderHook(useServiceModeSwitching, { wrapper })
+  onTestFinished(async () => {
+    release()
+    await writer.unmount()
+    await reader.unmount()
+    client.clear()
+    testRpc.rpc.dispose()
+  })
+  expect(reader.result.current).toBe(false)
+
+  const mutation = writer.result.current.mutate(true)
+  await expect.poll(() => reader.result.current).toBe(true)
+
+  release()
+  await mutation
+  await expect.poll(() => reader.result.current).toBe(false)
 })

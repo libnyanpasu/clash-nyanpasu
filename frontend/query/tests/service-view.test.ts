@@ -252,3 +252,16 @@ describe('deriveServiceView', () => {
     expect(emptyBundled.requiredVersion).toBeNull()
   })
 })
+
+test('a local host is not a fallback while the core is being moved', () => {
+  const input = {
+    modeEnabled: true,
+    coreHost: 'local',
+    service: undefined,
+  } as const
+
+  expect(deriveServiceView(input).fallback).toBe(true)
+  expect(deriveServiceView({ ...input, hostSwitching: true }).fallback).toBe(
+    false,
+  )
+})

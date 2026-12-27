@@ -1,7 +1,18 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { invokeMutation } from '../ipc/query-options'
 import { useSetting } from '../ipc/use-settings'
 import { useQueryApi } from '../provider/rpc-provider'
+
+/** Whether this client is saving service mode, which also moves the core. */
+export function useServiceModeSwitching() {
+  const { mutationKey } = useQueryApi().mutations.setServiceMode()
+
+  return useIsMutating({ mutationKey }) > 0
+}
 
 /** Writes service mode through its dedicated command and waits for saved values. */
 export function useServiceMode() {
@@ -23,6 +34,10 @@ export function useServiceMode() {
         }),
         queryClient.invalidateQueries({
           queryKey: api.queries.getAppConfig().queryKey,
+        }),
+        // The switch ends on the host the core moved to, not the cached one.
+        queryClient.invalidateQueries({
+          queryKey: api.queries.getCoreStatusSummary().queryKey,
         }),
       ]),
   })

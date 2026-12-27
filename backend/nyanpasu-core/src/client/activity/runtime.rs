@@ -111,6 +111,8 @@ impl Runtime {
     }
 
     fn delay(&mut self, actor: &ActorRef<Message>, log: &Log, fact: NoticeFact, seconds: u64) {
+        self.pending
+            .retain(|t| t.fact.key != fact.key || t.fact.message == fact.message);
         if self.pending.iter().any(|t| t.fact.key == fact.key)
             || log
                 .full
@@ -228,7 +230,23 @@ impl Runtime {
         let message = match self.service {
             Some(ServicePhase::Exhausted) => Text::ServiceExhausted,
             Some(ServicePhase::Incompatible) if self.mode => Text::ServiceIncompatible,
-            _ if self.mode && self.local_running => Text::ServiceFallback,
+            // The preference is saved before the core moves, so a local core is only
+            // a fallback once it stays local.
+            _ if self.mode && self.local_running => {
+                self.delay(
+                    actor,
+                    log,
+                    NoticeFact::new(
+                        key,
+                        Source::Service,
+                        Severity::Warning,
+                        Text::ServiceFallback,
+                        vec![Action::Service],
+                    ),
+                    5,
+                );
+                return;
+            }
             Some(ServicePhase::Restarting) => {
                 self.delay(
                     actor,
@@ -369,6 +387,61 @@ mod tests {
         assert!(
             matches!(&log.full.history[0].item,HistoryItem::Notice{notice} if notice.id==id && notice.message==Text::Recovered{attempts:2})
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_core_moving_to_the_service_is_not_a_fallback() {
+        let shutdown = CancellationToken::new();
+        let tasks = TaskTracker::new();
+        let client = ActivityLogClient::spawn(
+            ActivityArgs {
+                shutdown: shutdown.clone(),
+                events: None,
+                notifications: None,
+                notifications_enabled: false,
+            },
+            &tasks,
+        )
+        .await
+        .unwrap();
+        let core = client.reporter(Producer::Core);
+        let running = |generation, local| {
+            core.report(Observation::Runtime(Input::Core {
+                generation,
+                connected: true,
+                degraded: false,
+                local,
+                state: Some(Core::Running { epoch: generation }),
+                healthy: Some(true),
+            }))
+        };
+        let messages = async || {
+            let snapshot = client.call(Message::Snapshot).await.unwrap();
+            snapshot
+                .notices
+                .into_iter()
+                .map(|notice| notice.message)
+                .collect::<Vec<_>>()
+        };
+
+        running(1, true);
+        core.service_mode(true);
+        assert_eq!(messages().await, []);
+        running(2, false);
+        messages().await;
+        tokio::time::advance(Duration::from_secs(5)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(messages().await, []);
+
+        running(3, true);
+        messages().await;
+        tokio::time::advance(Duration::from_secs(5)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(messages().await, [Text::ServiceFallback]);
+
+        shutdown.cancel();
+        tasks.close();
+        tasks.wait().await;
     }
 
     #[tokio::test(start_paused = true)]

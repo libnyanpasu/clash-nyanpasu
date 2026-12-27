@@ -299,12 +299,9 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
 
-    let changes = completed_changes(&plan, &outcomes);
-    report.pushed = changes.pushed;
-    report.pulled = changes.pulled;
-    report.merged = changes.merged;
     status.progress = None;
     let outcome = graded(&report, SyncOutcome::Synced);
+    let changes = completed_changes(&plan, &outcomes);
     finish(&mut report, status, outcome, changes);
     Ok(report)
 }
@@ -431,12 +428,10 @@ fn completed_changes(plan: &Plan, outcomes: &BTreeMap<LogicalPath, ApplyOutcome>
 
 /// `clean`, unless an owner moved during the cycle or an item is blocked.
 fn graded(report: &CycleReport, clean: SyncOutcome) -> SyncOutcome {
-    if report.replan {
-        SyncOutcome::Failed
-    } else if report.blocked.is_empty() {
-        clean
-    } else {
-        SyncOutcome::Degraded
+    match (report.replan, report.blocked.is_empty()) {
+        (true, _) => SyncOutcome::Failed,
+        (false, true) => clean,
+        (false, false) => SyncOutcome::Degraded,
     }
 }
 
@@ -461,7 +456,7 @@ fn finish_unchanged(
     Ok(())
 }
 
-/// Leaves the status idle with the outcome the report carries.
+/// Leaves the status idle with the same outcome and counts as the report.
 fn finish(
     report: &mut CycleReport,
     status: &mut SyncStatus,
@@ -469,6 +464,9 @@ fn finish(
     changes: SyncChanges,
 ) {
     report.outcome = Some(outcome);
+    report.pushed = changes.pushed;
+    report.pulled = changes.pulled;
+    report.merged = changes.merged;
     status.phase = SyncPhase::Idle;
     status.last_result = report.outcome;
     status.last_changes = Some(changes);

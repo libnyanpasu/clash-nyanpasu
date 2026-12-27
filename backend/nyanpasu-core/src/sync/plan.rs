@@ -327,11 +327,6 @@ impl<'a> Catalogs<'a> {
             remote: side(remote, input.remote),
         })
     }
-
-    /// The entries of the local catalog, then those of the remote one.
-    fn entries(&self) -> impl Iterator<Item = (&String, &CatalogEntry)> {
-        self.local.entries.iter().chain(&self.remote.entries)
-    }
 }
 
 fn catalog_unit(uid: &str) -> String {
@@ -479,7 +474,7 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
         let followers = group.into_iter().filter(|uid| pinned != Some(*uid));
         rules.decide(followers, choice);
     }
-    let uids: BTreeSet<&String> = catalogs.entries().map(|(uid, _)| uid).collect();
+    let uids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).collect();
     for uid in uids {
         settle_files(&mut rules, input, &catalogs, uid);
     }
@@ -491,9 +486,12 @@ fn unnamed_files(
     input: &PlanInput<'_>,
     catalogs: &Catalogs<'_>,
 ) -> BTreeMap<LogicalPath, FileRule> {
-    let named: BTreeSet<LogicalPath> = catalogs
-        .entries()
-        .filter_map(|(_, entry)| file_of(entry))
+    let Catalogs { local, remote, .. } = catalogs;
+    let named: BTreeSet<LogicalPath> = local
+        .entries
+        .values()
+        .chain(remote.entries.values())
+        .filter_map(file_of)
         .collect();
     let unnamed = input
         .remote
@@ -513,8 +511,11 @@ fn unnamed_files(
 
 /// The profiles whose entry on either side names one of `files`.
 fn profiles_naming<'a>(files: &BTreeSet<&str>, catalogs: &'a Catalogs<'_>) -> BTreeSet<&'a str> {
-    catalogs
-        .entries()
+    let Catalogs { local, remote, .. } = catalogs;
+    local
+        .entries
+        .iter()
+        .chain(&remote.entries)
         .filter(|(_, entry)| {
             entry
                 .file

@@ -11,9 +11,11 @@ use nyanpasu_config::{
     sync::ConflictPolicy,
 };
 use nyanpasu_contracts::sync::test_support::MemoryRemoteStore;
+use nyanpasu_paths::LogicalPath;
 use nyanpasu_runtime_values::sync::{ConflictChoice, SyncConflictKind, SyncOutcome};
 
 use super::{ApplyOutcome, Device, owner_device, resolution, store};
+use crate::sync::commit::CommitItem;
 
 const FILE: &str = "shared.yaml";
 
@@ -350,6 +352,33 @@ async fn different_profiles_claiming_one_path_settle_as_a_single_choice() {
 }
 
 #[tokio::test]
+async fn an_unpublished_active_profile_never_gives_its_path_to_the_vault() {
+    for policy in [ConflictPolicy::RemoteWins, ConflictPolicy::Manual] {
+        let vault = store();
+        let publisher = owner_device(&vault, "remote");
+        publisher.add_local_profile(FILE);
+        publisher.put_file(FILE, b"remote\n");
+        publisher.sync(&vault).await;
+        let mut device = owner_device(&vault, "local");
+        device.settings.conflict_policy = policy;
+        device.add_local_profile("other.yaml");
+        device.put_file("other.yaml", b"local\n");
+        move_file(&device, "pother", FILE);
+        device.portable.documents.lock().unwrap().profiles.current =
+            Some(ProfileId("pother".to_owned()));
+        let mut report = device.sync(&vault).await;
+        assert_eq!(report.conflicts.len(), 1, "{policy:?}: {report:?}");
+        if policy == ConflictPolicy::Manual {
+            let client = device.client(&vault).await;
+            let choice = resolution(&report.conflicts[0], ConflictChoice::Remote);
+            report = client.resolve_conflicts(vec![choice]).await.unwrap();
+            assert_eq!(report.conflicts.len(), 1, "{report:?}");
+        }
+        assert_profile(&device, "pother", FILE, b"local\n");
+    }
+}
+
+#[tokio::test]
 async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
     for active in [false, true] {
         let vault = store();
@@ -373,6 +402,13 @@ async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
         assert_eq!(device.sync(&vault).await.conflicts, pending.conflicts);
         assert_profile(&publisher, "pother", FILE, b"same\n");
         let client = device.client(&vault).await;
+        if active {
+            // The core runs this profile, so only restoring it is a choice.
+            let decision = resolution(&pending.conflicts[0], ConflictChoice::Remote);
+            let refused = client.resolve_conflicts(vec![decision]).await.unwrap();
+            assert_eq!(refused.conflicts, pending.conflicts);
+            assert_profile(&device, "pshared", FILE, b"base\n");
+        }
         let decision = resolution(&pending.conflicts[0], ConflictChoice::Local);
         let settled = client.resolve_conflicts(vec![decision]).await.unwrap();
         assert!(settled.conflicts.is_empty(), "{settled:?}");
@@ -512,7 +548,6 @@ async fn a_skipped_file_cannot_be_published_under_a_new_owner() {
 #[tokio::test]
 async fn an_icon_conflict_does_not_roll_back_a_subscription_after_a_fork() {
     use nyanpasu_contracts::sync::RemoteStore as _;
-    use nyanpasu_paths::LogicalPath;
 
     let vault = store();
     let icon = LogicalPath::parse("icons/tun.png").unwrap();
@@ -552,6 +587,8 @@ async fn a_move_decision_expires_when_the_destination_changes() {
     peer.put_file(FILE, b"remote\n");
     peer.sync(&vault).await;
     let pending = local.sync(&vault).await;
+    // The choice covers both paths, not only the file the peer edited.
+    assert_eq!(pending.conflicts[0].unit, "owner");
     let choice = resolution(&pending.conflicts[0], ConflictChoice::Remote);
     local.put_file("moved.yaml", b"later\n");
     let client = local.client(&vault).await;
@@ -701,6 +738,83 @@ async fn a_file_missing_from_disk_is_restored_while_its_profile_exists() {
         assert_eq!(held(&publisher), after(edit, "remote"));
         assert_eq!(held(&device), after(edit, "remote"));
     }
+}
+
+async fn head_row(vault: &MemoryRemoteStore) -> Option<CommitItem> {
+    let commits = crate::sync::engine::list_commits(vault).await.unwrap();
+    commits[0].items.get(&file_path()).cloned()
+}
+
+fn file_path() -> LogicalPath {
+    LogicalPath::parse(&format!("profiles/{FILE}")).unwrap()
+}
+
+#[tokio::test]
+async fn a_file_missing_from_the_vault_is_restored_while_its_profile_exists() {
+    let vault = store();
+    let [_publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+    super::commit_elsewhere(&vault, |_, items| {
+        items.remove(&file_path()).unwrap();
+    })
+    .await;
+    let report = device.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
+    let joining = owner_device(&vault, "joining");
+    joining.sync(&vault).await;
+    for peer in [&device, &joining] {
+        assert_eq!(held(peer), after(Edit::Nothing, ""));
+    }
+}
+
+/// A file no catalog names has no profile to belong to. A device removes the
+/// ones it once agreed on, and leaves the others as they are.
+#[tokio::test]
+async fn a_file_no_profile_names_is_removed_only_by_a_device_that_held_it() {
+    let vault = store();
+    let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&publisher, Edit::Content, "remote");
+    publisher.sync(&vault).await;
+    let orphan = head_row(&vault).await.unwrap();
+    perform(&publisher, Edit::Delete, "remote");
+    publisher.sync(&vault).await;
+    super::commit_elsewhere(&vault, |_, items| {
+        items.insert(file_path(), orphan.clone());
+    })
+    .await;
+
+    let joining = owner_device(&vault, "joining");
+    joining.sync(&vault).await;
+    let idle = joining.sync(&vault).await;
+    assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate), "{idle:?}");
+    assert_eq!(joining.read_file(FILE), None);
+    assert_eq!(head_row(&vault).await, Some(orphan));
+
+    perform(&device, Edit::Delete, "local");
+    let removed = device.sync(&vault).await;
+    assert!(removed.conflicts.is_empty(), "{removed:?}");
+    let row = head_row(&vault).await;
+    assert!(!matches!(row, Some(CommitItem::Live(_))), "{row:?}");
+}
+
+/// Joining adopts the vault's fields, but this one also replaces a local file.
+#[tokio::test]
+async fn joining_asks_before_a_subscription_replaces_a_local_file() {
+    let vault = store();
+    let publisher = owner_device(&vault, "remote");
+    publisher.add_local_profile(FILE);
+    perform(&publisher, Edit::Subscribe, "remote");
+    publisher.sync(&vault).await;
+    let device = owner_device(&vault, "local");
+    device.add_local_profile(FILE);
+    perform(&device, Edit::Content, "local");
+    let pending = device.sync(&vault).await;
+    assert_eq!(pending.conflicts.len(), 1, "{pending:?}");
+    assert_eq!(held(&device), after(Edit::Content, "local"));
+    let client = device.client(&vault).await;
+    let choice = resolution(&pending.conflicts[0], ConflictChoice::Remote);
+    let settled = client.resolve_conflicts(vec![choice]).await.unwrap();
+    assert!(settled.conflicts.is_empty(), "{settled:?}");
+    assert_eq!(held(&device), after(Edit::Subscribe, "remote"));
 }
 
 #[tokio::test]

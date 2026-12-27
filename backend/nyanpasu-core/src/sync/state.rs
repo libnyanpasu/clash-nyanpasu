@@ -100,6 +100,22 @@ pub struct LoadedState {
 pub trait SyncStateStore: Send + Sync + 'static {
     fn load(&self) -> Result<LoadedState, StateError>;
 
+    fn save_cycle(
+        &self,
+        state: &LoadedState,
+        conflicts: &[nyanpasu_runtime_values::sync::SyncConflict],
+        blocked: &[BlockedRecord],
+    ) -> Result<(), StateError> {
+        self.save_baseline(&state.meta, &state.baseline, &state.baseline_documents)?;
+        if state.conflicts != conflicts {
+            self.save_conflicts(conflicts)?;
+        }
+        if state.blocked != blocked {
+            self.save_blocked(blocked)?;
+        }
+        Ok(())
+    }
+
     /// Replaces the baseline and its merge documents in one transaction.
     fn save_baseline(
         &self,
@@ -219,6 +235,28 @@ impl SyncStateStore for RedbSyncStateStore {
         })
     }
 
+    fn save_cycle(
+        &self,
+        state: &LoadedState,
+        conflicts: &[nyanpasu_runtime_values::sync::SyncConflict],
+        blocked: &[BlockedRecord],
+    ) -> Result<(), StateError> {
+        let write = self.database.begin_write().context(TransactionSnafu)?;
+        write_baseline(
+            &write,
+            &state.meta,
+            &state.baseline,
+            &state.baseline_documents,
+        )?;
+        if state.conflicts != conflicts {
+            write_records(&write, CONFLICTS, CONFLICTS_KEY, conflicts)?;
+        }
+        if state.blocked != blocked {
+            write_records(&write, BLOCKED, BLOCKED_KEY, blocked)?;
+        }
+        write.commit().context(CommitSnafu)
+    }
+
     fn save_baseline(
         &self,
         meta: &SyncMeta,
@@ -226,34 +264,8 @@ impl SyncStateStore for RedbSyncStateStore {
         documents: &BTreeMap<LogicalPath, PortableDocument>,
     ) -> Result<(), StateError> {
         let write = self.database.begin_write().context(TransactionSnafu)?;
-        {
-            let mut table = write.open_table(META).context(TableSnafu)?;
-            let encoded = serde_json::to_vec(meta).context(EncodeSnafu)?;
-            table
-                .insert(META_KEY, encoded.as_slice())
-                .context(StorageSnafu)?;
-        }
-        {
-            let mut table = write.open_table(BASELINE).context(TableSnafu)?;
-            table.retain(|_, _| false).context(StorageSnafu)?;
-            for (logical, item) in baseline {
-                let encoded = serde_json::to_vec(item).context(EncodeSnafu)?;
-                table
-                    .insert(logical.as_str(), encoded.as_slice())
-                    .context(StorageSnafu)?;
-            }
-        }
-        {
-            let mut table = write.open_table(BASELINE_DOCS).context(TableSnafu)?;
-            table.retain(|_, _| false).context(StorageSnafu)?;
-            for (logical, document) in documents {
-                table
-                    .insert(logical.as_str(), document.to_canonical_bytes().as_slice())
-                    .context(StorageSnafu)?;
-            }
-        }
-        write.commit().context(CommitSnafu)?;
-        Ok(())
+        write_baseline(&write, meta, baseline, documents)?;
+        write.commit().context(CommitSnafu)
     }
 
     fn save_conflicts(
@@ -261,29 +273,65 @@ impl SyncStateStore for RedbSyncStateStore {
         conflicts: &[nyanpasu_runtime_values::sync::SyncConflict],
     ) -> Result<(), StateError> {
         let write = self.database.begin_write().context(TransactionSnafu)?;
-        {
-            let mut table = write.open_table(CONFLICTS).context(TableSnafu)?;
-            let encoded = serde_json::to_vec(conflicts).context(EncodeSnafu)?;
-            table
-                .insert(CONFLICTS_KEY, encoded.as_slice())
-                .context(StorageSnafu)?;
-        }
-        write.commit().context(CommitSnafu)?;
-        Ok(())
+        write_records(&write, CONFLICTS, CONFLICTS_KEY, conflicts)?;
+        write.commit().context(CommitSnafu)
     }
 
     fn save_blocked(&self, blocked: &[BlockedRecord]) -> Result<(), StateError> {
         let write = self.database.begin_write().context(TransactionSnafu)?;
-        {
-            let mut table = write.open_table(BLOCKED).context(TableSnafu)?;
-            let encoded = serde_json::to_vec(blocked).context(EncodeSnafu)?;
+        write_records(&write, BLOCKED, BLOCKED_KEY, blocked)?;
+        write.commit().context(CommitSnafu)
+    }
+}
+
+fn write_records<T: Serialize>(
+    write: &redb::WriteTransaction,
+    definition: TableDefinition<'_, &str, &[u8]>,
+    key: &str,
+    records: &[T],
+) -> Result<(), StateError> {
+    let encoded = serde_json::to_vec(records).context(EncodeSnafu)?;
+    write
+        .open_table(definition)
+        .context(TableSnafu)?
+        .insert(key, encoded.as_slice())
+        .context(StorageSnafu)?;
+    Ok(())
+}
+
+fn write_baseline(
+    write: &redb::WriteTransaction,
+    meta: &SyncMeta,
+    baseline: &BTreeMap<LogicalPath, BaselineItem>,
+    documents: &BTreeMap<LogicalPath, PortableDocument>,
+) -> Result<(), StateError> {
+    {
+        let mut table = write.open_table(META).context(TableSnafu)?;
+        let encoded = serde_json::to_vec(meta).context(EncodeSnafu)?;
+        table
+            .insert(META_KEY, encoded.as_slice())
+            .context(StorageSnafu)?;
+    }
+    {
+        let mut table = write.open_table(BASELINE).context(TableSnafu)?;
+        table.retain(|_, _| false).context(StorageSnafu)?;
+        for (logical, item) in baseline {
+            let encoded = serde_json::to_vec(item).context(EncodeSnafu)?;
             table
-                .insert(BLOCKED_KEY, encoded.as_slice())
+                .insert(logical.as_str(), encoded.as_slice())
                 .context(StorageSnafu)?;
         }
-        write.commit().context(CommitSnafu)?;
-        Ok(())
     }
+    {
+        let mut table = write.open_table(BASELINE_DOCS).context(TableSnafu)?;
+        table.retain(|_, _| false).context(StorageSnafu)?;
+        for (logical, document) in documents {
+            table
+                .insert(logical.as_str(), document.to_canonical_bytes().as_slice())
+                .context(StorageSnafu)?;
+        }
+    }
+    Ok(())
 }
 
 /// The baseline state in the shape the planner compares against.
@@ -298,4 +346,40 @@ pub fn baseline_state(baseline: &BTreeMap<LogicalPath, BaselineItem>) -> Portabl
             )
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_refusal_write_cannot_advance_the_cycle_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = RedbSyncStateStore::open(&dir.path().join("sync.redb")).unwrap();
+        let before = store.load().unwrap();
+        let mut next = before.clone();
+        next.meta.baseline_generation = 42;
+        let blocked = BlockedRecord {
+            logical: LogicalPath::parse("app/profiles").unwrap(),
+            local: None,
+            remote: None,
+            reason: "refused".into(),
+            at: super::super::clock::now_iso8601(),
+        };
+        // Force a real redb error at the last table, after the baseline write.
+        let incompatible = TableDefinition::<&str, u64>::new("sync_blocked");
+        let write = store.database.begin_write().unwrap();
+        write.delete_table(BLOCKED).unwrap();
+        write.open_table(incompatible).unwrap();
+        write.commit().unwrap();
+        assert!(matches!(
+            store.save_cycle(&next, &[], &[blocked]),
+            Err(StateError::Table { .. })
+        ));
+        let write = store.database.begin_write().unwrap();
+        write.delete_table(incompatible).unwrap();
+        write.open_table(BLOCKED).unwrap();
+        write.commit().unwrap();
+        assert_eq!(store.load().unwrap(), before);
+    }
 }

@@ -1532,19 +1532,8 @@ fn persist_cycle(
     }
     ports
         .state
-        .save_baseline(&loaded.meta, &loaded.baseline, &loaded.baseline_documents)
-        .context(StateSnafu)?;
-    // A restart reloads both sets even when the previous plan was empty.
-    if loaded.conflicts != report.conflicts {
-        ports
-            .state
-            .save_conflicts(&report.conflicts)
-            .context(StateSnafu)?;
-    }
-    if loaded.blocked != blocked {
-        ports.state.save_blocked(blocked).context(StateSnafu)?;
-    }
-    Ok(())
+        .save_cycle(loaded, &report.conflicts, blocked)
+        .context(StateSnafu)
 }
 
 fn fixed_key(key: &str) -> LogicalPath {

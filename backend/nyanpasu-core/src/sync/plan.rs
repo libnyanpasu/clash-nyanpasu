@@ -718,19 +718,8 @@ fn plan_item(
         )
     };
     let rule = ownership.files.get(logical).copied();
-    // Equal edits to the bytes do not settle ownership. Advancing this base
-    // would make one side look unchanged on the next cycle.
-    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open)) {
-        return Ok(keep(ItemAction::None, local));
-    }
-    match rule {
-        Some(FileRule::Follow(ConflictSide::Local)) => return Ok(keep(ItemAction::Push, local)),
-        Some(FileRule::Follow(ConflictSide::Remote)) => return Ok(keep(ItemAction::Pull, remote)),
-        Some(FileRule::Ignore) => return Ok(keep(ItemAction::None, base)),
-        Some(FileRule::Open) => {
-            return Ok(keep(ItemAction::Merge, base));
-        }
-        None => {}
+    if let Some((action, baseline)) = ruled_action(rule, sides) {
+        return Ok(keep(action, baseline));
     }
     // A pinned item the remote deleted is settled before the ordinary
     // one-sided cases: the local side never applies that deletion. The base
@@ -746,48 +735,63 @@ fn plan_item(
         item.remote = local.clone();
         return Ok((item, conflicts));
     }
-    let pair = input.documents.get(logical);
-    let (none_pinned, none_decided) = (BTreeSet::new(), BTreeMap::new());
-    let (pinned, decided) = if logical.as_str() == PROFILES_ITEM {
-        (&ownership.pinned, &ownership.decided)
+    let none = Ownership::default();
+    let units = if logical.as_str() == PROFILES_ITEM {
+        ownership
     } else {
-        (&none_pinned, &none_decided)
+        &none
     };
-    if local.sha256 == base.sha256 && pinned.is_empty() && decided.is_empty() {
+    if local.sha256 == base.sha256 && units.pinned.is_empty() && units.decided.is_empty() {
         return Ok(keep(ItemAction::Pull, remote));
     }
-    if remote.sha256 == base.sha256 && decided.is_empty() {
+    if remote.sha256 == base.sha256 && units.decided.is_empty() {
         return Ok(keep(ItemAction::Push, local));
     }
-    let Some((local_document, remote_document)) = pair else {
-        let recorded = input.resolutions.get(&format!("{logical}#file")).copied();
-        let choice = recorded.or_else(|| policy_side(input.policy));
-        return Ok(plan_file(logical, sides, choice));
-    };
+    match input.documents.get(logical) {
+        Some(pair) => merge_item(logical, pair, input, units),
+        None => {
+            let choice = recorded_or_policy(input, &format!("{logical}#file"));
+            Ok(plan_file(logical, sides, choice))
+        }
+    }
+}
+
+/// What equal contents or a file rule settle, and the base that leaves.
+fn ruled_action<'a>(
+    rule: Option<FileRule>,
+    [base, local, remote]: [&'a SideItem; 3],
+) -> Option<(ItemAction, &'a SideItem)> {
+    // Equal edits to the bytes do not settle ownership. Advancing this base
+    // would make one side look unchanged on the next cycle.
+    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open)) {
+        return Some((ItemAction::None, local));
+    }
+    Some(match rule? {
+        FileRule::Follow(ConflictSide::Local) => (ItemAction::Push, local),
+        FileRule::Follow(ConflictSide::Remote) => (ItemAction::Pull, remote),
+        FileRule::Ignore => (ItemAction::None, base),
+        FileRule::Open => (ItemAction::Merge, base),
+    })
+}
+
+/// Merges one document unit by unit. `units` holds the ownership choices for
+/// the catalog and is empty for any other document.
+fn merge_item(
+    logical: &LogicalPath,
+    (local, remote): &(PortableDocument, PortableDocument),
+    input: &PlanInput<'_>,
+    units: &Ownership,
+) -> Result<Planned, PlanError> {
     let output = merge_document(MergeInput {
         base: input.base_documents.get(logical),
-        local: local_document,
-        remote: remote_document,
+        local,
+        remote,
         // Apply the policy per unit so even LocalWins leaves DeleteActive
         // open until the user explicitly chooses to restore the profile.
         policy: ConflictPolicy::Manual,
-        resolve: &|unit| {
-            if logical.as_str() == PROFILES_ITEM
-                && let Some(choice) = ownership.file_choices.get(&unit.unit)
-            {
-                return *choice;
-            }
-            input
-                .resolutions
-                .get(&format!("{logical}#{}", unit.unit))
-                .copied()
-                .or_else(|| match unit.kind {
-                    ConflictKind::DeleteActive => None,
-                    _ => document_choice(input),
-                })
-        },
-        pinned,
-        decided,
+        resolve: &|unit| unit_choice(logical, unit, input, units),
+        pinned: &units.pinned,
+        decided: &units.decided,
     })
     .map_err(|source| PlanError::Merge {
         logical: logical.clone(),
@@ -796,21 +800,7 @@ fn plan_item(
     let conflicts = output
         .conflicts
         .into_iter()
-        .map(|mut unit| {
-            if pinned.contains(&unit.unit)
-                && let Some((local, remote)) = &ownership.active_claims
-            {
-                unit.local = Some(local.clone());
-                unit.remote = Some(remote.clone());
-            } else if logical.as_str() == PROFILES_ITEM
-                && ownership.file_choices.contains_key(&unit.unit)
-            {
-                bind_file_identity(&mut unit.local, input.local);
-                bind_file_identity(&mut unit.remote, input.remote);
-            }
-            unit.unit = format!("{logical}#{}", unit.unit);
-            unit
-        })
+        .map(|unit| reported_conflict(logical, unit, input, units))
         .collect();
     Ok((
         PlannedItem {
@@ -822,6 +812,46 @@ fn plan_item(
         },
         conflicts,
     ))
+}
+
+/// The side one conflicting unit follows, or `None` to leave it open.
+fn unit_choice(
+    logical: &LogicalPath,
+    unit: &UnitConflict,
+    input: &PlanInput<'_>,
+    units: &Ownership,
+) -> Option<ConflictSide> {
+    if let Some(choice) = units.file_choices.get(&unit.unit) {
+        return *choice;
+    }
+    input
+        .resolutions
+        .get(&format!("{logical}#{}", unit.unit))
+        .copied()
+        .or_else(|| match unit.kind {
+            ConflictKind::DeleteActive => None,
+            _ => document_choice(input),
+        })
+}
+
+/// An open unit as the user sees it, bound to the files its choice affects.
+fn reported_conflict(
+    logical: &LogicalPath,
+    mut unit: UnitConflict,
+    input: &PlanInput<'_>,
+    units: &Ownership,
+) -> UnitConflict {
+    if units.pinned.contains(&unit.unit)
+        && let Some((local, remote)) = &units.active_claims
+    {
+        unit.local = Some(local.clone());
+        unit.remote = Some(remote.clone());
+    } else if units.file_choices.contains_key(&unit.unit) {
+        bind_file_identity(&mut unit.local, input.local);
+        bind_file_identity(&mut unit.remote, input.remote);
+    }
+    unit.unit = format!("{logical}#{}", unit.unit);
+    unit
 }
 
 // Files have no independent units. A choice settles the whole file,

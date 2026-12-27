@@ -254,6 +254,101 @@ test('a nested member carries the history of the leaf its delay comes from', () 
   expect(state.history).toBe(innerHistory)
 })
 
+const EARLIER = '2026-12-27T10:00:00.123456789+03:00'
+const LATER = '2026-12-27T07:00:05Z'
+
+// `outer` holds `inner`, which holds `leaf`; each has one sample.
+const nestedSnapshot = ({
+  inner,
+  own,
+  leaf,
+}: {
+  inner?: Partial<Proxy_Serialize>
+  own: ReturnType<typeof sample>
+  leaf: ReturnType<typeof sample>
+}) => {
+  const outer = group('outer', 'inner', ['inner'], 'outer')
+  const data = snapshot(null, [outer, group('inner', 'leaf', ['leaf'], 'in')], {
+    inner: {
+      ...groupRecord('inner', 'leaf', ['leaf']),
+      type: 'Fallback',
+      extra: { outer: own },
+      ...inner,
+    },
+    leaf: { ...node('leaf'), extra: { in: leaf } },
+  })
+  return { outer, data }
+}
+
+test('a test of a nested automatic group shows until its leaf has a newer one', () => {
+  const tested = nestedSnapshot({
+    own: sample(200, LATER),
+    leaf: sample(50, EARLIER),
+  })
+  const state = memberState('inner', tested.outer, tested.data)
+  expect(state.delay).toBe(200)
+  expect(state.leaf).toBe('leaf')
+  expect(state.history).toBe(tested.data.nodes.inner.extra?.outer?.history)
+
+  const failed = nestedSnapshot({
+    own: sample(0, LATER),
+    leaf: sample(50, EARLIER),
+  })
+  expect(memberDelay('inner', failed.outer, failed.data)).toBe(0)
+
+  const checked = nestedSnapshot({
+    own: sample(200, EARLIER),
+    leaf: sample(50, LATER),
+  })
+  expect(memberDelay('inner', checked.outer, checked.data)).toBe(50)
+})
+
+test('a nested group a user switches keeps reporting its current leaf', () => {
+  for (const inner of [{ type: 'Selector' }, { fixed: 'leaf' }]) {
+    const { outer, data } = nestedSnapshot({
+      inner,
+      own: sample(200, LATER),
+      leaf: sample(50, EARLIER),
+    })
+    expect(memberDelay('inner', outer, data)).toBe(50)
+  }
+
+  // Nor does a group above it know which selection its sample measured.
+  const { outer, data } = nestedSnapshot({
+    inner: { now: 'manual', all: ['manual'] },
+    own: sample(200, LATER),
+    leaf: sample(50, EARLIER),
+  })
+  data.nodes.manual = groupRecord('manual', 'leaf', ['leaf'])
+  data.nodes.leaf.history = [{ time: EARLIER, delay: 60 }]
+  expect(memberDelay('inner', outer, data)).toBe(60)
+})
+
+test('a selector shows the test of the automatic group it selects', () => {
+  const { outer, data } = nestedSnapshot({
+    own: sample(200, LATER),
+    leaf: sample(50, EARLIER),
+  })
+  const root = group('root', 'outer', ['outer'])
+  data.nodes.outer = {
+    ...groupRecord('outer', 'inner', ['inner']),
+    history: [{ time: LATER, delay: 999 }],
+  }
+  expect(memberDelay('inner', outer, data)).toBe(200)
+  expect(memberDelay('outer', root, data)).toBe(200)
+})
+
+test('a nested group without a current member reports its own test', () => {
+  const { outer, data } = nestedSnapshot({
+    inner: { type: 'LoadBalance', now: null },
+    own: sample(200, LATER),
+    leaf: sample(50, EARLIER),
+  })
+  const state = memberState('inner', outer, data)
+  expect(state.delay).toBe(200)
+  expect(state.leaf).toBeUndefined()
+})
+
 test('a plain member carries its own history under the group source', () => {
   const plain = node('plain', [7])
   const root = group('root', 'plain', ['plain'])

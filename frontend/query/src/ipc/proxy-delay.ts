@@ -120,7 +120,7 @@ export function resolveChain(start: string, proxies: Proxies_Serialize): Chain {
 }
 
 export type MemberState = {
-  /** The delay the group sees; a nested group reports its leaf's. */
+  /** The delay the group sees; see {@link memberState} for a nested group. */
   delay: number | undefined
   /** The node a nested group member currently resolves to. */
   leaf?: string
@@ -130,10 +130,24 @@ export type MemberState = {
 
 const NO_HISTORY: DelayHistory[] = []
 
+function lastSampleTime(history: DelayHistory[]): number {
+  const time = Date.parse(history.at(-1)?.time ?? '')
+  return Number.isNaN(time) ? -Infinity : time
+}
+
+/** Whether a user, not the core, chose the group's current member. */
+function isManualSelection(group: Proxy_Serialize | undefined): boolean {
+  return group?.type === 'Selector' || Boolean(group?.fixed)
+}
+
 /**
- * A member as its group sees it: a nested group reports its leaf, tested
- * the way the group that directly holds that leaf tests. The history keeps
- * the identity of the snapshot's own arrays, so a memoized card can rely on it.
+ * A member as its group sees it. A nested group reports the newest sample along
+ * its chain: the core records a health check on the leaf, but a test of a
+ * nested group on that group alone. A sample does not name the leaf it
+ * measured, so those of a group a user switches, and of the groups above it,
+ * are not used: they could belong to the previous selection. Each node is read
+ * the way the group that directly holds it tests. The history keeps the
+ * identity of the snapshot's own arrays, so a memoized card can rely on it.
  */
 export function memberState(
   member: string,
@@ -146,11 +160,33 @@ export function memberState(
     return { delay: history.at(-1)?.delay, history }
   }
 
-  const chain = resolveChain(member, proxies)
-  const history = chain.leaf
-    ? nodeDelayHistory(chain.leaf, groupDelayKey(proxies, chain.parent))
-    : NO_HISTORY
-  return { delay: history.at(-1)?.delay, leaf: chain.leaf?.name, history }
+  const { path, leaf } = resolveChain(member, proxies)
+  const names = [member, ...path]
+  let history = NO_HISTORY
+
+  for (let index = names.length - 1; index >= 0; index -= 1) {
+    const current: Proxy_Serialize | undefined = proxies.nodes[names[index]]
+
+    if (isManualSelection(current)) {
+      break
+    }
+
+    if (current) {
+      const samples = nodeDelayHistory(
+        current,
+        index === 0 ? group.delayKey : groupDelayKey(proxies, names[index - 1]),
+      )
+
+      if (
+        history.length === 0 ||
+        lastSampleTime(samples) > lastSampleTime(history)
+      ) {
+        history = samples
+      }
+    }
+  }
+
+  return { delay: history.at(-1)?.delay, leaf: leaf?.name, history }
 }
 
 /** A member's delay as its group sees it; see {@link memberState}. */

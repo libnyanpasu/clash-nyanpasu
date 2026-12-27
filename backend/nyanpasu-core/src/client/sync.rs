@@ -963,13 +963,13 @@ mod tests {
     use nyanpasu_profile_transform::test_support;
 
     use super::*;
-    use crate::sync::ports::{self, ScannedFile};
+    use crate::{
+        sync::ports::{self, ScannedFile},
+        utils::test_support::test_paths,
+    };
 
     fn paths(dir: &tempfile::TempDir) -> PathResolver {
-        let paths = PathResolver::with_base_dirs(
-            dir.path().join("config").try_into().unwrap(),
-            dir.path().join("data").try_into().unwrap(),
-        );
+        let paths = test_paths(dir.path().join("config"), dir.path().join("data"));
         fs::create_dir_all(paths.app_profiles_dir()).unwrap();
         paths
     }

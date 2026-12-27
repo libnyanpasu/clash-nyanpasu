@@ -333,11 +333,11 @@ impl SyncFilePort for ResolverFilePort {
     }
 
     fn write_text(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError> {
-        write_bytes(&self.physical(logical)?, bytes)
+        write_bytes(&self.paths, &self.physical(logical)?, bytes)
     }
 
     fn remove_text(&self, logical: &LogicalPath) -> Result<(), ApplyError> {
-        remove_file(&self.physical(logical)?)
+        remove_file(&self.paths, &self.physical(logical)?)
     }
 
     fn read_binary(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
@@ -345,11 +345,11 @@ impl SyncFilePort for ResolverFilePort {
     }
 
     fn write_binary(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError> {
-        write_bytes(&self.physical(logical)?, bytes)
+        write_bytes(&self.paths, &self.physical(logical)?, bytes)
     }
 
     fn remove_binary(&self, logical: &LogicalPath) -> Result<(), ApplyError> {
-        remove_file(&self.physical(logical)?)
+        remove_file(&self.paths, &self.physical(logical)?)
     }
 
     fn read_document(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
@@ -421,20 +421,58 @@ fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, ApplyError> {
     }
 }
 
-fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ApplyError> {
+/// Reads may follow an external binding. Mutations must preserve even a dangling
+/// link, including one in a subdirectory below the configured root.
+fn check_mutation_path(paths: &PathResolver, path: &Path) -> Result<(), ApplyError> {
+    let root = paths.app_config_dir().as_std_path();
+    let relative = path.strip_prefix(root).map_err(|error| ApplyError::File {
+        path: path.display().to_string(),
+        reason: error.to_string(),
+    })?;
+    let mut entry = root.to_owned();
+    for component in relative {
+        entry.push(component);
+        match std::fs::symlink_metadata(&entry) {
+            Ok(metadata) if super::runtime::is_symlink_or_reparse(&metadata) => {
+                return Err(ApplyError::File {
+                    path: relative.display().to_string(),
+                    reason: "Sync cannot change a symbolic link or reparse point.".to_owned(),
+                });
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(error) => {
+                return Err(ApplyError::File {
+                    path: relative.display().to_string(),
+                    reason: error.to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_bytes(paths: &PathResolver, path: &Path, bytes: &[u8]) -> Result<(), ApplyError> {
+    use std::io::Write as _;
+
+    check_mutation_path(paths, path)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| ApplyError::File {
             path: path.display().to_string(),
             reason: error.to_string(),
         })?;
     }
-    std::fs::write(path, bytes).map_err(|error| ApplyError::File {
-        path: path.display().to_string(),
-        reason: error.to_string(),
-    })
+    // Never open the destination for writing, even if a link appeared after the check.
+    atomicwrites::AtomicFile::new(path, atomicwrites::OverwriteBehavior::AllowOverwrite)
+        .write(|file| file.write_all(bytes))
+        .map_err(|error| ApplyError::File {
+            path: path.display().to_string(),
+            reason: error.to_string(),
+        })
 }
 
-fn remove_file(path: &Path) -> Result<(), ApplyError> {
+fn remove_file(paths: &PathResolver, path: &Path) -> Result<(), ApplyError> {
+    check_mutation_path(paths, path)?;
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -555,7 +593,7 @@ impl SyncSnapshotPort for FsSnapshotPort {
                 path: source.display().to_string(),
                 reason: error.to_string(),
             })?;
-            write_bytes(&target, &bytes)?;
+            write_bytes(&self.paths, &target, &bytes)?;
         }
         Ok(())
     }
@@ -912,5 +950,147 @@ impl super::NyanpasuClient {
 
     pub async fn restore_sync_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {
         self.sync().restore_snapshot(snapshot_id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use nyanpasu_config::profile::{
+        ExternalMode, ExternalProfilePath, LocalBinding, ProfileSource, Profiles,
+    };
+    use nyanpasu_profile_transform::test_support;
+
+    use super::*;
+    use crate::sync::ports::{self, ScannedFile};
+
+    fn paths(dir: &tempfile::TempDir) -> PathResolver {
+        let paths = PathResolver::with_base_dirs(
+            dir.path().join("config").try_into().unwrap(),
+            dir.path().join("data").try_into().unwrap(),
+        );
+        fs::create_dir_all(paths.app_profiles_dir()).unwrap();
+        paths
+    }
+
+    fn external_update(mode: ExternalMode, original: Option<&[u8]>) {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let target = dir.path().join("original.yaml");
+        let local = paths.app_profiles_dir().join("bound.yaml");
+        if let Some(bytes) = original {
+            fs::write(&target, bytes).unwrap();
+        }
+        match mode {
+            #[cfg(unix)]
+            ExternalMode::Symlink => std::os::unix::fs::symlink(&target, &local).unwrap(),
+            #[cfg(not(unix))]
+            ExternalMode::Symlink => unreachable!(),
+            ExternalMode::Mirror => {
+                fs::copy(&target, &local).unwrap();
+            }
+        }
+        let mut profiles = Profiles::default();
+        let mut item = test_support::file_config("bound", "bound.yaml", &[]);
+        *item.definition.source_mut().unwrap() = ProfileSource::Local {
+            binding: LocalBinding::External {
+                materialized: test_support::managed("bound.yaml"),
+                target: ExternalProfilePath::new(target.to_str().unwrap()).unwrap(),
+                mode,
+            },
+        };
+        profiles.items.insert(item.uid.clone(), item);
+        let files = ResolverFilePort::new(paths);
+        let logical = LogicalPath::parse("profiles/bound.yaml").unwrap();
+        assert_eq!(files.read_text(&logical).unwrap().as_deref(), original);
+        let change = FileChange {
+            logical: &logical,
+            scanned: original.map_or(ScannedFile::Absent, ScannedFile::Content),
+            replacement: Some(b"remote"),
+        };
+        let result = ports::apply_profile_file(&profiles, None, &files, change);
+        assert_eq!(
+            files.read_text(&logical).unwrap().as_deref(),
+            original,
+            "{result:?}"
+        );
+        if let Some(bytes) = original {
+            assert_eq!(fs::read(&target).unwrap(), bytes);
+        } else {
+            assert!(!target.try_exists().unwrap());
+        }
+        if mode == ExternalMode::Symlink {
+            assert_eq!(fs::read_link(&local).unwrap(), target);
+        }
+        assert!(
+            matches!(result, Ok(ApplyOutcome::Refused { ref reason }) if reason.contains("external")),
+            "{result:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remote_update_preserves_the_external_file_and_link() {
+        external_update(ExternalMode::Symlink, Some(b"original"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remote_update_does_not_recreate_a_dangling_target() {
+        external_update(ExternalMode::Symlink, None);
+    }
+
+    #[test]
+    fn remote_update_preserves_an_external_mirror() {
+        external_update(ExternalMode::Mirror, Some(b"original"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_restore_does_not_follow_a_linked_profile_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let folder = paths.app_profiles_dir().join("nested");
+        let logical = LogicalPath::parse("profiles/nested/profile.yaml").unwrap();
+        let snapshots = FsSnapshotPort::new(paths);
+        let id = snapshots
+            .capture(&BTreeMap::from([(logical, b"snapshot".to_vec())]))
+            .unwrap();
+        std::os::unix::fs::symlink(dir.path(), &folder).unwrap();
+        assert!(matches!(
+            snapshots.restore(&id),
+            Err(ApplyError::File { .. })
+        ));
+        assert!(!dir.path().join("profile.yaml").try_exists().unwrap());
+        fs::remove_file(&folder).unwrap();
+        snapshots.restore(&id).unwrap();
+        assert_eq!(fs::read(folder.join("profile.yaml")).unwrap(), b"snapshot");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_port_preserves_links_even_without_a_catalog_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let local = paths.app_profiles_dir().join("bound.yaml");
+        let target = dir.path().join("original.yaml");
+        let logical = LogicalPath::parse("profiles/bound.yaml").unwrap();
+        let files = ResolverFilePort::new(paths);
+        std::os::unix::fs::symlink(&target, &local).unwrap();
+        let result = files.write_text(&logical, b"remote");
+        assert!(!target.try_exists().unwrap(), "{result:?}");
+        assert!(matches!(result, Err(ApplyError::File { .. })));
+        fs::write(&target, b"original").unwrap();
+        assert!(matches!(
+            files.write_text(&logical, b"remote"),
+            Err(ApplyError::File { .. })
+        ));
+        assert!(matches!(
+            files.remove_text(&logical),
+            Err(ApplyError::File { .. })
+        ));
+        assert_eq!(fs::read_link(&local).unwrap(), target);
+        assert_eq!(fs::read(&target).unwrap(), b"original");
     }
 }

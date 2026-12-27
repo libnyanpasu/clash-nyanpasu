@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use nyanpasu_config::{
     application::NyanpasuAppConfig,
     clash::config::ClashConfig,
-    profile::{ProfileSource, Profiles},
+    profile::{LocalBinding, ProfileSource, Profiles},
     sync::{PortableDocument, canonical_text},
 };
 use nyanpasu_paths::LogicalPath;
@@ -220,8 +220,19 @@ pub(crate) fn apply_profile_file(
         .values()
         .filter_map(|item| item.definition.source())
         .find(|source| Some(source.materialized().file.as_str()) == name);
+    // The portable projection hides the binding. Only the committed catalog
+    // can distinguish a managed file from an external link or mirror.
+    if let Some(ProfileSource::Local {
+        binding: LocalBinding::External { .. },
+    }) = holder
+    {
+        return Ok(ApplyOutcome::Refused {
+            reason: "Sync cannot change an externally bound profile. Keep both versions."
+                .to_owned(),
+        });
+    }
     match (change.replacement, holder.map(ProfileSource::is_remote)) {
-        // Only a local holder can accept content. A deletion requires the path
+        // Only a managed holder can accept content. A deletion requires the path
         // to be unclaimed, even if its new local holder kept the same bytes.
         (Some(_), None | Some(true)) | (None, Some(false)) => Ok(ApplyOutcome::VersionConflict),
         // A profile that became a subscription keeps its content until the first

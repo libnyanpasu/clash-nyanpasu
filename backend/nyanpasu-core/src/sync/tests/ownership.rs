@@ -772,21 +772,18 @@ async fn a_file_missing_from_disk_is_restored_while_its_profile_exists() {
     }
 }
 
-async fn head_row(vault: &MemoryRemoteStore) -> Option<CommitItem> {
+async fn head_row(vault: &MemoryRemoteStore, path: &LogicalPath) -> Option<CommitItem> {
     let commits = crate::sync::engine::list_commits(vault).await.unwrap();
-    commits[0].items.get(&file_path()).cloned()
-}
-
-fn file_path() -> LogicalPath {
-    LogicalPath::parse(&format!("profiles/{FILE}")).unwrap()
+    commits[0].items.get(path).cloned()
 }
 
 #[tokio::test]
 async fn a_file_missing_from_the_vault_is_restored_while_its_profile_exists() {
     let vault = store();
+    let path = LogicalPath::parse("profiles/shared.yaml").unwrap();
     let [_publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
     super::commit_elsewhere(&vault, |_, items| {
-        items.remove(&file_path()).unwrap();
+        items.remove(&path).unwrap();
     })
     .await;
     let report = device.sync(&vault).await;
@@ -803,14 +800,15 @@ async fn a_file_missing_from_the_vault_is_restored_while_its_profile_exists() {
 #[tokio::test]
 async fn a_file_no_profile_names_is_removed_only_by_a_device_that_held_it() {
     let vault = store();
+    let path = LogicalPath::parse("profiles/shared.yaml").unwrap();
     let [publisher, device] = devices(&vault, ConflictPolicy::Manual).await;
     perform(&publisher, Edit::Content, "remote");
     publisher.sync(&vault).await;
-    let orphan = head_row(&vault).await.unwrap();
+    let orphan = head_row(&vault, &path).await.unwrap();
     perform(&publisher, Edit::Delete, "remote");
     publisher.sync(&vault).await;
     super::commit_elsewhere(&vault, |_, items| {
-        items.insert(file_path(), orphan.clone());
+        items.insert(path.clone(), orphan.clone());
     })
     .await;
 
@@ -819,12 +817,12 @@ async fn a_file_no_profile_names_is_removed_only_by_a_device_that_held_it() {
     let idle = joining.sync(&vault).await;
     assert_eq!(idle.outcome, Some(SyncOutcome::UpToDate), "{idle:?}");
     assert_eq!(joining.read_file(FILE), None);
-    assert_eq!(head_row(&vault).await, Some(orphan));
+    assert_eq!(head_row(&vault, &path).await, Some(orphan));
 
     perform(&device, Edit::Delete, "local");
     let removed = device.sync(&vault).await;
     assert!(removed.conflicts.is_empty(), "{removed:?}");
-    let row = head_row(&vault).await;
+    let row = head_row(&vault, &path).await;
     assert!(!matches!(row, Some(CommitItem::Live(_))), "{row:?}");
 }
 
@@ -854,6 +852,7 @@ async fn joining_asks_before_a_subscription_replaces_a_local_file() {
 #[tokio::test]
 async fn a_tombstone_does_not_take_the_file_of_a_profile_from_a_joining_device() {
     let vault = store();
+    let path = LogicalPath::parse("profiles/shared.yaml").unwrap();
     let [publisher, _device] = devices(&vault, ConflictPolicy::Manual).await;
     perform(&publisher, Edit::Delete, "remote");
     publisher.sync(&vault).await;
@@ -861,7 +860,7 @@ async fn a_tombstone_does_not_take_the_file_of_a_profile_from_a_joining_device()
         items.retain(|path, _| path.as_str() != "app/profiles");
     })
     .await;
-    let row = head_row(&vault).await;
+    let row = head_row(&vault, &path).await;
     assert!(matches!(row, Some(CommitItem::Deleted(_))), "{row:?}");
 
     let joining = owner_device(&vault, "joining");
@@ -870,7 +869,7 @@ async fn a_tombstone_does_not_take_the_file_of_a_profile_from_a_joining_device()
     let report = joining.sync(&vault).await;
     assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
     assert_eq!(held(&joining), after(Edit::Nothing, ""));
-    let row = head_row(&vault).await;
+    let row = head_row(&vault, &path).await;
     assert!(matches!(row, Some(CommitItem::Live(_))), "{row:?}");
 }
 

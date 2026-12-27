@@ -1130,7 +1130,15 @@ fn offered(
     scan: &Scan,
     downloaded: &BTreeMap<LogicalPath, Vec<u8>>,
 ) -> Option<ObjectId> {
-    let offered = ObjectId::parse(item.remote.sha256.as_deref()?).ok()?;
+    let remote = ObjectId::parse(item.remote.sha256.as_deref()?).ok()?;
+    // A new choice can change one field of the candidate without changing
+    // either input. The same target must still match after a merge becomes a pull.
+    let target = item.local_change(&scan.local)?.sha256.as_deref()?;
+    let offered = if target == remote.as_str() {
+        remote
+    } else {
+        ObjectId::of(format!("{remote} {target}").as_bytes())
+    };
     if item.logical.as_str() != PROFILES_ITEM {
         return Some(offered);
     }

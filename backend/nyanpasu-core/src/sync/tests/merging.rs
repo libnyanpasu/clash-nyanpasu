@@ -196,6 +196,25 @@ async fn remove_profile(device: &Device, vault: &MemoryRemoteStore) {
 }
 
 #[tokio::test]
+async fn a_second_choice_changes_the_refused_candidate_without_changing_either_side() {
+    let vault = super::store();
+    let (peer, local) = super::two_open_conflicts(&vault).await;
+    let client = local.client(&vault).await;
+    let conflicts = client.conflicts().await.unwrap();
+    local.portable.script(super::ApplyOutcome::Refused {
+        reason: "refused".into(),
+    });
+    let choose = |index: usize| super::resolution(&conflicts[index], ConflictChoice::Remote);
+    let refused = client.resolve_conflicts(vec![choose(0)]).await.unwrap();
+    assert_eq!(refused.outcome, Some(SyncOutcome::Degraded));
+    let retry = client.resolve_conflicts(vec![choose(1)]).await.unwrap();
+    assert!(retry.blocked.is_empty(), "{retry:?}");
+    assert!(retry.conflicts.is_empty());
+    assert_eq!(local.theme(), peer.theme());
+    assert_eq!(local.language(), peer.language());
+}
+
+#[tokio::test]
 async fn retry_a_refused_merge_only_when_its_inputs_change() {
     let vault = super::store();
     let first = Device::new(&vault, "first");

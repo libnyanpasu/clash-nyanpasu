@@ -6,6 +6,7 @@ use nyanpasu_config::{
     profile::{MaterializedFile, ProfileSource, Profiles},
     sync::{ObjectId, project_profiles},
 };
+use nyanpasu_contracts::profiles::ports::ProfileMaterializationPort as _;
 use nyanpasu_paths::LogicalPath;
 use nyanpasu_profile_io::fs_service::ProfileFileService;
 use nyanpasu_profile_transform::test_support::overlay;
@@ -425,6 +426,221 @@ async fn a_catalog_cannot_detach_a_local_file_edited_after_the_scan() {
         .unwrap();
     assert_eq!(applied, COMMITTED);
     assert_eq!(owner.content().unwrap(), b"mode: rule\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_new_holder_checks_and_installs_its_file_before_the_catalog_is_visible() {
+    let owner = Owner::new().await;
+    let profiles = &owner.port.profiles;
+    let mut next = profiles.snapshot().as_ref().clone();
+    let item = overlay("replacement", "synced.yaml");
+    next.items.insert(item.uid.clone(), item);
+    let merged = project_profiles(&next).unwrap();
+    let original = b"mode: rule\r\n";
+    owner.files.write_text(&owner.logical, original).unwrap();
+    let before = owner.with_overlay();
+    profiles.replace(before.clone()).await.unwrap();
+    let apply = |content: Option<&str>| {
+        let files = ProfileFiles {
+            scanned: BTreeMap::from([("synced.yaml".into(), ObjectId::of(b"mode: rule\n"))]),
+            arriving: content
+                .map(|s| ("synced.yaml".into(), s.to_owned()))
+                .into_iter()
+                .collect(),
+        };
+        owner
+            .port
+            .apply_profiles(profiles.version(), &merged, files)
+    };
+    let arriving = Some("mode: global\n");
+    owner
+        .files
+        .write_text(&owner.logical, b"mode: direct\n")
+        .unwrap();
+    for content in [None, arriving] {
+        assert_eq!(apply(content).await.unwrap(), ApplyOutcome::VersionConflict);
+        assert_eq!(owner.content().unwrap(), b"mode: direct\n");
+    }
+    owner.files.write_text(&owner.logical, original).unwrap();
+    assert_eq!(apply(None).await.unwrap(), COMMITTED);
+    assert_eq!(owner.content().unwrap(), original);
+
+    profiles.replace(before).await.unwrap();
+    let document = owner.port.paths.profiles_path();
+    let backup = document.with_extension("saved");
+    let version = profiles.version();
+    std::fs::rename(&document, &backup).unwrap();
+    std::fs::create_dir(&document).unwrap();
+    assert!(matches!(
+        apply(arriving).await.unwrap(),
+        ApplyOutcome::Unavailable { .. }
+    ));
+    assert_eq!(profiles.version(), version);
+    assert_eq!(owner.content().unwrap(), original);
+    std::fs::remove_dir(&document).unwrap();
+    std::fs::rename(backup, document).unwrap();
+    assert_eq!(apply(arriving).await.unwrap(), COMMITTED);
+    assert_eq!(
+        owner.port.profiles().await.unwrap().files["synced.yaml"],
+        b"mode: global\n"
+    );
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_failed_save_restores_the_sync_write_that_preceded_it() {
+    let owner = Owner::new().await;
+    let profiles = &owner.port.profiles;
+    let mut catalog = profiles.snapshot().as_ref().clone();
+    let item = overlay("inactive", "synced.yaml");
+    let uid = item.uid.clone();
+    catalog.items.insert(uid.clone(), item);
+    owner
+        .files
+        .write_text(&owner.logical, b"mode: rule\n")
+        .unwrap();
+    profiles.replace(catalog).await.unwrap();
+    let document = owner.port.paths.profiles_path();
+    std::fs::rename(&document, document.with_extension("saved")).unwrap();
+    std::fs::create_dir(&document).unwrap();
+
+    let reader = profiles.content_reader();
+    let mut save = Box::pin(profiles.save_file(uid, "mode: global\n".into()));
+    reader
+        .committed(|_| async {
+            // Once the save queues for write, Tokio blocks new readers. The edit
+            // already in progress must become the pre-image for compensation.
+            assert!((&mut save).now_or_never().is_none());
+            while reader.committed(|_| async {}).now_or_never().is_some() {
+                tokio::task::yield_now().await;
+                assert!((&mut save).now_or_never().is_none());
+            }
+            owner
+                .files
+                .write_text(&owner.logical, b"mode: direct\n")
+                .unwrap();
+        })
+        .await;
+    assert!(matches!(save.await, Err(ProfilesError::Commit { .. })));
+    assert_eq!(owner.content().unwrap(), b"mode: direct\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn a_synced_catalog_removes_all_unclaimed_local_files_without_a_file_row() {
+    let owner = Owner::new().await;
+    let profiles = &owner.port.profiles;
+    let removed = project_profiles(&profiles.snapshot()).unwrap();
+    let mut catalog = owner.with_subscription();
+    owner
+        .files
+        .write_text(&owner.logical, b"mode: rule\n")
+        .unwrap();
+    let mut files = ProfileFiles::default();
+    let dir = owner.port.paths.app_profiles_dir();
+    for name in ["one.yaml", "two.yaml"] {
+        let item = overlay(name, name);
+        catalog.items.insert(item.uid.clone(), item);
+        std::fs::write(dir.join(name), b"mode: global\n").unwrap();
+        files
+            .scanned
+            .insert(name.into(), ObjectId::of(b"mode: global\n"));
+    }
+    profiles.replace(catalog).await.unwrap();
+    let result = owner
+        .port
+        .apply_profiles(profiles.version(), &removed, files)
+        .await
+        .unwrap();
+    assert_eq!(result, COMMITTED);
+    assert!(!dir.join("one.yaml").exists());
+    assert!(!dir.join("two.yaml").exists());
+    assert_eq!(owner.content().unwrap(), b"mode: rule\n");
+    owner.shut_down().await;
+}
+
+#[tokio::test]
+async fn deferred_catalog_cleanup_retries_only_the_original_files() {
+    let owner = Owner::new().await;
+    let profiles = &owner.port.profiles;
+    let empty = profiles.snapshot();
+    let removed = project_profiles(&empty).unwrap();
+    let mut catalog = empty.as_ref().clone();
+    let dir = owner.port.paths.app_profiles_dir();
+    let names = ["retry.yaml", "reused.yaml"];
+    for name in names {
+        let item = overlay(name, name);
+        catalog.items.insert(item.uid.clone(), item);
+        std::fs::write(dir.join(name), b"mode: rule\n").unwrap();
+    }
+    profiles.replace(catalog.clone()).await.unwrap();
+    let apply = || {
+        let mut files = ProfileFiles::default();
+        for name in names {
+            files
+                .scanned
+                .insert(name.into(), ObjectId::of(b"mode: rule\n"));
+        }
+        owner
+            .port
+            .apply_profiles(profiles.version(), &removed, files)
+    };
+    let document = owner.port.paths.profiles_path();
+    let backup = document.with_extension("saved");
+    std::fs::rename(&document, &backup).unwrap();
+    std::fs::create_dir(&document).unwrap();
+    assert!(matches!(
+        apply().await.unwrap(),
+        ApplyOutcome::Unavailable { .. }
+    ));
+    std::fs::remove_dir(&document).unwrap();
+    std::fs::rename(backup, document).unwrap();
+    // A later non-sync replacement must not inherit the failed deletion.
+    profiles.replace(empty.as_ref().clone()).await.unwrap();
+    let recover = || {
+        ProfileFileService::new(owner.port.paths.clone())
+            .reconcile(&profiles.snapshot())
+            .unwrap()
+    };
+    assert_eq!(recover().cleanups_completed, 0);
+    profiles.replace(catalog).await.unwrap();
+
+    // Queue a writer behind publication but ahead of cleanup. Directories make
+    // both targets temporarily unreadable even on a privileged test runner.
+    let reader = profiles.content_reader();
+    let mut pending = Box::pin(apply());
+    let mut block = Box::pin(profiles.with_content_write(|_| {
+        for name in names {
+            let path = dir.join(name);
+            std::fs::rename(&path, path.with_extension("saved")).unwrap();
+            std::fs::create_dir(path).unwrap();
+        }
+    }));
+    reader
+        .committed(|_| async {
+            while reader.committed(|_| async {}).now_or_never().is_some() {
+                assert!((&mut pending).now_or_never().is_none());
+                tokio::task::yield_now().await;
+            }
+            assert!((&mut block).now_or_never().is_none());
+        })
+        .await;
+    block.await;
+    assert_eq!(pending.await.unwrap(), COMMITTED);
+    for name in names {
+        let path = dir.join(name);
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(path.with_extension("saved"), path).unwrap();
+    }
+    std::fs::write(dir.join("reused.yaml"), b"mode: direct\n").unwrap();
+    let report = recover();
+    assert_eq!((report.cleanups_completed, report.cleanups_fenced), (1, 1));
+    assert!(!dir.join("retry.yaml").exists());
+    assert_eq!(
+        std::fs::read(dir.join("reused.yaml")).unwrap(),
+        b"mode: direct\n"
+    );
     owner.shut_down().await;
 }
 

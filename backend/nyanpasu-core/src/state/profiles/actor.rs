@@ -440,6 +440,12 @@ enum FileResource {
 }
 
 #[derive(Default)]
+struct FileChanges {
+    writes: Vec<(ManagedProfilePath, MaterializationResource)>,
+    cleanups: Vec<ManagedProfilePath>,
+}
+
+#[derive(Default)]
 struct ProfileCandidateContent {
     touched: Vec<ManagedProfilePath>,
     staged_content: BTreeMap<String, String>,
@@ -1356,26 +1362,50 @@ impl ProfilesActor {
         candidate: &Profiles,
         scanned: BTreeMap<String, ObjectId>,
         mut staged: BTreeMap<String, String>,
-    ) -> Result<Vec<(ManagedProfilePath, MaterializationResource)>, ProfilesError> {
+    ) -> Result<FileChanges, ProfilesError> {
+        enum Change {
+            Depart { cleanup: bool },
+            Transfer,
+            Arrive,
+        }
         let old = portable_profile_files(before);
-        let new = portable_profile_files(candidate);
+        let holders: HashMap<_, _> = candidate
+            .items
+            .iter()
+            .filter_map(|(uid, item)| {
+                let source = item.definition.source()?;
+                Some((&source.materialized().file, (uid, source)))
+            })
+            .collect();
         let mut changes = Vec::new();
-        for (profiles, other, departing) in [(before, &new, true), (candidate, &old, false)] {
-            for (uid, item) in &profiles.items {
-                let Some(source) = item.definition.source() else {
-                    continue;
-                };
-                let path = &source.materialized().file;
-                if !source.is_remote() && !other.contains(path.as_str()) {
-                    changes.push((uid.clone(), path.clone(), departing));
+        for (uid, item) in &before.items {
+            let Some(source) = item.definition.source().filter(|s| !s.is_remote()) else {
+                continue;
+            };
+            let path = &source.materialized().file;
+            let change = match holders.get(path) {
+                Some((next, source)) if !source.is_remote() => {
+                    if *next == uid {
+                        continue;
+                    }
+                    Change::Transfer
                 }
+                holder => Change::Depart {
+                    cleanup: holder.is_none() && !Profiles::is_external_item(item),
+                },
+            };
+            changes.push((uid.clone(), path.clone(), change));
+        }
+        for (path, (uid, source)) in holders {
+            if !source.is_remote() && !old.contains(path.as_str()) {
+                changes.push((uid.clone(), path.clone(), Change::Arrive));
             }
         }
         let version = state.manager.snapshot_handle().load().version;
         let fs = state.fs.clone();
         Self::blocking(tokio::task::spawn_blocking(move || {
-            let mut resources = Vec::new();
-            for (uid, path, departing) in changes {
+            let mut resources = FileChanges::default();
+            for (uid, path, change) in changes {
                 let current = match fs.read(&path) {
                     Ok(text) => Some(text),
                     Err(ProfileFileError::ReadFile { source, .. })
@@ -1385,8 +1415,8 @@ impl ProfilesActor {
                     }
                     Err(source) => return Err(ProfilesError::ReadProfileFile { uid, source }),
                 };
-                if departing {
-                    let actual = current.map(|text| {
+                if !matches!(change, Change::Arrive) {
+                    let actual = current.as_ref().map(|text| {
                         let bytes = canonical_text(text.as_bytes()).expect("String is UTF-8");
                         ObjectId::of(&bytes)
                     });
@@ -1398,21 +1428,48 @@ impl ProfilesActor {
                             candidate_snapshot_id: None,
                         });
                     }
-                } else if current.is_some() {
-                    // Never publish a subscription cache or an orphan as local content.
-                    // A genuinely new file can still arrive in the following file row.
-                    let content = staged.remove(path.as_str()).ok_or_else(|| {
-                        ProfilesError::ProfileFileMissing {
-                            uid,
-                            path: (&path).into(),
-                        }
-                    })?;
-                    resources.push((path, MaterializationResource::File { content }));
                 }
+                match change {
+                    Change::Depart { cleanup } => {
+                        if cleanup && current.is_some() {
+                            resources.cleanups.push(path);
+                        }
+                        continue;
+                    }
+                    // A new path with no leftover can wait for its file row.
+                    Change::Arrive if current.is_none() => continue,
+                    // Only a verified local pre-image can be reused without a download.
+                    Change::Transfer
+                        if current.is_some() && !staged.contains_key(path.as_str()) =>
+                    {
+                        continue;
+                    }
+                    Change::Transfer | Change::Arrive => {}
+                }
+                let content = staged.remove(path.as_str()).ok_or_else(|| {
+                    ProfilesError::ProfileFileMissing {
+                        uid,
+                        path: (&path).into(),
+                    }
+                })?;
+                resources
+                    .writes
+                    .push((path, MaterializationResource::File { content }));
             }
             Ok(resources)
         }))
         .await?
+    }
+
+    fn cancel_cleanups(
+        port: &dyn ProfileMaterializationPort,
+        cleanups: &[PreparedCleanup],
+    ) -> Result<(), ProfileFileError> {
+        let mut result = Ok(());
+        for cleanup in cleanups {
+            result = result.and(port.cancel_cleanup(cleanup));
+        }
+        result
     }
 
     fn compensate_files(
@@ -1475,11 +1532,11 @@ impl ProfilesActor {
         let (reaches, pass) =
             Self::check_candidate(state, &before, &candidate, &hints, &subject, background).await?;
         let operation = reaches.then(OperationId::generate);
-        let content_lock = state.content_lock.clone();
-        let mut sync_guard = None;
-        let resources = match resource {
+        // Validation reads content. Lock only afterwards, but before any backup,
+        // so compensation restores the last write that won the lock.
+        let guard = state.content_lock.write().await;
+        let mut changes = match resource {
             Some(FileResource::Synced { scanned, .. }) => {
-                sync_guard = Some(content_lock.write().await);
                 match Self::synced_resources(
                     state,
                     &before,
@@ -1491,15 +1548,19 @@ impl ProfilesActor {
                 {
                     Ok(resources) => resources,
                     Err(error) => {
-                        drop(sync_guard);
+                        drop(guard);
                         return Err(pass.keep_for(error).await);
                     }
                 }
             }
-            Some(FileResource::Single(path, resource)) => vec![(path, resource)],
-            None => Vec::new(),
+            Some(FileResource::Single(path, resource)) => FileChanges {
+                writes: vec![(path, resource)],
+                ..Default::default()
+            },
+            None => FileChanges::default(),
         };
-        let prepared = if resources.is_empty() {
+        changes.cleanups.extend(cleanup_path);
+        let prepared = if changes.writes.is_empty() {
             Vec::new()
         } else {
             let prepare = Self::materialization_call(
@@ -1507,7 +1568,7 @@ impl ProfilesActor {
                 MaterializationOperation::PrepareFileFirst,
                 move |port| {
                     let mut prepared = Vec::new();
-                    for (path, resource) in resources {
+                    for (path, resource) in changes.writes {
                         match port.prepare_file_first(&path, resource, expected_revision) {
                             Ok(file) => prepared.push(file),
                             Err(error) => {
@@ -1522,12 +1583,13 @@ impl ProfilesActor {
             match prepare.await {
                 Ok(prepared) => prepared,
                 Err(error) => {
-                    drop(sync_guard);
+                    drop(guard);
                     return Err(pass.keep_for(error).await);
                 }
             }
         };
-        let cleanup = if let Some(path) = cleanup_path {
+        let mut cleanups = Vec::new();
+        for path in changes.cleanups {
             match Self::materialization_call(
                 state,
                 MaterializationOperation::PrepareCleanup,
@@ -1535,37 +1597,27 @@ impl ProfilesActor {
             )
             .await
             {
-                Ok(cleanup) => Some(cleanup),
+                Ok(cleanup) => cleanups.push(cleanup),
                 Err(error) => {
-                    if !prepared.is_empty() {
-                        let guard = match sync_guard {
-                            Some(guard) => guard,
-                            None => state.content_lock.write().await,
-                        };
-                        let compensated = Self::materialization_call(
-                            state,
-                            MaterializationOperation::Compensate,
-                            move |port| Self::compensate_files(port, &prepared),
-                        )
-                        .await;
-                        // Keeping the candidate writes a file; independent
-                        // snapshots need not wait for it.
-                        drop(guard);
-                        if let Err(error) = compensated {
-                            return Err(pass.keep_for(error).await);
-                        }
-                    }
-                    return Err(pass.keep_for(error).await);
+                    let recovered = Self::materialization_call(
+                        state,
+                        MaterializationOperation::Compensate,
+                        move |port| {
+                            Self::compensate_files(port, &prepared)
+                                .and(Self::cancel_cleanups(port, &cleanups))
+                        },
+                    )
+                    .await;
+                    drop(guard);
+                    return Err(pass.keep_for(recovered.err().unwrap_or(error)).await);
                 }
             }
-        } else {
-            None
-        };
+        }
         let write_port = state.materialization.clone();
         let write_resource = prepared.clone();
         let recover_port = state.materialization.clone();
         let recover_resource = prepared.clone();
-        let recover_cleanup = cleanup.clone();
+        let recover_cleanups = cleanups.clone();
         // nyanpasu-core's local write and recovery steps return anyhow; the typed
         // port error is kept as their source and shows in the abort's detail.
         let write = move || async move {
@@ -1584,10 +1636,7 @@ impl ProfilesActor {
         let recover = move || async move {
             tokio::task::spawn_blocking(move || {
                 let resource = Self::compensate_files(recover_port.as_ref(), &recover_resource);
-                let cleanup = recover_cleanup
-                    .as_ref()
-                    .map(|c| recover_port.cancel_cleanup(c))
-                    .transpose();
+                let cleanup = Self::cancel_cleanups(recover_port.as_ref(), &recover_cleanups);
                 match (resource, cleanup) {
                     (Ok(_), Ok(_)) => Ok(()),
                     (resource, cleanup) => anyhow::bail!(
@@ -1600,10 +1649,6 @@ impl ProfilesActor {
                 Ok(panic) => std::panic::resume_unwind(panic),
                 Err(error) => error,
             })?
-        };
-        let guard = match sync_guard {
-            Some(guard) => guard,
-            None => state.content_lock.write().await,
         };
         let result = state
             .manager
@@ -1633,7 +1678,7 @@ impl ProfilesActor {
                             failures.push(error);
                         }
                     }
-                    if let Some(cleanup) = cleanup {
+                    for cleanup in cleanups {
                         if let Err(error) = Self::materialization_call(
                             state,
                             MaterializationOperation::CancelCleanup,
@@ -1687,7 +1732,7 @@ impl ProfilesActor {
         if !degradations.is_empty() {
             report.deferred_candidate = pass.keep().await;
         }
-        if let Some(cleanup) = cleanup {
+        for cleanup in cleanups {
             degradations.extend(Self::finish_cleanup(state, cleanup, snapshot).await);
         }
         report.degradations = degradations;

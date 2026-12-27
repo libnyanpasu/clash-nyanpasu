@@ -156,6 +156,17 @@ impl RedbSyncStateStore {
         write.commit().context(CommitSnafu)?;
         Ok(Self { database })
     }
+
+    /// Commits everything `write` does in one transaction. An error drops the
+    /// transaction uncommitted, so none of its writes are kept.
+    fn transact(
+        &self,
+        write: impl FnOnce(&redb::WriteTransaction) -> Result<(), StateError>,
+    ) -> Result<(), StateError> {
+        let transaction = self.database.begin_write().context(TransactionSnafu)?;
+        write(&transaction)?;
+        transaction.commit().context(CommitSnafu)
+    }
 }
 
 impl SyncStateStore for RedbSyncStateStore {
@@ -241,20 +252,21 @@ impl SyncStateStore for RedbSyncStateStore {
         conflicts: &[nyanpasu_runtime_values::sync::SyncConflict],
         blocked: &[BlockedRecord],
     ) -> Result<(), StateError> {
-        let write = self.database.begin_write().context(TransactionSnafu)?;
-        write_baseline(
-            &write,
-            &state.meta,
-            &state.baseline,
-            &state.baseline_documents,
-        )?;
-        if state.conflicts != conflicts {
-            write_records(&write, CONFLICTS, CONFLICTS_KEY, conflicts)?;
-        }
-        if state.blocked != blocked {
-            write_records(&write, BLOCKED, BLOCKED_KEY, blocked)?;
-        }
-        write.commit().context(CommitSnafu)
+        self.transact(|write| {
+            write_baseline(
+                write,
+                &state.meta,
+                &state.baseline,
+                &state.baseline_documents,
+            )?;
+            if state.conflicts != conflicts {
+                write_records(write, CONFLICTS, CONFLICTS_KEY, conflicts)?;
+            }
+            if state.blocked != blocked {
+                write_records(write, BLOCKED, BLOCKED_KEY, blocked)?;
+            }
+            Ok(())
+        })
     }
 
     fn save_baseline(
@@ -263,24 +275,18 @@ impl SyncStateStore for RedbSyncStateStore {
         baseline: &BTreeMap<LogicalPath, BaselineItem>,
         documents: &BTreeMap<LogicalPath, PortableDocument>,
     ) -> Result<(), StateError> {
-        let write = self.database.begin_write().context(TransactionSnafu)?;
-        write_baseline(&write, meta, baseline, documents)?;
-        write.commit().context(CommitSnafu)
+        self.transact(|write| write_baseline(write, meta, baseline, documents))
     }
 
     fn save_conflicts(
         &self,
         conflicts: &[nyanpasu_runtime_values::sync::SyncConflict],
     ) -> Result<(), StateError> {
-        let write = self.database.begin_write().context(TransactionSnafu)?;
-        write_records(&write, CONFLICTS, CONFLICTS_KEY, conflicts)?;
-        write.commit().context(CommitSnafu)
+        self.transact(|write| write_records(write, CONFLICTS, CONFLICTS_KEY, conflicts))
     }
 
     fn save_blocked(&self, blocked: &[BlockedRecord]) -> Result<(), StateError> {
-        let write = self.database.begin_write().context(TransactionSnafu)?;
-        write_records(&write, BLOCKED, BLOCKED_KEY, blocked)?;
-        write.commit().context(CommitSnafu)
+        self.transact(|write| write_records(write, BLOCKED, BLOCKED_KEY, blocked))
     }
 }
 

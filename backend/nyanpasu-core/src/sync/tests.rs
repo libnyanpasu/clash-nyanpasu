@@ -1115,6 +1115,7 @@ async fn a_synced_cycle_reports_what_it_moved() {
     device.put_file("a.yaml", b"proxies: []\n");
     device.add_local_profile("a.yaml");
     let status = status_after(&device, &vault).await;
+    assert_eq!(status.phase, SyncPhase::Idle);
     let changes = status
         .last_changes
         .expect("a completed cycle reports changes");

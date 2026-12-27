@@ -439,6 +439,12 @@ enum FileResource {
     },
 }
 
+impl FileResource {
+    fn content(path: ManagedProfilePath, content: String) -> Self {
+        Self::Single(path, MaterializationResource::File { content })
+    }
+}
+
 #[derive(Default)]
 struct FileChanges {
     writes: Vec<(ManagedProfilePath, MaterializationResource)>,
@@ -655,16 +661,21 @@ impl ProfilesActor {
                 ))
             }
             Ok(ReplaceIfVersionResult::Conflict { actual_version }) => Err(pass
-                .keep_for(ProfilesError::VersionConflict {
-                    expected: *expected_version.as_ref(),
-                    actual: *actual_version.as_ref(),
-                    cleanup_failures: Vec::new(),
-                    candidate_snapshot_id: None,
-                })
+                .keep_for(Self::version_conflict(expected_version, actual_version))
                 .await),
             Err(error) => Err(pass
                 .keep_for(Self::commit_failure(error, subject, Vec::new()))
                 .await),
+        }
+    }
+
+    /// A conflict found before anything was prepared.
+    fn version_conflict(expected: Version, actual: Version) -> ProfilesError {
+        ProfilesError::VersionConflict {
+            expected: *expected.as_ref(),
+            actual: *actual.as_ref(),
+            cleanup_failures: Vec::new(),
+            candidate_snapshot_id: None,
         }
     }
 
@@ -1423,12 +1434,7 @@ impl ProfilesActor {
                         ObjectId::of(&bytes)
                     });
                     if actual.as_ref() != scanned.get(path.as_str()) {
-                        return Err(ProfilesError::VersionConflict {
-                            expected: *version.as_ref(),
-                            actual: *version.as_ref(),
-                            cleanup_failures: Vec::new(),
-                            candidate_snapshot_id: None,
-                        });
+                        return Err(Self::version_conflict(version, version));
                     }
                 }
                 match change {
@@ -1789,10 +1795,7 @@ impl ProfilesActor {
             before,
             next,
             affects,
-            Some(FileResource::Single(
-                path,
-                MaterializationResource::File { content },
-            )),
+            Some(FileResource::content(path, content)),
             None,
             None,
             background,
@@ -2207,12 +2210,7 @@ impl Actor for ProfilesActor {
                 let files = expected.map(|_| FileResource::Synced { staged, scanned });
                 let result = Self::run_staged_write(&myself, state, files, move |profiles| {
                     if let Some(expected) = expected.filter(|expected| *expected != actual) {
-                        return Err(ProfilesError::VersionConflict {
-                            expected: *expected.as_ref(),
-                            actual: *actual.as_ref(),
-                            cleanup_failures: Vec::new(),
-                            candidate_snapshot_id: None,
-                        });
+                        return Err(Self::version_conflict(expected, actual));
                     }
                     // Client-supplied documents must not reset the server-owned
                     // materialization recovery generation; state writes bump once.
@@ -2852,10 +2850,7 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Never,
-                                    Some(FileResource::Single(
-                                        canonical,
-                                        MaterializationResource::File { content },
-                                    )),
+                                    Some(FileResource::content(canonical, content)),
                                     None,
                                     Some(uid),
                                     None,

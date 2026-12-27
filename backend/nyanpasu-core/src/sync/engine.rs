@@ -11,8 +11,9 @@ use std::{
 };
 
 use nyanpasu_config::sync::{
-    ConflictKind, ObjectId, PortableDocument, advance_agreed, canonical_text, catalog_entries,
-    copy_unit, portable_profile_files, project_application, project_clash, project_profiles,
+    ConflictKind, ConflictSide, ObjectId, PortableDocument, advance_agreed, canonical_text,
+    catalog_entries, copy_unit, portable_profile_files, project_application, project_clash,
+    project_profiles,
 };
 use nyanpasu_contracts::sync::{PutCondition, RemoteError, RemoteStore, RemoteStoreFactory};
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
@@ -117,8 +118,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         return Err(CycleError::Cancelled);
     }
     let policy = settings.conflict_policy;
-    status.phase = SyncPhase::Scanning;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Scanning);
     let mut report = CycleReport::default();
     let mut loaded = ports.state.load().context(StateSnafu)?;
     // A device names itself on its first cycle; the id is saved with the
@@ -127,70 +127,33 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .meta
         .device_id
         .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
-    let mut resolutions = resolution_map(&loaded.conflicts);
     let scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
 
-    status.phase = SyncPhase::Fetching;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Fetching);
     let (vault_id, history) = fetch_history(store.as_ref(), &loaded.meta).await?;
     loaded.meta.vault_id = vault_id;
     let diverged = resolve_base_documents(store.as_ref(), &mut loaded, &history, &scan).await?;
     let head = history.into_iter().next();
-    if let Some(head) = &head {
-        loaded.meta.unapplied.retain(|path, _| {
-            let remote = head.items.get(path).and_then(CommitItem::sha256);
-            remote != loaded.baseline.get(path).map(|item| &item.sha256)
-        });
-    } else {
-        loaded.meta.unapplied.clear();
-    }
+    expire_unapplied(&mut loaded, head.as_ref());
     let remote_head = remote_state(head.as_ref());
     let mut remote = remote_head.clone();
     // A document merge needs both projections, including the remote one. A
     // device joining a vault has no baseline document, so it must fetch the
     // head's documents here rather than treat them as opaque files.
     let remote_documents = fetch_remote_documents(store.as_ref(), head.as_ref()).await?;
-    for (logical, document) in &remote_documents {
-        if let Some(side) = remote.get_mut(logical) {
-            side.document = Some(document.clone());
-        }
-    }
-    // A pair is needed for every document both sides hold; an item only one
-    // side holds is a plain push or pull and needs no merge.
-    let documents = scan
-        .documents
-        .iter()
-        .filter_map(|(logical, local)| {
-            remote_documents
-                .get(logical)
-                .map(|remote| (logical.clone(), (local.clone(), remote.clone())))
-        })
-        .collect::<BTreeMap<_, _>>();
+    let documents = pair_documents(&scan, &mut remote, remote_documents);
 
     report.diverged = diverged;
     status.diverged = diverged;
 
-    status.phase = SyncPhase::Planning;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Planning);
     let mut baseline_state = baseline_state(&loaded.baseline);
-    // A tombstone identifies the deleted icon even after its common base
-    // expires. Profile files follow their catalog and documents stay pinned.
     if (diverged || loaded.meta.baseline_commit.is_none())
         && let Some(head) = &head
     {
-        for (path, row) in &head.items {
-            if let CommitItem::Deleted(tombstone) = row
-                && path.as_str().starts_with("icons/")
-                && let Some(local) = scan.local.get(path)
-                && local.sha256.as_deref() == Some(tombstone.deleted.last_sha256.as_str())
-            {
-                baseline_state
-                    .entry(path.clone())
-                    .or_insert_with(|| local.clone());
-            }
-        }
+        agree_on_deleted_icons(&mut baseline_state, head, &scan);
     }
     scan.exclude_unreadable(&mut baseline_state, &mut remote);
     let skipped: BTreeSet<_> = scan
@@ -211,23 +174,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         active_profile: scan.active_profile.as_deref(),
         joining: loaded.meta.baseline_commit.is_none(),
     };
-    // A stable unit id can refer to a new pair of edits after a delayed retry.
-    if !resolutions.is_empty() {
-        let pending = plan::plan_excluding(
-            plan::PlanInput {
-                policy: nyanpasu_config::sync::ConflictPolicy::Manual,
-                ..input
-            },
-            &skipped,
-        )
-        .context(PlanSnafu)?;
-        let current = conflicts_from(&pending);
-        resolutions.retain(|id, _| {
-            loaded.conflicts.iter().any(|old| {
-                unit_key(old) == *id && current.iter().any(|new| same_conflict(old, new))
-            })
-        });
-    }
+    let resolutions = current_resolutions(&loaded.conflicts, &input, &skipped)?;
     let plan = plan::plan_excluding(
         plan::PlanInput {
             resolutions: &resolutions,
@@ -241,22 +188,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The next commit would repeat the head's items, so a file the scan skipped
     // is reported without writing one.
     if plan.items.is_empty() {
-        if let Some(head) = &head {
-            persist_cycle(ports, &mut loaded, head, &report, &[])?;
-            status.last_success_at = loaded.meta.last_success_at;
-        }
-        report.diverged = false;
-        status.diverged = false;
-        report.head = head.as_ref().map(super::status::head_of);
-        status.head = report.head.clone();
-        report.outcome = Some(if report.blocked.is_empty() {
-            SyncOutcome::UpToDate
-        } else {
-            SyncOutcome::Degraded
-        });
-        status.phase = SyncPhase::Idle;
-        status.last_result = report.outcome;
-        status.last_changes = Some(SyncChanges::default());
+        finish_unchanged(ports, status, &mut loaded, head.as_ref(), &mut report)?;
         return Ok(report);
     }
     status.progress = Some(SyncProgress {
@@ -264,8 +196,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         total: plan.items.len() as u32,
     });
 
-    status.phase = SyncPhase::Snapshotting;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Snapshotting);
     // A pre-image must be a pair that actually existed: file bytes come from
     // the guarded capture, and the documents are read now. Profiles keeps the
     // catalog bytes captured under the same guard as its files.
@@ -274,8 +205,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         ports.snapshots.capture(&pre_images).context(ApplySnafu)?;
     }
 
-    status.phase = SyncPhase::Downloading;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Downloading);
     let downloaded = download(
         store.as_ref(),
         &plan,
@@ -289,12 +219,10 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     let merged = merged_objects(&plan, &scan);
 
     // Applying a pull before confirmation would replay it as a local edit on a lost race.
-    status.phase = SyncPhase::Uploading;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Uploading);
     upload(store.as_ref(), &plan, &scan.objects, &merged).await?;
 
-    status.phase = SyncPhase::Committing;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Committing);
     let proposed = commit(
         store.as_ref(),
         &mut loaded.meta,
@@ -309,8 +237,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     )
     .await?;
 
-    status.phase = SyncPhase::Confirming;
-    ports.status.progress(status);
+    enter(ports, status, SyncPhase::Confirming);
     let confirmed = fetch_head(store.as_ref(), &loaded.meta).await?;
     report.head = confirmed.as_ref().map(super::status::head_of);
     status.head = report.head.clone();
@@ -323,12 +250,14 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     }) else {
         report.contended = true;
         report.conflicts = loaded.conflicts;
-        report.outcome = Some(SyncOutcome::Failed);
         status.open_conflicts = report.conflicts.len() as u32;
-        status.phase = SyncPhase::Idle;
         status.progress = None;
-        status.last_result = report.outcome;
-        status.last_changes = Some(SyncChanges::default());
+        finish(
+            &mut report,
+            status,
+            SyncOutcome::Failed,
+            SyncChanges::default(),
+        );
         return Ok(report);
     };
     // A descendant acknowledges this publication but may already have reverted
@@ -342,8 +271,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
             .map(|item| (item.logical.clone(), ApplyOutcome::VersionConflict))
             .collect()
     } else {
-        status.phase = SyncPhase::Applying;
-        ports.status.progress(status);
+        enter(ports, status, SyncPhase::Applying);
         apply_local(
             ports,
             ApplyInput {
@@ -358,22 +286,8 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .await?
     };
 
-    status.phase = SyncPhase::Finalizing;
-    ports.status.progress(status);
-    let incomplete = |path: &LogicalPath| {
-        outcomes
-            .get(path)
-            .is_some_and(|result| !matches!(result, ApplyOutcome::Committed { .. }))
-    };
-    for old in &loaded.conflicts {
-        if resolutions.contains_key(&unit_key(old))
-            && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(&path))
-                || (old.unit == "owner" && incomplete(&fixed_key(PROFILES_ITEM))))
-            && !report.conflicts.iter().any(|new| new.id == old.id)
-        {
-            report.conflicts.push(old.clone());
-        }
-    }
+    enter(ports, status, SyncPhase::Finalizing);
+    reopen_incomplete(&mut report, &loaded.conflicts, &resolutions, &outcomes);
     advance_baseline(&mut loaded, &plan, &scan, &outcomes)?;
     let blocked = if extended {
         loaded.blocked.clone()
@@ -385,30 +299,179 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
 
+    let changes = completed_changes(&plan, &outcomes);
+    report.pushed = changes.pushed;
+    report.pulled = changes.pulled;
+    report.merged = changes.merged;
+    status.progress = None;
+    let outcome = graded(&report, SyncOutcome::Synced);
+    finish(&mut report, status, outcome, changes);
+    Ok(report)
+}
+
+/// Publishes a phase before its work starts.
+fn enter(ports: &SyncPorts, status: &mut SyncStatus, phase: SyncPhase) {
+    status.phase = phase;
+    ports.status.progress(status);
+}
+
+/// Forgets each unapplied row whose head content is the baseline again.
+fn expire_unapplied(loaded: &mut super::state::LoadedState, head: Option<&CommitManifest>) {
+    let Some(head) = head else {
+        loaded.meta.unapplied.clear();
+        return;
+    };
+    loaded.meta.unapplied.retain(|path, _| {
+        let remote = head.items.get(path).and_then(CommitItem::sha256);
+        remote != loaded.baseline.get(path).map(|item| &item.sha256)
+    });
+}
+
+/// Adds the head's documents to `remote` and pairs them with the local ones.
+fn pair_documents(
+    scan: &Scan,
+    remote: &mut PortableState,
+    documents: BTreeMap<LogicalPath, PortableDocument>,
+) -> BTreeMap<LogicalPath, (PortableDocument, PortableDocument)> {
+    let mut pairs = BTreeMap::new();
+    for (logical, document) in documents {
+        // A pair is needed for every document both sides hold; an item only one
+        // side holds is a plain push or pull and needs no merge.
+        if let Some(local) = scan.documents.get(&logical) {
+            pairs.insert(logical.clone(), (local.clone(), document.clone()));
+        }
+        if let Some(side) = remote.get_mut(&logical) {
+            side.document = Some(document);
+        }
+    }
+    pairs
+}
+
+/// Treats an icon the head deleted as agreed while this device still holds it.
+///
+/// A tombstone identifies the deleted icon even after its common base
+/// expires. Profile files follow their catalog and documents stay pinned.
+fn agree_on_deleted_icons(baseline: &mut PortableState, head: &CommitManifest, scan: &Scan) {
+    for (path, row) in &head.items {
+        if let CommitItem::Deleted(tombstone) = row
+            && path.as_str().starts_with("icons/")
+            && let Some(local) = scan.local.get(path)
+            && local.sha256.as_deref() == Some(tombstone.deleted.last_sha256.as_str())
+        {
+            baseline
+                .entry(path.clone())
+                .or_insert_with(|| local.clone());
+        }
+    }
+}
+
+/// The recorded choices whose conflict still has the inputs the user saw.
+///
+/// A stable unit id can refer to a new pair of edits after a delayed retry.
+fn current_resolutions(
+    conflicts: &[SyncConflict],
+    input: &plan::PlanInput<'_>,
+    skipped: &BTreeSet<&str>,
+) -> Result<BTreeMap<String, ConflictSide>, CycleError> {
+    let mut resolutions = resolution_map(conflicts);
+    if resolutions.is_empty() {
+        return Ok(resolutions);
+    }
+    let undecided = plan::PlanInput {
+        policy: nyanpasu_config::sync::ConflictPolicy::Manual,
+        ..*input
+    };
+    let pending = plan::plan_excluding(undecided, skipped).context(PlanSnafu)?;
+    let current = conflicts_from(&pending);
+    resolutions.retain(|id, _| {
+        conflicts
+            .iter()
+            .any(|old| unit_key(old) == *id && current.iter().any(|new| same_conflict(old, new)))
+    });
+    Ok(resolutions)
+}
+
+fn incomplete(outcomes: &BTreeMap<LogicalPath, ApplyOutcome>, path: &LogicalPath) -> bool {
+    outcomes
+        .get(path)
+        .is_some_and(|result| !matches!(result, ApplyOutcome::Committed { .. }))
+}
+
+/// Keeps a resolved conflict open while a row its choice affects is not applied.
+fn reopen_incomplete(
+    report: &mut CycleReport,
+    conflicts: &[SyncConflict],
+    resolutions: &BTreeMap<String, ConflictSide>,
+    outcomes: &BTreeMap<LogicalPath, ApplyOutcome>,
+) {
+    for old in conflicts {
+        if resolutions.contains_key(&unit_key(old))
+            && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(outcomes, &path))
+                || (old.unit == "owner" && incomplete(outcomes, &fixed_key(PROFILES_ITEM))))
+            && !report.conflicts.iter().any(|new| new.id == old.id)
+        {
+            report.conflicts.push(old.clone());
+        }
+    }
+}
+
+/// What the cycle moved, without the rows it could not apply.
+fn completed_changes(plan: &Plan, outcomes: &BTreeMap<LogicalPath, ApplyOutcome>) -> SyncChanges {
     let count = |action| {
         plan.with_action(action)
-            .filter(|item| !incomplete(&item.logical))
+            .filter(|item| !incomplete(outcomes, &item.logical))
             .count() as u32
     };
-    report.pushed = count(ItemAction::Push);
-    report.pulled = count(ItemAction::Pull);
-    report.merged = count(ItemAction::Merge);
-    report.outcome = Some(if report.replan {
+    SyncChanges {
+        pushed: count(ItemAction::Push),
+        pulled: count(ItemAction::Pull),
+        merged: count(ItemAction::Merge),
+    }
+}
+
+/// `clean`, unless an owner moved during the cycle or an item is blocked.
+fn graded(report: &CycleReport, clean: SyncOutcome) -> SyncOutcome {
+    if report.replan {
         SyncOutcome::Failed
     } else if report.blocked.is_empty() {
-        SyncOutcome::Synced
+        clean
     } else {
         SyncOutcome::Degraded
-    });
+    }
+}
+
+/// Ends a cycle that found nothing to transfer.
+fn finish_unchanged(
+    ports: &SyncPorts,
+    status: &mut SyncStatus,
+    loaded: &mut super::state::LoadedState,
+    head: Option<&CommitManifest>,
+    report: &mut CycleReport,
+) -> Result<(), CycleError> {
+    if let Some(head) = head {
+        persist_cycle(ports, loaded, head, report, &[])?;
+        status.last_success_at = loaded.meta.last_success_at;
+    }
+    report.diverged = false;
+    status.diverged = false;
+    report.head = head.map(super::status::head_of);
+    status.head = report.head.clone();
+    let outcome = graded(report, SyncOutcome::UpToDate);
+    finish(report, status, outcome, SyncChanges::default());
+    Ok(())
+}
+
+/// Leaves the status idle with the outcome the report carries.
+fn finish(
+    report: &mut CycleReport,
+    status: &mut SyncStatus,
+    outcome: SyncOutcome,
+    changes: SyncChanges,
+) {
+    report.outcome = Some(outcome);
     status.phase = SyncPhase::Idle;
-    status.progress = None;
     status.last_result = report.outcome;
-    status.last_changes = Some(SyncChanges {
-        pushed: report.pushed,
-        pulled: report.pulled,
-        merged: report.merged,
-    });
-    Ok(report)
+    status.last_changes = Some(changes);
 }
 
 pub(super) fn same_conflict(old: &SyncConflict, new: &SyncConflict) -> bool {
@@ -1602,9 +1665,7 @@ fn unit_key(conflict: &SyncConflict) -> String {
     format!("{}#{}", conflict.item, conflict.unit)
 }
 
-fn resolution_map(
-    conflicts: &[SyncConflict],
-) -> BTreeMap<String, nyanpasu_config::sync::ConflictSide> {
+fn resolution_map(conflicts: &[SyncConflict]) -> BTreeMap<String, ConflictSide> {
     conflicts
         .iter()
         .filter_map(|conflict| {
@@ -1612,12 +1673,10 @@ fn resolution_map(
                 (
                     unit_key(conflict),
                     match choice {
-                        nyanpasu_runtime_values::sync::ConflictChoice::Local => {
-                            nyanpasu_config::sync::ConflictSide::Local
-                        }
+                        nyanpasu_runtime_values::sync::ConflictChoice::Local => ConflictSide::Local,
                         nyanpasu_runtime_values::sync::ConflictChoice::Remote
                         | nyanpasu_runtime_values::sync::ConflictChoice::KeepBoth => {
-                            nyanpasu_config::sync::ConflictSide::Remote
+                            ConflictSide::Remote
                         }
                     },
                 )

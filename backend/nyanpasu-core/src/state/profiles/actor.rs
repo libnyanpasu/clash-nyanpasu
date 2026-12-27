@@ -1172,7 +1172,7 @@ impl ProfilesActor {
         uid: &ProfileId,
         definition: &ProfileDefinition,
         initial_file: Option<String>,
-    ) -> Result<Option<MaterializationResource>, ProfilesError> {
+    ) -> Result<Option<FileResource>, ProfilesError> {
         let Some(source) = definition.source() else {
             return Ok(None);
         };
@@ -1191,12 +1191,12 @@ impl ProfilesActor {
             }
             .fail();
         }
-        match source {
+        let resource = match source {
             ProfileSource::Local {
                 binding: LocalBinding::Managed { .. },
-            } => Ok(Some(MaterializationResource::File {
+            } => MaterializationResource::File {
                 content: initial_file.unwrap_or_default(),
-            })),
+            },
             ProfileSource::Local {
                 binding:
                     LocalBinding::External {
@@ -1204,9 +1204,9 @@ impl ProfilesActor {
                         mode: ExternalMode::Symlink,
                         ..
                     },
-            } => Ok(Some(MaterializationResource::Symlink {
+            } => MaterializationResource::Symlink {
                 target: target.clone(),
-            })),
+            },
             ProfileSource::Local {
                 binding:
                     LocalBinding::External {
@@ -1218,15 +1218,17 @@ impl ProfilesActor {
                 let content = Self::read_external(&state.fs, target).await?;
                 Self::validate_fetched_content(definition, &content)
                     .context(ProfileContentRejectedSnafu)?;
-                Ok(Some(MaterializationResource::File { content }))
+                MaterializationResource::File { content }
             }
-            ProfileSource::Remote { .. } => Ok(Some(MaterializationResource::File {
+            ProfileSource::Remote { .. } => MaterializationResource::File {
                 // Direct Add of a remote source still stages an empty file.
                 // Remote *import* never uses this path: it fetch-before-commits
                 // real bytes through ImportRemote / CommitImported.
                 content: String::new(),
-            })),
-        }
+            },
+        };
+        let path = source.materialized().file.clone();
+        Ok(Some(FileResource::Single(path, resource)))
     }
 
     pub(crate) fn remote_import_definition(
@@ -1798,6 +1800,28 @@ impl ProfilesActor {
         .await
     }
 
+    /// Announces a file that was written without a new catalog version.
+    fn content_written(state: &ProfilesActorState, file: &str) {
+        let current = state.manager.snapshot_handle().load();
+        let holds = |item: &ProfileItem| {
+            let source = item.definition.source();
+            source.is_some_and(|source| source.materialized().file.as_str() == file)
+        };
+        let items = current.state.items.iter();
+        let files: Vec<_> = items
+            .filter(|(_, item)| holds(item))
+            .map(|(uid, _)| uid.clone())
+            .collect();
+        let closure = Self::current_closure(&current.state);
+        if files.iter().any(|uid| closure.contains(uid)) {
+            state.mutations.runtime().committed(
+                nyanpasu_runtime_values::mutation::ConfigDomain::Profiles,
+                current.version,
+            );
+        }
+        state.mutations.effects().profiles_committed(files);
+    }
+
     async fn reconcile_materializations(
         state: &ProfilesActorState,
     ) -> Result<MaterializationReconcileReport, ProfilesError> {
@@ -2269,8 +2293,7 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Never,
-                                    resource
-                                        .map(|resource| FileResource::Single(canonical, resource)),
+                                    resource,
                                     None,
                                     Some(uid),
                                     None,
@@ -2986,8 +3009,7 @@ impl Actor for ProfilesActor {
                                     before,
                                     next,
                                     AffectsRule::Touched(uid),
-                                    resource
-                                        .map(|resource| FileResource::Single(canonical, resource)),
+                                    resource,
                                     cleanup_path,
                                     None,
                                     None,
@@ -2999,26 +3021,7 @@ impl Actor for ProfilesActor {
                 };
                 let _ = reply.send(result);
             }
-            ProfilesActorMessage::ContentWritten { file } => {
-                let current = state.manager.snapshot_handle().load();
-                let holds = |item: &ProfileItem| {
-                    let source = item.definition.source();
-                    source.is_some_and(|source| source.materialized().file.as_str() == file)
-                };
-                let items = current.state.items.iter();
-                let files: Vec<_> = items
-                    .filter(|(_, item)| holds(item))
-                    .map(|(uid, _)| uid.clone())
-                    .collect();
-                let closure = Self::current_closure(&current.state);
-                if files.iter().any(|uid| closure.contains(uid)) {
-                    state.mutations.runtime().committed(
-                        nyanpasu_runtime_values::mutation::ConfigDomain::Profiles,
-                        current.version,
-                    );
-                }
-                state.mutations.effects().profiles_committed(files);
-            }
+            ProfilesActorMessage::ContentWritten { file } => Self::content_written(state, &file),
             ProfilesActorMessage::ReconcileMaterializations => {
                 if state.gate != ProducerGate::Running {
                     return Ok(());

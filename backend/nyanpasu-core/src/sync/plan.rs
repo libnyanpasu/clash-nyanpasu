@@ -277,11 +277,11 @@ impl Ownership {
     }
 
     /// Reports an unsettled outcome as an open conflict and answers its choice.
-    fn record(&mut self, outcome: Result<ConflictSide, UnitConflict>) -> Option<ConflictSide> {
+    fn record(&mut self, outcome: Result<ConflictSide, Box<UnitConflict>>) -> Option<ConflictSide> {
         match outcome {
             Ok(side) => Some(side),
             Err(conflict) => {
-                self.conflicts.push(conflict);
+                self.conflicts.push(*conflict);
                 None
             }
         }
@@ -415,13 +415,17 @@ fn owner_claims(group: &BTreeSet<&str>, side: &CatalogSide<'_>) -> serde_json::V
     serde_json::Value::Array(claims.collect())
 }
 
-fn claims_conflict(unit: String, group: &BTreeSet<&str>, catalogs: &Catalogs<'_>) -> UnitConflict {
-    UnitConflict {
+fn claims_conflict(
+    unit: String,
+    group: &BTreeSet<&str>,
+    catalogs: &Catalogs<'_>,
+) -> Box<UnitConflict> {
+    Box::new(UnitConflict {
         unit,
         kind: ConflictKind::ModifyModify,
         local: Some(owner_claims(group, &catalogs.local)),
         remote: Some(owner_claims(group, &catalogs.remote)),
-    }
+    })
 }
 
 fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
@@ -566,7 +570,7 @@ fn group_choice(
     path: &LogicalPath,
     group: &BTreeSet<&str>,
     protects_active: bool,
-) -> Result<ConflictSide, UnitConflict> {
+) -> Result<ConflictSide, Box<UnitConflict>> {
     if unchanged(input, &catalogs.base, &catalogs.local, group) {
         return Ok(ConflictSide::Remote);
     }
@@ -758,10 +762,10 @@ fn plan_item(
 }
 
 /// What equal contents or a file rule settle, and the base that leaves.
-fn ruled_action<'a>(
+fn ruled_action(
     rule: Option<FileRule>,
-    [base, local, remote]: [&'a SideItem; 3],
-) -> Option<(ItemAction, &'a SideItem)> {
+    [base, local, remote]: [&SideItem; 3],
+) -> Option<(ItemAction, &SideItem)> {
     // Equal edits to the bytes do not settle ownership. Advancing this base
     // would make one side look unchanged on the next cycle.
     if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open)) {

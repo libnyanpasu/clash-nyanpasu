@@ -716,38 +716,54 @@ async fn resolve_base_documents(
         .chain(&head.ancestors)
         .find(|id| loaded.meta.baseline_ancestors.contains(id));
     let ancestor = common.and_then(|id| history.iter().find(|commit| &commit.id == id));
-    let mut items = BTreeMap::new();
-    let mut documents = BTreeMap::new();
-    if let Some(ancestor) = ancestor {
-        for (path, item) in &ancestor.items {
-            if let CommitItem::Live(live) = item {
-                items.insert(
-                    path.clone(),
-                    BaselineItem {
-                        sha256: live.sha256.clone(),
-                        codec: live.codec.into_item_codec(path).context(CommitSnafu)?,
-                    },
-                );
-            }
-        }
-        documents = fetch_remote_documents(store, Some(ancestor)).await?;
-    } else {
-        // An unchanged remote hash still identifies a one-sided edit. Missing history
-        // must never turn either side's absence into a deletion.
-        for (path, item) in &loaded.baseline {
-            let remote = head.items.get(path).and_then(CommitItem::sha256);
-            if scan.local.contains_key(path) && remote == Some(&item.sha256) {
-                items.insert(path.clone(), item.clone());
-                if let Some(document) = loaded.baseline_documents.get(path) {
-                    documents.insert(path.clone(), document.clone());
-                }
-            }
-        }
-    }
+    let (mut items, mut documents) = match ancestor {
+        Some(ancestor) => (
+            live_baseline(ancestor)?,
+            fetch_remote_documents(store, Some(ancestor)).await?,
+        ),
+        None => shared_baseline(loaded, head, scan),
+    };
     keep_open_units(loaded, &mut items, &mut documents);
     loaded.baseline = items;
     loaded.baseline_documents = documents;
     Ok(true)
+}
+
+/// The baseline a device would hold had it last agreed on `commit`.
+fn live_baseline(
+    commit: &CommitManifest,
+) -> Result<BTreeMap<LogicalPath, BaselineItem>, CycleError> {
+    let mut items = BTreeMap::new();
+    for (path, item) in &commit.items {
+        if let CommitItem::Live(live) = item {
+            let codec = live.codec.into_item_codec(path).context(CommitSnafu)?;
+            let sha256 = live.sha256.clone();
+            items.insert(path.clone(), BaselineItem { sha256, codec });
+        }
+    }
+    Ok(items)
+}
+
+/// The part of the old baseline that still holds without a common ancestor.
+///
+/// An unchanged remote hash still identifies a one-sided edit. Missing history
+/// must never turn either side's absence into a deletion.
+fn shared_baseline(
+    loaded: &super::state::LoadedState,
+    head: &CommitManifest,
+    scan: &Scan,
+) -> (
+    BTreeMap<LogicalPath, BaselineItem>,
+    BTreeMap<LogicalPath, PortableDocument>,
+) {
+    let mut items = loaded.baseline.clone();
+    items.retain(|path, item| {
+        let remote = head.items.get(path).and_then(CommitItem::sha256);
+        scan.local.contains_key(path) && remote == Some(&item.sha256)
+    });
+    let mut documents = loaded.baseline_documents.clone();
+    documents.retain(|path, _| items.contains_key(path));
+    (items, documents)
 }
 
 /// Carries the base of every open conflict into a recovered one.

@@ -223,10 +223,9 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .context(PlanSnafu)?;
         let current = conflicts_from(&pending);
         resolutions.retain(|id, _| {
-            loaded
-                .conflicts
-                .iter()
-                .any(|old| old.id == *id && current.iter().any(|new| same_conflict(old, new)))
+            loaded.conflicts.iter().any(|old| {
+                unit_key(old) == *id && current.iter().any(|new| same_conflict(old, new))
+            })
         });
     }
     let plan = plan::plan_excluding(
@@ -367,7 +366,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
             .is_some_and(|result| !matches!(result, ApplyOutcome::Committed { .. }))
     };
     for old in &loaded.conflicts {
-        if resolutions.contains_key(&old.id)
+        if resolutions.contains_key(&unit_key(old))
             && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(&path))
                 || (old.unit == "owner" && incomplete(&fixed_key(PROFILES_ITEM))))
             && !report.conflicts.iter().any(|new| new.id == old.id)
@@ -413,7 +412,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
 }
 
 pub(super) fn same_conflict(old: &SyncConflict, new: &SyncConflict) -> bool {
-    old.id == new.id && old.local == new.local && old.remote == new.remote && old.kind == new.kind
+    old.item == new.item
+        && old.unit == new.unit
+        && old.local == new.local
+        && old.remote == new.remote
+        && old.kind == new.kind
 }
 
 struct Scan {
@@ -1578,7 +1581,11 @@ fn object_key(sha: &str) -> String {
     format!("{OBJECTS_PREFIX}{}/{}", &sha[..2], sha)
 }
 
-/// Recorded resolutions, keyed by conflict id, as the planner consumes them.
+// The planner addresses a logical unit; a displayed choice addresses one pair of values.
+fn unit_key(conflict: &SyncConflict) -> String {
+    format!("{}#{}", conflict.item, conflict.unit)
+}
+
 fn resolution_map(
     conflicts: &[SyncConflict],
 ) -> BTreeMap<String, nyanpasu_config::sync::ConflictSide> {
@@ -1587,7 +1594,7 @@ fn resolution_map(
         .filter_map(|conflict| {
             conflict.resolution.map(|choice| {
                 (
-                    conflict.id.clone(),
+                    unit_key(conflict),
                     match choice {
                         nyanpasu_runtime_values::sync::ConflictChoice::Local => {
                             nyanpasu_config::sync::ConflictSide::Local
@@ -1638,8 +1645,19 @@ fn conflicts_from(plan: &Plan) -> Vec<SyncConflict> {
                 .unit
                 .split_once('#')
                 .map_or((conflict.unit.as_str(), ""), |(item, unit)| (item, unit));
+            // A plain active deletion only permits restoration. A competing owner
+            // or any other two-sided choice must expire when its inputs change.
+            let id = if matches!(conflict.kind, ConflictKind::DeleteActive)
+                && conflict.remote.is_none()
+            {
+                conflict.unit.clone()
+            } else {
+                let pair = serde_json::json!([conflict.local, conflict.remote]);
+                let version = ObjectId::of(pair.to_string().as_bytes());
+                format!("{}@{version}", conflict.unit)
+            };
             SyncConflict {
-                id: conflict.unit.clone(),
+                id,
                 item: item.to_owned(),
                 unit: unit.to_owned(),
                 kind: match conflict.kind {

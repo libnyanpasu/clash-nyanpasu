@@ -383,6 +383,56 @@ async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
 }
 
 #[tokio::test]
+async fn an_old_request_cannot_resolve_the_refreshed_catalog_conflict() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&local, Edit::Delete, "local");
+    perform(&peer, Edit::Rename, "remote");
+    peer.sync(&vault).await;
+    let client = local.client(&vault).await;
+    let shown = client.sync_now().await.unwrap().conflicts.remove(0);
+    let old = resolution(&shown, ConflictChoice::Local);
+    peer.put_file(FILE, b"later\n");
+    peer.sync(&vault).await;
+    let refreshed = client.sync_now().await.unwrap().conflicts.remove(0);
+    assert!(client.resolve_conflicts(vec![old]).await.is_err());
+    assert_ne!(shown.id, refreshed.id);
+    let restarted = local.client(&vault).await;
+    assert_eq!(
+        restarted.conflicts().await.unwrap(),
+        vec![refreshed.clone()]
+    );
+    let choose = resolution(&refreshed, ConflictChoice::Remote);
+    let result = restarted.resolve_conflicts(vec![choose]).await.unwrap();
+    assert!(result.conflicts.is_empty());
+    assert_profile(&local, "pshared", FILE, b"later\n");
+}
+
+#[tokio::test]
+async fn restoring_an_active_owner_requires_the_same_competing_file() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    local.portable.documents.lock().unwrap().profiles.current = Some(ProfileId("pshared".into()));
+    perform(&peer, Edit::Delete, "remote");
+    peer.add_local_profile("other.yaml");
+    peer.put_file("other.yaml", b"remote\n");
+    move_file(&peer, "pother", FILE);
+    peer.sync(&vault).await;
+    let client = local.client(&vault).await;
+    let shown = client.sync_now().await.unwrap().conflicts.remove(0);
+    assert_eq!(shown.kind, SyncConflictKind::DeleteActive);
+    peer.put_file(FILE, b"later\n");
+    peer.sync(&vault).await;
+    let old = resolution(&shown, ConflictChoice::Local);
+    let result = client.resolve_conflicts(vec![old]).await.unwrap();
+    assert_eq!(result.conflicts.len(), 1);
+    assert_eq!(result.conflicts[0].resolution, None);
+    peer.sync(&vault).await;
+    assert_profile(&peer, "pother", FILE, b"later\n");
+    assert_profile(&local, "pshared", FILE, b"base\n");
+}
+
+#[tokio::test]
 async fn a_catalog_choice_expires_after_an_edit_to_the_file_it_would_delete() {
     let vault = store();
     let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;

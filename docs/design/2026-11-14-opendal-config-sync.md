@@ -894,7 +894,7 @@ Applying a merged projection is the inverse of projecting: the owner's current d
 - `keep_both` is deterministic and convergent: the committed remote value always keeps the original id, so two devices that resolve the same conflict produce two distinct conflict copies and the same original.
 - A `ModifyDelete` under `keep_both` keeps the modified version. Under `local_wins` and `remote_wins` the named side decides, including a deletion.
 - For `icons/` there is no catalog to hold a copy; `keep_both` behaves as `remote_wins` and the local file survives in the snapshot.
-- A manual resolution is a recorded value (`Resolution { conflict_id, choice }` with `choice` one of `Local`, `Remote`, `KeepBoth`) that the next plan consumes as input. Resolving is therefore replayable and crash-safe like the rest of the cycle.
+- A manual resolution records `Resolution { conflict_id, choice }`, where `choice` is `Local`, `Remote` or `KeepBoth`. Clients echo the opaque id they received. The planner addresses the same logical unit across cycles, but a choice that can discard another value also identifies the pair shown to the user. Refreshing a changed pair invalidates the old request. On restart, recorded choices are checked against the current unit, kind and both values before replay.
 
 ### 7.4 Safety snapshots
 

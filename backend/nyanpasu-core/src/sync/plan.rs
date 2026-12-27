@@ -241,11 +241,8 @@ pub(super) fn plan_excluding(
 #[derive(Clone, Copy)]
 enum FileRule {
     Follow(ConflictSide),
-    /// Neither side moves until the user chooses. The conflict is on record
-    /// either here or on the catalog entry.
-    Open {
-        reported: bool,
-    },
+    /// An ownership conflict already represents this row.
+    Open,
     /// No profile names the file, and this device never agreed on it.
     Ignore,
 }
@@ -263,6 +260,7 @@ struct Ownership {
     /// file policy even when joining a vault.
     file_choices: BTreeMap<String, Option<ConflictSide>>,
     pinned: BTreeSet<String>,
+    active_claims: Option<(serde_json::Value, serde_json::Value)>,
     conflicts: Vec<UnitConflict>,
 }
 
@@ -336,13 +334,18 @@ fn content_changed(input: &PlanInput<'_>, state: &PortableState, path: &LogicalP
 fn owner_claims(
     group: &BTreeSet<&str>,
     catalog: &Catalog,
+    document: &PortableDocument,
     state: &PortableState,
 ) -> serde_json::Value {
     let claims = group.iter().filter_map(|&uid| {
         let entry = catalog.get(uid)?;
+        let raw = document.payload.get("items")?.get(uid)?;
+        let identity =
+            nyanpasu_config::sync::ObjectId::of(&nyanpasu_config::sync::canonical_json(raw));
         let item = file_of(entry).and_then(|file| state.get(&file));
         Some(serde_json::json!({
             "uid": uid,
+            "entry": identity.as_str(),
             "file": entry.file,
             "sha256": item.and_then(|item| item.sha256.as_ref()),
         }))
@@ -379,6 +382,12 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     for uid in &held {
         rules.decided.insert(format!("items/{uid}"), None);
     }
+    let claims = |group: &BTreeSet<&str>| {
+        (
+            owner_claims(group, &local, local_document, input.local),
+            owner_claims(group, &remote, remote_document, input.remote),
+        )
+    };
     let named: BTreeSet<LogicalPath> = local
         .values()
         .chain(remote.values())
@@ -427,6 +436,7 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
         let choice = if !group.is_disjoint(&held) {
             None
         } else if pinned.is_some() && protects_active {
+            rules.active_claims = Some(claims(&group));
             restore
         } else if unchanged(&local, input.local) {
             Some(ConflictSide::Remote)
@@ -441,11 +451,12 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
                 .or_else(|| policy_side(input.policy))
                 .filter(|side| !protects_active || *side == ConflictSide::Local);
             if choice.is_none() {
+                let (mine, theirs) = claims(&group);
                 rules.conflicts.push(UnitConflict {
                     unit,
                     kind: ConflictKind::ModifyModify,
-                    local: Some(owner_claims(&group, &local, input.local)),
-                    remote: Some(owner_claims(&group, &remote, input.remote)),
+                    local: Some(mine),
+                    remote: Some(theirs),
                 });
             }
             choice
@@ -481,7 +492,6 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
             }
             continue;
         }
-        let mut contested = None;
         let choice = if let Some(choice) = rules.decided.get(&unit) {
             *choice
         } else if pinned == Some(uid.as_str()) {
@@ -502,13 +512,22 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
             } else {
                 (ConflictSide::Local, &their_file, input.remote)
             };
-            contested = kept
-                .clone()
+            let contested = kept
+                .as_ref()
                 .filter(|path| content_changed(input, state, path));
-            match &contested {
+            match contested {
                 Some(path) => {
                     let recorded = input.resolutions.get(&format!("{path}#file")).copied();
                     let choice = recorded.or_else(|| policy_side(input.policy));
+                    if choice.is_none() {
+                        let (mine, theirs) = claims(&BTreeSet::from([uid.as_str()]));
+                        rules.conflicts.push(UnitConflict {
+                            unit: format!("{path}#file"),
+                            kind: ConflictKind::ModifyModify,
+                            local: Some(mine),
+                            remote: Some(theirs),
+                        });
+                    }
                     rules.decided.insert(unit, choice);
                     choice
                 }
@@ -516,8 +535,7 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
             }
         };
         for path in [my_file, their_file].into_iter().flatten() {
-            let reported = contested.as_ref() == Some(&path);
-            let rule = choice.map_or(FileRule::Open { reported }, FileRule::Follow);
+            let rule = choice.map_or(FileRule::Open, FileRule::Follow);
             rules.files.insert(path, rule);
         }
     }
@@ -591,16 +609,15 @@ fn plan_item(
     let rule = ownership.files.get(logical).copied();
     // Equal edits to the bytes do not settle ownership. Advancing this base
     // would make one side look unchanged on the next cycle.
-    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open { .. })) {
+    if local.sha256 == remote.sha256 && !matches!(rule, Some(FileRule::Open)) {
         return Ok(keep(ItemAction::None, local));
     }
     match rule {
         Some(FileRule::Follow(ConflictSide::Local)) => return Ok(keep(ItemAction::Push, local)),
         Some(FileRule::Follow(ConflictSide::Remote)) => return Ok(keep(ItemAction::Pull, remote)),
         Some(FileRule::Ignore) => return Ok(keep(ItemAction::None, base)),
-        Some(FileRule::Open { reported }) => {
-            let (item, conflicts) = plan_file(logical, sides, None);
-            return Ok((item, if reported { conflicts } else { Vec::new() }));
+        Some(FileRule::Open) => {
+            return Ok(keep(ItemAction::Merge, base));
         }
         None => {}
     }
@@ -669,7 +686,13 @@ fn plan_item(
         .conflicts
         .into_iter()
         .map(|mut unit| {
-            if logical.as_str() == PROFILES_ITEM && ownership.file_choices.contains_key(&unit.unit)
+            if pinned.contains(&unit.unit)
+                && let Some((local, remote)) = &ownership.active_claims
+            {
+                unit.local = Some(local.clone());
+                unit.remote = Some(remote.clone());
+            } else if logical.as_str() == PROFILES_ITEM
+                && ownership.file_choices.contains_key(&unit.unit)
             {
                 bind_file_identity(&mut unit.local, input.local);
                 bind_file_identity(&mut unit.remote, input.remote);

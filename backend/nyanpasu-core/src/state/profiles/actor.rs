@@ -1484,6 +1484,116 @@ impl ProfilesActor {
         result
     }
 
+    /// The content the runtime check needs for one file, or `None` for a link
+    /// the current profile does not read.
+    async fn checked_content(
+        state: &ProfilesActorState,
+        candidate: &Profiles,
+        path: &ManagedProfilePath,
+        resource: &MaterializationResource,
+    ) -> Result<Option<String>, ProfilesError> {
+        let target = match resource {
+            MaterializationResource::File { content } => return Ok(Some(content.clone())),
+            MaterializationResource::Symlink { target } => target,
+        };
+        let is_read = Self::current_closure(candidate).iter().any(|uid| {
+            candidate
+                .items
+                .get(uid)
+                .and_then(|item| item.definition.source())
+                .is_some_and(|source| source.materialized().file == *path)
+        });
+        if !is_read {
+            return Ok(None);
+        }
+        Self::read_external(&state.fs, target).await.map(Some)
+    }
+
+    /// Backs up and stages every file a commit changes. Called under the content
+    /// write lock. A failure undoes what was already prepared.
+    async fn prepare_changes(
+        state: &ProfilesActorState,
+        changes: FileChanges,
+        revision: u64,
+    ) -> Result<(Vec<PreparedMaterialization>, Vec<PreparedCleanup>), ProfilesError> {
+        let prepared = if changes.writes.is_empty() {
+            Vec::new()
+        } else {
+            Self::materialization_call(
+                state,
+                MaterializationOperation::PrepareFileFirst,
+                move |port| {
+                    let mut prepared = Vec::new();
+                    for (path, resource) in changes.writes {
+                        match port.prepare_file_first(&path, resource, revision) {
+                            Ok(file) => prepared.push(file),
+                            Err(error) => {
+                                Self::compensate_files(port, &prepared)?;
+                                return Err(error);
+                            }
+                        }
+                    }
+                    Ok(prepared)
+                },
+            )
+            .await?
+        };
+        let mut cleanups = Vec::new();
+        for path in changes.cleanups {
+            match Self::materialization_call(
+                state,
+                MaterializationOperation::PrepareCleanup,
+                move |port| port.prepare_cleanup(&path, revision),
+            )
+            .await
+            {
+                Ok(cleanup) => cleanups.push(cleanup),
+                Err(error) => {
+                    let recovered = Self::materialization_call(
+                        state,
+                        MaterializationOperation::Compensate,
+                        move |port| {
+                            Self::compensate_files(port, &prepared)
+                                .and(Self::cancel_cleanups(port, &cleanups))
+                        },
+                    )
+                    .await;
+                    return Err(recovered.err().unwrap_or(error));
+                }
+            }
+        }
+        Ok((prepared, cleanups))
+    }
+
+    /// Undoes the preparation of a commit that never started to write, and
+    /// answers every step that failed.
+    async fn discard_prepared(
+        state: &ProfilesActorState,
+        prepared: Vec<PreparedMaterialization>,
+        cleanups: Vec<PreparedCleanup>,
+    ) -> Vec<ProfilesError> {
+        let mut failures = Vec::new();
+        if !prepared.is_empty() {
+            let compensated = Self::materialization_call(
+                state,
+                MaterializationOperation::Compensate,
+                move |port| Self::compensate_files(port, &prepared),
+            )
+            .await;
+            failures.extend(compensated.err());
+        }
+        for cleanup in cleanups {
+            let cancelled = Self::materialization_call(
+                state,
+                MaterializationOperation::CancelCleanup,
+                move |port| port.cancel_cleanup(&cleanup),
+            )
+            .await;
+            failures.extend(cancelled.err());
+        }
+        failures
+    }
+
     #[allow(clippy::too_many_arguments)]
     async fn commit_with_resources(
         myself: &ActorRef<ProfilesActorMessage>,
@@ -1507,23 +1617,7 @@ impl ProfilesActor {
             hints.staged_content = std::mem::take(staged);
         }
         if let Some(FileResource::Single(path, resource)) = &resource {
-            let content = match &resource {
-                MaterializationResource::File { content } => Some(content.clone()),
-                MaterializationResource::Symlink { .. }
-                    if !Self::current_closure(&candidate).iter().any(|uid| {
-                        candidate
-                            .items
-                            .get(uid)
-                            .and_then(|item| item.definition.source())
-                            .is_some_and(|source| source.materialized().file == *path)
-                    }) =>
-                {
-                    None
-                }
-                MaterializationResource::Symlink { target } => {
-                    Some(Self::read_external(&state.fs, target).await?)
-                }
-            };
+            let content = Self::checked_content(state, &candidate, path, resource).await?;
             hints.touched.push(path.clone());
             if let Some(content) = content {
                 hints.staged_content.insert(path.to_string(), content);
@@ -1560,59 +1654,14 @@ impl ProfilesActor {
             None => FileChanges::default(),
         };
         changes.cleanups.extend(cleanup_path);
-        let prepared = if changes.writes.is_empty() {
-            Vec::new()
-        } else {
-            let prepare = Self::materialization_call(
-                state,
-                MaterializationOperation::PrepareFileFirst,
-                move |port| {
-                    let mut prepared = Vec::new();
-                    for (path, resource) in changes.writes {
-                        match port.prepare_file_first(&path, resource, expected_revision) {
-                            Ok(file) => prepared.push(file),
-                            Err(error) => {
-                                Self::compensate_files(port, &prepared)?;
-                                return Err(error);
-                            }
-                        }
-                    }
-                    Ok(prepared)
-                },
-            );
-            match prepare.await {
+        let (prepared, cleanups) =
+            match Self::prepare_changes(state, changes, expected_revision).await {
                 Ok(prepared) => prepared,
                 Err(error) => {
                     drop(guard);
                     return Err(pass.keep_for(error).await);
                 }
-            }
-        };
-        let mut cleanups = Vec::new();
-        for path in changes.cleanups {
-            match Self::materialization_call(
-                state,
-                MaterializationOperation::PrepareCleanup,
-                move |port| port.prepare_cleanup(&path, expected_revision),
-            )
-            .await
-            {
-                Ok(cleanup) => cleanups.push(cleanup),
-                Err(error) => {
-                    let recovered = Self::materialization_call(
-                        state,
-                        MaterializationOperation::Compensate,
-                        move |port| {
-                            Self::compensate_files(port, &prepared)
-                                .and(Self::cancel_cleanups(port, &cleanups))
-                        },
-                    )
-                    .await;
-                    drop(guard);
-                    return Err(pass.keep_for(recovered.err().unwrap_or(error)).await);
-                }
-            }
-        }
+            };
         let write_port = state.materialization.clone();
         let write_resource = prepared.clone();
         let recover_port = state.materialization.clone();
@@ -1665,31 +1714,11 @@ impl ProfilesActor {
                 // The engine compensates once local_write starts. Pre-write
                 // conflicts leave prepared resources for this owner to discard.
                 let before_write = matches!(&result, Ok(ReplaceIfVersionResult::Conflict { .. }));
-                let mut failures = Vec::new();
-                if before_write {
-                    if !prepared.is_empty() {
-                        if let Err(error) = Self::materialization_call(
-                            state,
-                            MaterializationOperation::Compensate,
-                            move |port| Self::compensate_files(port, &prepared),
-                        )
-                        .await
-                        {
-                            failures.push(error);
-                        }
-                    }
-                    for cleanup in cleanups {
-                        if let Err(error) = Self::materialization_call(
-                            state,
-                            MaterializationOperation::CancelCleanup,
-                            move |port| port.cancel_cleanup(&cleanup),
-                        )
-                        .await
-                        {
-                            failures.push(error);
-                        }
-                    }
-                }
+                let failures = if before_write {
+                    Self::discard_prepared(state, prepared, cleanups).await
+                } else {
+                    Vec::new()
+                };
                 let error = match result {
                     Err(error) => Self::commit_failure(error, subject, failures),
                     Ok(ReplaceIfVersionResult::Conflict { actual_version }) => {

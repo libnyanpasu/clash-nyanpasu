@@ -6,11 +6,18 @@ use std::sync::{
 };
 
 use camino::Utf8PathBuf;
-use nyanpasu_config::profile::{ProfileId, Profiles};
+use nyanpasu_config::{
+    profile::{ProfileId, Profiles},
+    sync::ObjectId,
+};
+use nyanpasu_contracts::profiles::{
+    error::ProfileFileError,
+    ports::{MockProfileMaterializationPort, ProfileMaterializationPort},
+};
 use nyanpasu_profile_io::fs_service::ProfileFileService;
 use nyanpasu_runtime_values::{
     mutation::{CommitAborted, ConfigDomain},
-    profiles::ProfilesError,
+    profiles::{MaterializationOperation, ProfilesError},
     runtime_error::RuntimeError,
 };
 use nyanpasu_state_engine::{StateSnapshot, Version};
@@ -29,6 +36,7 @@ use crate::{
         MutationCoordinator,
         ports::{RuntimeCandidate, RuntimeGate},
     },
+    sync::ports::ProfileFiles,
 };
 
 fn assert_no_prepared_files(directory: &std::path::Path) {
@@ -53,6 +61,7 @@ struct Gate {
     reject: AtomicBool,
     staged: Mutex<Vec<std::collections::BTreeMap<String, String>>>,
     events: Mutex<Vec<&'static str>>,
+    notified: Mutex<Vec<Vec<ProfileId>>>,
     snapshot: Mutex<Option<StateSnapshot<Profiles>>>,
     document: Mutex<Option<Utf8PathBuf>>,
 }
@@ -126,8 +135,9 @@ impl CommitNotifications for Gate {
     fn clash_committed(&self, _: ClashEffectFields) {
         panic!("profiles only")
     }
-    fn profiles_committed(&self, _: Vec<ProfileId>) {
+    fn profiles_committed(&self, files: Vec<ProfileId>) {
         self.events.lock().unwrap().push("effects");
+        self.notified.lock().unwrap().push(files);
     }
     fn runtime_bound(
         &self,
@@ -142,6 +152,12 @@ impl CommitNotifications for Gate {
 }
 
 async fn fixture() -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
+    fixture_with(|fs| fs).await
+}
+
+async fn fixture_with(
+    materialization: impl FnOnce(Arc<ProfileFileService>) -> Arc<dyn ProfileMaterializationPort>,
+) -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let fs = Arc::new(ProfileFileService::new(
         crate::utils::test_support::test_paths(dir.path(), dir.path().join("data")),
@@ -152,7 +168,7 @@ async fn fixture() -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
         Utf8PathBuf::from_path_buf(dir.path().join("profiles.yaml")).unwrap(),
         fs.clone(),
         Arc::new(profiles::ok_fetch("proxies: []\n# refreshed\n")),
-        fs,
+        materialization(fs),
         CancellationToken::new(),
         &TaskTracker::new(),
     )
@@ -290,4 +306,142 @@ async fn subscription_check_rejection_is_recorded_at_its_source() {
     assert!(
         matches!(&client.sources().entries.iter().find(|entry| entry.profile.0 == "remote").unwrap().outcome, nyanpasu_runtime_values::configuration::SourceOutcome::Rejected { message, .. } if message.contains("invalid candidate"))
     );
+}
+
+/// The real file service, except that the second call of `failing` is refused.
+/// A failed preparation must not reach any other step.
+fn second_call_fails(
+    fs: Arc<ProfileFileService>,
+    failing: MaterializationOperation,
+) -> Arc<dyn ProfileMaterializationPort> {
+    let refuse = move |operation, calls: &mut u32| {
+        *calls += 1;
+        if operation == failing && *calls == 2 {
+            return Err(ProfileFileError::mock("disk full"));
+        }
+        Ok(())
+    };
+    let mut port = MockProfileMaterializationPort::new();
+    let inner = fs.clone();
+    port.expect_reconcile()
+        .returning(move |profiles| inner.reconcile(profiles));
+    let (inner, mut calls) = (fs.clone(), 0);
+    port.expect_prepare_file_first()
+        .returning(move |path, resource, revision| {
+            refuse(MaterializationOperation::PrepareFileFirst, &mut calls)?;
+            inner.prepare_file_first(path, resource, revision)
+        });
+    let inner = fs.clone();
+    port.expect_compensate()
+        .returning(move |prepared| inner.compensate(prepared));
+    let (inner, mut calls) = (fs.clone(), 0);
+    port.expect_prepare_cleanup()
+        .returning(move |path, revision| {
+            refuse(MaterializationOperation::PrepareCleanup, &mut calls)?;
+            inner.prepare_cleanup(path, revision)
+        });
+    port.expect_cancel_cleanup()
+        .returning(move |cleanup| fs.cancel_cleanup(cleanup));
+    Arc::new(port)
+}
+
+#[tokio::test]
+async fn a_failed_preparation_undoes_the_steps_before_it() {
+    for failing in [
+        MaterializationOperation::PrepareFileFirst,
+        MaterializationOperation::PrepareCleanup,
+    ] {
+        let (client, _gate, dir) = fixture_with(|fs| second_call_fails(fs, failing)).await;
+        let version = client.version();
+        // Two leftover files are replaced and two managed files are removed.
+        let mut next = client.snapshot().as_ref().clone();
+        let mut files = ProfileFiles::default();
+        for id in ["selected", "spare"] {
+            next.items.shift_remove(&ProfileId(id.into()));
+            let scanned = ObjectId::of(b"proxies: []\n");
+            files.scanned.insert(format!("{id}.yaml"), scanned);
+        }
+        let file = |id: &str| dir.path().join(format!("profiles/{id}.yaml"));
+        for id in ["first", "second"] {
+            next.append_item(profiles::file_config_item(id));
+            std::fs::write(file(id), "proxies: []\n").unwrap();
+            let arriving = "proxies: []\n# new\n".to_owned();
+            files.arriving.insert(format!("{id}.yaml"), arriving);
+        }
+
+        let error = client
+            .replace_for(next, Some(version), files, Default::default())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, ProfilesError::Materialization { operation, .. } if *operation == failing),
+            "{error:?}"
+        );
+        assert_eq!(client.version(), version);
+        for id in ["selected", "spare", "first", "second"] {
+            assert_eq!(std::fs::read(file(id)).unwrap(), b"proxies: []\n");
+        }
+        assert_no_prepared_files(dir.path());
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_external_link_is_read_only_for_the_current_profile() {
+    use nyanpasu_config::profile::ExternalMode;
+
+    let (client, gate, dir) = fixture().await;
+    client
+        .set_current(Some(ProfileId("selected".into())))
+        .await
+        .unwrap();
+    let link = |id: &str, target: &str| {
+        let target = profiles::external_path(&dir.path().join(target));
+        let item = profiles::external_item(id, ExternalMode::Symlink, target);
+        client.replace_definition(item.uid, item.definition)
+    };
+
+    // The check of the current profile covers the content behind the link.
+    std::fs::write(dir.path().join("target.yaml"), "proxies: []\n# linked\n").unwrap();
+    link("selected", "target.yaml").await.unwrap();
+    assert_eq!(
+        gate.staged
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .get("selected.yaml"),
+        Some(&"proxies: []\n# linked\n".to_owned())
+    );
+    // A profile that does not run may name a target that is not there yet.
+    link("spare", "missing.yaml").await.unwrap();
+}
+
+#[tokio::test]
+async fn written_content_is_announced_for_the_profile_that_holds_the_file() {
+    let (client, gate, _dir) = fixture().await;
+    client
+        .set_current(Some(ProfileId("selected".into())))
+        .await
+        .unwrap();
+    for (file, holders, events) in [
+        (
+            "selected.yaml",
+            vec!["selected"],
+            ["committed", "effects"].as_slice(),
+        ),
+        ("spare.yaml", vec!["spare"], &["effects"]),
+        ("unclaimed.yaml", vec![], &["effects"]),
+    ] {
+        gate.events.lock().unwrap().clear();
+        client.content_written(file);
+        profiles::round_trip(&client).await;
+        assert_eq!(*gate.events.lock().unwrap(), events, "{file}");
+        let holders: Vec<_> = holders.into_iter().map(|id| ProfileId(id.into())).collect();
+        assert_eq!(
+            gate.notified.lock().unwrap().last(),
+            Some(&holders),
+            "{file}"
+        );
+    }
 }

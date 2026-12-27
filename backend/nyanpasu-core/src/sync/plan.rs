@@ -274,7 +274,13 @@ fn competing_owners<'a>(
     remote: BTreeMap<LogicalPath, &'a str>,
 ) -> Vec<(LogicalPath, BTreeSet<&'a str>)> {
     let mut links = BTreeMap::<_, Vec<_>>::new();
+    let destinations: BTreeMap<_, _> = remote.iter().map(|(path, uid)| (*uid, path)).collect();
     for (path, mine) in local {
+        // A move alone can conflict with an edit. Its choice must expire if
+        // either path changes, even when the owner id stays the same.
+        if destinations.get(mine).is_some_and(|other| **other != path) {
+            links.entry(mine).or_default().push((path.clone(), mine));
+        }
         if let Some(&theirs) = remote.get(&path)
             && mine != theirs
         {

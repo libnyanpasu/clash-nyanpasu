@@ -383,6 +383,81 @@ async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
 }
 
 #[tokio::test]
+async fn a_move_decision_expires_when_the_destination_changes() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    move_file(&local, "pshared", "moved.yaml");
+    peer.put_file(FILE, b"remote\n");
+    peer.sync(&vault).await;
+    let pending = local.sync(&vault).await;
+    let choice = resolution(&pending.conflicts[0], ConflictChoice::Remote);
+    local.put_file("moved.yaml", b"later\n");
+    let client = local.client(&vault).await;
+    let report = client.resolve_conflicts(vec![choice]).await.unwrap();
+    assert_profile(&local, "pshared", "moved.yaml", b"later\n");
+    assert_eq!(report.conflicts.len(), 1);
+    assert_eq!(report.conflicts[0].resolution, None);
+    assert_eq!(client.status().await.unwrap().open_conflicts, 1);
+}
+
+#[tokio::test]
+async fn an_owner_choice_survives_catalog_refusal_even_for_equal_bytes() {
+    let vault = store();
+    let peer = owner_device(&vault, "remote");
+    peer.add_local_profile(FILE);
+    peer.put_file(FILE, b"same\n");
+    peer.sync(&vault).await;
+    let local = owner_device(&vault, "local");
+    local.add_local_profile("other.yaml");
+    local.put_file("other.yaml", b"same\n");
+    move_file(&local, "pother", FILE);
+    let pending = local.sync(&vault).await;
+    let choice = resolution(&pending.conflicts[0], ConflictChoice::Remote);
+    local.portable.script(ApplyOutcome::Refused {
+        reason: "refused".into(),
+    });
+    let client = local.client(&vault).await;
+    let report = client.resolve_conflicts(vec![choice]).await.unwrap();
+    assert_eq!(report.outcome, Some(SyncOutcome::Degraded));
+    assert_profile(&local, "pother", FILE, b"same\n");
+    let restarted = local.client(&vault).await;
+    assert!(restarted.sync_now().await.unwrap().conflicts.is_empty());
+    assert_profile(&local, "pshared", FILE, b"same\n");
+}
+
+#[tokio::test]
+async fn a_fork_cannot_settle_an_open_path_claim_for_a_subscription() {
+    use nyanpasu_contracts::sync::RemoteStore as _;
+
+    let vault = store();
+    let local = owner_device(&vault, "local");
+    let peer = owner_device(&vault, "remote");
+    local.sync(&vault).await;
+    peer.sync(&vault).await;
+    peer.add_local_profile(FILE);
+    perform(&peer, Edit::Subscribe, "remote");
+    peer.sync(&vault).await;
+    local.add_local_profile("other.yaml");
+    local.put_file("other.yaml", b"local\n");
+    move_file(&local, "pother", FILE);
+    local.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    let pending = local.sync(&vault).await;
+    assert_eq!(pending.conflicts.len(), 1);
+    let generation = pending.head.unwrap().generation;
+    vault
+        .delete(&format!("commits/{generation:012}.json"))
+        .await
+        .unwrap();
+    super::commit_elsewhere(&vault, |_, _| {}).await;
+    let recovered = local.sync(&vault).await;
+    assert!(recovered.diverged);
+    assert_eq!(recovered.conflicts, pending.conflicts);
+    assert_profile(&local, "pother", FILE, b"local\n");
+    peer.sync(&vault).await;
+    assert_eq!(held(&peer), after(Edit::Subscribe, "remote"));
+}
+
+#[tokio::test]
 async fn a_subscription_reserves_its_path_without_publishing_its_download() {
     let vault = store();
     let publisher = owner_device(&vault, "remote");

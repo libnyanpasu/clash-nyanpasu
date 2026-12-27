@@ -357,7 +357,8 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     };
     for old in &loaded.conflicts {
         if resolutions.contains_key(&old.id)
-            && LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(&path))
+            && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(&path))
+                || (old.unit == "owner" && incomplete(&fixed_key(PROFILES_ITEM))))
             && !report.conflicts.iter().any(|new| new.id == old.id)
         {
             report.conflicts.push(old.clone());
@@ -1403,6 +1404,29 @@ async fn capability_self_test(store: &dyn RemoteStore) -> Result<CommitNaming, C
     Ok(naming)
 }
 
+// A path conflict can cover several owners, including a subscription with no
+// file row. The single displayed conflict cannot recover all their bases.
+fn open_profile_units(item: &plan::PlannedItem) -> Option<Vec<String>> {
+    if item.action != ItemAction::Merge || item.baseline.sha256 == item.remote.sha256 {
+        return None;
+    }
+    if item.logical.as_str().starts_with("profiles/") {
+        return Some(Vec::new());
+    }
+    if item.logical.as_str() != PROFILES_ITEM {
+        return None;
+    }
+    let base = catalog_entries(item.baseline.document.as_ref()?);
+    let remote = catalog_entries(item.remote.document.as_ref()?);
+    let owners: BTreeSet<_> = base.keys().chain(remote.keys()).collect();
+    let pending: Vec<_> = owners
+        .into_iter()
+        .filter(|uid| base.get(*uid) != remote.get(*uid))
+        .map(|uid| format!("items/{uid}"))
+        .collect();
+    (!pending.is_empty()).then_some(pending)
+}
+
 fn advance_baseline(
     loaded: &mut super::state::LoadedState,
     plan: &Plan,
@@ -1439,6 +1463,9 @@ fn advance_baseline(
             continue;
         }
         loaded.meta.unapplied.remove(&item.logical);
+        if let Some(pending) = open_profile_units(item) {
+            loaded.meta.unapplied.insert(item.logical.clone(), pending);
+        }
         match &item.baseline.sha256 {
             Some(sha) => {
                 baseline.insert(

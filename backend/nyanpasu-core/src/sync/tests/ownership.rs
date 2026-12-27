@@ -849,6 +849,31 @@ async fn joining_asks_before_a_subscription_replaces_a_local_file() {
     assert_eq!(held(&device), after(Edit::Subscribe, "remote"));
 }
 
+/// Only an icon follows its tombstone. A profile file follows the catalog, and
+/// here the vault has lost the one that deleted the profile.
+#[tokio::test]
+async fn a_tombstone_does_not_take_the_file_of_a_profile_from_a_joining_device() {
+    let vault = store();
+    let [publisher, _device] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&publisher, Edit::Delete, "remote");
+    publisher.sync(&vault).await;
+    super::commit_elsewhere(&vault, |_, items| {
+        items.retain(|path, _| path.as_str() != "app/profiles");
+    })
+    .await;
+    let row = head_row(&vault).await;
+    assert!(matches!(row, Some(CommitItem::Deleted(_))), "{row:?}");
+
+    let joining = owner_device(&vault, "joining");
+    joining.add_local_profile(FILE);
+    joining.put_file(FILE, b"base\n");
+    let report = joining.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
+    assert_eq!(held(&joining), after(Edit::Nothing, ""));
+    let row = head_row(&vault).await;
+    assert!(matches!(row, Some(CommitItem::Live(_))), "{row:?}");
+}
+
 #[tokio::test]
 async fn a_refused_catalog_is_tried_again_once_its_content_is_corrected() {
     let vault = store();

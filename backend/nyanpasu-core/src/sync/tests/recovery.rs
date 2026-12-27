@@ -132,6 +132,22 @@ async fn history_an_icon_tombstone_deletes_only_the_original_bytes_on_rejoin() {
     );
 }
 
+#[tokio::test]
+async fn history_an_icon_missing_here_is_restored_once_the_common_base_expires() {
+    let vault = store();
+    let path = LogicalPath::parse("icons/tun.png").unwrap();
+    let device = super::resolver_device(&vault, "writer");
+    device.ports.files.write_binary(&path, b"icon").unwrap();
+    device.sync(&vault).await;
+    for _ in 0..=crate::sync::commit::MAX_ANCESTORS {
+        super::commit_elsewhere(&vault, |_, _| {}).await;
+    }
+    device.ports.files.remove_binary(&path).unwrap();
+    assert!(device.sync(&vault).await.diverged);
+    let icon = device.ports.files.read_binary(&path).unwrap();
+    assert_eq!(icon.as_deref(), Some(b"icon".as_slice()));
+}
+
 /// The device refused the dark theme and then agreed on its withdrawal. A fork
 /// that loses the withdrawal must not bring the refused value back.
 #[tokio::test]

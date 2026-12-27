@@ -383,6 +383,87 @@ async fn replacing_a_profile_cannot_take_over_an_edited_or_active_file() {
 }
 
 #[tokio::test]
+async fn a_catalog_choice_expires_after_an_edit_to_the_file_it_would_delete() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&local, Edit::Delete, "local");
+    perform(&peer, Edit::Rename, "remote");
+    peer.sync(&vault).await;
+    let pending = local.sync(&vault).await;
+    let choice = resolution(&pending.conflicts[0], ConflictChoice::Local);
+    peer.put_file(FILE, b"later\n");
+    peer.sync(&vault).await;
+    let client = local.client(&vault).await;
+    let report = client.resolve_conflicts(vec![choice]).await.unwrap();
+    peer.sync(&vault).await;
+    assert_profile(&peer, "pshared", FILE, b"later\n");
+    assert_eq!(report.conflicts.len(), 1);
+    assert_eq!(report.conflicts[0].resolution, None);
+}
+
+#[tokio::test]
+async fn a_skipped_file_cannot_be_published_under_a_new_owner() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&local, Edit::Delete, "local");
+    local.add_local_profile("other.yaml");
+    local.put_file("other.yaml", b"\xff");
+    move_file(&local, "pother", FILE);
+    local.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    let report = local.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::Degraded));
+    let joining = owner_device(&vault, "joining");
+    let joined = joining.client(&vault).await.sync_now().await.unwrap();
+    assert!(
+        !joined.replan && joined.blocked.is_empty() && joined.conflicts.is_empty(),
+        "{report:?} {joined:?}"
+    );
+    assert_profile(&joining, "pshared", FILE, b"base\n");
+    peer.client(&vault).await.sync_now().await.unwrap();
+    assert_eq!(peer.theme(), local.theme());
+    assert_profile(&peer, "pshared", FILE, b"base\n");
+    local.put_file(FILE, b"repaired\n");
+    local.sync(&vault).await;
+    peer.sync(&vault).await;
+    assert_profile(&peer, "pother", FILE, b"repaired\n");
+}
+
+#[tokio::test]
+async fn an_icon_conflict_does_not_roll_back_a_subscription_after_a_fork() {
+    use nyanpasu_contracts::sync::RemoteStore as _;
+    use nyanpasu_paths::LogicalPath;
+
+    let vault = store();
+    let icon = LogicalPath::parse("icons/tun.png").unwrap();
+    let peer = owner_device(&vault, "peer");
+    let local = owner_device(&vault, "local");
+    peer.add_local_profile(FILE);
+    perform(&peer, Edit::Subscribe, "peer");
+    peer.ports.files.write_binary(&icon, b"base").unwrap();
+    peer.sync(&vault).await;
+    local.sync(&vault).await;
+    peer.ports.files.write_binary(&icon, b"theirs").unwrap();
+    peer.sync(&vault).await;
+    local.ports.files.write_binary(&icon, b"mine").unwrap();
+    perform(&local, Edit::Rename, "new name");
+    let pending = local.sync(&vault).await;
+    assert_eq!(pending.conflicts.len(), 1);
+    let generation = pending.head.unwrap().generation;
+    vault
+        .delete(&format!("commits/{generation:012}.json"))
+        .await
+        .unwrap();
+    super::commit_elsewhere(&vault, |_, _| {}).await;
+    let recovered = local.sync(&vault).await;
+    assert!(recovered.diverged);
+    assert_eq!(recovered.conflicts, pending.conflicts);
+    peer.sync(&vault).await;
+    for device in [&local, &peer] {
+        assert_eq!(held(device).unwrap().name, "new name");
+    }
+}
+
+#[tokio::test]
 async fn a_move_decision_expires_when_the_destination_changes() {
     let vault = store();
     let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;

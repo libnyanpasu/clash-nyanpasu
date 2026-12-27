@@ -185,6 +185,13 @@ pub struct PlanInput<'a> {
 }
 
 pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
+    plan_excluding(input, &BTreeSet::new())
+}
+
+pub(super) fn plan_excluding(
+    input: PlanInput<'_>,
+    skipped: &BTreeSet<&str>,
+) -> Result<Plan, PlanError> {
     let PlanInput {
         baseline,
         local,
@@ -196,9 +203,19 @@ pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
         .chain(local.keys())
         .chain(remote.keys())
         .collect();
-    let ownership = ownership(&input);
+    let ownership = ownership(&input, skipped);
+    let hold_initial_catalog = !skipped.is_empty()
+        && !input
+            .documents
+            .keys()
+            .any(|key| key.as_str() == PROFILES_ITEM);
     let mut plan = Plan::default();
     for logical in keys {
+        if hold_initial_catalog
+            && (logical.as_str() == PROFILES_ITEM || logical.as_str().starts_with("profiles/"))
+        {
+            continue;
+        }
         let base = baseline.get(logical).cloned().unwrap_or_default();
         let local_side = local.get(logical).cloned().unwrap_or_default();
         let remote_side = remote.get(logical).cloned().unwrap_or_default();
@@ -333,7 +350,7 @@ fn owner_claims(
     serde_json::Value::Array(claims.collect())
 }
 
-fn ownership(input: &PlanInput<'_>) -> Ownership {
+fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     let mut rules = Ownership::default();
     let is_catalog = |key: &LogicalPath| key.as_str() == PROFILES_ITEM;
     let pair = input.documents.iter().find(|(key, _)| is_catalog(key));
@@ -347,6 +364,21 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
         catalog_entries(remote_document),
     );
 
+    // A skipped file must not be handed to another profile under its old hash.
+    let held: BTreeSet<_> = local
+        .iter()
+        .chain(&remote)
+        .filter(|(_, entry)| {
+            entry
+                .file
+                .as_deref()
+                .is_some_and(|file| skipped.contains(file))
+        })
+        .map(|(uid, _)| uid.as_str())
+        .collect();
+    for uid in &held {
+        rules.decided.insert(format!("items/{uid}"), None);
+    }
     let named: BTreeSet<LogicalPath> = local
         .values()
         .chain(remote.values())
@@ -392,7 +424,9 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
             })
         };
         let protects_active = active.is_some_and(|uid| group.contains(uid));
-        let choice = if pinned.is_some() && protects_active {
+        let choice = if !group.is_disjoint(&held) {
+            None
+        } else if pinned.is_some() && protects_active {
             restore
         } else if unchanged(&local, input.local) {
             Some(ConflictSide::Remote)
@@ -448,10 +482,10 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
             continue;
         }
         let mut contested = None;
-        let choice = if pinned == Some(uid.as_str()) {
-            restore
-        } else if let Some(choice) = rules.decided.get(&unit) {
+        let choice = if let Some(choice) = rules.decided.get(&unit) {
             *choice
+        } else if pinned == Some(uid.as_str()) {
+            restore
         } else if mine != agreed && theirs != agreed {
             let choice = input
                 .resolutions
@@ -488,6 +522,27 @@ fn ownership(input: &PlanInput<'_>) -> Ownership {
         }
     }
     rules
+}
+
+// A catalog choice can discard file changes made after the conflict was shown.
+fn bind_file_identity(value: &mut Option<serde_json::Value>, state: &PortableState) {
+    let Some(raw) = value else { return };
+    let Ok(item) = serde_json::from_value::<ProfileItem>(raw.clone()) else {
+        return;
+    };
+    let Some(source) = item
+        .definition
+        .source()
+        .filter(|source| !source.is_remote())
+    else {
+        return;
+    };
+    let name = source.materialized().file.as_str();
+    let Ok(path) = LogicalPath::parse(&format!("profiles/{name}")) else {
+        return;
+    };
+    let sha = state.get(&path).and_then(|side| side.sha256.as_ref());
+    *raw = serde_json::json!({"item": raw, "sha256": sha});
 }
 
 fn file_of(entry: &CatalogEntry) -> Option<LogicalPath> {
@@ -612,10 +667,15 @@ fn plan_item(
     })?;
     let conflicts = output
         .conflicts
-        .iter()
-        .map(|unit| UnitConflict {
-            unit: format!("{}#{}", logical, unit.unit),
-            ..unit.clone()
+        .into_iter()
+        .map(|mut unit| {
+            if logical.as_str() == PROFILES_ITEM && ownership.file_choices.contains_key(&unit.unit)
+            {
+                bind_file_identity(&mut unit.local, input.local);
+                bind_file_identity(&mut unit.remote, input.remote);
+            }
+            unit.unit = format!("{logical}#{}", unit.unit);
+            unit
         })
         .collect();
     Ok((

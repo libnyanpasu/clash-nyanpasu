@@ -193,6 +193,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         }
     }
     scan.exclude_unreadable(&mut baseline_state, &mut remote);
+    let skipped: BTreeSet<_> = scan
+        .blocked
+        .iter()
+        .filter_map(|item| item.item.strip_prefix("profiles/"))
+        .collect();
     let pinned = pinned();
     let input = plan::PlanInput {
         baseline: &baseline_state,
@@ -208,10 +213,13 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     };
     // A stable unit id can refer to a new pair of edits after a delayed retry.
     if !resolutions.is_empty() {
-        let pending = plan::plan(plan::PlanInput {
-            policy: nyanpasu_config::sync::ConflictPolicy::Manual,
-            ..input
-        })
+        let pending = plan::plan_excluding(
+            plan::PlanInput {
+                policy: nyanpasu_config::sync::ConflictPolicy::Manual,
+                ..input
+            },
+            &skipped,
+        )
         .context(PlanSnafu)?;
         let current = conflicts_from(&pending);
         resolutions.retain(|id, _| {
@@ -221,10 +229,13 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
                 .any(|old| old.id == *id && current.iter().any(|new| same_conflict(old, new)))
         });
     }
-    let plan = plan::plan(plan::PlanInput {
-        resolutions: &resolutions,
-        ..input
-    })
+    let plan = plan::plan_excluding(
+        plan::PlanInput {
+            resolutions: &resolutions,
+            ..input
+        },
+        &skipped,
+    )
     .context(PlanSnafu)?;
     report.conflicts = conflicts_from(&plan);
     status.open_conflicts = report.conflicts.len() as u32;
@@ -776,13 +787,18 @@ fn keep_open_units(
         };
         // A catalog entry follows the choice made for its file, so only the file
         // is on record.
+        let Some(name) = path.as_str().strip_prefix("profiles/") else {
+            continue;
+        };
         let recovered = documents
             .get(&catalog)
             .map_or_else(BTreeMap::new, catalog_entries);
         for (uid, entry) in &saved {
-            let named = entry.file.is_some()
-                && recovered.get(uid).map(|entry| &entry.file) == Some(&entry.file);
-            if !named && entry.file.as_deref() == path.as_str().strip_prefix("profiles/") {
+            if entry.file.as_deref() == Some(name)
+                && recovered
+                    .get(uid)
+                    .is_none_or(|other| other.file != entry.file)
+            {
                 units.push((catalog.clone(), format!("items/{uid}")));
             }
         }

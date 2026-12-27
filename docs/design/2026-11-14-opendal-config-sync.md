@@ -613,7 +613,8 @@ pub trait SecretStore: Send + Sync + 'static {
 
 ```text
 <provider root>/nyanpasu-sync/
-  format.json                              written once at vault creation
+  format.json                              vault identity and naming mode
+  bootstrap/<sha256 of vault id>            creator id on content-named stores
   commits/<generation:012>-<commit id>.json     naming mode `content`
   commits/<generation:012>.json                 naming mode `exclusive`
   objects/<aa>/<sha256>                    canonical portable bytes, content-addressed
@@ -631,7 +632,7 @@ pub trait SecretStore: Send + Sync + 'static {
 ```
 
 - `format` is the remote protocol version. A device that reads a higher number stops with `VaultTooNew` and writes nothing.
-- `vault_id` is random. The baseline records it, so a root that was wiped and recreated is recognised as a different vault instead of as "everything was deleted".
+- `vault_id` is random. On stores without reliable conditional creation, each creator registers its id before writing `format.json` and reads the format back. A later creator can still replace that file. A device accepts the new id only in content mode, with both registrations and its exact baseline commit in the verified history. A different nonempty vault without this evidence stops the cycle.
 - `commit_naming` is decided once, by the creating device's self-test, and binds every device. A device whose backend cannot honour `exclusive` refuses to write to such a vault.
 
 ### 6.2 Commit manifest
@@ -691,7 +692,7 @@ A commit is the complete portable state at one generation. Items are few and sma
 | `journal`        | the current cycle: id, phase, planned actions, uploaded object ids, applied items                                                 |
 | `conflicts`      | open conflicts and recorded resolutions                                                                                           |
 
-- The baseline records the last agreed value per merge unit, not necessarily a single remote revision. For a partially conflicted document, `baseline_docs` combines newly converged units with each unresolved unit's previous base value (including absence); its bytes and corresponding hash in `baseline_items` need not name an uploaded object. For atomic files, the whole item is one unit. The baseline, conflict records and associated item metadata advance together in one redb transaction at the end of a cycle.
+- The baseline records the last agreed value per merge unit, not necessarily a single remote revision. For a partially conflicted document, `baseline_docs` combines newly converged units with each unresolved unit's previous base value (including absence); its bytes and corresponding hash in `baseline_items` need not name an uploaded object. For atomic files, the whole item is one unit. The optional `meta.unapplied` map records units the owner has not installed. An empty list refers to the whole file. Older records default to an empty map. The redb store commits the baseline, open conflicts and refusals together, including when an idle cycle clears stale records.
 - Advance a unit only after its intended local apply and remote commit are confirmed, or when both sides already agree. A failed or uncommitted apply keeps the affected unit's old base; an atomic document apply failure keeps all units of that attempted document at their old bases. Crash recovery must preserve this rule when rebuilding the transaction.
 - There is no stat cache. A cycle projects three documents and hashes a few dozen small files; subscription downloads are not items. A cache would add an invalidation problem to save milliseconds.
 - If the file is missing or unusable it is preserved with `nyanpasu_persistence::preserve` and the device rejoins the vault as a device without a baseline ([§6.8](#68-first-sync-and-rejoin)).
@@ -717,11 +718,11 @@ Idle
  └─ Scan         project documents, enumerate and hash files          (local only)
  └─ Fetch        list commits/; get the head manifest if its name is not the baseline's
  └─ Plan         pure: (baseline, local, remote, policy, resolutions) -> actions + conflicts
- └─ Download     objects for pulls and merges into staging/, verify SHA-256
  └─ Snapshot     copy pre-images of every item about to be changed locally
+ └─ Download     fetch and verify the objects needed for local changes
  └─ Upload       objects for pushes and merge results
  └─ Commit       put the manifest at generation head + 1
- └─ Confirm      list commits/ once more; a different head schedules an immediate cycle
+ └─ Confirm      accept this commit or a descendant; replan before applying if the head moved
  └─ Apply        through domain owners, each with its planned version or hash
  └─ Finalize     advance the baseline in one transaction; clear the journal
 Idle
@@ -764,18 +765,18 @@ Object existence is never probed: the head manifest says which objects the remot
 
 **Between devices, naming mode `content`.** The commit is written to `commits/<n>-<id>.json`. Two devices can both write generation `n`. The head of a listing is the commit with the highest generation, lowest id on a tie. A device compares the head with its baseline:
 
-| Relation                                                            | Meaning      | Action                                                                                                                                                                                                           |
-| ------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| head is the baseline                                                | no change    | nothing                                                                                                                                                                                                          |
-| baseline id is in `head.ancestors`                                  | fast-forward | normal three-way plan with the baseline as base                                                                                                                                                                  |
-| otherwise, and a common id exists in both `ancestors` lists         | diverged     | fetch the common ancestor's manifest and base documents; three-way merge with base = common ancestor, local = this device's current state, remote = head; commit with `parent = head` and `merged = [orphan id]` |
-| no common ancestor within 64 generations, or a different `vault_id` | unrelated    | treat as a device without a baseline ([§6.8](#68-first-sync-and-rejoin))                                                                                                                                         |
+| Relation                                                    | Meaning      | Action                                                                                                                                                                                                           |
+| ----------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| head is the baseline                                        | no change    | nothing                                                                                                                                                                                                          |
+| baseline id is in `head.ancestors`                          | fast-forward | normal three-way plan with the baseline as base                                                                                                                                                                  |
+| otherwise, and a common id exists in both `ancestors` lists | diverged     | fetch the common ancestor's manifest and base documents; three-way merge with base = common ancestor, local = this device's current state, remote = head; commit with `parent = head` and `merged = [orphan id]` |
+| no common ancestor within 64 generations                    | unrelated    | keep verified equal bases and check retained tombstones before planning a rejoin ([§6.8](#68-first-sync-and-rejoin))                                                                                             |
 
 - The base in the diverged case must be the common ancestor, not the device's own baseline. Using the baseline would read the other branch's lack of this device's changes as a remote revert and silently undo them.
 - A device whose commit lost the tie loses nothing: its changes are still its local state and re-enter through the merge.
 - The same rule covers a backend that silently ignores `IfAbsent` after passing the self-test: an overwritten commit shows up as a baseline id that is not an ancestor of the head.
 - The `Confirm` listing narrows the window in which a fork goes unnoticed to one request. A fork that appears later is still recovered from the common ancestor.
-- An open conflict keeps its recorded base through this recovery. The common ancestor can already hold the remote value, which would settle the conflict for the local side. Only the units in conflict keep it; their siblings use the common ancestor.
+- A fork preserves the previous base of each unresolved or unapplied unit. A single path conflict can cover multiple catalog entries and files. Their bases include absent entries, even for subscriptions with no portable file. Unrelated units still use the common ancestor.
 - Without a common ancestor, an item whose baseline hash still equals the head keeps that base, because only this device changed it. Documents that differ otherwise open conflicts under the active policy; the join strategy applies only to a device that never agreed on a commit.
 
 ### 6.7 Garbage collection
@@ -847,7 +848,7 @@ pub enum ConflictKind {
 
 - Line-level merging of YAML or scripts is not attempted. Two edits of one proxy list can merge textually into a configuration that parses and routes wrongly; a file is replaced or kept, never spliced.
 - `DeleteActive` is a conflict under every policy, including `remote_wins`: sync never removes the configuration a running core is using. It is recorded on the catalog item only; the profile's file stays with the item.
-- A profile and its content file reach one outcome. When only one side's catalog names the file, because the profile was added, deleted or changed between a local file and a subscription, one decision settles both rows. If one side changed the item while the other edited the content, that is a file conflict, and the item follows its resolution.
+- A profile and its content file reach one outcome. When only one side's catalog names the file, because the profile was added, deleted or changed between a local file and a subscription, one decision settles both rows. If one side changed the item while the other edited the content, that is a file conflict, and the item follows its resolution. When different profiles claim the same path, one choice covers the connected set of claims. A move also binds the choice to both file hashes. A new active profile publishes its file immediately; deletion protection applies to previously agreed profiles.
 - When both catalogs name the file, its absence on one side is not a deletion: deleting a profile removes its item. The file is restored from the side that still has it.
 - After a catalog merge the result goes through the existing validation and `repair_folders`. A reference to a profile the other side deleted (in `transforms`, `global_transforms`, a composition, a folder) is dropped and listed in the report. A merged document that the owner rejects (for example a cross-field rule involving device fields) becomes `InvalidMerge` and is not applied.
 
@@ -922,7 +923,9 @@ NyanpasuClient
 ```
 
 - `SyncActor` is an actor because it owns long-lived mutable state and a long-running operation. Planning, projection, merge and canonicalization are pure services.
-- `PortableStatePort` is implemented in core over the existing typed clients. Its Profiles read uses `ProfileContentReader::committed`, shared with the runtime reconciler; sync depends on the profile-content lock and reader from #6364. Its apply operations build on the existing `Replace` messages of `ApplicationActor`, `ClashConfigActor` and the profiles actor. `Replace` gains an expected version: the owners already commit through `ReplaceIfVersionResult` against their own snapshot, and the caller's planned version is passed down to that comparison so a stale plan is refused with the existing `VersionConflict` error. Profiles also need a single message that commits a catalog replacement together with a set of file writes and deletions, so a pulled profile and its file land in one materialization transaction instead of two commits. Until that message exists, the catalog commits first and is checked against the file contents that arrive with it. Each file is then compared with its scanned content and written under the profile content lock, and only while the committed catalog still names it as a local file. The owner then publishes the new content and rebuilds the runtime if the running configuration uses the file, because no catalog commit follows the write. A catalog that is refused or stale holds back its files.
+- `PortableStatePort` reads committed snapshots through typed clients. `ProfileContentReader::committed` captures the catalog and its files together. Each owner checks the planned version again before replacing its state. A stale or refused catalog holds back the associated file changes.
+- The profiles owner checks the candidate against incoming content. Under the content write lock it verifies departing files, takes backups and installs incoming bytes before publishing a catalog that would expose a subscription cache or change file ownership. Failed saves restore the backups. Unclaimed managed files use the existing cleanup journal, which checks references and content before retrying.
+- A separate file change checks the live holder and the scanned content under the same lock. A file already installed by the catalog transaction needs no second write. The owner notifies the runtime when a synced file changes. External bindings and linked paths are protected from writes.
 - Dependencies run one way: `SyncActor` calls the configuration owners; they never call it. Local commits reach sync only as a "dirty" notification through the existing `CommitNotifications` fan-out, which debounces an automatic cycle.
 - Applied changes are ordinary mutations, so runtime rebuild, effects and `StateChangedEvent` follow without sync-specific code. A committed mutation with `DegradationReason::RuntimeDeferred` has saved the source even if the core has not applied it: report degradation, advance the confirmed baseline and do not replay the write. Other post-commit effect failures are likewise degradations, not failed commits.
 - `CommitAborted::RuntimeRefused` and `CommitAborted::RuntimeFailed` are not committed: leave the affected baseline unchanged. Record a refusal as a blocked item with the relevant local and remote content identities and diagnostics; do not retry that same candidate each cycle. The remote identity of the profile catalog covers its files as well, because the check reads both. Replan when either identity changes or the user explicitly retries. A `RuntimeFailed` check is transient: report degradation and retry on a later cycle. A version conflict replans against the current owner version rather than treating a stale candidate as refused. Persist blocked records and expose them in status; other items continue.

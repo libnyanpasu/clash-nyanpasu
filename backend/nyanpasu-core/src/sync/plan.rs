@@ -264,15 +264,66 @@ struct Ownership {
     conflicts: Vec<UnitConflict>,
 }
 
+impl Ownership {
+    /// Gives the catalog units of `uids` one choice; `None` holds them.
+    fn decide<'a>(
+        &mut self,
+        uids: impl IntoIterator<Item = &'a str>,
+        choice: Option<ConflictSide>,
+    ) {
+        for uid in uids {
+            self.decided.insert(catalog_unit(uid), choice);
+        }
+    }
+
+    /// Reports an unsettled outcome as an open conflict and answers its choice.
+    fn record(&mut self, outcome: Result<ConflictSide, UnitConflict>) -> Option<ConflictSide> {
+        outcome
+            .map_err(|conflict| self.conflicts.push(conflict))
+            .ok()
+    }
+}
+
 type Catalog = BTreeMap<String, CatalogEntry>;
 
+/// The catalog one side holds, together with that side's files.
+struct CatalogSide<'a> {
+    document: &'a PortableDocument,
+    entries: Catalog,
+    state: &'a PortableState,
+}
+
+impl CatalogSide<'_> {
+    fn file(&self, uid: &str) -> Option<LogicalPath> {
+        self.entries.get(uid).and_then(file_of)
+    }
+}
+
+/// The agreed catalog and the two sides, once both hold a catalog.
+fn catalog_sides<'a>(input: &PlanInput<'a>) -> Option<(Catalog, CatalogSide<'a>, CatalogSide<'a>)> {
+    let is_catalog = |key: &LogicalPath| key.as_str() == PROFILES_ITEM;
+    let (_, (local, remote)) = input.documents.iter().find(|(key, _)| is_catalog(key))?;
+    let base = input.base_documents.iter().find(|(key, _)| is_catalog(key));
+    let base = base.map_or_else(BTreeMap::new, |(_, document)| catalog_entries(document));
+    let side = |document, state| CatalogSide {
+        document,
+        entries: catalog_entries(document),
+        state,
+    };
+    Some((base, side(local, input.local), side(remote, input.remote)))
+}
+
+fn catalog_unit(uid: &str) -> String {
+    format!("items/{uid}")
+}
+
 /// Subscriptions reserve a materialized path even though their bytes never sync.
-fn owners<'a>(document: &PortableDocument, catalog: &'a Catalog) -> BTreeMap<LogicalPath, &'a str> {
-    catalog
+fn owners<'a>(side: &'a CatalogSide<'_>) -> BTreeMap<LogicalPath, &'a str> {
+    side.entries
         .iter()
         .filter_map(|(uid, entry)| {
             let path = file_of(entry).or_else(|| {
-                let raw = document.payload.get("items")?.get(uid)?;
+                let raw = side.document.payload.get("items")?.get(uid)?;
                 let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok()?;
                 let file = &item.definition.source()?.materialized().file;
                 LogicalPath::parse(&format!("profiles/{}", file.as_str())).ok()
@@ -331,18 +382,13 @@ fn content_changed(input: &PlanInput<'_>, state: &PortableState, path: &LogicalP
 
 // Include the owners even for identical bytes, and the hashes so that a
 // delayed resolution cannot silently discard a subsequent file edit.
-fn owner_claims(
-    group: &BTreeSet<&str>,
-    catalog: &Catalog,
-    document: &PortableDocument,
-    state: &PortableState,
-) -> serde_json::Value {
+fn owner_claims(group: &BTreeSet<&str>, side: &CatalogSide<'_>) -> serde_json::Value {
     let claims = group.iter().filter_map(|&uid| {
-        let entry = catalog.get(uid)?;
-        let raw = document.payload.get("items")?.get(uid)?;
+        let entry = side.entries.get(uid)?;
+        let raw = side.document.payload.get("items")?.get(uid)?;
         let identity =
             nyanpasu_config::sync::ObjectId::of(&nyanpasu_config::sync::canonical_json(raw));
-        let item = file_of(entry).and_then(|file| state.get(&file));
+        let item = file_of(entry).and_then(|file| side.state.get(&file));
         Some(serde_json::json!({
             "uid": uid,
             "entry": identity.as_str(),
@@ -353,199 +399,254 @@ fn owner_claims(
     serde_json::Value::Array(claims.collect())
 }
 
-fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
-    let mut rules = Ownership::default();
-    let is_catalog = |key: &LogicalPath| key.as_str() == PROFILES_ITEM;
-    let pair = input.documents.iter().find(|(key, _)| is_catalog(key));
-    let Some((_, (local_document, remote_document))) = pair else {
-        return rules;
-    };
-    let base = input.base_documents.iter().find(|(key, _)| is_catalog(key));
-    let base = base.map_or_else(BTreeMap::new, |(_, document)| catalog_entries(document));
-    let (local, remote) = (
-        catalog_entries(local_document),
-        catalog_entries(remote_document),
-    );
+fn claims_conflict(
+    unit: String,
+    group: &BTreeSet<&str>,
+    local: &CatalogSide<'_>,
+    remote: &CatalogSide<'_>,
+) -> UnitConflict {
+    UnitConflict {
+        unit,
+        kind: ConflictKind::ModifyModify,
+        local: Some(owner_claims(group, local)),
+        remote: Some(owner_claims(group, remote)),
+    }
+}
 
-    // A skipped file must not be handed to another profile under its old hash.
-    let held: BTreeSet<_> = local
-        .iter()
-        .chain(&remote)
-        .filter(|(_, entry)| {
-            entry
-                .file
-                .as_deref()
-                .is_some_and(|file| skipped.contains(file))
-        })
-        .map(|(uid, _)| uid.as_str())
-        .collect();
-    for uid in &held {
-        rules.decided.insert(format!("items/{uid}"), None);
-    }
-    let claims = |group: &BTreeSet<&str>| {
-        (
-            owner_claims(group, &local, local_document, input.local),
-            owner_claims(group, &remote, remote_document, input.remote),
-        )
+fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
+    let Some((base, local, remote)) = catalog_sides(input) else {
+        return Ownership::default();
     };
-    let named: BTreeSet<LogicalPath> = local
-        .values()
-        .chain(remote.values())
-        .filter_map(file_of)
-        .collect();
-    for path in input.remote.keys() {
-        if path.as_str().starts_with("profiles/") && !named.contains(path) {
-            let rule = if input.baseline.contains_key(path) {
-                FileRule::Follow(ConflictSide::Local)
-            } else {
-                FileRule::Ignore
-            };
-            rules.files.insert(path.clone(), rule);
-        }
-    }
+    let mut rules = Ownership {
+        files: unnamed_files(input, &local, &remote),
+        ..Ownership::default()
+    };
+    // A skipped file must not be handed to another profile under its old hash.
+    let held = profiles_naming(skipped, &local, &remote);
+    rules.decide(held.iter().copied(), None);
 
     // An active profile without an agreed entry is a first publication, not a
     // deletion. A real deletion needs explicit restoration even on a path handoff.
     let active = input
         .active_profile
-        .filter(|uid| !remote.contains_key(*uid));
+        .filter(|uid| !remote.entries.contains_key(*uid));
     let pinned = active.filter(|uid| base.contains_key(*uid));
-    let restore = pinned.and_then(|uid| {
-        let unit = format!("items/{uid}");
-        rules.pinned.insert(unit.clone());
-        input
-            .resolutions
-            .get(&format!("{PROFILES_ITEM}#{unit}"))
-            .copied()
-            .filter(|side| *side == ConflictSide::Local)
-    });
-    for (path, group) in competing_owners(
-        owners(local_document, &local),
-        owners(remote_document, &remote),
-    ) {
-        let unchanged = |catalog: &Catalog, state: &PortableState| {
-            group.iter().all(|&uid| {
-                let entry = catalog.get(uid);
-                entry == base.get(uid)
-                    && !entry
-                        .and_then(file_of)
-                        .is_some_and(|file| content_changed(input, state, &file))
-            })
-        };
+    rules.pinned.extend(pinned.map(catalog_unit));
+
+    for (path, group) in competing_owners(owners(&local), owners(&remote)) {
         // An active restore also needs every competing file. Otherwise UID
         // order can let its rule overwrite the hold on a shared path.
         if !group.is_disjoint(&held) {
-            for uid in group {
-                rules.decided.insert(format!("items/{uid}"), None);
-            }
+            rules.decide(group, None);
             continue;
         }
-        let protects_active = active.is_some_and(|uid| group.contains(uid));
-        let choice = if pinned.is_some() && protects_active {
-            rules.active_claims = Some(claims(&group));
-            restore
-        } else if unchanged(&local, input.local) {
-            Some(ConflictSide::Remote)
-        } else if unchanged(&remote, input.remote) {
-            Some(ConflictSide::Local)
+        let choice = if let Some(uid) = pinned.filter(|uid| group.contains(uid)) {
+            let claims = (owner_claims(&group, &local), owner_claims(&group, &remote));
+            rules.active_claims = Some(claims);
+            restore_choice(input, &catalog_unit(uid))
         } else {
-            let unit = format!("{path}#owner");
-            let choice = input
-                .resolutions
-                .get(&unit)
-                .copied()
-                .or_else(|| policy_side(input.policy))
-                .filter(|side| !protects_active || *side == ConflictSide::Local);
-            if choice.is_none() {
-                let (mine, theirs) = claims(&group);
-                rules.conflicts.push(UnitConflict {
-                    unit,
-                    kind: ConflictKind::ModifyModify,
-                    local: Some(mine),
-                    remote: Some(theirs),
-                });
-            }
-            choice
+            let protects_active = active.is_some_and(|uid| group.contains(uid));
+            rules.record(group_choice(
+                input,
+                &base,
+                &local,
+                &remote,
+                &path,
+                &group,
+                protects_active,
+            ))
         };
-        for uid in group {
-            // The merger reports DeleteActive on the pinned unit itself.
-            if pinned != Some(uid) {
-                rules.decided.insert(format!("items/{uid}"), choice);
-            }
-        }
+        // The merger reports DeleteActive on the pinned unit itself.
+        let followers = group.into_iter().filter(|uid| pinned != Some(*uid));
+        rules.decide(followers, choice);
     }
-    let uids: BTreeSet<&String> = local.keys().chain(remote.keys()).collect();
+    let uids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).collect();
     for uid in uids {
-        let (mine, theirs, agreed) = (local.get(uid), remote.get(uid), base.get(uid));
-        let unit = format!("items/{uid}");
-        let (my_file, their_file) = (mine.and_then(file_of), theirs.and_then(file_of));
-        if my_file == their_file {
-            // Deleting a profile removes its entry, so a file only one side holds
-            // is missing from the other and is restored there.
-            if let Some(path) = my_file {
-                match (
-                    input.local.contains_key(&path),
-                    input.remote.contains_key(&path),
-                ) {
-                    (true, false) => rules
-                        .files
-                        .insert(path, FileRule::Follow(ConflictSide::Local)),
-                    (false, true) => rules
-                        .files
-                        .insert(path, FileRule::Follow(ConflictSide::Remote)),
-                    _ => None,
-                };
-            }
-            continue;
-        }
-        let choice = if let Some(choice) = rules.decided.get(&unit) {
-            *choice
-        } else if pinned == Some(uid.as_str()) {
-            restore
-        } else if mine != agreed && theirs != agreed {
-            let choice = input
-                .resolutions
-                .get(&format!("{PROFILES_ITEM}#{unit}"))
-                .copied()
-                .or_else(|| policy_side(input.policy));
-            rules.file_choices.insert(unit, choice);
-            choice
-        } else {
-            // Only one side changed the entry. It decides, unless the other side
-            // edited the content that decision would discard.
-            let (side, kept, state) = if mine == agreed {
-                (ConflictSide::Remote, &my_file, input.local)
-            } else {
-                (ConflictSide::Local, &their_file, input.remote)
-            };
-            let contested = kept
-                .as_ref()
-                .filter(|path| content_changed(input, state, path));
-            match contested {
-                Some(path) => {
-                    let recorded = input.resolutions.get(&format!("{path}#file")).copied();
-                    let choice = recorded.or_else(|| policy_side(input.policy));
-                    if choice.is_none() {
-                        let (mine, theirs) = claims(&BTreeSet::from([uid.as_str()]));
-                        rules.conflicts.push(UnitConflict {
-                            unit: format!("{path}#file"),
-                            kind: ConflictKind::ModifyModify,
-                            local: Some(mine),
-                            remote: Some(theirs),
-                        });
-                    }
-                    rules.decided.insert(unit, choice);
-                    choice
-                }
-                None => Some(side),
-            }
-        };
-        for path in [my_file, their_file].into_iter().flatten() {
-            let rule = choice.map_or(FileRule::Open, FileRule::Follow);
-            rules.files.insert(path, rule);
-        }
+        settle_files(&mut rules, input, &base, &local, &remote, uid);
     }
     rules
+}
+
+/// The rules for remote files that neither catalog names.
+fn unnamed_files(
+    input: &PlanInput<'_>,
+    local: &CatalogSide<'_>,
+    remote: &CatalogSide<'_>,
+) -> BTreeMap<LogicalPath, FileRule> {
+    let named: BTreeSet<LogicalPath> = local
+        .entries
+        .values()
+        .chain(remote.entries.values())
+        .filter_map(file_of)
+        .collect();
+    let unnamed = input
+        .remote
+        .keys()
+        .filter(|path| path.as_str().starts_with("profiles/") && !named.contains(*path));
+    unnamed
+        .map(|path| {
+            let rule = if input.baseline.contains_key(path) {
+                FileRule::Follow(ConflictSide::Local)
+            } else {
+                FileRule::Ignore
+            };
+            (path.clone(), rule)
+        })
+        .collect()
+}
+
+/// The profiles whose entry on either side names one of `files`.
+fn profiles_naming<'a>(
+    files: &BTreeSet<&str>,
+    local: &'a CatalogSide<'_>,
+    remote: &'a CatalogSide<'_>,
+) -> BTreeSet<&'a str> {
+    local
+        .entries
+        .iter()
+        .chain(&remote.entries)
+        .filter(|(_, entry)| {
+            entry
+                .file
+                .as_deref()
+                .is_some_and(|file| files.contains(file))
+        })
+        .map(|(uid, _)| uid.as_str())
+        .collect()
+}
+
+/// A recorded decision for one conflict, consulted before the policy.
+fn recorded_or_policy(input: &PlanInput<'_>, conflict: &str) -> Option<ConflictSide> {
+    input
+        .resolutions
+        .get(conflict)
+        .copied()
+        .or_else(|| policy_side(input.policy))
+}
+
+/// A deleted active profile only accepts a recorded choice to restore it.
+fn restore_choice(input: &PlanInput<'_>, unit: &str) -> Option<ConflictSide> {
+    input
+        .resolutions
+        .get(&format!("{PROFILES_ITEM}#{unit}"))
+        .copied()
+        .filter(|side| *side == ConflictSide::Local)
+}
+
+/// Whether one side left the entries of `group` and their files as agreed.
+fn unchanged(
+    input: &PlanInput<'_>,
+    base: &Catalog,
+    side: &CatalogSide<'_>,
+    group: &BTreeSet<&str>,
+) -> bool {
+    group.iter().all(|&uid| {
+        side.entries.get(uid) == base.get(uid)
+            && !side
+                .file(uid)
+                .is_some_and(|file| content_changed(input, side.state, &file))
+    })
+}
+
+/// The side a whole group of competing owners follows, or the conflict it leaves open.
+fn group_choice(
+    input: &PlanInput<'_>,
+    base: &Catalog,
+    local: &CatalogSide<'_>,
+    remote: &CatalogSide<'_>,
+    path: &LogicalPath,
+    group: &BTreeSet<&str>,
+    protects_active: bool,
+) -> Result<ConflictSide, UnitConflict> {
+    if unchanged(input, base, local, group) {
+        return Ok(ConflictSide::Remote);
+    }
+    if unchanged(input, base, remote, group) {
+        return Ok(ConflictSide::Local);
+    }
+    let unit = format!("{path}#owner");
+    recorded_or_policy(input, &unit)
+        .filter(|side| !protects_active || *side == ConflictSide::Local)
+        .ok_or_else(|| claims_conflict(unit, group, local, remote))
+}
+
+/// Settles every file row one profile names, on either side, the same way.
+fn settle_files(
+    rules: &mut Ownership,
+    input: &PlanInput<'_>,
+    base: &Catalog,
+    local: &CatalogSide<'_>,
+    remote: &CatalogSide<'_>,
+    uid: &str,
+) {
+    let (my_file, their_file) = (local.file(uid), remote.file(uid));
+    if my_file == their_file {
+        // Deleting a profile removes its entry, so a file only one side holds
+        // is missing from the other and is restored there.
+        if let Some(path) = my_file
+            && let Some(side) = only_holder(input, &path)
+        {
+            rules.files.insert(path, FileRule::Follow(side));
+        }
+        return;
+    }
+    let choice = entry_choice(rules, input, base, local, remote, uid);
+    let rule = choice.map_or(FileRule::Open, FileRule::Follow);
+    for path in [my_file, their_file].into_iter().flatten() {
+        rules.files.insert(path, rule);
+    }
+}
+
+fn only_holder(input: &PlanInput<'_>, path: &LogicalPath) -> Option<ConflictSide> {
+    match (
+        input.local.contains_key(path),
+        input.remote.contains_key(path),
+    ) {
+        (true, false) => Some(ConflictSide::Local),
+        (false, true) => Some(ConflictSide::Remote),
+        _ => None,
+    }
+}
+
+/// The side that places a profile's file when the two catalogs disagree on it.
+fn entry_choice(
+    rules: &mut Ownership,
+    input: &PlanInput<'_>,
+    base: &Catalog,
+    local: &CatalogSide<'_>,
+    remote: &CatalogSide<'_>,
+    uid: &str,
+) -> Option<ConflictSide> {
+    let unit = catalog_unit(uid);
+    if let Some(choice) = rules.decided.get(&unit) {
+        return *choice;
+    }
+    if rules.pinned.contains(&unit) {
+        return restore_choice(input, &unit);
+    }
+    let (mine, agreed) = (local.entries.get(uid), base.get(uid));
+    if mine != agreed && remote.entries.get(uid) != agreed {
+        let choice = recorded_or_policy(input, &format!("{PROFILES_ITEM}#{unit}"));
+        rules.file_choices.insert(unit, choice);
+        return choice;
+    }
+    // Only one side changed the entry. It decides, unless the other side
+    // edited the content that decision would discard.
+    let (side, other) = if mine == agreed {
+        (ConflictSide::Remote, local)
+    } else {
+        (ConflictSide::Local, remote)
+    };
+    let kept = other.file(uid);
+    let Some(path) = kept.filter(|path| content_changed(input, other.state, path)) else {
+        return Some(side);
+    };
+    let contested = format!("{path}#file");
+    let outcome = recorded_or_policy(input, &contested)
+        .ok_or_else(|| claims_conflict(contested, &BTreeSet::from([uid]), local, remote));
+    let choice = rules.record(outcome);
+    rules.decided.insert(unit, choice);
+    choice
 }
 
 // A catalog choice can discard file changes made after the conflict was shown.

@@ -432,10 +432,16 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
                         .is_some_and(|file| content_changed(input, state, &file))
             })
         };
+        // An active restore also needs every competing file. Otherwise UID
+        // order can let its rule overwrite the hold on a shared path.
+        if !group.is_disjoint(&held) {
+            for uid in group {
+                rules.decided.insert(format!("items/{uid}"), None);
+            }
+            continue;
+        }
         let protects_active = active.is_some_and(|uid| group.contains(uid));
-        let choice = if !group.is_disjoint(&held) {
-            None
-        } else if pinned.is_some() && protects_active {
+        let choice = if pinned.is_some() && protects_active {
             rules.active_claims = Some(claims(&group));
             restore
         } else if unchanged(&local, input.local) {

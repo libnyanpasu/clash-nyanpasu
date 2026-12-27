@@ -409,6 +409,37 @@ async fn an_old_request_cannot_resolve_the_refreshed_catalog_conflict() {
 }
 
 #[tokio::test]
+async fn an_unreadable_member_holds_the_entire_active_path_claim() {
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    peer.add_local_profile("other.yaml");
+    peer.put_file("other.yaml", b"other\n");
+    peer.sync(&vault).await;
+    local.sync(&vault).await;
+    local.portable.documents.lock().unwrap().profiles.current = Some(ProfileId("pshared".into()));
+    local.put_file("other.yaml", b"\xff");
+    perform(&peer, Edit::Delete, "remote");
+    move_file(&peer, "pother", FILE);
+    peer.sync(&vault).await;
+    let pending = local.sync(&vault).await;
+    assert_eq!(pending.outcome, Some(SyncOutcome::Degraded));
+    assert!(pending.conflicts.is_empty(), "{pending:?}");
+    peer.put_file(FILE, b"later\n");
+    peer.sync(&vault).await;
+    let pending = local.sync(&vault).await;
+    assert!(pending.conflicts.is_empty());
+    assert_eq!(local.read_file(FILE).unwrap(), b"base\n");
+    assert_eq!(local.read_file("other.yaml").unwrap(), b"\xff");
+    local.put_file("other.yaml", b"other\n");
+    let repaired = local.sync(&vault).await;
+    assert_eq!(repaired.conflicts.len(), 1);
+    assert_eq!(repaired.conflicts[0].kind, SyncConflictKind::DeleteActive);
+    assert_eq!(repaired.conflicts[0].resolution, None);
+    peer.sync(&vault).await;
+    assert_profile(&peer, "pother", FILE, b"later\n");
+}
+
+#[tokio::test]
 async fn restoring_an_active_owner_requires_the_same_competing_file() {
     let vault = store();
     let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;

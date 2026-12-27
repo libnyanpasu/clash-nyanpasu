@@ -661,7 +661,11 @@ impl ProfilesActor {
                 ))
             }
             Ok(ReplaceIfVersionResult::Conflict { actual_version }) => Err(pass
-                .keep_for(Self::version_conflict(expected_version, actual_version))
+                .keep_for(Self::version_conflict(
+                    expected_version,
+                    actual_version,
+                    Vec::new(),
+                ))
                 .await),
             Err(error) => Err(pass
                 .keep_for(Self::commit_failure(error, subject, Vec::new()))
@@ -669,12 +673,15 @@ impl ProfilesActor {
         }
     }
 
-    /// A conflict found before anything was prepared.
-    fn version_conflict(expected: Version, actual: Version) -> ProfilesError {
+    fn version_conflict(
+        expected: Version,
+        actual: Version,
+        cleanup_failures: Vec<ProfilesError>,
+    ) -> ProfilesError {
         ProfilesError::VersionConflict {
             expected: *expected.as_ref(),
             actual: *actual.as_ref(),
-            cleanup_failures: Vec::new(),
+            cleanup_failures,
             candidate_snapshot_id: None,
         }
     }
@@ -692,12 +699,7 @@ impl ProfilesActor {
                 expected,
                 actual,
             }) => {
-                return ProfilesError::VersionConflict {
-                    expected: *expected.as_ref(),
-                    actual: *actual.as_ref(),
-                    cleanup_failures,
-                    candidate_snapshot_id: None,
-                };
+                return Self::version_conflict(expected, actual, cleanup_failures);
             }
             error @ (ReplaceIfVersionError::WriteConfig(_)
             | ReplaceIfVersionError::LocalWrite(_)) => CommitAborted::write_failed(Box::new(error)),
@@ -1434,7 +1436,7 @@ impl ProfilesActor {
                         ObjectId::of(&bytes)
                     });
                     if actual.as_ref() != scanned.get(path.as_str()) {
-                        return Err(Self::version_conflict(version, version));
+                        return Err(Self::version_conflict(version, version, Vec::new()));
                     }
                 }
                 match change {
@@ -1730,12 +1732,7 @@ impl ProfilesActor {
                 let error = match result {
                     Err(error) => Self::commit_failure(error, subject, failures),
                     Ok(ReplaceIfVersionResult::Conflict { actual_version }) => {
-                        ProfilesError::VersionConflict {
-                            expected: *expected_version.as_ref(),
-                            actual: *actual_version.as_ref(),
-                            cleanup_failures: failures,
-                            candidate_snapshot_id: None,
-                        }
+                        Self::version_conflict(expected_version, actual_version, failures)
                     }
                     Ok(ReplaceIfVersionResult::Replaced) => unreachable!(),
                 };
@@ -2210,7 +2207,7 @@ impl Actor for ProfilesActor {
                 let files = expected.map(|_| FileResource::Synced { staged, scanned });
                 let result = Self::run_staged_write(&myself, state, files, move |profiles| {
                     if let Some(expected) = expected.filter(|expected| *expected != actual) {
-                        return Err(Self::version_conflict(expected, actual));
+                        return Err(Self::version_conflict(expected, actual, Vec::new()));
                     }
                     // Client-supplied documents must not reset the server-owned
                     // materialization recovery generation; state writes bump once.

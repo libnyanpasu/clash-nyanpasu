@@ -132,6 +132,56 @@ async fn history_an_icon_tombstone_deletes_only_the_original_bytes_on_rejoin() {
     );
 }
 
+/// The device refused the dark theme and then agreed on its withdrawal. A fork
+/// that loses the withdrawal must not bring the refused value back.
+#[tokio::test]
+async fn history_a_withdrawn_refusal_is_not_pending_after_a_fork() {
+    let vault = store();
+    let device = Device::new(&vault, "device");
+    let peer = Device::new(&vault, "peer");
+    device.sync(&vault).await;
+    peer.sync(&vault).await;
+    peer.set_theme(ThemeMode::Dark);
+    peer.sync(&vault).await;
+    let reason = "refused".to_owned();
+    device
+        .portable
+        .script(super::ApplyOutcome::Refused { reason });
+    device.sync(&vault).await;
+    peer.set_theme(ThemeMode::System);
+    let withdrawn = peer.sync(&vault).await.head.unwrap();
+    device.sync(&vault).await;
+
+    vault
+        .delete(&format!("commits/{:012}.json", withdrawn.generation))
+        .await
+        .unwrap();
+    super::commit_elsewhere(&vault, |_, _| {}).await;
+    assert!(device.sync(&vault).await.diverged);
+    assert_eq!(device.theme(), ThemeMode::System);
+}
+
+#[tokio::test]
+async fn an_empty_endpoint_forgets_what_the_old_vault_left_unapplied() {
+    let old = store();
+    let device = super::owner_device(&old, "device");
+    let peer = super::owner_device(&old, "peer");
+    device.sync(&old).await;
+    peer.add_local_profile("incoming.yaml");
+    peer.put_file("incoming.yaml", b"incoming\n");
+    peer.sync(&old).await;
+    let reason = "refused".to_owned();
+    device
+        .portable
+        .script(super::ApplyOutcome::Refused { reason });
+    device.sync(&old).await;
+    assert!(!device.state.load().unwrap().meta.unapplied.is_empty());
+
+    device.sync(&store()).await;
+    let unapplied = device.state.load().unwrap().meta.unapplied;
+    assert!(unapplied.is_empty(), "{unapplied:?}");
+}
+
 #[tokio::test]
 async fn a_mismatched_document_does_not_enter_a_merge_or_advance_the_baseline() {
     let vault = store();

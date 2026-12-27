@@ -656,6 +656,38 @@ async fn a_fork_cannot_settle_an_open_path_claim_for_a_subscription() {
     assert_eq!(held(&peer), after(Edit::Subscribe, "remote"));
 }
 
+/// The device never applied the peer's edit, and could not read its own copy
+/// when it published the commit that the fork then lost.
+#[tokio::test]
+async fn a_fork_does_not_undo_a_held_back_edit_of_an_unreadable_file() {
+    use nyanpasu_contracts::sync::RemoteStore as _;
+
+    let vault = store();
+    let [peer, local] = devices(&vault, ConflictPolicy::Manual).await;
+    perform(&peer, Edit::ContentAndName, "remote");
+    peer.sync(&vault).await;
+    let reason = "refused".to_owned();
+    local.portable.script(ApplyOutcome::Refused { reason });
+    local.sync(&vault).await;
+    local.put_file(FILE, b"\xff");
+    local.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    let lost = local.sync(&vault).await.head.unwrap();
+    assert_eq!(lost.device_name, "local");
+
+    vault
+        .delete(&format!("commits/{:012}.json", lost.generation))
+        .await
+        .unwrap();
+    super::commit_elsewhere(&vault, |_, _| {}).await;
+    local.put_file(FILE, b"base\n");
+    let recovered = super::sync_with(&local, &vault, true).await;
+    assert!(recovered.diverged);
+    peer.sync(&vault).await;
+    for device in [&peer, &local] {
+        assert_eq!(held(device), after(Edit::ContentAndName, "remote"));
+    }
+}
+
 #[tokio::test]
 async fn a_subscription_reserves_its_path_without_publishing_its_download() {
     let vault = store();

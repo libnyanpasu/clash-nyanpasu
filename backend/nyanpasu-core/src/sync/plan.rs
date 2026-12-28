@@ -14,6 +14,7 @@ use nyanpasu_config::{
     },
 };
 use nyanpasu_paths::LogicalPath;
+use serde_json::{Map, Value};
 
 use super::{
     commit::{CommitItem, CommitManifest},
@@ -243,7 +244,8 @@ struct Ownership {
     decided: BTreeMap<String, Option<ConflictSide>>,
     file_choices: BTreeMap<String, Option<ConflictSide>>,
     pinned: BTreeSet<String>,
-    active_claims: Option<(serde_json::Value, serde_json::Value)>,
+    active_claims: BTreeMap<String, (Value, Value)>,
+    remote_catalog: Option<PortableDocument>,
     conflicts: Vec<UnitConflict>,
 }
 
@@ -369,7 +371,7 @@ fn content_changed(input: &PlanInput<'_>, state: &PortableState, path: &LogicalP
         .is_some_and(|item| item.sha256.as_ref() != base)
 }
 
-fn owner_claims(group: &BTreeSet<&str>, side: &CatalogSide<'_>) -> serde_json::Value {
+fn owner_claims(group: &BTreeSet<&str>, side: &CatalogSide<'_>) -> Value {
     let claims = group.iter().filter_map(|&uid| {
         let entry = side.entries.get(uid)?;
         let raw = side.document.payload.get("items")?.get(uid)?;
@@ -383,7 +385,7 @@ fn owner_claims(group: &BTreeSet<&str>, side: &CatalogSide<'_>) -> serde_json::V
             "sha256": item.and_then(|item| item.sha256.as_ref()),
         }))
     });
-    serde_json::Value::Array(claims.collect())
+    Value::Array(claims.collect())
 }
 
 fn claims_conflict(
@@ -415,11 +417,15 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     let held = profiles_naming(skipped, &catalogs);
     rules.decide(held.iter().copied(), None);
 
-    let protected: BTreeSet<&str> = local
+    let active: BTreeSet<&str> = local
         .document
         .runtime_profile_dependencies(input.active_profile)
         .filter_map(|uid| local.entries.get_key_value(uid.0.as_str()))
         .map(|(uid, _)| uid.as_str())
+        .collect();
+    let protected: BTreeSet<_> = active
+        .iter()
+        .copied()
         .filter(|uid| !remote.entries.contains_key(*uid))
         .collect();
     let pinned: BTreeSet<_> = protected
@@ -430,15 +436,20 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     rules
         .pinned
         .extend(pinned.iter().copied().map(catalog_unit));
+    protect_references(&mut rules, input, &catalogs, &active, &pinned);
 
     for (path, group) in competing_owners(owners(local), owners(remote)) {
         if !group.is_disjoint(&held) {
             rules.decide(group, None);
             continue;
         }
-        let choice = if let Some(&uid) = group.iter().find(|&&uid| pinned.contains(uid)) {
+        let choice = if let Some(uid) = group.intersection(&pinned).next() {
             let claims = (owner_claims(&group, local), owner_claims(&group, remote));
-            rules.active_claims = Some(claims);
+            for uid in group.intersection(&pinned) {
+                rules
+                    .active_claims
+                    .insert(catalog_unit(uid), claims.clone());
+            }
             restore_choice(input, &catalog_unit(uid))
         } else {
             let protects_active = !group.is_disjoint(&protected);
@@ -450,7 +461,15 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
                 protects_active,
             ))
         };
+        let hold_group = group
+            .iter()
+            .any(|uid| rules.decided.get(&catalog_unit(uid)) == Some(&None));
         let followers = group.into_iter().filter(|uid| !pinned.contains(uid));
+        let choice = if hold_group && choice == Some(ConflictSide::Remote) {
+            None
+        } else {
+            choice
+        };
         rules.decide(followers, choice);
     }
     let uids: BTreeSet<&String> = local.entries.keys().chain(remote.entries.keys()).collect();
@@ -458,6 +477,146 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
         settle_files(&mut rules, input, &catalogs, uid);
     }
     rules
+}
+
+fn protect_references(
+    rules: &mut Ownership,
+    input: &PlanInput<'_>,
+    catalogs: &Catalogs<'_>,
+    active: &BTreeSet<&str>,
+    pinned: &BTreeSet<&str>,
+) {
+    if pinned.is_empty() {
+        return;
+    }
+    let (local, remote) = (catalogs.local.document, catalogs.remote.document);
+    let restored: BTreeSet<_> = pinned
+        .iter()
+        .copied()
+        .filter(|uid| restore_choice(input, &catalog_unit(uid)).is_some())
+        .collect();
+    let mut protect = |unit: String,
+                       local_fields: &Map<String, Value>,
+                       remote_fields: Option<&Map<String, Value>>,
+                       fields: &[&str]| {
+        let mut hold = false;
+        let mut values = Map::new();
+        for &field in fields {
+            let Some(local) = local_fields.get(field) else {
+                continue;
+            };
+            let remote = remote_fields.and_then(|fields| fields.get(field));
+            let (open, replacement) = protect_reference_field(local, remote, pinned, &restored);
+            hold |= open;
+            if let Some(value) = replacement {
+                values.insert(field.to_owned(), value);
+            }
+        }
+        if hold {
+            // Keep the three versions of the atomic row or global list until its deletions settle.
+            rules.decided.insert(unit, None);
+        }
+        values
+    };
+    let globals = protect(
+        "global_transforms".to_owned(),
+        &local.payload,
+        Some(&remote.payload),
+        &["global_transforms"],
+    );
+    let mut changed = (!globals.is_empty()).then(|| {
+        let mut document = remote.clone();
+        document.payload.extend(globals);
+        document
+    });
+    for &uid in active {
+        let local_row = &local.payload["items"][uid];
+        let Some(local_fields) = local_row.get("config").and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(remote_row) = remote.payload["items"].get(uid) else {
+            continue;
+        };
+        let kind = local_fields.get("type");
+        let fields: &[&str] = match kind.and_then(Value::as_str) {
+            Some("composition") => &["base", "extend_proxies_from", "transforms"],
+            Some("file") => &["transforms"],
+            _ => continue,
+        };
+        let remote_fields = remote_row
+            .get("config")
+            .and_then(Value::as_object)
+            .filter(|fields| fields.get("type") == kind);
+        let values = protect(catalog_unit(uid), local_fields, remote_fields, fields);
+        // Publish restored references even if another deletion keeps the row open.
+        // A changed profile kind has its own configuration and file ownership.
+        if !values.is_empty()
+            && let Some(mut fields) = remote_fields.cloned()
+        {
+            fields.extend(values);
+            changed.get_or_insert_with(|| remote.clone()).payload["items"][uid]["config"] =
+                Value::Object(fields);
+        }
+    }
+    rules.remote_catalog = changed;
+}
+
+fn protect_reference_field(
+    local: &Value,
+    remote: Option<&Value>,
+    pinned: &BTreeSet<&str>,
+    restored: &BTreeSet<&str>,
+) -> (bool, Option<Value>) {
+    fn reference_id(value: &Value) -> Option<&str> {
+        value.as_str().or_else(|| value.get("profile")?.as_str())
+    }
+
+    fn references(value: &Value) -> &[Value] {
+        value
+            .as_array()
+            .map_or(std::slice::from_ref(value), Vec::as_slice)
+    }
+
+    let remote_values = remote.map(references).unwrap_or_default();
+    let remote_positions: BTreeMap<_, _> = remote_values
+        .iter()
+        .enumerate()
+        .filter_map(|(position, value)| Some((reference_id(value)?, position)))
+        .collect();
+    let mut open = false;
+    let mut insertions = BTreeMap::<_, Vec<_>>::new();
+    let mut anchor = remote_values.len();
+    for value in references(local).iter().rev() {
+        let Some(uid) = reference_id(value) else {
+            continue;
+        };
+        if let Some(&position) = remote_positions.get(uid) {
+            anchor = position;
+        } else if pinned.contains(uid) {
+            if !restored.contains(uid) {
+                open = true;
+            } else if local.is_array() {
+                insertions.entry(anchor).or_default().push(value.clone());
+            } else {
+                return (false, Some(value.clone()));
+            }
+        }
+    }
+    if insertions.is_empty() {
+        return (open, None);
+    }
+    // Reinsert each group before the next retained local reference in remote order.
+    let mut merged = Vec::new();
+    for (position, value) in remote_values.iter().enumerate() {
+        if let Some(values) = insertions.remove(&position) {
+            merged.extend(values.into_iter().rev());
+        }
+        merged.push(value.clone());
+    }
+    if let Some(values) = insertions.remove(&remote_values.len()) {
+        merged.extend(values.into_iter().rev());
+    }
+    (open, Some(Value::Array(merged)))
 }
 
 fn unnamed_files(
@@ -634,7 +793,7 @@ fn entry_choice(
     choice
 }
 
-fn bind_file_identity(value: &mut Option<serde_json::Value>, state: &PortableState) {
+fn bind_file_identity(value: &mut Option<Value>, state: &PortableState) {
     let Some(raw) = value else { return };
     let Ok(item) = serde_json::from_value::<ProfileItem>(raw.clone()) else {
         return;
@@ -739,7 +898,7 @@ fn merge_item(
     let output = merge_document(MergeInput {
         base: input.base_documents.get(logical),
         local,
-        remote,
+        remote: units.remote_catalog.as_ref().unwrap_or(remote),
         policy: ConflictPolicy::Manual,
         resolve: &|unit| unit_choice(logical, unit, input, units),
         pinned: &units.pinned,
@@ -805,9 +964,7 @@ fn reported_conflict(
     input: &PlanInput<'_>,
     units: &Ownership,
 ) -> UnitConflict {
-    if units.pinned.contains(&unit.unit)
-        && let Some((local, remote)) = &units.active_claims
-    {
+    if let Some((local, remote)) = units.active_claims.get(&unit.unit) {
         unit.local = Some(local.clone());
         unit.remote = Some(remote.clone());
     } else if units.file_choices.contains_key(&unit.unit) {
@@ -850,8 +1007,8 @@ fn file_conflict(logical: &LogicalPath, local: &SideItem, remote: &SideItem) -> 
     UnitConflict {
         unit: format!("{logical}#file"),
         kind: ConflictKind::ModifyModify,
-        local: local.sha256.clone().map(serde_json::Value::from),
-        remote: remote.sha256.clone().map(serde_json::Value::from),
+        local: local.sha256.clone().map(Value::from),
+        remote: remote.sha256.clone().map(Value::from),
     }
 }
 

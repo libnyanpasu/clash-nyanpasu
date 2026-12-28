@@ -44,6 +44,7 @@ type Mode =
   | 'failed'
   | 'stale'
   | 'main-failed'
+  | 'main-failed-blocked'
   | 'status-failed'
   | 'quit-failed'
   | 'language-failed'
@@ -144,10 +145,23 @@ async function open(
         accepted = true
         return committed
       }
+      if (call.method === 'list_core_slots_summary') {
+        expect(accepted).toBe(true)
+        return [
+          {
+            core: 'mihomo',
+            selected: true,
+            source: mode === 'main-failed-blocked' ? 'invalid' : 'bundled',
+            version: 'v1.19.35',
+            blocked: mode === 'main-failed-blocked' ? 'invalid_record' : null,
+            unanchored: false,
+          },
+        ]
+      }
       if (call.method === 'create_main_window') {
         expect(accepted).toBe(true)
         if (
-          mode === 'main-failed' &&
+          (mode === 'main-failed' || mode === 'main-failed-blocked') &&
           calls.filter((item) => item.method === 'create_main_window')
             .length === 1
         ) {
@@ -346,10 +360,16 @@ test('a committed acceptance with a failed main open offers a retry, not another
   onTestFinished,
 }) => {
   const ui = await open('main-failed', onTestFinished)
+  expect(
+    ui.calls.some((call) => call.method === 'list_core_slots_summary'),
+  ).toBe(false)
   await ui.checkbox.click()
   await ui.agree.click()
   await expect
     .element(page.getByText(m.first_run_notice_open_failed()))
+    .toBeVisible()
+  await expect
+    .element(page.getByText('Mihomo · v1.19.35', { exact: false }))
     .toBeVisible()
   await expect
     .element(page.getByText(m.first_run_notice_close_accepted_hint()))
@@ -366,6 +386,25 @@ test('a committed acceptance with a failed main open offers a retry, not another
   expect(
     ui.calls.filter((call) => call.method === 'accept_usage_notice'),
   ).toHaveLength(1)
+})
+
+test('a blocked core during accepted handoff renders a warning alert instead of muted text', async ({
+  onTestFinished,
+}) => {
+  const ui = await open('main-failed-blocked', onTestFinished)
+  await ui.checkbox.click()
+  await ui.agree.click()
+  await expect
+    .element(page.getByText(m.error_runtime_core_invalid_record()))
+    .toBeVisible()
+  const coreAlert = document.querySelector<HTMLElement>(
+    '[data-slot="first-run-core"]',
+  )
+  expect(coreAlert).not.toBeNull()
+  expect(coreAlert?.getAttribute('data-tone')).toBe('warning')
+  expect(coreAlert?.textContent).toContain(
+    m.error_runtime_core_invalid_record(),
+  )
 })
 
 test('status failure gives a localized retry and hides the diagnostic', async ({

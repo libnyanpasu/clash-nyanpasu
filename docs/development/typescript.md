@@ -588,6 +588,9 @@ with `validateNoImpureFunctionsInRender: true`, configured in
   3. `useMemo` is not used as a one-time stateful or mutable instance container
      (replace those with `useState(() => ...)` or `useRef`, because React may
      discard memoized caches at any time).
+- For the full compilation coverage, third-party compatibility boundaries, and
+  all 98 bailed-out functions (`file:line` and reason), see
+  [React Compiler (Oxc) Pilot & Bailout Reference](../report/2026-12-28-react-compiler-oxc.md).
 
 ## What is enforced
 

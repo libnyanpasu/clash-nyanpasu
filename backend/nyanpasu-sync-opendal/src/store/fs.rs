@@ -6,6 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
+
 use bytes::Bytes;
 use nyanpasu_contracts::sync::{PutCondition, RemoteError};
 use tempfile::NamedTempFile;
@@ -80,22 +83,51 @@ fn stage(
         }
     }
     let path = parent.join(leaf);
-    if condition == PutCondition::Any {
+    let _replacement_permissions = if condition == PutCondition::Any {
         match fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_file() && meta.permissions().readonly() => {
-                return Err(io::ErrorKind::PermissionDenied.into());
+            Ok(meta) if meta.is_file() => {
+                let permissions = meta.permissions();
+                if permissions.readonly() {
+                    return Err(io::ErrorKind::PermissionDenied.into());
+                }
+                Some(permissions)
             }
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
+            _ => None,
         }
-    }
-    let mut file = tempfile::Builder::new()
-        .prefix(STAGING_PREFIX)
-        .rand_bytes(RANDOM_LEN)
-        .tempfile_in(parent)?;
+    } else {
+        None
+    };
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(STAGING_PREFIX).rand_bytes(RANDOM_LEN);
+    #[cfg(unix)]
+    let permissions = match _replacement_permissions {
+        // Carry access permissions to the new inode without copying special mode bits.
+        Some(permissions) => fs::Permissions::from_mode(permissions.mode() & 0o777),
+        None => default_creation_permissions(&builder, &parent)?,
+    };
+    let mut file = builder.tempfile_in(parent)?;
     file.write_all(body)?;
+    #[cfg(unix)]
+    file.as_file().set_permissions(permissions)?;
     file.as_file().sync_all()?;
     Ok((file, path))
+}
+
+#[cfg(unix)]
+fn default_creation_permissions(
+    builder: &tempfile::Builder<'_, '_>,
+    parent: &Path,
+) -> io::Result<fs::Permissions> {
+    // Let the filesystem apply its creation policy to an empty file. The
+    // staging file that receives the object keeps tempfile's private mode.
+    let probe = builder
+        .clone()
+        .permissions(fs::Permissions::from_mode(0o666))
+        .tempfile_in(parent)?;
+    let permissions = probe.as_file().metadata()?.permissions();
+    probe.close()?;
+    Ok(permissions)
 }
 
 pub(crate) fn check_existing_directory(path: &Path) -> io::Result<()> {

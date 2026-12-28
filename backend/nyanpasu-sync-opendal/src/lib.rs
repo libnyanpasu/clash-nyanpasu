@@ -17,5 +17,5 @@ pub use factory::OpendalStoreFactory;
 pub use secrets::FileSecretStore;
 pub use store::OpendalRemoteStore;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "webdav"))]
 mod webdav_tests;

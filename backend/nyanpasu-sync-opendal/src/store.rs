@@ -278,6 +278,39 @@ mod tests {
         assert_eq!(store.get("planted").await.unwrap().len(), MAX_OBJECT_BYTES);
     }
 
+    #[cfg(all(unix, feature = "fs"))]
+    #[tokio::test]
+    async fn filesystem_writes_follow_default_creation_and_keep_existing_permissions() {
+        use std::{fs, os::unix::fs::PermissionsExt as _};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = filesystem_store(&dir);
+        let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode();
+        let ordinary = dir.path().join("ordinary");
+        fs::File::create(&ordinary).unwrap();
+
+        for (key, condition) in [
+            ("create", PutCondition::IfAbsent),
+            ("write", PutCondition::Any),
+        ] {
+            store
+                .put(key, Bytes::from_static(b"first"), condition)
+                .await
+                .unwrap();
+            assert_eq!(mode(&dir.path().join(key)), mode(&ordinary), "{key}");
+        }
+
+        let replaced = dir.path().join("write");
+        fs::set_permissions(&replaced, fs::Permissions::from_mode(0o640)).unwrap();
+        let expected = mode(&replaced);
+        store
+            .put("write", Bytes::from_static(b"second"), PutCondition::Any)
+            .await
+            .unwrap();
+        assert_eq!(mode(&replaced), expected);
+        assert_eq!(fs::read(replaced).unwrap(), b"second");
+    }
+
     #[test]
     fn error_kinds_map_to_port_errors() {
         let map = |kind| map_error(Error::new(kind, "x"), "k");

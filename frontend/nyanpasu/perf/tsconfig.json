@@ -9,5 +9,5 @@
       "vite-plugin-svgr/client",
     ],
   },
-  "include": [".", "../src", "../auto-imports.d.ts"],
+  "include": [".", "../src"],
 }

@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import AutoImport from 'unplugin-auto-import/vite'
-import IconsResolver from 'unplugin-icons/resolver'
 import Icons from 'unplugin-icons/vite'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { createHtmlPlugin } from 'vite-plugin-html'
@@ -12,10 +11,12 @@ import tailwindPlugin from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import legacy from '@vitejs/plugin-legacy'
 import react from '@vitejs/plugin-react'
+import splitWhereCombinators from './postcss/split-where-combinators.js'
 import { reactOptions } from './vite.config.react.ts'
 
 const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
 const GZIP_MODE = process.env.NYANPASU_WEBUI_GZIP?.toLowerCase()
+const gzip = promisify(zlib.gzip)
 
 const COMPRESSIBLE_EXTENSIONS = new Set([
   '.html',
@@ -53,7 +54,7 @@ function precompressGzipPlugin(mode: string | undefined): Plugin | null {
             if (!entry.isFile() || entry.name.endsWith('.gz')) return
             if (!COMPRESSIBLE_EXTENSIONS.has(path.extname(entry.name))) return
             const source = await fs.readFile(fullPath)
-            const compressed = zlib.gzipSync(source, { level: 9 })
+            const compressed = await gzip(source, { level: 9 })
             await fs.writeFile(`${fullPath}.gz`, compressed)
             // The LuCI document endpoint rewrites the uncompressed document,
             // and OpenWrt's ucode has no zlib to unpack the `.gz` copy.
@@ -88,6 +89,8 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     clearScreen: false,
+    // Tailwind already runs through its Vite plugin.
+    css: { postcss: { plugins: [splitWhereCombinators()] } },
     server: {
       port: 3000,
     },
@@ -96,11 +99,21 @@ export default defineConfig(({ command, mode }) => {
       legacy({
         renderLegacyChunks: false,
         modernTargets: ['edge>=109', 'safari>=15'],
-        modernPolyfills: true,
-        additionalModernPolyfills: [
-          'core-js/modules/es.object.has-own.js',
-          'core-js/modules/web.structured-clone.js',
-          'core-js/modules/es.array.at.js',
+        // Keep the external polyfill chunk without scanning every output
+        // chunk with Babel. Update this list when using newer built-ins.
+        modernPolyfills: [
+          'es.object.has-own',
+          'web.structured-clone',
+          'es.array.at',
+          'es.string.at-alternative',
+          'es.typed-array.at',
+          'es.array.find-last',
+          'es.array.find-last-index',
+          'es.array.to-sorted',
+          'es.array.with',
+          'es.object.group-by',
+          'es.map.group-by',
+          'web.url.can-parse',
         ],
       }),
       createHtmlPlugin({
@@ -128,14 +141,6 @@ export default defineConfig(({ command, mode }) => {
         },
       }),
       react(reactOptions),
-      AutoImport({
-        resolvers: [
-          IconsResolver({
-            prefix: 'Icon',
-            extension: 'jsx',
-          }),
-        ],
-      }),
       Icons({
         compiler: 'jsx', // or 'solid'
       }),

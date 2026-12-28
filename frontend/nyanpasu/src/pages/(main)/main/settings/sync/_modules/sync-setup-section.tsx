@@ -37,7 +37,7 @@ import { useSyncProviderDraft } from './sync-provider-draft'
  */
 export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
   const sync = useSync()
-  const draft = useSyncProviderDraft(view.settings, view.provider_kinds)
+  const draft = useSyncProviderDraft(view)
   const [deviceName, setDeviceName] = useState(view.settings.device_name)
   const [policy, setPolicy] = useState(view.settings.conflict_policy)
 
@@ -83,10 +83,7 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
       <SettingsLabel>{m.settings_sync_connection_label()}</SettingsLabel>
 
       <ItemGroup>
-        <SyncConnectionFields
-          draft={draft}
-          credentialsPresent={view.credentials_present}
-        />
+        <SyncConnectionFields draft={draft} />
       </ItemGroup>
 
       <SettingsLabel>{m.settings_sync_this_device_label()}</SettingsLabel>

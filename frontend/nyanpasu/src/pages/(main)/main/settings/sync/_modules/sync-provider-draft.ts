@@ -4,18 +4,14 @@ import type {
   ProviderKind,
   SyncNetwork,
   SyncSecrets,
-  SyncSettings,
+  SyncSettingsView,
 } from '@nyanpasu/rpc/types'
 
-/**
- * The editable connection: provider fields, secrets and network, seeded once
- * from the saved settings. Secrets start empty; leaving them empty keeps the
- * stored ones.
- */
-export function useSyncProviderDraft(
-  settings: SyncSettings,
-  kinds: ProviderKind[],
-) {
+export function useSyncProviderDraft({
+  settings,
+  provider_kinds: kinds,
+  credentials_present: viewCredentialsPresent,
+}: SyncSettingsView) {
   const saved = settings.provider
 
   const [kind, setKind] = useState<ProviderKind>(
@@ -59,16 +55,39 @@ export function useSyncProviderDraft(
             bucket,
             root,
             access_key_id: accessKeyId,
-            virtual_host_style: false,
+            virtual_host_style:
+              saved?.kind === 's3' && saved.virtual_host_style,
           }
         : { kind: 'fs', root }
 
+  const savedCredentialsMatch =
+    kind === 'webdav'
+      ? Boolean(
+          viewCredentialsPresent &&
+          saved?.kind === 'webdav' &&
+          saved.endpoint === endpoint &&
+          (saved.username ?? '') === username &&
+          username !== '',
+        )
+      : kind === 's3'
+        ? Boolean(
+            viewCredentialsPresent &&
+            saved?.kind === 's3' &&
+            (saved.endpoint ?? '') === endpoint &&
+            saved.region === region &&
+            saved.bucket === bucket &&
+            saved.access_key_id === accessKeyId,
+          )
+        : false
+
+  const activeSecret = kind === 'webdav' ? password : secretKey
   const secrets: SyncSecrets | null =
-    password === '' && secretKey === ''
+    kind === 'fs' || (savedCredentialsMatch && activeSecret === '')
       ? null
       : {
-          password: password === '' ? null : password,
-          secret_access_key: secretKey === '' ? null : secretKey,
+          password: kind === 'webdav' && password !== '' ? password : null,
+          secret_access_key:
+            kind === 's3' && secretKey !== '' ? secretKey : null,
         }
 
   return {
@@ -92,6 +111,7 @@ export function useSyncProviderDraft(
     setSecretKey,
     network,
     setNetwork,
+    credentialsPresent: savedCredentialsMatch,
     provider,
     secrets,
   }

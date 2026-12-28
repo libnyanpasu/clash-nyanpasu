@@ -7,6 +7,7 @@ import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type {
   SyncDevice,
+  SyncRunView,
   SyncSettingsView,
   SyncStatus,
 } from '@nyanpasu/rpc/types'
@@ -67,6 +68,17 @@ const SYNCED: SyncStatus = {
   last_result: 'synced',
   last_success_at: Math.floor(Date.now() / 1000) - 120,
   last_changes: { pushed: 2, pulled: 1, merged: 0 },
+}
+
+const EMPTY_SECRETS = { password: null, secret_access_key: null }
+
+const FIRST_CYCLE: SyncRunView = {
+  outcome: 'synced',
+  pushed: 0,
+  pulled: 0,
+  merged: 0,
+  blocked: [],
+  conflicts: 0,
 }
 
 const DEVICES: SyncDevice[] = [
@@ -179,6 +191,7 @@ test('a connection test says which vault the endpoint holds', async ({
     settings: {
       provider: { kind: 'webdav', endpoint: 'https://dav.example.com' },
     },
+    secrets: EMPTY_SECRETS,
   })
 
   // A changed draft no longer matches the answer.
@@ -192,19 +205,279 @@ test('a connection test says which vault the endpoint holds', async ({
     .not.toBeInTheDocument()
 })
 
+test.for([
+  {
+    scenario: 'sends empty credentials for anonymous access',
+    username: null,
+    credentialsPresent: false,
+    secrets: EMPTY_SECRETS,
+  },
+  {
+    scenario: 'sends empty credentials after interrupted setup with a username',
+    username: 'alice',
+    credentialsPresent: false,
+    secrets: EMPTY_SECRETS,
+  },
+  {
+    scenario: 'reuses saved credentials',
+    username: 'alice',
+    credentialsPresent: true,
+    secrets: null,
+  },
+])(
+  'WebDAV with a blank password $scenario',
+  async ({ username, credentialsPresent, secrets }, { onTestFinished }) => {
+    const provider = {
+      kind: 'webdav',
+      endpoint: 'https://dav.example.com/',
+      root: '/sync',
+      username,
+    } as const
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: (): SyncSettingsView => ({
+        ...SETUP,
+        settings: { ...SETUP.settings, provider },
+        credentials_present: credentialsPresent,
+      }),
+      test_sync_connection: () => ({ head: null }),
+      configure_sync: () => null,
+      enable_sync: () => FIRST_CYCLE,
+    })
+
+    await view
+      .getByRole('button', { name: m.settings_sync_test_connection() })
+      .click()
+    await expect
+      .element(view.getByText(m.settings_sync_test_empty()))
+      .toBeVisible()
+
+    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+
+    for (const method of ['test_sync_connection', 'configure_sync']) {
+      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
+        settings: { provider },
+        secrets,
+      })
+    }
+  },
+)
+
+test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
+  onTestFinished,
+}) => {
+  const savedProvider = {
+    kind: 'webdav',
+    endpoint: 'https://dav.example.com/',
+    root: '/sync',
+    username: 'alice',
+  } as const
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: (): SyncSettingsView => ({
+      ...SETUP,
+      settings: { ...SETUP.settings, provider: savedProvider },
+      credentials_present: true,
+    }),
+    test_sync_connection: () => ({ head: null }),
+    configure_sync: () => null,
+    enable_sync: () => FIRST_CYCLE,
+  })
+
+  await expect
+    .element(view.getByText(m.settings_sync_credentials_present()))
+    .toBeVisible()
+
+  await view.getByLabelText(m.settings_sync_password()).fill('typed-password')
+  await view
+    .getByRole('radio', { name: m.settings_sync_provider_s3(), exact: false })
+    .click()
+  await view.getByLabelText(m.settings_sync_secret_key()).fill('typed-key')
+
+  await expect
+    .element(view.getByText(m.settings_sync_credentials_absent()))
+    .toBeVisible()
+  expect(
+    view.getByText(m.settings_sync_credentials_present()).query(),
+  ).toBeNull()
+
+  await view
+    .getByRole('button', { name: m.settings_sync_test_connection() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_test_empty()))
+    .toBeVisible()
+
+  await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+  await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+
+  for (const method of ['test_sync_connection', 'configure_sync']) {
+    expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
+      settings: { provider: { kind: 's3' } },
+      secrets: { password: null, secret_access_key: 'typed-key' },
+    })
+  }
+})
+
+test.for([
+  {
+    scenario: 'changing the endpoint',
+    field: 'endpoint' as const,
+    nextValue: 'https://other.example.com/',
+  },
+  {
+    scenario: 'clearing the username',
+    field: 'username' as const,
+    nextValue: '',
+  },
+])(
+  'WebDAV with saved credentials sends empty secrets after $scenario',
+  async ({ field, nextValue }, { onTestFinished }) => {
+    const savedProvider = {
+      kind: 'webdav',
+      endpoint: 'https://dav.example.com/',
+      root: '/sync',
+      username: 'alice',
+    } as const
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: (): SyncSettingsView => ({
+        ...SETUP,
+        settings: { ...SETUP.settings, provider: savedProvider },
+        credentials_present: true,
+      }),
+      test_sync_connection: () => ({ head: null }),
+      configure_sync: () => null,
+      enable_sync: () => FIRST_CYCLE,
+    })
+
+    await expect
+      .element(view.getByText(m.settings_sync_credentials_present()))
+      .toBeVisible()
+
+    const label =
+      field === 'endpoint'
+        ? m.settings_sync_endpoint()
+        : m.settings_sync_username()
+    await view.getByRole('textbox', { name: label }).fill(nextValue)
+
+    await expect
+      .element(view.getByText(m.settings_sync_credentials_absent()))
+      .toBeVisible()
+
+    await view
+      .getByRole('button', { name: m.settings_sync_test_connection() })
+      .click()
+    await expect
+      .element(view.getByText(m.settings_sync_test_empty()))
+      .toBeVisible()
+
+    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+
+    for (const method of ['test_sync_connection', 'configure_sync']) {
+      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
+        secrets: EMPTY_SECRETS,
+      })
+    }
+  },
+)
+
+test.for([
+  {
+    scenario: 'sends empty secrets after interrupted setup',
+    credentialsPresent: false,
+    secrets: EMPTY_SECRETS,
+  },
+  {
+    scenario: 'reuses saved secrets when endpoint and access key match',
+    credentialsPresent: true,
+    secrets: null,
+  },
+  {
+    scenario: 'sends empty secrets after changing the endpoint',
+    credentialsPresent: true,
+    endpoint: 'https://other-s3.example.com/',
+    secrets: EMPTY_SECRETS,
+  },
+  {
+    scenario: 'sends empty secrets after changing the access key',
+    credentialsPresent: true,
+    accessKeyId: 'AKIA456',
+    secrets: EMPTY_SECRETS,
+  },
+])(
+  'S3 with a blank secret key $scenario',
+  async (
+    { accessKeyId, credentialsPresent, endpoint, secrets },
+    { onTestFinished },
+  ) => {
+    const provider = {
+      kind: 's3',
+      endpoint: 'https://s3.example.com/',
+      region: 'auto',
+      bucket: 'vault',
+      root: '/sync',
+      access_key_id: 'AKIA123',
+      virtual_host_style: false,
+    } as const
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: (): SyncSettingsView => ({
+        ...SETUP,
+        settings: { ...SETUP.settings, provider },
+        credentials_present: credentialsPresent,
+      }),
+      test_sync_connection: () => ({ head: null }),
+      configure_sync: () => null,
+      enable_sync: () => FIRST_CYCLE,
+    })
+
+    if (endpoint) {
+      await view.getByLabelText(m.settings_sync_endpoint()).fill(endpoint)
+    }
+    if (accessKeyId) {
+      await view.getByLabelText(m.settings_sync_access_key()).fill(accessKeyId)
+    }
+
+    await expect
+      .element(
+        view.getByText(
+          credentialsPresent && !endpoint && !accessKeyId
+            ? m.settings_sync_credentials_present()
+            : m.settings_sync_credentials_absent(),
+        ),
+      )
+      .toBeVisible()
+
+    await view
+      .getByRole('button', { name: m.settings_sync_test_connection() })
+      .click()
+    await expect
+      .element(view.getByText(m.settings_sync_test_empty()))
+      .toBeVisible()
+
+    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+
+    for (const method of ['test_sync_connection', 'configure_sync']) {
+      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
+        settings: {
+          provider: {
+            ...provider,
+            endpoint: endpoint ?? provider.endpoint,
+            access_key_id: accessKeyId ?? provider.access_key_id,
+          },
+        },
+        secrets,
+      })
+    }
+  },
+)
+
 test('starting sync saves the choices, then runs the first cycle', async ({
   onTestFinished,
 }) => {
   const { view, testRpc } = await mount(onTestFinished, {
     configure_sync: () => null,
-    enable_sync: () => ({
-      outcome: 'synced',
-      pushed: 0,
-      pulled: 0,
-      merged: 0,
-      blocked: [],
-      conflicts: 0,
-    }),
+    enable_sync: () => FIRST_CYCLE,
   })
 
   await view

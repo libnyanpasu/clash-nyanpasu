@@ -166,7 +166,7 @@ impl SyncActor {
         state: &State,
         settings: &SyncSettings,
     ) -> Result<ProviderSecrets, SyncFailure> {
-        if matches!(settings.provider, Some(ProviderConfig::Fs { .. })) {
+        if Self::credential_key(settings.provider.as_ref()).is_none() {
             return Ok(ProviderSecrets::default());
         }
         let secrets = Arc::clone(&state.ports.secrets);
@@ -183,26 +183,85 @@ impl SyncActor {
         state: &State,
         settings: &SyncSettings,
     ) -> Result<ProviderSecrets, SyncFailure> {
+        if !Self::same_credential_target(
+            state.settings.provider.as_ref(),
+            settings.provider.as_ref(),
+        ) {
+            return Ok(ProviderSecrets::default());
+        }
         let secrets = Self::credential_record(state, settings).await?;
         if secrets.get(PENDING_CREDENTIALS).is_some() {
             return Err(SyncFailure::Failed {
                 reason: "sync setup was interrupted; save the sync credentials again".to_owned(),
             });
         }
-        Ok(secrets)
+        Ok(Self::provider_credentials(
+            settings.provider.as_ref(),
+            &secrets,
+        ))
     }
 
-    fn has_provider_credentials(
+    fn credential_key(provider: Option<&ProviderConfig>) -> Option<&'static str> {
+        match provider {
+            Some(ProviderConfig::Webdav { .. }) => Some("password"),
+            Some(ProviderConfig::S3 { .. }) => Some("secret_access_key"),
+            Some(ProviderConfig::Fs { .. }) | None => None,
+        }
+    }
+
+    fn provider_credentials(
         provider: Option<&ProviderConfig>,
         record: &ProviderSecrets,
-    ) -> bool {
-        if record.get(PENDING_CREDENTIALS).is_some() {
-            return false;
+    ) -> ProviderSecrets {
+        let secrets = ProviderSecrets::default();
+        match Self::credential_key(provider)
+            .and_then(|key| record.get(key).map(|value| (key, value)))
+        {
+            Some((key, value)) => secrets.with(key, value.clone()),
+            None => secrets,
         }
-        match provider {
-            Some(ProviderConfig::Webdav { .. }) => record.get("password").is_some(),
-            Some(ProviderConfig::S3 { .. }) => record.get("secret_access_key").is_some(),
-            Some(ProviderConfig::Fs { .. }) | None => false,
+    }
+
+    fn same_credential_target(
+        saved: Option<&ProviderConfig>,
+        requested: Option<&ProviderConfig>,
+    ) -> bool {
+        match (saved, requested) {
+            (
+                Some(ProviderConfig::Webdav {
+                    endpoint, username, ..
+                }),
+                Some(ProviderConfig::Webdav {
+                    endpoint: requested_endpoint,
+                    username: requested_username,
+                    ..
+                }),
+            ) => endpoint == requested_endpoint && username == requested_username,
+            (
+                Some(ProviderConfig::S3 {
+                    endpoint,
+                    region,
+                    bucket,
+                    access_key_id,
+                    virtual_host_style,
+                    ..
+                }),
+                Some(ProviderConfig::S3 {
+                    endpoint: requested_endpoint,
+                    region: requested_region,
+                    bucket: requested_bucket,
+                    access_key_id: requested_key,
+                    virtual_host_style: requested_style,
+                    ..
+                }),
+            ) => {
+                endpoint == requested_endpoint
+                    && access_key_id == requested_key
+                    && region == requested_region
+                    && bucket == requested_bucket
+                    && virtual_host_style == requested_style
+            }
+            _ => Self::credential_key(saved).is_none() && Self::credential_key(requested).is_none(),
         }
     }
 
@@ -343,13 +402,24 @@ impl SyncActor {
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
     ) -> Result<(), SyncFailure> {
+        let provider = settings.provider.as_ref();
+        let saved_provider = state.settings.provider.as_ref();
+        let secrets = match secrets {
+            Some(secrets) if Self::credential_key(provider).is_some() => {
+                Some(Self::provider_credentials(provider, &secrets))
+            }
+            _ if !Self::same_credential_target(saved_provider, provider) => {
+                Some(ProviderSecrets::default())
+            }
+            _ => None,
+        };
         let secret_store = Arc::clone(&state.ports.secrets);
         let settings_store = Arc::clone(&state.ports.settings);
         let saved_settings = settings.clone();
         let outcome = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || -> Result<Result<(), SyncFailure>, SyncFailure> {
                 let previous = if secrets.is_some() {
-                    let previous = secret_store.load().ok().flatten();
+                    let previous = secret_store.load();
                     let pending = ProviderSecrets::default()
                         .with(PENDING_CREDENTIALS, SecretString::new("1"));
                     secret_store
@@ -363,8 +433,9 @@ impl SyncActor {
                 };
                 if let Err(error) = settings_store.save(&saved_settings) {
                     let restored = match previous {
-                        Some(Some(previous)) => secret_store.save(&previous),
-                        Some(None) => secret_store.clear(),
+                        Some(Ok(Some(previous))) => secret_store.save(&previous),
+                        Some(Ok(None)) => secret_store.clear(),
+                        Some(Err(error)) => Err(error),
                         None => Ok(()),
                     };
                     let mut reason = describe(&error);
@@ -402,13 +473,12 @@ impl SyncActor {
     }
 
     async fn settings_reply(state: &State) -> Result<SettingsReply, SyncFailure> {
-        let record = Self::credential_record(state, &state.settings).await?;
+        let credentials_present = Self::secrets(state, &state.settings)
+            .await
+            .is_ok_and(|secrets| !secrets.is_empty());
         Ok(SettingsReply {
             settings: state.settings.clone(),
-            credentials_present: Self::has_provider_credentials(
-                state.settings.provider.as_ref(),
-                &record,
-            ),
+            credentials_present,
             provider_kinds: provider_kinds(state.adapters.as_ref()),
         })
     }
@@ -540,7 +610,9 @@ impl Actor for SyncActor {
                 let result = async {
                     let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
                     let secrets = match secrets {
-                        Some(secrets) => secrets,
+                        Some(secrets) => {
+                            Self::provider_credentials(settings.provider.as_ref(), &secrets)
+                        }
                         None => Self::secrets(state, &settings).await?,
                     };
                     let store = Self::open_remote(adapters, settings, secrets).await?;

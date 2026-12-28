@@ -1878,73 +1878,22 @@ async fn a_successful_cycle_clears_a_previous_cycle_error_and_failed_disable_pub
 }
 
 #[tokio::test]
-async fn credentials_present_is_scoped_to_the_active_provider_and_overwrites_corrupt_secrets() {
-    use nyanpasu_contracts::{
-        auth::SecretString,
-        sync::{SecretStore, SecretStoreError},
-    };
-
-    struct CorruptThenMemorySecrets {
-        corrupt: std::sync::atomic::AtomicBool,
-        stored: Mutex<Option<ProviderSecrets>>,
-    }
-    impl SecretStore for CorruptThenMemorySecrets {
-        fn load(&self) -> Result<Option<ProviderSecrets>, SecretStoreError> {
-            if self.corrupt.load(std::sync::atomic::Ordering::SeqCst) {
-                return Err(SecretStoreError::Io {
-                    reason: "corrupt json".to_owned(),
-                });
-            }
-            Ok(self.stored.lock().unwrap().clone())
-        }
-        fn save(&self, secrets: &ProviderSecrets) -> Result<(), SecretStoreError> {
-            *self.stored.lock().unwrap() = Some(secrets.clone());
-            self.corrupt
-                .store(false, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
-        }
-        fn clear(&self) -> Result<(), SecretStoreError> {
-            *self.stored.lock().unwrap() = None;
-            self.corrupt
-                .store(false, std::sync::atomic::Ordering::SeqCst);
-            Ok(())
-        }
-    }
+async fn unreadable_or_interrupted_credentials_allow_settings_repair() {
+    use nyanpasu_contracts::{auth::SecretString, sync::SecretStore};
+    use nyanpasu_sync_opendal::FileSecretStore;
 
     let vault = store();
     let device = Device::new(&vault, "only");
-    let secrets_store = Arc::new(CorruptThenMemorySecrets {
-        corrupt: std::sync::atomic::AtomicBool::new(true),
-        stored: Mutex::new(None),
-    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("credentials.json");
+    let secret_store = Arc::new(FileSecretStore::new(path.clone()));
+    std::fs::write(&path, b"invalid JSON").unwrap();
     let ports = SyncPorts {
-        secrets: secrets_store.clone(),
+        secrets: secret_store.clone(),
         ..device.actor_ports(&vault)
     };
-    let webdav = SyncSettings {
-        enabled: false,
-        provider: Some(ProviderConfig::Webdav {
-            endpoint: url::Url::parse("https://dav.example.com/").unwrap(),
-            root: "/sync".to_owned(),
-            username: Some("alice".to_owned()),
-        }),
-        ..device.settings.clone()
-    };
-    let client = client_with(ports, webdav.clone()).await;
-
-    // Unreadable credentials error on read, yet fresh credentials can overwrite them.
-    assert!(client.settings().await.is_err());
-    let webdav_secrets =
-        ProviderSecrets::default().with("password", SecretString::new("secret-pw"));
-    client
-        .configure(webdav, Some(webdav_secrets))
-        .await
-        .unwrap();
-    assert!(client.settings().await.unwrap().credentials_present);
-
-    // Switching to S3 without saving an S3 secret_access_key reports credentials_present = false.
-    let s3 = SyncSettings {
-        enabled: false,
+    let mut settings = SyncSettings {
+        enabled: true,
         provider: Some(ProviderConfig::S3 {
             endpoint: Some(url::Url::parse("https://s3.example.com").unwrap()),
             region: "auto".to_owned(),
@@ -1955,8 +1904,59 @@ async fn credentials_present_is_scoped_to_the_active_provider_and_overwrites_cor
         }),
         ..device.settings.clone()
     };
-    client.configure(s3, None).await.unwrap();
+    let client = client_with(ports, settings.clone()).await;
+
     assert!(!client.settings().await.unwrap().credentials_present);
+    assert_eq!(
+        client
+            .test_connection(settings.clone(), None)
+            .await
+            .unwrap_err(),
+        super::SyncFailure::Failed {
+            reason: "failed to read the sync credentials".to_owned()
+        },
+    );
+    client.disable().await.unwrap();
+    settings.enabled = false;
+    settings.network = nyanpasu_contracts::sync::SyncNetwork::ThroughCore;
+    client.configure(settings.clone(), None).await.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"invalid JSON");
+    assert!(!client.settings().await.unwrap().settings.enabled);
+
+    let new_credentials =
+        ProviderSecrets::default().with("secret_access_key", SecretString::new("new-key"));
+    client
+        .configure(settings.clone(), Some(new_credentials.clone()))
+        .await
+        .unwrap();
+    assert!(client.settings().await.unwrap().credentials_present);
+
+    secret_store
+        .save(&ProviderSecrets::default().with("__nyanpasu_sync_pending", SecretString::new("1")))
+        .unwrap();
+    assert!(!client.settings().await.unwrap().credentials_present);
+    assert_eq!(
+        client
+            .test_connection(settings.clone(), None)
+            .await
+            .unwrap_err(),
+        super::SyncFailure::Failed {
+            reason: "sync setup was interrupted; save the sync credentials again".to_owned(),
+        },
+    );
+    client
+        .configure(settings.clone(), Some(new_credentials))
+        .await
+        .unwrap();
+    assert!(client.settings().await.unwrap().credentials_present);
+
+    let Some(ProviderConfig::S3 { access_key_id, .. }) = &mut settings.provider else {
+        unreachable!();
+    };
+    *access_key_id = "another-key".to_owned();
+    client.configure(settings, None).await.unwrap();
+    assert!(!client.settings().await.unwrap().credentials_present);
+    assert!(secret_store.load().unwrap().unwrap().is_empty());
 }
 
 #[tokio::test]

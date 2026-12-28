@@ -50,7 +50,7 @@ const describeLocation = (provider: ProviderConfig) => {
 function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   const sync = useSync()
   const { setOpen } = useModal()
-  const draft = useSyncProviderDraft(view.settings, view.provider_kinds)
+  const draft = useSyncProviderDraft(view)
   const test = useSyncConnectionTest(view.settings, draft)
 
   const saving = sync.configure.isPending
@@ -82,10 +82,7 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         <SyncProviderChoice draft={draft} kinds={view.provider_kinds} />
 
         <ItemGroup>
-          <SyncConnectionFields
-            draft={draft}
-            credentialsPresent={view.credentials_present}
-          />
+          <SyncConnectionFields draft={draft} />
         </ItemGroup>
 
         <SyncConnectionTestResult result={test.result} />

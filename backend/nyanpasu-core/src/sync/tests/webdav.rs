@@ -11,7 +11,10 @@ use nyanpasu_contracts::{
     sync::{ProviderConfig, ProviderSecrets, SecretStore, SecretStoreError, SyncSettings},
 };
 use nyanpasu_runtime_values::sync::SyncOutcome;
-use nyanpasu_sync_opendal::test_support::{FakeWebdav, WebdavOptions, direct_factory};
+use nyanpasu_sync_opendal::{
+    FileSecretStore,
+    test_support::{FakeWebdav, WebdavOptions, direct_factory},
+};
 
 use super::{Device, store};
 use crate::sync::{SyncClient, SyncFailure};
@@ -93,6 +96,59 @@ async fn a_second_device_joins_the_vault_the_first_published() {
     assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
     assert_eq!(second.theme(), ThemeMode::Dark);
     assert_eq!(second.read_file("a.yaml"), Some(b"proxies: []\n".to_vec()));
+}
+
+#[tokio::test]
+async fn omitted_credentials_only_reuse_the_committed_webdav_target() {
+    let server = FakeWebdav::start(hosted()).await;
+    let other = FakeWebdav::start(hosted()).await;
+    let device = Device::new(&store(), "only");
+    let dir = tempfile::tempdir().unwrap();
+    let secret_store = Arc::new(FileSecretStore::new(dir.path().join("credentials.json")));
+    let mut ports = device.actor_ports(&store());
+    ports.secrets = secret_store.clone();
+    ports.remote = Arc::new(direct_factory());
+    let saved = disabled_settings(&device, server.config("/sync"));
+    let owner = super::client_with(ports, saved.clone()).await;
+    owner
+        .configure(
+            saved.clone(),
+            Some(
+                server
+                    .secrets()
+                    .with("secret_access_key", SecretString::new("inactive")),
+            ),
+        )
+        .await
+        .unwrap();
+    let record = secret_store.load().unwrap().unwrap();
+    assert_eq!(record.names().collect::<Vec<_>>(), ["password"]);
+
+    let same_target = disabled_settings(&device, server.config("/another-directory"));
+    owner.configure(same_target.clone(), None).await.unwrap();
+    owner.test_connection(same_target, None).await.unwrap();
+
+    let changed = disabled_settings(&device, other.config("/sync"));
+    assert_eq!(
+        owner
+            .test_connection(changed.clone(), None)
+            .await
+            .unwrap_err(),
+        SyncFailure::Unauthorized,
+    );
+    assert!(owner.settings().await.unwrap().credentials_present);
+
+    owner.configure(changed.clone(), None).await.unwrap();
+    assert!(!owner.settings().await.unwrap().credentials_present);
+    assert_eq!(
+        owner.test_connection(changed, None).await.unwrap_err(),
+        SyncFailure::Unauthorized
+    );
+    owner.configure(saved.clone(), None).await.unwrap();
+    assert_eq!(
+        owner.test_connection(saved, None).await.unwrap_err(),
+        SyncFailure::Unauthorized
+    );
 }
 
 /// A wrong password, or the account password where the service wants an app

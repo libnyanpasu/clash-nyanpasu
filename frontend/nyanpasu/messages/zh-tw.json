@@ -2892,6 +2892,8 @@
   "settings_label_sync_description": "在多臺裝置之間同步設定",
   "settings_sync_desktop_only": "設定同步僅能在桌面應用程式中使用。",
   "settings_sync_unavailable": "此版本無法同步。",
+  "settings_sync_load_failed": "無法讀取同步設定。",
+  "settings_sync_retry": "重試",
   "settings_sync_status_off": "同步未開啟",
   "settings_sync_status_off_description": "在下方選擇儲存庫的位置，然後開始同步。",
   "settings_sync_status_running": "正在同步…",

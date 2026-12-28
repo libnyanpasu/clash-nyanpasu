@@ -2892,6 +2892,8 @@
   "settings_label_sync_description": "在多台设备之间同步配置",
   "settings_sync_desktop_only": "配置同步仅在桌面应用中可用。",
   "settings_sync_unavailable": "此版本无法同步。",
+  "settings_sync_load_failed": "无法读取同步设置。",
+  "settings_sync_retry": "重试",
   "settings_sync_status_off": "同步未开启",
   "settings_sync_status_off_description": "在下方选择存储库的位置，然后开始同步。",
   "settings_sync_status_running": "正在同步…",

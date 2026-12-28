@@ -6,6 +6,7 @@ import { m } from '@/paraglide/messages'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type {
+  SnapshotSummary,
   SyncDevice,
   SyncRunView,
   SyncSettingsView,
@@ -81,6 +82,14 @@ const FIRST_CYCLE: SyncRunView = {
   conflicts: 0,
 }
 
+const SNAPSHOTS: SnapshotSummary[] = [
+  {
+    id: 'snap_1',
+    created_at: new Date(Date.now() - 3_600_000).toISOString(),
+    items: ['settings/clash.yaml'],
+  },
+]
+
 const DEVICES: SyncDevice[] = [
   {
     id: 'd_laptop',
@@ -134,8 +143,81 @@ async function mount(
     vi.clearAllMocks()
   })
 
-  return { view, testRpc }
+  return { view, testRpc, client }
 }
+
+test('a failed settings read blocks stale forms until retry succeeds', async ({
+  onTestFinished,
+}) => {
+  let settings: SyncSettingsView | undefined
+  const { view, client, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => {
+      if (!settings) throw new Error('read failed')
+      return settings
+    },
+  })
+  const retry = view.getByRole('button', { name: m.settings_sync_retry() })
+  const endpoint = view.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  await expect.element(retry).toBeVisible()
+  expect(endpoint.query()).toBeNull()
+
+  settings = SETUP
+  await retry.click()
+  await expect.element(endpoint).toBeVisible()
+  settings = undefined
+  await client.refetchQueries()
+  await expect.element(retry).toBeVisible()
+  expect(endpoint.query()).toBeNull()
+
+  settings = RUNNING
+  await retry.click()
+  await expect
+    .poll(() =>
+      view.container.querySelector('[data-slot="sync-options-section"]'),
+    )
+    .not.toBeNull()
+  expect(endpoint.query()).toBeNull()
+  expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+})
+
+test('a failed settings read shows error details, disable recovery and snapshots', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_status: () => SYNCED,
+    get_sync_settings: () => {
+      throw new Error('read failed')
+    },
+    list_sync_snapshots: () => SNAPSHOTS,
+    disable_sync: () => null,
+  })
+
+  await expect.element(view.getByText('read failed')).toBeVisible()
+  await expect
+    .poll(() => view.container.querySelector('[data-slot="sync-load-failed"]'))
+    .not.toBeNull()
+  await expect
+    .poll(
+      () =>
+        view.container.querySelectorAll('[data-slot="sync-snapshot-item"]')
+          .length,
+    )
+    .toBe(1)
+  expect(
+    view.container.querySelector('[data-slot="sync-setup-section"]'),
+  ).toBeNull()
+  expect(
+    view.container.querySelector('[data-slot="sync-options-section"]'),
+  ).toBeNull()
+  expect(
+    view.container.querySelector('[data-slot="sync-storage-section"]'),
+  ).toBeNull()
+
+  await view.getByRole('button', { name: m.settings_sync_disable() }).click()
+  await expect.poll(() => calls(testRpc, 'disable_sync')).toHaveLength(1)
+})
 
 const calls = (
   testRpc: Awaited<ReturnType<typeof mount>>['testRpc'],

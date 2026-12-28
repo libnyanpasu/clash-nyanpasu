@@ -2892,6 +2892,8 @@
   "settings_label_sync_description": "デバイス間で設定を同期します",
   "settings_sync_desktop_only": "設定同期はデスクトップアプリでのみ利用できます。",
   "settings_sync_unavailable": "このビルドでは同期できません。",
+  "settings_sync_load_failed": "同期設定を読み込めませんでした。",
+  "settings_sync_retry": "再試行",
   "settings_sync_status_off": "同期はオフです",
   "settings_sync_status_off_description": "下で保管庫の場所を選んでから、同期を開始してください。",
   "settings_sync_status_running": "同期中…",

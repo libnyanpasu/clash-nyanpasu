@@ -3002,6 +3002,8 @@
   "settings_label_sync_description": "Синхронизировать конфигурацию между устройствами",
   "settings_sync_desktop_only": "Синхронизация конфигурации доступна только в настольном приложении.",
   "settings_sync_unavailable": "Эта сборка не поддерживает синхронизацию.",
+  "settings_sync_load_failed": "Не удалось загрузить настройки синхронизации.",
+  "settings_sync_retry": "Повторить",
   "settings_sync_status_off": "Синхронизация выключена",
   "settings_sync_status_off_description": "Выберите ниже место для хранилища и запустите синхронизацию.",
   "settings_sync_status_running": "Синхронизация…",

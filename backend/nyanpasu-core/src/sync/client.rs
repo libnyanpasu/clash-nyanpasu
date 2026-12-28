@@ -9,7 +9,7 @@ use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory
 use nyanpasu_runtime_values::sync::{
     SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
 };
-use ractor::{Actor, ActorRef, RpcReplyPort};
+use ractor::{ActorRef, RpcReplyPort};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use super::{
@@ -55,9 +55,9 @@ impl SyncClient {
         shutdown: CancellationToken,
         tasks: &TaskTracker,
     ) -> Result<Self, Error> {
-        let token = shutdown.clone();
-        let (actor, _handle) = Actor::spawn(
-            None,
+        let actor = nyanpasu_owner_support::shutdown::spawn_tracked(
+            tasks,
+            shutdown.clone(),
             SyncActor,
             Args {
                 ports,
@@ -69,7 +69,6 @@ impl SyncClient {
         )
         .await
         .map_err(|source| Error::Spawn { source })?;
-        nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, token, actor.get_cell());
         Ok(Self {
             inner: Arc::new(ClientInner { actor }),
         })

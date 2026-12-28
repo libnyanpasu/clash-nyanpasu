@@ -2,8 +2,20 @@
 
 use std::future::Future;
 
-use ractor::ActorCell;
+use ractor::{Actor, ActorCell, ActorRef, SpawnErr};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+/// Register the drain before handing the newly started owner to callers.
+pub async fn spawn_tracked<A: Actor>(
+    tasks: &TaskTracker,
+    token: CancellationToken,
+    actor: A,
+    args: A::Arguments,
+) -> Result<ActorRef<A::Msg>, SpawnErr> {
+    let (owner, _) = A::spawn(None, actor, args).await?;
+    drain_on_shutdown(tasks, token, owner.get_cell());
+    Ok(owner)
+}
 
 /// Spawns the tracked task that drains `cell` once `token` is cancelled: what
 /// is already queued is still handled, anything sent later is refused, and the

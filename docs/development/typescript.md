@@ -564,6 +564,31 @@ a grid with one choice per resource, may keep its specialized control.
 - For locale-specific terminology, counters, units, and the current coverage
   audit, see [Internationalization and translation](i18n.md).
 
+## React Compiler and memoization
+
+React Compiler runs on `frontend/*/src` via `oxc-transform-react` (`infer` mode
+with `validateNoImpureFunctionsInRender: true`, configured in
+`frontend/nyanpasu/vite.config.react.ts`).
+
+- **New code**: do not add boilerplate `useMemo` or `useCallback` by default.
+  Let the compiler memoize derived values, inline callbacks, object/array props,
+  and JSX subtrees. Keep render paths pure: subscribe to external or mutable
+  stores with `useSyncExternalStore`, and avoid reading mutable caches or impure
+  values directly during render.
+- **Existing code**: do **not** bulk-remove existing `useMemo` or `useCallback`
+  calls across the codebase. Only remove manual memoization opportunistically
+  when editing a file and after confirming all three conditions:
+  1. The component or hook is actually compiled and not bailed out (for example,
+     components using `@tanstack/react-virtual`'s `useVirtualizer`,
+     `react-hook-form`'s `form.watch`, `try`/`finally`, or reading refs during
+     render are skipped by the compiler and still need manual memoization where
+     appropriate).
+  2. The existing dependency array was not intentionally narrower than the
+     captured values to suppress recomputation or downstream effect re-runs.
+  3. `useMemo` is not used as a one-time stateful or mutable instance container
+     (replace those with `useState(() => ...)` or `useRef`, because React may
+     discard memoized caches at any time).
+
 ## What is enforced
 
 | Requirement                                                                                                                                    | Enforcement                         |
@@ -573,6 +598,7 @@ a grid with one choice per resource, may keep its specialized control.
 | Radix boundary                                                                                                                                 | Oxlint error outside `frontend/ui/` |
 | Types                                                                                                                                          | Package TypeScript checks           |
 | CSS declarations and selectors                                                                                                                 | Existing Stylelint configuration    |
+| React Compiler memoization & render purity                                                                                                     | `oxc-transform-react` + code review |
 | Meaningful slots, reusable constants, logical blank lines, readable class lists, component reuse, DOM event handling, design and i18n grouping | Mandatory code review               |
 
 Run `pnpm lint:oxlint`, `pnpm lint:prettier`, and `pnpm typecheck` as appropriate.

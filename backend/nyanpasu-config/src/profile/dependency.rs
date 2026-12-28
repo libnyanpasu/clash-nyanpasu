@@ -7,6 +7,46 @@ use super::{
     ProxyGroupRepairReport, definition::is_default,
 };
 
+/// The profile items used by the selected runtime, including globals in bare mode.
+/// Composition members contribute their scoped file configs, not nested compositions.
+pub(crate) fn runtime_profile_dependencies(
+    selected: Option<&ProfileId>,
+    globals: impl IntoIterator<Item = ProfileId>,
+    definition: impl Fn(&ProfileId) -> Option<ProfileDefinition>,
+) -> IndexSet<ProfileId> {
+    let mut dependencies = IndexSet::new();
+    let mut transforms: IndexSet<_> = globals.into_iter().collect();
+    if let Some(uid) = selected {
+        dependencies.insert(uid.clone());
+        if let Some(ProfileDefinition::Config { config }) = definition(uid) {
+            transforms.extend(config.transforms().iter().cloned());
+            if let ConfigDefinition::Composition(composition) = config {
+                let members = composition.base.into_iter().chain(
+                    composition
+                        .extend_proxies_from
+                        .into_iter()
+                        .map(|member| member.profile),
+                );
+                for member in members {
+                    if let Some(ProfileDefinition::Config {
+                        config: ConfigDefinition::File(file),
+                    }) = definition(&member)
+                    {
+                        dependencies.insert(member);
+                        transforms.extend(file.transforms);
+                    }
+                }
+            }
+        }
+    }
+    dependencies.extend(
+        transforms
+            .into_iter()
+            .filter(|uid| definition(uid).is_some_and(|item| item.is_transform())),
+    );
+    dependencies
+}
+
 /// Runtime-only reverse references. Rebuild after loading and after every
 /// committed profile mutation. This is not persisted.
 #[derive(Debug, Clone, Default)]

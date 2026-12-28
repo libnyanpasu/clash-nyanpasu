@@ -415,37 +415,18 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     let held = profiles_naming(skipped, &catalogs);
     rules.decide(held.iter().copied(), None);
 
-    let mut protected = BTreeSet::new();
-    let mut pinned = BTreeSet::new();
-    if let Some(active_uid) = input.active_profile {
-        if !remote.entries.contains_key(active_uid) {
-            protected.insert(active_uid);
-            if base.contains_key(active_uid) {
-                pinned.insert(active_uid);
-            }
-        }
-        if let Some(raw) = local
-            .document
-            .payload
-            .get("items")
-            .and_then(|items| items.get(active_uid))
-            && let Ok(item) = serde_json::from_value::<ProfileItem>(raw.clone())
-            && let nyanpasu_config::profile::ProfileDefinition::Config {
-                config: nyanpasu_config::profile::ConfigDefinition::Composition(composition),
-            } = item.definition
-        {
-            for dep in composition.dependencies() {
-                if let Some((dep_uid, _)) = local.entries.get_key_value(dep.0.as_str())
-                    && !remote.entries.contains_key(dep_uid.as_str())
-                {
-                    protected.insert(dep_uid.as_str());
-                    if base.contains_key(dep_uid.as_str()) {
-                        pinned.insert(dep_uid.as_str());
-                    }
-                }
-            }
-        }
-    }
+    let protected: BTreeSet<&str> = local
+        .document
+        .runtime_profile_dependencies(input.active_profile)
+        .filter_map(|uid| local.entries.get_key_value(uid.0.as_str()))
+        .map(|(uid, _)| uid.as_str())
+        .filter(|uid| !remote.entries.contains_key(*uid))
+        .collect();
+    let pinned: BTreeSet<_> = protected
+        .iter()
+        .copied()
+        .filter(|uid| base.contains_key(*uid))
+        .collect();
     rules
         .pinned
         .extend(pinned.iter().copied().map(catalog_unit));
@@ -873,6 +854,9 @@ fn file_conflict(logical: &LogicalPath, local: &SideItem, remote: &SideItem) -> 
         remote: remote.sha256.clone().map(serde_json::Value::from),
     }
 }
+
+#[cfg(test)]
+mod dependency_tests;
 
 #[cfg(test)]
 mod tests {

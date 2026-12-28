@@ -18,7 +18,7 @@ use super::{
 use crate::{
     application::NyanpasuAppConfig,
     clash::config::{ClashConfig, overrides::ManageableField},
-    profile::{ProfileItem, Profiles},
+    profile::{ProfileId, ProfileItem, Profiles, runtime_profile_dependencies},
 };
 
 /// The portable revision this build writes and the highest it can read.
@@ -121,6 +121,32 @@ impl PortableDocument {
     #[must_use]
     pub fn object_id(&self) -> super::canonical::ObjectId {
         super::canonical::ObjectId::of(&self.to_canonical_bytes())
+    }
+
+    /// Finds the profile IDs the local runtime uses without repairing the catalog.
+    /// The selection is supplied separately because it is not portable.
+    #[must_use]
+    pub fn runtime_profile_dependencies(
+        &self,
+        selected: Option<&str>,
+    ) -> impl Iterator<Item = ProfileId> {
+        let selected = selected.map(|uid| ProfileId(uid.to_owned()));
+        let globals = self
+            .payload
+            .get(GLOBAL_TRANSFORMS)
+            .and_then(Value::as_array);
+        let globals = globals
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|uid| ProfileId(uid.to_owned()));
+        let definition = |uid: &ProfileId| {
+            let raw = self.payload.get(ITEMS)?.get(&uid.0)?;
+            serde_json::from_value::<ProfileItem>(raw.clone())
+                .ok()
+                .map(|item| item.definition)
+        };
+        runtime_profile_dependencies(selected.as_ref(), globals, definition).into_iter()
     }
 
     fn new(document: DocumentKind, payload: Map<String, Value>) -> Self {

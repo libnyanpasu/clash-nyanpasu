@@ -29,7 +29,17 @@ pub enum Error {
 
 #[derive(Clone)]
 pub struct SyncClient {
+    inner: Arc<ClientInner>,
+}
+
+struct ClientInner {
     actor: ActorRef<Message>,
+}
+
+impl Drop for ClientInner {
+    fn drop(&mut self) {
+        self.actor.stop(None);
+    }
 }
 
 impl SyncClient {
@@ -58,11 +68,13 @@ impl SyncClient {
         .await
         .map_err(|source| Error::Spawn { source })?;
         nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, token, actor.get_cell());
-        Ok(Self { actor })
+        Ok(Self {
+            inner: Arc::new(ClientInner { actor }),
+        })
     }
 
     pub async fn status(&self) -> Result<SyncStatus, Error> {
-        match self.actor.call(Message::Status, None).await {
+        match self.inner.actor.call(Message::Status, None).await {
             Ok(CallResult::Success(status)) => Ok(status),
             Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
             Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
@@ -70,7 +82,7 @@ impl SyncClient {
     }
 
     pub async fn settings(&self) -> Result<SettingsReply, Error> {
-        match self.actor.call(Message::Settings, None).await {
+        match self.inner.actor.call(Message::Settings, None).await {
             Ok(CallResult::Success(settings)) => Ok(settings),
             Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
             Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
@@ -78,7 +90,7 @@ impl SyncClient {
     }
 
     pub async fn conflicts(&self) -> Result<Vec<SyncConflict>, Error> {
-        match self.actor.call(Message::Conflicts, None).await {
+        match self.inner.actor.call(Message::Conflicts, None).await {
             Ok(CallResult::Success(conflicts)) => Ok(conflicts),
             Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
             Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
@@ -157,19 +169,13 @@ impl SyncClient {
         T: Send + 'static,
         F: FnOnce(RpcReplyPort<Result<T, SyncFailure>>) -> Message,
     {
-        match self.actor.call(make, None).await {
+        match self.inner.actor.call(make, None).await {
             Ok(CallResult::Success(result)) => result,
             Ok(CallResult::SenderError) | Err(_) => Err(SyncFailure::Failed {
                 reason: "the sync owner stopped before answering".to_owned(),
             }),
             Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
         }
-    }
-}
-
-impl Drop for SyncClient {
-    fn drop(&mut self) {
-        self.actor.stop(None);
     }
 }
 

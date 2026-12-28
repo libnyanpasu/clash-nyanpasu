@@ -3,6 +3,7 @@ import Icons from 'unplugin-icons/vite'
 import { defineConfig } from 'vite'
 import tailwindPlugin from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { iconCompiler } from '../svg-compiler.ts'
 
 export default defineConfig({
   clearScreen: false,
@@ -13,7 +14,7 @@ export default defineConfig({
     tailwindPlugin(),
     react(),
     Icons({
-      compiler: 'jsx',
+      compiler: iconCompiler,
     }),
   ],
   resolve: {

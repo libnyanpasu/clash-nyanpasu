@@ -3,12 +3,7 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "allowJs": true,
-    "types": [
-      "node",
-      "vite/client",
-      "vitest/browser",
-      "vite-plugin-svgr/client"
-    ],
+    "types": ["node", "vite/client", "vitest/browser"],
     "paths": {
       "@/*": ["./frontend/nyanpasu/src/*"],
       "@root/*": ["./*"],

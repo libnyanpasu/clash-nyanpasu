@@ -1,5 +1,4 @@
 /// <reference types="vite/client" />
-/// <reference types="vite-plugin-svgr/client" />
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { ResizeObserver } from '@juggle/resize-observer'

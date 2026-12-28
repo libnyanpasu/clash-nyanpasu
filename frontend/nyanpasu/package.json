@@ -83,8 +83,6 @@
     "shiki": "4.8.2",
     "unplugin-icons": "24.0.1",
     "vite": "8.4.6",
-    "vite-plugin-html": "3.2.2",
-    "vite-plugin-svgr": "5.2.0",
     "zod": "4.6.7"
   },
   "private": true

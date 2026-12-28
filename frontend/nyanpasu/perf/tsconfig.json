@@ -2,12 +2,7 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "types": [
-      "node",
-      "vitest/browser",
-      "unplugin-icons/types/react",
-      "vite-plugin-svgr/client",
-    ],
+    "types": ["node", "vitest/browser", "unplugin-icons/types/react"],
   },
   "include": [".", "../src"],
 }

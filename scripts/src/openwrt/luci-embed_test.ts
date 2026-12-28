@@ -59,10 +59,8 @@ test('the app document template has no inline script and the build keeps the pie
     path.join(WORKSPACE_ROOT, 'frontend', 'nyanpasu', 'index.html'),
     'utf8',
   )
-  // `injectScript` is empty outside development builds.
-  const rendered = template.replace('<%- injectScript %>', '')
-  assert.deepEqual(inlineScripts(rendered), [])
-  assert.doesNotMatch(rendered, /matchMedia/)
+  assert.deepEqual(inlineScripts(template), [])
+  assert.doesNotMatch(template, /matchMedia|react-scan/)
 
   const viteConfig = await readFile(
     path.join(WORKSPACE_ROOT, 'frontend', 'nyanpasu', 'vite.config.ts'),
@@ -101,6 +99,9 @@ test(
     const packed = await readFile(path.join(dist, 'index.html.gz'))
     assert.equal(gunzipSync(packed).toString('utf8'), html)
     assert.deepEqual(inlineScripts(html), [])
+    assert.doesNotMatch(html, /react-scan/)
+    assert.match(html, /<title>Clash Nyanpasu<\/title>/)
+    assert.match(html, /src="\/assets\/polyfills-[^"]+\.js"/)
     assert.doesNotMatch(html, /<base\b/i)
     assert.match(html, /<script type="module" crossorigin src="\/assets\//)
   },

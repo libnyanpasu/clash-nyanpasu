@@ -179,6 +179,10 @@ impl Sides {
             baseline: value.cloned(),
         }
     }
+
+    fn into_values(self) -> [Option<Value>; 3] {
+        [self.local, self.remote, self.baseline]
+    }
 }
 
 struct Merger<'a> {
@@ -190,6 +194,32 @@ struct Merger<'a> {
 }
 
 impl Merger<'_> {
+    fn merge_map(
+        &mut self,
+        key: &str,
+        values: [Option<&Value>; 3],
+        empty: &Map<String, Value>,
+    ) -> [Option<Value>; 3] {
+        let [base, local, remote] = values.map(|value| as_object(value, empty));
+        let keys: BTreeSet<_> = base
+            .keys()
+            .chain(local.keys())
+            .chain(remote.keys())
+            .collect();
+        let mut maps = [Map::new(), Map::new(), Map::new()];
+        for inner in keys {
+            let sides = self.unit(
+                key,
+                Some(inner),
+                base.get(inner),
+                local.get(inner),
+                remote.get(inner),
+            );
+            insert_values(&mut maps, inner, sides.into_values());
+        }
+        maps.map(|map| Some(Value::Object(map)))
+    }
+
     fn unit(
         &mut self,
         key: &str,
@@ -301,70 +331,35 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         remote_changed: false,
     };
     let mut out = [Map::new(), Map::new(), Map::new()];
-    let insert = |out: &mut [Map<String, Value>; 3], key: &str, sides: [Option<Value>; 3]| {
-        for (map, value) in out.iter_mut().zip(sides) {
-            if let Some(value) = value {
-                map.insert(key.to_owned(), value);
-            }
-        }
-    };
-    for key in keys.iter().copied() {
-        let (unit_base, unit_local, unit_remote) = (base.get(key), local.get(key), remote.get(key));
-        match shape(kind, key) {
-            Shape::Order { .. } => {}
-            Shape::Whole => {
-                let sides = merger.unit(key, None, unit_base, unit_local, unit_remote);
-                insert(&mut out, key, [sides.local, sides.remote, sides.baseline]);
-            }
-            Shape::Map => {
-                let object = |value| as_object(value, &empty);
-                let (map_base, map_local, map_remote) =
-                    (object(unit_base), object(unit_local), object(unit_remote));
-                let inner_keys: BTreeSet<&String> = map_base
-                    .keys()
-                    .chain(map_local.keys())
-                    .chain(map_remote.keys())
-                    .collect();
-                let mut maps = [Map::new(), Map::new(), Map::new()];
-                for inner in inner_keys {
-                    let sides = merger.unit(
-                        key,
-                        Some(inner),
-                        map_base.get(inner),
-                        map_local.get(inner),
-                        map_remote.get(inner),
-                    );
-                    insert(
-                        &mut maps,
-                        inner,
-                        [sides.local, sides.remote, sides.baseline],
-                    );
-                }
-                insert(&mut out, key, maps.map(|map| Some(Value::Object(map))));
-            }
-        }
-    }
+    let mut order_fields = Vec::new();
     for key in keys {
-        let Shape::Order { of } = shape(kind, key) else {
-            continue;
+        let values = [base.get(key), local.get(key), remote.get(key)];
+        let merged = match shape(kind, key) {
+            Shape::Order { of } => {
+                order_fields.push((key, of, values));
+                continue;
+            }
+            Shape::Whole => merger
+                .unit(key, None, values[0], values[1], values[2])
+                .into_values(),
+            Shape::Map => merger.merge_map(key, values, &empty),
         };
-        let sequences = [base.get(key), local.get(key), remote.get(key)].map(sequence);
+        insert_values(&mut out, key, merged);
+    }
+
+    for (key, section, values) in order_fields {
+        let sequences = values.map(sequence);
         let merged = merge_order(&sequences);
         let sources = [&sequences[1], &sequences[2], &sequences[0]];
-        let mut orders = [Vec::new(), Vec::new(), Vec::new()];
-        for ((order, map), own) in orders.iter_mut().zip(&out).zip(sources) {
-            let members = map.get(of).and_then(Value::as_object).unwrap_or(&empty);
-            *order = fit_order(&merged, own, members);
-        }
-        if orders[0] != sequences[1] {
-            merger.local_changed = true;
-        }
-        if orders[1] != sequences[2] {
-            merger.remote_changed = true;
-        }
+        let orders: [_; 3] = std::array::from_fn(|index| {
+            let members = as_object(out[index].get(section), &empty);
+            fit_order(&merged, sources[index], members)
+        });
+        merger.local_changed |= orders[0] != sequences[1];
+        merger.remote_changed |= orders[1] != sequences[2];
         let values =
             orders.map(|order| Some(Value::Array(order.into_iter().map(Value::from).collect())));
-        insert(&mut out, key, values);
+        insert_values(&mut out, key, values);
     }
 
     let [mut local, mut remote, mut baseline] = out.map(|payload| PortableDocument {
@@ -372,17 +367,13 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         portable_revision: PORTABLE_REVISION,
         payload,
     });
-    if kind == DocumentKind::Profiles {
-        let local_repaired = repair_merged_profiles(&mut local);
-        let remote_repaired = repair_merged_profiles(&mut remote);
-        repair_merged_profiles(&mut baseline);
-        if local_repaired {
-            merger.local_changed = known_units_differ(kind, &local, input.local);
-        }
-        if remote_repaired {
-            merger.remote_changed = remote != *input.remote;
-        }
+    if repair_merged_profiles(&mut local) {
+        merger.local_changed = known_units_differ(kind, &local, input.local);
     }
+    if repair_merged_profiles(&mut remote) {
+        merger.remote_changed = remote != *input.remote;
+    }
+    repair_merged_profiles(&mut baseline);
     Ok(MergeOutput {
         local,
         remote,
@@ -391,6 +382,14 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         local_changed: merger.local_changed,
         remote_changed: merger.remote_changed,
     })
+}
+
+fn insert_values(out: &mut [Map<String, Value>; 3], key: &str, values: [Option<Value>; 3]) {
+    for (map, value) in out.iter_mut().zip(values) {
+        if let Some(value) = value {
+            map.insert(key.to_owned(), value);
+        }
+    }
 }
 
 fn known_units_differ(
@@ -534,6 +533,8 @@ fn fit_order(merged: &[String], own: &[String], members: &Map<String, Value>) ->
 
 #[cfg(test)]
 mod tests {
+    mod profile_catalog;
+
     use serde_json::json;
 
     use super::*;
@@ -698,104 +699,6 @@ mod tests {
         assert_eq!(out.local, clash("global", true));
     }
 
-    fn catalog(items: &[(&str, &str)], order: &[&str]) -> PortableDocument {
-        let items: Map<String, Value> = items
-            .iter()
-            .map(|(uid, name)| ((*uid).to_owned(), json!({"uid": uid, "name": name})))
-            .collect();
-        document(
-            DocumentKind::Profiles,
-            json!({"items": items, "order": order}),
-        )
-    }
-
-    #[test]
-    fn catalog_items_merge_by_id_and_order_never_conflicts() {
-        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
-        let local = catalog(&[("a", "A"), ("b", "B"), ("c", "C")], &["c", "a", "b"]);
-        let remote = catalog(&[("a", "A2"), ("d", "D")], &["d", "a"]);
-        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
-        assert!(out.conflicts.is_empty());
-        assert_eq!(
-            out.local,
-            catalog(&[("a", "A2"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
-        );
-        assert_eq!(out.local, out.remote);
-    }
-
-    #[test]
-    fn a_local_reorder_alone_is_pushed() {
-        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
-        let local = catalog(&[("a", "A"), ("b", "B")], &["b", "a"]);
-        let out = merge(Some(&base), &local, &base, ConflictPolicy::Manual);
-        assert_eq!(out.remote, local);
-        assert!(out.remote_changed && !out.local_changed);
-    }
-
-    #[test]
-    fn modify_delete_is_a_conflict_and_the_order_follows_each_side() {
-        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
-        let local = catalog(&[("a", "A"), ("b", "B2")], &["a", "b"]);
-        let remote = catalog(&[("a", "A")], &["a"]);
-        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
-        assert_eq!(
-            out.conflicts[0].kind,
-            ConflictKind::ModifyDelete {
-                deleted_by: ConflictSide::Remote
-            }
-        );
-        assert_eq!(out.local, local);
-        assert_eq!(out.remote, remote);
-        assert_eq!(out.baseline, base);
-    }
-
-    #[test]
-    fn the_remote_cannot_delete_a_pinned_unit() {
-        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
-        let remote = catalog(&[("a", "A")], &["a"]);
-        let pinned = BTreeSet::from(["items/b".to_owned()]);
-        let run = |resolve: &dyn Fn(&UnitConflict) -> Option<ConflictSide>| {
-            merge_document(MergeInput {
-                base: Some(&base),
-                local: &base,
-                remote: &remote,
-                policy: ConflictPolicy::RemoteWins,
-                resolve,
-                pinned: &pinned,
-                decided: &BTreeMap::new(),
-            })
-            .unwrap()
-        };
-        let out = run(&|_| Some(ConflictSide::Remote));
-        assert_eq!(out.conflicts[0].kind, ConflictKind::DeleteActive);
-        assert_eq!(out.local, base);
-        assert!(!out.local_changed);
-
-        let kept = run(&|_| Some(ConflictSide::Local));
-        assert!(kept.conflicts.is_empty());
-        assert_eq!(
-            kept.remote, base,
-            "keeping the active profile restores it remotely"
-        );
-    }
-
-    #[test]
-    fn joining_without_a_base_unions_and_reports_differences() {
-        let local = catalog(&[("a", "A"), ("c", "C")], &["a", "c"]);
-        let remote = catalog(&[("a", "A2"), ("d", "D")], &["d", "a"]);
-        let out = merge(None, &local, &remote, ConflictPolicy::Manual);
-        assert_eq!(out.conflicts.len(), 1);
-        assert_eq!(out.conflicts[0].unit, "items/a");
-        assert_eq!(
-            out.local,
-            catalog(&[("a", "A"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
-        );
-        assert_eq!(
-            out.remote,
-            catalog(&[("a", "A2"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
-        );
-    }
-
     #[test]
     fn projections_of_different_documents_do_not_merge() {
         let clash = document(DocumentKind::Clash, json!({}));
@@ -815,94 +718,5 @@ mod tests {
                 other: DocumentKind::Clash,
             }
         );
-    }
-
-    #[test]
-    fn concurrent_delete_and_reference_repairs_all_sides_idempotently() {
-        let file_item = |uid: &str| {
-            json!({
-                "uid": uid,
-                "name": uid,
-                "type": "config",
-                "config": {
-                    "type": "file",
-                    "source": {
-                        "type": "local",
-                        "binding": {"type": "managed", "file": format!("{uid}.yaml")}
-                    }
-                }
-            })
-        };
-        let composition_item = |uid: &str, base: &str| {
-            json!({
-                "uid": uid,
-                "name": uid,
-                "type": "config",
-                "config": {
-                    "type": "composition",
-                    "base": base
-                }
-            })
-        };
-        let base = document(
-            DocumentKind::Profiles,
-            json!({
-                "items": {"p1": file_item("p1")},
-                "order": ["p1"],
-                "folders": {},
-                "folder_order": []
-            }),
-        );
-        let local = document(
-            DocumentKind::Profiles,
-            json!({
-                "items": {
-                    "p1": file_item("p1"),
-                    "c1": composition_item("c1", "p1")
-                },
-                "order": ["p1", "c1"],
-                "folders": {
-                    "f1": {"id": "f1", "name": "Work", "members": ["p1", "c1"]}
-                },
-                "folder_order": ["f1"]
-            }),
-        );
-        let remote = document(
-            DocumentKind::Profiles,
-            json!({
-                "items": {},
-                "order": [],
-                "folders": {},
-                "folder_order": []
-            }),
-        );
-
-        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
-        let expected = document(
-            DocumentKind::Profiles,
-            json!({
-                "items": {},
-                "order": [],
-                "folders": {
-                    "f1": {"id": "f1", "name": "Work", "members": []}
-                },
-                "folder_order": ["f1"]
-            }),
-        );
-        assert!(out.conflicts.is_empty());
-        assert_eq!(out.local, expected);
-        assert_eq!(out.remote, expected);
-        assert_eq!(out.baseline, expected);
-        assert!(out.local_changed);
-        assert!(out.remote_changed);
-
-        let again = merge(
-            Some(&out.baseline),
-            &out.local,
-            &out.remote,
-            ConflictPolicy::Manual,
-        );
-        assert!(!again.local_changed && !again.remote_changed);
-        assert!(again.conflicts.is_empty());
     }
 }

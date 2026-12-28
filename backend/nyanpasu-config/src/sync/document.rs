@@ -18,7 +18,9 @@ use super::{
 use crate::{
     application::NyanpasuAppConfig,
     clash::config::{ClashConfig, overrides::ManageableField},
-    profile::{ProfileId, ProfileItem, Profiles, runtime_profile_dependencies},
+    profile::{
+        ProfileId, ProfileItem, Profiles, ProxyGroupRepairReport, runtime_profile_dependencies,
+    },
 };
 
 /// The portable revision this build writes and the highest it can read.
@@ -472,11 +474,14 @@ pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
             if let (Some(Value::Object(orig_cfg)), Some(Value::Object(rep_cfg))) =
                 (orig_item.get_mut("config"), rep_item.get("config"))
             {
-                for field in ["transforms", "base", "extend_proxies_from"] {
+                for field in ["transforms", "base"] {
                     if orig_cfg.get(field) != rep_cfg.get(field) {
                         replace_field(orig_cfg, field, rep_cfg.get(field));
                         changed = true;
                     }
+                }
+                if rep_cfg.get("type").and_then(Value::as_str) == Some("composition") {
+                    changed |= repair_contributors(orig_cfg, rep_cfg);
                 }
             } else if *orig_item != *rep_item {
                 *orig_item = rep_item.clone();
@@ -549,45 +554,114 @@ pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
         changed = true;
     }
 
-    if let (Some(Value::Object(layouts)), Some(Value::Object(repaired_layouts))) = (
-        document.payload.get_mut(PROXY_GROUP_LAYOUTS),
-        repaired.payload.get(PROXY_GROUP_LAYOUTS),
-    ) {
-        if !report.proxy_groups.dropped_layouts.is_empty() {
-            let before = layouts.len();
-            layouts.retain(|uid, _| repaired_layouts.contains_key(uid));
-            changed |= layouts.len() != before;
-        }
-        let touched_layouts: BTreeSet<&str> = report
-            .proxy_groups
-            .dropped_folders
-            .iter()
-            .map(|(uid, _)| uid.0.as_str())
-            .chain(
-                report
-                    .proxy_groups
-                    .dropped_members
-                    .iter()
-                    .map(|(uid, _)| uid.0.as_str()),
-            )
-            .chain(
-                report
-                    .proxy_groups
-                    .renamed
-                    .iter()
-                    .map(|(uid, _)| uid.0.as_str()),
-            )
-            .collect();
-        for uid in touched_layouts {
-            if let Some(rep_layout) = repaired_layouts.get(uid)
-                && layouts.get(uid) != Some(rep_layout)
-            {
-                layouts.insert(uid.to_owned(), rep_layout.clone());
-                changed = true;
-            }
+    changed |= repair_proxy_group_layouts(
+        &mut document.payload,
+        &repaired.payload,
+        &report.proxy_groups,
+    );
+    changed
+}
+
+fn repair_proxy_group_layouts(
+    payload: &mut Map<String, Value>,
+    repaired_payload: &Map<String, Value>,
+    report: &ProxyGroupRepairReport,
+) -> bool {
+    let (Some(Value::Object(layouts)), Some(Value::Object(repaired_layouts))) = (
+        payload.get_mut(PROXY_GROUP_LAYOUTS),
+        repaired_payload.get(PROXY_GROUP_LAYOUTS),
+    ) else {
+        return false;
+    };
+    let mut changed = false;
+    for uid in &report.dropped_layouts {
+        changed |= layouts.shift_remove(uid.0.as_str()).is_some();
+    }
+    let touched_layouts: BTreeSet<_> = report
+        .dropped_folders
+        .iter()
+        .map(|(uid, _)| uid.0.as_str())
+        .chain(report.dropped_members.iter().map(|(uid, _)| uid.0.as_str()))
+        .chain(report.renamed.iter().map(|(uid, _)| uid.0.as_str()))
+        .collect();
+    for uid in touched_layouts {
+        if let (Some(layout), Some(repaired)) = (layouts.get_mut(uid), repaired_layouts.get(uid)) {
+            changed |= repair_proxy_group_layout(layout, repaired);
         }
     }
+    changed
+}
 
+fn contributor_id(entry: &Value) -> Option<&str> {
+    entry.as_str().or_else(|| {
+        entry
+            .get("profile")
+            .or_else(|| entry.get(0))
+            .and_then(Value::as_str)
+    })
+}
+
+fn repair_contributors(config: &mut Map<String, Value>, repaired: &Map<String, Value>) -> bool {
+    const FIELD: &str = "extend_proxies_from";
+    let Some(Value::Array(entries)) = config.get_mut(FIELD) else {
+        return false;
+    };
+    let retained: BTreeSet<_> = repaired
+        .get(FIELD)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(contributor_id)
+        .collect();
+    let before = entries.len();
+    entries.retain(|entry| contributor_id(entry).is_some_and(|id| retained.contains(id)));
+    let changed = entries.len() != before;
+    if changed && entries.is_empty() {
+        config.remove(FIELD);
+    }
+    changed
+}
+
+// Serde accepts these structs as objects or as sequences in field order.
+fn layout_field_mut<'a>(value: &'a mut Value, name: &str, index: usize) -> Option<&'a mut Value> {
+    match value {
+        Value::Array(fields) => fields.get_mut(index),
+        Value::Object(fields) => fields.get_mut(name),
+        _ => None,
+    }
+}
+
+fn repair_layout_field(value: &mut Value, repaired: &Value, name: &str, index: usize) -> bool {
+    if let (Some(field), Some(repaired_field)) =
+        (layout_field_mut(value, name, index), repaired.get(name))
+        && field != repaired_field
+    {
+        *field = repaired_field.clone();
+        return true;
+    }
+    false
+}
+
+fn repair_proxy_group_layout(layout: &mut Value, repaired: &Value) -> bool {
+    let mut changed = repair_layout_field(layout, repaired, "ungrouped", 1);
+    if let (Some(Value::Array(folders)), Some(Value::Array(repaired_folders))) = (
+        layout_field_mut(layout, "folders", 0),
+        repaired.get("folders"),
+    ) {
+        // Repair keeps the first folder for each ID and preserves their order.
+        let mut retained = repaired_folders.iter().peekable();
+        let before = folders.len();
+        folders.retain_mut(|folder| {
+            let id = folder.get("id").or_else(|| folder.get(0));
+            let Some(repaired) = retained.next_if(|next| next.get("id") == id) else {
+                return false;
+            };
+            changed |= repair_layout_field(folder, repaired, "name", 1);
+            changed |= repair_layout_field(folder, repaired, "members", 2);
+            true
+        });
+        changed |= folders.len() != before;
+    }
     changed
 }
 
@@ -705,6 +779,8 @@ pub fn catalog_entries(catalog: &PortableDocument) -> BTreeMap<String, CatalogEn
 
 #[cfg(test)]
 mod tests {
+    mod profile_boundaries;
+
     use serde_json::json;
 
     use super::*;
@@ -871,91 +947,6 @@ mod tests {
     }
 
     #[test]
-    fn a_catalog_from_the_vault_cannot_bind_a_profile_to_a_local_path() {
-        let current = catalog();
-        let mut remote = project_profiles(&current).unwrap();
-        let binding = |file: &str, mode: &str| json!({"type": "external", "file": file, "target": "/home/user/.ssh/id", "mode": mode});
-        let items = remote.payload[ITEMS].as_object_mut().unwrap();
-        for (uid, mode) in [("sMirror", "mirror"), ("sLink", "symlink")] {
-            let mut added = items["sScript"].clone();
-            added["uid"] = json!(uid);
-            added["transform"]["source"]["binding"] = binding(&format!("{uid}.lua"), mode);
-            items.insert(uid.to_owned(), added);
-        }
-        // serde also reads a tagged enum from an array: the tag, then the fields.
-        let script = items["sScript"]["transform"].clone();
-        let source = |file: &str| json!(["local", binding(file, "mirror")]);
-        let mut array_source = script.clone();
-        array_source["source"] = source("sSource.lua");
-        let array_transform = json!(["script", source("sTransform.lua"), script["runtime"]]);
-        for (uid, transform) in [("sSource", array_source), ("sTransform", array_transform)] {
-            let mut added = items["sScript"].clone();
-            added["uid"] = json!(uid);
-            added["transform"] = transform;
-            items.insert(uid.to_owned(), added);
-        }
-        items["sScript"]["transform"]["source"] = source("moved.lua");
-
-        let applied = apply_profiles(&current, &remote).unwrap();
-
-        let external: Vec<_> = applied
-            .items
-            .iter()
-            .filter(|(_, item)| Profiles::is_external_item(item))
-            .map(|(uid, _)| uid.0.as_str())
-            .collect();
-        assert_eq!(external, ["lLocal"], "only this device's own binding stays");
-        assert_eq!(applied.items.len(), current.items.len() + 4);
-    }
-
-    #[test]
-    fn applying_a_remote_catalog_keeps_device_state_by_profile_id() {
-        let catalog = catalog();
-        let mut remote = project_profiles(&catalog).unwrap();
-        remote.payload[ITEMS]["rRemote"]["name"] = json!("Renamed");
-        remote.payload[ITEMS].as_object_mut().unwrap().insert(
-            "nNew".to_owned(),
-            json!({"uid": "nNew", "name": "New", "type": "config", "config": {"type": "file",
-                "source": {"type": "local", "binding": {"type": "managed", "file": "nNew.yaml"}}}}),
-        );
-        remote.payload[ITEM_ORDER] = json!(["nNew", "rRemote", "lLocal", "sScript"]);
-
-        let applied = apply_profiles(&catalog, &remote).unwrap();
-        let value = serde_json::to_value(&applied).unwrap();
-        assert_eq!(applied.revision(), 7);
-        assert_eq!(value["current"], json!("rRemote"));
-        assert_eq!(value["items"][0]["uid"], json!("nNew"));
-        assert_eq!(value["items"][1]["name"], json!("Renamed"));
-        assert_eq!(
-            value["items"][1]["config"]["source"]["subscription"]["total"],
-            json!(3)
-        );
-        assert_eq!(
-            value["items"][1]["config"]["source"]["updated_at"],
-            json!(1700000000)
-        );
-        assert_eq!(
-            value["items"][2]["config"]["source"]["binding"]["target"],
-            json!("/home/user/bound.yaml")
-        );
-        assert_eq!(project_profiles(&applied).unwrap(), remote);
-    }
-
-    #[test]
-    fn a_catalog_without_the_active_profile_is_refused() {
-        let catalog = catalog();
-        let mut remote = project_profiles(&catalog).unwrap();
-        remote.payload[ITEMS]
-            .as_object_mut()
-            .unwrap()
-            .remove("rRemote");
-        assert!(matches!(
-            apply_profiles(&catalog, &remote),
-            Err(DocumentError::ActiveProfileMissing { uid }) if uid == "rRemote"
-        ));
-    }
-
-    #[test]
     fn only_local_sources_have_portable_files() {
         assert_eq!(
             portable_profile_files(&catalog()),
@@ -1002,83 +993,5 @@ mod tests {
         let upgraded = PortableDocument::from_bytes(&legacy.to_canonical_bytes()).unwrap();
 
         assert_eq!(upgraded, projection);
-    }
-
-    #[test]
-    fn repairing_a_merged_catalog_preserves_unknown_fields() {
-        let mut document = PortableDocument::new(
-            DocumentKind::Profiles,
-            serde_json::from_value(json!({
-                "items": {
-                    "p2": {
-                        "uid": "p2",
-                        "name": "P2",
-                        "type": "config",
-                        "future_item_field": "keep",
-                        "config": {
-                            "type": "file",
-                            "source": {
-                                "type": "local",
-                                "binding": {"type": "managed", "file": "p2.yaml"}
-                            },
-                            "transforms": ["deleted_tx"],
-                            "future_config_field": 42
-                        }
-                    },
-                    "c_empty": {
-                        "uid": "c_empty",
-                        "name": "Empty",
-                        "type": "config",
-                        "config": {
-                            "type": "composition",
-                            "base": "deleted_p1"
-                        }
-                    }
-                },
-                "order": ["p2", "c_empty"],
-                "folders": {
-                    "f1": {
-                        "id": "f1",
-                        "name": "Work",
-                        "members": ["p2", "deleted_p1", "c_empty"],
-                        "future_folder_field": true
-                    }
-                },
-                "folder_order": ["f1"],
-                "global_transforms": ["deleted_tx"],
-                "future_top_level": {"nested": 1}
-            }))
-            .unwrap(),
-        );
-
-        assert!(repair_merged_profiles(&mut document));
-        assert!(
-            !document.payload[ITEMS]
-                .as_object()
-                .unwrap()
-                .contains_key("c_empty")
-        );
-        assert_eq!(document.payload[ITEM_ORDER], json!(["p2"]));
-        assert!(
-            document.payload[ITEMS]["p2"]["config"]
-                .get("transforms")
-                .is_none()
-        );
-        assert_eq!(
-            document.payload[ITEMS]["p2"]["future_item_field"],
-            json!("keep")
-        );
-        assert_eq!(
-            document.payload[ITEMS]["p2"]["config"]["future_config_field"],
-            json!(42)
-        );
-        assert_eq!(document.payload[FOLDERS]["f1"]["members"], json!(["p2"]));
-        assert_eq!(
-            document.payload[FOLDERS]["f1"]["future_folder_field"],
-            json!(true)
-        );
-        assert_eq!(document.payload[GLOBAL_TRANSFORMS], json!([]));
-        assert_eq!(document.payload["future_top_level"], json!({"nested": 1}));
-        assert!(!repair_merged_profiles(&mut document));
     }
 }

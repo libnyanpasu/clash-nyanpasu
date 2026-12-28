@@ -75,6 +75,7 @@
     "knip": "6.58.0",
     "lint-staged": "17.7.1",
     "npm-run-all2": "9.1.0",
+    "oxc-transform-react": "0.164.0",
     "oxlint": "1.99.0",
     "playwright": "1.66.1",
     "postcss": "8.5.35",

@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 import { paraglideVitePlugin } from '@inlang/paraglide-js'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
+import { reactOptions } from './frontend/nyanpasu/vite.config.react.ts'
 
 const nyanpasuRoot = path.resolve('frontend/nyanpasu')
 const browserTests = ['frontend/*/tests/**/*.browser.test.{ts,tsx}']
@@ -54,7 +55,7 @@ export default defineConfig({
         },
       },
       {
-        plugins: [react()],
+        plugins: [react(reactOptions)],
         css: { postcss: nyanpasuRoot },
         resolve: {
           alias,

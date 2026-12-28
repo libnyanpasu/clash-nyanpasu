@@ -395,6 +395,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         ),
         3,
         service_management,
+        paths.app_config_dir().as_std_path().to_owned(),
         Arc::new(activity.reporter(nyanpasu_core::client::activity::Producer::Service)),
     )
     .await

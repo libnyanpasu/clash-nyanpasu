@@ -1,9 +1,9 @@
 //! Pure decisions over committed targets, runtime observations, and prior attempts.
-use std::{ffi::OsStr, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 use nyanpasu_core_manager::CoreError;
 use nyanpasu_ipc::{
-    api::status::{ConfigRevisionInfo, CoreStateDetail, StatusResBody},
+    api::status::{ConfigRevisionInfo, CoreStateDetail},
     types::ServiceStatus,
 };
 use nyanpasu_runtime_values::{
@@ -254,7 +254,9 @@ impl ServiceEvidence {
             (ServiceStatus::Running, None) => Self::Unreadable { phase },
             (ServiceStatus::Running, Some(server)) => match &server.core_infos.detail {
                 Some(CoreStateDetail::Stopped { .. }) => Self::CoreStopped { ready, phase },
-                Some(_) if !serves_instance(server, instance_config_dir) => {
+                Some(_)
+                    if !crate::service::compat::serves_instance(server, instance_config_dir) =>
+                {
                     Self::ForeignCore { ready, phase }
                 }
                 Some(_) => Self::CoreRunning {
@@ -277,19 +279,6 @@ impl ServiceEvidence {
             | Self::Unreadable { phase } => *phase,
         }
     }
-}
-
-/// Whether the daemon was installed for this instance. Every instance of the
-/// app reaches the same daemon, but each installs it with its own config dir,
-/// which the daemon reports back; a dev build next to a release is another
-/// instance. The Unix install passes the dir wrapped in quotes, so those are
-/// not part of the identity.
-pub(super) fn serves_instance(server: &StatusResBody<'_>, instance_config_dir: &Path) -> bool {
-    let reported = server.runtime_infos.nyanpasu_config_dir.as_os_str();
-    reported
-        .to_str()
-        .map_or(reported, |reported| OsStr::new(reported.trim_matches('"')))
-        == instance_config_dir.as_os_str()
 }
 
 /// Who should own the runtime, and what it takes to prove it (§1.3, S2).

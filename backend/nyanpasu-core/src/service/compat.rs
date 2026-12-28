@@ -50,6 +50,33 @@ pub fn allows_service_backend(compat: &ServiceCompat) -> bool {
     matches!(compat, ServiceCompat::Compatible { .. })
 }
 
+/// The running daemon's version and the bundled one, if the daemon is older.
+/// Separate from [`classify`]: a compatible daemon can be outdated too. A
+/// version that is missing or does not parse is not taken for an older one.
+pub fn outdated(info: &StatusInfo<'_>) -> Option<(semver::Version, semver::Version)> {
+    if info.status != ServiceStatus::Running {
+        return None;
+    }
+    let running = parse_service_version(&info.server.as_ref()?.version)?;
+    let bundled = parse_service_version(&info.version)?;
+    (running < bundled).then_some((running, bundled))
+}
+
+/// Whether the daemon was installed for this instance. Every instance of the
+/// app reaches the same daemon, but each installs it with its own config dir,
+/// which the daemon reports back; a dev build next to a release is another
+/// instance. The Unix install passes the dir wrapped in quotes, so those are
+/// not part of the identity.
+pub(crate) fn serves_instance(
+    server: &nyanpasu_ipc::api::status::StatusResBody<'_>,
+    instance_config_dir: &std::path::Path,
+) -> bool {
+    let reported = server.runtime_infos.nyanpasu_config_dir.as_os_str();
+    reported.to_str().map_or(reported, |reported| {
+        std::ffi::OsStr::new(reported.trim_matches('"'))
+    }) == instance_config_dir.as_os_str()
+}
+
 /// 供 `ServiceCompat` 与启动时自动升级检查复用的唯一版本解析入口。
 pub fn parse_service_version(raw: &str) -> Option<semver::Version> {
     semver::Version::parse(raw).ok()

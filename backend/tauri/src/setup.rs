@@ -786,6 +786,7 @@ async fn start_runtime_owners(
         endpoint_factory,
         RESTART_BUDGET,
         nyanpasu_contracts::service::ServiceHostManagement::Installable,
+        paths.app_config_dir().as_std_path().to_owned(),
         Arc::new(activity.reporter(Producer::Service)),
     )
     .await

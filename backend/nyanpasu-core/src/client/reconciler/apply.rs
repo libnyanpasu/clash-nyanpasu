@@ -344,7 +344,7 @@ impl RuntimeReconciler {
                     | nyanpasu_runtime_values::core_status::ServicePhase::DaemonStopped
             )
             && service.server.as_ref().is_some_and(|server| {
-                super::plan::serves_instance(server, &self.lifecycle.instance_config_dir)
+                crate::service::compat::serves_instance(server, &self.lifecycle.instance_config_dir)
             });
         let failure = if running {
             self.lifecycle.core.stop_service().await.err()

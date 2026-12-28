@@ -147,6 +147,8 @@ pub struct ServiceActorArgs {
     /// Whether this host installs/mutates the daemon, adopts an externally
     /// supervised one, or has no service host at all.
     pub management: ServiceHostManagement,
+    /// The config dir this instance installs the daemon with.
+    pub instance_config_dir: std::path::PathBuf,
 }
 
 pub struct ServiceActorState {
@@ -261,6 +263,41 @@ impl ServiceActorState {
                 ServiceCommandError::ExternallyManaged { command },
             )),
         }
+    }
+
+    /// One update command, then a probe for what runs now: the command exiting
+    /// successfully does not prove that the bundled version is active.
+    async fn update(&mut self) -> Result<(), CoreError> {
+        let updated = self
+            .tracked(ServiceCommandKind::Update, |adapter| {
+                Box::pin(async move { adapter.update().await })
+            })
+            .await;
+        let (probed, compat, phase) = self.probe_and_publish().await;
+        updated.map_err(|error| Self::command_error("update", error))?;
+        if let Some((running, bundled)) = probed
+            .as_ref()
+            .ok()
+            .and_then(crate::service::compat::outdated)
+        {
+            return Err(CoreError::new(
+                CoreErrorKind::BackendUnavailable,
+                format!(
+                    "service update finished, but the daemon still runs {running} instead of {bundled}"
+                ),
+                false,
+            ));
+        }
+        // A stopped daemon stays stopped, and one that just restarted may not
+        // answer yet, so an unknown version is reported but is no failure.
+        if phase == ServicePhase::Ready {
+            tracing::info!("service update finished; the daemon is {phase:?} ({compat:?})");
+        } else {
+            tracing::warn!(
+                "service update finished, but the running version is not confirmed: the daemon is {phase:?} ({compat:?})"
+            );
+        }
+        Ok(())
     }
 
     /// Bounds one adapter call (F6). An elapsed bound becomes the same
@@ -648,28 +685,32 @@ impl Actor for ServiceActor {
             health_rounds: 0,
             health_timer: None,
         };
-        // Startup version reconcile: an outdated-but-running daemon is
-        // upgraded once, preserving the product's auto `update_service`
-        // (UAC prompt) semantic. Fail-closed either way — a still-incompatible
-        // daemon never passes the gate.
-        let (_, compat, phase) = state.probe_and_publish().await;
-        if phase == ServicePhase::Incompatible
+        // Startup version reconcile: a running daemon that is incompatible or
+        // older than the bundled one is updated once, with the UAC prompt that
+        // takes. After a failed update a compatible daemon still serves, and
+        // an incompatible one never passes the gate. An update restarts the
+        // daemon, so a compatible one of another instance is left alone.
+        let (probed, compat, phase) = state.probe_and_publish().await;
+        let outdated = probed.as_ref().is_ok_and(|info| {
+            crate::service::compat::outdated(info).is_some()
+                && info.server.as_ref().is_some_and(|server| {
+                    crate::service::compat::serves_instance(server, &args.instance_config_dir)
+                })
+        });
+        if (phase == ServicePhase::Incompatible || outdated)
             && state.management == ServiceHostManagement::Installable
         {
-            tracing::info!("daemon incompatible at startup ({compat:?}); attempting one update");
+            let bundled = probed.as_ref().ok().map(|info| info.version.as_ref());
+            tracing::info!(
+                "daemon needs an update at startup ({compat:?}, bundled: {bundled:?}); attempting one"
+            );
             // Tracked like every other mutating call: this runs before any
             // facade exists, so an update that outlives its bound is known
             // only to `outstanding`, and nothing can adopt the daemon until
             // it ends.
-            if let Err(error) = state
-                .tracked(ServiceCommandKind::Update, |adapter| {
-                    Box::pin(async move { adapter.update().await })
-                })
-                .await
-            {
-                tracing::warn!("startup daemon update failed: {error}");
+            if let Err(error) = state.update().await {
+                tracing::warn!("startup daemon update failed: {}", error.message);
             }
-            let _ = state.probe_and_publish().await;
         }
         Ok(state)
     }
@@ -747,14 +788,7 @@ impl Actor for ServiceActor {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
                 }
-                let result = state
-                    .tracked(ServiceCommandKind::Update, |adapter| {
-                        Box::pin(async move { adapter.update().await })
-                    })
-                    .await
-                    .map_err(|error| ServiceActorState::command_error("update", error));
-                let _ = state.probe_and_publish().await;
-                let _ = reply.send(result);
+                let _ = reply.send(state.update().await);
             }
             ServiceActorMessage::Uninstall { reply } => {
                 if let Some(refusal) = state.refuse_mutation("uninstall", ServiceCommand::Uninstall)
@@ -1064,6 +1098,7 @@ impl ServiceClient {
             restart_budget,
             DEFAULT_SERVICE_COMMAND_TIMEOUT,
             management,
+            Default::default(),
             None,
         )
         .await
@@ -1116,6 +1151,7 @@ impl ServiceClient {
             restart_budget,
             command_timeout,
             ServiceHostManagement::Installable,
+            Default::default(),
             None,
         )
         .await
@@ -1127,6 +1163,7 @@ impl ServiceClient {
         endpoint_factory: Arc<dyn ServiceEndpointFactory>,
         restart_budget: u8,
         management: ServiceHostManagement,
+        instance_config_dir: std::path::PathBuf,
         observer: Arc<dyn super::StatusObserver<ServiceHostStatus>>,
     ) -> Result<Self, ractor::SpawnErr> {
         Self::spawn_with_bounds_and_management(
@@ -1135,6 +1172,7 @@ impl ServiceClient {
             restart_budget,
             DEFAULT_SERVICE_COMMAND_TIMEOUT,
             management,
+            instance_config_dir,
             Some(observer),
         )
         .await
@@ -1146,6 +1184,7 @@ impl ServiceClient {
         restart_budget: u8,
         command_timeout: std::time::Duration,
         management: ServiceHostManagement,
+        instance_config_dir: std::path::PathBuf,
         observer: Option<Arc<dyn super::StatusObserver<ServiceHostStatus>>>,
     ) -> Result<Self, ractor::SpawnErr> {
         let (status_tx, status_rx) = watch::channel(ServiceHostStatus {
@@ -1171,6 +1210,7 @@ impl ServiceClient {
                 command_timeout,
                 health_interval: HEALTH_CHECK_INTERVAL,
                 management,
+                instance_config_dir,
             },
         )
         .await?;
@@ -1345,6 +1385,13 @@ mod tests {
     struct FakeDaemon {
         /// (installed, running, version)
         state: Mutex<(bool, bool, String)>,
+        /// The version of the binary shipped with the application, which
+        /// `update` installs.
+        bundled: Mutex<&'static str>,
+        /// The config dir the daemon was installed with.
+        installed_for: Mutex<&'static str>,
+        /// `update` succeeds but the old daemon keeps running.
+        update_changes_nothing: AtomicBool,
         installs: AtomicUsize,
         starts: AtomicUsize,
         updates: AtomicUsize,
@@ -1380,6 +1427,9 @@ mod tests {
         fn new(installed: bool, running: bool, version: &str) -> Arc<Self> {
             Arc::new(Self {
                 state: Mutex::new((installed, running, version.to_owned())),
+                bundled: Mutex::new("2.0.3"),
+                installed_for: Mutex::new(""),
+                update_changes_nothing: AtomicBool::new(false),
                 installs: AtomicUsize::new(0),
                 starts: AtomicUsize::new(0),
                 updates: AtomicUsize::new(0),
@@ -1476,14 +1526,14 @@ mod tests {
                 runtime_infos: nyanpasu_ipc::api::status::RuntimeInfos {
                     service_data_dir: Cow::Owned(std::path::PathBuf::new()),
                     service_config_dir: Cow::Owned(std::path::PathBuf::new()),
-                    nyanpasu_config_dir: Cow::Owned(std::path::PathBuf::new()),
+                    nyanpasu_config_dir: Cow::Owned((*self.installed_for.lock().unwrap()).into()),
                     nyanpasu_data_dir: Cow::Owned(std::path::PathBuf::new()),
                 },
                 logs: None,
             });
             Ok(serde_json::to_string(&StatusInfo {
                 name: Cow::Borrowed("nyanpasu-service"),
-                version: Cow::Borrowed("test"),
+                version: Cow::Borrowed(*self.bundled.lock().unwrap()),
                 status,
                 server,
             })
@@ -1566,7 +1616,12 @@ mod tests {
                 self.release.notified().await;
             }
             self.updates.fetch_add(1, Ordering::SeqCst);
-            self.state.lock().unwrap().2 = "2.0.3".to_owned();
+            if let Some(error) = self.command_failure.lock().unwrap().take() {
+                return Err(error);
+            }
+            if !self.update_changes_nothing.load(Ordering::SeqCst) {
+                self.state.lock().unwrap().2 = (*self.bundled.lock().unwrap()).to_owned();
+            }
             Ok(())
         }
     }
@@ -1771,6 +1826,88 @@ mod tests {
             assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
             assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Ready);
         }
+    }
+
+    #[tokio::test]
+    async fn a_compatible_daemon_older_than_the_bundled_one_is_updated_once_at_startup() {
+        let daemon = FakeDaemon::new(true, true, "2.0.4");
+        *daemon.bundled.lock().unwrap() = "2.0.5";
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            client.status().compat,
+            ServiceCompat::Compatible {
+                server_version: "2.0.5".to_owned()
+            }
+        );
+        client.probe().await.unwrap();
+        client.ensure_ready().await.unwrap();
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn startup_leaves_a_daemon_that_is_not_older_alone() {
+        for (installed, running, version, bundled) in [
+            (true, true, "2.0.5", "2.0.5"),
+            (true, true, "2.0.6", "2.0.5"),
+            (true, true, "2.0.4", "unknown"),
+            (true, false, "2.0.4", "2.0.5"),
+            (false, false, "", "2.0.5"),
+        ] {
+            let daemon = FakeDaemon::new(installed, running, version);
+            *daemon.bundled.lock().unwrap() = bundled;
+            ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+                .await
+                .unwrap();
+            assert_eq!(
+                daemon.updates.load(Ordering::SeqCst),
+                0,
+                "{version:?} with {bundled:?} bundled"
+            );
+        }
+    }
+
+    /// The update would stop the core that instance runs in the daemon.
+    #[tokio::test]
+    async fn startup_does_not_update_a_compatible_daemon_of_another_instance() {
+        let daemon = FakeDaemon::new(true, true, "2.0.4");
+        *daemon.bundled.lock().unwrap() = "2.0.5";
+        *daemon.installed_for.lock().unwrap() = "/another-instance/config";
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+        assert_eq!(client.status().phase, ServicePhase::Ready);
+    }
+
+    #[tokio::test]
+    async fn a_compatible_daemon_still_serves_after_a_failed_startup_update() {
+        let daemon = FakeDaemon::new(true, true, "2.0.4");
+        *daemon.bundled.lock().unwrap() = "2.0.5";
+        *daemon.command_failure.lock().unwrap() = Some(
+            crate::service::test_support::service_command_error("elevation cancelled"),
+        );
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
+        assert_eq!(client.status().phase, ServicePhase::Ready);
+        client.adopt_if_ready().await.unwrap();
+        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn an_update_that_leaves_the_old_daemon_running_is_an_error() {
+        let daemon = FakeDaemon::new(true, true, "2.0.4");
+        *daemon.bundled.lock().unwrap() = "2.0.5";
+        daemon.update_changes_nothing.store(true, Ordering::SeqCst);
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
+        let error = client.update().await.unwrap_err();
+        assert!(error.message.contains("2.0.4"), "{}", error.message);
+        assert!(error.message.contains("2.0.5"), "{}", error.message);
+        assert_eq!(client.status().phase, ServicePhase::Ready);
     }
 
     #[tokio::test]

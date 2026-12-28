@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { profileContentSummary } from './profile-content-summary'
 import SummaryWorker from './profile-content-summary.worker?worker'
 
@@ -64,29 +64,25 @@ export function useProfileContentSummary(
   uid: string,
   content: string | undefined,
 ): Summary | undefined {
-  const [, update] = useReducer((count: number) => count + 1, 0)
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      let current = true
+      if (content !== undefined) {
+        const entry = entryFor(uid, content)
+        if (!entry.settled) entry.summary.then(() => current && notify())
+      }
 
-  useEffect(() => {
-    if (content === undefined) {
-      return
-    }
+      return () => {
+        current = false
+      }
+    },
+    [uid, content],
+  )
 
-    const entry = entryFor(uid, content)
-    if (entry.settled) {
-      return
-    }
-
-    let current = true
-    entry.summary.then(() => current && update())
-
-    return () => {
-      current = false
-    }
-  }, [uid, content])
-
-  const entry = entries.get(uid)
-
-  return content !== undefined && entry?.content === content
-    ? entry.settled?.summary
-    : undefined
+  return useSyncExternalStore(subscribe, () => {
+    const entry = entries.get(uid)
+    return content !== undefined && entry?.content === content
+      ? entry.settled?.summary
+      : undefined
+  })
 }

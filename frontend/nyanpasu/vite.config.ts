@@ -12,6 +12,7 @@ import tailwindPlugin from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import legacy from '@vitejs/plugin-legacy'
 import react from '@vitejs/plugin-react'
+import { reactOptions } from './vite.config.react.ts'
 
 const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
 const GZIP_MODE = process.env.NYANPASU_WEBUI_GZIP?.toLowerCase()
@@ -126,7 +127,7 @@ export default defineConfig(({ command, mode }) => {
           jsx: { runtime: 'automatic' },
         },
       }),
-      react(),
+      react(reactOptions),
       AutoImport({
         resolvers: [
           IconsResolver({

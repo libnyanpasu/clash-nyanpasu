@@ -1,15 +1,30 @@
+import { createContext, useContext } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { m } from '@/paraglide/messages'
 import ReleaseChannelPreference from '../src/pages/(main)/main/settings/about/updates/_modules/release-channel-preference'
 import UpdatePreferencesSection from '../src/pages/(main)/main/settings/about/updates/_modules/update-preferences-section'
 
-const state = vi.hoisted(() => ({
+const defaultPreferences = {
   autoCheck: true,
   autoDownload: false,
   loaded: true,
   autoCheckPending: false,
   autoDownloadPending: false,
+}
+
+// The real useSetting subscribes inside the controls, below a memoized parent.
+const PreferencesContext = createContext(defaultPreferences)
+
+function preferences(overrides: Partial<typeof defaultPreferences> = {}) {
+  return (
+    <PreferencesContext value={{ ...defaultPreferences, ...overrides }}>
+      <UpdatePreferencesSection />
+    </PreferencesContext>
+  )
+}
+
+const state = vi.hoisted(() => ({
   channel: 'stable',
   installedChannel: 'stable',
   mutationPending: false,
@@ -19,11 +34,6 @@ const state = vi.hoisted(() => ({
 }))
 
 beforeEach(() => {
-  state.autoCheck = true
-  state.autoDownload = false
-  state.loaded = true
-  state.autoCheckPending = false
-  state.autoDownloadPending = false
   state.channel = 'stable'
   state.installedChannel = 'stable'
   state.mutationPending = false
@@ -33,16 +43,15 @@ beforeEach(() => {
 
 vi.mock('@nyanpasu/query', () => ({
   useSetting: (key: string) => {
+    const settings = useContext(PreferencesContext)
     const isAutoCheck = key === 'enable_auto_check_update'
+    const value = isAutoCheck ? settings.autoCheck : settings.autoDownload
+
     return {
-      value: !state.loaded
-        ? undefined
-        : isAutoCheck
-          ? state.autoCheck
-          : state.autoDownload,
+      value: settings.loaded ? value : undefined,
       isPending: isAutoCheck
-        ? state.autoCheckPending
-        : state.autoDownloadPending,
+        ? settings.autoCheckPending
+        : settings.autoDownloadPending,
       upsert: state.upsert,
     }
   },
@@ -69,9 +78,7 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 test('automatic downloads default off and require automatic checks', async ({
   onTestFinished,
 }) => {
-  state.autoCheck = true
-  state.autoDownload = false
-  const view = await render(<UpdatePreferencesSection />)
+  const view = await render(preferences())
   onTestFinished(async () => view.unmount())
 
   expect(
@@ -97,8 +104,7 @@ test('automatic downloads default off and require automatic checks', async ({
   await expect.element(autoDownload).not.toBeChecked()
   await expect.element(autoDownload).toBeEnabled()
 
-  state.autoCheck = false
-  await view.rerender(<UpdatePreferencesSection />)
+  await view.rerender(preferences({ autoCheck: false }))
   await expect.element(autoDownload).toBeDisabled()
   expect(state.upsert).not.toHaveBeenCalled()
 })
@@ -125,8 +131,7 @@ test('toggling preference switches saves each setting', async ({
 test('preferences remain disabled until configuration is available or while saving', async ({
   onTestFinished,
 }) => {
-  state.loaded = false
-  const view = await render(<UpdatePreferencesSection />)
+  const view = await render(preferences({ loaded: false }))
   onTestFinished(async () => view.unmount())
 
   const autoCheck = view.getByRole('switch', {
@@ -138,15 +143,11 @@ test('preferences remain disabled until configuration is available or while savi
   await expect.element(autoCheck).toBeDisabled()
   await expect.element(autoDownload).toBeDisabled()
 
-  state.loaded = true
-  state.autoCheckPending = true
-  await view.rerender(<UpdatePreferencesSection />)
+  await view.rerender(preferences({ autoCheckPending: true }))
   await expect.element(autoCheck).toBeDisabled()
   await expect.element(autoDownload).toBeDisabled()
 
-  state.autoCheckPending = false
-  state.autoDownloadPending = true
-  await view.rerender(<UpdatePreferencesSection />)
+  await view.rerender(preferences({ autoDownloadPending: true }))
   await expect.element(autoCheck).toBeEnabled()
   await expect.element(autoDownload).toBeDisabled()
   expect(state.upsert).not.toHaveBeenCalled()

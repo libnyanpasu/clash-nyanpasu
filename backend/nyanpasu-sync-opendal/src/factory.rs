@@ -10,14 +10,17 @@ use nyanpasu_contracts::sync::{
 use opendal::{
     HttpTransporter, OperationContext, Operator,
     layers::{RetryLayer, TimeoutLayer},
-    services,
 };
 use opendal_http_transport_reqwest::ReqwestTransport;
 
-use crate::store::{OpendalRemoteStore, map_error};
+use crate::store::OpendalRemoteStore;
+
+#[cfg(any(feature = "fs", feature = "webdav", feature = "s3"))]
+use {crate::store::map_error, opendal::services};
 
 /// The directory a vault occupies below the root the user chose, so that
 /// pointing sync at an existing folder never lists or removes foreign objects.
+#[cfg(any(feature = "fs", feature = "webdav", feature = "s3"))]
 const VAULT_DIRECTORY: &str = "nyanpasu-sync";
 
 /// Opens OpenDAL-backed stores that send their requests through one HTTP client.
@@ -101,6 +104,12 @@ pub(crate) fn build(
     _secrets: &ProviderSecrets,
 ) -> Result<(Operator, Option<PathBuf>), RemoteError> {
     #[cfg(any(feature = "webdav", feature = "s3"))]
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    #[cfg(any(feature = "webdav", feature = "s3"))]
+    let mut set = |key: &str, value: &str| pairs.push((key.to_owned(), value.to_owned()));
+    #[cfg(any(feature = "webdav", feature = "s3"))]
+    let secret = |name: &str| _secrets.get(name).map(|secret| secret.expose_secret());
+    #[cfg(any(feature = "webdav", feature = "s3"))]
     let network = |operator: opendal::Result<Operator>| {
         Ok((operator.map_err(|error| map_error(error, ""))?, None))
     };
@@ -113,8 +122,6 @@ pub(crate) fn build(
             root,
             username,
         } => {
-            let mut pairs = Vec::new();
-            let mut set = |key: &str, value: &str| pairs.push((key.to_owned(), value.to_owned()));
             // OpenDAL appends `/{root}` to the endpoint as written. `Url` gives a
             // bare origin a trailing slash and users type one after a path, and the
             // resulting `//` addresses a different resource on a strict server.
@@ -122,8 +129,8 @@ pub(crate) fn build(
             set("root", &vault_root(root));
             if let Some(username) = username.as_deref().filter(|username| !username.is_empty()) {
                 set("username", username);
-                if let Some(password) = _secrets.get("password") {
-                    set("password", password.expose_secret());
+                if let Some(password) = secret("password") {
+                    set("password", password);
                 }
             }
             network(Operator::from_iter::<services::Webdav>(pairs))
@@ -137,14 +144,10 @@ pub(crate) fn build(
             access_key_id,
             virtual_host_style,
         } => {
-            let mut pairs = Vec::new();
-            let mut set = |key: &str, value: &str| pairs.push((key.to_owned(), value.to_owned()));
             let secret_access_key =
-                _secrets
-                    .get("secret_access_key")
-                    .ok_or(RemoteError::MissingSetting {
-                        field: "secret_access_key",
-                    })?;
+                secret("secret_access_key").ok_or(RemoteError::MissingSetting {
+                    field: "secret_access_key",
+                })?;
             if let Some(endpoint) = endpoint {
                 set("endpoint", endpoint.as_str());
             }
@@ -152,7 +155,7 @@ pub(crate) fn build(
             set("bucket", bucket);
             set("root", &vault_root(root));
             set("access_key_id", access_key_id);
-            set("secret_access_key", secret_access_key.expose_secret());
+            set("secret_access_key", secret_access_key);
             set("enable_virtual_host_style", &virtual_host_style.to_string());
             // Credentials come from the settings only, never from the
             // environment or an AWS profile of whoever runs the application.

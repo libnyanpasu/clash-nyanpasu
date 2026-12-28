@@ -2063,7 +2063,7 @@ impl ProfilesActor {
                         .to_owned(),
             });
         }
-        let (content, uid) = match (
+        let update = match (
             replacement,
             holder.map(|(uid, source)| (uid, source.is_remote())),
         ) {
@@ -2071,56 +2071,23 @@ impl ProfilesActor {
                 return Ok(ApplyOutcome::VersionConflict);
             }
             (None, Some((_, true))) => return Ok(ApplyOutcome::Committed { deferred: false }),
-            (None, None) => {
-                let _guard = state.content_lock.write().await;
-                let checked = Self::verify_synced_file_target(
-                    &state.fs,
-                    expected_version,
-                    &path,
-                    expected.as_ref(),
-                    None,
-                )
-                .await;
-                match checked {
-                    Ok(None) => return Ok(ApplyOutcome::Committed { deferred: false }),
-                    Ok(Some(_)) => {}
-                    Err(ProfilesError::VersionConflict { .. }) => {
-                        return Ok(ApplyOutcome::VersionConflict);
-                    }
-                    Err(error) => {
-                        return Ok(ApplyOutcome::Unavailable {
-                            reason: error.to_string(),
-                        });
-                    }
-                }
-                let fs = Arc::clone(&state.fs);
-                let removed = Self::blocking(tokio::task::spawn_blocking(move || {
-                    Self::ensure_no_symlink_chain(fs.as_ref(), &path)?;
-                    fs.remove(&path)
-                }))
-                .await?;
-                return Ok(match removed {
-                    Ok(()) => ApplyOutcome::Committed { deferred: false },
-                    Err(error) => ApplyOutcome::Unavailable {
-                        reason: error.to_string(),
-                    },
-                });
-            }
-            (Some(content), Some((uid, false))) => (content, uid),
+            (None, None) => None,
+            (Some(content), Some((uid, false))) => Some((content, uid)),
         };
 
-        {
+        let (content, uid) = {
             let _guard = state.content_lock.write().await;
+            let replacement = update.as_ref().map(|(content, _)| content.as_bytes());
             match Self::verify_synced_file_target(
                 &state.fs,
                 expected_version,
                 &path,
                 expected.as_ref(),
-                Some(content.as_bytes()),
+                replacement,
             )
             .await
             {
-                Ok(Some(current)) if current == content.as_bytes() => {
+                Ok(current) if current.as_deref() == replacement => {
                     return Ok(ApplyOutcome::Committed { deferred: false });
                 }
                 Ok(_) => {}
@@ -2133,7 +2100,22 @@ impl ProfilesActor {
                     });
                 }
             }
-        }
+            let Some(update) = update else {
+                let fs = Arc::clone(&state.fs);
+                let removed = Self::blocking(tokio::task::spawn_blocking(move || {
+                    Self::ensure_no_symlink_chain(fs.as_ref(), &path)?;
+                    fs.remove(&path)
+                }))
+                .await?;
+                return Ok(match removed {
+                    Ok(()) => ApplyOutcome::Committed { deferred: false },
+                    Err(error) => ApplyOutcome::Unavailable {
+                        reason: error.to_string(),
+                    },
+                });
+            };
+            update
+        };
 
         let result = Self::commit_with_resources(
             myself,

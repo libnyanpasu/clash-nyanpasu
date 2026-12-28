@@ -127,13 +127,9 @@ async fn staging_failure_waits_for_local_recovery_and_publishes_its_result() {
 
     for recovery in [Recovery::Restored, Recovery::Failed] {
         let dir = tempfile::tempdir().unwrap();
-        let config = config_path(&dir)
-            .with_file_name("missing")
-            .join("config.yaml");
-        let mut manager = PersistentStateManagerSetup::<TestState>::builder()
-            .config_path(config)
-            .assemble()
-            .from_state(TestState::default());
+        let mut manager = manager_at(&dir);
+        let missing_parent = manager.config_path.with_file_name("missing");
+        manager.config_path = missing_parent.join("config.yaml");
         let resource = dir.path().join("managed.yaml");
         tokio::fs::write(&resource, "A").await.unwrap();
         let handle = manager.snapshot_handle();

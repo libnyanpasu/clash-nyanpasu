@@ -233,23 +233,17 @@ mod tests {
 
     use super::*;
 
-    fn pairs(entries: &[(&str, &str)]) -> Vec<(String, String)> {
-        entries
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-            .collect()
-    }
-
     #[tokio::test]
     async fn the_memory_service_passes_the_port_contract() {
-        let operator = Operator::from_iter::<services::Memory>(pairs(&[])).unwrap();
+        let operator = Operator::from_iter::<services::Memory>([]).unwrap();
         assert_remote_store_contract(&OpendalRemoteStore::new(operator)).await;
     }
 
     #[cfg(feature = "fs")]
     fn filesystem_store(dir: &tempfile::TempDir) -> OpendalRemoteStore {
         let root = dir.path().to_str().unwrap();
-        let operator = Operator::from_iter::<services::Fs>(pairs(&[("root", root)])).unwrap();
+        let operator =
+            Operator::from_iter::<services::Fs>([("root".to_owned(), root.to_owned())]).unwrap();
         OpendalRemoteStore::new(operator)
     }
 

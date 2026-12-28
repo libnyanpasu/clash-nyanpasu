@@ -204,26 +204,20 @@ pub(super) fn plan_excluding(
             .keys()
             .any(|key| key.as_str() == PROFILES_ITEM);
     let mut plan = Plan::default();
+    let absent = SideItem::default();
     for logical in keys {
         if hold_initial_catalog
             && (logical.as_str() == PROFILES_ITEM || logical.as_str().starts_with("profiles/"))
         {
             continue;
         }
-        let base = baseline.get(logical).cloned().unwrap_or_default();
-        let local_side = local.get(logical).cloned().unwrap_or_default();
-        let remote_side = remote.get(logical).cloned().unwrap_or_default();
-        let (item, conflicts) = plan_item(
-            logical,
-            [&base, &local_side, &remote_side],
-            &input,
-            &ownership,
-        )?;
+        let sides = [baseline, local, remote].map(|state| state.get(logical).unwrap_or(&absent));
+        let (item, conflicts) = plan_item(logical, sides, &input, &ownership)?;
         plan.conflicts.extend(conflicts);
         // A converged item transfers nothing, but its baseline still advances.
         // Compare content hashes: a side may or may not carry a decoded
         // projection, which is not part of the agreed state.
-        if item.action != ItemAction::None || item.baseline.sha256 != base.sha256 {
+        if item.action != ItemAction::None || item.baseline.sha256 != sides[0].sha256 {
             plan.items.push(item);
         }
     }
@@ -318,10 +312,7 @@ fn owners<'a>(side: &'a CatalogSide<'_>) -> BTreeMap<LogicalPath, &'a str> {
         .iter()
         .filter_map(|(uid, entry)| {
             let path = file_of(entry).or_else(|| {
-                let raw = side.document.payload.get("items")?.get(uid)?;
-                let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok()?;
-                let file = &item.definition.source()?.materialized().file;
-                LogicalPath::parse(&format!("profiles/{}", file.as_str())).ok()
+                materialized_profile_file(side.document.payload.get("items")?.get(uid)?, true)
             })?;
             Some((path, uid.as_str()))
         })
@@ -795,22 +786,20 @@ fn entry_choice(
 
 fn bind_file_identity(value: &mut Option<Value>, state: &PortableState) {
     let Some(raw) = value else { return };
-    let Ok(item) = serde_json::from_value::<ProfileItem>(raw.clone()) else {
-        return;
-    };
-    let Some(source) = item
-        .definition
-        .source()
-        .filter(|source| !source.is_remote())
-    else {
-        return;
-    };
-    let name = source.materialized().file.as_str();
-    let Ok(path) = LogicalPath::parse(&format!("profiles/{name}")) else {
+    let Some(path) = materialized_profile_file(raw, false) else {
         return;
     };
     let sha = state.get(&path).and_then(|side| side.sha256.as_ref());
     *raw = serde_json::json!({"item": raw, "sha256": sha});
+}
+
+fn materialized_profile_file(raw: &Value, include_remote: bool) -> Option<LogicalPath> {
+    let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok()?;
+    let source = item.definition.source()?;
+    if source.is_remote() && !include_remote {
+        return None;
+    }
+    LogicalPath::parse(&format!("profiles/{}", source.materialized().file.as_str())).ok()
 }
 
 fn file_of(entry: &CatalogEntry) -> Option<LogicalPath> {

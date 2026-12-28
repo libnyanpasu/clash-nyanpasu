@@ -174,10 +174,9 @@ where
         let config_path = self.config_path.clone();
         let config_prefix = self.config_prefix.clone();
         move |state| {
-            let mut buf = Vec::with_capacity(4096);
-            let serialized = formatter.serialize(&mut buf, state, config_prefix.as_deref());
+            let serialized = serialize_config(&formatter, state, config_prefix.as_deref());
             Box::pin(async move {
-                serialized?;
+                let buf = serialized?;
                 let file = AtomicFile::new(&config_path, AllowOverwrite);
                 let written = match mode {
                     ConfigWriteMode::Inline => file.write(|f| f.write_all(&buf)),
@@ -275,44 +274,40 @@ where
             local_write()
                 .await
                 .map_err(ReplaceIfVersionError::LocalWrite)?;
-            let mut buf = Vec::with_capacity(4096);
-            self.formatter
-                .serialize(&mut buf, &next_state, self.config_prefix.as_deref())
-                .map_err(ReplaceIfVersionError::WriteConfig)?;
-            write_config(self.config_path.as_std_path(), &buf).map_err(|error| {
-                let with_path = |cause| {
-                    anyhow::Error::new(cause)
-                        .context(format!("failed to write config: {}", self.config_path))
-                };
-                match error {
+            let bytes =
+                serialize_config(&self.formatter, &next_state, self.config_prefix.as_deref())
+                    .map_err(ReplaceIfVersionError::WriteConfig)?;
+            write_config(self.config_path.as_std_path(), &bytes).map_err(|error| {
+                let classify: fn(anyhow::Error) -> ReplaceIfVersionError = match error {
                     TransactionWriteError::BeforePublication { .. } => {
-                        ReplaceIfVersionError::WriteConfig(with_path(error))
+                        ReplaceIfVersionError::WriteConfig
                     }
                     TransactionWriteError::PublicationUncertain { .. } => {
-                        ReplaceIfVersionError::PublicationUncertain(with_path(error))
+                        ReplaceIfVersionError::PublicationUncertain
                     }
-                }
+                };
+                let cause = anyhow::Error::new(error)
+                    .context(format!("failed to write config: {}", self.config_path));
+                classify(cause)
             })
         }
         .await;
-        match written {
-            Ok(()) => {
-                self.publish(previous, version, next_state)
-                    .map_err(|error| ReplaceIfVersionError::PublicationUncertain(error.into()))?;
-                Ok(ReplaceIfVersionResult::Replaced)
-            }
-            Err(
-                error @ (ReplaceIfVersionError::LocalWrite(_)
-                | ReplaceIfVersionError::WriteConfig(_)),
-            ) => match local_recovery().await {
-                Ok(()) => Err(error),
-                Err(recovery_error) => Err(ReplaceIfVersionError::ResourceRecovery {
+        if let Err(error) = written {
+            if matches!(
+                error,
+                ReplaceIfVersionError::LocalWrite(_) | ReplaceIfVersionError::WriteConfig(_)
+            ) && let Err(recovery_error) = local_recovery().await
+            {
+                return Err(ReplaceIfVersionError::ResourceRecovery {
                     cause: error.into(),
                     recovery_error,
-                }),
-            },
-            Err(error) => Err(error),
+                });
+            }
+            return Err(error);
         }
+        self.publish(previous, version, next_state)
+            .map_err(|error| ReplaceIfVersionError::PublicationUncertain(error.into()))?;
+        Ok(ReplaceIfVersionResult::Replaced)
     }
 
     fn publish(
@@ -336,6 +331,16 @@ where
     pub(crate) fn state_store(&self) -> Arc<ArcSwap<VersionedState<State>>> {
         Arc::clone(&self.current_state)
     }
+}
+
+fn serialize_config(
+    formatter: &impl Format,
+    state: &impl Serialize,
+    prefix: Option<&str>,
+) -> anyhow::Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(4096);
+    formatter.serialize(&mut bytes, state, prefix)?;
+    Ok(bytes)
 }
 
 #[cfg(test)]

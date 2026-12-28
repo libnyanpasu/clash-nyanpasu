@@ -447,16 +447,7 @@ impl Device {
     }
 
     async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let mut status = SyncStatus::default();
-        run_cycle(CycleInput {
-            ports: &self.ports,
-            store: Arc::new(store.connect()),
-            settings: &self.settings,
-            status: &mut status,
-            retry_blocked: false,
-        })
-        .await
-        .unwrap()
+        sync_with(self, store, false).await
     }
 
     fn put_file(&self, name: &str, bytes: &[u8]) {
@@ -863,68 +854,23 @@ impl SyncSnapshotPort for RecordingSnapshots {
     }
 }
 
-/// A device whose file port answers with content that differs from the guarded
-/// capture, standing in for a write that lands after the guard is released.
-struct MismatchedDevice {
-    portable: Arc<FakePortable>,
-    snapshots: Arc<RecordingSnapshots>,
-    state: Arc<RedbSyncStateStore>,
-    ports: SyncPorts,
-    settings: SyncSettings,
-    _directory: tempfile::TempDir,
-}
-
-impl MismatchedDevice {
-    fn new(store: &MemoryRemoteStore) -> Self {
-        let directory = tempfile::tempdir().unwrap();
-        let state =
-            Arc::new(RedbSyncStateStore::open(&directory.path().join("sync/state.redb")).unwrap());
-        let portable = Arc::new(FakePortable::new());
-        let snapshots = Arc::new(RecordingSnapshots::default());
-        let paths = PathResolver::with_base_dirs(
-            directory.path().join("config").try_into().unwrap(),
-            directory.path().join("data").try_into().unwrap(),
-        );
-        let ports = SyncPorts {
-            state: state.clone(),
-            settings: Arc::new(NoSettings),
-            secrets: Arc::new(NoSecrets),
-            remote: Arc::new(FixedFactory(Arc::new(store.connect()))),
-            portable: portable.clone(),
-            files: Arc::new(FakeFiles::default()),
-            snapshots: snapshots.clone(),
-            status: Arc::new(NoStatus),
-            paths,
-            shutdown: tokio_util::sync::CancellationToken::new(),
-        };
-        Self {
-            portable,
-            snapshots,
-            state,
-            ports,
-            settings: SyncSettings {
-                enabled: true,
-                device_name: "mismatched".to_owned(),
-                // An unresolved file conflict would leave the local bytes out of the snapshot.
-                conflict_policy: nyanpasu_config::sync::ConflictPolicy::RemoteWins,
-                ..Default::default()
-            },
-            _directory: directory,
-        }
-    }
-
-    async fn sync(&self, store: &MemoryRemoteStore) -> super::engine::CycleReport {
-        let mut status = SyncStatus::default();
-        run_cycle(CycleInput {
-            ports: &self.ports,
-            store: Arc::new(store.connect()),
-            settings: &self.settings,
-            status: &mut status,
-            retry_blocked: false,
-        })
-        .await
-        .unwrap()
-    }
+/// A file-port write after capture exercises the guarded pre-image independently of live bytes.
+fn device_changed_after_capture(
+    vault: &MemoryRemoteStore,
+    captured: &[u8],
+    live: &[u8],
+) -> (Device, Arc<RecordingSnapshots>, LogicalPath) {
+    let mut device = Device::new(vault, "mismatched");
+    let snapshots = Arc::new(RecordingSnapshots::default());
+    device.ports.snapshots = snapshots.clone();
+    device.settings.conflict_policy = nyanpasu_config::sync::ConflictPolicy::RemoteWins;
+    device.add_local_profile("local.yaml");
+    let path = LogicalPath::parse("profiles/local.yaml").unwrap();
+    device
+        .portable
+        .capture_file(path.clone(), captured.to_vec());
+    device.ports.files.write_text(&path, live).unwrap();
+    (device, snapshots, path)
 }
 
 /// The bytes a cycle uploads and snapshots are the ones the guarded capture
@@ -932,30 +878,14 @@ impl MismatchedDevice {
 #[tokio::test]
 async fn a_cycle_uses_the_guarded_capture_not_a_second_read() {
     let vault = store();
-    let device = MismatchedDevice::new(&vault);
-    device.portable.add_local_profile("local.yaml");
-    // The guarded capture holds these bytes; a later direct read would answer
-    // with the different ones in the file port.
-    let captured = b"committed: 1\n".to_vec();
-    device.portable.capture_file(
-        LogicalPath::parse("profiles/local.yaml").unwrap(),
-        captured.clone(),
-    );
-    device
-        .ports
-        .files
-        .write_text(
-            &LogicalPath::parse("profiles/local.yaml").unwrap(),
-            b"uncommitted: 2\n",
-        )
-        .unwrap();
+    let captured = b"committed: 1\n";
+    let (device, _, path) = device_changed_after_capture(&vault, captured, b"uncommitted: 2\n");
 
     device.sync(&vault).await;
 
     let head = head_commit(&vault).await;
-    let path = LogicalPath::parse("profiles/local.yaml").unwrap();
     let hash = head.items[&path].sha256().unwrap();
-    assert_eq!(hash, &nyanpasu_config::sync::ObjectId::of(&captured));
+    assert_eq!(hash, &nyanpasu_config::sync::ObjectId::of(captured));
     assert_eq!(&device.state.load().unwrap().baseline[&path].sha256, hash);
     let key = format!("objects/{}/{hash}", &hash.as_str()[..2]);
     assert_eq!(vault.get(&key).await.unwrap().as_ref(), captured);
@@ -971,39 +901,19 @@ async fn a_pull_snapshots_the_guarded_capture_not_a_second_read() {
     publisher.add_local_profile_with_content("local.yaml", b"remote: 1\n");
     publisher.sync(&vault).await;
 
-    // The second device holds the file with `committed`, while its file port
-    // answers `rewritten`, standing in for a write after the guard.
-    let device = MismatchedDevice::new(&vault);
-    device.portable.add_local_profile("local.yaml");
-    let committed = b"committed: 1\n".to_vec();
-    device.portable.capture_file(
-        LogicalPath::parse("profiles/local.yaml").unwrap(),
-        committed.clone(),
-    );
-    device
-        .ports
-        .files
-        .write_text(
-            &LogicalPath::parse("profiles/local.yaml").unwrap(),
-            b"rewritten: 2\n",
-        )
-        .unwrap();
+    let committed = b"committed: 1\n";
+    let (device, snapshots, path) =
+        device_changed_after_capture(&vault, committed, b"rewritten: 2\n");
 
     device.sync(&vault).await;
 
-    let snapshot = device.snapshots.captured.lock().unwrap().clone().unwrap();
+    let snapshot = snapshots.captured.lock().unwrap().take().unwrap();
     assert_eq!(
-        snapshot.get(&LogicalPath::parse("profiles/local.yaml").unwrap()),
-        Some(&committed),
-        "a pre-image must be the captured pair, not a later read"
+        snapshot[&path], committed,
+        "the pre-image must come from the guarded capture"
     );
     assert_eq!(
-        device
-            .ports
-            .files
-            .read_text(&LogicalPath::parse("profiles/local.yaml").unwrap())
-            .unwrap()
-            .unwrap(),
+        device.read_file("local.yaml").unwrap(),
         b"rewritten: 2\n",
         "a write after the guard is not overwritten"
     );
@@ -1640,19 +1550,15 @@ async fn assert_tombstone_keeps_document(key: &str) {
     let device = resolver_device(&vault, "only");
     device.edit_all_documents();
     let original = device.portable.projection(key).await;
+    let logical = LogicalPath::parse(key).unwrap();
     device.sync(&vault).await;
-    let store = vault.connect();
-    let committed = device.state.load().unwrap();
-    let document = committed
-        .baseline
-        .get(&LogicalPath::parse(key).unwrap())
-        .expect("the baseline holds the document")
+    let document = device.state.load().unwrap().baseline[&logical]
         .sha256
         .clone();
 
     commit_elsewhere(&vault, |head, items| {
         items.insert(
-            LogicalPath::parse(key).unwrap(),
+            logical.clone(),
             CommitItem::Deleted(Tombstone {
                 deleted: TombstoneBody {
                     generation: head.next_generation(),
@@ -1684,25 +1590,14 @@ async fn assert_tombstone_keeps_document(key: &str) {
     );
     assert_eq!(report.pulled, 0);
     assert_eq!(device.portable.projection(key).await, original, "{key}");
+    let settled = device.state.load().unwrap();
+    assert_eq!(settled.baseline[&logical].sha256, document);
+    assert!(settled.conflicts.is_empty());
     assert_eq!(
-        device
-            .state
-            .load()
-            .unwrap()
-            .baseline
-            .get(&LogicalPath::parse(key).unwrap())
-            .map(|item| item.sha256.clone()),
-        Some(document.clone()),
-        "the document stays live on this device"
-    );
-    let head = head_commit(&store).await;
-    assert_eq!(
-        head.items[&LogicalPath::parse(key).unwrap()].sha256(),
+        head_commit(&vault).await.items[&logical].sha256(),
         Some(&document),
         "the head carries the document live again"
     );
-
-    assert!(device.state.load().unwrap().conflicts.is_empty());
     let next = device.sync(&vault).await;
     assert!(
         next.conflicts.is_empty(),
@@ -1920,34 +1815,16 @@ async fn settings_that_cannot_be_saved_do_not_take_effect() {
     client.enable().await.unwrap();
     std::fs::remove_dir_all(&parent).unwrap();
     std::fs::write(&parent, b"").unwrap();
+    let revision = client.status().await.unwrap().revision;
     client.disable().await.unwrap_err();
+    assert_eq!(client.status().await.unwrap().revision, revision);
     assert!(enabled().await);
 }
 
 #[tokio::test]
-async fn a_failed_cycle_names_why_the_state_could_not_be_opened() {
+async fn a_cycle_reports_the_state_read_failure_until_a_successful_retry() {
     let vault = store();
     let device = Device::new(&vault, "only");
-    // A directory in the place of the file cannot be opened or recovered.
-    let blocked = tempfile::tempdir().unwrap();
-    let state = super::state::open_or_unavailable(blocked.path());
-    let cause = state.load().unwrap_err().to_string();
-    let ports = SyncPorts {
-        state,
-        ..device.actor_ports(&vault)
-    };
-    let client = client_with(ports, vault_settings(&device)).await;
-
-    let failure = client.sync_now().await.unwrap_err().to_string();
-    assert!(failure.contains(&cause), "{failure}");
-}
-
-#[tokio::test]
-async fn a_successful_cycle_clears_a_previous_cycle_error_and_failed_disable_publishes_nothing() {
-    let vault = store();
-    let device = Device::new(&vault, "only");
-    let directory = tempfile::tempdir().unwrap();
-    let parent = directory.path().join("local");
     let blocked_state_dir = tempfile::tempdir().unwrap();
 
     struct SwitchableState {
@@ -1987,16 +1864,15 @@ async fn a_successful_cycle_clears_a_previous_cycle_error_and_failed_disable_pub
         bad: super::state::open_or_unavailable(blocked_state_dir.path()),
         good: device.state.clone(),
     });
+    let cause = switchable.load().unwrap_err().to_string();
     let ports = SyncPorts {
         state: switchable.clone(),
-        settings: Arc::new(super::settings::FileSyncSettingsStore::new(
-            parent.join("sync.yaml"),
-        )),
         ..device.actor_ports(&vault)
     };
     let client = client_with(ports, vault_settings(&device)).await;
 
-    client.sync_now().await.unwrap_err();
+    let failure = client.sync_now().await.unwrap_err().to_string();
+    assert!(failure.contains(&cause), "{failure}");
     assert!(client.status().await.unwrap().last_error.is_some());
 
     switchable
@@ -2004,16 +1880,7 @@ async fn a_successful_cycle_clears_a_previous_cycle_error_and_failed_disable_pub
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let report = client.sync_now().await.unwrap();
     assert_eq!(report.outcome, Some(SyncOutcome::Synced));
-    let status = client.status().await.unwrap();
-    assert_eq!(status.last_error, None);
-
-    // Blocking settings writes causes disable() to fail without bumping status revision.
-    let _ = std::fs::remove_dir_all(&parent);
-    std::fs::create_dir_all(directory.path()).unwrap();
-    std::fs::write(&parent, b"").unwrap();
-    let revision_before = client.status().await.unwrap().revision;
-    client.disable().await.unwrap_err();
-    assert_eq!(client.status().await.unwrap().revision, revision_before);
+    assert_eq!(client.status().await.unwrap().last_error, None);
 }
 
 #[tokio::test]

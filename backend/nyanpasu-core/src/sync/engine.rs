@@ -12,7 +12,7 @@ use std::{
 
 use nyanpasu_config::sync::{
     ConflictKind, ConflictSide, ObjectId, PortableDocument, advance_agreed, catalog_entries,
-    copy_unit,
+    copy_unit, portable_profile_files, project_application, project_clash, project_profiles,
 };
 use nyanpasu_contracts::sync::{
     MAX_OBJECT_BYTES, PutCondition, RemoteError, RemoteStore, RemoteStoreFactory,
@@ -22,6 +22,7 @@ use nyanpasu_runtime_values::sync::{
     BlockedItem, SyncBlockedReason, SyncChanges, SyncConflict, SyncConflictKind, SyncOutcome,
     SyncPhase, SyncProgress, SyncStatus,
 };
+use nyanpasu_state_engine::Version;
 use snafu::ResultExt as _;
 
 use super::{
@@ -29,10 +30,10 @@ use super::{
         ChangedAt, CommitCodec, CommitDevice, CommitError, CommitItem, CommitManifest,
         CommitNaming, DeviceId, LiveItem, VaultEncryption, VaultFormat, VaultId,
     },
-    plan::{self, ItemAction, Plan, PortableState, remote_state},
+    plan::{self, ItemAction, Plan, PortableState, SideItem, remote_state},
     ports::{
         APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, FileChange, PROFILES_ITEM,
-        SyncPorts,
+        ProfileCapture, ProfileFiles, ScannedFile, SyncPorts,
     },
     state::{BaselineItem, SyncMeta, baseline_state},
 };
@@ -45,7 +46,7 @@ pub use error::{
     ApplySnafu, CancelledSnafu, CommitSnafu, CycleError, DocumentSnafu, ObjectIdSnafu, PlanSnafu,
     RemoteSnafu, StateSnafu, VaultMismatchSnafu, VaultTooNewSnafu,
 };
-use local::Scan;
+use local::{FileObjects, blocks, fixed_key, read_disk_items, scanned_file, stage_profile_files};
 pub(super) use restore::restore_snapshot;
 
 /// The directory a vault occupies below the provider root.
@@ -114,7 +115,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .meta
         .device_id
         .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
-    let mut scan = local::scan(ports).await?;
+    let mut scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
 
@@ -226,7 +227,6 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
             plan: &plan,
             objects: &scan.objects,
             merged: &merged,
-            codecs: &scan.codecs,
             head: head.as_ref(),
             torn: &history.torn,
         },
@@ -399,7 +399,7 @@ fn reopen_incomplete(
     for old in conflicts {
         if resolutions.contains_key(&unit_key(old))
             && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(outcomes, &path))
-                || (old.unit == "owner" && incomplete(outcomes, &local::fixed_key(PROFILES_ITEM))))
+                || (old.unit == "owner" && incomplete(outcomes, &fixed_key(PROFILES_ITEM))))
             && !report.conflicts.iter().any(|new| new.id == old.id)
         {
             report.conflicts.push(old.clone());
@@ -472,6 +472,111 @@ fn same_conflict(old: &SyncConflict, new: &SyncConflict) -> bool {
         && old.local == new.local
         && old.remote == new.remote
         && old.kind == new.kind
+}
+
+struct Scan {
+    local: PortableState,
+    application_version: Version,
+    clash_version: Version,
+    profiles_version: Version,
+    active_profile: Option<String>,
+    profile_files: BTreeSet<String>,
+    /// The full on-disk catalog bytes captured under the same guard as the
+    /// profile files, so a pre-image is a pair that existed.
+    profile_document: Vec<u8>,
+    /// Every document this device holds, keyed by logical path.
+    documents: BTreeMap<LogicalPath, PortableDocument>,
+    /// The canonical bytes of every local item, keyed by logical path.
+    objects: BTreeMap<LogicalPath, Vec<u8>>,
+    blocked: Vec<BlockedItem>,
+}
+
+impl Scan {
+    fn file(&self, logical: &LogicalPath) -> ScannedFile<'_> {
+        scanned_file(&self.objects, &self.profile_files, logical)
+    }
+
+    fn exclude_unreadable(&self, baseline: &mut PortableState, remote: &mut PortableState) {
+        for item in &self.blocked {
+            let Ok(key) = LogicalPath::parse(&item.item) else {
+                continue;
+            };
+            if item.reason == SyncBlockedReason::CaseCollision {
+                for state in [&mut *baseline, &mut *remote] {
+                    state.retain(|path, _| !blocks(item, path));
+                }
+            } else {
+                baseline.remove(&key);
+                remote.remove(&key);
+            }
+        }
+    }
+
+    fn blocks(&self, path: &LogicalPath) -> bool {
+        self.blocked.iter().any(|item| blocks(item, path))
+    }
+}
+
+async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
+    let application = ports.portable.application().await.context(ApplySnafu)?;
+    let clash = ports.portable.clash().await.context(ApplySnafu)?;
+    // One guarded read yields the committed catalog, its version and the bytes
+    // of the files it names, so a promoted file can never be paired with the
+    // catalog that preceded it.
+    let profiles = ports
+        .portable
+        .profiles(ProfileCapture::Sync)
+        .await
+        .context(ApplySnafu)?;
+    let (mut blocked, disk) = read_disk_items(ports, None).await?;
+
+    let mut local = PortableState::new();
+    let mut documents = BTreeMap::new();
+    let mut objects = BTreeMap::new();
+    let projections = [
+        (
+            APPLICATION_ITEM,
+            project_application(&application.state).context(DocumentSnafu)?,
+        ),
+        (
+            CLASH_ITEM,
+            project_clash(&clash.state).context(DocumentSnafu)?,
+        ),
+        (
+            PROFILES_ITEM,
+            project_profiles(&profiles.state).context(DocumentSnafu)?,
+        ),
+    ];
+    for (key, document) in projections {
+        let logical = fixed_key(key);
+        let bytes = document.to_canonical_bytes();
+        objects.insert(logical.clone(), bytes);
+        local.insert(logical.clone(), SideItem::document(document.clone()));
+        documents.insert(logical, document);
+    }
+    let profile_objects = FileObjects::from_capture(profiles.files);
+    blocked.extend(profile_objects.blocked);
+    blocked.extend(disk.blocked);
+    for (logical, bytes) in profile_objects.objects.into_iter().chain(disk.objects) {
+        local.insert(
+            logical.clone(),
+            SideItem::present(ObjectId::of(&bytes).as_str()),
+        );
+        objects.insert(logical, bytes);
+    }
+    let active = profiles.state.current.as_ref();
+    Ok(Scan {
+        local,
+        application_version: application.version,
+        clash_version: clash.version,
+        profiles_version: profiles.version,
+        active_profile: active.map(|id| id.0.clone()),
+        profile_files: portable_profile_files(&profiles.state),
+        documents,
+        objects,
+        blocked,
+        profile_document: profiles.document,
+    })
 }
 
 pub(super) async fn fetch_head(
@@ -676,7 +781,7 @@ fn keep_open_units(
     items: &mut BTreeMap<LogicalPath, BaselineItem>,
     documents: &mut BTreeMap<LogicalPath, PortableDocument>,
 ) {
-    let catalog = local::fixed_key(PROFILES_ITEM);
+    let catalog = fixed_key(PROFILES_ITEM);
     let saved = loaded
         .baseline_documents
         .get(&catalog)
@@ -731,7 +836,7 @@ fn keep_open_units(
         let document = unit_base(documents, &path, saved);
         copy_unit(document, saved, &unit);
         let sha256 = ObjectId::of(&document.to_canonical_bytes());
-        let codec = local::scan_codec(&path);
+        let codec = scan_codec(&path);
         items.insert(path, BaselineItem { sha256, codec });
     }
 }
@@ -1007,7 +1112,7 @@ async fn apply_local(
     };
     let mut outcomes = BTreeMap::new();
     let mut promoted = BTreeSet::new();
-    let catalog = local::fixed_key(PROFILES_ITEM);
+    let catalog = fixed_key(PROFILES_ITEM);
     for item in &plan.items {
         let Some(target) = item.local_change(&scan.local) else {
             continue;
@@ -1075,7 +1180,7 @@ async fn apply_local(
                     .await
             }
             (PROFILES_ITEM, Some(document)) => {
-                let mut files = local::profile_files(scan, downloaded);
+                let mut files = profile_files(scan, downloaded);
                 for item in &plan.items {
                     if let Some(name) = item.logical.as_str().strip_prefix("profiles/")
                         && pending_refusal(item).is_some()
@@ -1161,6 +1266,21 @@ async fn apply_local(
     Ok(outcomes)
 }
 
+fn profile_files(scan: &Scan, downloaded: &BTreeMap<LogicalPath, Vec<u8>>) -> ProfileFiles {
+    let scanned = scan
+        .local
+        .iter()
+        .filter_map(|(logical, item)| {
+            let name = logical.as_str().strip_prefix("profiles/")?;
+            Some((
+                name.to_owned(),
+                ObjectId::parse(item.sha256.as_deref()?).ok()?,
+            ))
+        })
+        .collect();
+    stage_profile_files(scanned, downloaded)
+}
+
 fn scanned_id(item: &super::plan::PlannedItem, scan: &Scan) -> Option<ObjectId> {
     scan.local
         .get(&item.logical)?
@@ -1239,7 +1359,6 @@ struct CommitInput<'a> {
     plan: &'a Plan,
     objects: &'a BTreeMap<LogicalPath, Vec<u8>>,
     merged: &'a BTreeMap<LogicalPath, Vec<u8>>,
-    codecs: &'a BTreeMap<LogicalPath, ItemCodec>,
     head: Option<&'a CommitManifest>,
     torn: &'a BTreeSet<u64>,
 }
@@ -1254,7 +1373,6 @@ async fn commit(
         plan,
         objects,
         merged,
-        codecs,
         head,
         torn,
     } = input;
@@ -1308,12 +1426,7 @@ async fn commit(
                 items.insert(
                     item.logical.clone(),
                     CommitItem::Live(LiveItem {
-                        codec: CommitCodec::from(
-                            codecs
-                                .get(&item.logical)
-                                .copied()
-                                .unwrap_or_else(|| local::scan_codec(&item.logical)),
-                        ),
+                        codec: CommitCodec::from(scan_codec(&item.logical)),
                         sha256: ObjectId::parse(sha).context(ObjectIdSnafu)?,
                         size,
                         portable_revision: revision,
@@ -1498,7 +1611,7 @@ fn advance_baseline(
                 let pending = advance_agreed(base, local, remote);
                 loaded.meta.unapplied.insert(item.logical.clone(), pending);
                 let sha256 = ObjectId::of(&base.to_canonical_bytes());
-                let codec = local::scan_codec(&item.logical);
+                let codec = scan_codec(&item.logical);
                 baseline.insert(item.logical.clone(), BaselineItem { sha256, codec });
             } else {
                 loaded
@@ -1518,11 +1631,7 @@ fn advance_baseline(
                     item.logical.clone(),
                     BaselineItem {
                         sha256: ObjectId::parse(sha).context(ObjectIdSnafu)?,
-                        codec: scan
-                            .codecs
-                            .get(&item.logical)
-                            .copied()
-                            .unwrap_or_else(|| local::scan_codec(&item.logical)),
+                        codec: scan_codec(&item.logical),
                     },
                 );
                 if let Some(document) = &item.baseline.document {
@@ -1591,6 +1700,16 @@ async fn persist_cycle(
         .await,
     )
     .context(StateSnafu)
+}
+
+fn scan_codec(logical: &LogicalPath) -> ItemCodec {
+    match logical.as_str() {
+        APPLICATION_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Application),
+        CLASH_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Clash),
+        PROFILES_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Profiles),
+        key if key.starts_with("icons/") => ItemCodec::Binary,
+        _ => ItemCodec::Text,
+    }
 }
 
 fn object_key(sha: &str) -> String {
@@ -1690,8 +1809,8 @@ pub fn vault_name() -> &'static str {
 #[must_use]
 pub fn document_keys() -> [LogicalPath; super::ports::PORTABLE_ITEMS] {
     [
-        local::fixed_key(APPLICATION_ITEM),
-        local::fixed_key(CLASH_ITEM),
-        local::fixed_key(PROFILES_ITEM),
+        fixed_key(APPLICATION_ITEM),
+        fixed_key(CLASH_ITEM),
+        fixed_key(PROFILES_ITEM),
     ]
 }

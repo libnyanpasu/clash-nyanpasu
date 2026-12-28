@@ -137,11 +137,12 @@ impl UiEventSink for Gate {
     }
 }
 
-async fn fixture() -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
-    fixture_with(|fs| fs).await
+async fn fixture(current: Option<&str>) -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
+    fixture_with(current, |fs| fs).await
 }
 
 async fn fixture_with(
+    current: Option<&str>,
     materialization: impl FnOnce(Arc<ProfileFileService>) -> Arc<dyn ProfileMaterializationPort>,
 ) -> (ProfilesClient, Arc<Gate>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
@@ -181,19 +182,20 @@ async fn fixture_with(
         )
         .unwrap();
     }
+    if let Some(current) = current {
+        client
+            .set_current(Some(ProfileId(current.into())))
+            .await
+            .unwrap();
+    }
     gate.events.lock().unwrap().clear();
     (client, gate, dir)
 }
 
 #[tokio::test]
 async fn rejected_file_check_receives_new_bytes_and_leaves_no_artifacts() {
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
+    let (client, gate, dir) = fixture(Some("selected")).await;
     gate.reject.store(true, Ordering::SeqCst);
-    gate.events.lock().unwrap().clear();
     let document = std::fs::read(dir.path().join("profiles.yaml")).unwrap();
     let error = client
         .save_file(ProfileId("selected".into()), "proxies: []\n# new\n".into())
@@ -226,13 +228,8 @@ async fn rejected_file_check_receives_new_bytes_and_leaves_no_artifacts() {
 
 #[tokio::test]
 async fn saving_outside_the_closure_skips_checks() {
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
+    let (client, gate, dir) = fixture(Some("selected")).await;
     gate.reject.store(true, Ordering::SeqCst);
-    gate.events.lock().unwrap().clear();
     let report = client
         .save_file(ProfileId("spare".into()), "proxies: []\n# spare\n".into())
         .await
@@ -250,7 +247,7 @@ async fn saving_outside_the_closure_skips_checks() {
 
 #[tokio::test]
 async fn activation_checks_before_publishing_and_notifying() {
-    let (client, gate, _dir) = fixture().await;
+    let (client, gate, _dir) = fixture(None).await;
     let report = client
         .set_current(Some(ProfileId("selected".into())))
         .await
@@ -274,11 +271,7 @@ async fn activation_checks_before_publishing_and_notifying() {
 
 #[tokio::test]
 async fn subscription_check_rejection_is_recorded_at_its_source() {
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("remote".into())))
-        .await
-        .unwrap();
+    let (client, gate, dir) = fixture(Some("remote")).await;
     gate.reject.store(true, Ordering::SeqCst);
     let document = std::fs::read(dir.path().join("profiles.yaml")).unwrap();
     assert!(matches!(
@@ -344,7 +337,7 @@ async fn a_failed_preparation_undoes_the_steps_before_it() {
         MaterializationOperation::PrepareFileFirst,
         MaterializationOperation::PrepareCleanup,
     ] {
-        let (client, _gate, dir) = fixture_with(|fs| second_call_fails(fs, failing)).await;
+        let (client, _gate, dir) = fixture_with(None, |fs| second_call_fails(fs, failing)).await;
         let version = client.version();
         // Two leftover files are replaced and two managed files are removed.
         let mut next = client.snapshot().as_ref().clone();
@@ -383,11 +376,7 @@ async fn a_failed_preparation_undoes_the_steps_before_it() {
 async fn an_external_link_is_read_only_for_the_current_profile() {
     use nyanpasu_config::profile::ExternalMode;
 
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
+    let (client, gate, dir) = fixture(Some("selected")).await;
     let link = |id: &str, target: &str| {
         let target = profiles::external_path(&dir.path().join(target));
         let item = profiles::external_item(id, ExternalMode::Symlink, target);
@@ -396,7 +385,6 @@ async fn an_external_link_is_read_only_for_the_current_profile() {
 
     // The check of the current profile covers the content behind the link.
     std::fs::write(dir.path().join("target.yaml"), "proxies: []\n# linked\n").unwrap();
-    gate.events.lock().unwrap().clear();
     let report = link("selected", "target.yaml").await.unwrap();
     let staged = BTreeMap::from([("selected.yaml".into(), "proxies: []\n# linked\n".into())]);
     assert_eq!(
@@ -419,102 +407,93 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
 
     use super::ApplySyncedFileRequest;
 
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
+    let (client, gate, dir) = fixture(Some("selected")).await;
     gate.reject.store(true, Ordering::SeqCst);
-    gate.events.lock().unwrap().clear();
-    let document_before = std::fs::read(dir.path().join("profiles.yaml")).unwrap();
-    let request = |path: &str, replacement: &str| ApplySyncedFileRequest {
-        path: ManagedProfilePath::new(path).unwrap(),
-        expected_active: Some("selected".into()),
-        expected: Some(Some(b"proxies: []\n".to_vec())),
-        replacement: Some(replacement.into()),
-        attribution: Default::default(),
+    let document_before = std::fs::read(&gate.document).unwrap();
+    let apply = async |path: &str, replacement: Option<&str>| {
+        let outcome = client
+            .apply_synced_file(ApplySyncedFileRequest {
+                path: ManagedProfilePath::new(path).unwrap(),
+                expected_active: Some("selected".into()),
+                expected: Some(Some(b"proxies: []\n".to_vec())),
+                replacement: replacement.map(str::to_owned),
+                attribution: Default::default(),
+            })
+            .await
+            .unwrap();
+        (outcome, std::mem::take(&mut *gate.events.lock().unwrap()))
     };
+    let read =
+        |path: &str| std::fs::read_to_string(dir.path().join("profiles").join(path)).unwrap();
+    let check =
+        |content: &str| Event::Check(BTreeMap::from([("selected.yaml".into(), content.into())]));
 
-    let refused = client
-        .apply_synced_file(request("selected.yaml", "proxies: []\n# bad\n"))
-        .await
-        .unwrap();
+    let bad = "proxies: []\n# bad\n";
+    let (refused, events) = apply("selected.yaml", Some(bad)).await;
     assert!(
         matches!(refused, ApplyOutcome::Refused { .. }),
         "{refused:?}"
     );
-    assert_eq!(
-        *gate.events.lock().unwrap(),
-        [Event::Check(BTreeMap::from([(
-            "selected.yaml".into(),
-            "proxies: []\n# bad\n".into(),
-        )]))]
-    );
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("profiles/selected.yaml")).unwrap(),
-        "proxies: []\n"
-    );
-    assert_eq!(
-        std::fs::read(dir.path().join("profiles.yaml")).unwrap(),
-        document_before
-    );
+    assert_eq!(events, [check(bad)]);
+    assert_eq!(read("selected.yaml"), "proxies: []\n");
+    assert_eq!(std::fs::read(&gate.document).unwrap(), document_before);
     assert_no_prepared_files(dir.path());
 
-    // Outside the active closure, synced file writes skip RuntimeGate::check.
-    gate.events.lock().unwrap().clear();
-    let spare_outcome = client
-        .apply_synced_file(request("spare.yaml", "proxies: []\n# spare\n"))
-        .await
-        .unwrap();
-    assert_eq!(spare_outcome, ApplyOutcome::Committed { deferred: false });
+    let committed = ApplyOutcome::Committed { deferred: false };
+    let spare = "proxies: []\n# spare\n";
     assert_eq!(
-        *gate.events.lock().unwrap(),
-        [Event::Effects(vec![ProfileId("spare".into())])]
+        apply("spare.yaml", Some(spare)).await,
+        (
+            committed,
+            vec![Event::Effects(vec![ProfileId("spare".into())])]
+        )
     );
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("profiles/spare.yaml")).unwrap(),
-        "proxies: []\n# spare\n"
-    );
+    assert_eq!(read("spare.yaml"), spare);
 
-    // Passing RuntimeGate on the active profile promotes the file and notifies runtime.
     gate.reject.store(false, Ordering::SeqCst);
-    gate.events.lock().unwrap().clear();
-    let committed = client
-        .apply_synced_file(request("selected.yaml", "proxies: []\n# good\n"))
-        .await
-        .unwrap();
-    assert_eq!(committed, ApplyOutcome::Committed { deferred: false });
+    let good = "proxies: []\n# good\n";
+    let (outcome, events) = apply("selected.yaml", Some(good)).await;
     let version = client.version();
+    assert_eq!(outcome, ApplyOutcome::Committed { deferred: false });
     assert_eq!(
-        *gate.events.lock().unwrap(),
+        events,
         [
-            Event::Check(BTreeMap::from([(
-                "selected.yaml".into(),
-                "proxies: []\n# good\n".into(),
-            )])),
+            check(good),
             Event::Effects(vec![ProfileId("selected".into())]),
             Event::Committed(ConfigDomain::Profiles, version),
         ]
     );
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("profiles/selected.yaml")).unwrap(),
-        "proxies: []\n# good\n"
-    );
+    assert_eq!(read("selected.yaml"), good);
 
-    // Re-applying identical content is an idempotent no-op.
-    gate.events.lock().unwrap().clear();
-    let noop = client
-        .apply_synced_file(request("selected.yaml", "proxies: []\n# good\n"))
-        .await
-        .unwrap();
-    assert_eq!(noop, ApplyOutcome::Committed { deferred: false });
-    assert!(gate.events.lock().unwrap().is_empty());
+    assert_eq!(
+        apply("selected.yaml", Some(good)).await,
+        (ApplyOutcome::Committed { deferred: false }, Vec::new())
+    );
     assert_eq!(client.version(), version);
+
+    let orphan = dir.path().join("profiles/orphan.yaml");
+    let catalog = std::fs::read(&gate.document).unwrap();
+    std::fs::write(&orphan, spare).unwrap();
+    assert_eq!(
+        apply("orphan.yaml", None).await,
+        (ApplyOutcome::VersionConflict, Vec::new())
+    );
+    assert_eq!(read("orphan.yaml"), spare);
+    std::fs::write(&orphan, "proxies: []\n").unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            apply("orphan.yaml", None).await,
+            (ApplyOutcome::Committed { deferred: false }, Vec::new())
+        );
+        assert!(!orphan.try_exists().unwrap());
+    }
+    assert_eq!(client.version(), version);
+    assert_eq!(std::fs::read(&gate.document).unwrap(), catalog);
 }
 
 #[tokio::test]
 async fn arriving_synced_files_promote_atomically_and_refuse_missing_content() {
-    let (client, _gate, dir) = fixture().await;
+    let (client, _gate, dir) = fixture(None).await;
     let version = client.version();
     let mut next = client.snapshot().as_ref().clone();
     next.append_item(profiles::file_config_item("arrived"));
@@ -567,12 +546,7 @@ fn retained_update(client: &ProfilesClient) -> (Profiles, ProfileFiles) {
 
 #[tokio::test]
 async fn retained_synced_bytes_are_visible_at_catalog_notification() {
-    let (client, gate, dir) = fixture().await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
-    gate.events.lock().unwrap().clear();
+    let (client, gate, dir) = fixture(Some("selected")).await;
     let (next, files) = retained_update(&client);
     *gate.expected_committed_files.lock().unwrap() = files.arriving.clone();
     let report = client
@@ -605,7 +579,7 @@ async fn retained_synced_bytes_are_visible_at_catalog_notification() {
 
 #[tokio::test]
 async fn retained_synced_update_does_not_overwrite_a_post_scan_edit() {
-    let (client, gate, dir) = fixture().await;
+    let (client, gate, dir) = fixture(None).await;
     let version = client.version();
     let before = std::fs::read(&gate.document).unwrap();
     let (next, files) = retained_update(&client);
@@ -626,13 +600,10 @@ async fn retained_synced_update_does_not_overwrite_a_post_scan_edit() {
 
 #[tokio::test]
 async fn retained_synced_update_leaves_the_previous_pair_if_preparation_fails() {
-    let (client, gate, dir) =
-        fixture_with(|fs| second_call_fails(fs, MaterializationOperation::PrepareFileFirst)).await;
-    client
-        .set_current(Some(ProfileId("selected".into())))
-        .await
-        .unwrap();
-    gate.events.lock().unwrap().clear();
+    let (client, gate, dir) = fixture_with(Some("selected"), |fs| {
+        second_call_fails(fs, MaterializationOperation::PrepareFileFirst)
+    })
+    .await;
     let version = client.version();
     let before = std::fs::read(&gate.document).unwrap();
     let (next, mut files) = retained_update(&client);
@@ -675,7 +646,7 @@ async fn retained_synced_update_leaves_the_previous_pair_if_preparation_fails() 
 async fn departing_external_symlink_unlinks_managed_link_without_touching_target() {
     use nyanpasu_config::profile::ExternalMode;
 
-    let (client, _gate, dir) = fixture().await;
+    let (client, _gate, dir) = fixture(None).await;
     let target = dir.path().join("external-live.yaml");
     std::fs::write(&target, "proxies: []\n# external\n").unwrap();
     let missing = dir.path().join("external-missing.yaml");

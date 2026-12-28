@@ -78,6 +78,12 @@ export function SyncProviderChoice({
   )
 }
 
+const IDENTIFIER_INPUT_PROPS = {
+  autoCorrect: 'off',
+  autoCapitalize: 'none',
+  spellCheck: false,
+}
+
 /** The fields the chosen kind needs, its credentials and the network path. */
 export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
   return (
@@ -87,9 +93,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
           <Input
             label={m.settings_sync_endpoint()}
             aria-label={m.settings_sync_endpoint()}
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
+            {...IDENTIFIER_INPUT_PROPS}
             value={draft.endpoint}
             onChange={(event) => draft.setEndpoint(event.target.value)}
           />
@@ -100,9 +104,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
             <Input
               label={m.settings_sync_bucket()}
               aria-label={m.settings_sync_bucket()}
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT_PROPS}
               value={draft.bucket}
               onChange={(event) => draft.setBucket(event.target.value)}
             />
@@ -110,9 +112,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
             <Input
               label={m.settings_sync_region()}
               aria-label={m.settings_sync_region()}
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT_PROPS}
               value={draft.region}
               onChange={(event) => draft.setRegion(event.target.value)}
             />
@@ -120,9 +120,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
             <Input
               label={m.settings_sync_access_key()}
               aria-label={m.settings_sync_access_key()}
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT_PROPS}
               value={draft.accessKeyId}
               onChange={(event) => draft.setAccessKeyId(event.target.value)}
             />
@@ -140,9 +138,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
         <Input
           label={m.settings_sync_root()}
           aria-label={m.settings_sync_root()}
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
+          {...IDENTIFIER_INPUT_PROPS}
           value={draft.root}
           onChange={(event) => draft.setRoot(event.target.value)}
         />
@@ -152,9 +148,7 @@ export function SyncConnectionFields({ draft }: { draft: SyncProviderDraft }) {
             <Input
               label={m.settings_sync_username()}
               aria-label={m.settings_sync_username()}
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT_PROPS}
               value={draft.username}
               onChange={(event) => draft.setUsername(event.target.value)}
             />

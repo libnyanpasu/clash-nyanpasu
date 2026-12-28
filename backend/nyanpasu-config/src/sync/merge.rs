@@ -398,40 +398,23 @@ fn known_units_differ(
     right: &PortableDocument,
 ) -> bool {
     let empty = Map::new();
-    let keys: BTreeSet<&String> = left.payload.keys().chain(right.payload.keys()).collect();
-    for key in keys {
+    let keys: BTreeSet<_> = left.payload.keys().chain(right.payload.keys()).collect();
+    keys.into_iter().any(|key| {
+        let (left, right) = (left.payload.get(key), right.payload.get(key));
+        let differs = |inner, left, right| {
+            is_known(kind, key, inner) && normalize(kind, key, left) != normalize(kind, key, right)
+        };
         match shape(kind, key) {
             Shape::Map => {
-                let (left_map, right_map) = (
-                    as_object(left.payload.get(key), &empty),
-                    as_object(right.payload.get(key), &empty),
-                );
-                let inner_keys: BTreeSet<&String> =
-                    left_map.keys().chain(right_map.keys()).collect();
-                for inner in inner_keys {
-                    if !is_known(kind, key, Some(inner)) {
-                        continue;
-                    }
-                    if normalize(kind, key, left_map.get(inner))
-                        != normalize(kind, key, right_map.get(inner))
-                    {
-                        return true;
-                    }
-                }
+                let [left, right] = [left, right].map(|value| as_object(value, &empty));
+                let inner_keys: BTreeSet<_> = left.keys().chain(right.keys()).collect();
+                inner_keys
+                    .into_iter()
+                    .any(|inner| differs(Some(inner.as_str()), left.get(inner), right.get(inner)))
             }
-            Shape::Whole | Shape::Order { .. } => {
-                if !is_known(kind, key, None) {
-                    continue;
-                }
-                if normalize(kind, key, left.payload.get(key))
-                    != normalize(kind, key, right.payload.get(key))
-                {
-                    return true;
-                }
-            }
+            Shape::Whole | Shape::Order { .. } => differs(None, left, right),
         }
-    }
-    false
+    })
 }
 
 pub fn copy_unit(target: &mut PortableDocument, source: &PortableDocument, unit: &str) {
@@ -697,6 +680,104 @@ mod tests {
         );
         assert!(out.conflicts.is_empty());
         assert_eq!(out.local, clash("global", true));
+    }
+
+    fn catalog(items: &[(&str, &str)], order: &[&str]) -> PortableDocument {
+        let items: Map<String, Value> = items
+            .iter()
+            .map(|(uid, name)| ((*uid).to_owned(), json!({"uid": uid, "name": name})))
+            .collect();
+        document(
+            DocumentKind::Profiles,
+            json!({"items": items, "order": order}),
+        )
+    }
+
+    #[test]
+    fn catalog_items_merge_by_id_and_order_never_conflicts() {
+        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
+        let local = catalog(&[("a", "A"), ("b", "B"), ("c", "C")], &["c", "a", "b"]);
+        let remote = catalog(&[("a", "A2"), ("d", "D")], &["d", "a"]);
+        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
+        assert!(out.conflicts.is_empty());
+        assert_eq!(
+            out.local,
+            catalog(&[("a", "A2"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
+        );
+        assert_eq!(out.local, out.remote);
+    }
+
+    #[test]
+    fn a_local_reorder_alone_is_pushed() {
+        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
+        let local = catalog(&[("a", "A"), ("b", "B")], &["b", "a"]);
+        let out = merge(Some(&base), &local, &base, ConflictPolicy::Manual);
+        assert_eq!(out.remote, local);
+        assert!(out.remote_changed && !out.local_changed);
+    }
+
+    #[test]
+    fn modify_delete_is_a_conflict_and_the_order_follows_each_side() {
+        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
+        let local = catalog(&[("a", "A"), ("b", "B2")], &["a", "b"]);
+        let remote = catalog(&[("a", "A")], &["a"]);
+        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
+        assert_eq!(
+            out.conflicts[0].kind,
+            ConflictKind::ModifyDelete {
+                deleted_by: ConflictSide::Remote
+            }
+        );
+        assert_eq!(out.local, local);
+        assert_eq!(out.remote, remote);
+        assert_eq!(out.baseline, base);
+    }
+
+    #[test]
+    fn the_remote_cannot_delete_a_pinned_unit() {
+        let base = catalog(&[("a", "A"), ("b", "B")], &["a", "b"]);
+        let remote = catalog(&[("a", "A")], &["a"]);
+        let pinned = BTreeSet::from(["items/b".to_owned()]);
+        let run = |resolve: &dyn Fn(&UnitConflict) -> Option<ConflictSide>| {
+            merge_document(MergeInput {
+                base: Some(&base),
+                local: &base,
+                remote: &remote,
+                policy: ConflictPolicy::RemoteWins,
+                resolve,
+                pinned: &pinned,
+                decided: &BTreeMap::new(),
+            })
+            .unwrap()
+        };
+        let out = run(&|_| Some(ConflictSide::Remote));
+        assert_eq!(out.conflicts[0].kind, ConflictKind::DeleteActive);
+        assert_eq!(out.local, base);
+        assert!(!out.local_changed);
+
+        let kept = run(&|_| Some(ConflictSide::Local));
+        assert!(kept.conflicts.is_empty());
+        assert_eq!(
+            kept.remote, base,
+            "keeping the active profile restores it remotely"
+        );
+    }
+
+    #[test]
+    fn joining_without_a_base_unions_and_reports_differences() {
+        let local = catalog(&[("a", "A"), ("c", "C")], &["a", "c"]);
+        let remote = catalog(&[("a", "A2"), ("d", "D")], &["d", "a"]);
+        let out = merge(None, &local, &remote, ConflictPolicy::Manual);
+        assert_eq!(out.conflicts.len(), 1);
+        assert_eq!(out.conflicts[0].unit, "items/a");
+        assert_eq!(
+            out.local,
+            catalog(&[("a", "A"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
+        );
+        assert_eq!(
+            out.remote,
+            catalog(&[("a", "A2"), ("c", "C"), ("d", "D")], &["d", "a", "c"])
+        );
     }
 
     #[test]

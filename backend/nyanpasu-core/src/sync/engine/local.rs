@@ -3,75 +3,18 @@ use std::{
     sync::Arc,
 };
 
-use nyanpasu_config::sync::{
-    ObjectId, PortableDocument, canonical_text, portable_profile_files, project_application,
-    project_clash, project_profiles,
-};
+use nyanpasu_config::sync::{ObjectId, canonical_text};
 use nyanpasu_contracts::sync::MAX_OBJECT_BYTES;
 use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
 use nyanpasu_runtime_values::sync::{BlockedItem, SyncBlockedReason};
-use nyanpasu_state_engine::Version;
-use snafu::ResultExt as _;
 
-use super::error::{ApplySnafu, CycleError, DocumentSnafu};
-use crate::sync::{
-    plan::{PortableState, SideItem},
-    ports::{
-        APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, FileChange, PROFILES_ITEM,
-        ProfileCapture, ProfileFiles, ScannedFile, SyncFilePort, SyncPorts, apply_file,
-    },
+use super::error::CycleError;
+use crate::sync::ports::{
+    ApplyError, ApplyOutcome, FileChange, PROFILES_ITEM, ProfileFiles, ScannedFile, SyncFilePort,
+    SyncPorts, apply_file,
 };
 
-pub(super) struct Scan {
-    pub(super) local: PortableState,
-    pub(super) application_version: Version,
-    pub(super) clash_version: Version,
-    pub(super) profiles_version: Version,
-    pub(super) active_profile: Option<String>,
-    profile_files: BTreeSet<String>,
-    /// The full on-disk catalog bytes captured under the same guard as the
-    /// profile files, so a pre-image is a pair that existed.
-    pub(super) profile_document: Vec<u8>,
-    /// Every document this device holds, keyed by logical path.
-    pub(super) documents: BTreeMap<LogicalPath, PortableDocument>,
-    /// The canonical bytes of every local item, keyed by logical path.
-    pub(super) objects: BTreeMap<LogicalPath, Vec<u8>>,
-    /// The codec of every enumerated file, for commit and baseline rows.
-    pub(super) codecs: BTreeMap<LogicalPath, ItemCodec>,
-    pub(super) blocked: Vec<BlockedItem>,
-}
-
-impl Scan {
-    pub(super) fn file(&self, logical: &LogicalPath) -> ScannedFile<'_> {
-        scanned_file(&self.objects, &self.profile_files, logical)
-    }
-
-    pub(super) fn exclude_unreadable(
-        &self,
-        baseline: &mut PortableState,
-        remote: &mut PortableState,
-    ) {
-        for item in &self.blocked {
-            let Ok(key) = LogicalPath::parse(&item.item) else {
-                continue;
-            };
-            if item.reason == SyncBlockedReason::CaseCollision {
-                for state in [&mut *baseline, &mut *remote] {
-                    state.retain(|path, _| !blocks(item, path));
-                }
-            } else {
-                baseline.remove(&key);
-                remote.remove(&key);
-            }
-        }
-    }
-
-    pub(super) fn blocks(&self, path: &LogicalPath) -> bool {
-        self.blocked.iter().any(|item| blocks(item, path))
-    }
-}
-
-fn blocks(item: &BlockedItem, logical: &LogicalPath) -> bool {
+pub(super) fn blocks(item: &BlockedItem, logical: &LogicalPath) -> bool {
     let path = logical.as_str();
     item.item == path
         || (item.reason == SyncBlockedReason::CaseCollision && item.item.eq_ignore_ascii_case(path))
@@ -91,89 +34,6 @@ pub(super) fn scanned_file<'a>(
     }
 }
 
-pub(super) async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
-    let application = ports.portable.application().await.context(ApplySnafu)?;
-    let clash = ports.portable.clash().await.context(ApplySnafu)?;
-    // One guarded read yields the committed catalog, its version and the bytes
-    // of the files it names, so a promoted file can never be paired with the
-    // catalog that preceded it.
-    let profiles = ports
-        .portable
-        .profiles(ProfileCapture::Sync)
-        .await
-        .context(ApplySnafu)?;
-    let (enumeration, enumerated_items) = read_disk_items(ports, None).await?;
-
-    let mut local = PortableState::new();
-    let mut documents = BTreeMap::new();
-    let mut objects = BTreeMap::new();
-    let mut codecs = BTreeMap::new();
-    let projections = [
-        (
-            APPLICATION_ITEM,
-            project_application(&application.state).context(DocumentSnafu)?,
-        ),
-        (
-            CLASH_ITEM,
-            project_clash(&clash.state).context(DocumentSnafu)?,
-        ),
-        (
-            PROFILES_ITEM,
-            project_profiles(&profiles.state).context(DocumentSnafu)?,
-        ),
-    ];
-    for (key, document) in projections {
-        let logical = fixed_key(key);
-        let bytes = document.to_canonical_bytes();
-        objects.insert(logical.clone(), bytes);
-        codecs.insert(logical.clone(), scan_codec(&logical));
-        local.insert(logical.clone(), SideItem::document(document.clone()));
-        documents.insert(logical, document);
-    }
-    let mut blocked = blocked_from(&enumeration);
-    let profile_objects = FileObjects::from_capture(profiles.files);
-    blocked.extend(profile_objects.blocked);
-    for (logical, bytes) in profile_objects.objects {
-        local.insert(
-            logical.clone(),
-            SideItem::present(ObjectId::of(&bytes).as_str()),
-        );
-        codecs.insert(logical.clone(), ItemCodec::Text);
-        objects.insert(logical, bytes);
-    }
-    for (item, read) in enumerated_items {
-        match read {
-            Ok(Some(bytes)) => {
-                local.insert(
-                    item.logical.clone(),
-                    SideItem::present(ObjectId::of(&bytes).as_str()),
-                );
-                codecs.insert(item.logical.clone(), item.codec);
-                objects.insert(item.logical, bytes);
-            }
-            Ok(None) => {}
-            Err(reason) => blocked.push(BlockedItem {
-                item: item.logical.to_string(),
-                reason,
-            }),
-        }
-    }
-    let active = profiles.state.current.as_ref();
-    Ok(Scan {
-        local,
-        application_version: application.version,
-        clash_version: clash.version,
-        profiles_version: profiles.version,
-        active_profile: active.map(|id| id.0.clone()),
-        profile_files: portable_profile_files(&profiles.state),
-        documents,
-        objects,
-        codecs,
-        blocked,
-        profile_document: profiles.document,
-    })
-}
-
 #[derive(Default)]
 pub(super) struct FileObjects {
     pub(super) objects: BTreeMap<LogicalPath, Vec<u8>>,
@@ -188,23 +48,9 @@ impl FileObjects {
         if selected.is_empty() {
             return Ok(Self::default());
         }
-        let (enumeration, items) = read_disk_items(ports, Some(selected)).await?;
-        let mut capture = Self {
-            blocked: blocked_from(&enumeration),
-            ..Self::default()
-        };
-        for (item, read) in items {
-            match read {
-                Ok(Some(bytes)) => {
-                    capture.objects.insert(item.logical, bytes);
-                }
-                Ok(None) => {}
-                Err(reason) => capture.blocked.push(BlockedItem {
-                    item: item.logical.to_string(),
-                    reason,
-                }),
-            }
-        }
+        let (mut skipped, mut capture) = read_disk_items(ports, Some(selected)).await?;
+        skipped.append(&mut capture.blocked);
+        capture.blocked = skipped;
         Ok(capture)
     }
 
@@ -255,12 +101,10 @@ fn canonical_file(bytes: &[u8]) -> Result<Vec<u8>, SyncBlockedReason> {
         .and_then(within_limit)
 }
 
-type EnumeratedItem = (SyncItem, Result<Option<Vec<u8>>, SyncBlockedReason>);
-
-async fn read_disk_items(
+pub(super) async fn read_disk_items(
     ports: &SyncPorts,
     selected_icons: Option<BTreeSet<LogicalPath>>,
-) -> Result<(SyncEnumeration, Vec<EnumeratedItem>), CycleError> {
+) -> Result<(Vec<BlockedItem>, FileObjects), CycleError> {
     let paths = ports.paths.clone();
     let files = Arc::clone(&ports.files);
     nyanpasu_owner_support::blocking::join(
@@ -276,17 +120,27 @@ async fn read_disk_items(
                     reason: error.to_string(),
                 },
             })?;
-            let items: Vec<EnumeratedItem> = enumeration
-                .items
-                .iter()
-                .filter(|item| {
-                    selected_icons
-                        .as_ref()
-                        .is_none_or(|keys| keys.contains(&item.logical))
-                })
-                .map(|item| (item.clone(), read_item(files.as_ref(), item)))
-                .collect();
-            Ok::<_, CycleError>((enumeration, items))
+            let skipped = blocked_from(&enumeration);
+            let mut capture = FileObjects::default();
+            for item in enumeration.items {
+                if selected_icons
+                    .as_ref()
+                    .is_some_and(|keys| !keys.contains(&item.logical))
+                {
+                    continue;
+                }
+                match read_item(files.as_ref(), &item) {
+                    Ok(Some(bytes)) => {
+                        capture.objects.insert(item.logical, bytes);
+                    }
+                    Ok(None) => {}
+                    Err(reason) => capture.blocked.push(BlockedItem {
+                        item: item.logical.to_string(),
+                        reason,
+                    }),
+                }
+            }
+            Ok((skipped, capture))
         })
         .await,
     )
@@ -322,24 +176,6 @@ fn read_item(
 pub(super) fn held_by(document: &LogicalPath, path: &str) -> bool {
     document.as_str() == path
         || (document.as_str() == PROFILES_ITEM && path.starts_with("profiles/"))
-}
-
-pub(super) fn profile_files(
-    scan: &Scan,
-    downloaded: &BTreeMap<LogicalPath, Vec<u8>>,
-) -> ProfileFiles {
-    let scanned = scan
-        .local
-        .iter()
-        .filter_map(|(logical, item)| {
-            let name = logical.as_str().strip_prefix("profiles/")?;
-            Some((
-                name.to_owned(),
-                ObjectId::parse(item.sha256.as_deref()?).ok()?,
-            ))
-        })
-        .collect();
-    stage_profile_files(scanned, downloaded)
 }
 
 pub(super) fn stage_profile_files(
@@ -395,16 +231,6 @@ pub(super) async fn apply_file_blocking(
 
 pub(super) fn fixed_key(key: &str) -> LogicalPath {
     LogicalPath::parse(key).expect("a fixed key is valid")
-}
-
-pub(super) fn scan_codec(logical: &LogicalPath) -> ItemCodec {
-    match logical.as_str() {
-        APPLICATION_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Application),
-        CLASH_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Clash),
-        PROFILES_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Profiles),
-        key if key.starts_with("icons/") => ItemCodec::Binary,
-        _ => ItemCodec::Text,
-    }
 }
 
 fn blocked_from(enumeration: &SyncEnumeration) -> Vec<BlockedItem> {

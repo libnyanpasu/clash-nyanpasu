@@ -295,6 +295,14 @@ pub(super) fn replace_field(document: &mut Map<String, Value>, field: &str, valu
     }
 }
 
+fn repair_field(document: &mut Map<String, Value>, field: &str, value: Option<&Value>) -> bool {
+    if document.get(field) == value {
+        return false;
+    }
+    replace_field(document, field, value);
+    true
+}
+
 /// The portable catalog.
 ///
 /// Items and folders are keyed by id with their order kept beside them, so a
@@ -475,10 +483,7 @@ pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
                 (orig_item.get_mut("config"), rep_item.get("config"))
             {
                 for field in ["transforms", "base"] {
-                    if orig_cfg.get(field) != rep_cfg.get(field) {
-                        replace_field(orig_cfg, field, rep_cfg.get(field));
-                        changed = true;
-                    }
+                    changed |= repair_field(orig_cfg, field, rep_cfg.get(field));
                 }
                 if rep_cfg.get("type").and_then(Value::as_str) == Some("composition") {
                     changed |= repair_contributors(orig_cfg, rep_cfg);
@@ -490,26 +495,17 @@ pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
         }
     }
 
-    if !emptied.is_empty()
-        && let Some(new_order) = repaired.payload.get(ITEM_ORDER)
-        && document.payload.contains_key(ITEM_ORDER)
-        && document.payload.get(ITEM_ORDER) != Some(new_order)
-    {
-        document
-            .payload
-            .insert(ITEM_ORDER.to_owned(), new_order.clone());
-        changed = true;
-    }
-
-    if global_dropped
-        && let Some(new_global) = repaired.payload.get(GLOBAL_TRANSFORMS)
-        && document.payload.contains_key(GLOBAL_TRANSFORMS)
-        && document.payload.get(GLOBAL_TRANSFORMS) != Some(new_global)
-    {
-        document
-            .payload
-            .insert(GLOBAL_TRANSFORMS.to_owned(), new_global.clone());
-        changed = true;
+    for (field, affected) in [
+        (ITEM_ORDER, !emptied.is_empty()),
+        (GLOBAL_TRANSFORMS, global_dropped),
+        (FOLDER_ORDER, !report.folders.dropped_folders.is_empty()),
+    ] {
+        if affected
+            && document.payload.contains_key(field)
+            && let Some(value) = repaired.payload.get(field)
+        {
+            changed |= repair_field(&mut document.payload, field, Some(value));
+        }
     }
 
     if let (Some(Value::Object(folders)), Some(Value::Object(repaired_folders))) = (
@@ -521,37 +517,19 @@ pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
             folders.retain(|id, _| repaired_folders.contains_key(id));
             changed |= folders.len() != before;
         }
-        for (folder_id, _) in &report.folders.dropped_members {
-            if let (Some(Value::Object(orig_folder)), Some(Value::Object(rep_folder))) = (
-                folders.get_mut(&folder_id.0),
-                repaired_folders.get(&folder_id.0),
-            ) && orig_folder.get("members") != rep_folder.get("members")
+        let members = report
+            .folders
+            .dropped_members
+            .iter()
+            .map(|(id, _)| (id, "members"));
+        let names = report.folders.renamed.iter().map(|id| (id, "name"));
+        for (id, field) in members.chain(names) {
+            if let (Some(Value::Object(folder)), Some(Value::Object(repaired_folder))) =
+                (folders.get_mut(&id.0), repaired_folders.get(&id.0))
             {
-                replace_field(orig_folder, "members", rep_folder.get("members"));
-                changed = true;
+                changed |= repair_field(folder, field, repaired_folder.get(field));
             }
         }
-        for folder_id in &report.folders.renamed {
-            if let (Some(Value::Object(orig_folder)), Some(Value::Object(rep_folder))) = (
-                folders.get_mut(&folder_id.0),
-                repaired_folders.get(&folder_id.0),
-            ) && orig_folder.get("name") != rep_folder.get("name")
-            {
-                replace_field(orig_folder, "name", rep_folder.get("name"));
-                changed = true;
-            }
-        }
-    }
-
-    if !report.folders.dropped_folders.is_empty()
-        && let Some(new_folder_order) = repaired.payload.get(FOLDER_ORDER)
-        && document.payload.contains_key(FOLDER_ORDER)
-        && document.payload.get(FOLDER_ORDER) != Some(new_folder_order)
-    {
-        document
-            .payload
-            .insert(FOLDER_ORDER.to_owned(), new_folder_order.clone());
-        changed = true;
     }
 
     changed |= repair_proxy_group_layouts(

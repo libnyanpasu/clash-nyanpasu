@@ -12,22 +12,9 @@ fn path(value: &str) -> LogicalPath {
 
 fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
     let file = |uid: &str, transform: &str| {
-        json!({
-            "uid": uid, "name": uid, "type": "config", "config": {
-                "type": "file", "transforms": [transform], "source": {
-                    "type": "local", "binding": {"type": "managed", "file": format!("{uid}.yaml")}
-                }
-            }
-        })
-    };
-    let transform = |uid: &str| {
-        json!({
-            "uid": uid, "name": uid, "type": "transform", "transform": {
-                "type": "script", "runtime": "lua", "source": {
-                    "type": "local", "binding": {"type": "managed", "file": format!("{uid}.lua")}
-                }
-            }
-        })
+        let mut row = file_profile(uid, &format!("{uid}.yaml"));
+        row["config"]["transforms"] = json!([transform]);
+        row
     };
     let profiles: Profiles = serde_json::from_value(json!({
         "items": [
@@ -38,11 +25,11 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
             file("base", "base-step"),
             file("contributor", "contributor-step"),
             file("other", "other-step"),
-            transform("composition-step"),
-            transform("base-step"),
-            transform("contributor-step"),
-            transform("other-step"),
-            transform("global-step")
+            transform_profile("composition-step", "composition-step"),
+            transform_profile("base-step", "base-step"),
+            transform_profile("contributor-step", "contributor-step"),
+            transform_profile("other-step", "other-step"),
+            transform_profile("global-step", "global-step")
         ],
         "global_transforms": ["global-step"]
     }))
@@ -148,26 +135,20 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
 }
 
 #[test]
-fn restoring_active_composition_transforms_plans_to_publish_their_references_and_files() {
-    check_transform_deletions(
-        Some("composition"),
-        &[
-            "composition-step",
-            "base-step",
-            "contributor-step",
-            "global-step",
-        ],
-    );
-}
-
-#[test]
-fn restoring_selected_file_transforms_only_plans_to_publish_its_runtime_dependencies() {
-    check_transform_deletions(Some("base"), &["base-step", "global-step"]);
-}
-
-#[test]
-fn restoring_transforms_in_bare_mode_only_plans_to_publish_globals() {
-    check_transform_deletions(None, &["global-step"]);
+fn restoring_transforms_publishes_the_runtime_references_and_files() {
+    let composition = [
+        "composition-step",
+        "base-step",
+        "contributor-step",
+        "global-step",
+    ];
+    for (active, expected) in [
+        (Some("composition"), composition.as_slice()),
+        (Some("base"), &["base-step", "global-step"]),
+        (None, &["global-step"]),
+    ] {
+        check_transform_deletions(active, expected);
+    }
 }
 
 fn file_profile(uid: &str, name: &str) -> serde_json::Value {
@@ -175,6 +156,16 @@ fn file_profile(uid: &str, name: &str) -> serde_json::Value {
         "uid": uid, "name": uid, "type": "config", "config": {
             "type": "file", "source": {
                 "type": "local", "binding": {"type": "managed", "file": name}
+            }
+        }
+    })
+}
+
+fn transform_profile(uid: &str, name: &str) -> serde_json::Value {
+    json!({
+        "uid": uid, "name": name, "type": "transform", "transform": {
+            "type": "script", "runtime": "lua", "source": {
+                "type": "local", "binding": {"type": "managed", "file": format!("{uid}.lua")}
             }
         }
     })
@@ -250,13 +241,6 @@ fn detached_active_dependencies_stay_open_until_restored() {
             ], "transforms": ["step"]
         }
     });
-    let step = json!({
-        "uid": "step", "name": "Step", "type": "transform", "transform": {
-            "type": "script", "runtime": "lua", "source": {
-                "type": "local", "binding": {"type": "managed", "file": "step.lua"}
-            }
-        }
-    });
     let survivor = file_profile("survivor", "survivor.yaml");
     let unrelated = file_profile("unrelated", "unrelated.yaml");
     let with_step = |mut row: serde_json::Value| {
@@ -270,7 +254,7 @@ fn detached_active_dependencies_stay_open_until_restored() {
             file_profile("contributor", "contributor.yaml"),
             with_step(survivor.clone()),
             with_step(unrelated.clone()),
-            step,
+            transform_profile("step", "Step"),
         ],
         &["step"],
     );

@@ -6,6 +6,7 @@ import { m } from '@/paraglide/messages'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type {
+  ProviderConfig,
   SnapshotSummary,
   SyncDevice,
   SyncRunView,
@@ -70,6 +71,13 @@ const SYNCED: SyncStatus = {
   last_success_at: Math.floor(Date.now() / 1000) - 120,
   last_changes: { pushed: 2, pulled: 1, merged: 0 },
 }
+
+const WEBDAV = {
+  kind: 'webdav',
+  endpoint: 'https://dav.example.com/',
+  root: '/sync',
+  username: 'alice',
+} as const
 
 const EMPTY_SECRETS = { password: null, secret_access_key: null }
 
@@ -257,6 +265,53 @@ const calls = (
   method: string,
 ) => testRpc.invoke.mock.calls.filter(([name]) => name === method)
 
+function mountCredentialSetup(
+  onTestFinished: TestContext['onTestFinished'],
+  provider: ProviderConfig,
+  credentialsPresent: boolean,
+) {
+  return mount(onTestFinished, {
+    get_sync_settings: (): SyncSettingsView => ({
+      ...SETUP,
+      settings: { ...SETUP.settings, provider },
+      credentials_present: credentialsPresent,
+    }),
+    test_sync_connection: () => ({ head: null }),
+    configure_sync: () => null,
+    enable_sync: () => FIRST_CYCLE,
+  })
+}
+
+async function expectConnectionRequests(
+  { view, testRpc }: Awaited<ReturnType<typeof mount>>,
+  request: object,
+) {
+  await view
+    .getByRole('button', { name: m.settings_sync_test_connection() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_test_empty()))
+    .toBeVisible()
+
+  await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+  await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+
+  for (const method of ['test_sync_connection', 'configure_sync']) {
+    expect.soft(calls(testRpc, method)[0]?.[1], method).toMatchObject(request)
+  }
+}
+
+function credentialStatus(
+  view: Awaited<ReturnType<typeof mount>>['view'],
+  present: boolean,
+) {
+  return view.getByText(
+    present
+      ? m.settings_sync_credentials_present()
+      : m.settings_sync_credentials_absent(),
+  )
+}
+
 test('sync that is off offers setup rather than a switch', async ({
   onTestFinished,
 }) => {
@@ -352,69 +407,32 @@ test.for([
     { username, password, credentialsPresent, secrets },
     { onTestFinished },
   ) => {
-    const provider = {
-      kind: 'webdav',
-      endpoint: 'https://dav.example.com/',
-      root: '/sync',
-      username,
-    } as const
-    const { view, testRpc } = await mount(onTestFinished, {
-      get_sync_settings: (): SyncSettingsView => ({
-        ...SETUP,
-        settings: { ...SETUP.settings, provider },
-        credentials_present: credentialsPresent,
-      }),
-      test_sync_connection: () => ({ head: null }),
-      configure_sync: () => null,
-      enable_sync: () => FIRST_CYCLE,
-    })
+    const provider = { ...WEBDAV, username }
+    const setup = await mountCredentialSetup(
+      onTestFinished,
+      provider,
+      credentialsPresent,
+    )
+    const { view } = setup
 
     if (password) {
       await view.getByLabelText(m.settings_sync_password()).fill(password)
     }
 
-    await view
-      .getByRole('button', { name: m.settings_sync_test_connection() })
-      .click()
-    await expect
-      .element(view.getByText(m.settings_sync_test_empty()))
-      .toBeVisible()
-
-    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
-    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
-
-    for (const method of ['test_sync_connection', 'configure_sync']) {
-      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
-        settings: { provider },
-        secrets,
-      })
-    }
+    await expectConnectionRequests(setup, {
+      settings: { provider },
+      secrets,
+    })
   },
 )
 
 test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
   onTestFinished,
 }) => {
-  const savedProvider = {
-    kind: 'webdav',
-    endpoint: 'https://dav.example.com/',
-    root: '/sync',
-    username: 'alice',
-  } as const
-  const { view, testRpc } = await mount(onTestFinished, {
-    get_sync_settings: (): SyncSettingsView => ({
-      ...SETUP,
-      settings: { ...SETUP.settings, provider: savedProvider },
-      credentials_present: true,
-    }),
-    test_sync_connection: () => ({ head: null }),
-    configure_sync: () => null,
-    enable_sync: () => FIRST_CYCLE,
-  })
+  const setup = await mountCredentialSetup(onTestFinished, WEBDAV, true)
+  const { view } = setup
 
-  await expect
-    .element(view.getByText(m.settings_sync_credentials_present()))
-    .toBeVisible()
+  await expect.element(credentialStatus(view, true)).toBeVisible()
 
   await view.getByLabelText(m.settings_sync_password()).fill('typed-password')
   await view
@@ -422,29 +440,13 @@ test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
     .click()
   await view.getByLabelText(m.settings_sync_secret_key()).fill('typed-key')
 
-  await expect
-    .element(view.getByText(m.settings_sync_credentials_absent()))
-    .toBeVisible()
-  expect(
-    view.getByText(m.settings_sync_credentials_present()).query(),
-  ).toBeNull()
+  await expect.element(credentialStatus(view, false)).toBeVisible()
+  expect(credentialStatus(view, true).query()).toBeNull()
 
-  await view
-    .getByRole('button', { name: m.settings_sync_test_connection() })
-    .click()
-  await expect
-    .element(view.getByText(m.settings_sync_test_empty()))
-    .toBeVisible()
-
-  await view.getByRole('button', { name: m.settings_sync_enable() }).click()
-  await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
-
-  for (const method of ['test_sync_connection', 'configure_sync']) {
-    expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
-      settings: { provider: { kind: 's3' } },
-      secrets: { password: null, secret_access_key: 'typed-key' },
-    })
-  }
+  await expectConnectionRequests(setup, {
+    settings: { provider: { kind: 's3' } },
+    secrets: { password: null, secret_access_key: 'typed-key' },
+  })
 })
 
 test.for([
@@ -475,26 +477,10 @@ test.for([
 ])(
   'WebDAV with saved credentials $scenario',
   async ({ field, nextValue, secrets }, { onTestFinished }) => {
-    const savedProvider = {
-      kind: 'webdav',
-      endpoint: 'https://dav.example.com/',
-      root: '/sync',
-      username: 'alice',
-    } as const
-    const { view, testRpc } = await mount(onTestFinished, {
-      get_sync_settings: (): SyncSettingsView => ({
-        ...SETUP,
-        settings: { ...SETUP.settings, provider: savedProvider },
-        credentials_present: true,
-      }),
-      test_sync_connection: () => ({ head: null }),
-      configure_sync: () => null,
-      enable_sync: () => FIRST_CYCLE,
-    })
+    const setup = await mountCredentialSetup(onTestFinished, WEBDAV, true)
+    const { view } = setup
 
-    await expect
-      .element(view.getByText(m.settings_sync_credentials_present()))
-      .toBeVisible()
+    await expect.element(credentialStatus(view, true)).toBeVisible()
 
     const label =
       field === 'endpoint'
@@ -502,31 +488,11 @@ test.for([
         : m.settings_sync_username()
     await view.getByRole('textbox', { name: label }).fill(nextValue)
 
-    await expect
-      .element(
-        view.getByText(
-          secrets === null
-            ? m.settings_sync_credentials_present()
-            : m.settings_sync_credentials_absent(),
-        ),
-      )
-      .toBeVisible()
+    await expect.element(credentialStatus(view, secrets === null)).toBeVisible()
 
-    await view
-      .getByRole('button', { name: m.settings_sync_test_connection() })
-      .click()
-    await expect
-      .element(view.getByText(m.settings_sync_test_empty()))
-      .toBeVisible()
-
-    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
-    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
-
-    for (const method of ['test_sync_connection', 'configure_sync']) {
-      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
-        secrets,
-      })
-    }
+    await expectConnectionRequests(setup, {
+      secrets,
+    })
   },
 )
 
@@ -592,16 +558,12 @@ test.for([
       access_key_id: 'AKIA123',
       virtual_host_style: false,
     } as const
-    const { view, testRpc } = await mount(onTestFinished, {
-      get_sync_settings: (): SyncSettingsView => ({
-        ...SETUP,
-        settings: { ...SETUP.settings, provider },
-        credentials_present: credentialsPresent,
-      }),
-      test_sync_connection: () => ({ head: null }),
-      configure_sync: () => null,
-      enable_sync: () => FIRST_CYCLE,
-    })
+    const setup = await mountCredentialSetup(
+      onTestFinished,
+      provider,
+      credentialsPresent,
+    )
+    const { view } = setup
 
     if (endpoint !== undefined) {
       await view.getByLabelText(m.settings_sync_endpoint()).fill(endpoint)
@@ -610,38 +572,18 @@ test.for([
       await view.getByLabelText(m.settings_sync_access_key()).fill(accessKeyId)
     }
 
-    await expect
-      .element(
-        view.getByText(
-          secrets === null
-            ? m.settings_sync_credentials_present()
-            : m.settings_sync_credentials_absent(),
-        ),
-      )
-      .toBeVisible()
+    await expect.element(credentialStatus(view, secrets === null)).toBeVisible()
 
-    await view
-      .getByRole('button', { name: m.settings_sync_test_connection() })
-      .click()
-    await expect
-      .element(view.getByText(m.settings_sync_test_empty()))
-      .toBeVisible()
-
-    await view.getByRole('button', { name: m.settings_sync_enable() }).click()
-    await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
-
-    for (const method of ['test_sync_connection', 'configure_sync']) {
-      expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
-        settings: {
-          provider: {
-            ...provider,
-            endpoint: endpoint === '' ? null : (endpoint ?? provider.endpoint),
-            access_key_id: accessKeyId ?? provider.access_key_id,
-          },
+    await expectConnectionRequests(setup, {
+      settings: {
+        provider: {
+          ...provider,
+          endpoint: endpoint === '' ? null : (endpoint ?? provider.endpoint),
+          access_key_id: accessKeyId ?? provider.access_key_id,
         },
-        secrets,
-      })
-    }
+      },
+      secrets,
+    })
   },
 )
 

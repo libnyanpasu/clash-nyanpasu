@@ -848,25 +848,19 @@ impl super::NyanpasuClient {
         self.inner.sync_status.subscribe()
     }
 
-    async fn read_sync_settings<T>(
-        &self,
-        query: impl AsyncFnOnce(&SyncClient) -> Result<T, sync::client::Error>,
-    ) -> Result<T, Error> {
-        query(self.sync()).await.context(SettingsSnafu)
-    }
-
     /// Settings, whether credentials exist, and the compiled provider kinds.
     ///
     /// # Errors
     ///
+    /// [`Error::Settings`] when settings cannot be read.
     pub async fn sync_settings(&self) -> Result<sync::SettingsReply, Error> {
-        self.read_sync_settings(SyncClient::settings).await
+        self.sync().settings().await.context(SettingsSnafu)
     }
 
     pub async fn sync_provider_kinds(
         &self,
     ) -> Result<Vec<nyanpasu_contracts::sync::ProviderKind>, Error> {
-        self.read_sync_settings(SyncClient::provider_kinds).await
+        self.sync().provider_kinds().await.context(SettingsSnafu)
     }
 
     /// Open conflicts with both values.

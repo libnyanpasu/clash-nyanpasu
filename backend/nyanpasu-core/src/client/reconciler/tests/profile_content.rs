@@ -92,20 +92,23 @@ async fn capture_during_document_write(outcome: DocumentWrite) {
     materialization
         .expect_complete()
         .returning(move |prepared| port.complete(prepared));
-    let shutdown = CancellationToken::new();
-    let tasks = TaskTracker::new();
     let materialization = Arc::new(materialization);
-    let mut client = ProfilesClient::new(
-        MutationCoordinator::isolated(),
-        document.clone(),
-        fs.clone(),
-        Arc::new(MockSubscriptionFetcher::new()),
-        materialization.clone(),
-        shutdown.clone(),
-        &tasks,
-    )
-    .await
-    .unwrap();
+    let start_profiles = async |shutdown: &CancellationToken, tasks: &TaskTracker| {
+        ProfilesClient::new(
+            MutationCoordinator::isolated(),
+            document.clone(),
+            fs.clone(),
+            Arc::new(MockSubscriptionFetcher::new()),
+            materialization.clone(),
+            shutdown.clone(),
+            tasks,
+        )
+        .await
+        .unwrap()
+    };
+    let mut shutdown = CancellationToken::new();
+    let mut tasks = TaskTracker::new();
+    let mut client = start_profiles(&shutdown, &tasks).await;
     assert!(replays.try_recv().unwrap().degradations.is_empty());
     let mut initial = Profiles::default();
     initial.append_item(profiles::file_config_item("selected"));
@@ -205,23 +208,13 @@ async fn capture_during_document_write(outcome: DocumentWrite) {
         assert_profile_recovery_required(&client).await;
         std::fs::rename(saved_catalog, &catalog_dir).unwrap();
 
-        let restart_shutdown = CancellationToken::new();
-        let restart_tasks = TaskTracker::new();
         if matches!(outcome, DocumentWrite::FailRecovery { restart: true }) {
             shutdown.cancel();
             tasks.close();
             tasks.wait().await;
-            client = ProfilesClient::new(
-                MutationCoordinator::isolated(),
-                document.clone(),
-                fs.clone(),
-                Arc::new(MockSubscriptionFetcher::new()),
-                materialization,
-                restart_shutdown.clone(),
-                &restart_tasks,
-            )
-            .await
-            .unwrap();
+            shutdown = CancellationToken::new();
+            tasks = TaskTracker::new();
+            client = start_profiles(&shutdown, &tasks).await;
             assert!(!replays.try_recv().unwrap().degradations.is_empty());
             assert_profile_recovery_required(&client).await;
         }
@@ -272,36 +265,34 @@ async fn capture_during_document_write(outcome: DocumentWrite) {
             std::fs::read_to_string(&untracked).unwrap(),
             "proxies: []\n"
         );
-        restart_shutdown.cancel();
-        restart_tasks.close();
-        restart_tasks.wait().await;
-    } else if fails {
-        let (version, inputs) = captured.unwrap();
-        assert!(matches!(
-            result,
-            Err(nyanpasu_runtime_values::profiles::ProfilesError::Commit {
-                source: nyanpasu_runtime_values::mutation::CommitAborted::WriteConfig { .. },
-                ..
-            })
-        ));
-        std::fs::rename(saved_catalog, &catalog_dir).unwrap();
-        assert_eq!(version, before_version);
-        assert_eq!(inputs.profiles.revision(), before.revision());
-        assert_eq!(
-            inputs.content.0["selected.yaml"].as_ref().unwrap(),
-            "proxies: []\n# old\n"
-        );
-        assert_eq!(std::fs::read(&document).unwrap(), old_document);
     } else {
         let (version, inputs) = captured.unwrap();
-        let report = result.unwrap();
-        assert_eq!(version, report.version);
-        assert_eq!(inputs.profiles.revision(), report.snapshot.revision());
+        let (expected_version, expected_revision, expected_content) = if fails {
+            assert!(matches!(
+                result,
+                Err(ProfilesError::Commit {
+                    source: CommitAborted::WriteConfig { .. },
+                    ..
+                })
+            ));
+            std::fs::rename(saved_catalog, &catalog_dir).unwrap();
+            assert_eq!(std::fs::read(&document).unwrap(), old_document);
+            (before_version, before.revision(), "proxies: []\n# old\n")
+        } else {
+            let report = result.unwrap();
+            assert_ne!(std::fs::read(&document).unwrap(), old_document);
+            (
+                report.version,
+                report.snapshot.revision(),
+                "proxies: []\n# new\n",
+            )
+        };
+        assert_eq!(version, expected_version);
+        assert_eq!(inputs.profiles.revision(), expected_revision);
         assert_eq!(
-            inputs.content.0["selected.yaml"].as_ref().unwrap(),
-            "proxies: []\n# new\n"
+            inputs.content.0["selected.yaml"].as_deref(),
+            Ok(expected_content)
         );
-        assert_ne!(std::fs::read(&document).unwrap(), old_document);
     }
     shutdown.cancel();
     tasks.close();

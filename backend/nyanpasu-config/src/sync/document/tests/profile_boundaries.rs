@@ -46,8 +46,16 @@ fn a_catalog_from_the_vault_cannot_bind_a_profile_to_a_local_path() {
 
 #[test]
 fn applying_a_remote_catalog_keeps_device_state_by_profile_id() {
-    let catalog = catalog();
+    let mut catalog = catalog();
+    for uid in ["rRemote", "lLocal"] {
+        catalog.proxy_group_layouts.insert(
+            crate::profile::ProfileId(uid.to_owned()),
+            crate::profile::ProxyGroupLayout::default(),
+        );
+    }
     let mut remote = project_profiles(&catalog).unwrap();
+    let layouts = &mut remote.payload["proxy_group_layouts"];
+    *layouts = json!({"lLocal": layouts["lLocal"], "rRemote": layouts["rRemote"]});
     remote.payload["items"]["rRemote"]["name"] = json!("Renamed");
     remote.payload["items"].as_object_mut().unwrap().insert(
         "nNew".to_owned(),
@@ -58,6 +66,12 @@ fn applying_a_remote_catalog_keeps_device_state_by_profile_id() {
 
     let applied = apply_profiles(&catalog, &remote).unwrap();
     let value = serde_json::to_value(&applied).unwrap();
+    let layout_ids: Vec<_> = applied
+        .proxy_group_layouts
+        .keys()
+        .map(|id| id.0.as_str())
+        .collect();
+    assert_eq!(layout_ids, ["lLocal", "rRemote"]);
     assert_eq!(applied.revision(), 7);
     assert_eq!(value["current"], json!("rRemote"));
     assert_eq!(value["items"][0]["uid"], json!("nNew"));

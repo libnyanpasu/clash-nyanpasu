@@ -2,16 +2,14 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import Icons from 'unplugin-icons/vite'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
-import { createHtmlPlugin } from 'vite-plugin-html'
-import svgr from 'vite-plugin-svgr'
 import tailwindPlugin from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import legacy from '@vitejs/plugin-legacy'
 import react from '@vitejs/plugin-react'
 import splitWhereCombinators from './postcss/split-where-combinators.js'
 import { paraglidePlugins } from './vite-paraglide.ts'
+import { appIcons, reactSvg } from './vite-svg.ts'
 import { reactOptions } from './vite.config.react.ts'
 
 const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
@@ -116,17 +114,21 @@ export default defineConfig(({ command, mode }) => {
           'web.url.can-parse',
         ],
       }),
-      createHtmlPlugin({
-        inject: {
-          data: {
-            title: 'Clash Nyanpasu',
-            injectScript:
-              mode === 'development'
-                ? '<script src="https://unpkg.com/react-scan/dist/auto.global.js"></script>'
-                : '',
+      isDev &&
+        mode === 'development' && {
+          name: 'nyanpasu-react-scan',
+          transformIndexHtml() {
+            return [
+              {
+                tag: 'script',
+                attrs: {
+                  src: 'https://unpkg.com/react-scan/dist/auto.global.js',
+                },
+                injectTo: 'head',
+              },
+            ]
           },
         },
-      }),
       tanstackRouter({
         target: 'react',
         autoCodeSplitting: true,
@@ -134,16 +136,9 @@ export default defineConfig(({ command, mode }) => {
         generatedRouteTree: `src/route-tree.gen.ts`,
         routeFileIgnorePattern: '_modules',
       }),
-      svgr({
-        svgrOptions: { jsxRuntime: 'automatic', prettier: false },
-        oxcOptions: {
-          jsx: { runtime: 'automatic' },
-        },
-      }),
+      reactSvg(),
       react(reactOptions),
-      Icons({
-        compiler: 'jsx', // or 'solid'
-      }),
+      appIcons(),
       paraglidePlugins(),
       ...(precompressGzipPlugin(GZIP_MODE)
         ? [precompressGzipPlugin(GZIP_MODE)!]

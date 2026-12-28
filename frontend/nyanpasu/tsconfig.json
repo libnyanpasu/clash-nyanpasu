@@ -7,7 +7,7 @@
       "@root/*": ["../../*"],
       "~/*": ["./*"],
     },
-    "types": ["unplugin-icons/types/react", "vite-plugin-svgr/client"],
+    "types": ["unplugin-icons/types/react"],
   },
   "include": ["src"],
 }

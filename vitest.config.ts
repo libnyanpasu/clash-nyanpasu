@@ -1,9 +1,9 @@
 import path from 'node:path'
-import svgr from 'vite-plugin-svgr'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
 import { paraglidePlugins } from './frontend/nyanpasu/vite-paraglide.ts'
+import { appIcons, reactSvg } from './frontend/nyanpasu/vite-svg.ts'
 import { reactOptions } from './frontend/nyanpasu/vite.config.react.ts'
 
 const nyanpasuRoot = path.resolve('frontend/nyanpasu')
@@ -27,15 +27,7 @@ export default defineConfig({
   define: {
     IS_NIGHTLY: false,
   },
-  plugins: [
-    svgr({
-      svgrOptions: { jsxRuntime: 'automatic', prettier: false },
-      oxcOptions: {
-        jsx: { runtime: 'automatic' },
-      },
-    }),
-    paraglidePlugins(),
-  ],
+  plugins: [reactSvg(), appIcons(), paraglidePlugins()],
   test: {
     projects: [
       {

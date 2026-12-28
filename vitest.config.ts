@@ -1,9 +1,9 @@
 import path from 'node:path'
 import svgr from 'vite-plugin-svgr'
 import { defineConfig } from 'vitest/config'
-import { paraglideVitePlugin } from '@inlang/paraglide-js'
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
+import { paraglidePlugins } from './frontend/nyanpasu/vite-paraglide.ts'
 import { reactOptions } from './frontend/nyanpasu/vite.config.react.ts'
 
 const nyanpasuRoot = path.resolve('frontend/nyanpasu')
@@ -34,11 +34,7 @@ export default defineConfig({
         jsx: { runtime: 'automatic' },
       },
     }),
-    paraglideVitePlugin({
-      project: path.resolve(nyanpasuRoot, 'project.inlang'),
-      outdir: path.resolve(nyanpasuRoot, 'src/paraglide'),
-      strategy: ['custom-extension', 'baseLocale'],
-    }),
+    paraglidePlugins(),
   ],
   test: {
     projects: [

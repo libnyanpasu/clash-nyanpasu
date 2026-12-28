@@ -6,12 +6,12 @@ import Icons from 'unplugin-icons/vite'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
 import { createHtmlPlugin } from 'vite-plugin-html'
 import svgr from 'vite-plugin-svgr'
-import { paraglideVitePlugin } from '@inlang/paraglide-js'
 import tailwindPlugin from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import legacy from '@vitejs/plugin-legacy'
 import react from '@vitejs/plugin-react'
 import splitWhereCombinators from './postcss/split-where-combinators.js'
+import { paraglidePlugins } from './vite-paraglide.ts'
 import { reactOptions } from './vite.config.react.ts'
 
 const IS_NIGHTLY = process.env.NIGHTLY?.toLowerCase() === 'true'
@@ -144,15 +144,7 @@ export default defineConfig(({ command, mode }) => {
       Icons({
         compiler: 'jsx', // or 'solid'
       }),
-      paraglideVitePlugin({
-        project: './project.inlang',
-        outdir: './src/paraglide',
-        // `custom-extension` reports the locale cached from a previous run and
-        // returns undefined on a first launch, so `baseLocale` has to terminate
-        // the chain. `LanguageProvider` then applies the system-derived
-        // language the backend resolved.
-        strategy: ['custom-extension', 'baseLocale'],
-      }),
+      paraglidePlugins(),
       ...(precompressGzipPlugin(GZIP_MODE)
         ? [precompressGzipPlugin(GZIP_MODE)!]
         : []),

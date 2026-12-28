@@ -10,8 +10,8 @@ use std::sync::Arc;
 use nyanpasu_contracts::{
     auth::SecretString,
     sync::{
-        ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory,
-        SyncSettings,
+        ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore,
+        RemoteStoreFactory, SyncSettings,
     },
 };
 use nyanpasu_runtime_values::{
@@ -238,6 +238,17 @@ impl SyncActor {
         result
     }
 
+    async fn open_remote(
+        adapters: Arc<dyn RemoteStoreFactory>,
+        settings: SyncSettings,
+        secrets: ProviderSecrets,
+    ) -> Result<Arc<dyn RemoteStore>, SyncFailure> {
+        nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || open_store(&adapters, &settings, &secrets)).await,
+        )
+        .map_err(|error| to_failure(&error))
+    }
+
     async fn run_once(state: &mut State) -> Result<CycleReport, SyncFailure> {
         let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
         if !state.settings.enabled {
@@ -249,8 +260,7 @@ impl SyncActor {
             });
         }
         let secrets = Self::secrets(state, &state.settings).await?;
-        let store =
-            open_store(&adapters, &state.settings, &secrets).map_err(|error| to_failure(&error))?;
+        let store = Self::open_remote(adapters, state.settings.clone(), secrets).await?;
         let mut status = state.status.clone();
         status.availability = SyncAvailability::Enabled;
         let report = run_cycle(super::engine::CycleInput {
@@ -293,13 +303,12 @@ impl SyncActor {
     }
 
     async fn list_devices(state: &State) -> Result<Vec<SyncDevice>, SyncFailure> {
-        let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
+        let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
         if !state.settings.enabled {
             return Err(SyncFailure::NotConfigured);
         }
         let secrets = Self::secrets(state, &state.settings).await?;
-        let store =
-            open_store(adapters, &state.settings, &secrets).map_err(|error| to_failure(&error))?;
+        let store = Self::open_remote(adapters, state.settings.clone(), secrets).await?;
         let commits = list_commits(store.as_ref())
             .await
             .map_err(|error| to_failure(&error))?;
@@ -529,13 +538,12 @@ impl Actor for SyncActor {
                 reply,
             } => {
                 let result = async {
-                    let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
+                    let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
                     let secrets = match secrets {
                         Some(secrets) => secrets,
                         None => Self::secrets(state, &settings).await?,
                     };
-                    let store = open_store(adapters, &settings, &secrets)
-                        .map_err(|error| to_failure(&error))?;
+                    let store = Self::open_remote(adapters, settings, secrets).await?;
                     Self::describe_endpoint(store.as_ref()).await
                 }
                 .await;

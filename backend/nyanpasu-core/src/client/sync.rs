@@ -25,15 +25,18 @@ use crate::{
     client::{
         application::ApplicationClient, clash_config::ClashConfigClient, profiles::ProfilesClient,
     },
-    state::{application::ApplicationSnapshot, mutation::ports::Attribution},
+    state::{
+        application::ApplicationSnapshot, mutation::ports::Attribution,
+        profiles::actor::ApplySyncedFileRequest,
+    },
     sync::{
         self, SyncFailure,
         client::SyncClient,
         engine::CycleReport,
         ports::{
             ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, FileChange,
-            PortableStatePort, SnapshotContents, SnapshotSummary, SyncFilePort, SyncPorts,
-            SyncSnapshotPort, SyncStatusSink,
+            PortableStatePort, ProfileCapture, SnapshotContents, SnapshotSummary, SyncFilePort,
+            SyncPorts, SyncSnapshotPort, SyncStatusSink,
         },
         settings::{FileSyncSettingsStore, SyncSettingsStore},
         state::open_or_unavailable,
@@ -143,7 +146,7 @@ impl PortableStatePort for OwnerStatePort {
     /// Reads the catalog, its version and its portable files under the content
     /// read guard, so a file promoted by an in-flight write cannot be paired
     /// with the catalog that preceded it.
-    async fn profiles(&self) -> Result<CommittedProfiles, ApplyError> {
+    async fn profiles(&self, capture: ProfileCapture) -> Result<CommittedProfiles, ApplyError> {
         let reader = self.profiles.content_reader();
         let paths = self.paths.clone();
         nyanpasu_owner_support::blocking::join(
@@ -152,15 +155,20 @@ impl PortableStatePort for OwnerStatePort {
                     tokio::task::spawn_blocking(move || {
                         let state = versioned.state.clone();
                         let version = versioned.version;
-                        let document =
-                            read_bytes(paths.profiles_path().as_std_path())?.unwrap_or_default();
-                        let mut files = std::collections::BTreeMap::new();
-                        for file in nyanpasu_config::sync::portable_profile_files(&state) {
-                            let path = paths.app_profiles_dir().join(&file);
-                            if let Some(bytes) = read_bytes(path.as_std_path())? {
-                                files.insert(file, bytes);
+                        let document = match capture {
+                            ProfileCapture::Sync => {
+                                read_bytes(paths.profiles_path().as_std_path())?.unwrap_or_default()
                             }
-                        }
+                            _ => Vec::new(),
+                        };
+                        let files = nyanpasu_config::sync::portable_profile_files(&state)
+                            .into_iter()
+                            .filter(|file| capture.includes(file))
+                            .filter_map(|file| {
+                                let path = paths.app_profiles_dir().join(&file);
+                                Some((file, read_bytes(path.as_std_path()).transpose()?))
+                            })
+                            .collect();
                         Ok(CommittedProfiles {
                             state,
                             version,
@@ -169,7 +177,11 @@ impl PortableStatePort for OwnerStatePort {
                         })
                     })
                 })
-                .await,
+                .await
+                .map_err(|error| ApplyError::File {
+                    path: sync::ports::PROFILES_ITEM.to_owned(),
+                    reason: error.to_string(),
+                })?,
         )
     }
 
@@ -311,10 +323,15 @@ impl PortableStatePort for OwnerStatePort {
             ScannedFile::Content(bytes) => Some(Some(bytes.to_vec())),
             ScannedFile::Unmanaged => None,
         };
-        let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
         Ok(self
             .profiles
-            .apply_synced_file(path, active.map(str::to_owned), expected, replacement, by)
+            .apply_synced_file(ApplySyncedFileRequest {
+                path,
+                expected_active: active.map(str::to_owned),
+                expected,
+                replacement,
+                attribution: Attribution::from(BackgroundChangeOrigin::SyncProfiles),
+            })
             .await
             .unwrap_or_else(|error| ApplyOutcome::Unavailable {
                 reason: error.to_string(),

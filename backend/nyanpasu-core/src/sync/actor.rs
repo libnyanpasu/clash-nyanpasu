@@ -203,9 +203,12 @@ impl SyncActor {
 
     fn credential_key(provider: Option<&ProviderConfig>) -> Option<&'static str> {
         match provider {
-            Some(ProviderConfig::Webdav { .. }) => Some("password"),
+            Some(ProviderConfig::Webdav {
+                username: Some(username),
+                ..
+            }) if !username.is_empty() => Some("password"),
             Some(ProviderConfig::S3 { .. }) => Some("secret_access_key"),
-            Some(ProviderConfig::Fs { .. }) | None => None,
+            Some(ProviderConfig::Webdav { .. } | ProviderConfig::Fs { .. }) | None => None,
         }
     }
 
@@ -357,7 +360,7 @@ impl SyncActor {
             .await
             .map_err(|error| to_failure(&error))?;
         Ok(SyncConnectionReport {
-            head: head.as_ref().map(super::status::head_of),
+            head: head.as_ref().map(super::status::summarize_head),
         })
     }
 
@@ -404,13 +407,13 @@ impl SyncActor {
     ) -> Result<(), SyncFailure> {
         let provider = settings.provider.as_ref();
         let saved_provider = state.settings.provider.as_ref();
+        let same_target = Self::same_credential_target(saved_provider, provider);
+        let saved_provider_uses_credentials = Self::credential_key(saved_provider).is_some();
         let secrets = match secrets {
             Some(secrets) if Self::credential_key(provider).is_some() => {
                 Some(Self::provider_credentials(provider, &secrets))
             }
-            _ if !Self::same_credential_target(saved_provider, provider) => {
-                Some(ProviderSecrets::default())
-            }
+            _ if !same_target => Some(ProviderSecrets::default()),
             _ => None,
         };
         let secret_store = Arc::clone(&state.ports.secrets);
@@ -418,24 +421,36 @@ impl SyncActor {
         let saved_settings = settings.clone();
         let outcome = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || -> Result<Result<(), SyncFailure>, SyncFailure> {
-                let previous = if secrets.is_some() {
-                    let previous = secret_store.load();
-                    let pending = ProviderSecrets::default()
-                        .with(PENDING_CREDENTIALS, SecretString::new("1"));
-                    secret_store
-                        .save(&pending)
-                        .map_err(|_| SyncFailure::Failed {
-                            reason: "failed to save the sync credentials".to_owned(),
-                        })?;
-                    Some(previous)
-                } else {
-                    None
+                let unreadable_credentials = |_| SyncFailure::Failed {
+                    reason: if saved_provider_uses_credentials {
+                        "could not read the saved sync credentials. Re-enter them for the current connection"
+                    } else {
+                        "could not read the saved sync credentials. Check access to the local credential file, then retry"
+                    }
+                    .to_owned(),
+                };
+                let previous = match &secrets {
+                    Some(_) if !same_target => {
+                        let previous = secret_store.load().map_err(unreadable_credentials)?;
+                        let pending = ProviderSecrets::default()
+                            .with(PENDING_CREDENTIALS, SecretString::new("1"));
+                        secret_store
+                            .save(&pending)
+                            .map_err(|_| SyncFailure::Failed {
+                                reason: "failed to save the sync credentials".to_owned(),
+                            })?;
+                        Some(previous)
+                    }
+                    Some(secrets) if secrets.is_empty() => {
+                        secret_store.load().map_err(unreadable_credentials)?;
+                        None
+                    }
+                    _ => None,
                 };
                 if let Err(error) = settings_store.save(&saved_settings) {
                     let restored = match previous {
-                        Some(Ok(Some(previous))) => secret_store.save(&previous),
-                        Some(Ok(None)) => secret_store.clear(),
-                        Some(Err(error)) => Err(error),
+                        Some(Some(previous)) => secret_store.save(&previous),
+                        Some(None) => secret_store.clear(),
                         None => Ok(()),
                     };
                     let mut reason = describe(&error);

@@ -17,9 +17,10 @@ snafu = { workspace = true }
 thiserror.workspace = true
 jiff = '1'
 tracing = { workspace = true }
+tempfile = '3'
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = '0.38', features = ['fs'] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = '0.32.0'
-
-[dev-dependencies]
-tempfile = '3'

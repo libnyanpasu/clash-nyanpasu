@@ -123,13 +123,13 @@ impl RuntimeGate for CandidateCheck {
                     .capture_inputs(app, clash, candidate.clone())
                     .await
             }
-            _ => {
-                self.preparation
-                    .capture_committed_inputs(app, clash)
-                    .await
-                    .1
-            }
-        };
+            _ => self
+                .preparation
+                .capture_committed_inputs(app, clash)
+                .await
+                .map(|(_, inputs)| inputs),
+        }
+        .map_err(Arc::new)?;
         for (path, content) in candidate.staged {
             inputs.content.0.insert(path, Ok(content));
         }

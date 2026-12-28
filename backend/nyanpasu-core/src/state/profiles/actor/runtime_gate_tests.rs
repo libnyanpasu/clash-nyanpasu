@@ -417,6 +417,8 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
 
     use crate::sync::ports::ApplyOutcome;
 
+    use super::ApplySyncedFileRequest;
+
     let (client, gate, dir) = fixture().await;
     client
         .set_current(Some(ProfileId("selected".into())))
@@ -425,15 +427,16 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
     gate.reject.store(true, Ordering::SeqCst);
     gate.events.lock().unwrap().clear();
     let document_before = std::fs::read(dir.path().join("profiles.yaml")).unwrap();
+    let request = |path: &str, replacement: &str| ApplySyncedFileRequest {
+        path: ManagedProfilePath::new(path).unwrap(),
+        expected_active: Some("selected".into()),
+        expected: Some(Some(b"proxies: []\n".to_vec())),
+        replacement: Some(replacement.into()),
+        attribution: Default::default(),
+    };
 
     let refused = client
-        .apply_synced_file(
-            ManagedProfilePath::new("selected.yaml").unwrap(),
-            Some("selected".into()),
-            Some(Some(b"proxies: []\n".to_vec())),
-            Some("proxies: []\n# bad\n".into()),
-            Default::default(),
-        )
+        .apply_synced_file(request("selected.yaml", "proxies: []\n# bad\n"))
         .await
         .unwrap();
     assert!(
@@ -460,13 +463,7 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
     // Outside the active closure, synced file writes skip RuntimeGate::check.
     gate.events.lock().unwrap().clear();
     let spare_outcome = client
-        .apply_synced_file(
-            ManagedProfilePath::new("spare.yaml").unwrap(),
-            Some("selected".into()),
-            Some(Some(b"proxies: []\n".to_vec())),
-            Some("proxies: []\n# spare\n".into()),
-            Default::default(),
-        )
+        .apply_synced_file(request("spare.yaml", "proxies: []\n# spare\n"))
         .await
         .unwrap();
     assert_eq!(spare_outcome, ApplyOutcome::Committed { deferred: false });
@@ -483,13 +480,7 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
     gate.reject.store(false, Ordering::SeqCst);
     gate.events.lock().unwrap().clear();
     let committed = client
-        .apply_synced_file(
-            ManagedProfilePath::new("selected.yaml").unwrap(),
-            Some("selected".into()),
-            Some(Some(b"proxies: []\n".to_vec())),
-            Some("proxies: []\n# good\n".into()),
-            Default::default(),
-        )
+        .apply_synced_file(request("selected.yaml", "proxies: []\n# good\n"))
         .await
         .unwrap();
     assert_eq!(committed, ApplyOutcome::Committed { deferred: false });
@@ -513,13 +504,7 @@ async fn synced_file_checks_active_closure_before_writing_and_skips_outside_clos
     // Re-applying identical content is an idempotent no-op.
     gate.events.lock().unwrap().clear();
     let noop = client
-        .apply_synced_file(
-            ManagedProfilePath::new("selected.yaml").unwrap(),
-            Some("selected".into()),
-            Some(Some(b"proxies: []\n".to_vec())),
-            Some("proxies: []\n# good\n".into()),
-            Default::default(),
-        )
+        .apply_synced_file(request("selected.yaml", "proxies: []\n# good\n"))
         .await
         .unwrap();
     assert_eq!(noop, ApplyOutcome::Committed { deferred: false });

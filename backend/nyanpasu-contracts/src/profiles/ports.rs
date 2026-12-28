@@ -135,6 +135,7 @@ pub enum ProfileDegradationCode {
     JournalInvalid,
     MaterializationDeferred,
     CleanupDeferred,
+    CleanupCancellationDeferred,
 }
 
 impl ProfileDegradationCode {
@@ -142,7 +143,9 @@ impl ProfileDegradationCode {
     pub const fn retryable(self) -> bool {
         match self {
             Self::JournalInvalid => false,
-            Self::MaterializationDeferred | Self::CleanupDeferred => true,
+            Self::MaterializationDeferred
+            | Self::CleanupDeferred
+            | Self::CleanupCancellationDeferred => true,
         }
     }
 }
@@ -157,6 +160,16 @@ pub struct MaterializationReconcileReport {
     pub cleanups_completed: usize,
     pub cleanups_fenced: usize,
     pub degradations: Vec<ProfileDegradation>,
+}
+
+impl MaterializationReconcileReport {
+    /// Whether replay left a file adjustment or cancellation for a live path unresolved.
+    pub fn content_recovery_pending(&self) -> bool {
+        self.degradations.iter().any(|failure| {
+            failure.phase == ProfileDegradationPhase::Reconcile
+                || failure.code == ProfileDegradationCode::CleanupCancellationDeferred
+        })
+    }
 }
 
 /// Transactional materialization and durable cleanup. Blocking

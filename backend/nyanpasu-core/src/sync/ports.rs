@@ -33,14 +33,29 @@ pub struct CommittedDocument<T> {
 /// was published at, and the bytes of every portable file it names. A profile
 /// write promotes its file before publishing the catalog, so reading the two
 /// separately can pair a promoted file with the document that preceded it.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct CommittedProfiles {
     pub state: Profiles,
     pub version: Version,
-    /// Raw bytes of each portable file, keyed by the file name in the catalog.
-    pub files: std::collections::BTreeMap<String, Vec<u8>>,
-    /// The full on-disk catalog bytes, for a restorable pre-image.
+    /// Bytes or read failures for selected files. Missing files have no entry.
+    pub files: BTreeMap<String, Result<Vec<u8>, ApplyError>>,
+    /// The on-disk catalog pre-image, captured for sync.
     pub document: Vec<u8>,
+}
+
+pub enum ProfileCapture {
+    Sync,
+    RestoreCatalog,
+    RestoreFiles(std::collections::BTreeSet<String>),
+}
+
+impl ProfileCapture {
+    pub(crate) fn includes(&self, name: &str) -> bool {
+        match self {
+            Self::Sync | Self::RestoreCatalog => true,
+            Self::RestoreFiles(names) => names.contains(name),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -91,7 +106,7 @@ pub trait PortableStatePort: Send + Sync + 'static {
     async fn clash(&self) -> Result<CommittedDocument<ClashConfig>, ApplyError>;
     /// Reads the committed catalog, its version and the bytes of the files it
     /// names under one guard, so the two halves always agree.
-    async fn profiles(&self) -> Result<CommittedProfiles, ApplyError>;
+    async fn profiles(&self, capture: ProfileCapture) -> Result<CommittedProfiles, ApplyError>;
 
     /// Replaces the portable fields if the document is still at `expected`.
     async fn apply_application(

@@ -10,7 +10,7 @@ use std::{sync::Arc, time::Duration};
 use nyanpasu_contracts::sync::SyncSettings;
 use tokio_util::sync::CancellationToken;
 
-use super::SyncClient;
+use super::client::SyncClient;
 use crate::client::effects::ports::CommitNotifications;
 
 /// Tells the sync owner that a portable document or file may have changed.

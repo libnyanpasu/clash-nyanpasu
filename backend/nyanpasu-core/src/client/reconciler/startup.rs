@@ -86,8 +86,8 @@ pub(super) struct Round {
     pub observation: Option<StartupObservation>,
     pub applied: Option<ReconcileReport>,
     pub stopped: Option<StopReport>,
-    pub inputs: RuntimeInputs,
-    pub ready: bool,
+    pub inputs: Option<RuntimeInputs>,
+    profile_content_unavailable: bool,
 }
 
 pub(super) fn cause(reason: String) -> Arc<RuntimeError> {
@@ -101,12 +101,15 @@ impl RuntimeReconciler {
     pub(super) async fn begin_round(&mut self) -> Round {
         let application = self.lifecycle.application.load();
         let clash = self.clash.load();
-        let (profiles, inputs) = self
+        let captured = self
             .preparation
             .capture_committed_inputs(application.state.clone(), clash.state.clone())
             .await;
         self.round_degradations.clear();
-        let script_storage = inputs.script_storage_revision;
+        let (profiles, script_storage) = match &captured {
+            Ok((version, inputs)) => (*version, inputs.script_storage_revision),
+            Err(_) => self.preparation.source_versions(),
+        };
         let mut round = Round {
             seen: EngineVersions {
                 application: application.version,
@@ -118,26 +121,35 @@ impl RuntimeReconciler {
             observation: None,
             applied: None,
             stopped: None,
-            inputs,
-            ready: false,
+            inputs: None,
+            profile_content_unavailable: captured.is_err(),
         };
         if self.lifecycle.closing.is_cancelled() {
             return round;
         }
+        let inputs = match captured {
+            Ok((_, inputs)) => inputs,
+            Err(error) => {
+                round.conclusion = Conclusion::Unknown {
+                    cause: Arc::new(error),
+                };
+                return round;
+            }
+        };
         if let Err(reason) = self.lifecycle.core.consume_settled_action().await {
             round.conclusion = Conclusion::Unknown {
                 cause: cause(reason),
             };
             return round;
         }
-        let preferred = round.inputs.app.enable_service_mode;
+        let preferred = inputs.app.enable_service_mode;
         self.release_owed |= self.service_preferred && !preferred;
         self.service_preferred = preferred;
         if preferred {
             self.release_owed = false;
             self.pending_release = None;
         }
-        round.ready = true;
+        round.inputs = Some(inputs);
         round
     }
 
@@ -153,27 +165,32 @@ impl RuntimeReconciler {
         operation_id: OperationId,
         trigger: Trigger,
     ) {
-        if !round.ready {
+        let Some(inputs) = &round.inputs else {
+            if trigger == Trigger::Stop
+                && round.profile_content_unavailable
+                && !matches!(round.conclusion, Conclusion::Closed)
+            {
+                self.stop_during_profile_recovery(round).await;
+            }
             return;
-        }
+        };
         if self.lifecycle.core.pending_action().is_some() {
             round.conclusion = Conclusion::Unknown {
                 cause: cause("the command's external action has not settled".to_owned()),
             };
             return;
         }
-        let Some(target) = round.inputs.target_key() else {
+        let Some(target) = inputs.target_key() else {
             round.conclusion = Conclusion::NotInEffect {
                 cause: cause("the committed configuration has no runtime identity".to_owned()),
             };
-            self.maintain(trigger, round.inputs.app.enable_service_mode)
-                .await;
+            self.maintain(trigger, inputs.app.enable_service_mode).await;
             return;
         };
         loop {
             let cached = self.lifecycle.core.core_status();
             let desired = effective_host(
-                &round.inputs.app,
+                &inputs.app,
                 self.lifecycle.service_usable_now(),
                 cached.host,
             );
@@ -204,11 +221,7 @@ impl RuntimeReconciler {
                 || self.lifecycle.core.core_status().host,
                 |status| status.host,
             );
-            let desired = effective_host(
-                &round.inputs.app,
-                self.lifecycle.service_usable_now(),
-                owner,
-            );
+            let desired = effective_host(&inputs.app, self.lifecycle.service_usable_now(), owner);
             if let Some(observation) = &mut round.observation {
                 observation.desired = desired;
             }
@@ -340,21 +353,20 @@ impl RuntimeReconciler {
                     self.lifecycle.ownership = Ownership::Established { host: owner };
                     let expected =
                         observed.expect("planning only applies an observed stable runtime");
-                    let (outcome, candidate) =
-                        match self.prepare_candidate(round.inputs.clone()).await {
-                            Ok(prepared) => {
-                                let candidate =
-                                    CandidateEvidence::of_snapshot(&prepared.runtime.snapshot);
-                                (
-                                    self.apply_prepared(&expected, prepared, operation_id).await,
-                                    Some(candidate),
-                                )
-                            }
-                            Err((outcome, candidate)) => {
-                                self.lifecycle.runtime.accept_transition();
-                                (outcome, candidate.map(|candidate| *candidate))
-                            }
-                        };
+                    let (outcome, candidate) = match self.prepare_candidate(inputs.clone()).await {
+                        Ok(prepared) => {
+                            let candidate =
+                                CandidateEvidence::of_snapshot(&prepared.runtime.snapshot);
+                            (
+                                self.apply_prepared(&expected, prepared, operation_id).await,
+                                Some(candidate),
+                            )
+                        }
+                        Err((outcome, candidate)) => {
+                            self.lifecycle.runtime.accept_transition();
+                            (outcome, candidate.map(|candidate| *candidate))
+                        }
+                    };
                     let outcome = self.name_attempt(&target, outcome, candidate).await;
                     let binary_missing = matches!(
                         &outcome,
@@ -429,8 +441,7 @@ impl RuntimeReconciler {
             }
             conclusion => conclusion,
         };
-        self.maintain(trigger, round.inputs.app.enable_service_mode)
-            .await;
+        self.maintain(trigger, inputs.app.enable_service_mode).await;
         if self.lifecycle.core.pending_action().is_some()
             && !matches!(round.conclusion, Conclusion::Unknown { .. })
         {
@@ -450,6 +461,50 @@ impl RuntimeReconciler {
             Conclusion::Unknown { cause }
         } else {
             Conclusion::Waiting { cause }
+        }
+    }
+
+    // Profile recovery permits an explicit stop only on the connected host we already own.
+    // A successful stop leaves the configuration conclusion blocked by the capture failure.
+    async fn stop_during_profile_recovery(&mut self, round: &mut Round) {
+        let Ownership::Established { host } = self.lifecycle.ownership else {
+            return;
+        };
+        let core = &mut self.lifecycle.core;
+        if core.consume_settled_action().await.is_err()
+            || core.pending_action().is_some()
+            || !matches!(core.service_command_settled().await, Ok(true))
+        {
+            return;
+        }
+        let Ok(status) = core.refresh_status().await else {
+            return;
+        };
+        if self.lifecycle.closing.is_cancelled() {
+            round.conclusion = Conclusion::Closed;
+            return;
+        }
+        if status.host != host || status.connectivity != EndpointConnectivity::Connected {
+            return;
+        }
+        match status
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.state.as_ref())
+        {
+            Some(CoreStateDetail::Running { .. }) => match self.stop_owner(true).await {
+                Ok(report) => round.stopped = Some(report),
+                Err(conclusion) => round.conclusion = conclusion,
+            },
+            Some(CoreStateDetail::Stopped { .. }) => {
+                self.lifecycle.ports.invalidate();
+                self.notify_bound(true);
+                round.stopped = Some(StopReport {
+                    output: nyanpasu_ipc::api::core::v2::OperationOutputInfo::Stopped,
+                    status,
+                });
+            }
+            _ => {}
         }
     }
 

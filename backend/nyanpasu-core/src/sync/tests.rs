@@ -29,7 +29,7 @@ use super::{
     engine::{CycleInput, run_cycle},
     ports::{
         ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, PortableStatePort,
-        SyncFilePort, SyncPorts, SyncSnapshotPort, SyncStatusSink,
+        ProfileCapture, SyncFilePort, SyncPorts, SyncSnapshotPort, SyncStatusSink,
     },
     state::{LoadedState, RedbSyncStateStore, StateError, SyncMeta, SyncStateStore},
 };
@@ -89,7 +89,7 @@ impl FakePortable {
                 project_application(&self.application().await.unwrap().state)
             }
             super::CLASH_ITEM => project_clash(&self.clash().await.unwrap().state),
-            super::PROFILES_ITEM => project_profiles(&self.profiles().await.unwrap().state),
+            super::PROFILES_ITEM => project_profiles(&self.documents.lock().unwrap().profiles),
             _ => panic!("not a document: {key}"),
         }
         .unwrap()
@@ -134,20 +134,25 @@ impl PortableStatePort for FakePortable {
         })
     }
 
-    async fn profiles(&self) -> Result<CommittedProfiles, ApplyError> {
+    async fn profiles(&self, capture: ProfileCapture) -> Result<CommittedProfiles, ApplyError> {
         let state = self.documents.lock().unwrap();
         let mut files = std::collections::BTreeMap::new();
         if let Some(port) = self.owned_files.lock().unwrap().as_ref() {
             for name in nyanpasu_config::sync::portable_profile_files(&state.profiles) {
+                if !capture.includes(&name) {
+                    continue;
+                }
                 let logical = LogicalPath::parse(&format!("profiles/{name}")).unwrap();
-                if let Some(bytes) = port.read_text(&logical)? {
-                    files.insert(name, bytes);
+                if let Some(read) = port.read_text(&logical).transpose() {
+                    files.insert(name, read);
                 }
             }
         } else {
             for (logical, bytes) in self.captured.lock().unwrap().iter() {
-                if let Some(name) = logical.as_str().strip_prefix("profiles/") {
-                    files.insert(name.to_owned(), bytes.clone());
+                if let Some(name) = logical.as_str().strip_prefix("profiles/")
+                    && capture.includes(name)
+                {
+                    files.insert(name.to_owned(), Ok(bytes.clone()));
                 }
             }
         }
@@ -293,10 +298,20 @@ impl PortableStatePort for FakePortable {
 #[derive(Default)]
 struct FakeFiles {
     text: Mutex<BTreeMap<LogicalPath, Vec<u8>>>,
+    denied: Mutex<Option<LogicalPath>>,
+    denied_reads: std::sync::atomic::AtomicUsize,
 }
 
 impl SyncFilePort for FakeFiles {
     fn read_text(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
+        if self.denied.lock().unwrap().as_ref() == Some(logical) {
+            self.denied_reads
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return Err(ApplyError::File {
+                path: logical.to_string(),
+                reason: std::io::ErrorKind::PermissionDenied.to_string(),
+            });
+        }
         Ok(self.text.lock().unwrap().get(logical).cloned())
     }
 
@@ -520,6 +535,130 @@ async fn sync_with(
     })
     .await
     .unwrap()
+}
+
+#[tokio::test]
+async fn application_restore_does_not_read_an_unrelated_managed_file() {
+    use nyanpasu_config::application::ThemeMode;
+    use nyanpasu_migration::modules::application::ApplicationFormat;
+    use nyanpasu_persistence::format::Format as _;
+
+    let vault = store();
+    let mut device = Device::new(&vault, "restorer");
+    device.set_theme(ThemeMode::Light);
+    device.add_local_profile("unreadable.yaml");
+    let path = LogicalPath::parse("profiles/unreadable.yaml").unwrap();
+    let files = Arc::new(FakeFiles::default());
+    *files.denied.lock().unwrap() = Some(path);
+    *device.portable.owned_files.lock().unwrap() = Some(files.clone());
+    device.ports.files = files.clone();
+    device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
+        &device.ports.paths,
+    ));
+
+    let key = LogicalPath::parse(super::APPLICATION_ITEM).unwrap();
+    let document = NyanpasuAppConfig {
+        theme_mode: ThemeMode::Dark,
+        ..Default::default()
+    };
+    let mut bytes = Vec::new();
+    ApplicationFormat::default()
+        .serialize(&mut bytes, &document, None)
+        .unwrap();
+    let snapshot = device
+        .ports
+        .snapshots
+        .capture(&BTreeMap::from([(key, bytes)]))
+        .unwrap();
+    super::engine::restore_snapshot(&device.ports, &snapshot)
+        .await
+        .unwrap();
+
+    assert_eq!(device.theme(), ThemeMode::Dark);
+    assert_eq!(
+        files
+            .denied_reads
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+}
+
+#[tokio::test]
+async fn icon_restore_skips_an_unreadable_profile_tree() {
+    let vault = store();
+    let mut device = resolver_device(&vault, "restorer");
+    let paths = &device.ports.paths;
+    let profile_root = paths.app_profiles_dir();
+    std::fs::write(&profile_root, b"regular file").unwrap();
+    let error = paths.enumerate_sync_items(&Default::default()).unwrap_err();
+    assert!(matches!(
+        error,
+        nyanpasu_paths::layout::EnumerateError::ReadDir { path, .. } if path == profile_root
+    ));
+
+    let icons = paths.app_config_dir().join("icons");
+    std::fs::create_dir(&icons).unwrap();
+    let icon = icons.join("tun.png");
+    std::fs::write(&icon, b"current icon").unwrap();
+    device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(paths));
+    let key = LogicalPath::parse("icons/tun.png").unwrap();
+    let snapshot = device
+        .ports
+        .snapshots
+        .capture(&BTreeMap::from([(key, b"snapshot icon".to_vec())]))
+        .unwrap();
+
+    super::engine::restore_snapshot(&device.ports, &snapshot)
+        .await
+        .unwrap();
+
+    assert_eq!(std::fs::read(&icon).unwrap(), b"snapshot icon");
+}
+
+#[tokio::test]
+async fn sync_keeps_an_unreadable_managed_files_baseline_and_pushes_application() {
+    use nyanpasu_config::{application::ThemeMode, sync::ObjectId};
+
+    let vault = store();
+    let mut device = Device::new(&vault, "device");
+    let observer = Device::new(&vault, "observer");
+    let path = LogicalPath::parse("profiles/unreadable.yaml").unwrap();
+    let files = Arc::new(FakeFiles::default());
+    *device.portable.owned_files.lock().unwrap() = Some(files.clone());
+    device.ports.files = files.clone();
+    device.add_local_profile_with_content("unreadable.yaml", b"old\n");
+    device.set_theme(ThemeMode::Light);
+    device.sync(&vault).await;
+    let baseline = device.state.load().unwrap().baseline[&path].clone();
+    observer.set_theme(ThemeMode::Light);
+    observer.add_local_profile_with_content("unreadable.yaml", b"old\n");
+    observer.sync(&vault).await;
+    observer.put_file("unreadable.yaml", b"new\n");
+    observer.sync(&vault).await;
+
+    *files.denied.lock().unwrap() = Some(path.clone());
+    device.set_theme(ThemeMode::Dark);
+    let report = device.sync(&vault).await;
+    assert_eq!(report.outcome, Some(SyncOutcome::Degraded));
+    assert!(report.blocked.iter().any(|item| {
+        item.item == path.as_str()
+            && matches!(&item.reason, SyncBlockedReason::RuntimeUnavailable { reason }
+                if reason.contains(&std::io::ErrorKind::PermissionDenied.to_string()))
+    }));
+    assert_eq!(device.state.load().unwrap().baseline[&path], baseline);
+    assert_eq!(
+        head_commit(&vault).await.items[&path].sha256(),
+        Some(&ObjectId::of(b"new\n"))
+    );
+    observer.sync(&vault).await;
+    assert_eq!(observer.theme(), ThemeMode::Dark);
+
+    *files.denied.lock().unwrap() = None;
+    device.sync(&vault).await;
+    assert_eq!(
+        device.read_file("unreadable.yaml").as_deref(),
+        Some(b"new\n".as_slice())
+    );
 }
 
 /// A refused pull keeps the baseline and is not retried until the user asks.
@@ -1886,10 +2025,12 @@ async fn unreadable_or_interrupted_credentials_allow_settings_repair() {
     let device = Device::new(&vault, "only");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("credentials.json");
+    let settings_path = dir.path().join("settings.yaml");
     let secret_store = Arc::new(FileSecretStore::new(path.clone()));
     std::fs::write(&path, b"invalid JSON").unwrap();
     let ports = SyncPorts {
         secrets: secret_store.clone(),
+        settings: Arc::new(super::FileSyncSettingsStore::new(&settings_path)),
         ..device.actor_ports(&vault)
     };
     let mut settings = SyncSettings {
@@ -1923,8 +2064,26 @@ async fn unreadable_or_interrupted_credentials_allow_settings_repair() {
     assert_eq!(std::fs::read(&path).unwrap(), b"invalid JSON");
     assert!(!client.settings().await.unwrap().settings.enabled);
 
+    assert!(matches!(
+        client
+            .configure(settings.clone(), Some(ProviderSecrets::default()))
+            .await,
+        Err(super::SyncFailure::Failed { reason }) if reason.starts_with("could not read")
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), b"invalid JSON");
+
     let new_credentials =
         ProviderSecrets::default().with("secret_access_key", SecretString::new("new-key"));
+    std::fs::create_dir(settings_path.with_extension("yaml.partial")).unwrap();
+    assert!(
+        client
+            .configure(settings.clone(), Some(new_credentials.clone()))
+            .await
+            .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), b"invalid JSON");
+    std::fs::remove_dir(settings_path.with_extension("yaml.partial")).unwrap();
+
     client
         .configure(settings.clone(), Some(new_credentials.clone()))
         .await

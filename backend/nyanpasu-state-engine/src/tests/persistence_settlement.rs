@@ -101,12 +101,14 @@ async fn a_lost_commit_after_a_completed_local_write_is_not_a_clean_rejection() 
         )
         .await;
 
-    assert!(
-        matches!(result, Err(ReplaceIfVersionError::State(StateChangedError::StateCasMismatch {
-        expected, actual
-    })) if expected == Version::new(0) && actual == Version::new(9)),
-        "got {result:?}"
-    );
+    let Err(ReplaceIfVersionError::PublicationUncertain(cause)) = result else {
+        panic!("expected a publication failure: {result:?}");
+    };
+    assert!(matches!(
+        cause.downcast_ref::<StateChangedError>(),
+        Some(StateChangedError::StateCasMismatch { expected, actual })
+            if *expected == Version::new(0) && *actual == Version::new(9)
+    ));
     assert_eq!(manager.snapshot_handle().load().version, Version::new(9));
     assert_eq!(&*manager.snapshot(), &TestState::new("winner", 7));
     assert_eq!(read_config(&config_path(&dir)).await.name, "candidate");
@@ -117,7 +119,7 @@ async fn a_lost_commit_after_a_completed_local_write_is_not_a_clean_rejection() 
 }
 
 #[tokio::test]
-async fn yaml_failure_waits_for_local_recovery_and_publishes_its_result() {
+async fn staging_failure_waits_for_local_recovery_and_publishes_its_result() {
     enum Recovery {
         Restored,
         Failed,
@@ -125,11 +127,15 @@ async fn yaml_failure_waits_for_local_recovery_and_publishes_its_result() {
 
     for recovery in [Recovery::Restored, Recovery::Failed] {
         let dir = tempfile::tempdir().unwrap();
-        let mut manager = manager_at(&dir);
+        let config = config_path(&dir)
+            .with_file_name("missing")
+            .join("config.yaml");
+        let mut manager = PersistentStateManagerSetup::<TestState>::builder()
+            .config_path(config)
+            .assemble()
+            .from_state(TestState::default());
         let resource = dir.path().join("managed.yaml");
         tokio::fs::write(&resource, "A").await.unwrap();
-        let config = config_path(&dir);
-        tokio::fs::create_dir(&config).await.unwrap();
         let handle = manager.snapshot_handle();
         let recovering = Notify::new();
         let release = Notify::new();
@@ -169,13 +175,11 @@ async fn yaml_failure_waits_for_local_recovery_and_publishes_its_result() {
                 else {
                     panic!("expected a resource recovery failure: {result:?}");
                 };
-                assert!(
-                    cause
-                        .root_cause()
-                        .downcast_ref::<atomicwrites::Error<std::io::Error>>()
-                        .is_some(),
-                    "{cause:?}"
-                );
+                assert!(cause.chain().any(|error| matches!(
+                    error.downcast_ref::<nyanpasu_persistence::write::TransactionWriteError>(),
+                    Some(nyanpasu_persistence::write::TransactionWriteError::BeforePublication { source })
+                        if source.kind() == std::io::ErrorKind::NotFound
+                )), "{cause:?}");
                 assert_eq!(
                     recovery_error.to_string(),
                     "managed file could not be restored"

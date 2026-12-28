@@ -28,7 +28,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::state::profiles::{
     CommitReport, ProfilesActor, ProfilesActorArgs, ProfilesActorMessage, ReorderOp,
-    sources::SourcesSnapshot,
+    actor::ApplySyncedFileRequest, sources::SourcesSnapshot,
 };
 use nyanpasu_contracts::profiles::{
     error::ProfileFileError,
@@ -62,6 +62,15 @@ pub enum Error {
     ValidateProfiles {
         errors: Vec<nyanpasu_config::profile::ProfileValidationError>,
     },
+    #[snafu(display("failed to settle the profile catalog at {path} before journal replay"))]
+    SettleCatalog {
+        path: Utf8PathBuf,
+        source: std::io::Error,
+    },
+    #[snafu(display(
+        "profile journal recovery must finish before repairing the catalog at {path}"
+    ))]
+    RepairAfterRecovery { path: Utf8PathBuf },
     #[snafu(display("failed to prepare profile materialization"))]
     PrepareMaterialization { source: ProfileFileError },
 }
@@ -178,12 +187,43 @@ impl ProfilesClient {
                 "repaired malformed profile arrangements"
             );
         }
-        if !repair.is_empty() || !layout_repair.is_empty() || dangling_current.is_some() {
-            if dangling_current.is_some() {
-                loaded
-                    .validate()
-                    .map_err(|errors| Error::ValidateProfiles { errors })?;
+        loaded
+            .validate()
+            .map_err(|errors| Error::ValidateProfiles { errors })?;
+        let needs_repair =
+            !repair.is_empty() || !layout_repair.is_empty() || dangling_current.is_some();
+
+        let catalog = manager.snapshot();
+        let preparation = materialization.clone();
+        let path = profiles_path.clone();
+        let mut guard = content_lock.write().await;
+        let report = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || {
+                // A previous process may have observed a rename before its directory sync failed.
+                match nyanpasu_persistence::write::sync_transaction_parent(path.as_std_path()) {
+                    Err(error) if !should_load && error.kind() == std::io::ErrorKind::NotFound => {}
+                    result => result.context(SettleCatalogSnafu { path: &path })?,
+                }
+                preparation
+                    .reconcile(&catalog)
+                    .context(PrepareMaterializationSnafu)
+            })
+            .await,
+        )?;
+        ProfilesActor::log_reconcile_report(&report);
+        if report.content_recovery_pending() {
+            *guard = Some(crate::state::mutation::ProfileRecoveryRequired::Journal);
+            if needs_repair {
+                return Err(Error::RepairAfterRecovery {
+                    path: profiles_path,
+                });
             }
+        }
+        drop(guard);
+
+        if needs_repair {
+            // Journal replay uses the revision loaded from disk. Bumping it before
+            // replay could make an interrupted file promotion appear committed.
             loaded.bump_revision().context(AdvanceRevisionSnafu)?;
             manager.upsert(loaded).await.context(PersistStateSnafu)?;
             if let Some(id) = &dangling_current {
@@ -191,23 +231,7 @@ impl ProfilesClient {
                     action = "clear_dangling_current", "cleared missing selected profile");
             }
         }
-
         let snapshot = manager.snapshot_handle();
-        snapshot
-            .load()
-            .state
-            .validate()
-            .map_err(|errors| Error::ValidateProfiles { errors })?;
-
-        let loaded = snapshot.load().state.clone();
-        let preparation = materialization.clone();
-        let guard = content_lock.write().await;
-        let report = nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || preparation.reconcile(&loaded)).await,
-        )
-        .context(PrepareMaterializationSnafu)?;
-        drop(guard);
-        ProfilesActor::log_reconcile_report(&report);
 
         let (sources, sources_rx) = tokio::sync::watch::channel(SourcesSnapshot::default());
         let actor_ref = Actor::spawn(
@@ -328,21 +352,10 @@ impl ProfilesClient {
 
     pub(crate) async fn apply_synced_file(
         &self,
-        path: ManagedProfilePath,
-        expected_active: Option<String>,
-        expected: Option<Option<Vec<u8>>>,
-        replacement: Option<String>,
-        attribution: crate::state::mutation::ports::Attribution,
+        request: ApplySyncedFileRequest,
     ) -> Result<crate::sync::ports::ApplyOutcome, ProfilesError> {
         self.call(
-            |reply| ProfilesActorMessage::ApplySyncedFile {
-                path,
-                expected_active,
-                expected,
-                replacement,
-                attribution,
-                reply,
-            },
+            |reply| ProfilesActorMessage::ApplySyncedFile { request, reply },
             None,
         )
         .await

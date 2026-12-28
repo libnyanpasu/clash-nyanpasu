@@ -6,7 +6,7 @@ use super::commit::CommitManifest;
 
 /// The head summary the status card shows.
 #[must_use]
-pub fn head_of(commit: &CommitManifest) -> SyncHead {
+pub fn summarize_head(commit: &CommitManifest) -> SyncHead {
     SyncHead {
         generation: commit.generation,
         device_name: commit.device.name.clone(),

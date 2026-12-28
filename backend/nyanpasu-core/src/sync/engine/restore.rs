@@ -3,25 +3,29 @@
 //! An owner keeps its document in memory. Bytes written behind it are not
 //! pushed by the next cycle, and the owner's next commit overwrites them.
 
-use nyanpasu_config::sync::{DocumentError, PortableDocument};
+use std::collections::{BTreeMap, BTreeSet};
+
+use nyanpasu_config::sync::{self, DocumentError, ObjectId, PortableDocument};
 use nyanpasu_migration::modules::{
     application::ApplicationFormat, clash_config::ClashConfigFormat, profiles::ProfilesFormat,
 };
+use nyanpasu_paths::LogicalPath;
 use nyanpasu_persistence::format::Format;
 use snafu::{ResultExt as _, Snafu};
 
 use super::{
-    APPLICATION_ITEM, ApplyError, ApplyOutcome, BTreeMap, BTreeSet, CLASH_ITEM, CycleError,
-    FileChange, LogicalPath, PROFILES_ITEM, Scan, SyncPorts, apply_file_blocking, fixed_key,
-    held_by, profile_files, project_application, project_clash, project_profiles, scan,
+    error::CycleError,
+    local::{self, FileObjects},
+};
+use crate::sync::ports::{
+    APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, FileChange, PROFILES_ITEM,
+    ProfileCapture, SyncPorts,
 };
 
 #[derive(Debug, Snafu)]
 pub(in crate::sync) enum RestoreError {
     #[snafu(display("failed to read the snapshot"))]
     Load { source: ApplyError },
-    #[snafu(display("failed to read the current configuration"))]
-    Current { source: CycleError },
     #[snafu(display("these items were not restored: {}", failed.join("; ")))]
     Items { failed: Vec<String> },
 }
@@ -36,10 +40,9 @@ pub(in crate::sync) async fn restore_snapshot(
         tokio::task::spawn_blocking(move || snapshots.load_for_restore(&id)).await,
     )
     .context(LoadSnafu)?;
-    let scan = scan(ports).await.context(CurrentSnafu)?;
     let mut pre_images = snapshot.pre_images;
     let mut failed: Vec<String> = snapshot.failures.iter().map(ToString::to_string).collect();
-    let catalog = fixed_key(PROFILES_ITEM);
+    let catalog = local::fixed_key(PROFILES_ITEM);
     let has_catalog = pre_images.contains_key(&catalog);
     let mut profiles_blocked = snapshot.failures.iter().any(|failure| {
         matches!(failure, ApplyError::File { path, .. }
@@ -53,6 +56,7 @@ pub(in crate::sync) async fn restore_snapshot(
         }
         true
     });
+    let current = RestoreCapture::read(ports, &pre_images, has_catalog, profiles_blocked).await;
     let mut promoted = BTreeSet::new();
     for (logical, bytes) in &pre_images {
         if logical
@@ -62,13 +66,13 @@ pub(in crate::sync) async fn restore_snapshot(
         {
             continue;
         }
-        if profiles_blocked && held_by(&catalog, logical.as_str()) {
+        if profiles_blocked && local::held_by(&catalog, logical.as_str()) {
             failed.push(format!(
                 "{logical}: the profile catalog and its files must be restored together"
             ));
             continue;
         }
-        let reason = match restore_item(ports, &scan, &pre_images, logical, bytes).await {
+        let reason = match restore_item(ports, &current, &pre_images, logical, bytes).await {
             Ok(ApplyOutcome::ProfilesCommitted { files, .. }) => {
                 promoted = files;
                 continue;
@@ -90,9 +94,99 @@ pub(in crate::sync) async fn restore_snapshot(
     Ok(())
 }
 
+struct ProfileRestore {
+    version: nyanpasu_state_engine::Version,
+    active: Option<String>,
+    managed: BTreeSet<String>,
+    files: FileObjects,
+}
+
+impl ProfileRestore {
+    fn stage(
+        &self,
+        pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+    ) -> Result<crate::sync::ports::ProfileFiles, ApplyError> {
+        let scanned = self
+            .files
+            .objects
+            .iter()
+            .filter_map(|(key, bytes)| {
+                let name = key.as_str().strip_prefix("profiles/")?;
+                Some((name.to_owned(), ObjectId::of(bytes)))
+            })
+            .collect();
+        for key in pre_images
+            .keys()
+            .filter(|key| key.as_str().starts_with("profiles/"))
+        {
+            if let Some(reason) = self.files.blocked_reason(key) {
+                return Err(file_error(key, reason));
+            }
+        }
+        Ok(local::stage_profile_files(scanned, pre_images))
+    }
+}
+
+struct RestoreCapture {
+    profiles: Option<Result<ProfileRestore, ApplyError>>,
+    disk: Result<FileObjects, CycleError>,
+}
+
+impl RestoreCapture {
+    async fn read(
+        ports: &SyncPorts,
+        pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+        has_catalog: bool,
+        profiles_blocked: bool,
+    ) -> Self {
+        let names: BTreeSet<String> = pre_images
+            .keys()
+            .filter_map(|key| key.as_str().strip_prefix("profiles/").map(str::to_owned))
+            .collect();
+        let profiles = if profiles_blocked || (!has_catalog && names.is_empty()) {
+            None
+        } else {
+            let capture = if has_catalog {
+                ProfileCapture::RestoreCatalog
+            } else {
+                ProfileCapture::RestoreFiles(names)
+            };
+            Some(
+                ports
+                    .portable
+                    .profiles(capture)
+                    .await
+                    .map(|current| ProfileRestore {
+                        version: current.version,
+                        active: current.state.current.as_ref().map(|id| id.0.clone()),
+                        managed: sync::portable_profile_files(&current.state),
+                        files: FileObjects::from_capture(current.files),
+                    }),
+            )
+        };
+        let disk = pre_images
+            .keys()
+            .filter(|key| key.as_str().starts_with("icons/"))
+            .cloned()
+            .collect();
+        Self {
+            profiles,
+            disk: FileObjects::selected_icons(ports, disk).await,
+        }
+    }
+
+    fn profiles(&self, logical: &LogicalPath) -> Result<&ProfileRestore, ApplyError> {
+        self.profiles
+            .as_ref()
+            .expect("restore captured the requested profile items")
+            .as_ref()
+            .map_err(|error| file_error(logical, error.to_string()))
+    }
+}
+
 async fn restore_item(
     ports: &SyncPorts,
-    scan: &Scan,
+    current: &RestoreCapture,
     pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
     logical: &LogicalPath,
     bytes: &[u8],
@@ -100,37 +194,63 @@ async fn restore_item(
     let portable = ports.portable.as_ref();
     match logical.as_str() {
         APPLICATION_ITEM => {
-            let document = decode::<ApplicationFormat, _>(logical, bytes, project_application)?;
-            portable
-                .apply_application(scan.application_version, &document)
-                .await
+            let document =
+                decode::<ApplicationFormat, _>(logical, bytes, sync::project_application)?;
+            let version = portable.application().await?.version;
+            portable.apply_application(version, &document).await
         }
         CLASH_ITEM => {
-            let document = decode::<ClashConfigFormat, _>(logical, bytes, project_clash)?;
-            portable.apply_clash(scan.clash_version, &document).await
+            let document = decode::<ClashConfigFormat, _>(logical, bytes, sync::project_clash)?;
+            let version = portable.clash().await?.version;
+            portable.apply_clash(version, &document).await
         }
         PROFILES_ITEM => {
-            let document = decode::<ProfilesFormat, _>(logical, bytes, project_profiles)?;
-            let files = profile_files(scan, pre_images);
+            let document = decode::<ProfilesFormat, _>(logical, bytes, sync::project_profiles)?;
+            let profiles = current.profiles(logical)?;
+            let files = profiles.stage(pre_images)?;
             portable
-                .apply_profiles(scan.profiles_version, &document, files)
+                .apply_profiles(profiles.version, &document, files)
                 .await
         }
-        key => {
-            let change = FileChange {
-                logical,
-                scanned: scan.file(logical),
-                replacement: Some(bytes),
-            };
-            if key.starts_with("profiles/") {
-                let active = scan.active_profile.as_deref();
-                portable
-                    .apply_profile_file(ports.files.as_ref(), change, active)
-                    .await
-            } else {
-                apply_file_blocking(&ports.files, change).await
-            }
+        key if key.starts_with("profiles/") => {
+            let profiles = current.profiles(logical)?;
+            let change = restore_change(&profiles.files, &profiles.managed, logical, bytes)?;
+            portable
+                .apply_profile_file(ports.files.as_ref(), change, profiles.active.as_deref())
+                .await
         }
+        key if key.starts_with("icons/") => {
+            let disk = current
+                .disk
+                .as_ref()
+                .map_err(|error| file_error(logical, error.to_string()))?;
+            let change = restore_change(disk, &BTreeSet::new(), logical, bytes)?;
+            local::apply_file_blocking(&ports.files, change).await
+        }
+        _ => Err(file_error(logical, "not a sync file".to_owned())),
+    }
+}
+
+fn restore_change<'a>(
+    files: &'a FileObjects,
+    managed: &BTreeSet<String>,
+    logical: &'a LogicalPath,
+    bytes: &'a [u8],
+) -> Result<FileChange<'a>, ApplyError> {
+    if let Some(reason) = files.blocked_reason(logical) {
+        return Err(file_error(logical, reason));
+    }
+    Ok(FileChange {
+        logical,
+        scanned: local::scanned_file(&files.objects, managed, logical),
+        replacement: Some(bytes),
+    })
+}
+
+fn file_error(logical: &LogicalPath, reason: String) -> ApplyError {
+    ApplyError::File {
+        path: logical.to_string(),
+        reason,
     }
 }
 

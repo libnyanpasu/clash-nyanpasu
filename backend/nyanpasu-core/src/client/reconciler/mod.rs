@@ -337,7 +337,7 @@ impl Actor for RuntimeReconcilerActor {
                     let id = OperationId::generate();
                     state.start(id);
                     let round = state.workflow.begin_round().await;
-                    if !round.ready {
+                    if round.inputs.is_none() {
                         state.publish_round(id, Trigger::Tick, round);
                         return Ok(());
                     }

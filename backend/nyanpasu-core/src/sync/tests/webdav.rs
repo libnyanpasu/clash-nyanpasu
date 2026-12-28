@@ -151,6 +151,34 @@ async fn omitted_credentials_only_reuse_the_committed_webdav_target() {
     );
 }
 
+#[tokio::test]
+async fn an_anonymous_connection_does_not_depend_on_a_pending_secret() {
+    let server = FakeWebdav::start(WebdavOptions {
+        credentials: None,
+        ..hosted()
+    })
+    .await;
+    let device = Device::new(&store(), "anonymous");
+    let settings = disabled_settings(&device, server.config("/sync"));
+    let pending =
+        ProviderSecrets::default().with("__nyanpasu_sync_pending", SecretString::new("1"));
+    let owner = client(&device, settings.clone(), pending).await;
+
+    assert!(!owner.settings().await.unwrap().credentials_present);
+    assert!(
+        owner
+            .test_connection(settings, None)
+            .await
+            .unwrap()
+            .head
+            .is_none()
+    );
+    assert_eq!(
+        owner.enable().await.unwrap().outcome,
+        Some(SyncOutcome::Synced)
+    );
+}
+
 /// A wrong password, or the account password where the service wants an app
 /// password, must not read as an unexplained failure.
 #[tokio::test]

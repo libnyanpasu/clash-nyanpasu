@@ -31,14 +31,13 @@ use nyanpasu_runtime_values::{
 };
 use nyanpasu_state_engine::{
     PersistentStateManager, ReplaceIfVersionError, ReplaceIfVersionResult, Version,
-    error::StateChangedError,
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::{IntoError, OptionExt, ResultExt, ensure};
 
 use crate::state::mutation::{
-    DomainChange, MutationCoordinator, ProfileContentLock, impact,
-    ports::{CheckPass, RuntimeCandidate},
+    DomainChange, MutationCoordinator, ProfileContentLock, ProfileRecoveryRequired, impact,
+    ports::{Attribution, CheckPass, RuntimeCandidate},
 };
 use nyanpasu_core_manager::OperationId;
 use nyanpasu_runtime_values::profiles::{
@@ -222,6 +221,18 @@ fn synced_name(custom_name: bool, filename: &Option<String>) -> Option<String> {
         .map(str::to_string)
 }
 
+/// A synced profile file change and the local state observed when planning it.
+#[derive(Debug)]
+pub struct ApplySyncedFileRequest {
+    pub(crate) path: ManagedProfilePath,
+    pub(crate) expected_active: Option<String>,
+    /// `None` skips the content check, `Some(None)` expects an absent file,
+    /// and `Some(Some(bytes))` expects the observed bytes.
+    pub(crate) expected: Option<Option<Vec<u8>>>,
+    pub(crate) replacement: Option<String>,
+    pub(crate) attribution: Attribution,
+}
+
 #[derive(Debug)]
 #[allow(dead_code)]
 pub enum ProfilesActorMessage {
@@ -353,11 +364,7 @@ pub enum ProfilesActorMessage {
         uid: ProfileId,
     },
     ApplySyncedFile {
-        path: ManagedProfilePath,
-        expected_active: Option<String>,
-        expected: Option<Option<Vec<u8>>>,
-        replacement: Option<String>,
-        attribution: crate::state::mutation::ports::Attribution,
+        request: ApplySyncedFileRequest,
         reply: RpcReplyPort<Result<crate::sync::ports::ApplyOutcome, ProfilesError>>,
     },
     ReplaceDefinition {
@@ -375,10 +382,9 @@ pub enum ProfilesActorMessage {
 }
 
 impl ProfilesActorMessage {
-    /// Answers a message that reached the actor once the shutdown began: a
-    /// write is refused, and producer input is dropped. A completion's caller
-    /// is answered by `post_stop` with its pending entry.
-    fn refuse(self) {
+    /// Refuses a new command and drops producer input. Pending completions
+    /// are settled by their handlers or by `post_stop` during shutdown.
+    fn refuse(self, error: ProfilesError) {
         match self {
             Self::SaveFile { reply, .. }
             | Self::SetCurrent { reply, .. }
@@ -394,23 +400,23 @@ impl ProfilesActorMessage {
             | Self::PatchRemoteOptions { reply, .. }
             | Self::ImportRemote { reply, .. }
             | Self::ReplaceDefinition { reply, .. } => {
-                let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                let _ = reply.send(Err(error));
             }
             Self::SetCurrentIfNone { reply, .. } | Self::SetScriptOptions { reply, .. } => {
-                let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                let _ = reply.send(Err(error));
             }
             Self::CreateFolder { reply, .. } | Self::CreateProxyGroupFolder { reply, .. } => {
-                let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                let _ = reply.send(Err(error));
             }
             Self::SyncRemote { reply, .. } => {
-                let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                let _ = reply.send(Err(error));
             }
             Self::ApplySyncedFile { reply, .. } => {
-                let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                let _ = reply.send(Err(error));
             }
             Self::RefreshRemote { reply, .. } => {
                 if let Some(reply) = reply {
-                    let _ = reply.send(Err(ProfilesError::ShuttingDown));
+                    let _ = reply.send(Err(error));
                 }
             }
             Self::CommitRefreshed { .. }
@@ -664,11 +670,14 @@ impl ProfilesActor {
         let (reaches, pass) =
             Self::check_candidate(state, before, &next, &hints, &subject, None).await?;
         let operation = reaches.then(OperationId::generate);
-        let guard = state.content_lock.write().await;
+        let mut guard = state.content_lock.write().await;
         let result = state
             .manager
             .replace_if_version(expected_version, next.clone())
             .await;
+        if let Err(error) = &result {
+            Self::fence_commit_failure(&mut guard, error);
+        }
         drop(guard);
         match result {
             Ok(ReplaceIfVersionResult::Replaced) => {
@@ -693,6 +702,30 @@ impl ProfilesActor {
         }
     }
 
+    fn fence_commit_failure(
+        fence: &mut Option<ProfileRecoveryRequired>,
+        error: &ReplaceIfVersionError,
+    ) {
+        match error {
+            ReplaceIfVersionError::ResourceRecovery { .. } => {
+                *fence = Some(ProfileRecoveryRequired::Journal);
+            }
+            ReplaceIfVersionError::PublicationUncertain(_) => {
+                *fence = Some(ProfileRecoveryRequired::Catalog);
+            }
+            _ => {}
+        }
+    }
+
+    fn recovery_required(error: ProfileRecoveryRequired) -> ProfilesError {
+        ProfilesError::Commit {
+            uid: None,
+            path: None,
+            source: CommitAborted::recovery_failed(Box::new(error)),
+            cleanup_failures: Vec::new(),
+        }
+    }
+
     fn version_conflict(
         expected: Version,
         actual: Version,
@@ -706,24 +739,17 @@ impl ProfilesActor {
         }
     }
 
-    /// The one place a persistence error becomes a profiles error. A CAS
-    /// mismatch from the persistent manager's publication check is the same
-    /// conflict as its pre-write `Conflict` result.
+    /// The one place an engine persistence error becomes a profiles error.
     fn commit_failure(
         error: ReplaceIfVersionError,
         (uid, path): CommitSubject,
         cleanup_failures: Vec<ProfilesError>,
     ) -> ProfilesError {
         let source = match error {
-            ReplaceIfVersionError::State(StateChangedError::StateCasMismatch {
-                expected,
-                actual,
-            }) => {
-                return Self::version_conflict(expected, actual, cleanup_failures);
-            }
             error @ (ReplaceIfVersionError::WriteConfig(_)
             | ReplaceIfVersionError::LocalWrite(_)) => CommitAborted::write_failed(Box::new(error)),
-            error @ ReplaceIfVersionError::ResourceRecovery { .. } => {
+            error @ (ReplaceIfVersionError::ResourceRecovery { .. }
+            | ReplaceIfVersionError::PublicationUncertain(_)) => {
                 CommitAborted::recovery_failed(Box::new(error))
             }
         };
@@ -804,8 +830,14 @@ impl ProfilesActor {
         let snapshot = Self::current_state(state);
         Self::reconcile_committed(myself, state, &snapshot).await;
         state.jobs.catch_up(&snapshot).await;
-        if state.allow_external_profiles {
-            Self::catch_up_mirrors(myself, state, &snapshot).await;
+        match state.content_lock.ensure_available().await {
+            Err(ProfileRecoveryRequired::Journal) => {
+                let _ = myself.cast(ProfilesActorMessage::ReconcileMaterializations);
+            }
+            Ok(()) if state.allow_external_profiles => {
+                Self::catch_up_mirrors(myself, state, &snapshot).await;
+            }
+            _ => {}
         }
         let actor = myself.clone();
         state.reconcile_task = Some(tokio::spawn(async move {
@@ -1661,6 +1693,7 @@ impl ProfilesActor {
         candidate: Profiles,
         subject: &CommitSubject,
         prepared: PreparedChanges,
+        fence: &mut Option<ProfileRecoveryRequired>,
     ) -> Result<PreparedChanges, ProfilesError> {
         let write_port = Arc::clone(materialization);
         let write_resource = prepared.writes.clone();
@@ -1712,7 +1745,10 @@ impl ProfilesActor {
                     failures,
                 ))
             }
-            Err(error) => Err(Self::commit_failure(error, subject.clone(), Vec::new())),
+            Err(error) => {
+                Self::fence_commit_failure(fence, &error);
+                Err(Self::commit_failure(error, subject.clone(), Vec::new()))
+            }
         }
     }
 
@@ -1729,6 +1765,11 @@ impl ProfilesActor {
         created: Option<ProfileId>,
         background: Option<ProfileId>,
     ) -> Result<CommitReport, ProfilesError> {
+        state
+            .content_lock
+            .ensure_available()
+            .await
+            .map_err(Self::recovery_required)?;
         let candidate = Self::prepare_candidate(before, next, state.allow_external_profiles)?;
         let subject = Self::commit_subject(&affects, created.as_ref(), &candidate);
         let expected_revision = candidate.revision();
@@ -1768,7 +1809,7 @@ impl ProfilesActor {
         let (reaches, pass) =
             Self::check_candidate(state, before, &candidate, &hints, &subject, background).await?;
         let operation = reaches.then(OperationId::generate);
-        let guard = state.content_lock.write().await;
+        let mut guard = state.content_lock.write().await;
         let mut changes = match resource {
             Some(FileResource::Synced { scanned, .. }) => {
                 match Self::synced_resources(
@@ -1840,9 +1881,14 @@ impl ProfilesActor {
             candidate.clone(),
             &subject,
             prepared,
+            &mut guard,
         )
         .await;
+        let retry_journal = *guard == Some(ProfileRecoveryRequired::Journal);
         drop(guard);
+        if retry_journal {
+            let _ = myself.cast(ProfilesActorMessage::ReconcileMaterializations);
+        }
         let prepared = match result {
             Ok(prepared) => prepared,
             Err(error) => return Err(pass.keep_for(error).await),
@@ -1978,15 +2024,18 @@ impl ProfilesActor {
     async fn apply_synced_file(
         myself: &ActorRef<ProfilesActorMessage>,
         state: &mut ProfilesActorState,
-        path: ManagedProfilePath,
-        expected_active: Option<String>,
-        expected: Option<Option<Vec<u8>>>,
-        replacement: Option<String>,
-        attribution: crate::state::mutation::ports::Attribution,
+        request: ApplySyncedFileRequest,
     ) -> Result<crate::sync::ports::ApplyOutcome, ProfilesError> {
         use crate::sync::ports::ApplyOutcome;
         use nyanpasu_runtime_values::{mutation::CommitAborted, runtime::DegradationReason};
 
+        let ApplySyncedFileRequest {
+            path,
+            expected_active,
+            expected,
+            replacement,
+            attribution,
+        } = request;
         let versioned = state.manager.snapshot_handle().load();
         let expected_version = versioned.version;
         let before = versioned.state.clone();
@@ -2153,15 +2202,27 @@ impl ProfilesActor {
 
     async fn reconcile_materializations(
         state: &ProfilesActorState,
-    ) -> Result<MaterializationReconcileReport, ProfilesError> {
-        let _guard = state.content_lock.write().await;
+    ) -> Result<Option<(MaterializationReconcileReport, bool)>, ProfilesError> {
+        let mut guard = state.content_lock.write().await;
+        let recovering = match *guard {
+            // The cached catalog cannot decide whether to complete or compensate.
+            Some(ProfileRecoveryRequired::Catalog) => return Ok(None),
+            Some(ProfileRecoveryRequired::Journal) => true,
+            None if state.gate != ProducerGate::Running => return Ok(None),
+            None => false,
+        };
         let snapshot = Self::current_state(state);
-        Self::materialization_call(
+        let report = Self::materialization_call(
             &state.materialization,
             MaterializationOperation::Reconcile,
             move |port| port.reconcile(&snapshot),
         )
-        .await
+        .await?;
+        let recovered = recovering && !report.content_recovery_pending();
+        if recovered {
+            *guard = None;
+        }
+        Ok(Some((report, recovered)))
     }
 
     pub(crate) fn log_reconcile_report(report: &MaterializationReconcileReport) {
@@ -2405,7 +2466,18 @@ impl Actor for ProfilesActor {
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
         if state.shutdown.is_cancelled() {
-            message.refuse();
+            message.refuse(ProfilesError::ShuttingDown);
+            return Ok(());
+        }
+        if !matches!(
+            message,
+            ProfilesActorMessage::ReconcileMaterializations
+                | ProfilesActorMessage::StartProducers
+                | ProfilesActorMessage::CommitRefreshed { .. }
+                | ProfilesActorMessage::CommitImported { .. }
+        ) && let Err(error) = state.content_lock.ensure_available().await
+        {
+            message.refuse(Self::recovery_required(error));
             return Ok(());
         }
         let (message, job_context) = match message {
@@ -3331,38 +3403,27 @@ impl Actor for ProfilesActor {
                 };
                 let _ = reply.send(result);
             }
-            ProfilesActorMessage::ApplySyncedFile {
-                path,
-                expected_active,
-                expected,
-                replacement,
-                attribution,
-                reply,
-            } => {
-                let result = Self::apply_synced_file(
-                    &myself,
-                    state,
-                    path,
-                    expected_active,
-                    expected,
-                    replacement,
-                    attribution,
-                )
-                .await;
+            ProfilesActorMessage::ApplySyncedFile { request, reply } => {
+                let result = Self::apply_synced_file(&myself, state, request).await;
                 let _ = reply.send(result);
             }
             ProfilesActorMessage::ReconcileMaterializations => {
-                if state.gate != ProducerGate::Running {
-                    return Ok(());
-                }
                 match Self::reconcile_materializations(state).await {
-                    Ok(report) => {
+                    Ok(Some((report, recovered))) => {
                         Self::log_reconcile_report(&report);
                         // A clean pass leaves no file deferred.
                         if report.degradations.is_empty() {
                             state.sources.complete_deferred();
                         }
+                        if recovered
+                            && state.gate == ProducerGate::Running
+                            && state.allow_external_profiles
+                        {
+                            Self::catch_up_mirrors(&myself, state, &Self::current_state(state))
+                                .await;
+                        }
                     }
+                    Ok(None) => {}
                     Err(error) => {
                         tracing::warn!(
                             error = %error.report(),
@@ -3522,27 +3583,20 @@ mod tests {
     }
 
     #[test]
-    fn publication_conflicts_become_profile_version_conflicts() {
-        let error = ProfilesActor::commit_failure(
-            ReplaceIfVersionError::State(StateChangedError::StateCasMismatch {
-                expected: Version::new(3),
-                actual: Version::new(5),
-            }),
-            (None, None),
-            Vec::new(),
+    fn uncertain_publication_fences_the_cached_catalog() {
+        let error = ReplaceIfVersionError::PublicationUncertain(
+            std::io::Error::other("simulated publication failure").into(),
         );
-        let ProfilesError::VersionConflict {
-            expected,
-            actual,
-            cleanup_failures,
-            candidate_snapshot_id: None,
-        } = error
-        else {
-            panic!("expected a version conflict: {error:?}");
-        };
-        assert_eq!(expected, 3);
-        assert_eq!(actual, 5);
-        assert!(cleanup_failures.is_empty());
+        let mut fence = None;
+        ProfilesActor::fence_commit_failure(&mut fence, &error);
+        assert_eq!(fence, Some(ProfileRecoveryRequired::Catalog));
+        assert!(matches!(
+            ProfilesActor::commit_failure(error, (None, None), Vec::new()),
+            ProfilesError::Commit {
+                source: CommitAborted::RecoverAfterWriteFailure { .. },
+                ..
+            }
+        ));
     }
 
     /// Runtime checks follow changed build inputs and touched closure files.

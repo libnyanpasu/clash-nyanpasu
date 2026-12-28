@@ -11,36 +11,41 @@ use std::{
 };
 
 use nyanpasu_config::sync::{
-    ConflictKind, ConflictSide, ObjectId, PortableDocument, advance_agreed, canonical_text,
-    catalog_entries, copy_unit, portable_profile_files, project_application, project_clash,
-    project_profiles,
+    ConflictKind, ConflictSide, ObjectId, PortableDocument, advance_agreed, catalog_entries,
+    copy_unit,
 };
 use nyanpasu_contracts::sync::{
     MAX_OBJECT_BYTES, PutCondition, RemoteError, RemoteStore, RemoteStoreFactory,
 };
-use nyanpasu_paths::{ItemCodec, LogicalPath, SyncEnumeration, SyncItem};
+use nyanpasu_paths::{ItemCodec, LogicalPath};
 use nyanpasu_runtime_values::sync::{
     BlockedItem, SyncBlockedReason, SyncChanges, SyncConflict, SyncConflictKind, SyncOutcome,
     SyncPhase, SyncProgress, SyncStatus,
 };
-use nyanpasu_state_engine::Version;
-use snafu::{ResultExt as _, Snafu};
+use snafu::ResultExt as _;
 
 use super::{
     commit::{
         ChangedAt, CommitCodec, CommitDevice, CommitError, CommitItem, CommitManifest,
         CommitNaming, DeviceId, LiveItem, VaultEncryption, VaultFormat, VaultId,
     },
-    plan::{self, ItemAction, Plan, PortableState, SideItem, remote_state},
+    plan::{self, ItemAction, Plan, PortableState, remote_state},
     ports::{
         APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, FileChange, PROFILES_ITEM,
-        ScannedFile, SyncPorts, apply_file,
+        SyncPorts,
     },
     state::{BaselineItem, SyncMeta, baseline_state},
 };
 
+mod error;
+mod local;
 mod restore;
 
+pub use error::{
+    ApplySnafu, CancelledSnafu, CommitSnafu, CycleError, DocumentSnafu, ObjectIdSnafu, PlanSnafu,
+    RemoteSnafu, StateSnafu, VaultMismatchSnafu, VaultTooNewSnafu,
+};
+use local::Scan;
 pub(super) use restore::restore_snapshot;
 
 /// The directory a vault occupies below the provider root.
@@ -49,35 +54,6 @@ const FORMAT_KEY: &str = "format.json";
 const COMMITS_PREFIX: &str = "commits/";
 const OBJECTS_PREFIX: &str = "objects/";
 pub(super) const MAX_HISTORY: usize = 1024;
-
-#[derive(Debug, Snafu)]
-#[snafu(visibility(pub))]
-pub enum CycleError {
-    #[snafu(display("the remote is unreachable"))]
-    Remote { source: RemoteError },
-    #[snafu(display("failed to read or write the sync baseline"))]
-    State { source: super::state::StateError },
-    #[snafu(display("failed to read or apply a local item"))]
-    Apply { source: ApplyError },
-    #[snafu(display("failed to plan the cycle"))]
-    Plan { source: super::plan::PlanError },
-    #[snafu(display("the vault was written by a newer protocol"))]
-    VaultTooNew { found: u32, supported: u32 },
-    #[snafu(display("the vault belongs to a different baseline"))]
-    VaultMismatch { found: String, expected: String },
-    #[snafu(display("failed to read or write a commit"))]
-    Commit { source: super::commit::CommitError },
-    #[snafu(display("the cycle was cancelled"))]
-    Cancelled,
-    #[snafu(display("failed to project or parse a configuration document"))]
-    Document {
-        source: nyanpasu_config::sync::DocumentError,
-    },
-    #[snafu(display("failed to read or write an object id"))]
-    ObjectId {
-        source: nyanpasu_config::sync::CanonicalError,
-    },
-}
 
 /// What one cycle did, for the report and the status.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -138,7 +114,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         .meta
         .device_id
         .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
-    let mut scan = scan(ports).await?;
+    let mut scan = local::scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
 
@@ -213,7 +189,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
             .filter(|old| {
                 unreadable
                     .iter()
-                    .any(|(document, _)| held_by(document, &old.item))
+                    .any(|(document, _)| local::held_by(document, &old.item))
             })
             .cloned(),
     );
@@ -259,7 +235,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
 
     enter(ports, status, SyncPhase::Confirming);
     let confirmed = fetch_head(store.as_ref(), &loaded.meta).await?;
-    report.head = confirmed.as_ref().map(super::status::head_of);
+    report.head = confirmed.as_ref().map(super::status::summarize_head);
     status.head = report.head.clone();
     let Some(commit) = proposed.filter(|candidate| {
         confirmed
@@ -423,7 +399,7 @@ fn reopen_incomplete(
     for old in conflicts {
         if resolutions.contains_key(&unit_key(old))
             && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(outcomes, &path))
-                || (old.unit == "owner" && incomplete(outcomes, &fixed_key(PROFILES_ITEM))))
+                || (old.unit == "owner" && incomplete(outcomes, &local::fixed_key(PROFILES_ITEM))))
             && !report.conflicts.iter().any(|new| new.id == old.id)
         {
             report.conflicts.push(old.clone());
@@ -465,7 +441,7 @@ async fn finish_unchanged(
     }
     report.diverged = false;
     status.diverged = false;
-    report.head = head.map(super::status::head_of);
+    report.head = head.map(super::status::summarize_head);
     status.head = report.head.clone();
     let outcome = graded(report, SyncOutcome::UpToDate);
     finish(report, status, outcome, SyncChanges::default());
@@ -496,201 +472,6 @@ fn same_conflict(old: &SyncConflict, new: &SyncConflict) -> bool {
         && old.local == new.local
         && old.remote == new.remote
         && old.kind == new.kind
-}
-
-struct Scan {
-    local: PortableState,
-    application_version: Version,
-    clash_version: Version,
-    profiles_version: Version,
-    active_profile: Option<String>,
-    profile_files: BTreeSet<String>,
-    /// The full on-disk catalog bytes captured under the same guard as the
-    /// profile files, so a pre-image is a pair that existed.
-    profile_document: Vec<u8>,
-    /// Every document this device holds, keyed by logical path.
-    documents: BTreeMap<LogicalPath, PortableDocument>,
-    /// The canonical bytes of every local item, keyed by logical path.
-    objects: BTreeMap<LogicalPath, Vec<u8>>,
-    /// The codec of every enumerated file, for commit and baseline rows.
-    codecs: BTreeMap<LogicalPath, ItemCodec>,
-    blocked: Vec<BlockedItem>,
-}
-
-impl Scan {
-    fn file(&self, logical: &LogicalPath) -> ScannedFile<'_> {
-        if let Some(bytes) = self.objects.get(logical) {
-            return ScannedFile::Content(bytes);
-        }
-        match logical.as_str().strip_prefix("profiles/") {
-            Some(name) if !self.profile_files.contains(name) => ScannedFile::Unmanaged,
-            _ => ScannedFile::Absent,
-        }
-    }
-
-    fn exclude_unreadable(&self, baseline: &mut PortableState, remote: &mut PortableState) {
-        for item in &self.blocked {
-            let Ok(key) = LogicalPath::parse(&item.item) else {
-                continue;
-            };
-            if item.reason == SyncBlockedReason::CaseCollision {
-                for state in [&mut *baseline, &mut *remote] {
-                    state.retain(|path, _| !path.as_str().eq_ignore_ascii_case(key.as_str()));
-                }
-            } else {
-                baseline.remove(&key);
-                remote.remove(&key);
-            }
-        }
-    }
-}
-
-async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
-    let application = ports.portable.application().await.context(ApplySnafu)?;
-    let clash = ports.portable.clash().await.context(ApplySnafu)?;
-    // One guarded read yields the committed catalog, its version and the bytes
-    // of the files it names, so a promoted file can never be paired with the
-    // catalog that preceded it.
-    let profiles = ports.portable.profiles().await.context(ApplySnafu)?;
-    // Only the non-profile portable rows are enumerated from disk; the profile
-    // files come from the guarded capture below.
-    type EnumeratedItem = (SyncItem, Result<Option<Vec<u8>>, SyncBlockedReason>);
-    let paths = ports.paths.clone();
-    let files = Arc::clone(&ports.files);
-    let (enumeration, enumerated_items) = nyanpasu_owner_support::blocking::join(
-        tokio::task::spawn_blocking(move || {
-            let enumeration: SyncEnumeration = paths
-                .enumerate_sync_items(&BTreeSet::new())
-                .map_err(|error| CycleError::Apply {
-                    source: ApplyError::File {
-                        path: String::new(),
-                        reason: error.to_string(),
-                    },
-                })?;
-            let items: Vec<EnumeratedItem> = enumeration
-                .items
-                .iter()
-                .map(|item| {
-                    let read = read_item(files.as_ref(), item)
-                        .and_then(|bytes| bytes.map(within_limit).transpose());
-                    (item.clone(), read)
-                })
-                .collect();
-            Ok::<_, CycleError>((enumeration, items))
-        })
-        .await,
-    )?;
-
-    let mut local = PortableState::new();
-    let mut documents = BTreeMap::new();
-    let mut objects = BTreeMap::new();
-    let mut codecs = BTreeMap::new();
-    let projections = [
-        (
-            APPLICATION_ITEM,
-            project_application(&application.state).context(DocumentSnafu)?,
-        ),
-        (
-            CLASH_ITEM,
-            project_clash(&clash.state).context(DocumentSnafu)?,
-        ),
-        (
-            PROFILES_ITEM,
-            project_profiles(&profiles.state).context(DocumentSnafu)?,
-        ),
-    ];
-    for (key, document) in projections {
-        let logical = fixed_key(key);
-        let bytes = document.to_canonical_bytes();
-        objects.insert(logical.clone(), bytes);
-        codecs.insert(logical.clone(), scan_codec(&logical));
-        local.insert(logical.clone(), SideItem::document(document.clone()));
-        documents.insert(logical, document);
-    }
-    let mut blocked = blocked_from(&enumeration);
-    // The captured profile bytes are canonicalized and validated exactly as an
-    // enumerated file would be, but they cannot change under us.
-    for (name, bytes) in &profiles.files {
-        let Ok(logical) = LogicalPath::parse("profiles").and_then(|base| base.join(name)) else {
-            blocked.push(BlockedItem {
-                item: format!("profiles/{name}"),
-                reason: SyncBlockedReason::UnportableName,
-            });
-            continue;
-        };
-        let canonical = canonical_text(bytes)
-            .map_err(|_| SyncBlockedReason::NotUtf8)
-            .and_then(within_limit)
-            .map_err(|reason| {
-                blocked.push(BlockedItem {
-                    item: logical.to_string(),
-                    reason,
-                });
-            });
-        let Ok(canonical) = canonical else { continue };
-        local.insert(
-            logical.clone(),
-            SideItem::present(ObjectId::of(&canonical).as_str()),
-        );
-        codecs.insert(logical.clone(), ItemCodec::Text);
-        objects.insert(logical.clone(), canonical);
-    }
-    for (item, read) in enumerated_items {
-        match read {
-            Ok(Some(bytes)) => {
-                local.insert(
-                    item.logical.clone(),
-                    SideItem::present(ObjectId::of(&bytes).as_str()),
-                );
-                codecs.insert(item.logical.clone(), item.codec);
-                objects.insert(item.logical, bytes);
-            }
-            Ok(None) => {}
-            Err(reason) => blocked.push(BlockedItem {
-                item: item.logical.to_string(),
-                reason,
-            }),
-        }
-    }
-    let active = profiles.state.current.as_ref();
-    Ok(Scan {
-        local,
-        application_version: application.version,
-        clash_version: clash.version,
-        profiles_version: profiles.version,
-        active_profile: active.map(|id| id.0.clone()),
-        profile_files: portable_profile_files(&profiles.state),
-        documents,
-        objects,
-        codecs,
-        blocked,
-        profile_document: profiles.document,
-    })
-}
-
-fn within_limit(bytes: Vec<u8>) -> Result<Vec<u8>, SyncBlockedReason> {
-    if bytes.len() > MAX_OBJECT_BYTES {
-        return Err(SyncBlockedReason::TooLarge);
-    }
-    Ok(bytes)
-}
-
-/// The canonical bytes of one local file, or `None` when it is absent.
-fn read_item(
-    files: &dyn super::ports::SyncFilePort,
-    item: &SyncItem,
-) -> Result<Option<Vec<u8>>, SyncBlockedReason> {
-    match item.codec {
-        ItemCodec::Text => files
-            .read_text(&item.logical)
-            .map_err(|_| SyncBlockedReason::UnportableName)?
-            .map(|bytes| canonical_text(&bytes).map_err(|_| SyncBlockedReason::NotUtf8))
-            .transpose(),
-        ItemCodec::Binary => files
-            .read_binary(&item.logical)
-            .map_err(|_| SyncBlockedReason::UnportableName),
-        ItemCodec::Document(_) => Ok(None),
-    }
 }
 
 pub(super) async fn fetch_head(
@@ -824,7 +605,7 @@ async fn resolve_base_documents(
     scan: &Scan,
 ) -> Result<bool, CycleError> {
     let (Some(head), Some(baseline)) = (history.first(), &loaded.meta.baseline_commit) else {
-        loaded.baseline.clear();
+        loaded.baseline.retain(|path, _| scan.blocks(path));
         loaded.baseline_documents.clear();
         return Ok(false);
     };
@@ -844,6 +625,15 @@ async fn resolve_base_documents(
         None => shared_baseline(loaded, head, scan),
     };
     keep_open_units(loaded, &mut items, &mut documents);
+    // Keep each unreadable file at its last locally agreed revision.
+    items.retain(|path, _| !scan.blocks(path));
+    items.extend(
+        loaded
+            .baseline
+            .iter()
+            .filter(|(path, _)| scan.blocks(path))
+            .map(|(path, item)| (path.clone(), item.clone())),
+    );
     loaded.baseline = items;
     loaded.baseline_documents = documents;
     Ok(true)
@@ -886,7 +676,7 @@ fn keep_open_units(
     items: &mut BTreeMap<LogicalPath, BaselineItem>,
     documents: &mut BTreeMap<LogicalPath, PortableDocument>,
 ) {
-    let catalog = fixed_key(PROFILES_ITEM);
+    let catalog = local::fixed_key(PROFILES_ITEM);
     let saved = loaded
         .baseline_documents
         .get(&catalog)
@@ -941,7 +731,7 @@ fn keep_open_units(
         let document = unit_base(documents, &path, saved);
         copy_unit(document, saved, &unit);
         let sha256 = ObjectId::of(&document.to_canonical_bytes());
-        let codec = scan_codec(&path);
+        let codec = local::scan_codec(&path);
         items.insert(path, BaselineItem { sha256, codec });
     }
 }
@@ -965,11 +755,6 @@ struct RemoteDocuments {
     unreadable: Vec<(LogicalPath, SyncBlockedReason)>,
 }
 
-fn held_by(document: &LogicalPath, path: &str) -> bool {
-    document.as_str() == path
-        || (document.as_str() == PROFILES_ITEM && path.starts_with("profiles/"))
-}
-
 fn hold_unreadable(
     unreadable: &[(LogicalPath, SyncBlockedReason)],
     [baseline, local, remote]: [&mut PortableState; 3],
@@ -977,7 +762,7 @@ fn hold_unreadable(
 ) -> Vec<BlockedItem> {
     let mut blocked = Vec::new();
     for (document, reason) in unreadable {
-        let held = |path: &LogicalPath| held_by(document, path.as_str());
+        let held = |path: &LogicalPath| local::held_by(document, path.as_str());
         local.retain(|path, _| !held(path));
         let paths: BTreeSet<LogicalPath> = baseline
             .keys()
@@ -1222,7 +1007,7 @@ async fn apply_local(
     };
     let mut outcomes = BTreeMap::new();
     let mut promoted = BTreeSet::new();
-    let catalog = fixed_key(PROFILES_ITEM);
+    let catalog = local::fixed_key(PROFILES_ITEM);
     for item in &plan.items {
         let Some(target) = item.local_change(&scan.local) else {
             continue;
@@ -1290,7 +1075,7 @@ async fn apply_local(
                     .await
             }
             (PROFILES_ITEM, Some(document)) => {
-                let mut files = profile_files(scan, downloaded);
+                let mut files = local::profile_files(scan, downloaded);
                 for item in &plan.items {
                     if let Some(name) = item.logical.as_str().strip_prefix("profiles/")
                         && pending_refusal(item).is_some()
@@ -1334,7 +1119,7 @@ async fn apply_local(
                         .apply_profile_file(ports.files.as_ref(), change, active)
                         .await
                 } else {
-                    apply_file_blocking(&ports.files, change).await
+                    local::apply_file_blocking(&ports.files, change).await
                 }
             }
         };
@@ -1374,31 +1159,6 @@ async fn apply_local(
         outcomes.insert(item.logical.clone(), outcome);
     }
     Ok(outcomes)
-}
-
-fn profile_files(
-    scan: &Scan,
-    downloaded: &BTreeMap<LogicalPath, Vec<u8>>,
-) -> super::ports::ProfileFiles {
-    let scanned = scan
-        .local
-        .iter()
-        .filter_map(|(logical, item)| {
-            let name = logical.as_str().strip_prefix("profiles/")?;
-            Some((
-                name.to_owned(),
-                ObjectId::parse(item.sha256.as_deref()?).ok()?,
-            ))
-        })
-        .collect();
-    let arriving = downloaded
-        .iter()
-        .filter_map(|(logical, bytes)| {
-            let name = logical.as_str().strip_prefix("profiles/")?;
-            Some((name.to_owned(), String::from_utf8(bytes.clone()).ok()?))
-        })
-        .collect();
-    super::ports::ProfileFiles { scanned, arriving }
 }
 
 fn scanned_id(item: &super::plan::PlannedItem, scan: &Scan) -> Option<ObjectId> {
@@ -1552,7 +1312,7 @@ async fn commit(
                             codecs
                                 .get(&item.logical)
                                 .copied()
-                                .unwrap_or_else(|| scan_codec(&item.logical)),
+                                .unwrap_or_else(|| local::scan_codec(&item.logical)),
                         ),
                         sha256: ObjectId::parse(sha).context(ObjectIdSnafu)?,
                         size,
@@ -1738,7 +1498,7 @@ fn advance_baseline(
                 let pending = advance_agreed(base, local, remote);
                 loaded.meta.unapplied.insert(item.logical.clone(), pending);
                 let sha256 = ObjectId::of(&base.to_canonical_bytes());
-                let codec = scan_codec(&item.logical);
+                let codec = local::scan_codec(&item.logical);
                 baseline.insert(item.logical.clone(), BaselineItem { sha256, codec });
             } else {
                 loaded
@@ -1762,7 +1522,7 @@ fn advance_baseline(
                             .codecs
                             .get(&item.logical)
                             .copied()
-                            .unwrap_or_else(|| scan_codec(&item.logical)),
+                            .unwrap_or_else(|| local::scan_codec(&item.logical)),
                     },
                 );
                 if let Some(document) = &item.baseline.document {
@@ -1801,43 +1561,6 @@ fn refusals(
         .collect()
 }
 
-pub(super) async fn apply_file_blocking(
-    files: &Arc<dyn super::ports::SyncFilePort>,
-    change: FileChange<'_>,
-) -> Result<ApplyOutcome, ApplyError> {
-    enum OwnedScanned {
-        Absent,
-        Content(Vec<u8>),
-        Unmanaged,
-    }
-    let files = Arc::clone(files);
-    let logical = change.logical.clone();
-    let scanned = match change.scanned {
-        ScannedFile::Absent => OwnedScanned::Absent,
-        ScannedFile::Content(bytes) => OwnedScanned::Content(bytes.to_vec()),
-        ScannedFile::Unmanaged => OwnedScanned::Unmanaged,
-    };
-    let replacement = change.replacement.map(|bytes| bytes.to_vec());
-    nyanpasu_owner_support::blocking::join(
-        tokio::task::spawn_blocking(move || {
-            let scanned = match &scanned {
-                OwnedScanned::Absent => ScannedFile::Absent,
-                OwnedScanned::Content(bytes) => ScannedFile::Content(bytes),
-                OwnedScanned::Unmanaged => ScannedFile::Unmanaged,
-            };
-            apply_file(
-                files.as_ref(),
-                FileChange {
-                    logical: &logical,
-                    scanned,
-                    replacement: replacement.as_deref(),
-                },
-            )
-        })
-        .await,
-    )
-}
-
 async fn persist_cycle(
     ports: &SyncPorts,
     loaded: &mut super::state::LoadedState,
@@ -1870,20 +1593,6 @@ async fn persist_cycle(
     .context(StateSnafu)
 }
 
-fn fixed_key(key: &str) -> LogicalPath {
-    LogicalPath::parse(key).expect("a fixed key is valid")
-}
-
-fn scan_codec(logical: &LogicalPath) -> ItemCodec {
-    match logical.as_str() {
-        APPLICATION_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Application),
-        CLASH_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Clash),
-        PROFILES_ITEM => ItemCodec::Document(nyanpasu_paths::SyncDocumentKind::Profiles),
-        key if key.starts_with("icons/") => ItemCodec::Binary,
-        _ => ItemCodec::Text,
-    }
-}
-
 fn object_key(sha: &str) -> String {
     format!("{OBJECTS_PREFIX}{}/{}", &sha[..2], sha)
 }
@@ -1914,26 +1623,6 @@ fn resolution_map(conflicts: &[SyncConflict]) -> BTreeMap<String, ConflictSide> 
 
 fn pinned() -> BTreeSet<LogicalPath> {
     document_keys().into_iter().collect()
-}
-
-fn blocked_from(enumeration: &SyncEnumeration) -> Vec<BlockedItem> {
-    enumeration
-        .skipped
-        .iter()
-        .filter_map(|skipped| match skipped {
-            nyanpasu_paths::Skipped::UnportableName { physical } => Some(BlockedItem {
-                item: physical.to_string(),
-                reason: SyncBlockedReason::UnportableName,
-            }),
-            nyanpasu_paths::Skipped::CaseCollision { logical, .. } => Some(BlockedItem {
-                item: logical.to_string(),
-                reason: SyncBlockedReason::CaseCollision,
-            }),
-            nyanpasu_paths::Skipped::Link { .. } | nyanpasu_paths::Skipped::NotSelected { .. } => {
-                None
-            }
-        })
-        .collect()
 }
 
 fn conflicts_from(plan: &Plan) -> Vec<SyncConflict> {
@@ -2001,8 +1690,8 @@ pub fn vault_name() -> &'static str {
 #[must_use]
 pub fn document_keys() -> [LogicalPath; super::ports::PORTABLE_ITEMS] {
     [
-        fixed_key(APPLICATION_ITEM),
-        fixed_key(CLASH_ITEM),
-        fixed_key(PROFILES_ITEM),
+        local::fixed_key(APPLICATION_ITEM),
+        local::fixed_key(CLASH_ITEM),
+        local::fixed_key(PROFILES_ITEM),
     ]
 }

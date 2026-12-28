@@ -161,7 +161,7 @@ impl RuntimeReconciler {
         };
         let mut round = self.begin_round().await;
         let mut result = Ok(Output::Unit);
-        if round.ready {
+        if let Some(inputs) = &round.inputs {
             result = match command {
                 Command::Startup | Command::Start | Command::Retry | Command::StopCore => {
                     Ok(Output::Unit)
@@ -169,7 +169,7 @@ impl RuntimeReconciler {
                 Command::ReplaceCoreBinary(artifact) => {
                     match self
                         .lifecycle
-                        .replace_binary(&artifact, round.inputs.app.core)
+                        .replace_binary(&artifact, inputs.app.core)
                         .await
                     {
                         Ok(RestartIntent::Owed) => {
@@ -180,7 +180,7 @@ impl RuntimeReconciler {
                         }
                         Ok(RestartIntent::NotOwed) => Ok(Output::Unit),
                         Err(error) => {
-                            if let Some(target) = round.inputs.target_key() {
+                            if let Some(target) = inputs.target_key() {
                                 self.attempt = Some(Attempt {
                                     target,
                                     host: self.lifecycle.core.core_status().host,
@@ -213,7 +213,7 @@ impl RuntimeReconciler {
                         })
                 }
                 Command::InterruptConnections => {
-                    let failure = if round.inputs.clash.break_connection.on_mode_change {
+                    let failure = if inputs.clash.break_connection.on_mode_change {
                         let context = self
                             .lifecycle
                             .prepare_apply(
@@ -250,8 +250,8 @@ impl RuntimeReconciler {
                         candidate_snapshot_id: None,
                     }),
             };
-            self.converge(&mut round, operation_id, trigger).await;
         }
+        self.converge(&mut round, operation_id, trigger).await;
         if trigger == Trigger::Startup {
             let report = StartupReport {
                 operation_id,

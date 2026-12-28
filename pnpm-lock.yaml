@@ -206,9 +206,6 @@ importers:
       '@ianvs/prettier-plugin-sort-imports':
         specifier: 4.7.1
         version: 4.7.1(prettier@3.10.3)(supports-color@7.2.0)
-      '@inlang/paraglide-js':
-        specifier: 3.5.1
-        version: 3.5.1(typescript@7.0.2)(vite@8.4.6(@types/node@26.6.11)(jiti@2.7.0)(less@4.9.1(supports-color@7.2.0))(terser@5.36.0)(yaml@2.9.1))
       '@tanstack/react-query':
         specifier: 5.108.10
         version: 5.108.10(@types/react@19.3.3)(react@19.3.1)

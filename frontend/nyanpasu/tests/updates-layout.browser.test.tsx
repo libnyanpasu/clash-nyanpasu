@@ -244,18 +244,25 @@ test('Updates page exposes the two-column sections and navigates cleanly without
       </ScrollArea>
     </TooltipProvider>,
   )
+  const repairLink = view.getByRole('link', {
+    name: m.settings_clash_core_manager_repair(),
+  })
   await expect
-    .element(
-      view.getByRole('link', { name: m.settings_clash_core_manager_repair() }),
-    )
+    .element(repairLink)
     .toHaveAttribute('href', '/main/settings/clash/core-manager#core-repair')
   await expect
     .element(view.getByText(m.error_runtime_core_too_old()))
     .toBeVisible()
   expect(view.container.textContent).not.toContain('internal details')
-  await view
-    .getByRole('button', { name: m.settings_about_update_check_again() })
-    .click()
+  const checkAgainButton = view.getByRole('button', {
+    name: m.settings_about_update_check_again(),
+  })
+  // Repair core is promoted to the primary flat CTA alongside an equal-height tonal recheck button.
+  expect(repairLink.element().className).toContain('bg-primary')
+  expect(checkAgainButton.element().className).toContain(
+    'bg-secondary-container',
+  )
+  await checkAgainButton.click()
   expect(backend.check).toHaveBeenCalled()
   expect(backend.download).not.toHaveBeenCalled()
 })

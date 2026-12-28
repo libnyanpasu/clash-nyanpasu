@@ -44,6 +44,7 @@ type Mode =
   | 'failed'
   | 'stale'
   | 'main-failed'
+  | 'main-failed-blocked'
   | 'status-failed'
   | 'quit-failed'
   | 'language-failed'
@@ -150,9 +151,9 @@ async function open(
           {
             core: 'mihomo',
             selected: true,
-            source: 'bundled',
+            source: mode === 'main-failed-blocked' ? 'invalid' : 'bundled',
             version: 'v1.19.35',
-            blocked: null,
+            blocked: mode === 'main-failed-blocked' ? 'invalid_record' : null,
             unanchored: false,
           },
         ]
@@ -160,7 +161,7 @@ async function open(
       if (call.method === 'create_main_window') {
         expect(accepted).toBe(true)
         if (
-          mode === 'main-failed' &&
+          (mode === 'main-failed' || mode === 'main-failed-blocked') &&
           calls.filter((item) => item.method === 'create_main_window')
             .length === 1
         ) {
@@ -385,6 +386,25 @@ test('a committed acceptance with a failed main open offers a retry, not another
   expect(
     ui.calls.filter((call) => call.method === 'accept_usage_notice'),
   ).toHaveLength(1)
+})
+
+test('a blocked core during accepted handoff renders a warning alert instead of muted text', async ({
+  onTestFinished,
+}) => {
+  const ui = await open('main-failed-blocked', onTestFinished)
+  await ui.checkbox.click()
+  await ui.agree.click()
+  await expect
+    .element(page.getByText(m.error_runtime_core_invalid_record()))
+    .toBeVisible()
+  const coreAlert = document.querySelector<HTMLElement>(
+    '[data-slot="first-run-core"]',
+  )
+  expect(coreAlert).not.toBeNull()
+  expect(coreAlert?.getAttribute('data-tone')).toBe('warning')
+  expect(coreAlert?.textContent).toContain(
+    m.error_runtime_core_invalid_record(),
+  )
 })
 
 test('status failure gives a localized retry and hides the diagnostic', async ({

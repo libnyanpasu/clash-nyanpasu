@@ -152,12 +152,16 @@ export function useCoreUpdateTask(
     if (core && !active) await downloads.run({ core, item, api })
   })
   let progress = 0
+  let hasDeterminateProgress = false
   let stateLabel: string | null = null
   const bytes = active?.progress
   if (active?.step === 'downloading' && bytes?.kind === 'bytes') {
     const done = Number(bytes.done)
     const total = Number(bytes.total)
-    if (total > 0) progress = Math.min(100, (done / total) * 100)
+    if (total > 0) {
+      progress = Math.min(100, (done / total) * 100)
+      hasDeterminateProgress = true
+    }
     stateLabel = `${formatBytes(done)} / ${formatBytes(total)} · ${formatBytes(Number(bytes.per_second ?? 0))}/s`
   }
   if (active?.step === 'decompressing')
@@ -169,6 +173,7 @@ export function useCoreUpdateTask(
   return {
     task: { ...task, isPending: task.isPending || Boolean(active) },
     progress,
+    indeterminate: !hasDeterminateProgress,
     stateLabel,
   }
 }

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { Controls } from '@/components/activity/activity-controls'
@@ -633,34 +634,34 @@ function slotView(desktop: boolean, saved: string[], blocked = false) {
   )
 }
 
-test('repair opens the selected slot and saving a replacement never installs or switches it', async ({
+test('repair opens the selected slot dialog and saving a replacement never installs or switches it', async ({
   onTestFinished,
 }) => {
   const view = await slotView(true, ['channel:stable', 'cpu:gone'])
   onTestFinished(async () => view.unmount())
-  const open = () => view.container.querySelectorAll('details[open]')
-  expect(open()).toHaveLength(1)
-  expect(open()[0]?.textContent).toContain('cpu:gone')
-  expect(open()[0]?.textContent).toContain(
+  const dialog = page.getByRole('dialog')
+  await expect.element(dialog).toBeVisible()
+  await expect.poll(() => dialog.element().textContent).toContain('cpu:gone')
+  expect(dialog.element().textContent).toContain(
     m.settings_clash_core_manager_ignored(),
   )
-  expect(open()[0]?.textContent).toContain(
+  expect(dialog.element().textContent).toContain(
     m.settings_clash_core_manager_parsed(),
   )
   await expect
-    .element(view.getByRole('radio', { name: /x86-64-v4/ }))
+    .element(page.getByRole('radio', { name: /x86-64-v4/ }))
     .toBeDisabled()
   await expect
     .element(
-      view.getByRole('button', {
+      page.getByRole('button', {
         name: m.settings_clash_core_manager_install(),
         exact: true,
       }),
     )
     .toBeDisabled()
-  await view.getByRole('radio', { name: /AVX2/ }).click()
+  await page.getByRole('radio', { name: /AVX2/ }).click()
   expect(state.setVariant).not.toHaveBeenCalled()
-  await view.getByText(m.settings_clash_core_manager_save()).click()
+  await page.getByText(m.settings_clash_core_manager_save()).click()
   await expect.poll(() => state.setVariant.mock.calls.length).toBe(1)
   expect(state.setVariant).toHaveBeenCalledWith({
     coreType: 'mihomo',
@@ -668,9 +669,18 @@ test('repair opens the selected slot and saving a replacement never installs or 
   })
   expect(state.updateCore).not.toHaveBeenCalled()
   expect(state.switchCore).not.toHaveBeenCalled()
-  view.container.querySelectorAll('summary')[1]!.click()
-  expect(open()).toHaveLength(1)
-  expect(open()[0]?.textContent).toContain('Meow Alpha')
+
+  // Closing the dialog allows opening another slot's variant dialog cleanly.
+  await page.getByRole('button', { name: m.common_close() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+
+  await view
+    .getByRole('button', {
+      name: `Meow Alpha ${m.settings_clash_core_manager_variants()}`,
+    })
+    .click()
+  await expect.element(dialog).toBeVisible()
+  await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
 })
 
 test('an explicit install can replace the same version with a different saved variant', async ({
@@ -679,9 +689,9 @@ test('an explicit install can replace the same version with a different saved va
   const view = await slotView(true, ['cpu:v3', 'channel:stable'])
   onTestFinished(async () => view.unmount())
   await expect
-    .element(view.getByRole('radio', { name: /AVX2/ }))
+    .element(page.getByRole('radio', { name: /AVX2/ }))
     .toHaveAttribute('aria-checked', 'true')
-  await view
+  await page
     .getByRole('button', {
       name: m.settings_clash_core_manager_install(),
       exact: true,
@@ -697,27 +707,19 @@ test('WebUI explains desktop-only downloads and cannot switch to a missing core'
 }) => {
   const view = await slotView(false, [])
   onTestFinished(async () => view.unmount())
-  expect(view.container.querySelector('details[open]')?.textContent).toContain(
-    m.settings_clash_core_manager_desktop(),
-  )
-  expect(view.container.querySelector('[role=radio]')).toBeNull()
+  const dialog = page.getByRole('dialog')
+  await expect.element(dialog).toBeVisible()
+  await expect
+    .poll(() => dialog.element().textContent)
+    .toContain(m.settings_clash_core_manager_desktop())
+  expect(document.querySelector('[role=radio]')).toBeNull()
   expect(
     view.container.querySelector('[data-core="meow-alpha"]'),
   ).toBeDisabled()
-  expect(view.container.querySelector('[data-slot="core-install"]')).toBeNull()
+  expect(document.querySelector('[data-slot="core-install"]')).toBeNull()
 })
 
-test('a blocked selected slot opens without a repair link', async ({
-  onTestFinished,
-}) => {
-  const view = await slotView(true, ['channel:stable'], true)
-  onTestFinished(async () => view.unmount())
-  const open = view.container.querySelectorAll('details[open]')
-  expect(open).toHaveLength(1)
-  expect(open[0]?.querySelector('[data-slot=core-install]')).toBeTruthy()
-})
-
-test('a blocked selected core shifts the current core hero into error tone with a primary download action', async ({
+test('a blocked selected core exposes inline repair actions and can open the variant dialog on demand', async ({
   onTestFinished,
 }) => {
   const view = await slotView(true, ['channel:stable'], true)
@@ -743,29 +745,89 @@ test('a blocked selected core shifts the current core hero into error tone with 
   await downloadButton.click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
+
+  await view
+    .getByRole('button', {
+      name: m.settings_clash_core_manager_configure_variants(),
+    })
+    .click()
+  await expect.element(page.getByRole('dialog')).toBeVisible()
+  expect(document.querySelector('[data-slot="core-install"]')).toBeTruthy()
 })
 
-test('slot disclosure exposes a distinct origin badge and toggles smoothly without overflowing', async ({
+test('slot rows expose distinct origin badges and open the variant dialog cleanly', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'])
+  const view = await slotView(true, ['channel:stable'], false)
   onTestFinished(async () => view.unmount())
 
-  const summaries =
-    view.container.querySelectorAll<HTMLElement>('details > summary')
-  expect(summaries.length).toBeGreaterThanOrEqual(2)
-  expect(summaries[0]?.querySelector('[data-slot="badge"]')?.textContent).toBe(
+  // Close the auto-opened repair dialog first, then inspect slot rows.
+  const dialog = page.getByRole('dialog')
+  await expect.element(dialog).toBeVisible()
+  await page.getByRole('button', { name: m.common_close() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+
+  const triggers = view.container.querySelectorAll<HTMLElement>(
+    '[data-slot="core-variants-trigger"]',
+  )
+  expect(triggers.length).toBeGreaterThanOrEqual(2)
+  const slots = view.container.querySelectorAll<HTMLElement>(
+    '[data-slot="core-manager-slot"]',
+  )
+  expect(slots[0]?.textContent).toContain(
     m.settings_clash_core_manager_managed(),
   )
-  expect(summaries[0]?.textContent).toContain(
-    m.settings_clash_core_manager_variants(),
+
+  triggers[1]!.click()
+  await expect.element(dialog).toBeVisible()
+  await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
+})
+
+test('a failed core switch shows an inline alert instead of a modal error notification', async ({
+  onTestFinished,
+}) => {
+  state.currentCore = 'mihomo'
+  state.cores = {
+    mihomo: {
+      name: 'Mihomo',
+      currentVersion: 'v1.19.36',
+      latestVersion: 'v1.19.36',
+      versionReadError: false,
+    },
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      currentVersion: 'alpha-3c27aca',
+      latestVersion: 'alpha-3c27aca',
+      versionReadError: false,
+    },
+  }
+  state.message.mockClear()
+  state.switchCore.mockRejectedValueOnce(new Error('switch boom'))
+
+  const view = await render(
+    <TooltipProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
+    </TooltipProvider>,
+    { wrapper: AllPermissions },
   )
+  onTestFinished(async () => view.unmount())
 
-  // Clicking an open summary collapses it cleanly.
-  summaries[0]!.click()
-  expect(view.container.querySelectorAll('details[open]')).toHaveLength(0)
-
-  // Clicking another summary opens it in place.
-  summaries[1]!.click()
-  expect(view.container.querySelectorAll('details[open]')).toHaveLength(1)
+  view.container.querySelector<HTMLElement>('[data-core="meow-alpha"]')!.click()
+  await expect
+    .poll(
+      () =>
+        view.container.querySelector(
+          '[data-slot="core-manager-operation-error"]',
+        )?.textContent,
+    )
+    .toContain('switch boom')
+  expect(state.message).not.toHaveBeenCalled()
 })

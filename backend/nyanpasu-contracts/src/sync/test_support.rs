@@ -12,7 +12,8 @@ use std::{
 use bytes::Bytes;
 
 use super::{
-    PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore, validate_key,
+    MAX_OBJECT_BYTES, PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore,
+    validate_key,
 };
 
 /// How the fake treats [`PutCondition::IfAbsent`].
@@ -135,6 +136,11 @@ impl RemoteStore for MemoryRemoteStore {
         condition: PutCondition,
     ) -> Result<(), RemoteError> {
         validate_key(key)?;
+        if body.len() > MAX_OBJECT_BYTES {
+            return Err(RemoteError::TooLarge {
+                key: key.to_owned(),
+            });
+        }
         self.spend()?;
         let mut objects = self.lock();
         if condition == PutCondition::IfAbsent {
@@ -179,6 +185,40 @@ pub async fn assert_remote_store_contract(store: &dyn RemoteStore) {
 
     let small = Bytes::from_static(b"{}");
     let large = Bytes::from(vec![0x5a; 256 * 1024]);
+    assert_object_reads(store, small.clone(), large.clone()).await;
+    assert_prefix_listing(store).await;
+    assert_write_conditions(store, small, large).await;
+
+    let oversized = Bytes::from(vec![0; MAX_OBJECT_BYTES + 1]);
+    assert!(matches!(
+        store.put("objects/cc/oversized", oversized, PutCondition::Any).await,
+        Err(RemoteError::TooLarge { key }) if key == "objects/cc/oversized"
+    ));
+    assert_eq!(
+        store.list("objects/cc/").await.expect("list nothing"),
+        [],
+        "a refused body leaves no object"
+    );
+
+    store.delete("objects/bb/large").await.expect("delete");
+    store
+        .delete("objects/bb/large")
+        .await
+        .expect("deleting a missing object succeeds");
+    assert!(matches!(
+        store.get("objects/bb/large").await,
+        Err(RemoteError::NotFound { .. })
+    ));
+
+    for key in ["", "/absolute", "a//b", "a/../b", "a/./b", "a\\b", "a/"] {
+        assert!(
+            matches!(store.get(key).await, Err(RemoteError::InvalidKey { .. })),
+            "{key:?} must be rejected"
+        );
+    }
+}
+
+async fn assert_object_reads(store: &dyn RemoteStore, small: Bytes, large: Bytes) {
     store
         .put("objects/aa/small", small.clone(), PutCondition::Any)
         .await
@@ -198,6 +238,23 @@ pub async fn assert_remote_store_contract(store: &dyn RemoteStore) {
     assert_eq!(store.get("objects/aa/small").await.expect("get"), small);
     assert_eq!(store.get("objects/bb/large").await.expect("get"), large);
 
+    assert_eq!(
+        store
+            .get_fitting("objects/bb/large", large.len())
+            .await
+            .unwrap(),
+        Some(large.clone())
+    );
+    assert_eq!(
+        store
+            .get_fitting("objects/bb/large", large.len() - 1)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+async fn assert_prefix_listing(store: &dyn RemoteStore) {
     let mut listed = store.list("objects/").await.expect("recursive list");
     listed.sort_by(|left, right| left.key.cmp(&right.key));
     assert_eq!(
@@ -215,7 +272,9 @@ pub async fn assert_remote_store_contract(store: &dyn RemoteStore) {
     );
     assert_eq!(store.list("").await.expect("list everything").len(), 3);
     assert_eq!(store.list("probe/").await.expect("list nothing"), []);
+}
 
+async fn assert_write_conditions(store: &dyn RemoteStore, small: Bytes, large: Bytes) {
     store
         .put("objects/aa/small", large.clone(), PutCondition::Any)
         .await
@@ -228,7 +287,7 @@ pub async fn assert_remote_store_contract(store: &dyn RemoteStore) {
             .await
             .expect("conditional create of a new object");
         assert!(matches!(
-            store.put("probe/once", large.clone(), PutCondition::IfAbsent).await,
+            store.put("probe/once", large, PutCondition::IfAbsent).await,
             Err(RemoteError::AlreadyExists { key }) if key == "probe/once"
         ));
         assert_eq!(
@@ -241,23 +300,6 @@ pub async fn assert_remote_store_contract(store: &dyn RemoteStore) {
             store.put("probe/once", small, PutCondition::IfAbsent).await,
             Err(RemoteError::Unsupported { .. })
         ));
-    }
-
-    store.delete("objects/bb/large").await.expect("delete");
-    store
-        .delete("objects/bb/large")
-        .await
-        .expect("deleting a missing object succeeds");
-    assert!(matches!(
-        store.get("objects/bb/large").await,
-        Err(RemoteError::NotFound { .. })
-    ));
-
-    for key in ["", "/absolute", "a//b", "a/../b", "a/./b", "a\\b", "a/"] {
-        assert!(
-            matches!(store.get(key).await, Err(RemoteError::InvalidKey { .. })),
-            "{key:?} must be rejected"
-        );
     }
 }
 

@@ -7755,6 +7755,7 @@ dependencies = [
  "async-trait",
  "axum",
  "bytes",
+ "futures",
  "nyanpasu-contracts",
  "opendal",
  "opendal-http-transport-reqwest",

@@ -30,6 +30,8 @@ pub enum PutCondition {
     IfAbsent,
 }
 
+pub const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub))]
 pub enum RemoteError {
@@ -38,6 +40,8 @@ pub enum RemoteError {
     /// [`PutCondition::IfAbsent`] found an object.
     #[snafu(display("remote object {key:?} already exists"))]
     AlreadyExists { key: String },
+    #[snafu(display("remote object {key:?} is larger than {MAX_OBJECT_BYTES} bytes"))]
+    TooLarge { key: String },
     #[snafu(display("the remote rejected the credentials"))]
     Unauthorized { source: BoxedCause },
     /// Network failure, timeout, server error or rate limit, after the adapter's own retries.
@@ -68,8 +72,12 @@ pub trait RemoteStore: Send + Sync + 'static {
     /// A prefix without objects is an empty list, not an error.
     async fn list(&self, prefix: &str) -> Result<Vec<RemoteEntry>, RemoteError>;
 
-    /// The object's bytes, or [`RemoteError::NotFound`].
     async fn get(&self, key: &str) -> Result<Bytes, RemoteError>;
+
+    async fn get_fitting(&self, key: &str, remaining: usize) -> Result<Option<Bytes>, RemoteError> {
+        let bytes = self.get(key).await?;
+        Ok((bytes.len() <= remaining).then_some(bytes))
+    }
 
     async fn put(&self, key: &str, body: Bytes, condition: PutCondition)
     -> Result<(), RemoteError>;

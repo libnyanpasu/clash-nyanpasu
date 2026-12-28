@@ -176,13 +176,12 @@ async fn a_transient_server_error_is_retried() {
 #[tokio::test]
 async fn a_server_error_that_outlasted_the_retries_is_unavailable() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
-    let operator = build(&server.config("/"), &server.secrets())
-        .unwrap()
-        .with_context(
-            OperationContext::new().with_http_transport(opendal::HttpTransporter::new(
-                ReqwestTransport::new(reqwest::Client::builder().no_proxy().build().unwrap()),
-            )),
-        );
+    let (operator, _) = build(&server.config("/"), &server.secrets()).unwrap();
+    let operator = operator.with_context(OperationContext::new().with_http_transport(
+        opendal::HttpTransporter::new(ReqwestTransport::new(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        )),
+    ));
     server.fail("*", 503, None);
 
     let error = operator.check().await.unwrap_err().set_persistent();

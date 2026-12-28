@@ -2937,7 +2937,7 @@
   "settings_sync_password": "비밀번호",
   "settings_sync_secret_key": "비밀 액세스 키",
   "settings_sync_credentials_present": "자격 증명이 이 기기에 저장되어 있습니다.",
-  "settings_sync_credentials_absent": "아직 자격 증명이 저장되지 않았습니다.",
+  "settings_sync_credentials_absent": "사용할 수 있는 저장된 자격 증명이 없습니다.",
   "settings_sync_network_title": "네트워크",
   "settings_sync_network_direct": "직접",
   "settings_sync_network_system": "시스템 프록시",

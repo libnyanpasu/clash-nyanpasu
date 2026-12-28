@@ -219,6 +219,39 @@ test('a failed settings read shows error details, disable recovery and snapshots
   await expect.poll(() => calls(testRpc, 'disable_sync')).toHaveLength(1)
 })
 
+test('recovery stays visible while snapshots trigger a settings refetch', async ({
+  onTestFinished,
+}) => {
+  const refetch = Promise.withResolvers<SyncSettingsView>()
+  let firstRead = true
+  const { view } = await mount(onTestFinished, {
+    get_sync_settings: () => {
+      if (firstRead) {
+        firstRead = false
+        throw new Error('read failed')
+      }
+      return refetch.promise
+    },
+    list_sync_snapshots: () => SNAPSHOTS,
+  })
+
+  try {
+    await expect
+      .element(view.getByRole('button', { name: m.settings_sync_retry() }))
+      .toBeDisabled()
+    await expect.element(view.getByText('read failed')).toBeVisible()
+    await expect
+      .element(view.getByRole('button', { name: m.settings_sync_restore() }))
+      .toBeVisible()
+  } finally {
+    refetch.resolve(SETUP)
+  }
+
+  await expect
+    .element(view.getByRole('textbox', { name: m.settings_sync_endpoint() }))
+    .toBeVisible()
+})
+
 const calls = (
   testRpc: Awaited<ReturnType<typeof mount>>['testRpc'],
   method: string,
@@ -295,6 +328,13 @@ test.for([
     secrets: EMPTY_SECRETS,
   },
   {
+    scenario: 'discards a typed password for anonymous access',
+    username: null,
+    password: 'typed-password',
+    credentialsPresent: false,
+    secrets: EMPTY_SECRETS,
+  },
+  {
     scenario: 'sends empty credentials after interrupted setup with a username',
     username: 'alice',
     credentialsPresent: false,
@@ -307,8 +347,11 @@ test.for([
     secrets: null,
   },
 ])(
-  'WebDAV with a blank password $scenario',
-  async ({ username, credentialsPresent, secrets }, { onTestFinished }) => {
+  'WebDAV $scenario',
+  async (
+    { username, password, credentialsPresent, secrets },
+    { onTestFinished },
+  ) => {
     const provider = {
       kind: 'webdav',
       endpoint: 'https://dav.example.com/',
@@ -325,6 +368,10 @@ test.for([
       configure_sync: () => null,
       enable_sync: () => FIRST_CYCLE,
     })
+
+    if (password) {
+      await view.getByLabelText(m.settings_sync_password()).fill(password)
+    }
 
     await view
       .getByRole('button', { name: m.settings_sync_test_connection() })
@@ -402,18 +449,32 @@ test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
 
 test.for([
   {
-    scenario: 'changing the endpoint',
+    scenario: 'sends empty secrets after changing the endpoint',
     field: 'endpoint' as const,
     nextValue: 'https://other.example.com/',
+    secrets: EMPTY_SECRETS,
   },
   {
-    scenario: 'clearing the username',
+    scenario: 'sends empty secrets for a relative endpoint',
+    field: 'endpoint' as const,
+    nextValue: '/dav',
+    secrets: EMPTY_SECRETS,
+  },
+  {
+    scenario: 'reuses saved secrets after removing the origin’s trailing slash',
+    field: 'endpoint' as const,
+    nextValue: 'https://dav.example.com',
+    secrets: null,
+  },
+  {
+    scenario: 'sends empty secrets after clearing the username',
     field: 'username' as const,
     nextValue: '',
+    secrets: EMPTY_SECRETS,
   },
 ])(
-  'WebDAV with saved credentials sends empty secrets after $scenario',
-  async ({ field, nextValue }, { onTestFinished }) => {
+  'WebDAV with saved credentials $scenario',
+  async ({ field, nextValue, secrets }, { onTestFinished }) => {
     const savedProvider = {
       kind: 'webdav',
       endpoint: 'https://dav.example.com/',
@@ -442,7 +503,13 @@ test.for([
     await view.getByRole('textbox', { name: label }).fill(nextValue)
 
     await expect
-      .element(view.getByText(m.settings_sync_credentials_absent()))
+      .element(
+        view.getByText(
+          secrets === null
+            ? m.settings_sync_credentials_present()
+            : m.settings_sync_credentials_absent(),
+        ),
+      )
       .toBeVisible()
 
     await view
@@ -457,7 +524,7 @@ test.for([
 
     for (const method of ['test_sync_connection', 'configure_sync']) {
       expect.soft(calls(testRpc, method)[0][1], method).toMatchObject({
-        secrets: EMPTY_SECRETS,
+        secrets,
       })
     }
   },
@@ -481,6 +548,24 @@ test.for([
     secrets: EMPTY_SECRETS,
   },
   {
+    scenario: 'reuses saved secrets after removing the origin’s trailing slash',
+    credentialsPresent: true,
+    endpoint: 'https://s3.example.com',
+    secrets: null,
+  },
+  {
+    scenario: 'reuses saved secrets with the default endpoint',
+    credentialsPresent: true,
+    savedEndpoint: null,
+    secrets: null,
+  },
+  {
+    scenario: 'sends empty secrets after clearing a custom endpoint',
+    credentialsPresent: true,
+    endpoint: '',
+    secrets: EMPTY_SECRETS,
+  },
+  {
     scenario: 'sends empty secrets after changing the access key',
     credentialsPresent: true,
     accessKeyId: 'AKIA456',
@@ -489,12 +574,18 @@ test.for([
 ])(
   'S3 with a blank secret key $scenario',
   async (
-    { accessKeyId, credentialsPresent, endpoint, secrets },
+    {
+      accessKeyId,
+      credentialsPresent,
+      endpoint,
+      savedEndpoint = 'https://s3.example.com/',
+      secrets,
+    },
     { onTestFinished },
   ) => {
     const provider = {
       kind: 's3',
-      endpoint: 'https://s3.example.com/',
+      endpoint: savedEndpoint,
       region: 'auto',
       bucket: 'vault',
       root: '/sync',
@@ -512,7 +603,7 @@ test.for([
       enable_sync: () => FIRST_CYCLE,
     })
 
-    if (endpoint) {
+    if (endpoint !== undefined) {
       await view.getByLabelText(m.settings_sync_endpoint()).fill(endpoint)
     }
     if (accessKeyId) {
@@ -522,7 +613,7 @@ test.for([
     await expect
       .element(
         view.getByText(
-          credentialsPresent && !endpoint && !accessKeyId
+          secrets === null
             ? m.settings_sync_credentials_present()
             : m.settings_sync_credentials_absent(),
         ),
@@ -544,7 +635,7 @@ test.for([
         settings: {
           provider: {
             ...provider,
-            endpoint: endpoint ?? provider.endpoint,
+            endpoint: endpoint === '' ? null : (endpoint ?? provider.endpoint),
             access_key_id: accessKeyId ?? provider.access_key_id,
           },
         },

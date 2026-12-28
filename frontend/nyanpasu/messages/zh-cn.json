@@ -2937,7 +2937,7 @@
   "settings_sync_password": "密码",
   "settings_sync_secret_key": "私有访问密钥",
   "settings_sync_credentials_present": "凭据已保存在此设备上。",
-  "settings_sync_credentials_absent": "尚未保存凭据。",
+  "settings_sync_credentials_absent": "没有可用的已保存凭据。",
   "settings_sync_network_title": "网络",
   "settings_sync_network_direct": "直连",
   "settings_sync_network_system": "系统代理",

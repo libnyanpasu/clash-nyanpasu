@@ -3108,7 +3108,7 @@
   "settings_sync_password": "Password",
   "settings_sync_secret_key": "Secret access key",
   "settings_sync_credentials_present": "Credentials are stored on this device.",
-  "settings_sync_credentials_absent": "No credentials are stored yet.",
+  "settings_sync_credentials_absent": "No stored credentials are available.",
   "settings_sync_network_title": "Network",
   "settings_sync_network_direct": "Direct",
   "settings_sync_network_system": "System proxy",

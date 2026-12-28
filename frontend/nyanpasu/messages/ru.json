@@ -3047,7 +3047,7 @@
   "settings_sync_password": "Пароль",
   "settings_sync_secret_key": "Секретный ключ доступа",
   "settings_sync_credentials_present": "Учётные данные хранятся на этом устройстве.",
-  "settings_sync_credentials_absent": "Учётные данные ещё не сохранены.",
+  "settings_sync_credentials_absent": "Нет доступных сохранённых учётных данных.",
   "settings_sync_network_title": "Сеть",
   "settings_sync_network_direct": "Напрямую",
   "settings_sync_network_system": "Системный прокси",

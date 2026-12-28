@@ -109,23 +109,23 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   )
 }
 
+export function useDisableSync(disable: ReturnType<typeof useSync>['disable']) {
+  return useLockFn(() =>
+    disable.mutateAsync().catch((error) => {
+      message(formatError(error), { kind: 'error', error })
+    }),
+  )
+}
+
 /** Where the vault lives, a way to change it, and turning sync off. */
 export default function SyncStorageSection({
   view,
 }: {
   view: SyncSettingsView
 }) {
-  const sync = useSync()
+  const { disable } = useSync()
+  const handleDisable = useDisableSync(disable)
   const provider = view.settings.provider
-
-  const handleDisable = useLockFn(async () => {
-    try {
-      await sync.disable.mutateAsync()
-    } catch (error) {
-      message(formatError(error), { kind: 'error', error })
-    }
-  })
-
   const ProviderIcon = provider ? SYNC_PROVIDER_ICONS[provider.kind] : null
 
   return (
@@ -163,7 +163,7 @@ export default function SyncStorageSection({
           description={m.settings_sync_disable_description()}
           destructive
           showChevron={false}
-          disabled={sync.disable.isPending}
+          disabled={disable.isPending}
           onClick={handleDisable}
           data-slot="sync-disable"
         />

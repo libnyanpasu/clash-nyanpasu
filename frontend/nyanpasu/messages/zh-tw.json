@@ -2937,7 +2937,7 @@
   "settings_sync_password": "密碼",
   "settings_sync_secret_key": "私密存取金鑰",
   "settings_sync_credentials_present": "認證資訊已儲存在此裝置上。",
-  "settings_sync_credentials_absent": "尚未儲存認證資訊。",
+  "settings_sync_credentials_absent": "沒有可用的已儲存認證資訊。",
   "settings_sync_network_title": "網路",
   "settings_sync_network_direct": "直連",
   "settings_sync_network_system": "系統代理",

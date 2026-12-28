@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use indexmap::IndexSet;
 
-use super::*;
+use super::{
+    ConfigDefinition, FolderRepairReport, ProfileDefinition, ProfileId, Profiles,
+    ProxyGroupRepairReport, definition::is_default,
+};
 
 /// Runtime-only reverse references. Rebuild after loading and after every
 /// committed profile mutation. This is not persisted.
@@ -67,5 +70,73 @@ impl ProfileDependencyIndex {
         }
 
         index
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReferenceRepairReport {
+    pub dropped: Vec<(Option<ProfileId>, ProfileId)>,
+    pub emptied: Vec<ProfileId>,
+    pub folders: FolderRepairReport,
+    pub proxy_groups: ProxyGroupRepairReport,
+}
+
+impl ReferenceRepairReport {
+    pub fn is_empty(&self) -> bool {
+        is_default(self)
+    }
+}
+
+impl Profiles {
+    pub fn repair_references(&mut self) -> ReferenceRepairReport {
+        let of_type = |matches: fn(&ProfileDefinition) -> bool| -> IndexSet<ProfileId> {
+            self.items
+                .iter()
+                .filter(|(_, item)| matches(&item.definition))
+                .map(|(uid, _)| uid.clone())
+                .collect()
+        };
+        let transforms = of_type(ProfileDefinition::is_transform);
+        let members = of_type(ProfileDefinition::is_direct_file_config);
+
+        let mut report = ReferenceRepairReport::default();
+        let mut keep =
+            |usable: &IndexSet<ProfileId>, owner: Option<&ProfileId>, uid: &ProfileId| {
+                let keep = usable.contains(uid);
+                if !keep {
+                    report.dropped.push((owner.cloned(), uid.clone()));
+                }
+                keep
+            };
+        self.global_transforms
+            .retain(|uid| keep(&transforms, None, uid));
+        let mut emptied = Vec::new();
+        for (owner, item) in &mut self.items {
+            let ProfileDefinition::Config { config } = &mut item.definition else {
+                continue;
+            };
+            config
+                .transforms_mut()
+                .retain(|uid| keep(&transforms, Some(owner), uid));
+            let ConfigDefinition::Composition(composition) = config else {
+                continue;
+            };
+            composition
+                .base
+                .take_if(|uid| !keep(&members, Some(owner), uid));
+            composition
+                .extend_proxies_from
+                .retain(|member| keep(&members, Some(owner), &member.profile));
+            if composition.is_empty() {
+                emptied.push(owner.clone());
+            }
+        }
+        for uid in &emptied {
+            self.items.shift_remove(uid);
+        }
+        report.emptied = emptied;
+        report.folders = self.repair_folders();
+        report.proxy_groups = self.repair_proxy_group_layouts();
+        report
     }
 }

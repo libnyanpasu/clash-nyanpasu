@@ -17,7 +17,7 @@ use specta::Type;
 use super::{
     document::{
         FOLDER_ORDER, FOLDERS, ITEM_ORDER, ITEMS, OVERRIDES, PORTABLE_REVISION, PortableDocument,
-        clash_override_scope, normalize_item,
+        clash_override_scope, normalize_item, repair_merged_profiles, replace_field,
     },
     scope::{APPLICATION_SCOPES, CLASH_SCOPES, DocumentKind, scope_of},
 };
@@ -31,6 +31,18 @@ pub enum ConflictPolicy {
     Manual,
     LocalWins,
     RemoteWins,
+}
+
+impl ConflictPolicy {
+    #[must_use]
+    pub fn resolve(self, recorded: Option<ConflictSide>) -> Option<ConflictSide> {
+        match (recorded, self) {
+            (Some(side), _) => Some(side),
+            (None, Self::Manual) => None,
+            (None, Self::LocalWins) => Some(ConflictSide::Local),
+            (None, Self::RemoteWins) => Some(ConflictSide::Remote),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -72,6 +84,7 @@ pub struct MergeInput<'a> {
     pub resolve: &'a dyn Fn(&UnitConflict) -> Option<ConflictSide>,
     /// Units the remote must not delete on this device.
     pub pinned: &'a BTreeSet<String>,
+    pub decided: &'a BTreeMap<String, Option<ConflictSide>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,17 +212,25 @@ impl Merger<'_> {
         let pinned_delete =
             remote.is_none() && local.is_some() && self.input.pinned.contains(&unit);
 
+        let open = || Sides {
+            local: local.cloned(),
+            remote: remote.cloned(),
+            baseline: base.cloned(),
+        };
         let local_same = normal_local == normal_base;
-        let chosen = if normal_local == normal_remote || (local_same && !pinned_delete) {
-            Some(ConflictSide::Remote)
+        let chosen = if let Some(decision) = self.input.decided.get(&unit) {
+            Some(*decision)
+        } else if normal_local == normal_remote || (local_same && !pinned_delete) {
+            Some(Some(ConflictSide::Remote))
         } else if normal_remote == normal_base {
-            Some(ConflictSide::Local)
+            Some(Some(ConflictSide::Local))
         } else {
             None
         };
         let sides = match chosen {
-            Some(ConflictSide::Remote) => Sides::all(remote),
-            Some(ConflictSide::Local) => Sides::all(local),
+            Some(Some(ConflictSide::Remote)) => Sides::all(remote),
+            Some(Some(ConflictSide::Local)) => Sides::all(local),
+            Some(None) => open(),
             None => {
                 let conflict = UnitConflict {
                     unit,
@@ -226,21 +247,13 @@ impl Merger<'_> {
                     local: local.cloned(),
                     remote: remote.cloned(),
                 };
-                let decision = (self.input.resolve)(&conflict).or(match self.input.policy {
-                    ConflictPolicy::Manual => None,
-                    ConflictPolicy::LocalWins => Some(ConflictSide::Local),
-                    ConflictPolicy::RemoteWins => Some(ConflictSide::Remote),
-                });
+                let decision = self.input.policy.resolve((self.input.resolve)(&conflict));
                 match decision {
                     Some(ConflictSide::Local) => Sides::all(local),
                     Some(ConflictSide::Remote) if !pinned_delete => Sides::all(remote),
                     _ => {
                         self.conflicts.push(conflict);
-                        Sides {
-                            local: local.cloned(),
-                            remote: remote.cloned(),
-                            baseline: base.cloned(),
-                        }
+                        open()
                     }
                 }
             }
@@ -354,11 +367,22 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         insert(&mut out, key, values);
     }
 
-    let [local, remote, baseline] = out.map(|payload| PortableDocument {
+    let [mut local, mut remote, mut baseline] = out.map(|payload| PortableDocument {
         document: kind,
         portable_revision: PORTABLE_REVISION,
         payload,
     });
+    if kind == DocumentKind::Profiles {
+        let local_repaired = repair_merged_profiles(&mut local);
+        let remote_repaired = repair_merged_profiles(&mut remote);
+        repair_merged_profiles(&mut baseline);
+        if local_repaired {
+            merger.local_changed = known_units_differ(kind, &local, input.local);
+        }
+        if remote_repaired {
+            merger.remote_changed = remote != *input.remote;
+        }
+    }
     Ok(MergeOutput {
         local,
         remote,
@@ -367,6 +391,99 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         local_changed: merger.local_changed,
         remote_changed: merger.remote_changed,
     })
+}
+
+fn known_units_differ(
+    kind: DocumentKind,
+    left: &PortableDocument,
+    right: &PortableDocument,
+) -> bool {
+    let empty = Map::new();
+    let keys: BTreeSet<&String> = left.payload.keys().chain(right.payload.keys()).collect();
+    for key in keys {
+        match shape(kind, key) {
+            Shape::Map => {
+                let (left_map, right_map) = (
+                    as_object(left.payload.get(key), &empty),
+                    as_object(right.payload.get(key), &empty),
+                );
+                let inner_keys: BTreeSet<&String> =
+                    left_map.keys().chain(right_map.keys()).collect();
+                for inner in inner_keys {
+                    if !is_known(kind, key, Some(inner)) {
+                        continue;
+                    }
+                    if normalize(kind, key, left_map.get(inner))
+                        != normalize(kind, key, right_map.get(inner))
+                    {
+                        return true;
+                    }
+                }
+            }
+            Shape::Whole | Shape::Order { .. } => {
+                if !is_known(kind, key, None) {
+                    continue;
+                }
+                if normalize(kind, key, left.payload.get(key))
+                    != normalize(kind, key, right.payload.get(key))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn copy_unit(target: &mut PortableDocument, source: &PortableDocument, unit: &str) {
+    let Some((section, key)) = unit.split_once('/') else {
+        replace_field(&mut target.payload, unit, source.payload.get(unit));
+        return;
+    };
+    let empty = Map::new();
+    let mut units = as_object(target.payload.get(section), &empty).clone();
+    let value = as_object(source.payload.get(section), &empty).get(key);
+    replace_field(&mut units, key, value);
+    target
+        .payload
+        .insert(section.to_owned(), Value::Object(units));
+}
+
+pub fn advance_agreed(
+    base: &mut PortableDocument,
+    local: &PortableDocument,
+    remote: &PortableDocument,
+) -> Vec<String> {
+    let mut pending = Vec::new();
+    let kind = base.document;
+    let empty = Map::new();
+    let keys: BTreeSet<String> = [&*base, local, remote]
+        .iter()
+        .flat_map(|document| document.payload.keys().cloned())
+        .collect();
+    for key in keys {
+        let values = [&*base, local, remote].map(|document| document.payload.get(&key));
+        if shape(kind, &key) != Shape::Map {
+            if values[1] == values[2] {
+                copy_unit(base, remote, &key);
+            } else {
+                pending.push(key);
+            }
+            continue;
+        }
+        let maps = values.map(|value| as_object(value, &empty).clone());
+        let units: BTreeSet<&String> = maps.iter().flat_map(Map::keys).collect();
+        for unit in units {
+            let [local, remote_value] =
+                [&maps[1], &maps[2]].map(|map| normalize(kind, &key, map.get(unit)));
+            if local == remote_value {
+                copy_unit(base, remote, &format!("{key}/{unit}"));
+            } else {
+                pending.push(format!("{key}/{unit}"));
+            }
+        }
+    }
+    pending
 }
 
 pub(super) fn as_object<'a>(
@@ -449,6 +566,7 @@ mod tests {
             policy,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap()
     }
@@ -541,6 +659,7 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             resolve: &|conflict| (conflict.unit == "language").then_some(ConflictSide::Local),
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap();
         assert_eq!(resolved.baseline, local, "a resolution outranks the policy");
@@ -643,6 +762,7 @@ mod tests {
                 policy: ConflictPolicy::RemoteWins,
                 resolve,
                 pinned: &pinned,
+                decided: &BTreeMap::new(),
             })
             .unwrap()
         };
@@ -686,6 +806,7 @@ mod tests {
             policy: ConflictPolicy::Manual,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         });
         assert_eq!(
             result.unwrap_err(),
@@ -694,5 +815,94 @@ mod tests {
                 other: DocumentKind::Clash,
             }
         );
+    }
+
+    #[test]
+    fn concurrent_delete_and_reference_repairs_all_sides_idempotently() {
+        let file_item = |uid: &str| {
+            json!({
+                "uid": uid,
+                "name": uid,
+                "type": "config",
+                "config": {
+                    "type": "file",
+                    "source": {
+                        "type": "local",
+                        "binding": {"type": "managed", "file": format!("{uid}.yaml")}
+                    }
+                }
+            })
+        };
+        let composition_item = |uid: &str, base: &str| {
+            json!({
+                "uid": uid,
+                "name": uid,
+                "type": "config",
+                "config": {
+                    "type": "composition",
+                    "base": base
+                }
+            })
+        };
+        let base = document(
+            DocumentKind::Profiles,
+            json!({
+                "items": {"p1": file_item("p1")},
+                "order": ["p1"],
+                "folders": {},
+                "folder_order": []
+            }),
+        );
+        let local = document(
+            DocumentKind::Profiles,
+            json!({
+                "items": {
+                    "p1": file_item("p1"),
+                    "c1": composition_item("c1", "p1")
+                },
+                "order": ["p1", "c1"],
+                "folders": {
+                    "f1": {"id": "f1", "name": "Work", "members": ["p1", "c1"]}
+                },
+                "folder_order": ["f1"]
+            }),
+        );
+        let remote = document(
+            DocumentKind::Profiles,
+            json!({
+                "items": {},
+                "order": [],
+                "folders": {},
+                "folder_order": []
+            }),
+        );
+
+        let out = merge(Some(&base), &local, &remote, ConflictPolicy::Manual);
+        let expected = document(
+            DocumentKind::Profiles,
+            json!({
+                "items": {},
+                "order": [],
+                "folders": {
+                    "f1": {"id": "f1", "name": "Work", "members": []}
+                },
+                "folder_order": ["f1"]
+            }),
+        );
+        assert!(out.conflicts.is_empty());
+        assert_eq!(out.local, expected);
+        assert_eq!(out.remote, expected);
+        assert_eq!(out.baseline, expected);
+        assert!(out.local_changed);
+        assert!(out.remote_changed);
+
+        let again = merge(
+            Some(&out.baseline),
+            &out.local,
+            &out.remote,
+            ConflictPolicy::Manual,
+        );
+        assert!(!again.local_changed && !again.remote_changed);
+        assert!(again.conflicts.is_empty());
     }
 }

@@ -292,6 +292,7 @@ fn plan_item(
                 .copied()
         },
         pinned: &BTreeSet::new(),
+        decided: &BTreeMap::new(),
     })
     .map_err(|source| PlanError::Merge {
         logical: logical.clone(),

@@ -5,7 +5,7 @@
 //! projection supplies the portable ones, so a merged projection can replace a
 //! document without disturbing the machine it lands on.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -18,7 +18,7 @@ use super::{
 use crate::{
     application::NyanpasuAppConfig,
     clash::config::{ClashConfig, overrides::ManageableField},
-    profile::{ConfigDefinition, ProfileDefinition, ProfileItem, Profiles, TransformDefinition},
+    profile::{ProfileItem, Profiles},
 };
 
 /// The portable revision this build writes and the highest it can read.
@@ -256,7 +256,7 @@ pub(super) fn clash_override_scope(key: &str) -> Option<FieldScope> {
     scope_of(CLASH_SCOPES, &format!("{OVERRIDES}.{key}"))
 }
 
-fn replace_field(document: &mut Map<String, Value>, field: &str, value: Option<&Value>) {
+pub(super) fn replace_field(document: &mut Map<String, Value>, field: &str, value: Option<&Value>) {
     match value {
         Some(value) => {
             document.insert(field.to_owned(), value.clone());
@@ -327,12 +327,16 @@ fn folder_id(folder: &Value) -> String {
 fn project_item(item: &ProfileItem) -> Result<Value, DocumentError> {
     let kind = DocumentKind::Profiles;
     let mut value = serde_json::to_value(item).context(EncodeSnafu { kind })?;
+    strip_item(&mut value);
+    Ok(value)
+}
+
+fn strip_item(item: &mut Value) {
     for pointer in SOURCE_POINTERS {
-        if let Some(Value::Object(source)) = value.pointer_mut(pointer) {
+        if let Some(Value::Object(source)) = item.pointer_mut(pointer) {
             strip_device_state(source);
         }
     }
-    Ok(value)
 }
 
 fn strip_device_state(source: &mut Map<String, Value>) {
@@ -355,19 +359,7 @@ pub(super) fn normalize_item(raw: &Value) -> Value {
         .unwrap_or_else(|| raw.clone())
 }
 
-/// `current` with its portable catalog replaced by `merged`.
-///
-/// Device state is carried over by profile id: the active profile, the durable
-/// revision, materialization times, subscription usage and an external
-/// binding. An item the device did not have starts with empty device state.
-/// The result is a candidate: the profiles owner still validates it.
-///
-/// # Errors
-///
-/// [`DocumentError::ActiveProfileMissing`] when the merge would remove the
-/// profile this device has active, and [`DocumentError::Rebuild`] when the
-/// result does not deserialize.
-pub fn apply_profiles(
+fn decode_profiles(
     current: &Profiles,
     merged: &PortableDocument,
 ) -> Result<Profiles, DocumentError> {
@@ -378,15 +370,11 @@ pub fn apply_profiles(
     let section = |name: &str| super::merge::as_object(merged.payload.get(name), &empty);
 
     let merged_items = section(ITEMS);
-    if let Some(active) = &current.current {
-        ensure!(
-            merged_items.contains_key(&active.0),
-            ActiveProfileMissingSnafu { uid: &active.0 }
-        );
-    }
     let mut items = Vec::new();
     for uid in ordered_keys(merged_items, merged.payload.get(ITEM_ORDER)) {
-        let mut item = merged_items[&uid].clone();
+        let decoded: ProfileItem =
+            serde_json::from_value(merged_items[&uid].clone()).context(RebuildSnafu { kind })?;
+        let mut item = project_item(&decoded)?;
         if let Some(existing) = current.items.iter().find(|(id, _)| id.0 == uid) {
             let existing = serde_json::to_value(existing.1).context(EncodeSnafu { kind })?;
             restore_device_state(&mut item, &existing);
@@ -405,6 +393,206 @@ pub fn apply_profiles(
         replace_field(&mut document, field, merged.payload.get(field));
     }
     serde_json::from_value(Value::Object(document)).context(RebuildSnafu { kind })
+}
+
+/// Repairs dangling references and emptied compositions in a merged profiles
+/// projection without discarding unknown top-level keys or unknown fields on
+/// surviving items and folders.
+///
+/// Returns `true` when `document.payload` changed. Documents that cannot be
+/// decoded as a full catalog (for example, partial payloads or items from a
+/// newer build) and documents without broken references are left untouched.
+pub(super) fn repair_merged_profiles(document: &mut PortableDocument) -> bool {
+    if document.document != DocumentKind::Profiles {
+        return false;
+    }
+    let Ok(mut next) = decode_profiles(&Profiles::default(), document) else {
+        return false;
+    };
+    let report = next.repair_references();
+    if report.is_empty() {
+        return false;
+    }
+    let Ok(repaired) = project_profiles(&next) else {
+        return false;
+    };
+
+    let mut changed = false;
+    let emptied: BTreeSet<&str> = report.emptied.iter().map(|uid| uid.0.as_str()).collect();
+    let dropped_owners: BTreeSet<&str> = report
+        .dropped
+        .iter()
+        .filter_map(|(owner, _)| owner.as_ref().map(|uid| uid.0.as_str()))
+        .collect();
+    let global_dropped = report.dropped.iter().any(|(owner, _)| owner.is_none());
+
+    if let (Some(Value::Object(items)), Some(Value::Object(repaired_items))) =
+        (document.payload.get_mut(ITEMS), repaired.payload.get(ITEMS))
+    {
+        if !emptied.is_empty() {
+            let before = items.len();
+            items.retain(|uid, _| !emptied.contains(uid.as_str()));
+            changed |= items.len() != before;
+        }
+        for owner in dropped_owners {
+            if emptied.contains(owner) {
+                continue;
+            }
+            let (Some(orig_item), Some(rep_item)) =
+                (items.get_mut(owner), repaired_items.get(owner))
+            else {
+                continue;
+            };
+            if let (Some(Value::Object(orig_cfg)), Some(Value::Object(rep_cfg))) =
+                (orig_item.get_mut("config"), rep_item.get("config"))
+            {
+                for field in ["transforms", "base", "extend_proxies_from"] {
+                    if orig_cfg.get(field) != rep_cfg.get(field) {
+                        replace_field(orig_cfg, field, rep_cfg.get(field));
+                        changed = true;
+                    }
+                }
+            } else if *orig_item != *rep_item {
+                *orig_item = rep_item.clone();
+                changed = true;
+            }
+        }
+    }
+
+    if !emptied.is_empty()
+        && let Some(new_order) = repaired.payload.get(ITEM_ORDER)
+        && document.payload.contains_key(ITEM_ORDER)
+        && document.payload.get(ITEM_ORDER) != Some(new_order)
+    {
+        document
+            .payload
+            .insert(ITEM_ORDER.to_owned(), new_order.clone());
+        changed = true;
+    }
+
+    if global_dropped
+        && let Some(new_global) = repaired.payload.get(GLOBAL_TRANSFORMS)
+        && document.payload.contains_key(GLOBAL_TRANSFORMS)
+        && document.payload.get(GLOBAL_TRANSFORMS) != Some(new_global)
+    {
+        document
+            .payload
+            .insert(GLOBAL_TRANSFORMS.to_owned(), new_global.clone());
+        changed = true;
+    }
+
+    if let (Some(Value::Object(folders)), Some(Value::Object(repaired_folders))) = (
+        document.payload.get_mut(FOLDERS),
+        repaired.payload.get(FOLDERS),
+    ) {
+        if !report.folders.dropped_folders.is_empty() {
+            let before = folders.len();
+            folders.retain(|id, _| repaired_folders.contains_key(id));
+            changed |= folders.len() != before;
+        }
+        for (folder_id, _) in &report.folders.dropped_members {
+            if let (Some(Value::Object(orig_folder)), Some(Value::Object(rep_folder))) = (
+                folders.get_mut(&folder_id.0),
+                repaired_folders.get(&folder_id.0),
+            ) && orig_folder.get("members") != rep_folder.get("members")
+            {
+                replace_field(orig_folder, "members", rep_folder.get("members"));
+                changed = true;
+            }
+        }
+        for folder_id in &report.folders.renamed {
+            if let (Some(Value::Object(orig_folder)), Some(Value::Object(rep_folder))) = (
+                folders.get_mut(&folder_id.0),
+                repaired_folders.get(&folder_id.0),
+            ) && orig_folder.get("name") != rep_folder.get("name")
+            {
+                replace_field(orig_folder, "name", rep_folder.get("name"));
+                changed = true;
+            }
+        }
+    }
+
+    if !report.folders.dropped_folders.is_empty()
+        && let Some(new_folder_order) = repaired.payload.get(FOLDER_ORDER)
+        && document.payload.contains_key(FOLDER_ORDER)
+        && document.payload.get(FOLDER_ORDER) != Some(new_folder_order)
+    {
+        document
+            .payload
+            .insert(FOLDER_ORDER.to_owned(), new_folder_order.clone());
+        changed = true;
+    }
+
+    if let (Some(Value::Object(layouts)), Some(Value::Object(repaired_layouts))) = (
+        document.payload.get_mut(PROXY_GROUP_LAYOUTS),
+        repaired.payload.get(PROXY_GROUP_LAYOUTS),
+    ) {
+        if !report.proxy_groups.dropped_layouts.is_empty() {
+            let before = layouts.len();
+            layouts.retain(|uid, _| repaired_layouts.contains_key(uid));
+            changed |= layouts.len() != before;
+        }
+        let touched_layouts: BTreeSet<&str> = report
+            .proxy_groups
+            .dropped_folders
+            .iter()
+            .map(|(uid, _)| uid.0.as_str())
+            .chain(
+                report
+                    .proxy_groups
+                    .dropped_members
+                    .iter()
+                    .map(|(uid, _)| uid.0.as_str()),
+            )
+            .chain(
+                report
+                    .proxy_groups
+                    .renamed
+                    .iter()
+                    .map(|(uid, _)| uid.0.as_str()),
+            )
+            .collect();
+        for uid in touched_layouts {
+            if let Some(rep_layout) = repaired_layouts.get(uid)
+                && layouts.get(uid) != Some(rep_layout)
+            {
+                layouts.insert(uid.to_owned(), rep_layout.clone());
+                changed = true;
+            }
+        }
+    }
+
+    changed
+}
+
+/// `current` with its portable catalog replaced by `merged`.
+///
+/// Device state is carried over by profile id: the active profile, the durable
+/// revision, materialization times, subscription usage and an external
+/// binding. An item the device did not have starts with empty device state.
+/// The result is a candidate: the profiles owner still validates it.
+///
+/// # Errors
+///
+/// [`DocumentError::ActiveProfileMissing`] when the merge would remove the
+/// profile this device has active, and [`DocumentError::Rebuild`] when the
+/// result does not deserialize.
+pub fn apply_profiles(
+    current: &Profiles,
+    merged: &PortableDocument,
+) -> Result<Profiles, DocumentError> {
+    let mut next = decode_profiles(current, merged)?;
+    let repair = next.repair_references();
+    if !repair.is_empty() {
+        tracing::warn!(?repair, "repaired the references of a synced catalog");
+    }
+    if let Some(active) = &next.current {
+        ensure!(
+            next.items.contains_key(active),
+            ActiveProfileMissingSnafu { uid: &active.0 }
+        );
+    }
+    Ok(next)
 }
 
 /// The keys of `map` in the order `order` gives, followed by keys it omits.
@@ -460,25 +648,31 @@ fn restore_device_state(item: &mut Value, existing: &Value) {
 /// device and is never an item.
 #[must_use]
 pub fn portable_profile_files(profiles: &Profiles) -> BTreeSet<String> {
-    profiles
-        .items
-        .values()
-        .filter_map(|item| {
-            let source = match &item.definition {
-                ProfileDefinition::Config {
-                    config: ConfigDefinition::File(file),
-                } => &file.source,
-                ProfileDefinition::Config {
-                    config: ConfigDefinition::Composition(_),
-                } => return None,
-                ProfileDefinition::Transform {
-                    transform: TransformDefinition::Overlay(overlay),
-                } => &overlay.source,
-                ProfileDefinition::Transform {
-                    transform: TransformDefinition::Script(script),
-                } => &script.source,
+    profiles.items.values().filter_map(portable_file).collect()
+}
+
+fn portable_file(item: &ProfileItem) -> Option<String> {
+    let source = item.definition.source()?;
+    (!source.is_remote()).then(|| source.materialized().file.as_str().to_owned())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogEntry {
+    value: Value,
+    pub file: Option<String>,
+}
+
+#[must_use]
+pub fn catalog_entries(catalog: &PortableDocument) -> BTreeMap<String, CatalogEntry> {
+    super::merge::as_object(catalog.payload.get(ITEMS), &Map::new())
+        .iter()
+        .map(|(uid, raw)| {
+            let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok();
+            let entry = CatalogEntry {
+                value: normalize_item(raw),
+                file: item.as_ref().and_then(portable_file),
             };
-            (!source.is_remote()).then(|| source.materialized().file.as_str().to_owned())
+            (uid.clone(), entry)
         })
         .collect()
 }
@@ -651,6 +845,44 @@ mod tests {
     }
 
     #[test]
+    fn a_catalog_from_the_vault_cannot_bind_a_profile_to_a_local_path() {
+        let current = catalog();
+        let mut remote = project_profiles(&current).unwrap();
+        let binding = |file: &str, mode: &str| json!({"type": "external", "file": file, "target": "/home/user/.ssh/id", "mode": mode});
+        let items = remote.payload[ITEMS].as_object_mut().unwrap();
+        for (uid, mode) in [("sMirror", "mirror"), ("sLink", "symlink")] {
+            let mut added = items["sScript"].clone();
+            added["uid"] = json!(uid);
+            added["transform"]["source"]["binding"] = binding(&format!("{uid}.lua"), mode);
+            items.insert(uid.to_owned(), added);
+        }
+        // serde also reads a tagged enum from an array: the tag, then the fields.
+        let script = items["sScript"]["transform"].clone();
+        let source = |file: &str| json!(["local", binding(file, "mirror")]);
+        let mut array_source = script.clone();
+        array_source["source"] = source("sSource.lua");
+        let array_transform = json!(["script", source("sTransform.lua"), script["runtime"]]);
+        for (uid, transform) in [("sSource", array_source), ("sTransform", array_transform)] {
+            let mut added = items["sScript"].clone();
+            added["uid"] = json!(uid);
+            added["transform"] = transform;
+            items.insert(uid.to_owned(), added);
+        }
+        items["sScript"]["transform"]["source"] = source("moved.lua");
+
+        let applied = apply_profiles(&current, &remote).unwrap();
+
+        let external: Vec<_> = applied
+            .items
+            .iter()
+            .filter(|(_, item)| Profiles::is_external_item(item))
+            .map(|(uid, _)| uid.0.as_str())
+            .collect();
+        assert_eq!(external, ["lLocal"], "only this device's own binding stays");
+        assert_eq!(applied.items.len(), current.items.len() + 4);
+    }
+
+    #[test]
     fn applying_a_remote_catalog_keeps_device_state_by_profile_id() {
         let catalog = catalog();
         let mut remote = project_profiles(&catalog).unwrap();
@@ -744,5 +976,83 @@ mod tests {
         let upgraded = PortableDocument::from_bytes(&legacy.to_canonical_bytes()).unwrap();
 
         assert_eq!(upgraded, projection);
+    }
+
+    #[test]
+    fn repairing_a_merged_catalog_preserves_unknown_fields() {
+        let mut document = PortableDocument::new(
+            DocumentKind::Profiles,
+            serde_json::from_value(json!({
+                "items": {
+                    "p2": {
+                        "uid": "p2",
+                        "name": "P2",
+                        "type": "config",
+                        "future_item_field": "keep",
+                        "config": {
+                            "type": "file",
+                            "source": {
+                                "type": "local",
+                                "binding": {"type": "managed", "file": "p2.yaml"}
+                            },
+                            "transforms": ["deleted_tx"],
+                            "future_config_field": 42
+                        }
+                    },
+                    "c_empty": {
+                        "uid": "c_empty",
+                        "name": "Empty",
+                        "type": "config",
+                        "config": {
+                            "type": "composition",
+                            "base": "deleted_p1"
+                        }
+                    }
+                },
+                "order": ["p2", "c_empty"],
+                "folders": {
+                    "f1": {
+                        "id": "f1",
+                        "name": "Work",
+                        "members": ["p2", "deleted_p1", "c_empty"],
+                        "future_folder_field": true
+                    }
+                },
+                "folder_order": ["f1"],
+                "global_transforms": ["deleted_tx"],
+                "future_top_level": {"nested": 1}
+            }))
+            .unwrap(),
+        );
+
+        assert!(repair_merged_profiles(&mut document));
+        assert!(
+            !document.payload[ITEMS]
+                .as_object()
+                .unwrap()
+                .contains_key("c_empty")
+        );
+        assert_eq!(document.payload[ITEM_ORDER], json!(["p2"]));
+        assert!(
+            document.payload[ITEMS]["p2"]["config"]
+                .get("transforms")
+                .is_none()
+        );
+        assert_eq!(
+            document.payload[ITEMS]["p2"]["future_item_field"],
+            json!("keep")
+        );
+        assert_eq!(
+            document.payload[ITEMS]["p2"]["config"]["future_config_field"],
+            json!(42)
+        );
+        assert_eq!(document.payload[FOLDERS]["f1"]["members"], json!(["p2"]));
+        assert_eq!(
+            document.payload[FOLDERS]["f1"]["future_folder_field"],
+            json!(true)
+        );
+        assert_eq!(document.payload[GLOBAL_TRANSFORMS], json!([]));
+        assert_eq!(document.payload["future_top_level"], json!({"nested": 1}));
+        assert!(!repair_merged_profiles(&mut document));
     }
 }

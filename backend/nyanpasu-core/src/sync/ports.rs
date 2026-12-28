@@ -6,11 +6,15 @@
 //! is stale, so a local edit during a cycle defers the item instead of being
 //! overwritten.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
+#[cfg(test)]
+use nyanpasu_config::profile::{LocalBinding, ProfileSource};
 use nyanpasu_config::{
-    application::NyanpasuAppConfig, clash::config::ClashConfig, profile::Profiles,
-    sync::PortableDocument,
+    application::NyanpasuAppConfig,
+    clash::config::ClashConfig,
+    profile::Profiles,
+    sync::{PortableDocument, canonical_text},
 };
 use nyanpasu_paths::LogicalPath;
 use nyanpasu_state_engine::Version;
@@ -39,6 +43,12 @@ pub struct CommittedProfiles {
     pub document: Vec<u8>,
 }
 
+#[derive(Default)]
+pub struct ProfileFiles {
+    pub scanned: BTreeMap<String, nyanpasu_config::sync::ObjectId>,
+    pub arriving: BTreeMap<String, String>,
+}
+
 /// What an apply did, as the owner reported it.
 ///
 /// A committed source advances the baseline even when the runtime has not
@@ -50,6 +60,11 @@ pub enum ApplyOutcome {
     /// The source was saved. `deferred` marks a commit the runtime has not
     /// applied yet, which is still a durable source change.
     Committed { deferred: bool },
+    /// The catalog and these managed file replacements were committed together.
+    ProfilesCommitted {
+        deferred: bool,
+        files: std::collections::BTreeSet<String>,
+    },
     /// The core refused this candidate; nothing was saved.
     Refused { reason: String },
     /// The change could not be checked; nothing was saved.
@@ -65,7 +80,7 @@ pub enum ApplyError {
     VersionConflict { item: String },
     #[snafu(display("the owner refused the merged {item}: {reason}"))]
     Rejected { item: String, reason: String },
-    #[snafu(display("failed to write {path}: {reason}"))]
+    #[snafu(display("file error for {path}: {reason}"))]
     File { path: String, reason: String },
 }
 
@@ -95,28 +110,131 @@ pub trait PortableStatePort: Send + Sync + 'static {
         &self,
         expected: Version,
         merged: &PortableDocument,
+        files: ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError>;
 
-    /// The active profile, which sync must never remove.
-    async fn active_profile(&self) -> Option<String>;
+    async fn apply_profile_file(
+        &self,
+        files: &dyn SyncFilePort,
+        change: FileChange<'_>,
+        active: Option<&str>,
+    ) -> Result<ApplyOutcome, ApplyError>;
 }
 
 /// Reads and writes profile files and the tray icons.
 pub trait SyncFilePort: Send + Sync + 'static {
-    /// Canonical text of a profile file, or `None` when it is absent.
     fn read_text(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError>;
     fn write_text(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError>;
     fn remove_text(&self, logical: &LogicalPath) -> Result<(), ApplyError>;
-    /// Opaque bytes of an icon, or `None` when it is absent.
-    fn read_binary(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError>;
-    fn write_binary(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError>;
-    fn remove_binary(&self, logical: &LogicalPath) -> Result<(), ApplyError>;
+
+    fn read_binary(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
+        self.read_text(logical)
+    }
+
+    fn write_binary(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError> {
+        self.write_text(logical, bytes)
+    }
+
+    fn remove_binary(&self, logical: &LogicalPath) -> Result<(), ApplyError> {
+        self.remove_text(logical)
+    }
     /// The full on-disk bytes of a configuration document, for a pre-image that
     /// still holds the device-bound fields.
     fn read_document(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError>;
 }
 
-/// Writes pre-images before a cycle changes anything locally.
+#[derive(Debug, Clone, Copy)]
+pub enum ScannedFile<'a> {
+    Absent,
+    Content(&'a [u8]),
+    Unmanaged,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FileChange<'a> {
+    pub logical: &'a LogicalPath,
+    pub scanned: ScannedFile<'a>,
+    pub replacement: Option<&'a [u8]>,
+}
+
+pub(crate) fn apply_file(
+    files: &dyn SyncFilePort,
+    change: FileChange<'_>,
+) -> Result<ApplyOutcome, ApplyError> {
+    let FileChange {
+        logical,
+        scanned,
+        replacement,
+    } = change;
+    let text = logical.as_str().starts_with("profiles/");
+    let expected = match scanned {
+        ScannedFile::Absent => Some(None),
+        ScannedFile::Content(bytes) => Some(Some(bytes)),
+        ScannedFile::Unmanaged => None,
+    };
+    if let Some(expected) = expected {
+        let current = if text {
+            let Ok(current) = files
+                .read_text(logical)?
+                .as_deref()
+                .map(canonical_text)
+                .transpose()
+            else {
+                return Ok(ApplyOutcome::VersionConflict);
+            };
+            current
+        } else {
+            files.read_binary(logical)?
+        };
+        if text && replacement.is_some() && current.as_deref() == replacement {
+            return Ok(ApplyOutcome::Committed { deferred: false });
+        }
+        if current.as_deref() != expected && current.as_deref() != replacement {
+            return Ok(ApplyOutcome::VersionConflict);
+        }
+    }
+    match (text, replacement) {
+        (true, Some(bytes)) => files.write_text(logical, bytes)?,
+        (false, Some(bytes)) => files.write_binary(logical, bytes)?,
+        (true, None) => files.remove_text(logical)?,
+        (false, None) => files.remove_binary(logical)?,
+    }
+    Ok(ApplyOutcome::Committed { deferred: false })
+}
+
+#[cfg(test)]
+pub(crate) fn apply_profile_file(
+    profiles: &Profiles,
+    active: Option<&str>,
+    files: &dyn SyncFilePort,
+    change: FileChange<'_>,
+) -> Result<ApplyOutcome, ApplyError> {
+    if profiles.current.as_ref().map(|id| id.0.as_str()) != active {
+        return Ok(ApplyOutcome::VersionConflict);
+    }
+    let name = change.logical.as_str().strip_prefix("profiles/");
+    let holder = profiles
+        .items
+        .values()
+        .filter_map(|item| item.definition.source())
+        .find(|source| Some(source.materialized().file.as_str()) == name);
+    if let Some(ProfileSource::Local {
+        binding: LocalBinding::External { .. },
+    }) = holder
+    {
+        return Ok(ApplyOutcome::Refused {
+            reason:
+                "Sync cannot change an externally bound profile. This device keeps its content."
+                    .to_owned(),
+        });
+    }
+    match (change.replacement, holder.map(ProfileSource::is_remote)) {
+        (Some(_), None | Some(true)) | (None, Some(false)) => Ok(ApplyOutcome::VersionConflict),
+        (None, Some(true)) => Ok(ApplyOutcome::Committed { deferred: false }),
+        _ => apply_file(files, change),
+    }
+}
+
 pub trait SyncSnapshotPort: Send + Sync + 'static {
     /// Writes the captured pre-images into a new snapshot and returns its id.
     ///
@@ -126,8 +244,20 @@ pub trait SyncSnapshotPort: Send + Sync + 'static {
         &self,
         pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
     ) -> Result<String, ApplyError>;
-    /// Restores a snapshot's pre-images through the domain owners.
-    fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError>;
+    fn load(&self, snapshot_id: &str) -> Result<BTreeMap<LogicalPath, Vec<u8>>, ApplyError>;
+
+    fn load_for_restore(&self, snapshot_id: &str) -> Result<SnapshotContents, ApplyError> {
+        Ok(SnapshotContents {
+            pre_images: self.load(snapshot_id)?,
+            failures: Vec::new(),
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct SnapshotContents {
+    pub pre_images: BTreeMap<LogicalPath, Vec<u8>>,
+    pub failures: Vec<ApplyError>,
 }
 
 /// The manifest of one snapshot, for the UI.

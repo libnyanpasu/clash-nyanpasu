@@ -68,6 +68,7 @@ pub enum ClashConfigActorMessage {
     },
     Replace {
         state: ClashConfig,
+        expected: Option<nyanpasu_state_engine::Version>,
         attribution: Attribution,
         reply: RpcReplyPort<Result<ClashConfigSnapshot, ConfigError>>,
     },
@@ -229,10 +230,21 @@ impl Actor for ClashConfigActor {
             }
             ClashConfigActorMessage::Replace {
                 state: next,
+                expected,
                 attribution,
                 reply,
             } => {
-                let _ = reply.send(Self::commit(state, next, attribution).await);
+                let actual = state.manager.snapshot_handle().load().version;
+                let result = match expected {
+                    Some(expected) if expected != actual => Err(ConfigError::VersionConflict {
+                        domain: ConfigDomain::Clash,
+                        expected: *expected.as_ref(),
+                        actual: *actual.as_ref(),
+                        candidate_snapshot_id: None,
+                    }),
+                    _ => Self::commit(state, next, attribution).await,
+                };
+                let _ = reply.send(result);
             }
         }
         Ok(())

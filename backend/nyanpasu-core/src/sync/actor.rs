@@ -7,8 +7,12 @@
 
 use std::sync::Arc;
 
-use nyanpasu_contracts::sync::{
-    ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory, SyncSettings,
+use nyanpasu_contracts::{
+    auth::SecretString,
+    sync::{
+        ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStoreFactory,
+        SyncSettings,
+    },
 };
 use nyanpasu_runtime_values::{
     activity::Origin,
@@ -21,14 +25,26 @@ use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    engine::{CycleError, CycleReport, fetch_head, list_commits, open_store, run_cycle},
+    engine::{
+        CycleError, CycleReport, fetch_head, list_commits, open_store, restore_snapshot, run_cycle,
+    },
     ports::SyncPorts,
     state::SyncMeta,
 };
 
+const PENDING_CREDENTIALS: &str = "__nyanpasu_sync_pending";
+
+#[must_use]
+pub fn provider_kinds(adapters: Option<&Arc<dyn RemoteStoreFactory>>) -> Vec<ProviderKind> {
+    adapters
+        .map(|adapters| adapters.kinds())
+        .unwrap_or_default()
+}
+
 pub(super) enum Message {
     Status(RpcReplyPort<SyncStatus>),
-    Settings(RpcReplyPort<SettingsReply>),
+    ProviderKinds(RpcReplyPort<Vec<ProviderKind>>),
+    Settings(RpcReplyPort<Result<SettingsReply, SyncFailure>>),
     Configure {
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
@@ -86,6 +102,14 @@ pub enum SyncFailure {
     Failed { reason: String },
 }
 
+impl SyncFailure {
+    pub(super) fn failed(error: &(dyn std::error::Error + 'static)) -> Self {
+        Self::Failed {
+            reason: describe(error),
+        }
+    }
+}
+
 pub struct Args {
     pub(crate) ports: SyncPorts,
     /// The facade watches this to keep the job schedule in step.
@@ -138,14 +162,48 @@ impl SyncActor {
         }
     }
 
-    fn secrets(state: &State) -> ProviderSecrets {
-        state
-            .ports
-            .secrets
-            .load()
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+    async fn credential_record(
+        state: &State,
+        settings: &SyncSettings,
+    ) -> Result<ProviderSecrets, SyncFailure> {
+        if matches!(settings.provider, Some(ProviderConfig::Fs { .. })) {
+            return Ok(ProviderSecrets::default());
+        }
+        let secrets = Arc::clone(&state.ports.secrets);
+        nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || secrets.load()).await,
+        )
+        .map(Option::unwrap_or_default)
+        .map_err(|_| SyncFailure::Failed {
+            reason: "failed to read the sync credentials".to_owned(),
+        })
+    }
+
+    async fn secrets(
+        state: &State,
+        settings: &SyncSettings,
+    ) -> Result<ProviderSecrets, SyncFailure> {
+        let secrets = Self::credential_record(state, settings).await?;
+        if secrets.get(PENDING_CREDENTIALS).is_some() {
+            return Err(SyncFailure::Failed {
+                reason: "sync setup was interrupted; save the sync credentials again".to_owned(),
+            });
+        }
+        Ok(secrets)
+    }
+
+    fn has_provider_credentials(
+        provider: Option<&ProviderConfig>,
+        record: &ProviderSecrets,
+    ) -> bool {
+        if record.get(PENDING_CREDENTIALS).is_some() {
+            return false;
+        }
+        match provider {
+            Some(ProviderConfig::Webdav { .. }) => record.get("password").is_some(),
+            Some(ProviderConfig::S3 { .. }) => record.get("secret_access_key").is_some(),
+            Some(ProviderConfig::Fs { .. }) | None => false,
+        }
     }
 
     /// Runs a cycle. An exclusive generation claimed elsewhere, or an owner
@@ -190,7 +248,7 @@ impl SyncActor {
                 reason: "the application is shutting down".to_owned(),
             });
         }
-        let secrets = Self::secrets(state);
+        let secrets = Self::secrets(state, &state.settings).await?;
         let store =
             open_store(&adapters, &state.settings, &secrets).map_err(|error| to_failure(&error))?;
         let mut status = state.status.clone();
@@ -206,15 +264,12 @@ impl SyncActor {
         .map_err(|error| to_failure(&error))?;
         state.status = status;
         state.status.availability = SyncAvailability::Enabled;
-        state.conflicts = merge_resolutions(&state.conflicts, report.conflicts.clone());
+        state.conflicts = report.conflicts.clone();
         state.status.open_conflicts = state
             .conflicts
             .iter()
             .filter(|conflict| conflict.resolution.is_none())
             .count() as u32;
-        if report.head.is_some() {
-            state.status.last_success_at = Some(super::clock::now_unix());
-        }
         state.publish();
         Ok(report)
     }
@@ -237,23 +292,23 @@ impl SyncActor {
         })
     }
 
-    /// Reads every commit of the vault and keeps each device's newest one.
     async fn list_devices(state: &State) -> Result<Vec<SyncDevice>, SyncFailure> {
         let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
         if !state.settings.enabled {
             return Err(SyncFailure::NotConfigured);
         }
-        let store = open_store(adapters, &state.settings, &Self::secrets(state))
-            .map_err(|error| to_failure(&error))?;
+        let secrets = Self::secrets(state, &state.settings).await?;
+        let store =
+            open_store(adapters, &state.settings, &secrets).map_err(|error| to_failure(&error))?;
         let commits = list_commits(store.as_ref())
             .await
             .map_err(|error| to_failure(&error))?;
-        let this_device = state
-            .ports
-            .state
-            .load()
-            .ok()
-            .and_then(|loaded| loaded.meta.device_id);
+        let state_store = Arc::clone(&state.ports.state);
+        let this_device = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || state_store.load()).await,
+        )
+        .ok()
+        .and_then(|loaded| loaded.meta.device_id);
         let mut devices: Vec<SyncDevice> = Vec::new();
         // Commits come newest first, so the first one seen per device wins.
         for commit in commits {
@@ -274,46 +329,80 @@ impl SyncActor {
         Ok(devices)
     }
 
+    async fn save_settings(
+        state: &mut State,
+        settings: SyncSettings,
+        secrets: Option<ProviderSecrets>,
+    ) -> Result<(), SyncFailure> {
+        let secret_store = Arc::clone(&state.ports.secrets);
+        let settings_store = Arc::clone(&state.ports.settings);
+        let saved_settings = settings.clone();
+        let outcome = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || -> Result<Result<(), SyncFailure>, SyncFailure> {
+                let previous = if secrets.is_some() {
+                    let previous = secret_store.load().ok().flatten();
+                    let pending = ProviderSecrets::default()
+                        .with(PENDING_CREDENTIALS, SecretString::new("1"));
+                    secret_store
+                        .save(&pending)
+                        .map_err(|_| SyncFailure::Failed {
+                            reason: "failed to save the sync credentials".to_owned(),
+                        })?;
+                    Some(previous)
+                } else {
+                    None
+                };
+                if let Err(error) = settings_store.save(&saved_settings) {
+                    let restored = match previous {
+                        Some(Some(previous)) => secret_store.save(&previous),
+                        Some(None) => secret_store.clear(),
+                        None => Ok(()),
+                    };
+                    let mut reason = describe(&error);
+                    if restored.is_err() {
+                        reason.push_str("; failed to restore the previous sync credentials");
+                    }
+                    return Err(SyncFailure::Failed { reason });
+                }
+                if let Some(secrets) = &secrets
+                    && secret_store.save(secrets).is_err()
+                {
+                    return Ok(Err(SyncFailure::Failed {
+                        reason:
+                            "sync settings saved, but credentials were not saved; enter them again"
+                                .to_owned(),
+                    }));
+                }
+                Ok(Ok(()))
+            })
+            .await,
+        )?;
+        state.settings = settings;
+        state.status.availability = Self::availability(state);
+        if let Err(failure) = outcome {
+            state.fail(&failure);
+            Self::publish_settings(state);
+            return Err(failure);
+        }
+        Ok(())
+    }
+
     /// Tells the facade the committed settings, so it can re-register the job.
     fn publish_settings(state: &State) {
         state.settings_tx.send_replace(state.settings.clone());
     }
 
-    fn settings_reply(state: &State) -> SettingsReply {
-        SettingsReply {
+    async fn settings_reply(state: &State) -> Result<SettingsReply, SyncFailure> {
+        let record = Self::credential_record(state, &state.settings).await?;
+        Ok(SettingsReply {
             settings: state.settings.clone(),
-            credentials_present: state
-                .ports
-                .secrets
-                .load()
-                .ok()
-                .flatten()
-                .is_some_and(|secrets| !secrets.is_empty()),
-            provider_kinds: state
-                .adapters
-                .as_ref()
-                .map(|adapters| adapters.kinds())
-                .unwrap_or_default(),
-        }
-    }
-}
-
-/// Keeps a recorded choice when the same conflict reappears after a cycle.
-fn merge_resolutions(previous: &[SyncConflict], current: Vec<SyncConflict>) -> Vec<SyncConflict> {
-    current
-        .into_iter()
-        .map(|mut conflict| {
-            if conflict.resolution.is_none()
-                && let Some(recorded) = previous
-                    .iter()
-                    .find(|old| old.id == conflict.id)
-                    .and_then(|old| old.resolution)
-            {
-                conflict.resolution = Some(recorded);
-            }
-            conflict
+            credentials_present: Self::has_provider_credentials(
+                state.settings.provider.as_ref(),
+                &record,
+            ),
+            provider_kinds: provider_kinds(state.adapters.as_ref()),
         })
-        .collect()
+    }
 }
 
 impl Actor for SyncActor {
@@ -326,7 +415,11 @@ impl Actor for SyncActor {
         _myself: ActorRef<Self::Msg>,
         args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
-        let loaded = args.ports.state.load().ok();
+        let state_store = Arc::clone(&args.ports.state);
+        let loaded = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || state_store.load()).await,
+        )
+        .ok();
         let availability = if args.adapters.is_some() {
             if args.settings.enabled {
                 SyncAvailability::Enabled
@@ -371,45 +464,32 @@ impl Actor for SyncActor {
             Message::Status(reply) => {
                 let _ = reply.send(state.status.clone());
             }
+            Message::ProviderKinds(reply) => {
+                let _ = reply.send(provider_kinds(state.adapters.as_ref()));
+            }
             Message::Settings(reply) => {
-                let _ = reply.send(Self::settings_reply(state));
+                let _ = reply.send(Self::settings_reply(state).await);
             }
             Message::Configure {
                 settings,
                 secrets,
                 reply,
             } => {
-                let result =
-                    (|| {
-                        if let Some(secrets) = &secrets {
-                            state.ports.secrets.save(secrets).map_err(|error| {
-                                SyncFailure::Failed {
-                                    reason: error.to_string(),
-                                }
-                            })?;
-                        }
-                        state.ports.settings.save(&settings).map_err(|error| {
-                            SyncFailure::Failed {
-                                reason: error.to_string(),
-                            }
-                        })?;
-                        state.settings = settings;
-                        state.status.availability = Self::availability(state);
-                        state.publish();
-                        Ok(())
-                    })();
+                let result = Self::save_settings(state, settings, secrets).await;
+                if result.is_ok() {
+                    state.publish();
+                    Self::publish_settings(state);
+                }
                 let _ = reply.send(result);
             }
             Message::Enable(reply) => {
-                let mut settings = state.settings.clone();
-                settings.enabled = true;
-                state.settings = settings.clone();
-                state.status.availability = Self::availability(state);
-                let result = match state.ports.settings.save(&settings) {
+                let settings = SyncSettings {
+                    enabled: true,
+                    ..state.settings.clone()
+                };
+                let result = match Self::save_settings(state, settings, None).await {
                     Ok(()) => Self::cycle(state, Origin::User).await,
-                    Err(error) => Err(SyncFailure::Failed {
-                        reason: error.to_string(),
-                    }),
+                    Err(failure) => Err(failure),
                 };
                 Self::publish_settings(state);
                 if let Err(failure) = &result {
@@ -418,19 +498,15 @@ impl Actor for SyncActor {
                 let _ = reply.send(result);
             }
             Message::Disable(reply) => {
-                let mut settings = state.settings.clone();
-                settings.enabled = false;
-                state.settings = settings.clone();
-                state.status.availability = Self::availability(state);
-                let result =
-                    state
-                        .ports
-                        .settings
-                        .save(&settings)
-                        .map_err(|error| SyncFailure::Failed {
-                            reason: error.to_string(),
-                        });
-                state.publish();
+                let settings = SyncSettings {
+                    enabled: false,
+                    ..state.settings.clone()
+                };
+                let result = Self::save_settings(state, settings, None).await;
+                if result.is_ok() {
+                    state.publish();
+                    Self::publish_settings(state);
+                }
                 let _ = reply.send(result);
             }
             Message::SyncNow(reply) => {
@@ -452,19 +528,17 @@ impl Actor for SyncActor {
                 secrets,
                 reply,
             } => {
-                let result = (|| {
+                let result = async {
                     let adapters = state.adapters.as_ref().ok_or(SyncFailure::Unsupported)?;
-                    let secrets = secrets
-                        .or_else(|| state.ports.secrets.load().ok().flatten())
-                        .unwrap_or_default();
+                    let secrets = match secrets {
+                        Some(secrets) => secrets,
+                        None => Self::secrets(state, &settings).await?,
+                    };
                     let store = open_store(adapters, &settings, &secrets)
                         .map_err(|error| to_failure(&error))?;
-                    Ok(store)
-                })();
-                let result = match result {
-                    Ok(store) => Self::describe_endpoint(store.as_ref()).await,
-                    Err(failure) => Err(failure),
-                };
+                    Self::describe_endpoint(store.as_ref()).await
+                }
+                .await;
                 let _ = reply.send(result);
             }
             Message::ResolveConflicts { resolutions, reply } => {
@@ -494,7 +568,12 @@ impl Actor for SyncActor {
                     .iter()
                     .filter(|conflict| conflict.resolution.is_none())
                     .count() as u32;
-                if let Err(error) = state.ports.state.save_conflicts(&state.conflicts) {
+                let state_store = Arc::clone(&state.ports.state);
+                let conflicts = state.conflicts.clone();
+                if let Err(error) = nyanpasu_owner_support::blocking::join(
+                    tokio::task::spawn_blocking(move || state_store.save_conflicts(&conflicts))
+                        .await,
+                ) {
                     let failure = SyncFailure::Failed {
                         reason: error.to_string(),
                     };
@@ -516,13 +595,9 @@ impl Actor for SyncActor {
                 let _ = reply.send(Self::list_devices(state).await);
             }
             Message::RestoreSnapshot { snapshot_id, reply } => {
-                let result = state
-                    .ports
-                    .snapshots
-                    .restore(&snapshot_id)
-                    .map_err(|error| SyncFailure::Failed {
-                        reason: error.to_string(),
-                    });
+                let result = restore_snapshot(&state.ports, &snapshot_id)
+                    .await
+                    .map_err(|error| SyncFailure::failed(&error));
                 let _ = reply.send(result);
             }
         }
@@ -536,18 +611,22 @@ fn to_failure(error: &CycleError) -> SyncFailure {
             RemoteError::Unauthorized { .. } => SyncFailure::Unauthorized,
             RemoteError::Unavailable { .. } => SyncFailure::Unreachable,
             RemoteError::Unsupported { .. } => SyncFailure::Unsupported,
-            other => SyncFailure::Failed {
-                reason: other.to_string(),
-            },
+            other => SyncFailure::failed(other),
         },
         CycleError::VaultTooNew { found, supported } => SyncFailure::VaultTooNew {
             found: *found,
             supported: *supported,
         },
-        other => SyncFailure::Failed {
-            reason: other.to_string(),
-        },
+        other => SyncFailure::failed(other),
     }
+}
+
+fn describe(error: &(dyn std::error::Error + 'static)) -> String {
+    snafu::CleanedErrorText::new(error)
+        .map(|(_, text, _)| text)
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(": ")
 }
 
 fn to_error(failure: &SyncFailure) -> SyncError {

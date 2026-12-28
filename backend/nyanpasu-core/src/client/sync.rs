@@ -31,11 +31,12 @@ use crate::{
         client::SyncClient,
         engine::CycleReport,
         ports::{
-            ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, PortableStatePort,
-            SnapshotSummary, SyncFilePort, SyncPorts, SyncSnapshotPort, SyncStatusSink,
+            ApplyError, ApplyOutcome, CommittedDocument, CommittedProfiles, FileChange,
+            PortableStatePort, SnapshotContents, SnapshotSummary, SyncFilePort, SyncPorts,
+            SyncSnapshotPort, SyncStatusSink,
         },
         settings::{FileSyncSettingsStore, SyncSettingsStore},
-        state::{RedbSyncStateStore, SyncStateStore},
+        state::open_or_unavailable,
     },
 };
 
@@ -145,29 +146,31 @@ impl PortableStatePort for OwnerStatePort {
     async fn profiles(&self) -> Result<CommittedProfiles, ApplyError> {
         let reader = self.profiles.content_reader();
         let paths = self.paths.clone();
-        let capture = reader
-            .committed(move |versioned| async move {
-                let state = versioned.state.clone();
-                let version = versioned.version;
-                let document =
-                    std::fs::read(paths.profiles_path().as_std_path()).unwrap_or_default();
-                let mut files = std::collections::BTreeMap::new();
-                for file in nyanpasu_config::sync::portable_profile_files(&state) {
-                    let path = paths.app_profiles_dir().join(&file);
-                    if let Ok(bytes) = std::fs::read(path.as_std_path()) {
-                        files.insert(file, bytes);
-                    }
-                }
-                (state, version, files, document)
-            })
-            .await;
-        let (state, version, files, document) = capture;
-        Ok(CommittedProfiles {
-            state,
-            version,
-            files,
-            document,
-        })
+        nyanpasu_owner_support::blocking::join(
+            reader
+                .committed(move |versioned| {
+                    tokio::task::spawn_blocking(move || {
+                        let state = versioned.state.clone();
+                        let version = versioned.version;
+                        let document =
+                            read_bytes(paths.profiles_path().as_std_path())?.unwrap_or_default();
+                        let mut files = std::collections::BTreeMap::new();
+                        for file in nyanpasu_config::sync::portable_profile_files(&state) {
+                            let path = paths.app_profiles_dir().join(&file);
+                            if let Some(bytes) = read_bytes(path.as_std_path())? {
+                                files.insert(file, bytes);
+                            }
+                        }
+                        Ok(CommittedProfiles {
+                            state,
+                            version,
+                            files,
+                            document,
+                        })
+                    })
+                })
+                .await,
+        )
     }
 
     async fn apply_application(
@@ -213,17 +216,22 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncClash);
-        Ok(match self.clash.replace_for(next, by).await {
-            Ok(_) => ApplyOutcome::Committed { deferred: false },
-            Err(error) => outcome_from_config(&error),
-        })
+        Ok(
+            match self.clash.replace_for(next, Some(expected), by).await {
+                Ok(_) => ApplyOutcome::Committed { deferred: false },
+                Err(error) => outcome_from_config(&error),
+            },
+        )
     }
 
     async fn apply_profiles(
         &self,
         expected: Version,
         merged: &PortableDocument,
+        files: sync::ports::ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError> {
+        use nyanpasu_runtime_values::profiles::ProfilesError;
+
         if self.profiles.version() != expected {
             return Ok(ApplyOutcome::VersionConflict);
         }
@@ -236,29 +244,81 @@ impl PortableStatePort for OwnerStatePort {
         })?;
         // The owner reports how the change ended, in its own order.
         let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
-        Ok(match self.profiles.replace_for(next, by).await {
+        let replaced = self.profiles.replace_for(next, Some(expected), files, by);
+        Ok(match replaced.await {
             Ok(report) => {
                 // A committed catalog whose runtime application is deferred still
                 // saved the source, so the baseline may advance; the deferral is
                 // reported as a degradation, not as a failed commit.
-                let deferred = report.runtime_degradations.iter().any(|degradation| {
-                    matches!(
-                        degradation.reason,
-                        nyanpasu_runtime_values::runtime::DegradationReason::RuntimeDeferred { .. }
-                    )
-                });
-                ApplyOutcome::Committed { deferred }
+                let deferred = !report.degradations.is_empty()
+                    || report.runtime_degradations.iter().any(|degradation| {
+                        matches!(
+                            degradation.reason,
+                            nyanpasu_runtime_values::runtime::DegradationReason::RuntimeDeferred { .. }
+                        )
+                    });
+                ApplyOutcome::ProfilesCommitted {
+                    deferred,
+                    files: report.synced_files,
+                }
             }
-            Err(error) => outcome_from_profiles(&error),
+            Err(ProfilesError::VersionConflict { .. }) => ApplyOutcome::VersionConflict,
+            Err(ProfilesError::Commit { source, .. }) => outcome_from_aborted(&source),
+            Err(error @ ProfilesError::ValidationFailed { .. }) => ApplyOutcome::Refused {
+                reason: error.to_string(),
+            },
+            Err(error) => ApplyOutcome::Unavailable {
+                reason: error.to_string(),
+            },
         })
     }
 
-    async fn active_profile(&self) -> Option<String> {
-        self.profiles
-            .snapshot()
-            .current
-            .as_ref()
-            .map(|id| id.0.clone())
+    async fn apply_profile_file(
+        &self,
+        _files: &dyn SyncFilePort,
+        mut change: FileChange<'_>,
+        active: Option<&str>,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        use nyanpasu_config::profile::ManagedProfilePath;
+        use sync::ports::ScannedFile;
+
+        if change.replacement.is_some() && matches!(change.scanned, ScannedFile::Unmanaged) {
+            change.scanned = ScannedFile::Absent;
+        }
+        let Some(name) = change.logical.as_str().strip_prefix("profiles/") else {
+            return Err(ApplyError::File {
+                path: change.logical.to_string(),
+                reason: "not a profile file".to_owned(),
+            });
+        };
+        let path = ManagedProfilePath::new(name).map_err(|error| ApplyError::File {
+            path: change.logical.to_string(),
+            reason: error.to_string(),
+        })?;
+        let replacement = match change.replacement {
+            Some(bytes) => match std::str::from_utf8(bytes) {
+                Ok(text) => Some(text.to_owned()),
+                Err(error) => {
+                    return Ok(ApplyOutcome::Refused {
+                        reason: format!("profile text is not valid UTF-8: {error}"),
+                    });
+                }
+            },
+            None => None,
+        };
+        let expected = match change.scanned {
+            ScannedFile::Absent => Some(None),
+            ScannedFile::Content(bytes) => Some(Some(bytes.to_vec())),
+            ScannedFile::Unmanaged => None,
+        };
+        let by = Attribution::from(BackgroundChangeOrigin::SyncProfiles);
+        Ok(self
+            .profiles
+            .apply_synced_file(path, active.map(str::to_owned), expected, replacement, by)
+            .await
+            .unwrap_or_else(|error| ApplyOutcome::Unavailable {
+                reason: error.to_string(),
+            }))
     }
 }
 
@@ -291,6 +351,12 @@ impl ResolverFilePort {
         }
         Ok(path)
     }
+
+    fn mutation_path(&self, logical: &LogicalPath) -> Result<PathBuf, ApplyError> {
+        let path = self.physical(logical)?;
+        check_mutation_path(&self.paths, &path)?;
+        Ok(path)
+    }
 }
 
 impl SyncFilePort for ResolverFilePort {
@@ -299,23 +365,21 @@ impl SyncFilePort for ResolverFilePort {
     }
 
     fn write_text(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError> {
-        write_bytes(&self.physical(logical)?, bytes)
+        use std::io::Write as _;
+
+        let path = self.mutation_path(logical)?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).at_path(&path)?;
+        }
+        atomicwrites::AtomicFile::new(&path, atomicwrites::OverwriteBehavior::AllowOverwrite)
+            .write(|file| file.write_all(bytes))
+            .at_path(&path)
     }
 
     fn remove_text(&self, logical: &LogicalPath) -> Result<(), ApplyError> {
-        remove_file(&self.physical(logical)?)
-    }
-
-    fn read_binary(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
-        read_bytes(&self.physical(logical)?)
-    }
-
-    fn write_binary(&self, logical: &LogicalPath, bytes: &[u8]) -> Result<(), ApplyError> {
-        write_bytes(&self.physical(logical)?, bytes)
-    }
-
-    fn remove_binary(&self, logical: &LogicalPath) -> Result<(), ApplyError> {
-        remove_file(&self.physical(logical)?)
+        let path = self.mutation_path(logical)?;
+        optional_file(&path, std::fs::remove_file(&path))?;
+        Ok(())
     }
 
     fn read_document(&self, logical: &LogicalPath) -> Result<Option<Vec<u8>>, ApplyError> {
@@ -346,18 +410,6 @@ fn outcome_from_config(error: &crate::state::config_error::ConfigError) -> Apply
     }
 }
 
-/// A committed-versus-aborted outcome from the profiles owner.
-fn outcome_from_profiles(error: &nyanpasu_runtime_values::profiles::ProfilesError) -> ApplyOutcome {
-    use nyanpasu_runtime_values::profiles::ProfilesError;
-    match error {
-        ProfilesError::VersionConflict { .. } => ApplyOutcome::VersionConflict,
-        ProfilesError::Commit { source, .. } => outcome_from_aborted(source),
-        other => ApplyOutcome::Unavailable {
-            reason: other.to_string(),
-        },
-    }
-}
-
 /// A source that refused a candidate is not retried unchanged; one that could
 /// not be checked is transient.
 fn outcome_from_aborted(
@@ -376,185 +428,241 @@ fn outcome_from_aborted(
     }
 }
 
-fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, ApplyError> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
+fn optional_file<T>(path: &Path, result: std::io::Result<T>) -> Result<Option<T>, ApplyError> {
+    match result {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(ApplyError::File {
-            path: path.display().to_string(),
-            reason: error.to_string(),
-        }),
+        other => other.at_path(path).map(Some),
     }
 }
 
-fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ApplyError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| ApplyError::File {
-            path: path.display().to_string(),
-            reason: error.to_string(),
-        })?;
-    }
-    std::fs::write(path, bytes).map_err(|error| ApplyError::File {
-        path: path.display().to_string(),
-        reason: error.to_string(),
-    })
+fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, ApplyError> {
+    optional_file(path, std::fs::read(path))
 }
 
-fn remove_file(path: &Path) -> Result<(), ApplyError> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(ApplyError::File {
-            path: path.display().to_string(),
-            reason: error.to_string(),
-        }),
+fn check_mutation_path(paths: &PathResolver, path: &Path) -> Result<(), ApplyError> {
+    let root = paths.app_config_dir().as_std_path();
+    let relative = path.strip_prefix(root).at_path(path)?;
+    let mut entry = root.to_owned();
+    for component in relative {
+        entry.push(component);
+        let Some(metadata) = optional_file(relative, std::fs::symlink_metadata(&entry))? else {
+            break;
+        };
+        if super::runtime::is_symlink_or_reparse(&metadata) {
+            return Err(ApplyError::File {
+                path: relative.display().to_string(),
+                reason: "Sync cannot modify this path because it contains a symbolic link or reparse point."
+                    .to_owned(),
+            });
+        }
     }
+    Ok(())
+}
+
+const KEPT_SNAPSHOTS: usize = 20;
+const KEPT_FOR: jiff::SignedDuration = jiff::SignedDuration::from_hours(30 * 24);
+const PARTIAL_SUFFIX: &str = ".partial";
+const MANIFEST_FILE: &str = "manifest.json";
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum SnapshotVersion {
+    #[default]
+    V1,
+    V2,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SnapshotManifest {
+    #[serde(default)]
+    version: SnapshotVersion,
+    #[serde(flatten)]
+    summary: SnapshotSummary,
 }
 
 /// Pre-image snapshots under `<data>/sync/snapshots/<id>/`.
 pub struct FsSnapshotPort {
     root: PathBuf,
-    paths: PathResolver,
 }
 
 impl FsSnapshotPort {
     #[must_use]
-    pub fn new(paths: PathResolver) -> Self {
+    pub fn new(paths: &PathResolver) -> Self {
         Self {
             root: paths
                 .app_data_dir()
                 .join("sync/snapshots")
                 .into_std_path_buf(),
-            paths,
         }
     }
 
-    fn directory(&self, id: &str) -> PathBuf {
-        self.root.join(id)
-    }
-
-    /// The physical path of a logical item, for the snapshot copy.
-    fn physical(&self, logical: &LogicalPath) -> Option<PathBuf> {
-        let mut segments = logical.segments();
-        let root = match segments.next() {
-            Some("profiles") => self.paths.app_profiles_dir(),
-            Some("icons") => self.paths.app_config_dir().join("icons"),
-            Some("app") => self.paths.app_config_dir().to_owned(),
-            _ => return None,
+    pub fn list(&self) -> Vec<SnapshotSummary> {
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return Vec::new();
         };
-        let mut path = root.into_std_path_buf();
-        for segment in segments {
-            path.push(segment);
+        let mut summaries: Vec<SnapshotSummary> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| Some(read_manifest(&entry.path()).ok()?.summary))
+            .collect();
+        summaries.sort_by_cached_key(|summary| {
+            std::cmp::Reverse(summary.created_at.parse::<jiff::Timestamp>().ok())
+        });
+        summaries
+    }
+
+    fn prune(&self) {
+        let oldest = jiff::Timestamp::now() - KEPT_FOR;
+        let expired = self
+            .list()
+            .into_iter()
+            .skip(KEPT_SNAPSHOTS)
+            .filter(|snapshot| {
+                snapshot
+                    .created_at
+                    .parse::<jiff::Timestamp>()
+                    .is_ok_and(|created| created < oldest)
+            })
+            .map(|snapshot| self.root.join(snapshot.id));
+        let interrupted = std::fs::read_dir(&self.root)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                let name = entry.file_name();
+                name.to_str()
+                    .is_some_and(|name| name.ends_with(PARTIAL_SUFFIX))
+            })
+            .map(|entry| entry.path());
+        for directory in expired.chain(interrupted) {
+            if let Err(error) = std::fs::remove_dir_all(&directory) {
+                tracing::warn!(path = %directory.display(), "failed to remove an old sync snapshot: {error}");
+            }
         }
-        if path.extension().is_none() {
-            path.set_extension("yaml");
-        }
-        Some(path)
     }
 }
 
 impl SyncSnapshotPort for FsSnapshotPort {
-    fn capture(
-        &self,
-        pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
-    ) -> Result<String, ApplyError> {
+    fn capture(&self, pre_images: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
         let id = format!(
             "cycle-{}",
-            nyanpasu_config::sync::ObjectId::of(&nanoid::nanoid!().into_bytes()).as_str()[..12]
-                .to_owned()
+            &nyanpasu_config::sync::ObjectId::of(&nanoid::nanoid!().into_bytes()).as_str()[..12]
         );
-        let directory = self.directory(&id);
-        std::fs::create_dir_all(&directory).map_err(|error| ApplyError::File {
-            path: directory.display().to_string(),
-            reason: error.to_string(),
-        })?;
-        let mut captured = Vec::new();
-        for (logical, bytes) in pre_images {
-            let name = logical.as_str().replace('/', "__");
-            std::fs::write(directory.join(&name), bytes).map_err(|error| ApplyError::File {
-                path: logical.to_string(),
-                reason: error.to_string(),
-            })?;
-            captured.push(logical.as_str().to_owned());
+        let partial = self.root.join(format!("{id}{PARTIAL_SUFFIX}"));
+        let manifest = SnapshotManifest {
+            version: SnapshotVersion::V2,
+            summary: SnapshotSummary {
+                id,
+                created_at: sync::clock::now_iso8601(),
+                items: pre_images.keys().cloned().collect(),
+            },
+        };
+        std::fs::create_dir_all(&partial).at_path(&partial)?;
+        for (index, bytes) in pre_images.values().enumerate() {
+            let path = partial.join(snapshot_file(index));
+            std::fs::write(&path, bytes).at_path(&path)?;
         }
-        let manifest = serde_json::json!({
-            "id": id,
-            "created_at": sync::clock::now_iso8601(),
-            "items": captured,
+        let path = partial.join(MANIFEST_FILE);
+        serde_json::to_vec_pretty(&manifest)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| std::fs::write(&path, bytes))
+            .at_path(&path)?;
+        let complete = self.root.join(&manifest.summary.id);
+        std::fs::rename(&partial, &complete).at_path(&complete)?;
+        self.prune();
+        Ok(manifest.summary.id)
+    }
+
+    fn load(&self, snapshot_id: &str) -> Result<BTreeMap<LogicalPath, Vec<u8>>, ApplyError> {
+        let contents = self.load_for_restore(snapshot_id)?;
+        match contents.failures.into_iter().next() {
+            Some(error) => Err(error),
+            None => Ok(contents.pre_images),
+        }
+    }
+
+    fn load_for_restore(&self, snapshot_id: &str) -> Result<SnapshotContents, ApplyError> {
+        let mut components = Path::new(snapshot_id).components();
+        let single = matches!(
+            (components.next(), components.next()),
+            (Some(std::path::Component::Normal(name)), None) if name == snapshot_id
+        );
+        if !single {
+            return Err(ApplyError::File {
+                path: snapshot_id.to_owned(),
+                reason: "not a snapshot id".to_owned(),
+            });
+        }
+        let directory = self.root.join(snapshot_id);
+        let manifest = read_manifest(&directory)?;
+        let mut contents = SnapshotContents::default();
+        let mut legacy_files = BTreeMap::new();
+        for (index, logical) in manifest.summary.items.into_iter().enumerate() {
+            let path = match manifest.version {
+                SnapshotVersion::V1 => {
+                    let name = logical.as_str().replace('/', "__");
+                    let path = directory.join(&name);
+                    let id = notify_debouncer_full::file_id::get_file_id(&path);
+                    let key = id.as_ref().copied().map_err(|_| name.clone());
+                    if let Some(other) = legacy_files.insert(key, logical.clone()) {
+                        return Err(ApplyError::File {
+                            path: snapshot_id.to_owned(),
+                            reason: format!(
+                                "ambiguous legacy snapshot: {other} and {logical} share {name}"
+                            ),
+                        });
+                    }
+                    id.map(|_| path)
+                }
+                SnapshotVersion::V2 => Ok(directory.join(snapshot_file(index))),
+            };
+            match path.and_then(std::fs::read) {
+                Ok(bytes) => {
+                    contents.pre_images.insert(logical, bytes);
+                }
+                Err(error) => contents.failures.push(ApplyError::File {
+                    path: logical.to_string(),
+                    reason: format!("failed to read the snapshot pre-image: {error}"),
+                }),
+            }
+        }
+        Ok(contents)
+    }
+}
+
+fn snapshot_file(index: usize) -> String {
+    format!("item-{index}")
+}
+
+fn read_manifest(directory: &Path) -> Result<SnapshotManifest, ApplyError> {
+    let path = directory.join(MANIFEST_FILE);
+    let manifest: SnapshotManifest = std::fs::read(&path)
+        .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
+        .at_path(&path)?;
+    let id = &manifest.summary.id;
+    if id.ends_with(PARTIAL_SUFFIX)
+        || directory.file_name().and_then(|name| name.to_str()) != Some(id)
+    {
+        return Err(ApplyError::File {
+            path: directory.display().to_string(),
+            reason: "not a completed snapshot with this id".to_owned(),
         });
-        std::fs::write(
-            directory.join("manifest.json"),
-            serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
-        )
-        .map_err(|error| ApplyError::File {
-            path: directory.display().to_string(),
+    }
+    Ok(manifest)
+}
+
+trait FileResult<T> {
+    fn at_path(self, path: &Path) -> Result<T, ApplyError>;
+}
+
+impl<T, E: std::fmt::Display> FileResult<T> for Result<T, E> {
+    fn at_path(self, path: &Path) -> Result<T, ApplyError> {
+        self.map_err(|error| ApplyError::File {
+            path: path.display().to_string(),
             reason: error.to_string(),
-        })?;
-        Ok(id)
-    }
-
-    fn restore(&self, snapshot_id: &str) -> Result<(), ApplyError> {
-        let directory = self.directory(snapshot_id);
-        let manifest =
-            std::fs::read(directory.join("manifest.json")).map_err(|error| ApplyError::File {
-                path: directory.display().to_string(),
-                reason: error.to_string(),
-            })?;
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&manifest).map_err(|error| ApplyError::File {
-                path: directory.display().to_string(),
-                reason: error.to_string(),
-            })?;
-        for item in manifest["items"].as_array().into_iter().flatten() {
-            let Some(logical) = item
-                .as_str()
-                .and_then(|value| LogicalPath::parse(value).ok())
-            else {
-                continue;
-            };
-            let Some(target) = self.physical(&logical) else {
-                continue;
-            };
-            let name = logical.as_str().replace('/', "__");
-            let source = directory.join(name);
-            let bytes = std::fs::read(&source).map_err(|error| ApplyError::File {
-                path: source.display().to_string(),
-                reason: error.to_string(),
-            })?;
-            write_bytes(&target, &bytes)?;
-        }
-        Ok(())
-    }
-}
-
-/// Lists the snapshots under `<data>/sync/snapshots`.
-pub fn list_snapshots(paths: &PathResolver) -> Vec<SnapshotSummary> {
-    let root = paths.app_data_dir().join("sync/snapshots");
-    let Ok(entries) = std::fs::read_dir(&root) else {
-        return Vec::new();
-    };
-    let mut summaries: Vec<SnapshotSummary> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let manifest = std::fs::read(entry.path().join("manifest.json")).ok()?;
-            let value: serde_json::Value = serde_json::from_slice(&manifest).ok()?;
-            Some(SnapshotSummary {
-                id: value["id"].as_str()?.to_owned(),
-                created_at: value["created_at"].as_str()?.to_owned(),
-                items: value["items"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|item| item.as_str().and_then(|v| LogicalPath::parse(v).ok()))
-                    .collect(),
-            })
         })
-        .collect();
-    summaries.sort_by(|left, right| right.created_at.cmp(&left.created_at));
-    summaries
+    }
 }
 
-/// Builds the ports for one client from its owners and injected adapters.
 /// How long the portable documents must be quiet before a change triggers a
 /// cycle, so dragging a slider produces one sync rather than dozens.
 const QUIET_PERIOD: std::time::Duration = std::time::Duration::from_secs(5);
@@ -596,14 +704,10 @@ impl SyncSetup<'_> {
             nyanpasu_contracts::sync::SyncSettings::default()
         });
         let state_path = paths.app_data_dir().join("sync/state.redb");
-        let state_store: Arc<dyn SyncStateStore> =
-            match RedbSyncStateStore::open(&state_path.into_std_path_buf()) {
-                Ok(store) => Arc::new(store),
-                Err(error) => {
-                    tracing::warn!("sync state is unreadable; the device rejoins as new: {error}");
-                    Arc::new(UnavailableStateStore)
-                }
-            };
+        let state_store = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || open_or_unavailable(state_path.as_std_path()))
+                .await,
+        );
         let (settings_tx, settings_rx) = tokio::sync::watch::channel(initial.clone());
         let settings_watch = settings_rx.clone();
         let (remote, secrets): (
@@ -630,7 +734,7 @@ impl SyncSetup<'_> {
                 paths: paths.clone(),
             }),
             files: Arc::new(ResolverFilePort::new(paths.clone())),
-            snapshots: Arc::new(FsSnapshotPort::new(paths.clone())),
+            snapshots: Arc::new(FsSnapshotPort::new(paths)),
             status: hub,
             paths: paths.clone(),
             shutdown: shutdown.clone(),
@@ -658,34 +762,6 @@ impl SyncSetup<'_> {
         // committed settings it must follow.
         tasks.spawn(sync::SyncJobs::new(jobs).follow(settings_rx, client.clone(), shutdown));
         Ok(client)
-    }
-}
-
-struct UnavailableStateStore;
-
-impl SyncStateStore for UnavailableStateStore {
-    fn load(&self) -> Result<sync::state::LoadedState, sync::state::StateError> {
-        Ok(sync::state::LoadedState::default())
-    }
-
-    fn save_baseline(
-        &self,
-        _meta: &sync::state::SyncMeta,
-        _baseline: &BTreeMap<LogicalPath, sync::state::BaselineItem>,
-        _documents: &BTreeMap<LogicalPath, PortableDocument>,
-    ) -> Result<(), sync::state::StateError> {
-        Ok(())
-    }
-
-    fn save_conflicts(&self, _conflicts: &[SyncConflict]) -> Result<(), sync::state::StateError> {
-        Ok(())
-    }
-
-    fn save_blocked(
-        &self,
-        _blocked: &[sync::state::BlockedRecord],
-    ) -> Result<(), sync::state::StateError> {
-        Ok(())
     }
 }
 
@@ -755,13 +831,25 @@ impl super::NyanpasuClient {
         self.inner.sync_status.subscribe()
     }
 
+    async fn read_sync_settings<T>(
+        &self,
+        query: impl AsyncFnOnce(&SyncClient) -> Result<T, sync::client::Error>,
+    ) -> Result<T, Error> {
+        query(self.sync()).await.context(SettingsSnafu)
+    }
+
     /// Settings, whether credentials exist, and the compiled provider kinds.
     ///
     /// # Errors
     ///
-    /// [`Error::Settings`] when the owner stopped.
     pub async fn sync_settings(&self) -> Result<sync::SettingsReply, Error> {
-        self.sync().settings().await.context(SettingsSnafu)
+        self.read_sync_settings(SyncClient::settings).await
+    }
+
+    pub async fn sync_provider_kinds(
+        &self,
+    ) -> Result<Vec<nyanpasu_contracts::sync::ProviderKind>, Error> {
+        self.read_sync_settings(SyncClient::provider_kinds).await
     }
 
     /// Open conflicts with both values.
@@ -774,7 +862,7 @@ impl super::NyanpasuClient {
     }
 
     pub fn list_sync_snapshots(&self) -> Vec<SnapshotSummary> {
-        list_snapshots(&self.inner.paths)
+        FsSnapshotPort::new(&self.inner.paths).list()
     }
 
     pub async fn list_sync_devices(&self) -> Result<Vec<SyncDevice>, SyncFailure> {
@@ -818,5 +906,361 @@ impl super::NyanpasuClient {
 
     pub async fn restore_sync_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {
         self.sync().restore_snapshot(snapshot_id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use nyanpasu_config::profile::{
+        ExternalMode, ExternalProfilePath, LocalBinding, ProfileSource, Profiles,
+    };
+    use nyanpasu_profile_transform::test_support;
+
+    use super::*;
+    use crate::{
+        sync::ports::{self, ScannedFile},
+        utils::test_support::test_paths,
+    };
+
+    fn paths(dir: &tempfile::TempDir) -> PathResolver {
+        let paths = test_paths(dir.path().join("config"), dir.path().join("data"));
+        fs::create_dir_all(paths.app_profiles_dir()).unwrap();
+        paths
+    }
+
+    fn external_update(mode: ExternalMode, original: Option<&[u8]>) {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let target = dir.path().join("original.yaml");
+        let local = paths.app_profiles_dir().join("bound.yaml");
+        if let Some(bytes) = original {
+            fs::write(&target, bytes).unwrap();
+        }
+        match mode {
+            #[cfg(unix)]
+            ExternalMode::Symlink => std::os::unix::fs::symlink(&target, &local).unwrap(),
+            #[cfg(not(unix))]
+            ExternalMode::Symlink => unreachable!(),
+            ExternalMode::Mirror => {
+                fs::copy(&target, &local).unwrap();
+            }
+        }
+        let mut profiles = Profiles::default();
+        let mut item = test_support::file_config("bound", "bound.yaml", &[]);
+        *item.definition.source_mut().unwrap() = ProfileSource::Local {
+            binding: LocalBinding::External {
+                materialized: test_support::managed("bound.yaml"),
+                target: ExternalProfilePath::new(target.to_str().unwrap()).unwrap(),
+                mode,
+            },
+        };
+        profiles.items.insert(item.uid.clone(), item);
+        let files = ResolverFilePort::new(paths);
+        let logical = LogicalPath::parse("profiles/bound.yaml").unwrap();
+        assert_eq!(files.read_text(&logical).unwrap().as_deref(), original);
+        let change = FileChange {
+            logical: &logical,
+            scanned: original.map_or(ScannedFile::Absent, ScannedFile::Content),
+            replacement: Some(b"remote"),
+        };
+        let result = ports::apply_profile_file(&profiles, None, &files, change);
+        assert_eq!(
+            files.read_text(&logical).unwrap().as_deref(),
+            original,
+            "{result:?}"
+        );
+        if let Some(bytes) = original {
+            assert_eq!(fs::read(&target).unwrap(), bytes);
+        } else {
+            assert!(!target.try_exists().unwrap());
+        }
+        if mode == ExternalMode::Symlink {
+            assert_eq!(fs::read_link(&local).unwrap(), target);
+        }
+        assert!(
+            matches!(result, Ok(ApplyOutcome::Refused { ref reason }) if reason.contains("external")),
+            "{result:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remote_update_preserves_the_external_file_and_link() {
+        external_update(ExternalMode::Symlink, Some(b"original"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remote_update_does_not_recreate_a_dangling_target() {
+        external_update(ExternalMode::Symlink, None);
+    }
+
+    #[test]
+    fn remote_update_preserves_an_external_mirror() {
+        external_update(ExternalMode::Mirror, Some(b"original"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_port_does_not_follow_a_linked_profile_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let folder = paths.app_profiles_dir().join("nested");
+        let logical = LogicalPath::parse("profiles/nested/profile.yaml").unwrap();
+        let files = ResolverFilePort::new(paths);
+        std::os::unix::fs::symlink(dir.path(), &folder).unwrap();
+        assert!(matches!(
+            files.write_text(&logical, b"restored"),
+            Err(ApplyError::File { .. })
+        ));
+        assert!(!dir.path().join("profile.yaml").try_exists().unwrap());
+        fs::remove_file(&folder).unwrap();
+        files.write_text(&logical, b"restored").unwrap();
+        assert_eq!(fs::read(folder.join("profile.yaml")).unwrap(), b"restored");
+    }
+
+    #[test]
+    fn a_snapshot_keeps_nested_paths_distinct_from_double_underscores() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let items = BTreeMap::from([
+            (
+                LogicalPath::parse("profiles/a/b.yaml").unwrap(),
+                b"nested".to_vec(),
+            ),
+            (
+                LogicalPath::parse("profiles/a__b.yaml").unwrap(),
+                b"flat".to_vec(),
+            ),
+        ]);
+        let id = FsSnapshotPort::new(&paths).capture(&items).unwrap();
+        assert_eq!(FsSnapshotPort::new(&paths).load(&id).unwrap(), items);
+    }
+
+    #[test]
+    fn legacy_snapshots_load_unless_two_items_share_a_pre_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let directory = snapshots.root.join("cycle-old");
+        fs::create_dir_all(&directory).unwrap();
+        let manifest = directory.join(MANIFEST_FILE);
+        let mut summary = SnapshotSummary {
+            id: "cycle-old".to_owned(),
+            created_at: "2025-01-01T00:00:00Z".to_owned(),
+            items: vec![LogicalPath::parse("profiles/a__b.yaml").unwrap()],
+        };
+        fs::write(&manifest, serde_json::to_vec(&summary).unwrap()).unwrap();
+        fs::write(directory.join("profiles__a__b.yaml"), b"legacy").unwrap();
+        assert_eq!(snapshots.list(), [summary.clone()]);
+        assert_eq!(
+            snapshots.load(&summary.id).unwrap(),
+            BTreeMap::from([(summary.items[0].clone(), b"legacy".to_vec())])
+        );
+
+        summary
+            .items
+            .insert(0, LogicalPath::parse("profiles/a/b.yaml").unwrap());
+        fs::write(manifest, serde_json::to_vec(&summary).unwrap()).unwrap();
+        let error = snapshots.load(&summary.id).unwrap_err().to_string();
+        assert!(error.contains("ambiguous"), "{error}");
+        for logical in summary.items {
+            assert!(error.contains(logical.as_str()), "{error}");
+        }
+    }
+
+    #[test]
+    fn legacy_snapshot_distinguishes_mixed_case_names_only_on_volumes_that_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let directory = snapshots.root.join("cycle-old");
+        fs::create_dir_all(&directory).unwrap();
+        let nested = LogicalPath::parse("profiles/a/B.yaml").unwrap();
+        let flat = LogicalPath::parse("profiles/a__b.yaml").unwrap();
+        let summary = SnapshotSummary {
+            id: "cycle-old".to_owned(),
+            created_at: "2025-01-01T00:00:00Z".to_owned(),
+            items: vec![nested.clone(), flat.clone()],
+        };
+        let manifest = directory.join(MANIFEST_FILE);
+        fs::write(manifest, serde_json::to_vec(&summary).unwrap()).unwrap();
+        fs::write(directory.join("profiles__a__B.yaml"), b"nested").unwrap();
+        let lower = directory.join("profiles__a__b.yaml");
+        let aliases = lower.try_exists().unwrap();
+        fs::write(lower, b"flat").unwrap();
+
+        let result = snapshots.load_for_restore(&summary.id);
+        if aliases {
+            let reason = result.unwrap_err().to_string();
+            assert!(reason.contains("ambiguous"), "{reason}");
+            assert!(reason.contains(nested.as_str()), "{reason}");
+            assert!(reason.contains(flat.as_str()), "{reason}");
+        } else {
+            let contents = result.unwrap();
+            assert!(contents.failures.is_empty());
+            assert_eq!(contents.pre_images[&nested], b"nested");
+            assert_eq!(contents.pre_images[&flat], b"flat");
+        }
+    }
+
+    fn set_manifest_field(directory: &Path, key: &str, value: &str) {
+        let path = directory.join(MANIFEST_FILE);
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        manifest[key] = value.into();
+        fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn snapshot_retention_compares_fractional_seconds_at_the_count_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let capture = || snapshots.capture(&BTreeMap::new()).unwrap();
+        let earlier = capture();
+        let later = capture();
+        set_manifest_field(
+            &snapshots.root.join(&earlier),
+            "created_at",
+            "2000-01-01T00:00:00.1Z",
+        );
+        set_manifest_field(
+            &snapshots.root.join(&later),
+            "created_at",
+            "2000-01-01T00:00:00.11Z",
+        );
+        for _ in 2..KEPT_SNAPSHOTS {
+            capture();
+        }
+        let listed = snapshots.list();
+        assert_eq!(listed[KEPT_SNAPSHOTS - 2].id, later);
+        assert_eq!(listed[KEPT_SNAPSHOTS - 1].id, earlier);
+        capture();
+        assert!(!snapshots.root.join(earlier).exists());
+        assert!(snapshots.load(&later).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_complete_manifest_does_not_publish_a_partial_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let items = BTreeMap::from([(LogicalPath::parse("icons/tray.png").unwrap(), vec![42])]);
+        let id = snapshots.capture(&items).unwrap();
+        assert_eq!(snapshots.load(&id).unwrap(), items);
+        let partial = format!("{id}.partial");
+        let directory = snapshots.root.join(&partial);
+        fs::rename(snapshots.root.join(&id), &directory).unwrap();
+        assert!(snapshots.list().is_empty());
+        assert!(matches!(
+            snapshots.load(&partial),
+            Err(ApplyError::File { .. })
+        ));
+        assert!(directory.join(MANIFEST_FILE).is_file());
+
+        // Even a matching id cannot make a staging directory a restore target.
+        set_manifest_field(&directory, "id", &partial);
+        assert!(snapshots.list().is_empty());
+        assert!(matches!(
+            snapshots.load(&partial),
+            Err(ApplyError::File { .. })
+        ));
+        let complete = snapshots.capture(&items).unwrap();
+        assert!(!directory.exists());
+        assert_eq!(snapshots.list()[0].id, complete);
+        assert_eq!(snapshots.load(&complete).unwrap(), items);
+    }
+
+    #[test]
+    fn snapshots_expire_only_past_both_limits_and_an_interrupted_capture_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let logical = LogicalPath::parse("icons/tray.png").unwrap();
+        let items = BTreeMap::from([(logical, b"icon".to_vec())]);
+        let backdate = |id: &str, days: i64| {
+            let age = jiff::SignedDuration::from_hours(days * 24);
+            let created_at = (jiff::Timestamp::now() - age).to_string();
+            set_manifest_field(&snapshots.root.join(id), "created_at", &created_at);
+        };
+        let old: Vec<String> = (0..KEPT_SNAPSHOTS as i64)
+            .map(|index| {
+                let id = snapshots.capture(&items).unwrap();
+                backdate(&id, 40 + index);
+                id
+            })
+            .collect();
+        assert_eq!(snapshots.list().len(), KEPT_SNAPSHOTS);
+        let interrupted = snapshots.root.join("cycle-dead.partial");
+        fs::create_dir_all(&interrupted).unwrap();
+
+        // One more than the count limit: only the oldest expired one leaves.
+        let recent = snapshots.capture(&items).unwrap();
+        let kept: Vec<String> = snapshots.list().into_iter().map(|s| s.id).collect();
+        assert_eq!(kept.len(), KEPT_SNAPSHOTS);
+        assert_eq!(kept[0], recent);
+        assert!(!kept.contains(old.last().unwrap()));
+        assert!(!interrupted.exists());
+
+        // Recent snapshots stay even beyond the count limit.
+        for id in &kept[1..] {
+            backdate(id, 1);
+        }
+        snapshots.capture(&items).unwrap();
+        assert_eq!(snapshots.list().len(), KEPT_SNAPSHOTS + 1);
+        assert_eq!(snapshots.load(&recent).unwrap(), items);
+    }
+
+    #[test]
+    fn a_snapshot_id_addresses_only_a_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let snapshots = FsSnapshotPort::new(&paths);
+        let id = snapshots.capture(&BTreeMap::new()).unwrap();
+        let outside = paths.app_data_dir().join("sync/planted");
+        fs::create_dir_all(&outside).unwrap();
+        fs::copy(
+            snapshots.root.join(&id).join(MANIFEST_FILE),
+            outside.join(MANIFEST_FILE),
+        )
+        .unwrap();
+        for foreign in ["../planted", outside.as_str(), "", ".", &format!("{id}/")] {
+            let result = snapshots.load(foreign);
+            assert!(
+                matches!(&result, Err(ApplyError::File { reason, .. }) if reason == "not a snapshot id"),
+                "{foreign:?}: {result:?}"
+            );
+        }
+        assert_eq!(snapshots.load(&id).unwrap(), BTreeMap::new());
+        fs::rename(snapshots.root.join(&id), snapshots.root.join("renamed")).unwrap();
+        assert!(snapshots.list().is_empty());
+        assert!(matches!(
+            snapshots.load("renamed"),
+            Err(ApplyError::File { .. })
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_port_preserves_links_even_without_a_catalog_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(&dir);
+        let local = paths.app_profiles_dir().join("bound.yaml");
+        let target = dir.path().join("original.yaml");
+        let logical = LogicalPath::parse("profiles/bound.yaml").unwrap();
+        let files = ResolverFilePort::new(paths);
+        std::os::unix::fs::symlink(&target, &local).unwrap();
+        let result = files.write_text(&logical, b"remote");
+        assert!(!target.try_exists().unwrap(), "{result:?}");
+        assert!(matches!(result, Err(ApplyError::File { .. })));
+        fs::write(&target, b"original").unwrap();
+        assert!(matches!(
+            files.write_text(&logical, b"remote"),
+            Err(ApplyError::File { .. })
+        ));
+        assert!(matches!(
+            files.remove_text(&logical),
+            Err(ApplyError::File { .. })
+        ));
+        assert_eq!(fs::read_link(&local).unwrap(), target);
+        assert_eq!(fs::read(&target).unwrap(), b"original");
     }
 }

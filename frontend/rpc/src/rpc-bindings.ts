@@ -15815,6 +15815,8 @@ export type SyncBlockedReason =
   | { kind: 'not_utf8' }
   | { kind: 'unportable_name' }
   | { kind: 'case_collision' }
+  /**  The local file is larger than any object a vault holds. */
+  | { kind: 'too_large' }
   /**
    *  The core refused this exact candidate. It is not retried until either
    *  side's content changes or the user retries explicitly.
@@ -15838,7 +15840,10 @@ export type SyncConflictKind =
 
 /**  One unit both sides changed, with both values so the UI can show them. */
 export type SyncConflict_Deserialize = {
-  /**  Stable across cycles, so a resolution addresses the same unit. */
+  /**
+   *  Opaque. It changes with either value, so an old choice cannot settle a
+   *  new pair. Only the id of a deleted active profile names the unit alone.
+   */
   id: string
   /**  The logical item, such as `app/application` or `profiles/<file>`. */
   item: string
@@ -15855,7 +15860,10 @@ export type SyncConflict_Deserialize = {
 
 /**  One unit both sides changed, with both values so the UI can show them. */
 export type SyncConflict_Serialize = {
-  /**  Stable across cycles, so a resolution addresses the same unit. */
+  /**
+   *  Opaque. It changes with either value, so an old choice cannot settle a
+   *  new pair. Only the id of a deleted active profile names the unit alone.
+   */
   id: string
   /**  The logical item, such as `app/application` or `profiles/<file>`. */
   item: string

@@ -182,18 +182,19 @@ impl ClashConfigClient {
     }
 
     pub async fn replace(&self, state: ClashConfig) -> Result<ClashConfigSnapshot, ConfigError> {
-        self.replace_for(state, Attribution::default()).await
+        self.replace_for(state, None, Attribution::default()).await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
     pub(crate) async fn replace_for(
         &self,
         state: ClashConfig,
+        expected: Option<nyanpasu_state_engine::Version>,
         attribution: Attribution,
     ) -> Result<ClashConfigSnapshot, ConfigError> {
         self.call(
             |reply| ClashConfigActorMessage::Replace {
                 state,
+                expected,
                 attribution,
                 reply,
             },

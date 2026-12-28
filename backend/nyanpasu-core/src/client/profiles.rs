@@ -326,6 +326,28 @@ impl ProfilesClient {
         ProfileContentReader::new(self.inner.snapshot.clone(), self.inner.content_lock.clone())
     }
 
+    pub(crate) async fn apply_synced_file(
+        &self,
+        path: ManagedProfilePath,
+        expected_active: Option<String>,
+        expected: Option<Option<Vec<u8>>>,
+        replacement: Option<String>,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> Result<crate::sync::ports::ApplyOutcome, ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::ApplySyncedFile {
+                path,
+                expected_active,
+                expected,
+                replacement,
+                attribution,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
     /// Read-only handle for collaborators that must observe committed state
     /// without holding a client that could write it.
     pub(crate) fn snapshot_handle(&self) -> StateSnapshot<Profiles> {
@@ -397,18 +419,27 @@ impl ProfilesClient {
 
     #[allow(dead_code)]
     pub async fn replace(&self, profiles: Profiles) -> Result<CommitReport, ProfilesError> {
-        self.replace_for(profiles, Default::default()).await
+        self.replace_for(profiles, None, Default::default(), Default::default())
+            .await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
+        expected: Option<nyanpasu_state_engine::Version>,
+        files: crate::sync::ports::ProfileFiles,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<CommitReport, ProfilesError> {
+        let crate::sync::ports::ProfileFiles {
+            arriving: staged,
+            scanned,
+        } = files;
         self.call(
             |reply| ProfilesActorMessage::Replace {
                 profiles,
+                expected,
+                staged,
+                scanned,
                 attribution,
                 reply,
             },
@@ -675,11 +706,23 @@ impl Drop for ProfilesClientInner {
 }
 
 #[cfg(test)]
+pub(crate) fn connect_profile_observer(
+    coordinator: MutationCoordinator,
+    observer: Arc<impl crate::state::mutation::ports::RuntimeGate + super::UiEventSink>,
+) {
+    coordinator.connect(
+        Arc::new(super::event_sink::UiCommitNotifications(observer.clone())),
+        observer,
+        Arc::new(crate::state::mutation::ports::NoOutcomes),
+    );
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
         client::test_support::profiles::{
-            add_placeholder_request, cast, external_item, external_path, file_config_item,
+            add_placeholder_request, cast, external_item, external_path, file_config_item, folder,
             ok_fetch, overlay_item, remote_config_item, round_trip, seeded_profiles,
             suggested_fetch, wait_for_source, yaml,
         },
@@ -687,10 +730,10 @@ mod tests {
     };
     use nyanpasu_config::profile::{
         ConfigDefinition, ExternalMode, FolderId, LocalBinding, ManagedProfilePath,
-        MaterializedFile, ProfileDefinition, ProfileFolder, ProfileId, ProfileLayout,
-        ProfileMetadata, ProfileSource, ProfileValidationError, Profiles, ProxyGroupFolder,
-        ProxyGroupLayout, RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, ScriptTransform,
-        SubscriptionInfo, TransformDefinition,
+        MaterializedFile, ProfileDefinition, ProfileId, ProfileLayout, ProfileMetadata,
+        ProfileSource, ProfileValidationError, Profiles, ProxyGroupFolder, ProxyGroupLayout,
+        RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, ScriptTransform, SubscriptionInfo,
+        TransformDefinition,
     };
     use nyanpasu_contracts::profiles::{
         error::{ProfileFileError, SubscriptionFetchError},
@@ -2608,14 +2651,6 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, ProfilesError::ReorderListDuplicate { .. }));
-    }
-
-    fn folder(id: &str, name: &str, members: &[&str]) -> ProfileFolder {
-        ProfileFolder {
-            id: FolderId(id.into()),
-            name: name.into(),
-            members: members.iter().map(|uid| ProfileId((*uid).into())).collect(),
-        }
     }
 
     fn uids(profiles: &Profiles) -> Vec<&str> {

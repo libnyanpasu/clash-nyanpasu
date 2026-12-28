@@ -44,8 +44,7 @@ pub async fn get_sync_settings(client: RpcState<'_, NyanpasuClient>) -> Result<S
 pub async fn get_sync_provider_kinds(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<ProviderKind>> {
-    let settings = client.sync_settings().await?;
-    Ok(settings.provider_kinds)
+    Ok(client.sync_provider_kinds().await?)
 }
 
 /// Open conflicts with both values.

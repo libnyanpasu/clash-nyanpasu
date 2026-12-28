@@ -73,6 +73,8 @@ pub enum SyncBlockedReason {
     NotUtf8,
     UnportableName,
     CaseCollision,
+    /// The local file is larger than any object a vault holds.
+    TooLarge,
     /// The core refused this exact candidate. It is not retried until either
     /// side's content changes or the user retries explicitly.
     RuntimeRefused {
@@ -111,7 +113,8 @@ pub enum ConflictChoice {
 /// One unit both sides changed, with both values so the UI can show them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncConflict {
-    /// Stable across cycles, so a resolution addresses the same unit.
+    /// Opaque. It changes with either value, so an old choice cannot settle a
+    /// new pair. Only the id of a deleted active profile names the unit alone.
     pub id: String,
     /// The logical item, such as `app/application` or `profiles/<file>`.
     pub item: String,

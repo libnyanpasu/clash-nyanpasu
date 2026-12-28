@@ -8,10 +8,7 @@ use std::sync::Arc;
 
 use nyanpasu_contracts::{
     auth::SecretString,
-    sync::{
-        ProviderConfig, ProviderSecrets, RemoteStoreFactory, SecretStore, SecretStoreError,
-        SyncSettings,
-    },
+    sync::{ProviderConfig, ProviderSecrets, SecretStore, SecretStoreError, SyncSettings},
 };
 use nyanpasu_runtime_values::sync::SyncOutcome;
 use nyanpasu_sync_opendal::test_support::{FakeWebdav, WebdavOptions, direct_factory};
@@ -56,20 +53,10 @@ fn disabled_settings(device: &Device, provider: ProviderConfig) -> SyncSettings 
 
 /// Starts the owner over `device` with the production factory and `secrets`.
 async fn client(device: &Device, settings: SyncSettings, secrets: ProviderSecrets) -> SyncClient {
-    let (settings_tx, _settings_rx) = tokio::sync::watch::channel(settings.clone());
     let mut ports = device.actor_ports(&store());
     ports.secrets = Arc::new(FixedSecrets(secrets));
-    let adapters: Arc<dyn RemoteStoreFactory> = Arc::new(direct_factory());
-    SyncClient::spawn(
-        ports,
-        settings,
-        Some(adapters),
-        settings_tx,
-        tokio_util::sync::CancellationToken::new(),
-        &tokio_util::task::TaskTracker::new(),
-    )
-    .await
-    .unwrap()
+    ports.remote = Arc::new(direct_factory());
+    super::client_with(ports, settings).await
 }
 
 #[tokio::test]

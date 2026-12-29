@@ -164,9 +164,11 @@ test('checked-in manifest keeps the fields required by older clients', async () 
 test('resolveMihomoAlpha prefers complete expanded_assets over a skewed version.txt', async () => {
   const originalFetch = globalThis.fetch
   const completeAssetsHtml = [
+    'mihomo-windows-amd64-v1-alpha-1111111.zip',
     'mihomo-windows-amd64-v2-alpha-1111111.zip',
     'mihomo-windows-arm64-alpha-1111111.zip',
     'mihomo-linux-arm64-alpha-1111111.gz',
+    'mihomo-linux-amd64-v1-alpha-1111111.gz',
     'mihomo-linux-amd64-v2-alpha-1111111.gz',
     'mihomo-darwin-arm64-alpha-1111111.gz',
     'mihomo-darwin-amd64-v2-alpha-1111111.gz',
@@ -187,6 +189,15 @@ test('resolveMihomoAlpha prefers complete expanded_assets over a skewed version.
     const resolved = await resolveMihomoAlpha()
     assert.strictEqual(resolved.name, 'mihomo_alpha')
     assert.strictEqual(resolved.version, 'alpha-1111111')
+    // Packages and older clients read the plain key, so it must run on every CPU.
+    assert.strictEqual(
+      resolved.archMapping['windows-x86_64'],
+      'mihomo-windows-amd64-v1-{}.zip',
+    )
+    assert.strictEqual(
+      resolved.archMapping['windows-x86_64-v2'],
+      'mihomo-windows-amd64-v2-{}.zip',
+    )
   } finally {
     globalThis.fetch = originalFetch
   }

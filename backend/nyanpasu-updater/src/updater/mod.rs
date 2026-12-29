@@ -93,19 +93,21 @@ impl ManifestVersion {
         let arch = get_arch().ok()?;
         match core_type {
             ClashCore::Mihomo => Some((
-                self.arch_template
-                    .mihomo
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.mihomo),
+                shared::mihomo_template(
+                    &self.arch_template.mihomo,
+                    arch,
+                    shared::supports_x86_64_v2(),
+                )?
+                .replace("{}", &self.latest.mihomo),
                 CoreTypeMeta::Mihomo(self.latest.mihomo.clone()),
             )),
             ClashCore::MihomoAlpha => Some((
-                self.arch_template
-                    .mihomo_alpha
-                    .get(arch)?
-                    .clone()
-                    .replace("{}", &self.latest.mihomo_alpha),
+                shared::mihomo_template(
+                    &self.arch_template.mihomo_alpha,
+                    arch,
+                    shared::supports_x86_64_v2(),
+                )?
+                .replace("{}", &self.latest.mihomo_alpha),
                 CoreTypeMeta::MihomoAlpha,
             )),
             ClashCore::ClashRs => Some((

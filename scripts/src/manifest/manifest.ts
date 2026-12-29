@@ -11,7 +11,10 @@ export type SupportedArch =
   | 'darwin-arm64'
   | 'darwin-x64'
 
-export type ArchMapping = Record<SupportedArch, string>
+// Clients prefer a `-v2` build when the CPU supports x86-64-v2. The plain key
+// must run on every amd64 CPU: packages bundle it and older clients read only it.
+export type ArchMapping = Record<SupportedArch, string> &
+  Partial<Record<'windows-x86_64-v2' | 'linux-amd64-v2', string>>
 
 export type SupportedCore =
   | 'mihomo'
@@ -154,10 +157,12 @@ export const resolveMihomo = async (): LatestVersionResolver => {
   consola.debug(`mihomo latest release: ${version}`)
 
   const archMapping: ArchMapping = {
-    'windows-x86_64': 'mihomo-windows-amd64-v2-{}.zip',
+    'windows-x86_64': 'mihomo-windows-amd64-v1-{}.zip',
+    'windows-x86_64-v2': 'mihomo-windows-amd64-v2-{}.zip',
     'windows-arm64': 'mihomo-windows-arm64-{}.zip',
     'linux-aarch64': 'mihomo-linux-arm64-{}.gz',
-    'linux-amd64': 'mihomo-linux-amd64-v2-{}.gz',
+    'linux-amd64': 'mihomo-linux-amd64-v1-{}.gz',
+    'linux-amd64-v2': 'mihomo-linux-amd64-v2-{}.gz',
     'darwin-arm64': 'mihomo-darwin-arm64-{}.gz',
     'darwin-x64': 'mihomo-darwin-amd64-v2-{}.gz',
   }
@@ -183,10 +188,12 @@ function extractCompleteVersionFromAssetList(
 
 export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   const archMapping: ArchMapping = {
-    'windows-x86_64': 'mihomo-windows-amd64-v2-{}.zip',
+    'windows-x86_64': 'mihomo-windows-amd64-v1-{}.zip',
+    'windows-x86_64-v2': 'mihomo-windows-amd64-v2-{}.zip',
     'windows-arm64': 'mihomo-windows-arm64-{}.zip',
     'linux-aarch64': 'mihomo-linux-arm64-{}.gz',
-    'linux-amd64': 'mihomo-linux-amd64-v2-{}.gz',
+    'linux-amd64': 'mihomo-linux-amd64-v1-{}.gz',
+    'linux-amd64-v2': 'mihomo-linux-amd64-v2-{}.gz',
     'darwin-arm64': 'mihomo-darwin-arm64-{}.gz',
     'darwin-x64': 'mihomo-darwin-amd64-v2-{}.gz',
   }
@@ -199,7 +206,7 @@ export const resolveMihomoAlpha = async (): LatestVersionResolver => {
   let alphaReleaseHash: string | undefined
   if (assetsPage !== undefined) {
     // Upstream deletes and re-uploads Prerelease-Alpha assets non-atomically.
-    // Require all six platform assets to be present at the same version before
+    // Require every mapped asset to be present at the same version before
     // recording it in manifest/version.json.
     alphaReleaseHash = extractCompleteVersionFromAssetList(
       assetsPage,

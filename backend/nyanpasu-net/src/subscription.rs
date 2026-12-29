@@ -67,26 +67,28 @@ pub(super) fn parse_profile_title(headers: &reqwest::header::HeaderMap) -> Optio
 pub(super) fn parse_filename_from_content_disposition(
     headers: &reqwest::header::HeaderMap,
 ) -> Option<String> {
-    let value = headers
-        .get(reqwest::header::CONTENT_DISPOSITION)
-        .and_then(|v| v.to_str().ok())?;
+    // Servers may put raw UTF-8 in `filename`, which `HeaderValue::to_str` rejects.
+    let value = headers.get(reqwest::header::CONTENT_DISPOSITION)?;
+    let value = String::from_utf8_lossy(value.as_bytes());
 
-    value
-        .split(';')
-        .map(str::trim)
-        .filter_map(|part| part.split_once('='))
-        .find_map(|(name, value)| {
-            let name = name.trim();
-            let value = value.trim();
-            if name.eq_ignore_ascii_case("filename*") {
-                decode_rfc5987_filename(value)
-            } else if name.eq_ignore_ascii_case("filename") {
-                Some(value.trim_matches(['"', '\'']).to_owned())
-            } else {
-                None
+    let mut fallback = None;
+    for (name, value) in value.split(';').filter_map(|part| part.split_once('=')) {
+        let name = name.trim();
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("filename*") {
+            // RFC 6266 section 4.3: `filename*` wins over `filename` in any order.
+            let decoded = decode_rfc5987_filename(value).filter(|filename| !filename.is_empty());
+            if decoded.is_some() {
+                return decoded;
             }
-        })
-        .filter(|filename| !filename.is_empty())
+        } else if fallback.is_none() && name.eq_ignore_ascii_case("filename") {
+            let plain = value.trim_matches(['"', '\'']);
+            if !plain.is_empty() && !plain.contains(char::REPLACEMENT_CHARACTER) {
+                fallback = Some(plain.to_owned());
+            }
+        }
+    }
+    fallback
 }
 
 fn decode_rfc5987_filename(value: &str) -> Option<String> {
@@ -161,6 +163,40 @@ mod tests {
             parse_profile_title(&headers).as_deref(),
             Some("fallback.yaml")
         );
+    }
+
+    #[test]
+    fn content_disposition_prefers_the_extended_filename() {
+        let title = |value: &[u8]| {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::CONTENT_DISPOSITION,
+                reqwest::header::HeaderValue::from_bytes(value).unwrap(),
+            );
+            parse_profile_title(&headers)
+        };
+        let expected = Some("机场.yaml".to_owned());
+
+        for value in [
+            "attachment; filename=\"sub.yaml\"; filename*=UTF-8''%E6%9C%BA%E5%9C%BA.yaml",
+            "attachment; filename*=UTF-8''%E6%9C%BA%E5%9C%BA.yaml; filename=\"sub.yaml\"",
+            // The form subconverter sends.
+            "attachment; filename=\"机场.yaml\"; filename*=utf-8''%E6%9C%BA%E5%9C%BA.yaml",
+            "attachment; filename=\"机场.yaml\"",
+        ] {
+            assert_eq!(title(value.as_bytes()), expected, "{value}");
+        }
+
+        // An undecodable name falls back to the other parameter.
+        assert_eq!(
+            title(b"attachment; filename*=UTF-8''%FF; filename=sub.yaml").as_deref(),
+            Some("sub.yaml")
+        );
+        assert_eq!(
+            title(b"attachment; filename=\"\xBB\xFA\"; filename*=UTF-8''sub.yaml").as_deref(),
+            Some("sub.yaml")
+        );
+        assert_eq!(title(b"attachment; filename=\"\xBB\xFA\""), None);
     }
 
     #[test]

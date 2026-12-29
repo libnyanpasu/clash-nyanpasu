@@ -1964,12 +1964,14 @@ impl ProfileMaterializationPort for ProfileFileService {
             };
         for operation_id in pending_ids {
             let cleanup = PreparedCleanup::new(operation_id);
+            let mut code = ProfileDegradationCode::CleanupDeferred;
             let result = (|| -> Result<()> {
                 let Some((_, journal)) = Self::locate_cleanup(&root, cleanup.operation_id())?
                 else {
                     return Ok(());
                 };
                 if active_paths.contains(&journal.managed_path) {
+                    code = ProfileDegradationCode::CleanupCancellationDeferred;
                     self.cancel_cleanup(&cleanup)
                 } else {
                     self.activate_cleanup(&cleanup)
@@ -1978,7 +1980,7 @@ impl ProfileMaterializationPort for ProfileFileService {
             if let Err(error) = result {
                 report.degradations.push(Self::degradation(
                     ProfileDegradationPhase::Cleanup,
-                    ProfileDegradationCode::CleanupDeferred,
+                    code,
                     error,
                 ));
             }

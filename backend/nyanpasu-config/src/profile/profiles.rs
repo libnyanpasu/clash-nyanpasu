@@ -235,16 +235,7 @@ impl Profiles {
                         stack.extend(file.transforms.iter().cloned());
                     }
                     ConfigDefinition::Composition(composition) => {
-                        if let Some(base) = &composition.base {
-                            stack.push(base.clone());
-                        }
-                        stack.extend(
-                            composition
-                                .extend_proxies_from
-                                .iter()
-                                .map(|member| member.profile.clone()),
-                        );
-                        stack.extend(composition.transforms.iter().cloned());
+                        stack.extend(composition.dependencies().cloned());
                     }
                 },
                 ProfileDefinition::Transform { .. } => {}
@@ -530,10 +521,7 @@ fn validate_composition_config(
     composition: &CompositionConfig,
     errors: &mut Vec<ProfileValidationError>,
 ) {
-    if composition.base.is_none()
-        && composition.extend_proxies_from.is_empty()
-        && composition.transforms.is_empty()
-    {
+    if composition.is_empty() {
         errors.push(ProfileValidationError::EmptyCompositionConfig {
             composition: composition_id.clone(),
         });

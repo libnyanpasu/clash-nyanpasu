@@ -434,8 +434,25 @@ impl crate::PathResolver {
         &self,
         selected: &BTreeSet<LogicalPath>,
     ) -> Result<SyncEnumeration, EnumerateError> {
+        self.enumerate_sync_entries(MANIFEST.iter(), selected)
+    }
+
+    /// Enumerates the icon tree and reports case collisions across all icons.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the icon tree cannot be read. A missing tree is empty.
+    pub fn enumerate_sync_icons(&self) -> Result<SyncEnumeration, EnumerateError> {
+        self.enumerate_sync_entries(self.entry("icons"), &BTreeSet::new())
+    }
+
+    fn enumerate_sync_entries<'a>(
+        &self,
+        entries: impl IntoIterator<Item = &'a PathEntry>,
+        selected: &BTreeSet<LogicalPath>,
+    ) -> Result<SyncEnumeration, EnumerateError> {
         let mut enumeration = SyncEnumeration::default();
-        for entry in MANIFEST.iter().filter(|entry| entry.sync.is_some()) {
+        for entry in entries {
             let Some(rule) = entry.sync else {
                 continue;
             };

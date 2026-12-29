@@ -13,8 +13,8 @@ mod settings;
 pub mod test_support;
 
 pub use ports::{
-    PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore, RemoteStoreFactory,
-    validate_key,
+    MAX_OBJECT_BYTES, PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore,
+    RemoteStoreFactory, validate_key,
 };
 pub use provider::{ProviderConfig, ProviderKind, ProviderSecrets};
 pub use secrets::{SecretStore, SecretStoreError};

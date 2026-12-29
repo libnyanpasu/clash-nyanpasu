@@ -54,6 +54,23 @@ pub struct CompositionConfig {
     pub transforms: Vec<ProfileId>,
 }
 
+impl CompositionConfig {
+    pub fn is_empty(&self) -> bool {
+        self.dependencies().next().is_none()
+    }
+
+    pub fn dependencies(&self) -> impl Iterator<Item = &ProfileId> {
+        self.base
+            .iter()
+            .chain(
+                self.extend_proxies_from
+                    .iter()
+                    .map(|member| &member.profile),
+            )
+            .chain(&self.transforms)
+    }
+}
+
 pub(super) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }

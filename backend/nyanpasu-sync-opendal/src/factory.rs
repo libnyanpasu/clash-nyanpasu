@@ -1,6 +1,8 @@
 //! Builds a store for each provider kind compiled into this build.
 
-use std::sync::Arc;
+#[cfg(feature = "fs")]
+use std::path::Path;
+use std::{path::PathBuf, sync::Arc};
 
 use nyanpasu_contracts::sync::{
     ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore, RemoteStoreFactory,
@@ -8,14 +10,17 @@ use nyanpasu_contracts::sync::{
 use opendal::{
     HttpTransporter, OperationContext, Operator,
     layers::{RetryLayer, TimeoutLayer},
-    services,
 };
 use opendal_http_transport_reqwest::ReqwestTransport;
 
-use crate::store::{OpendalRemoteStore, map_error};
+use crate::store::OpendalRemoteStore;
+
+#[cfg(any(feature = "fs", feature = "webdav", feature = "s3"))]
+use {crate::store::map_error, opendal::services};
 
 /// The directory a vault occupies below the root the user chose, so that
 /// pointing sync at an existing folder never lists or removes foreign objects.
+#[cfg(any(feature = "fs", feature = "webdav", feature = "s3"))]
 const VAULT_DIRECTORY: &str = "nyanpasu-sync";
 
 /// Opens OpenDAL-backed stores that send their requests through one HTTP client.
@@ -49,7 +54,8 @@ impl RemoteStoreFactory for OpendalStoreFactory {
         config: &ProviderConfig,
         secrets: &ProviderSecrets,
     ) -> Result<Arc<dyn RemoteStore>, RemoteError> {
-        let operator = build(config, secrets)?
+        let (operator, _fs_root) = build(config, secrets)?;
+        let operator = operator
             .with_context(
                 OperationContext::new().with_http_transport(HttpTransporter::new(
                     ReqwestTransport::new(self.http.clone()),
@@ -57,22 +63,59 @@ impl RemoteStoreFactory for OpendalStoreFactory {
             )
             .layer(TimeoutLayer::new())
             .layer(RetryLayer::new().with_jitter());
-        Ok(Arc::new(OpendalRemoteStore::new(operator)))
+        let store = OpendalRemoteStore::new(operator);
+        #[cfg(feature = "fs")]
+        let store = if let Some(path) = _fs_root {
+            store.with_fs_root(path)
+        } else {
+            store
+        };
+        Ok(Arc::new(store))
     }
 }
 
+#[cfg(feature = "fs")]
+fn build_fs(root: &str) -> Result<(Operator, Option<PathBuf>), RemoteError> {
+    if root.trim().is_empty() {
+        return Err(RemoteError::MissingSetting { field: "root" });
+    }
+    let map_io = |error| map_error(opendal::raw::new_std_io_error(error), "");
+    let path = std::path::absolute(Path::new(root).join(VAULT_DIRECTORY)).map_err(map_io)?;
+    let root = path.to_str().ok_or_else(|| {
+        map_io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the vault path is not valid UTF-8",
+        ))
+    })?;
+    crate::store::check_existing_directory(&path).map_err(map_io)?;
+    let operator = Operator::from_iter::<services::Fs>([("root".to_owned(), root.to_owned())])
+        .map_err(|error| map_error(error, ""))?;
+    crate::store::check_directory(&path).map_err(map_io)?;
+    Ok((operator, Some(path)))
+}
+
+#[cfg(any(feature = "webdav", feature = "s3"))]
 fn vault_root(root: &str) -> String {
     format!("{}/{VAULT_DIRECTORY}/", root.trim_end_matches('/'))
 }
 
 pub(crate) fn build(
     config: &ProviderConfig,
-    secrets: &ProviderSecrets,
-) -> Result<Operator, RemoteError> {
+    _secrets: &ProviderSecrets,
+) -> Result<(Operator, Option<PathBuf>), RemoteError> {
+    #[cfg(any(feature = "webdav", feature = "s3"))]
     let mut pairs: Vec<(String, String)> = Vec::new();
+    #[cfg(any(feature = "webdav", feature = "s3"))]
     let mut set = |key: &str, value: &str| pairs.push((key.to_owned(), value.to_owned()));
-    let secret = |name: &str| secrets.get(name).map(|secret| secret.expose_secret());
-    let operator = match config {
+    #[cfg(any(feature = "webdav", feature = "s3"))]
+    let secret = |name: &str| _secrets.get(name).map(|secret| secret.expose_secret());
+    #[cfg(any(feature = "webdav", feature = "s3"))]
+    let network = |operator: opendal::Result<Operator>| {
+        Ok((operator.map_err(|error| map_error(error, ""))?, None))
+    };
+    match config {
+        #[cfg(feature = "fs")]
+        ProviderConfig::Fs { root } => build_fs(root),
         #[cfg(feature = "webdav")]
         ProviderConfig::Webdav {
             endpoint,
@@ -84,13 +127,13 @@ pub(crate) fn build(
             // resulting `//` addresses a different resource on a strict server.
             set("endpoint", endpoint.as_str().trim_end_matches('/'));
             set("root", &vault_root(root));
-            if let Some(username) = username {
+            if let Some(username) = username.as_deref().filter(|username| !username.is_empty()) {
                 set("username", username);
+                if let Some(password) = secret("password") {
+                    set("password", password);
+                }
             }
-            if let Some(password) = secret("password") {
-                set("password", password);
-            }
-            Operator::from_iter::<services::Webdav>(pairs)
+            network(Operator::from_iter::<services::Webdav>(pairs))
         }
         #[cfg(feature = "s3")]
         ProviderConfig::S3 {
@@ -117,27 +160,24 @@ pub(crate) fn build(
             // Credentials come from the settings only, never from the
             // environment or an AWS profile of whoever runs the application.
             set("disable_config_load", "true");
-            Operator::from_iter::<services::S3>(pairs)
-        }
-        #[cfg(feature = "fs")]
-        ProviderConfig::Fs { root } => {
-            set("root", &vault_root(root));
-            Operator::from_iter::<services::Fs>(pairs)
+            network(Operator::from_iter::<services::S3>(pairs))
         }
         #[cfg(not(all(feature = "webdav", feature = "s3", feature = "fs")))]
-        _ => {
-            return Err(RemoteError::Unsupported {
-                operation: "this provider kind in this build",
-            });
-        }
-    };
-    operator.map_err(|error| map_error(error, ""))
+        _ => Err(RemoteError::Unsupported {
+            operation: "this provider kind in this build",
+        }),
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "fs")]
     use bytes::Bytes;
-    use nyanpasu_contracts::{auth::SecretString, sync::PutCondition};
+    #[cfg(any(feature = "webdav", feature = "s3"))]
+    use nyanpasu_contracts::auth::SecretString;
+    #[cfg(feature = "fs")]
+    use nyanpasu_contracts::sync::PutCondition;
+    #[cfg(any(feature = "webdav", feature = "s3"))]
     use url::Url;
 
     use super::*;
@@ -146,39 +186,129 @@ mod tests {
         OpendalStoreFactory::new(reqwest::Client::new())
     }
 
-    #[test]
-    fn reports_the_compiled_provider_kinds() {
-        assert_eq!(
-            factory().kinds(),
-            [ProviderKind::Webdav, ProviderKind::S3, ProviderKind::Fs]
-        );
+    #[cfg(feature = "fs")]
+    struct TempVault(tempfile::TempDir);
+
+    #[cfg(feature = "fs")]
+    impl TempVault {
+        fn new() -> Self {
+            Self(tempfile::tempdir().unwrap())
+        }
+
+        #[cfg(unix)]
+        fn path(&self) -> PathBuf {
+            self.0.path().join(VAULT_DIRECTORY)
+        }
+
+        fn open(&self) -> Result<Arc<dyn RemoteStore>, RemoteError> {
+            let root = self.0.path().to_str().unwrap().to_owned();
+            factory().open(&ProviderConfig::Fs { root }, &ProviderSecrets::default())
+        }
     }
 
+    #[cfg(all(unix, feature = "fs"))]
+    #[track_caller]
+    fn assert_unauthorized<T>(result: Result<T, RemoteError>) {
+        assert!(matches!(result, Err(RemoteError::Unauthorized { .. })));
+    }
+
+    #[test]
+    fn reports_the_compiled_provider_kinds() {
+        let expected: &[ProviderKind] = &[
+            #[cfg(feature = "webdav")]
+            ProviderKind::Webdav,
+            #[cfg(feature = "s3")]
+            ProviderKind::S3,
+            #[cfg(feature = "fs")]
+            ProviderKind::Fs,
+        ];
+        assert_eq!(factory().kinds(), expected);
+    }
+
+    #[cfg(feature = "fs")]
+    #[test]
+    fn filesystem_requires_a_nonblank_root() {
+        for root in ["", " ", "\t\n"] {
+            let config = ProviderConfig::Fs {
+                root: root.to_owned(),
+            };
+            assert!(matches!(
+                factory().open(&config, &ProviderSecrets::default()),
+                Err(RemoteError::MissingSetting { field: "root" })
+            ));
+        }
+    }
+
+    #[cfg(feature = "fs")]
     #[tokio::test]
     async fn a_filesystem_vault_lives_in_its_own_directory() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("foreign.txt"), b"not ours").unwrap();
-        let config = ProviderConfig::Fs {
-            root: dir.path().to_str().unwrap().to_owned(),
-        };
-        let store = factory()
-            .open(&config, &ProviderSecrets::default())
-            .unwrap();
+        let vault = TempVault::new();
+        let root = vault.0.path();
+        std::fs::write(root.join("foreign.txt"), b"not ours").unwrap();
+        let store = vault.open().unwrap();
         store
             .put("format.json", Bytes::from_static(b"{}"), PutCondition::Any)
             .await
             .unwrap();
-        assert!(dir.path().join("nyanpasu-sync/format.json").is_file());
+        assert!(root.join("nyanpasu-sync/format.json").is_file());
         let listed = store.list("").await.unwrap();
-        assert_eq!(
-            listed.len(),
-            1,
-            "foreign files are outside the vault: {listed:?}"
-        );
+        assert_eq!(listed.len(), 1, "unexpected vault entries: {listed:?}");
     }
 
+    #[cfg(all(unix, feature = "fs"))]
     #[test]
-    fn network_providers_open_without_contacting_them() {
+    fn opening_a_symlinked_vault_root_is_refused() {
+        let vault = TempVault::new();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), vault.path()).unwrap();
+        assert_unauthorized(vault.open());
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(all(unix, feature = "fs"))]
+    #[tokio::test]
+    async fn replacing_the_vault_root_with_a_symlink_after_open_is_refused() {
+        let vault = TempVault::new();
+        let outside = tempfile::tempdir().unwrap();
+        let store = vault.open().unwrap();
+        std::fs::remove_dir(vault.path()).unwrap();
+        std::os::unix::fs::symlink(outside.path(), vault.path()).unwrap();
+
+        assert_unauthorized(
+            store
+                .put("format.json", Bytes::from_static(b"{}"), PutCondition::Any)
+                .await,
+        );
+        assert_unauthorized(store.check().await);
+        assert_unauthorized(store.get("format.json").await);
+        assert_unauthorized(store.list("").await);
+        assert_unauthorized(store.delete("format.json").await);
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(all(unix, feature = "fs"))]
+    #[tokio::test]
+    async fn putting_through_a_symlinked_subdirectory_is_refused() {
+        let vault = TempVault::new();
+        let outside = tempfile::tempdir().unwrap();
+        let store = vault.open().unwrap();
+        std::os::unix::fs::symlink(outside.path(), vault.path().join("objects")).unwrap();
+
+        assert_unauthorized(
+            store
+                .put(
+                    "objects/aa/file",
+                    Bytes::from_static(b"data"),
+                    PutCondition::Any,
+                )
+                .await,
+        );
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(feature = "webdav")]
+    #[test]
+    fn webdav_opens_without_contacting_the_server() {
         let webdav = ProviderConfig::Webdav {
             endpoint: Url::parse("https://dav.invalid/remote.php/dav").unwrap(),
             root: "/sync".to_owned(),
@@ -190,7 +320,11 @@ mod tests {
             !store.capabilities().create_if_absent,
             "WebDAV has no atomic create"
         );
+    }
 
+    #[cfg(feature = "s3")]
+    #[test]
+    fn s3_opens_without_contacting_the_server() {
         let s3 = ProviderConfig::S3 {
             endpoint: Some(Url::parse("https://s3.invalid").unwrap()),
             region: "auto".to_owned(),

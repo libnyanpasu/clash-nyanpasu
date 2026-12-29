@@ -1,8 +1,11 @@
 import CloudOffRounded from '~icons/material-symbols/cloud-off-rounded'
+import { useState } from 'react'
+import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
+import { formatError } from '@/utils'
 import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useSync } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
@@ -11,20 +14,83 @@ import SyncOptionsSection from './_modules/sync-options-section'
 import SyncSetupSection from './_modules/sync-setup-section'
 import SyncSnapshotsSection from './_modules/sync-snapshots-section'
 import SyncStatusSection from './_modules/sync-status-section'
-import SyncStorageSection from './_modules/sync-storage-section'
+import SyncStorageSection, {
+  useDisableSync,
+} from './_modules/sync-storage-section'
 
 export const Route = createFileRoute('/(main)/main/settings/sync/')({
   component: RouteComponent,
 })
 
+type SyncQueries = ReturnType<typeof useSync>
+
+function useSettingsLoadError(settings: SyncQueries['settings']) {
+  // Mounting the snapshots section can start another settings fetch.
+  const [lastError, setLastError] = useState<unknown>(null)
+  const error = settings.isSuccess ? null : (settings.error ?? lastError)
+  if (error !== lastError) {
+    setLastError(error)
+  }
+  return error
+}
+
+function SyncSettingsRecovery({
+  error,
+  sync: { settings, status, disable, snapshots },
+}: {
+  error: unknown
+  sync: Pick<SyncQueries, 'settings' | 'status' | 'disable' | 'snapshots'>
+}) {
+  const handleDisable = useDisableSync(disable)
+  const emptyState = (
+    <EmptyState
+      className="flex-1"
+      tone="normal"
+      icon={CloudOffRounded}
+      message={m.settings_sync_load_failed()}
+      description={formatError(error)}
+      data-slot="sync-load-failed"
+    >
+      <Button
+        loading={settings.isFetching}
+        disabled={settings.isFetching}
+        onClick={() => settings.refetch()}
+      >
+        {m.settings_sync_retry()}
+      </Button>
+
+      {status.data?.availability === 'enabled' && (
+        <Button
+          variant="stroked"
+          loading={disable.isPending}
+          disabled={disable.isPending}
+          onClick={handleDisable}
+          data-slot="sync-disable"
+        >
+          {m.settings_sync_disable()}
+        </Button>
+      )}
+    </EmptyState>
+  )
+
+  if (!snapshots.data?.length) return emptyState
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      {emptyState}
+
+      <SyncSnapshotsSection />
+    </div>
+  )
+}
+
 /** The status, then either the first-run setup or the running sync's settings. */
 function SyncSettings() {
   const sync = useSync()
-
+  const settingsError = useSettingsLoadError(sync.settings)
   const view = sync.settings.data
-  const status = sync.status.data
 
-  if (status?.availability === 'unsupported') {
+  if (sync.status.data?.availability === 'unsupported') {
     return (
       <EmptyState
         className="flex-1"
@@ -36,9 +102,12 @@ function SyncSettings() {
     )
   }
 
-  if (!view) {
-    return null
+  // A failed refetch can retain a stale credentials flag in the query cache.
+  if (settingsError !== null) {
+    return <SyncSettingsRecovery error={settingsError} sync={sync} />
   }
+
+  if (!view) return null
 
   return (
     <div className="flex flex-col gap-4" data-slot="sync-settings">

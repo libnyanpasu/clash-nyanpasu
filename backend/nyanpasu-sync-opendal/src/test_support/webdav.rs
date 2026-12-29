@@ -42,6 +42,8 @@ pub struct RecordedRequest {
     /// The percent-decoded request path.
     pub path: String,
     pub depth: Option<String>,
+    /// Whether the request carried an Authorization header.
+    pub has_authorization: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -235,6 +237,7 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         method: method.clone(),
         path: path.clone(),
         depth: depth.clone(),
+        has_authorization: request.headers().contains_key(header::AUTHORIZATION),
     });
 
     if !shared.authorized(&request) {

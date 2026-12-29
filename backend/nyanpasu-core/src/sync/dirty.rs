@@ -2,36 +2,59 @@
 //!
 //! Local commits reach sync only as a dirty hint: the domain owners never call
 //! sync, and a burst of edits (dragging a slider, importing a profile) must
-//! produce one cycle, not one per commit. The signal is a bounded channel of
-//! capacity one, so a watcher that is busy coalesces instead of queueing.
+//! produce one cycle, not one per commit. The signal holds at most one pending
+//! hint, so a watcher that is busy coalesces instead of queueing.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
+use nyanpasu_contracts::sync::SyncSettings;
+use tokio_util::sync::CancellationToken;
+
+use super::client::SyncClient;
 use crate::client::effects::ports::CommitNotifications;
 
 /// Tells the sync owner that a portable document or file may have changed.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct SyncDirty {
-    sender: tokio::sync::broadcast::Sender<()>,
-}
-
-impl Default for SyncDirty {
-    fn default() -> Self {
-        let (sender, _) = tokio::sync::broadcast::channel(1);
-        Self { sender }
-    }
+    pending: Arc<tokio::sync::Notify>,
 }
 
 impl SyncDirty {
-    #[must_use]
-    pub fn subscribe(&self) -> tokio::sync::broadcast::Receiver<()> {
-        self.sender.subscribe()
+    pub fn mark(&self) {
+        self.pending.notify_one();
     }
 
-    /// Records one dirty hint. A full channel means a hint is already pending,
-    /// which is exactly the coalescing a debounce wants.
-    pub fn mark(&self) {
-        let _ = self.sender.send(());
+    pub async fn changed(&self) {
+        self.pending.notified().await;
+    }
+}
+
+pub(crate) async fn sync_on_change(
+    dirty: SyncDirty,
+    mut settings: tokio::sync::watch::Receiver<SyncSettings>,
+    client: SyncClient,
+    shutdown: CancellationToken,
+    quiet: Duration,
+) {
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            () = dirty.changed() => {}
+        }
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                () = tokio::time::sleep(quiet) => break,
+                () = dirty.changed() => {}
+            }
+        }
+        let current = settings.borrow_and_update().clone();
+        if current.enabled
+            && current.sync_on_change
+            && let Err(failure) = client.sync_scheduled().await
+        {
+            tracing::debug!("a change-triggered sync did not run: {failure}");
+        }
     }
 }
 
@@ -46,6 +69,11 @@ impl DirtyCommitNotifications {
     pub fn new(inner: Arc<dyn CommitNotifications>, dirty: SyncDirty) -> Self {
         Self { inner, dirty }
     }
+
+    fn mark_dirty(&self) -> &dyn CommitNotifications {
+        self.dirty.mark();
+        self.inner.as_ref()
+    }
 }
 
 impl CommitNotifications for DirtyCommitNotifications {
@@ -54,18 +82,15 @@ impl CommitNotifications for DirtyCommitNotifications {
         fields: crate::client::effects::plan::ApplicationEffectFields,
         requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
-        self.dirty.mark();
-        self.inner.application_committed(fields, requested);
+        self.mark_dirty().application_committed(fields, requested);
     }
 
     fn clash_committed(&self, fields: crate::client::effects::plan::ClashEffectFields) {
-        self.dirty.mark();
-        self.inner.clash_committed(fields);
+        self.mark_dirty().clash_committed(fields);
     }
 
     fn profiles_committed(&self, files: Vec<nyanpasu_config::profile::ProfileId>) {
-        self.dirty.mark();
-        self.inner.profiles_committed(files);
+        self.mark_dirty().profiles_committed(files);
     }
 
     fn runtime_bound(

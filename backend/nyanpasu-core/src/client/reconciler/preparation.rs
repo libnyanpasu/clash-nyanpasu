@@ -6,6 +6,8 @@ use nyanpasu_config::{
 use nyanpasu_core_manager::{CoreSpec, LocalIpcPolicy, LocalIpcSettings};
 use snafu::ResultExt;
 
+use crate::state::mutation::ProfileRecoveryRequired;
+
 use super::{
     super::{SessionPortResolver, runtime},
     ports::RuntimeBuildPort,
@@ -106,7 +108,7 @@ impl RuntimePreparation {
         clash: ClashConfig,
         app: NyanpasuAppConfig,
     ) -> Result<PreparedRuntime, RuntimeError> {
-        let inputs = self.capture_inputs(app, clash, profiles).await;
+        let inputs = self.capture_inputs(app, clash, profiles).await?;
         self.prepare_inputs(inputs)
             .await
             .map_err(|failure| failure.error)
@@ -117,26 +119,27 @@ impl RuntimePreparation {
         app: NyanpasuAppConfig,
         clash: ClashConfig,
         profiles: Arc<Profiles>,
-    ) -> super::inputs::RuntimeInputs {
+    ) -> Result<super::inputs::RuntimeInputs, RuntimeError> {
         let script_storage_revision = self.script_storage_revision.read();
         let content = self
             .profile_content
             .candidate(self.builder.capture_content(&profiles))
-            .await;
-        super::inputs::RuntimeInputs {
+            .await
+            .map_err(Self::capture_unavailable)?;
+        Ok(super::inputs::RuntimeInputs {
             app,
             clash,
             profiles,
             content,
             script_storage_revision,
-        }
+        })
     }
 
     pub async fn capture_committed_inputs(
         &self,
         app: NyanpasuAppConfig,
         clash: ClashConfig,
-    ) -> (nyanpasu_state_engine::Version, super::inputs::RuntimeInputs) {
+    ) -> Result<(nyanpasu_state_engine::Version, super::inputs::RuntimeInputs), RuntimeError> {
         let revision_reader = self.script_storage_revision.clone();
         self.profile_content
             .committed(|profiles| async move {
@@ -154,6 +157,25 @@ impl RuntimePreparation {
                 )
             })
             .await
+            .map_err(Self::capture_unavailable)
+    }
+
+    pub(super) fn source_versions(&self) -> (nyanpasu_state_engine::Version, u64) {
+        (
+            self.profile_content.committed_version(),
+            self.script_storage_revision.read(),
+        )
+    }
+
+    fn capture_unavailable(error: ProfileRecoveryRequired) -> RuntimeError {
+        RuntimeError::CheckUnavailable {
+            reason: nyanpasu_runtime_values::check::RuntimeCheckUnavailable::Backend {
+                kind: None,
+                message: error.to_string(),
+                retryable: error == ProfileRecoveryRequired::Journal,
+            },
+            candidate_snapshot_id: None,
+        }
     }
 
     /// Prepares a committed target, keeping failed transforms lenient. A

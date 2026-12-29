@@ -22,7 +22,7 @@ use std::{
 
 use crate::client::test_support::workflow::Installer;
 use nyanpasu_config::{
-    application::{ClashCore, NyanpasuAppConfig},
+    application::{ClashCore, CoreRunIntent, NyanpasuAppConfig},
     clash::config::ClashConfig,
     profile::Profiles,
 };
@@ -63,6 +63,7 @@ use crate::{
         runtime,
         test_support::{TestCheckAnswer, TestControlEndpoint, runtime_build::TestRuntimeBuildPort},
     },
+    state::mutation::{ProfileContentLock, ProfileRecoveryRequired},
 };
 
 const STOPPED: CoreStateDetail = CoreStateDetail::Stopped { reason: None };
@@ -334,6 +335,7 @@ impl Default for Setup {
 struct InstalledCores {
     delegate: TestRuntimeBuildPort,
     missing: StdMutex<Option<ClashCore>>,
+    builds: AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -366,6 +368,7 @@ impl super::super::ports::RuntimeBuildPort for InstalledCores {
         ports: nyanpasu_config::runtime::executor::ResolvedPortBindings,
         strict_transforms: bool,
     ) -> Result<Arc<runtime::RuntimeSnapshot>, super::super::ports::RuntimeBuildFailure> {
+        self.builds.fetch_add(1, Ordering::SeqCst);
         self.delegate
             .build(revision, inputs, ports, strict_transforms)
             .await
@@ -378,8 +381,24 @@ impl super::super::ports::RuntimeBuildPort for InstalledCores {
     }
 }
 
+#[derive(Default)]
+struct RecordedIntent(StdMutex<Option<CoreRunIntent>>);
+
+#[async_trait::async_trait]
+impl super::super::ports::CoreRunIntentStore for RecordedIntent {
+    async fn persist(
+        &self,
+        intent: CoreRunIntent,
+    ) -> Result<(), crate::state::config_error::ConfigError> {
+        *self.0.lock().unwrap() = Some(intent);
+        Ok(())
+    }
+}
+
 pub(super) struct Graph {
     cores: Arc<InstalledCores>,
+    profile_content_lock: ProfileContentLock,
+    intent_store: Arc<RecordedIntent>,
     pub(super) client: RuntimeReconcilerClient,
     pub(super) local: Arc<HostEndpoint>,
     pub(super) service_host: Arc<HostEndpoint>,
@@ -460,7 +479,10 @@ pub(super) async fn graph(setup: Setup) -> Graph {
     let builder = Arc::new(InstalledCores {
         delegate: TestRuntimeBuildPort::from_directory(dir.path().join("profiles"), paths),
         missing: StdMutex::default(),
+        builds: AtomicUsize::default(),
     });
+    let profile_content_lock = ProfileContentLock::default();
+    let intent_store = Arc::new(RecordedIntent::default());
     let shutdown = tokio_util::sync::CancellationToken::new();
     let tasks = tokio_util::task::TaskTracker::new();
     let revisions = crate::client::runtime::RuntimeRevisionAllocator::new();
@@ -470,11 +492,11 @@ pub(super) async fn graph(setup: Setup) -> Graph {
             revisions: revisions.clone(),
             notifications: notifications.clone(),
             application: application.snapshot_handle(),
-            intent_store: Arc::new(super::super::ports::NoopCoreRunIntentStore),
+            intent_store: intent_store.clone(),
             clash: clash.snapshot_handle(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),
-                Default::default(),
+                profile_content_lock.clone(),
             ),
             script_storage_revision: Default::default(),
             core: match setup.handoff_budget {
@@ -502,7 +524,7 @@ pub(super) async fn graph(setup: Setup) -> Graph {
             script_storage_revision: Default::default(),
             profile_content: crate::state::mutation::ProfileContentReader::new(
                 profiles.snapshot_handle(),
-                Default::default(),
+                profile_content_lock.clone(),
             ),
             builder: builder.clone(),
             ports: ports.clone(),
@@ -517,6 +539,8 @@ pub(super) async fn graph(setup: Setup) -> Graph {
     let clash = super::mutations::clash_owner(clash, gate, &shutdown, &tasks).await;
     Graph {
         cores: builder,
+        profile_content_lock,
+        intent_store,
         client,
         local,
         service_host,
@@ -1270,6 +1294,49 @@ async fn a_stop_under_a_proven_owner_confirms_inactive() {
             host: ExecutionHost::Local
         }
     );
+}
+
+#[tokio::test]
+async fn stop_during_profile_recovery_confirms_the_owned_core_and_persists_intent() {
+    let g = graph(Setup::default()).await;
+    assert_eq!(g.start().await.outcome, StartupOutcome::Ready);
+    assert_eq!(g.log(), ["local:reconcile"]);
+    let builds = g.cores.builds.load(Ordering::SeqCst);
+    assert!(builds > 0);
+    *g.profile_content_lock.write().await = Some(ProfileRecoveryRequired::Journal);
+
+    let report = g.client.stop_core().await.unwrap();
+
+    assert!(matches!(
+        report.status.snapshot.and_then(|snapshot| snapshot.state),
+        Some(CoreStateDetail::Stopped { .. })
+    ));
+    assert_eq!(
+        *g.intent_store.0.lock().unwrap(),
+        Some(CoreRunIntent::Stopped)
+    );
+    assert_eq!(g.log(), ["local:reconcile", "local:stop"]);
+    assert_eq!(g.conclusion(), "Unknown");
+    assert_eq!(g.cores.builds.load(Ordering::SeqCst), builds);
+}
+
+#[tokio::test]
+async fn stop_during_profile_recovery_cannot_adopt_a_running_core() {
+    let g = graph(Setup {
+        daemon: DaemonState::Running,
+        residual: true,
+        ..Setup::default()
+    })
+    .await;
+    g.local.delegate.set_status(
+        Some(CoreStateDetail::Running { epoch: 1, pid: 9 }),
+        Some(CoreKind::Mihomo),
+    );
+    *g.profile_content_lock.write().await = Some(ProfileRecoveryRequired::Journal);
+    assert!(g.client.stop_core().await.is_err());
+    assert!(g.log().is_empty());
+    assert_eq!(g.host(), ExecutionHost::Local);
+    assert_eq!(*g.intent_store.0.lock().unwrap(), None);
 }
 
 #[tokio::test]

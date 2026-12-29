@@ -18,7 +18,10 @@ pub(in crate::client) fn map_profile_degradation(
                 candidate_snapshot_id: candidate.cloned(),
             }
         }
-        ProfileDegradationCode::CleanupDeferred => runtime::DegradationReason::CleanupDeferred,
+        ProfileDegradationCode::CleanupDeferred
+        | ProfileDegradationCode::CleanupCancellationDeferred => {
+            runtime::DegradationReason::CleanupDeferred
+        }
     };
     runtime::Degradation {
         phase: runtime::DegradationPhase::ProfileMaterialization,

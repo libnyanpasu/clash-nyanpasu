@@ -17,7 +17,7 @@ use specta::Type;
 use super::{
     document::{
         FOLDER_ORDER, FOLDERS, ITEM_ORDER, ITEMS, OVERRIDES, PORTABLE_REVISION, PortableDocument,
-        clash_override_scope, normalize_item,
+        clash_override_scope, normalize_item, repair_merged_profiles, replace_field,
     },
     scope::{APPLICATION_SCOPES, CLASH_SCOPES, DocumentKind, scope_of},
 };
@@ -31,6 +31,18 @@ pub enum ConflictPolicy {
     Manual,
     LocalWins,
     RemoteWins,
+}
+
+impl ConflictPolicy {
+    #[must_use]
+    pub fn resolve(self, recorded: Option<ConflictSide>) -> Option<ConflictSide> {
+        match (recorded, self) {
+            (Some(side), _) => Some(side),
+            (None, Self::Manual) => None,
+            (None, Self::LocalWins) => Some(ConflictSide::Local),
+            (None, Self::RemoteWins) => Some(ConflictSide::Remote),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -72,6 +84,7 @@ pub struct MergeInput<'a> {
     pub resolve: &'a dyn Fn(&UnitConflict) -> Option<ConflictSide>,
     /// Units the remote must not delete on this device.
     pub pinned: &'a BTreeSet<String>,
+    pub decided: &'a BTreeMap<String, Option<ConflictSide>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +179,10 @@ impl Sides {
             baseline: value.cloned(),
         }
     }
+
+    fn into_values(self) -> [Option<Value>; 3] {
+        [self.local, self.remote, self.baseline]
+    }
 }
 
 struct Merger<'a> {
@@ -177,6 +194,32 @@ struct Merger<'a> {
 }
 
 impl Merger<'_> {
+    fn merge_map(
+        &mut self,
+        key: &str,
+        values: [Option<&Value>; 3],
+        empty: &Map<String, Value>,
+    ) -> [Option<Value>; 3] {
+        let [base, local, remote] = values.map(|value| as_object(value, empty));
+        let keys: BTreeSet<_> = base
+            .keys()
+            .chain(local.keys())
+            .chain(remote.keys())
+            .collect();
+        let mut maps = [Map::new(), Map::new(), Map::new()];
+        for inner in keys {
+            let sides = self.unit(
+                key,
+                Some(inner),
+                base.get(inner),
+                local.get(inner),
+                remote.get(inner),
+            );
+            insert_values(&mut maps, inner, sides.into_values());
+        }
+        maps.map(|map| Some(Value::Object(map)))
+    }
+
     fn unit(
         &mut self,
         key: &str,
@@ -199,17 +242,25 @@ impl Merger<'_> {
         let pinned_delete =
             remote.is_none() && local.is_some() && self.input.pinned.contains(&unit);
 
+        let open = || Sides {
+            local: local.cloned(),
+            remote: remote.cloned(),
+            baseline: base.cloned(),
+        };
         let local_same = normal_local == normal_base;
-        let chosen = if normal_local == normal_remote || (local_same && !pinned_delete) {
-            Some(ConflictSide::Remote)
+        let chosen = if let Some(decision) = self.input.decided.get(&unit) {
+            Some(*decision)
+        } else if normal_local == normal_remote || (local_same && !pinned_delete) {
+            Some(Some(ConflictSide::Remote))
         } else if normal_remote == normal_base {
-            Some(ConflictSide::Local)
+            Some(Some(ConflictSide::Local))
         } else {
             None
         };
         let sides = match chosen {
-            Some(ConflictSide::Remote) => Sides::all(remote),
-            Some(ConflictSide::Local) => Sides::all(local),
+            Some(Some(ConflictSide::Remote)) => Sides::all(remote),
+            Some(Some(ConflictSide::Local)) => Sides::all(local),
+            Some(None) => open(),
             None => {
                 let conflict = UnitConflict {
                     unit,
@@ -226,21 +277,13 @@ impl Merger<'_> {
                     local: local.cloned(),
                     remote: remote.cloned(),
                 };
-                let decision = (self.input.resolve)(&conflict).or(match self.input.policy {
-                    ConflictPolicy::Manual => None,
-                    ConflictPolicy::LocalWins => Some(ConflictSide::Local),
-                    ConflictPolicy::RemoteWins => Some(ConflictSide::Remote),
-                });
+                let decision = self.input.policy.resolve((self.input.resolve)(&conflict));
                 match decision {
                     Some(ConflictSide::Local) => Sides::all(local),
                     Some(ConflictSide::Remote) if !pinned_delete => Sides::all(remote),
                     _ => {
                         self.conflicts.push(conflict);
-                        Sides {
-                            local: local.cloned(),
-                            remote: remote.cloned(),
-                            baseline: base.cloned(),
-                        }
+                        open()
                     }
                 }
             }
@@ -288,77 +331,49 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         remote_changed: false,
     };
     let mut out = [Map::new(), Map::new(), Map::new()];
-    let insert = |out: &mut [Map<String, Value>; 3], key: &str, sides: [Option<Value>; 3]| {
-        for (map, value) in out.iter_mut().zip(sides) {
-            if let Some(value) = value {
-                map.insert(key.to_owned(), value);
-            }
-        }
-    };
-    for key in keys.iter().copied() {
-        let (unit_base, unit_local, unit_remote) = (base.get(key), local.get(key), remote.get(key));
-        match shape(kind, key) {
-            Shape::Order { .. } => {}
-            Shape::Whole => {
-                let sides = merger.unit(key, None, unit_base, unit_local, unit_remote);
-                insert(&mut out, key, [sides.local, sides.remote, sides.baseline]);
-            }
-            Shape::Map => {
-                let object = |value| as_object(value, &empty);
-                let (map_base, map_local, map_remote) =
-                    (object(unit_base), object(unit_local), object(unit_remote));
-                let inner_keys: BTreeSet<&String> = map_base
-                    .keys()
-                    .chain(map_local.keys())
-                    .chain(map_remote.keys())
-                    .collect();
-                let mut maps = [Map::new(), Map::new(), Map::new()];
-                for inner in inner_keys {
-                    let sides = merger.unit(
-                        key,
-                        Some(inner),
-                        map_base.get(inner),
-                        map_local.get(inner),
-                        map_remote.get(inner),
-                    );
-                    insert(
-                        &mut maps,
-                        inner,
-                        [sides.local, sides.remote, sides.baseline],
-                    );
-                }
-                insert(&mut out, key, maps.map(|map| Some(Value::Object(map))));
-            }
-        }
-    }
+    let mut order_fields = Vec::new();
     for key in keys {
-        let Shape::Order { of } = shape(kind, key) else {
-            continue;
+        let values = [base.get(key), local.get(key), remote.get(key)];
+        let merged = match shape(kind, key) {
+            Shape::Order { of } => {
+                order_fields.push((key, of, values));
+                continue;
+            }
+            Shape::Whole => merger
+                .unit(key, None, values[0], values[1], values[2])
+                .into_values(),
+            Shape::Map => merger.merge_map(key, values, &empty),
         };
-        let sequences = [base.get(key), local.get(key), remote.get(key)].map(sequence);
-        let merged = merge_order(&sequences);
-        let sources = [&sequences[1], &sequences[2], &sequences[0]];
-        let mut orders = [Vec::new(), Vec::new(), Vec::new()];
-        for ((order, map), own) in orders.iter_mut().zip(&out).zip(sources) {
-            let members = map.get(of).and_then(Value::as_object).unwrap_or(&empty);
-            *order = fit_order(&merged, own, members);
-        }
-        if orders[0] != sequences[1] {
-            merger.local_changed = true;
-        }
-        if orders[1] != sequences[2] {
-            merger.remote_changed = true;
-        }
-        let values =
-            orders.map(|order| Some(Value::Array(order.into_iter().map(Value::from).collect())));
-        insert(&mut out, key, values);
+        insert_values(&mut out, key, merged);
     }
 
-    let [local, remote, baseline] = out.map(|payload| PortableDocument {
+    for (key, section, values) in order_fields {
+        let sequences = values.map(sequence);
+        let merged = merge_order(&sequences);
+        let sources = [&sequences[1], &sequences[2], &sequences[0]];
+        let orders: [_; 3] = std::array::from_fn(|index| {
+            let members = as_object(out[index].get(section), &empty);
+            fit_order(&merged, sources[index], members)
+        });
+        merger.local_changed |= orders[0] != sequences[1];
+        merger.remote_changed |= orders[1] != sequences[2];
+        let values =
+            orders.map(|order| Some(Value::Array(order.into_iter().map(Value::from).collect())));
+        insert_values(&mut out, key, values);
+    }
+
+    let [mut local, mut remote, mut baseline] = out.map(|payload| PortableDocument {
         document: kind,
         portable_revision: PORTABLE_REVISION,
         payload,
     });
+    if repair_merged_profiles(&mut local) {
+        merger.local_changed = known_units_differ(kind, &local, input.local);
+    }
+    if repair_merged_profiles(&mut remote) {
+        merger.remote_changed = remote != *input.remote;
+    }
+    repair_merged_profiles(&mut baseline);
     Ok(MergeOutput {
         local,
         remote,
@@ -367,6 +382,90 @@ pub fn merge_document(input: MergeInput<'_>) -> Result<MergeOutput, MergeError> 
         local_changed: merger.local_changed,
         remote_changed: merger.remote_changed,
     })
+}
+
+fn insert_values(out: &mut [Map<String, Value>; 3], key: &str, values: [Option<Value>; 3]) {
+    for (map, value) in out.iter_mut().zip(values) {
+        if let Some(value) = value {
+            map.insert(key.to_owned(), value);
+        }
+    }
+}
+
+fn known_units_differ(
+    kind: DocumentKind,
+    left: &PortableDocument,
+    right: &PortableDocument,
+) -> bool {
+    let empty = Map::new();
+    let keys: BTreeSet<_> = left.payload.keys().chain(right.payload.keys()).collect();
+    keys.into_iter().any(|key| {
+        let (left, right) = (left.payload.get(key), right.payload.get(key));
+        let differs = |inner, left, right| {
+            is_known(kind, key, inner) && normalize(kind, key, left) != normalize(kind, key, right)
+        };
+        match shape(kind, key) {
+            Shape::Map => {
+                let [left, right] = [left, right].map(|value| as_object(value, &empty));
+                let inner_keys: BTreeSet<_> = left.keys().chain(right.keys()).collect();
+                inner_keys
+                    .into_iter()
+                    .any(|inner| differs(Some(inner.as_str()), left.get(inner), right.get(inner)))
+            }
+            Shape::Whole | Shape::Order { .. } => differs(None, left, right),
+        }
+    })
+}
+
+pub fn copy_unit(target: &mut PortableDocument, source: &PortableDocument, unit: &str) {
+    let Some((section, key)) = unit.split_once('/') else {
+        replace_field(&mut target.payload, unit, source.payload.get(unit));
+        return;
+    };
+    let empty = Map::new();
+    let mut units = as_object(target.payload.get(section), &empty).clone();
+    let value = as_object(source.payload.get(section), &empty).get(key);
+    replace_field(&mut units, key, value);
+    target
+        .payload
+        .insert(section.to_owned(), Value::Object(units));
+}
+
+pub fn advance_agreed(
+    base: &mut PortableDocument,
+    local: &PortableDocument,
+    remote: &PortableDocument,
+) -> Vec<String> {
+    let mut pending = Vec::new();
+    let kind = base.document;
+    let empty = Map::new();
+    let keys: BTreeSet<String> = [&*base, local, remote]
+        .iter()
+        .flat_map(|document| document.payload.keys().cloned())
+        .collect();
+    for key in keys {
+        let values = [&*base, local, remote].map(|document| document.payload.get(&key));
+        if shape(kind, &key) != Shape::Map {
+            if values[1] == values[2] {
+                copy_unit(base, remote, &key);
+            } else {
+                pending.push(key);
+            }
+            continue;
+        }
+        let maps = values.map(|value| as_object(value, &empty).clone());
+        let units: BTreeSet<&String> = maps.iter().flat_map(Map::keys).collect();
+        for unit in units {
+            let [local, remote_value] =
+                [&maps[1], &maps[2]].map(|map| normalize(kind, &key, map.get(unit)));
+            if local == remote_value {
+                copy_unit(base, remote, &format!("{key}/{unit}"));
+            } else {
+                pending.push(format!("{key}/{unit}"));
+            }
+        }
+    }
+    pending
 }
 
 pub(super) fn as_object<'a>(
@@ -417,6 +516,8 @@ fn fit_order(merged: &[String], own: &[String], members: &Map<String, Value>) ->
 
 #[cfg(test)]
 mod tests {
+    mod profile_catalog;
+
     use serde_json::json;
 
     use super::*;
@@ -449,6 +550,7 @@ mod tests {
             policy,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap()
     }
@@ -541,6 +643,7 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             resolve: &|conflict| (conflict.unit == "language").then_some(ConflictSide::Local),
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         })
         .unwrap();
         assert_eq!(resolved.baseline, local, "a resolution outranks the policy");
@@ -643,6 +746,7 @@ mod tests {
                 policy: ConflictPolicy::RemoteWins,
                 resolve,
                 pinned: &pinned,
+                decided: &BTreeMap::new(),
             })
             .unwrap()
         };
@@ -686,6 +790,7 @@ mod tests {
             policy: ConflictPolicy::Manual,
             resolve: &|_| None,
             pinned: &BTreeSet::new(),
+            decided: &BTreeMap::new(),
         });
         assert_eq!(
             result.unwrap_err(),

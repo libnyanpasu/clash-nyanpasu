@@ -9,7 +9,7 @@ use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory
 use nyanpasu_runtime_values::sync::{
     SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
 };
-use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
+use ractor::{ActorRef, RpcReplyPort};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use super::{
@@ -25,11 +25,23 @@ pub enum Error {
     Spawn { source: ractor::SpawnErr },
     #[snafu(display("the sync owner stopped before answering"))]
     Stopped,
+    #[snafu(transparent)]
+    Settings { source: SyncFailure },
 }
 
 #[derive(Clone)]
 pub struct SyncClient {
+    inner: Arc<ClientInner>,
+}
+
+struct ClientInner {
     actor: ActorRef<Message>,
+}
+
+impl Drop for ClientInner {
+    fn drop(&mut self) {
+        self.actor.stop(None);
+    }
 }
 
 impl SyncClient {
@@ -43,9 +55,9 @@ impl SyncClient {
         shutdown: CancellationToken,
         tasks: &TaskTracker,
     ) -> Result<Self, Error> {
-        let token = shutdown.clone();
-        let (actor, _handle) = Actor::spawn(
-            None,
+        let actor = nyanpasu_owner_support::shutdown::spawn_tracked(
+            tasks,
+            shutdown.clone(),
             SyncActor,
             Args {
                 ports,
@@ -57,32 +69,25 @@ impl SyncClient {
         )
         .await
         .map_err(|source| Error::Spawn { source })?;
-        nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, token, actor.get_cell());
-        Ok(Self { actor })
+        Ok(Self {
+            inner: Arc::new(ClientInner { actor }),
+        })
     }
 
     pub async fn status(&self) -> Result<SyncStatus, Error> {
-        match self.actor.call(Message::Status, None).await {
-            Ok(CallResult::Success(status)) => Ok(status),
-            Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
-            Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
-        }
+        self.request(Message::Status).await
     }
 
     pub async fn settings(&self) -> Result<SettingsReply, Error> {
-        match self.actor.call(Message::Settings, None).await {
-            Ok(CallResult::Success(settings)) => Ok(settings),
-            Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
-            Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
-        }
+        self.request(Message::Settings).await?.map_err(Error::from)
+    }
+
+    pub(crate) async fn provider_kinds(&self) -> Result<Vec<ProviderKind>, Error> {
+        self.request(Message::ProviderKinds).await
     }
 
     pub async fn conflicts(&self) -> Result<Vec<SyncConflict>, Error> {
-        match self.actor.call(Message::Conflicts, None).await {
-            Ok(CallResult::Success(conflicts)) => Ok(conflicts),
-            Ok(CallResult::SenderError) | Err(_) => Err(Error::Stopped),
-            Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
-        }
+        self.request(Message::Conflicts).await
     }
 
     pub async fn configure(
@@ -149,34 +154,27 @@ impl SyncClient {
             .await
     }
 
-    /// Every fallible command answers `Result<T, SyncFailure>` through its own
-    /// reply port, so one helper reads the outer call result and returns the
-    /// inner domain result unchanged.
+    async fn request<T: Send + 'static>(
+        &self,
+        make: impl FnOnce(RpcReplyPort<T>) -> Message,
+    ) -> Result<T, Error> {
+        self.inner
+            .actor
+            .call(make, None)
+            .await
+            .map_err(|_| Error::Stopped)?
+            .success_or(Error::Stopped)
+    }
+
     async fn call<T, F>(&self, make: F) -> Result<T, SyncFailure>
     where
         T: Send + 'static,
         F: FnOnce(RpcReplyPort<Result<T, SyncFailure>>) -> Message,
     {
-        match self.actor.call(make, None).await {
-            Ok(CallResult::Success(result)) => result,
-            Ok(CallResult::SenderError) | Err(_) => Err(SyncFailure::Failed {
-                reason: "the sync owner stopped before answering".to_owned(),
-            }),
-            Ok(CallResult::Timeout) => unreachable!("sync calls are made without a timeout"),
-        }
+        self.request(make)
+            .await
+            .map_err(|error| SyncFailure::failed(&error))?
     }
 }
 
-impl Drop for SyncClient {
-    fn drop(&mut self) {
-        self.actor.stop(None);
-    }
-}
-
-/// The provider kinds this build can use, from the injected factory.
-#[must_use]
-pub fn provider_kinds(adapters: Option<&Arc<dyn RemoteStoreFactory>>) -> Vec<ProviderKind> {
-    adapters
-        .map(|adapters| adapters.kinds())
-        .unwrap_or_default()
-}
+pub use super::actor::provider_kinds;

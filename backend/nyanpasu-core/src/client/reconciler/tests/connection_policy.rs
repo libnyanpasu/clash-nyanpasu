@@ -1093,6 +1093,7 @@ async fn committed_runtime_inputs_survive_newer_profile_and_channel_state() {
                         f.client.get_clash_config().await.unwrap(),
                     )
                     .await
+                    .unwrap()
                     .1,
             )
             .await

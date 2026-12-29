@@ -1,29 +1,32 @@
 use crate::state::config_error::ConfigError;
-use nyanpasu_runtime_values::mutation::ConfigDomain;
+use nyanpasu_runtime_values::mutation::{CommitAborted, ConfigDomain};
 use nyanpasu_state_engine::{ReplaceIfVersionError, Version, error::StateChangedError};
 
 #[test]
-fn publication_conflicts_become_config_version_conflicts() {
+fn config_commit_failure_preserves_unsettled_publication() {
     for domain in [ConfigDomain::Application, ConfigDomain::Clash] {
         let error = ConfigError::commit_failure(
             domain,
-            ReplaceIfVersionError::State(StateChangedError::StateCasMismatch {
-                expected: Version::new(1),
-                actual: Version::new(2),
-            }),
+            ReplaceIfVersionError::PublicationUncertain(
+                StateChangedError::StateCasMismatch {
+                    expected: Version::new(1),
+                    actual: Version::new(2),
+                }
+                .into(),
+            ),
         );
-        let ConfigError::VersionConflict {
+        let ConfigError::Commit {
             domain: actual_domain,
-            expected,
-            actual,
-            candidate_snapshot_id: None,
+            source: CommitAborted::RecoverAfterWriteFailure { source, .. },
         } = error
         else {
-            panic!("expected a version conflict: {error:?}");
+            panic!("expected an unsettled commit: {error:?}");
         };
         assert_eq!(actual_domain, domain);
-        assert_eq!(expected, 1);
-        assert_eq!(actual, 2);
+        assert!(matches!(
+            source.downcast_ref::<ReplaceIfVersionError>(),
+            Some(ReplaceIfVersionError::PublicationUncertain(_))
+        ));
     }
 }
 

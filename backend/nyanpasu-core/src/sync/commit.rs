@@ -148,22 +148,40 @@ pub struct VaultFormat {
     pub encryption: VaultEncryption,
 }
 
+fn decode_versioned<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, CommitError> {
+    #[derive(Deserialize)]
+    struct Header {
+        format: u32,
+    }
+    let Header { format } = serde_json::from_slice(bytes).context(DecodeSnafu)?;
+    ensure!(
+        format <= COMMIT_FORMAT,
+        FormatTooNewSnafu {
+            found: format,
+            supported: COMMIT_FORMAT
+        }
+    );
+    serde_json::from_slice(bytes).context(DecodeSnafu)
+}
+
+fn encode_canonical(
+    value: &impl Serialize,
+    omit_field: Option<&str>,
+) -> Result<Vec<u8>, CommitError> {
+    let mut value = serde_json::to_value(value).context(EncodeSnafu)?;
+    if let (Value::Object(map), Some(field)) = (&mut value, omit_field) {
+        map.remove(field);
+    }
+    Ok(canonical_json(&value))
+}
+
 impl VaultFormat {
     pub fn parse(bytes: &[u8]) -> Result<Self, CommitError> {
-        let format: Self = serde_json::from_slice(bytes).context(DecodeSnafu)?;
-        ensure!(
-            format.format <= COMMIT_FORMAT,
-            FormatTooNewSnafu {
-                found: format.format,
-                supported: COMMIT_FORMAT,
-            }
-        );
-        Ok(format)
+        decode_versioned(bytes)
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, CommitError> {
-        let value = serde_json::to_value(self).context(EncodeSnafu)?;
-        Ok(canonical_json(&value))
+        encode_canonical(self, None)
     }
 }
 
@@ -333,18 +351,13 @@ impl CommitManifest {
     ///
     /// [`CommitError::Encode`] when the manifest cannot be serialized.
     pub fn compute_id(&self) -> Result<CommitId, CommitError> {
-        let mut value = serde_json::to_value(self).context(EncodeSnafu)?;
-        if let Value::Object(map) = &mut value {
-            map.remove("id");
-        }
-        let digest = Sha256::digest(canonical_json(&value));
+        let digest = Sha256::digest(encode_canonical(self, Some("id"))?);
         let hex = hex::encode(digest);
         Ok(CommitId(hex[..32].to_owned()))
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, CommitError> {
-        let value = serde_json::to_value(self).context(EncodeSnafu)?;
-        Ok(canonical_json(&value))
+        encode_canonical(self, None)
     }
 
     /// Decodes and verifies a manifest read from the remote.
@@ -355,14 +368,7 @@ impl CommitManifest {
     /// for a newer protocol, and [`CommitError::IdMismatch`] when the body does
     /// not hash to the id it claims.
     pub fn parse(bytes: &[u8]) -> Result<Self, CommitError> {
-        let manifest: Self = serde_json::from_slice(bytes).context(DecodeSnafu)?;
-        ensure!(
-            manifest.format <= COMMIT_FORMAT,
-            FormatTooNewSnafu {
-                found: manifest.format,
-                supported: COMMIT_FORMAT,
-            }
-        );
+        let manifest: Self = decode_versioned(bytes)?;
         let expected = manifest.compute_id()?;
         ensure!(
             expected == manifest.id,

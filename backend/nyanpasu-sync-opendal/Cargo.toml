@@ -10,7 +10,7 @@ authors.workspace = true
 default = ['webdav', 's3', 'fs']
 webdav = ['opendal/services-webdav']
 s3 = ['opendal/services-s3']
-fs = ['opendal/services-fs']
+fs = ['opendal/services-fs', 'dep:tempfile', 'dep:tokio']
 # A loopback WebDAV server for tests of this crate and of its consumers.
 test-support = ['dep:axum', 'dep:tokio', 'dep:url']
 
@@ -18,6 +18,7 @@ test-support = ['dep:axum', 'dep:tokio', 'dep:url']
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false }
 async-trait = '0.1'
 bytes = '1'
+futures = '0.3'
 opendal = { workspace = true }
 opendal-http-transport-reqwest = { workspace = true }
 reqwest = { workspace = true }
@@ -25,6 +26,7 @@ axum = { version = '0.8', default-features = false, features = [
   'http1',
   'tokio',
 ], optional = true }
+tempfile = { version = '3', optional = true }
 tokio = { workspace = true, features = ['net', 'rt'], optional = true }
 url = { version = '2', optional = true }
 

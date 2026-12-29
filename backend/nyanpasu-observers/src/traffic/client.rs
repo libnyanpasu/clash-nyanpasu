@@ -6,7 +6,7 @@ use nyanpasu_traffic::{
     ClosedCursor, ClosedPage, Dimension, Metric, ReportRequest, TrafficFilter, TrafficQuery,
     TrafficRange, TrafficReport, TrafficSummary, UsageCursor, UsageGroup, UsagePage,
 };
-use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
+use ractor::{ActorRef, RpcReplyPort, rpc::CallResult};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use super::actor::{Message, TrafficActor, TrafficArgs};
@@ -36,10 +36,14 @@ impl TrafficClient {
         shutdown: CancellationToken,
         tasks: &TaskTracker,
     ) -> std::result::Result<Self, Error> {
-        let (actor, _) = Actor::spawn(None, TrafficActor::<S>(std::marker::PhantomData), args)
-            .await
-            .map_err(|source| Error::SpawnActor { source })?;
-        nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, shutdown, actor.get_cell());
+        let actor = nyanpasu_owner_support::shutdown::spawn_tracked(
+            tasks,
+            shutdown,
+            TrafficActor::<S>(std::marker::PhantomData),
+            args,
+        )
+        .await
+        .map_err(|source| Error::SpawnActor { source })?;
         Ok(Self(Arc::new(Inner { actor })))
     }
 

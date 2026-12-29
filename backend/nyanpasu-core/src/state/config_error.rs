@@ -11,10 +11,7 @@ use nyanpasu_runtime_values::{
     hotkey::HotkeyParseError,
     mutation::{CommitAborted, ConfigDomain, NotReady},
 };
-use nyanpasu_state_engine::{
-    ReplaceIfVersionError,
-    error::{StateChangedError, UpsertError},
-};
+use nyanpasu_state_engine::{ReplaceIfVersionError, error::UpsertError};
 use serde::Serialize;
 use snafu::Snafu;
 
@@ -147,25 +144,13 @@ impl ConfigError {
         )
     }
 
-    /// The one place a persistence error of a config source becomes a config
-    /// error. A CAS mismatch from the persistent manager's publication check
-    /// is the same conflict as its pre-write `Conflict` result.
+    /// Convert persistence errors while preserving the writer outcome as the cause.
     pub(crate) fn commit_failure(domain: ConfigDomain, error: ReplaceIfVersionError) -> Self {
         let source = match error {
-            ReplaceIfVersionError::State(StateChangedError::StateCasMismatch {
-                expected,
-                actual,
-            }) => {
-                return Self::VersionConflict {
-                    domain,
-                    expected: *expected.as_ref(),
-                    actual: *actual.as_ref(),
-                    candidate_snapshot_id: None,
-                };
-            }
             error @ (ReplaceIfVersionError::WriteConfig(_)
             | ReplaceIfVersionError::LocalWrite(_)) => CommitAborted::write_failed(Box::new(error)),
-            error @ ReplaceIfVersionError::ResourceRecovery { .. } => {
+            error @ (ReplaceIfVersionError::ResourceRecovery { .. }
+            | ReplaceIfVersionError::PublicationUncertain(_)) => {
                 CommitAborted::recovery_failed(Box::new(error))
             }
         };

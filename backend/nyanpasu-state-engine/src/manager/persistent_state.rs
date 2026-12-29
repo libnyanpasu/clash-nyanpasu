@@ -1,6 +1,6 @@
 //! Atomic document persistence and versioned snapshot publication owned by a source actor.
 
-use std::{future::Future, io::Write, pin::Pin, sync::Arc};
+use std::{future::Future, io::Write, path::Path, pin::Pin, sync::Arc};
 
 use anyhow::Context as _;
 use arc_swap::ArcSwap;
@@ -8,7 +8,10 @@ use atomicwrites::{AllowOverwrite, AtomicFile};
 use bon::Builder;
 use camino::Utf8PathBuf;
 use fs_err::tokio as fs;
-use nyanpasu_persistence::format::{Format, YamlFormat};
+use nyanpasu_persistence::{
+    format::{Format, YamlFormat},
+    write::{TransactionWriteError, atomic_write_for_transaction},
+};
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{
@@ -95,10 +98,11 @@ pub enum ReplaceIfVersionResult {
 /// A persistence, recovery or snapshot-publication failure.
 #[derive(Debug, thiserror::Error)]
 pub enum ReplaceIfVersionError {
-    #[error("state change error: {0}")]
-    State(#[from] StateChangedError),
     #[error("write config error: {0}")]
     WriteConfig(#[source] anyhow::Error),
+    /// The catalog may already be visible. Resource recovery records must be retained.
+    #[error("config publication could not be settled: {0}")]
+    PublicationUncertain(#[source] anyhow::Error),
     #[error("local write step failed before commit: {0}")]
     LocalWrite(#[source] anyhow::Error),
     #[error("persistence failed ({cause}) and resource recovery failed: {recovery_error}")]
@@ -106,23 +110,6 @@ pub enum ReplaceIfVersionError {
         cause: anyhow::Error,
         recovery_error: anyhow::Error,
     },
-}
-
-/// The local resource write and document write share a recovery step, but keep
-/// their distinct error categories for the caller.
-#[derive(Debug)]
-enum ConditionalWriteError {
-    LocalWrite(anyhow::Error),
-    Config(anyhow::Error),
-}
-
-impl ConditionalWriteError {
-    fn into_cause(self) -> anyhow::Error {
-        match self {
-            Self::LocalWrite(error) => error.context("local write failed"),
-            Self::Config(error) => error.context("config write failed"),
-        }
-    }
 }
 
 type ConfigWrite = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>;
@@ -187,10 +174,9 @@ where
         let config_path = self.config_path.clone();
         let config_prefix = self.config_prefix.clone();
         move |state| {
-            let mut buf = Vec::with_capacity(4096);
-            let serialized = formatter.serialize(&mut buf, state, config_prefix.as_deref());
+            let serialized = serialize_config(&formatter, state, config_prefix.as_deref());
             Box::pin(async move {
-                serialized?;
+                let buf = serialized?;
                 let file = AtomicFile::new(&config_path, AllowOverwrite);
                 let written = match mode {
                     ConfigWriteMode::Inline => file.write(|f| f.write_all(&buf)),
@@ -218,19 +204,26 @@ where
     where
         Formatter: Clone,
     {
-        self.replace_if_version_with_local_write(
-            expected_version,
-            next_state,
-            || async { Ok(()) },
-            || async { Ok(()) },
-        )
-        .await
+        let previous = self.current_state.load_full();
+        if previous.version != expected_version {
+            return Ok(ReplaceIfVersionResult::Conflict {
+                actual_version: previous.version,
+            });
+        }
+
+        let version = previous.version.next();
+        self.write_config_step(ConfigWriteMode::Inline)(&next_state)
+            .await
+            .map_err(ReplaceIfVersionError::WriteConfig)?;
+        self.publish(previous, version, next_state)
+            .map_err(|error| ReplaceIfVersionError::PublicationUncertain(error.into()))?;
+        Ok(ReplaceIfVersionResult::Replaced)
     }
 
     /// Persist local resources and the document only at `expected_version`.
     ///
-    /// A write failure awaits local recovery before returning. A CAS failure
-    /// after persistence preserves the winning snapshot and does not undo files.
+    /// Failures before document publication await local recovery. An uncertain
+    /// publication or a snapshot CAS failure leaves the files for owner recovery.
     pub async fn replace_if_version_with_local_write<W, WFut, R, RFut>(
         &mut self,
         expected_version: Version,
@@ -245,6 +238,30 @@ where
         R: FnOnce() -> RFut,
         RFut: Future<Output = anyhow::Result<()>>,
     {
+        self.replace_with_transaction_writer(
+            expected_version,
+            next_state,
+            local_write,
+            local_recovery,
+            atomic_write_for_transaction,
+        )
+        .await
+    }
+
+    async fn replace_with_transaction_writer<W, WFut, R, RFut>(
+        &mut self,
+        expected_version: Version,
+        next_state: State,
+        local_write: W,
+        local_recovery: R,
+        write_config: impl FnOnce(&Path, &[u8]) -> Result<(), TransactionWriteError>,
+    ) -> Result<ReplaceIfVersionResult, ReplaceIfVersionError>
+    where
+        W: FnOnce() -> WFut,
+        WFut: Future<Output = anyhow::Result<()>>,
+        R: FnOnce() -> RFut,
+        RFut: Future<Output = anyhow::Result<()>>,
+    {
         let previous = self.current_state.load_full();
         if previous.version != expected_version {
             return Ok(ReplaceIfVersionResult::Conflict {
@@ -253,32 +270,43 @@ where
         }
 
         let version = previous.version.next();
-        let effect = self.write_config_step(ConfigWriteMode::Inline);
         let written = async {
             local_write()
                 .await
-                .map_err(ConditionalWriteError::LocalWrite)?;
-            effect(&next_state)
-                .await
-                .map_err(ConditionalWriteError::Config)
+                .map_err(ReplaceIfVersionError::LocalWrite)?;
+            let bytes =
+                serialize_config(&self.formatter, &next_state, self.config_prefix.as_deref())
+                    .map_err(ReplaceIfVersionError::WriteConfig)?;
+            write_config(self.config_path.as_std_path(), &bytes).map_err(|error| {
+                let classify: fn(anyhow::Error) -> ReplaceIfVersionError = match error {
+                    TransactionWriteError::BeforePublication { .. } => {
+                        ReplaceIfVersionError::WriteConfig
+                    }
+                    TransactionWriteError::PublicationUncertain { .. } => {
+                        ReplaceIfVersionError::PublicationUncertain
+                    }
+                };
+                let cause = anyhow::Error::new(error)
+                    .context(format!("failed to write config: {}", self.config_path));
+                classify(cause)
+            })
         }
         .await;
         if let Err(error) = written {
-            if let Err(recovery_error) = local_recovery().await {
+            if matches!(
+                error,
+                ReplaceIfVersionError::LocalWrite(_) | ReplaceIfVersionError::WriteConfig(_)
+            ) && let Err(recovery_error) = local_recovery().await
+            {
                 return Err(ReplaceIfVersionError::ResourceRecovery {
-                    cause: error.into_cause(),
+                    cause: error.into(),
                     recovery_error,
                 });
             }
-            return Err(match error {
-                ConditionalWriteError::LocalWrite(error) => {
-                    ReplaceIfVersionError::LocalWrite(error)
-                }
-                ConditionalWriteError::Config(error) => ReplaceIfVersionError::WriteConfig(error),
-            });
+            return Err(error);
         }
-
-        self.publish(previous, version, next_state)?;
+        self.publish(previous, version, next_state)
+            .map_err(|error| ReplaceIfVersionError::PublicationUncertain(error.into()))?;
         Ok(ReplaceIfVersionResult::Replaced)
     }
 
@@ -303,6 +331,16 @@ where
     pub(crate) fn state_store(&self) -> Arc<ArcSwap<VersionedState<State>>> {
         Arc::clone(&self.current_state)
     }
+}
+
+fn serialize_config(
+    formatter: &impl Format,
+    state: &impl Serialize,
+    prefix: Option<&str>,
+) -> anyhow::Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(4096);
+    formatter.serialize(&mut bytes, state, prefix)?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -724,6 +762,56 @@ mod tests {
             read_yaml::<TestState>(&config_path).await.unwrap().name,
             "next"
         );
+    }
+
+    #[tokio::test]
+    async fn uncertain_config_publication_leaves_resources_for_recovery() {
+        let before = TestState::new("before".into(), 0);
+        let next = TestState::new("next".into(), 1);
+        for published in [false, true] {
+            let (config_path, dir) = create_temp_config_file(&before).await.unwrap();
+            let resource = dir.path().join("managed.yaml");
+            let journal = dir.path().join("journal");
+            let mut manager = PersistentStateManagerSetup::<TestState>::builder()
+                .config_path(config_path.clone())
+                .assemble()
+                .from_state(before.clone());
+
+            let result = manager
+                .replace_with_transaction_writer(
+                    Version::new(0),
+                    next.clone(),
+                    || async {
+                        fs::write(&journal, "restore managed.yaml").await?;
+                        fs::write(&resource, "promoted").await?;
+                        Ok(())
+                    },
+                    || async { panic!("an uncertain publication must preserve recovery records") },
+                    |path, bytes| {
+                        if published {
+                            atomic_write_for_transaction(path, bytes).unwrap();
+                        }
+                        Err(TransactionWriteError::PublicationUncertain {
+                            source: std::io::Error::other("injected publication error"),
+                        })
+                    },
+                )
+                .await;
+
+            assert!(matches!(
+                result,
+                Err(ReplaceIfVersionError::PublicationUncertain(_))
+            ));
+            assert_eq!(manager.snapshot_handle().load().version, Version::new(0));
+            assert_eq!(*manager.snapshot(), before);
+            let on_disk: TestState = read_yaml(&config_path).await.unwrap();
+            assert_eq!(&on_disk, if published { &next } else { &before });
+            assert_eq!(fs::read_to_string(&resource).await.unwrap(), "promoted");
+            assert_eq!(
+                fs::read_to_string(&journal).await.unwrap(),
+                "restore managed.yaml"
+            );
+        }
     }
 
     #[tokio::test]

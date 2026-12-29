@@ -9,6 +9,19 @@ use nyanpasu_config::profile::{
 };
 use nyanpasu_contracts::profiles::ports::{FetchedSubscription, MockSubscriptionFetcher};
 use nyanpasu_runtime_values::{configuration::SourceStatus, profiles::ProfilesError};
+
+#[cfg(test)]
+use nyanpasu_config::profile::{FolderId, ProfileFolder};
+
+#[cfg(test)]
+pub(crate) fn folder(id: &str, name: &str, members: &[&str]) -> ProfileFolder {
+    ProfileFolder {
+        id: FolderId(id.into()),
+        name: name.into(),
+        members: members.iter().map(|uid| ProfileId((*uid).into())).collect(),
+    }
+}
+
 pub fn add_placeholder_request() -> NewProfileRequest {
     NewProfileRequest {
         metadata: file_config_item("placeholder").metadata,

@@ -28,7 +28,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::state::profiles::{
     CommitReport, ProfilesActor, ProfilesActorArgs, ProfilesActorMessage, ReorderOp,
-    sources::SourcesSnapshot,
+    actor::ApplySyncedFileRequest, sources::SourcesSnapshot,
 };
 use nyanpasu_contracts::profiles::{
     error::ProfileFileError,
@@ -62,6 +62,15 @@ pub enum Error {
     ValidateProfiles {
         errors: Vec<nyanpasu_config::profile::ProfileValidationError>,
     },
+    #[snafu(display("failed to settle the profile catalog at {path} before journal replay"))]
+    SettleCatalog {
+        path: Utf8PathBuf,
+        source: std::io::Error,
+    },
+    #[snafu(display(
+        "profile journal recovery must finish before repairing the catalog at {path}"
+    ))]
+    RepairAfterRecovery { path: Utf8PathBuf },
     #[snafu(display("failed to prepare profile materialization"))]
     PrepareMaterialization { source: ProfileFileError },
 }
@@ -178,12 +187,43 @@ impl ProfilesClient {
                 "repaired malformed profile arrangements"
             );
         }
-        if !repair.is_empty() || !layout_repair.is_empty() || dangling_current.is_some() {
-            if dangling_current.is_some() {
-                loaded
-                    .validate()
-                    .map_err(|errors| Error::ValidateProfiles { errors })?;
+        loaded
+            .validate()
+            .map_err(|errors| Error::ValidateProfiles { errors })?;
+        let needs_repair =
+            !repair.is_empty() || !layout_repair.is_empty() || dangling_current.is_some();
+
+        let catalog = manager.snapshot();
+        let preparation = materialization.clone();
+        let path = profiles_path.clone();
+        let mut guard = content_lock.write().await;
+        let report = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || {
+                // A previous process may have observed a rename before its directory sync failed.
+                match nyanpasu_persistence::write::sync_transaction_parent(path.as_std_path()) {
+                    Err(error) if !should_load && error.kind() == std::io::ErrorKind::NotFound => {}
+                    result => result.context(SettleCatalogSnafu { path: &path })?,
+                }
+                preparation
+                    .reconcile(&catalog)
+                    .context(PrepareMaterializationSnafu)
+            })
+            .await,
+        )?;
+        ProfilesActor::log_reconcile_report(&report);
+        if report.content_recovery_pending() {
+            *guard = Some(crate::state::mutation::ProfileRecoveryRequired::Journal);
+            if needs_repair {
+                return Err(Error::RepairAfterRecovery {
+                    path: profiles_path,
+                });
             }
+        }
+        drop(guard);
+
+        if needs_repair {
+            // Journal replay uses the revision loaded from disk. Bumping it before
+            // replay could make an interrupted file promotion appear committed.
             loaded.bump_revision().context(AdvanceRevisionSnafu)?;
             manager.upsert(loaded).await.context(PersistStateSnafu)?;
             if let Some(id) = &dangling_current {
@@ -191,23 +231,7 @@ impl ProfilesClient {
                     action = "clear_dangling_current", "cleared missing selected profile");
             }
         }
-
         let snapshot = manager.snapshot_handle();
-        snapshot
-            .load()
-            .state
-            .validate()
-            .map_err(|errors| Error::ValidateProfiles { errors })?;
-
-        let loaded = snapshot.load().state.clone();
-        let preparation = materialization.clone();
-        let guard = content_lock.write().await;
-        let report = nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || preparation.reconcile(&loaded)).await,
-        )
-        .context(PrepareMaterializationSnafu)?;
-        drop(guard);
-        ProfilesActor::log_reconcile_report(&report);
 
         let (sources, sources_rx) = tokio::sync::watch::channel(SourcesSnapshot::default());
         let actor_ref = Actor::spawn(
@@ -326,6 +350,17 @@ impl ProfilesClient {
         ProfileContentReader::new(self.inner.snapshot.clone(), self.inner.content_lock.clone())
     }
 
+    pub(crate) async fn apply_synced_file(
+        &self,
+        request: ApplySyncedFileRequest,
+    ) -> Result<crate::sync::ports::ApplyOutcome, ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::ApplySyncedFile { request, reply },
+            None,
+        )
+        .await
+    }
+
     /// Read-only handle for collaborators that must observe committed state
     /// without holding a client that could write it.
     pub(crate) fn snapshot_handle(&self) -> StateSnapshot<Profiles> {
@@ -397,18 +432,27 @@ impl ProfilesClient {
 
     #[allow(dead_code)]
     pub async fn replace(&self, profiles: Profiles) -> Result<CommitReport, ProfilesError> {
-        self.replace_for(profiles, Default::default()).await
+        self.replace_for(profiles, None, Default::default(), Default::default())
+            .await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
+        expected: Option<nyanpasu_state_engine::Version>,
+        files: crate::sync::ports::ProfileFiles,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<CommitReport, ProfilesError> {
+        let crate::sync::ports::ProfileFiles {
+            arriving: staged,
+            scanned,
+        } = files;
         self.call(
             |reply| ProfilesActorMessage::Replace {
                 profiles,
+                expected,
+                staged,
+                scanned,
                 attribution,
                 reply,
             },
@@ -675,11 +719,23 @@ impl Drop for ProfilesClientInner {
 }
 
 #[cfg(test)]
+pub(crate) fn connect_profile_observer(
+    coordinator: MutationCoordinator,
+    observer: Arc<impl crate::state::mutation::ports::RuntimeGate + super::UiEventSink>,
+) {
+    coordinator.connect(
+        Arc::new(super::event_sink::UiCommitNotifications(observer.clone())),
+        observer,
+        Arc::new(crate::state::mutation::ports::NoOutcomes),
+    );
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
         client::test_support::profiles::{
-            add_placeholder_request, cast, external_item, external_path, file_config_item,
+            add_placeholder_request, cast, external_item, external_path, file_config_item, folder,
             ok_fetch, overlay_item, remote_config_item, round_trip, seeded_profiles,
             suggested_fetch, wait_for_source, yaml,
         },
@@ -687,10 +743,10 @@ mod tests {
     };
     use nyanpasu_config::profile::{
         ConfigDefinition, ExternalMode, FolderId, LocalBinding, ManagedProfilePath,
-        MaterializedFile, ProfileDefinition, ProfileFolder, ProfileId, ProfileLayout,
-        ProfileMetadata, ProfileSource, ProfileValidationError, Profiles, ProxyGroupFolder,
-        ProxyGroupLayout, RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, ScriptTransform,
-        SubscriptionInfo, TransformDefinition,
+        MaterializedFile, ProfileDefinition, ProfileId, ProfileLayout, ProfileMetadata,
+        ProfileSource, ProfileValidationError, Profiles, ProxyGroupFolder, ProxyGroupLayout,
+        RemoteProfileOptions, RemoteSyncInterval, ScriptRuntime, ScriptTransform, SubscriptionInfo,
+        TransformDefinition,
     };
     use nyanpasu_contracts::profiles::{
         error::{ProfileFileError, SubscriptionFetchError},
@@ -2608,14 +2664,6 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, ProfilesError::ReorderListDuplicate { .. }));
-    }
-
-    fn folder(id: &str, name: &str, members: &[&str]) -> ProfileFolder {
-        ProfileFolder {
-            id: FolderId(id.into()),
-            name: name.into(),
-            members: members.iter().map(|uid| ProfileId((*uid).into())).collect(),
-        }
     }
 
     fn uids(profiles: &Profiles) -> Vec<&str> {

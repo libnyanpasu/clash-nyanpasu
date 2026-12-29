@@ -12,7 +12,7 @@ use nyanpasu_migration::modules::clash_config::ClashConfigFormat;
 use nyanpasu_state_engine::{
     PersistentStateManager, PersistentStateManagerSetup, StateSnapshot, error::LoadError,
 };
-use ractor::{Actor, ActorRef, RpcReplyPort, rpc::CallResult};
+use ractor::{ActorRef, RpcReplyPort, rpc::CallResult};
 use snafu::ResultExt as _;
 use struct_patch::Patch as _;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -80,19 +80,18 @@ impl ClashConfigClient {
         tasks: &TaskTracker,
     ) -> Result<Self, Error> {
         let snapshot = manager.snapshot_handle();
-        let actor_ref = Actor::spawn(
-            None,
+        let actor_ref = nyanpasu_owner_support::shutdown::spawn_tracked(
+            tasks,
+            shutdown.clone(),
             ClashConfigActor,
             ClashConfigActorArgs {
                 manager,
                 mutations,
-                shutdown: shutdown.clone(),
+                shutdown,
             },
         )
         .await
-        .context(SpawnActorSnafu)?
-        .0;
-        nyanpasu_owner_support::shutdown::drain_on_shutdown(tasks, shutdown, actor_ref.get_cell());
+        .context(SpawnActorSnafu)?;
 
         Ok(Self {
             inner: Arc::new(ClashConfigClientInner {
@@ -182,18 +181,19 @@ impl ClashConfigClient {
     }
 
     pub async fn replace(&self, state: ClashConfig) -> Result<ClashConfigSnapshot, ConfigError> {
-        self.replace_for(state, Attribution::default()).await
+        self.replace_for(state, None, Attribution::default()).await
     }
 
-    /// [`Self::replace`] on behalf of `attribution`.
     pub(crate) async fn replace_for(
         &self,
         state: ClashConfig,
+        expected: Option<nyanpasu_state_engine::Version>,
         attribution: Attribution,
     ) -> Result<ClashConfigSnapshot, ConfigError> {
         self.call(
             |reply| ClashConfigActorMessage::Replace {
                 state,
+                expected,
                 attribution,
                 reply,
             },

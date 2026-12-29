@@ -1,8 +1,15 @@
 //! [`RemoteStore`] over one OpenDAL operator.
 
-use bytes::Bytes;
+#[cfg(feature = "fs")]
+mod fs;
+#[cfg(feature = "fs")]
+pub(crate) use fs::{check_directory, check_existing_directory};
+
+use bytes::{Bytes, BytesMut};
+use futures::TryStreamExt as _;
 use nyanpasu_contracts::sync::{
-    PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore, validate_key,
+    MAX_OBJECT_BYTES, PutCondition, RemoteCapabilities, RemoteEntry, RemoteError, RemoteStore,
+    validate_key,
 };
 use opendal::{ErrorKind, Operator};
 
@@ -10,12 +17,32 @@ use opendal::{ErrorKind, Operator};
 #[derive(Debug, Clone)]
 pub struct OpendalRemoteStore {
     operator: Operator,
+    #[cfg(feature = "fs")]
+    fs_root: Option<std::path::PathBuf>,
 }
 
 impl OpendalRemoteStore {
     /// Wraps an operator whose root is the vault root.
     pub fn new(operator: Operator) -> Self {
-        Self { operator }
+        Self {
+            operator,
+            #[cfg(feature = "fs")]
+            fs_root: None,
+        }
+    }
+
+    #[cfg(feature = "fs")]
+    pub(crate) fn with_fs_root(mut self, root: std::path::PathBuf) -> Self {
+        self.fs_root = Some(root);
+        self
+    }
+
+    #[cfg(feature = "fs")]
+    async fn ensure_fs_root(&self) -> Result<(), RemoteError> {
+        if let Some(fs_root) = &self.fs_root {
+            fs::check_directory_async(fs_root.clone()).await?;
+        }
+        Ok(())
     }
 }
 
@@ -28,6 +55,8 @@ impl RemoteStore for OpendalRemoteStore {
     }
 
     async fn check(&self) -> Result<(), RemoteError> {
+        #[cfg(feature = "fs")]
+        self.ensure_fs_root().await?;
         self.operator
             .check()
             .await
@@ -41,13 +70,20 @@ impl RemoteStore for OpendalRemoteStore {
         if !directory.is_empty() {
             validate_key(directory.trim_end_matches('/'))?;
         }
+        #[cfg(feature = "fs")]
+        self.ensure_fs_root().await?;
         let entries = match self.operator.list_with(directory).recursive(true).await {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(map_error(error, directory)),
         };
+        let entries = entries.into_iter();
+        #[cfg(feature = "fs")]
+        let entries = {
+            let local = self.operator.info().scheme() == opendal::services::FS_SCHEME;
+            entries.filter(move |entry| !local || !fs::is_staging_key(entry.path()))
+        };
         Ok(entries
-            .into_iter()
             .filter(|entry| entry.metadata().is_file() && entry.path().starts_with(prefix))
             .map(|entry| RemoteEntry {
                 key: entry.path().to_owned(),
@@ -57,12 +93,40 @@ impl RemoteStore for OpendalRemoteStore {
     }
 
     async fn get(&self, key: &str) -> Result<Bytes, RemoteError> {
+        self.get_fitting(key, MAX_OBJECT_BYTES)
+            .await?
+            .ok_or_else(|| RemoteError::TooLarge {
+                key: key.to_owned(),
+            })
+    }
+
+    async fn get_fitting(&self, key: &str, remaining: usize) -> Result<Option<Bytes>, RemoteError> {
         validate_key(key)?;
-        self.operator
-            .read(key)
+        #[cfg(feature = "fs")]
+        self.ensure_fs_root().await?;
+        let reader = self
+            .operator
+            .reader(key)
             .await
-            .map(|buffer| buffer.to_bytes())
-            .map_err(|error| map_error(error, key))
+            .map_err(|error| map_error(error, key))?;
+        let mut stream = reader
+            .into_stream(..)
+            .await
+            .map_err(|error| map_error(error, key))?;
+        let mut body = BytesMut::new();
+        while let Some(chunk) = stream
+            .try_next()
+            .await
+            .map_err(|error| map_error(error, key))?
+        {
+            if chunk.len() > remaining.min(MAX_OBJECT_BYTES) - body.len() {
+                return Ok(None);
+            }
+            for bytes in chunk {
+                body.extend_from_slice(&bytes);
+            }
+        }
+        Ok(Some(body.freeze()))
     }
 
     async fn put(
@@ -72,11 +136,24 @@ impl RemoteStore for OpendalRemoteStore {
         condition: PutCondition,
     ) -> Result<(), RemoteError> {
         validate_key(key)?;
+        if body.len() > MAX_OBJECT_BYTES {
+            return Err(RemoteError::TooLarge {
+                key: key.to_owned(),
+            });
+        }
         let if_absent = condition == PutCondition::IfAbsent;
         if if_absent && !self.capabilities().create_if_absent {
             return Err(RemoteError::Unsupported {
                 operation: "create if absent",
             });
+        }
+        #[cfg(feature = "fs")]
+        if self.operator.info().scheme() == opendal::services::FS_SCHEME {
+            let root = self
+                .fs_root
+                .clone()
+                .unwrap_or_else(|| self.operator.info().root().into());
+            return fs::put(root, key, body, condition).await;
         }
         self.operator
             .write_with(key, body)
@@ -88,6 +165,8 @@ impl RemoteStore for OpendalRemoteStore {
 
     async fn delete(&self, key: &str) -> Result<(), RemoteError> {
         validate_key(key)?;
+        #[cfg(feature = "fs")]
+        self.ensure_fs_root().await?;
         match self.operator.delete(key).await {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
@@ -154,28 +233,76 @@ mod tests {
 
     use super::*;
 
-    fn pairs(entries: &[(&str, &str)]) -> Vec<(String, String)> {
-        entries
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-            .collect()
-    }
-
     #[tokio::test]
     async fn the_memory_service_passes_the_port_contract() {
-        let operator = Operator::from_iter::<services::Memory>(pairs(&[])).unwrap();
+        let operator = Operator::from_iter::<services::Memory>([]).unwrap();
         assert_remote_store_contract(&OpendalRemoteStore::new(operator)).await;
+    }
+
+    #[cfg(feature = "fs")]
+    fn filesystem_store(dir: &tempfile::TempDir) -> OpendalRemoteStore {
+        let root = dir.path().to_str().unwrap();
+        let operator =
+            Operator::from_iter::<services::Fs>([("root".to_owned(), root.to_owned())]).unwrap();
+        OpendalRemoteStore::new(operator)
     }
 
     #[cfg(feature = "fs")]
     #[tokio::test]
     async fn the_filesystem_service_passes_the_port_contract() {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().to_str().unwrap();
-        let operator = Operator::from_iter::<services::Fs>(pairs(&[("root", root)])).unwrap();
-        let store = OpendalRemoteStore::new(operator);
+        let store = filesystem_store(&dir);
         assert!(store.capabilities().create_if_absent);
         assert_remote_store_contract(&store).await;
+    }
+
+    #[cfg(feature = "fs")]
+    #[tokio::test]
+    async fn an_object_planted_above_the_limit_is_refused_and_the_limit_itself_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = filesystem_store(&dir);
+        let planted = std::fs::File::create(dir.path().join("planted")).unwrap();
+        let limit = MAX_OBJECT_BYTES as u64;
+        planted.set_len(limit + 1).unwrap();
+        assert!(matches!(
+            store.get("planted").await,
+            Err(RemoteError::TooLarge { key }) if key == "planted"
+        ));
+        planted.set_len(limit).unwrap();
+        assert_eq!(store.get("planted").await.unwrap().len(), MAX_OBJECT_BYTES);
+    }
+
+    #[cfg(all(unix, feature = "fs"))]
+    #[tokio::test]
+    async fn filesystem_writes_follow_default_creation_and_keep_existing_permissions() {
+        use std::{fs, os::unix::fs::PermissionsExt as _};
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = filesystem_store(&dir);
+        let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode();
+        let ordinary = dir.path().join("ordinary");
+        fs::File::create(&ordinary).unwrap();
+
+        for (key, condition) in [
+            ("create", PutCondition::IfAbsent),
+            ("write", PutCondition::Any),
+        ] {
+            store
+                .put(key, Bytes::from_static(b"first"), condition)
+                .await
+                .unwrap();
+            assert_eq!(mode(&dir.path().join(key)), mode(&ordinary), "{key}");
+        }
+
+        let replaced = dir.path().join("write");
+        fs::set_permissions(&replaced, fs::Permissions::from_mode(0o640)).unwrap();
+        let expected = mode(&replaced);
+        store
+            .put("write", Bytes::from_static(b"second"), PutCondition::Any)
+            .await
+            .unwrap();
+        assert_eq!(mode(&replaced), expected);
+        assert_eq!(fs::read(replaced).unwrap(), b"second");
     }
 
     #[test]

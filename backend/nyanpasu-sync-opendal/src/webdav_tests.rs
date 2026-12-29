@@ -109,6 +109,33 @@ async fn the_vault_lands_below_the_root_however_the_endpoint_is_spelled() {
 }
 
 #[tokio::test]
+async fn webdav_without_a_username_sends_no_authorization() {
+    let secret = ProviderSecrets::default().with("password", SecretString::new("pending"));
+    for (username, has_authorization) in [(None, false), (Some(""), false), (Some("user"), true)] {
+        let server = FakeWebdav::start(WebdavOptions::default()).await;
+        let ProviderConfig::Webdav { endpoint, root, .. } = server.config("/") else {
+            panic!("a WebDAV server yields WebDAV settings");
+        };
+        let config = ProviderConfig::Webdav {
+            endpoint,
+            root,
+            username: username.map(str::to_owned),
+        };
+        let store = factory().open(&config, &secret).unwrap();
+        store.check().await.unwrap();
+
+        let requests = server.requests();
+        assert!(!requests.is_empty());
+        assert!(
+            requests
+                .iter()
+                .all(|request| request.has_authorization == has_authorization),
+            "unexpected authorization for username {username:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn wrong_credentials_are_reported_as_such() {
     let server = FakeWebdav::start(hosted()).await;
     let ProviderConfig::Webdav { endpoint, root, .. } = server.config("/") else {
@@ -178,6 +205,7 @@ async fn a_server_error_that_outlasted_the_retries_is_unavailable() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
     let operator = build(&server.config("/"), &server.secrets())
         .unwrap()
+        .0
         .with_context(
             OperationContext::new().with_http_transport(opendal::HttpTransporter::new(
                 ReqwestTransport::new(reqwest::Client::builder().no_proxy().build().unwrap()),

@@ -144,7 +144,7 @@ function CreateTokenDialog() {
       dismissible={!saving && !mustConfirm}
       onOpenAutoFocus={reset}
       onExitComplete={reset}
-      surfaceClassName="max-h-[calc(100dvh-4rem)] w-[28rem] max-w-full"
+      surfaceClassName="max-h-[calc(100dvh-4rem)] w-[min(28rem,calc(100vw-2rem))]"
       data-slot="remote-access-create-token-dialog"
     >
       {created ? (

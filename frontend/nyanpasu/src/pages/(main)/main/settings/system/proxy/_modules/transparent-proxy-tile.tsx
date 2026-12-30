@@ -51,7 +51,7 @@ export default function TransparentProxyTile() {
         />
       </DialogTrigger>
 
-      <DialogContent surfaceClassName="w-96 max-w-full">
+      <DialogContent surfaceClassName="w-[min(24rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>
             {m.settings_clash_transparent_proxy_label()}

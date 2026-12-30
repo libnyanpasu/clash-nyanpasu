@@ -3,6 +3,7 @@ import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { m } from '@/paraglide/messages'
 import NetworkRuleList from '../src/pages/(main)/main/settings/system/proxy/network-rules/_modules/network-rule-list'
 
@@ -120,4 +121,30 @@ test('a rule created from the current network keeps its identifiers and saves la
     gateway_mac: '11:22:33:44:55:66',
     interface_kind: 'wifi',
   })
+})
+
+test('the rule dialog fits the narrowest window', async ({
+  onTestFinished,
+}) => {
+  const { innerWidth, innerHeight } = window
+  await page.viewport(400, 600)
+  const view = await render(<NetworkRuleList />)
+  onTestFinished(async () => {
+    await view.unmount()
+    await page.viewport(innerWidth, innerHeight)
+  })
+
+  await view
+    .getByRole('button', {
+      name: m.settings_system_proxy_network_automation_rule_add(),
+    })
+    .click()
+  await expect.element(view.getByRole('dialog')).toBeVisible()
+
+  // Layout sizes, which the opening animation's transforms do not change.
+  const surface = document.querySelector<HTMLElement>(
+    '[data-slot="dialog-surface"]',
+  )!
+  expect(surface.offsetWidth).toBeLessThanOrEqual(400)
+  expect(surface.offsetHeight).toBeLessThanOrEqual(600)
 })

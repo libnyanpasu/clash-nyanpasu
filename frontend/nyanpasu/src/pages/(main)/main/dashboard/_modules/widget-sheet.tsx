@@ -1,8 +1,10 @@
 import AddRounded from '~icons/material-symbols/add-rounded'
 import CloseRounded from '~icons/material-symbols/close-rounded'
+import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DoneRounded from '~icons/material-symbols/done-rounded'
 import { cva } from 'class-variance-authority'
 import { useMemo, useState } from 'react'
+import { Alert } from '@nyanpasu/ui/alert'
 import { Button } from '@nyanpasu/ui/button'
 import { DndGridSource } from '@nyanpasu/ui/dnd-grid'
 import {
@@ -54,11 +56,13 @@ const widgetEntryAddVariants = cva('size-9 shrink-0 shadow-none', {
 function WidgetPreviewCard({
   definition,
   placed,
+  fits,
   onAdd,
   onDragStart,
 }: {
   definition: WidgetDefinition
   placed: boolean
+  fits: boolean
   onAdd: (id: WidgetId) => void
   onDragStart: () => void
 }) {
@@ -101,20 +105,26 @@ function WidgetPreviewCard({
           </p>
         </div>
 
-        <Button
-          variant="raised"
-          icon
-          className={widgetEntryAddVariants({ placed })}
-          aria-label={m.dashboard_widget_library_add_entry({ name: title })}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => onAdd(definition.id)}
-        >
-          {placed ? (
-            <DoneRounded className="size-5" />
-          ) : (
-            <AddRounded className="size-5" />
-          )}
-        </Button>
+        {fits ? (
+          <Button
+            variant="raised"
+            icon
+            className={widgetEntryAddVariants({ placed })}
+            aria-label={m.dashboard_widget_library_add_entry({ name: title })}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onAdd(definition.id)}
+          >
+            {placed ? (
+              <DoneRounded className="size-5" />
+            ) : (
+              <AddRounded className="size-5" />
+            )}
+          </Button>
+        ) : (
+          <Button variant="raised" className="shrink-0 px-3 text-sm" disabled>
+            {m.dashboard_widget_library_no_room()}
+          </Button>
+        )}
       </div>
     </DndGridSource>
   )
@@ -122,9 +132,12 @@ function WidgetPreviewCard({
 
 export function WidgetSheet({
   placedTypes,
+  unplaceableTypes,
   onAdd,
 }: {
   placedTypes: ReadonlySet<WidgetId>
+  /** Widgets the grid has no room for. */
+  unplaceableTypes: ReadonlySet<WidgetId>
   onAdd: (id: WidgetId) => void
 }) {
   const { openSheet, setOpenSheet } = useDashboardContext()
@@ -278,11 +291,23 @@ export function WidgetSheet({
               data-slot="widget-sheet-library"
               className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2"
             >
+              {WIDGET_LIST.every(({ id }) => unplaceableTypes.has(id)) && (
+                <Alert
+                  tone="info"
+                  className="col-span-full"
+                  data-slot="widget-sheet-full"
+                >
+                  <DashboardRounded className="size-5 shrink-0" aria-hidden />
+                  <span>{m.dashboard_widget_library_full()}</span>
+                </Alert>
+              )}
+
               {visibleWidgets.map((definition) => (
                 <WidgetPreviewCard
                   key={definition.id}
                   definition={definition}
                   placed={placedTypes.has(definition.id)}
+                  fits={!unplaceableTypes.has(definition.id)}
                   onAdd={handleAdd}
                   onDragStart={() => setOpenSheet(false)}
                 />

@@ -80,7 +80,7 @@ export default function EditAction() {
           >
             <DoneRounded />
 
-            <span>{m.common_save()}</span>
+            <span>{m.common_done()}</span>
           </Button>
 
           {(configLoading ||

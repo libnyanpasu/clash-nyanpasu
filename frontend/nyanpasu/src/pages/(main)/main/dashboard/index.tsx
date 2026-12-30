@@ -1,16 +1,19 @@
 import AddRounded from '~icons/material-symbols/add-rounded'
 import EditRounded from '~icons/material-symbols/edit-rounded'
+import { isEqual } from 'es-toolkit'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Card, CardContent } from '@nyanpasu/ui/card'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import {
   DndGrid,
   DndGridRoot,
+  hasOverlap,
   useDndGridRoot,
   type DndGridItemType,
   type GridPosition,
   type GridSize,
 } from '@nyanpasu/ui/dnd-grid'
+import { useToast } from '@nyanpasu/ui/toast'
 import {
   RegisterContextMenu,
   RegisterContextMenuContent,
@@ -66,6 +69,36 @@ const constraintsFor = (items: DashboardItem[]) =>
   Object.fromEntries(
     items.map((item) => [item.id, getWidgetDefinition(item.type).size]),
   )
+
+// Where a widget goes among `items`, or null when the grid has no room for it.
+function findPlacement({
+  id,
+  type,
+  items,
+  grid,
+  size,
+  position,
+}: {
+  id: string
+  type: WidgetId
+  items: DashboardItem[]
+  grid: GridSize
+  size?: { w: number; h: number }
+  position?: GridPosition
+}) {
+  const { size: minimum } = getWidgetDefinition(type)
+
+  return placeWidget({
+    id,
+    type,
+    items,
+    cols: grid.cols,
+    rows: grid.rows,
+    minimum,
+    recommended: size ?? { w: minimum.defaultW, h: minimum.defaultH },
+    position,
+  })
+}
 
 function DashboardDragOverlay({
   displayItems,
@@ -237,10 +270,112 @@ const WidgetRender = () => {
     [layoutLoading, layoutReadError, setLayoutStorage],
   )
 
+  const unplaceableTypes = useMemo(
+    () =>
+      new Set(
+        gridSize
+          ? Object.values(WidgetId).filter(
+              (type) =>
+                !findPlacement({
+                  id: '',
+                  type,
+                  items: displayItems,
+                  grid: gridSize,
+                }),
+            )
+          : [],
+      ),
+    [displayItems, gridSize],
+  )
+
+  const { show, snackbar, dismiss } = useToast()
+
+  const showNoRoom = useCallback(
+    () => show({ message: m.dashboard_widget_no_room(), duration: 'long' }),
+    [show],
+  )
+
+  const undoToastRef = useRef<string | null>(null)
+
+  // Undo belongs to this page: it must not rewrite the layout once it is gone.
+  useEffect(
+    () => () => {
+      if (undoToastRef.current) dismiss(undoToastRef.current)
+    },
+    [dismiss],
+  )
+
+  // The widget's settings are kept by its id, so only the layout is restored.
+  const restoreWidget = useCallback(
+    (
+      removed: DashboardItem,
+      before: DashboardLayoutStorage,
+      after: DashboardLayoutStorage,
+    ) => {
+      // Nothing changed since: the layout as it was, position and all.
+      if (isEqual(layoutStorageRef.current, after)) {
+        layoutStorageRef.current = before
+        activeLayoutIdRef.current = before.preferredId
+        setLayoutStorage(before)
+        return
+      }
+
+      const grid = gridSizeRef.current
+      const current = displayItemsRef.current
+      if (!grid || current.some(({ id }) => id === removed.id)) return
+
+      const fitsBack =
+        removed.x + removed.w <= grid.cols &&
+        removed.y + removed.h <= grid.rows &&
+        !hasOverlap(current, removed.id, removed)
+      const placement = fitsBack
+        ? removed
+        : findPlacement({
+            id: removed.id,
+            type: removed.type,
+            items: current,
+            grid,
+            size: removed,
+          })
+
+      if (placement) {
+        handleLayoutChange([...current, placement])
+      } else {
+        showNoRoom()
+      }
+    },
+    [handleLayoutChange, setLayoutStorage, showNoRoom],
+  )
+
   const handleCloseClick = useCallback(
-    (id: string) =>
-      handleLayoutChange(displayItemsRef.current.filter((i) => i.id !== id)),
-    [handleLayoutChange],
+    (id: string) => {
+      const removed = displayItemsRef.current.find((item) => item.id === id)
+      if (!removed || layoutLoading || layoutReadError) return
+
+      const before = layoutStorageRef.current
+      handleLayoutChange(displayItemsRef.current.filter((i) => i.id !== id))
+      const after = layoutStorageRef.current
+
+      const toast = snackbar({
+        message: m.dashboard_widget_removed({
+          name: getWidgetDefinition(removed.type).title(),
+        }),
+        actionLabel: m.activity_undo(),
+        onAction: () => {
+          if (toast.id) dismiss(toast.id)
+          restoreWidget(removed, before, after)
+        },
+      })
+      undoToastRef.current = toast.id
+    },
+    [
+      dismiss,
+      handleLayoutChange,
+      layoutLoading,
+      layoutReadError,
+      restoreWidget,
+      snackbar,
+    ],
   )
 
   const handleGridLayoutChange = useCallback(
@@ -330,32 +465,25 @@ const WidgetRender = () => {
     (widgetId: WidgetId, position?: GridPosition) => {
       if (layoutLoading || layoutReadError) return
 
-      const gridSize = gridSizeRef.current
-      if (!gridSize) return
+      const grid = gridSizeRef.current
+      if (!grid) return
 
-      const { cols, rows } = gridSize
       const current = displayItemsRef.current
-      const instanceId = randomUuid()
-      const definition = getWidgetDefinition(widgetId)
-      const placement = placeWidget({
-        id: instanceId,
+      const placement = findPlacement({
+        id: randomUuid(),
         type: widgetId,
         items: current,
-        cols,
-        rows,
-        minimum: definition.size,
-        recommended: {
-          w: definition.size.defaultW,
-          h: definition.size.defaultH,
-        },
+        grid,
         position,
       })
 
       if (placement) {
         handleLayoutChange([...current, placement])
+      } else {
+        showNoRoom()
       }
     },
-    [handleLayoutChange, layoutLoading, layoutReadError],
+    [handleLayoutChange, layoutLoading, layoutReadError, showNoRoom],
   )
 
   return (
@@ -387,7 +515,11 @@ const WidgetRender = () => {
 
       <DashboardDragOverlay displayItems={displayItems} />
 
-      <WidgetSheet placedTypes={placedTypes} onAdd={addWidgetFromSheet} />
+      <WidgetSheet
+        placedTypes={placedTypes}
+        unplaceableTypes={unplaceableTypes}
+        onAdd={addWidgetFromSheet}
+      />
     </DndGridRoot>
   )
 }

@@ -107,6 +107,7 @@ function Harness({
         </RegisterContextMenuContent>
       </RegisterContextMenu>
       <WidgetSheet
+        unplaceableTypes={new Set()}
         placedTypes={new Set(placed ? [WidgetId.Traffic] : [])}
         onAdd={() => setDrops((value) => value + 1)}
       />

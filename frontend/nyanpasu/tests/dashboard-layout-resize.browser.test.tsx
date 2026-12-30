@@ -3,6 +3,7 @@ import '@nyanpasu/theme/styles/theme.css'
 import { act, useEffect, type PropsWithChildren } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { ToastProvider } from '@nyanpasu/ui/toast'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import {
   DashboardProvider,
@@ -179,7 +180,9 @@ test('widgets show before their saved configuration has been read', async () => 
       <TestQueryProvider client={queryClient} rpc={harness.rpc}>
         <DashboardProvider>
           <ContextMenuProvider>
-            <DashboardPage />
+            <ToastProvider>
+              <DashboardPage />
+            </ToastProvider>
           </ContextMenuProvider>
         </DashboardProvider>
       </TestQueryProvider>,
@@ -228,7 +231,9 @@ test('dashboard picks its source again once a resize settles and saves effective
         <DashboardProvider>
           <ContextMenuProvider>
             <EnableDashboardEditing>
-              <DashboardPage />
+              <ToastProvider>
+                <DashboardPage />
+              </ToastProvider>
             </EnableDashboardEditing>
           </ContextMenuProvider>
         </DashboardProvider>

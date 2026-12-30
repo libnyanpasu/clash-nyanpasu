@@ -47,13 +47,6 @@ export function placeWidget({
       }
     }
   }
-  if (position) return null
-  return {
-    id,
-    type,
-    x: 0,
-    y: items.reduce((end, item) => Math.max(end, item.y + item.h), 0),
-    w: minimum.minW,
-    h: minimum.minH,
-  }
+  // No room: a widget past the grid would be saved without ever showing.
+  return null
 }

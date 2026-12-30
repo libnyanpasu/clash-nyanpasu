@@ -5,6 +5,7 @@ import {
   createDemoDescribeSnapshot,
   type DemoBackend,
 } from '@nyanpasu/mock'
+import { installDemo } from './install'
 
 function detectInitialDemoLanguage() {
   const cached = getCachedLanguage()
@@ -30,7 +31,10 @@ function detectInitialDemoLanguage() {
 }
 
 /** Boots the in-page mock backend before React mounts in `mode === 'demo'`. */
-export function bootstrapDemo(): DemoBackend {
+export function bootstrapDemo(routerNavigation?: {
+  currentPathname: () => string
+  navigate: (to: string) => void
+}): DemoBackend {
   const backend = createDemoBackend({
     initialLanguage: detectInitialDemoLanguage(),
   })
@@ -39,5 +43,8 @@ export function bootstrapDemo(): DemoBackend {
     describeSnapshot: createDemoDescribeSnapshot(),
     dispose: () => backend.dispose(),
   })
+  if (routerNavigation) {
+    installDemo(backend, routerNavigation)
+  }
   return backend
 }

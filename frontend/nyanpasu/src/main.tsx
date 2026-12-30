@@ -130,7 +130,12 @@ if (isStandaloneLuciDirectOpen()) {
 } else if (import.meta.env.VITE_NYANPASU_BACKEND === 'mock') {
   import('./demo/bootstrap')
     .then(({ bootstrapDemo }) => {
-      bootstrapDemo()
+      bootstrapDemo({
+        currentPathname: () => router.state.location.pathname,
+        navigate: (to) => {
+          router.navigate({ to: to as never })
+        },
+      })
       mount()
     })
     .catch((error) => {

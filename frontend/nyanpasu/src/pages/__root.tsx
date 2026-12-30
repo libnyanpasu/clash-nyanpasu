@@ -1,5 +1,6 @@
 import {
   lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -192,6 +193,15 @@ const TanStackRouterDevtools = import.meta.env.PROD
         // default: res.TanStackRouterDevtoolsPanel
       })),
     )
+
+const DemoFloatingToolbar =
+  import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
+    ? lazy(() =>
+        import('@/demo/demo-floating-toolbar').then((mod) => ({
+          default: mod.DemoFloatingToolbar,
+        })),
+      )
+    : () => null
 
 export const Route = createRootRouteWithContext<RootContext>()({
   beforeLoad: ({ context, location }) => {
@@ -431,6 +441,9 @@ function AuthenticatedApp() {
                 ) : (
                   <Outlet />
                 )}
+                <Suspense fallback={null}>
+                  <DemoFloatingToolbar />
+                </Suspense>
               </ImportUrlProvider>
             </FeedbackProvider>
           </ActivityProvider>

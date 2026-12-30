@@ -3050,5 +3050,14 @@
   "profile_script_options_error_min_items": "최소 {min}개의 항목이 필요합니다",
   "profile_script_options_error_max_items": "최대 {max}개까지 추가할 수 있습니다",
   "profile_script_options_error_duplicate_item": "중복 항목: {value}",
-  "profile_script_options_error_payload_too_large": "직렬화된 옵션 크기가 64 KiB 한도를 초과합니다"
+  "profile_script_options_error_payload_too_large": "직렬화된 옵션 크기가 64 KiB 한도를 초과합니다",
+  "demo_toolbar_label": "웹 데모 컨트롤",
+  "demo_toolbar_badge": "데모",
+  "demo_toolbar_version": "데모 버전",
+  "demo_toolbar_platform": "시뮬레이션 플랫폼",
+  "demo_toolbar_open_studio": "테마 스튜디오",
+  "demo_toolbar_expand": "데모 컨트롤 펼치기",
+  "demo_toolbar_collapse": "데모 컨트롤 접기",
+  "demo_platform_browser": "브라우저",
+  "demo_platform_mobile": "모바일"
 }

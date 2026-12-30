@@ -3221,5 +3221,14 @@
   "profile_script_options_error_min_items": "At least {min} items are required",
   "profile_script_options_error_max_items": "At most {max} items are allowed",
   "profile_script_options_error_duplicate_item": "Duplicate item: {value}",
-  "profile_script_options_error_payload_too_large": "Serialized options exceed the 64 KiB limit"
+  "profile_script_options_error_payload_too_large": "Serialized options exceed the 64 KiB limit",
+  "demo_toolbar_label": "Web demo controls",
+  "demo_toolbar_badge": "Demo",
+  "demo_toolbar_version": "Demo version",
+  "demo_toolbar_platform": "Simulated platform",
+  "demo_toolbar_open_studio": "Theme Studio",
+  "demo_toolbar_expand": "Expand demo controls",
+  "demo_toolbar_collapse": "Collapse demo controls",
+  "demo_platform_browser": "Browser",
+  "demo_platform_mobile": "Mobile"
 }

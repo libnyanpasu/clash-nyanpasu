@@ -14,8 +14,13 @@ export const SIMULATED_PLATFORMS = [
 
 export type SimulatedPlatform = (typeof SIMULATED_PLATFORMS)[number]
 
+export const SIMULATED_PLATFORM_PARAM = 'platform'
+export const EMBED_PARAM = 'embed'
+
 export function parseSimulatedPlatform(search: string): SimulatedPlatform {
-  const raw = new URLSearchParams(search).get('platform')?.toLowerCase()
+  const raw = new URLSearchParams(search)
+    .get(SIMULATED_PLATFORM_PARAM)
+    ?.toLowerCase()
   return SIMULATED_PLATFORMS.find((candidate) => candidate === raw) ?? 'browser'
 }
 

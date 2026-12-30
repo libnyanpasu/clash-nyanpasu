@@ -125,17 +125,6 @@ return view.extend({
     o.default = '0';
     o.rmempty = false;
 
-    o = s.option(
-      form.Flag,
-      'allow_insecure_http_embed',
-      _('Allow opening the app over HTTP'),
-      _(
-        'For testing only. Your LuCI session and subscription links are sent unencrypted.',
-      ),
-    );
-    o.default = '0';
-    o.rmempty = false;
-
     return m.render();
   },
 });

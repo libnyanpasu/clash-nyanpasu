@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { Button, type ButtonProps } from './button'
+import { copyText } from './copy-text'
 import { M3E_MOTION } from './m3e-motion'
 
 export interface CopyButtonProps extends Omit<ButtonProps, 'onCopy'> {
@@ -67,7 +68,7 @@ export function CopyButton({
         if (onCopy) {
           await onCopy()
         } else if (value != null) {
-          await navigator.clipboard.writeText(value)
+          await copyText(value)
         } else {
           return
         }

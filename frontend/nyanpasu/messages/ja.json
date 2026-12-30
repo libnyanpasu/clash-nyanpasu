@@ -971,7 +971,6 @@
   "settings_remote_access_certificate_reset_confirm": "認証局を置き換えますか？現在の認証局をインポート、信頼、または固定したデバイス、ブラウザー、コマンドラインツールは、新しい認証局を改めて信頼する必要があります。",
   "settings_remote_access_certificate_none": "認証局はまだ作成されていません。HTTPS をオンにすると作成されます。",
   "settings_remote_access_open": "WebUI を開く",
-  "settings_remote_access_open_needs_https": "ここから WebUI を開くには、HTTPS で LuCI を開いてください。",
   "settings_remote_access_open_blocked": "ブラウザーが新しいタブをブロックしました。このページのポップアップを許可して、もう一度お試しください。",
   "settings_remote_access_fault_port_in_use": "保存されたポートはすでに使用中のため、サーバーは待ち受けていません。設定はオンのままです。ポートを解放するか変更してください。",
   "settings_remote_access_fault_bind_failed": "サーバーが待ち受けを開始できませんでした。設定はオンのままです。オフにしてからオンにすると再試行します。",

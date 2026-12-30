@@ -78,9 +78,6 @@ msgstr "服务未运行，启动后才能打开应用。"
 msgid "The app files are missing. Install the nyanpasu-webui package."
 msgstr "缺少应用文件，请安装 nyanpasu-webui 软件包。"
 
-msgid "Open LuCI over HTTPS to use the app."
-msgstr "请通过 HTTPS 访问 LuCI，再打开应用。"
-
 msgid "Restart"
 msgstr "重启"
 
@@ -188,12 +185,6 @@ msgstr "允许转换脚本"
 
 msgid "Run JavaScript and Lua from profiles in a sandbox."
 msgstr "在沙箱中运行配置里的 JavaScript 和 Lua 脚本。"
-
-msgid "Allow opening the app over HTTP"
-msgstr "允许通过 HTTP 打开应用"
-
-msgid "For testing only. Your LuCI session and subscription links are sent unencrypted."
-msgstr "仅供测试。LuCI 会话和订阅链接会明文传输。"
 
 msgid "Reset"
 msgstr "重置"

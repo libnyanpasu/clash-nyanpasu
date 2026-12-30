@@ -971,7 +971,6 @@
   "settings_remote_access_certificate_reset_confirm": "更換憑證授權單位？匯入、信任或固定了目前授權單位的裝置、瀏覽器與命令列工具，需要重新信任新的授權單位。",
   "settings_remote_access_certificate_none": "尚未產生憑證授權單位。開啟 HTTPS 時會自動產生。",
   "settings_remote_access_open": "開啟 WebUI",
-  "settings_remote_access_open_needs_https": "請透過 HTTPS 開啟 LuCI，才能從這裡開啟 WebUI。",
   "settings_remote_access_open_blocked": "瀏覽器封鎖了新分頁。請允許此頁面彈出視窗，然後重試。",
   "settings_remote_access_fault_port_in_use": "已儲存的連接埠已被占用，伺服器未在監聽。此設定保持開啟；請釋放該連接埠或更換連接埠。",
   "settings_remote_access_fault_bind_failed": "伺服器無法開始監聽。此設定保持開啟；請關閉後重新開啟以重試。",

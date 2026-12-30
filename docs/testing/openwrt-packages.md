@@ -145,7 +145,7 @@ uci commit nyanpasu
 /etc/init.d/nyanpasu start
 ```
 
-Open LuCI over HTTPS, go to **Services → Nyanpasu** and choose
+Open LuCI, go to **Services → Nyanpasu** and choose
 **Open Clash Nyanpasu** for the embedded app.
 
 ## Publish the feed
@@ -242,7 +242,7 @@ bad rule set cannot lock you out of the router.
 Open the app from LuCI and go to **Settings → Remote Access** to choose the port and the allowed
 networks, export the root certificate, and manage access tokens and signed-in browsers. The router
 always serves HTTPS with sign-in, and tokens hold the viewer or operator role. **Open WebUI**
-signs a new tab in; it needs LuCI over HTTPS and a server that local networks can reach. The app
+signs a new tab in; it needs a server that local networks can reach. The app
 opened over the LAN cannot change these settings.
 
 ## Troubleshoot

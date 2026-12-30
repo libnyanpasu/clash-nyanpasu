@@ -971,7 +971,6 @@
   "settings_remote_access_certificate_reset_confirm": "更换证书颁发机构？导入、信任或固定了当前颁发机构的设备、浏览器和命令行工具，需要重新信任新的颁发机构。",
   "settings_remote_access_certificate_none": "尚未生成证书颁发机构。开启 HTTPS 时会自动生成。",
   "settings_remote_access_open": "打开 WebUI",
-  "settings_remote_access_open_needs_https": "请通过 HTTPS 打开 LuCI，才能从这里打开 WebUI。",
   "settings_remote_access_open_blocked": "浏览器拦截了新标签页。请允许此页面弹出窗口，然后重试。",
   "settings_remote_access_fault_port_in_use": "已保存的端口已被占用，服务器未在监听。该设置保持开启；请释放该端口或更换端口。",
   "settings_remote_access_fault_bind_failed": "服务器无法开始监听。该设置保持开启；请关闭后重新开启以重试。",

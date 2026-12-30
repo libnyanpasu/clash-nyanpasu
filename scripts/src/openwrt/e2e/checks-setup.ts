@@ -67,15 +67,6 @@ async function installDeps(ctx: E2eContext) {
     installFeedCommand(format, ['uhttpd', 'uhttpd-mod-ubus', 'luci-light']),
     { timeoutMs: 600_000 },
   )
-  // Optional: lets uhttpd serve HTTPS for the embed gate check. Most images already carry a
-  // ustream-ssl backend; only add one when there is none (they conflict with each other).
-  await container.exec(
-    [
-      installFeedCommand(format, ['px5g-mbedtls']),
-      `ls /usr/lib/libustream-*.so >/dev/null 2>&1 || ${installFeedCommand(format, ['libustream-mbedtls'])}`,
-    ].join(' ; '),
-    { timeoutMs: 300_000 },
-  )
   await container.sh(
     '/etc/init.d/rpcd enable; /etc/init.d/uhttpd enable; /etc/init.d/rpcd restart; /etc/init.d/uhttpd restart',
   )

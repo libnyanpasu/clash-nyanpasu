@@ -3166,6 +3166,8 @@
   "profile_script_options_error_max_items": "Разрешено не более {max} элементов",
   "profile_script_options_error_duplicate_item": "Дублирующийся элемент: {value}",
   "profile_script_options_error_payload_too_large": "Размер сериализованных параметров превышает лимит 64 КиБ",
+  "profile_script_options_save_failed": "Не сохранено",
+  "profile_script_options_invalid_fields": "Полей с ошибками: {count}",
   "demo_toolbar_label": "Панель веб-демо",
   "demo_toolbar_badge": "Демо",
   "demo_toolbar_version": "Версия демо",

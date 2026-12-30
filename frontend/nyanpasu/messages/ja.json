@@ -3056,6 +3056,8 @@
   "profile_script_options_error_max_items": "追加できるのは最大 {max} 件までです",
   "profile_script_options_error_duplicate_item": "重複した項目: {value}",
   "profile_script_options_error_payload_too_large": "シリアライズ後のオプションが 64 KiB の上限を超えています",
+  "profile_script_options_save_failed": "保存されていません",
+  "profile_script_options_invalid_fields": "修正が必要な項目：{count} 件",
   "demo_toolbar_label": "Web デモコントロール",
   "demo_toolbar_badge": "デモ",
   "demo_toolbar_version": "デモバージョン",

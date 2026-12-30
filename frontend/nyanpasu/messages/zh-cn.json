@@ -3056,6 +3056,8 @@
   "profile_script_options_error_max_items": "最多允许添加 {max} 项",
   "profile_script_options_error_duplicate_item": "存在重复项：{value}",
   "profile_script_options_error_payload_too_large": "配置总大小超过 64 KiB 上限",
+  "profile_script_options_save_failed": "没有保存",
+  "profile_script_options_invalid_fields": "还有 {count} 项没填好",
   "demo_toolbar_label": "网页演示控制栏",
   "demo_toolbar_badge": "演示",
   "demo_toolbar_version": "演示版本",

@@ -965,6 +965,7 @@ export function JsonSchemaForm({
                 autoComplete="off"
                 toggleLabel={messages.toggleSecretVisibility(baseLabel)}
                 onChange={(event) => onFieldChange(key, event.target.value)}
+                aria-invalid={fieldError ? true : undefined}
                 data-slot="json-schema-password"
               />
             ) : isMulti ? (
@@ -976,6 +977,7 @@ export function JsonSchemaForm({
                 value={stringValue}
                 disabled={controlDisabled}
                 onChange={(event) => onFieldChange(key, event.target.value)}
+                aria-invalid={fieldError ? true : undefined}
                 data-slot="json-schema-textarea"
               />
             ) : (
@@ -986,6 +988,7 @@ export function JsonSchemaForm({
                 value={stringValue}
                 disabled={controlDisabled}
                 onChange={(event) => onFieldChange(key, event.target.value)}
+                aria-invalid={fieldError ? true : undefined}
                 data-slot="json-schema-string"
               />
             )}
@@ -1049,6 +1052,7 @@ export function JsonSchemaForm({
                   onRawNumberInputChange?.(key, undefined)
                 }
               }}
+              aria-invalid={fieldError ? true : undefined}
               data-slot="json-schema-number"
             />
 

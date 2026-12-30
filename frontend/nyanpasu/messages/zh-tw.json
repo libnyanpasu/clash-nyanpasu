@@ -3056,6 +3056,8 @@
   "profile_script_options_error_max_items": "最多允許新增 {max} 項",
   "profile_script_options_error_duplicate_item": "存在重複項：{value}",
   "profile_script_options_error_payload_too_large": "設定總大小超過 64 KiB 上限",
+  "profile_script_options_save_failed": "沒有儲存",
+  "profile_script_options_invalid_fields": "還有 {count} 項沒填好",
   "demo_toolbar_label": "網頁展示控制列",
   "demo_toolbar_badge": "展示",
   "demo_toolbar_version": "展示版本",

@@ -3227,6 +3227,8 @@
   "profile_script_options_error_max_items": "At most {max} items are allowed",
   "profile_script_options_error_duplicate_item": "Duplicate item: {value}",
   "profile_script_options_error_payload_too_large": "Serialized options exceed the 64 KiB limit",
+  "profile_script_options_save_failed": "Not saved",
+  "profile_script_options_invalid_fields": "Fields to fix: {count}",
   "demo_toolbar_label": "Web demo controls",
   "demo_toolbar_badge": "Demo",
   "demo_toolbar_version": "Demo version",

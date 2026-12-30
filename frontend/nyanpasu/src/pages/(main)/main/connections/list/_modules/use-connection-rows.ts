@@ -221,18 +221,24 @@ export function useClosedConnectionRows({
   // others as new objects; the cache keys their text by row id instead.
   const searchTexts = useRef(new Map<string, string>())
 
+  const loaded = useMemo(
+    () =>
+      mockNow === null
+        ? (history?.pages ?? []).flatMap((page) => page.connections)
+        : mockClosedRows(mockNow, selection),
+    [history, mockNow, selection],
+  )
+
   const rows = useMemo(
     () =>
       filterRows(
-        mockNow === null
-          ? (history?.pages ?? []).flatMap((page) => page.connections)
-          : mockClosedRows(mockNow, selection),
+        loaded,
         { search, proxy },
         closedChains,
         closedConnectionId,
         searchTexts,
       ),
-    [history, mockNow, selection, search, proxy],
+    [loaded, search, proxy],
   )
 
   // A new function whenever a fetch starts or ends, so an empty table asks
@@ -244,7 +250,7 @@ export function useClosedConnectionRows({
     }
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 
-  return { rows, error, hasNextPage, onEndReached }
+  return { rows, total: loaded.length, error, hasNextPage, onEndReached }
 }
 
 /**

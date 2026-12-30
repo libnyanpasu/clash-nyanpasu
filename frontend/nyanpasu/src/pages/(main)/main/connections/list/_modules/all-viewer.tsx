@@ -30,6 +30,7 @@ import TableRow, {
 } from './table-row'
 import {
   closedConnectionId,
+  isFiltered,
   processName,
   sameTraffic,
   useActiveConnectionDetail,
@@ -152,6 +153,7 @@ type DetailTarget =
 // keystroke's urgent render skips the table.
 const AllViewer = memo(function AllViewer({
   search,
+  onClearSearch,
   proxy,
   selection,
   onLocateRule,
@@ -159,6 +161,7 @@ const AllViewer = memo(function AllViewer({
   focusRowId,
 }: {
   search: string
+  onClearSearch?: () => void
   proxy?: string | null
   selection: ConnectionsSelection
   onLocateRule?: (detail: ConnectionDetail) => void
@@ -166,7 +169,11 @@ const AllViewer = memo(function AllViewer({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
-  const { connections, rows: activeRows } = useActiveConnectionRows({
+  const {
+    connections,
+    rows: activeRows,
+    total: activeTotal,
+  } = useActiveConnectionRows({
     search,
     proxy,
     filters: selection.filters,
@@ -174,6 +181,7 @@ const AllViewer = memo(function AllViewer({
 
   const {
     rows: closedRows,
+    total: closedTotal,
     error,
     hasNextPage,
     onEndReached,
@@ -482,11 +490,19 @@ const AllViewer = memo(function AllViewer({
     [search],
   )
 
+  const noMatch =
+    !error &&
+    !hasNextPage &&
+    (isFiltered(selection) ||
+      (activeTotal + closedTotal > 0 && Boolean(search || proxy)))
+
   const emptyMessage = error
     ? m.connections_closed_unavailable()
     : hasNextPage
       ? m.connections_closed_loading()
-      : m.connections_empty_message()
+      : noMatch
+        ? m.connections_no_match()
+        : m.connections_empty_message()
 
   return (
     <>
@@ -499,6 +515,8 @@ const AllViewer = memo(function AllViewer({
           renderCard={renderCard}
           isRowEqual={sameRow}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           onEndReached={onEndReached}
           focusRowId={focusRowId}
         />
@@ -511,6 +529,8 @@ const AllViewer = memo(function AllViewer({
           renderRow={renderRow}
           isRowEqual={sameRow}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           onEndReached={onEndReached}
           focusRowId={focusRowId}
         />

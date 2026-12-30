@@ -10,7 +10,6 @@ import {
   useState,
 } from 'react'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
-import { EmptyState } from '@nyanpasu/ui/empty-state'
 import {
   ScrollArea,
   useScrollArea,
@@ -51,6 +50,7 @@ import {
   FilterSlotProvider,
   useFilterDrawer,
 } from '../../_modules/filter-drawer'
+import NoMatchState from '../../_modules/no-match-state'
 import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../route'
 import FileLogs from './_modules/file-logs'
@@ -137,11 +137,18 @@ const CoreRecord = memo(function CoreRecord({
 function Viewer({
   logs,
   search,
+  query,
+  filtered,
+  onClearSearch,
   following,
   setFollowing,
 }: {
   logs: CoreLogs
   search: string
+  /** The search the listed rows were read with. */
+  query: string
+  filtered: boolean
+  onClearSearch: () => void
   following: boolean
   setFollowing: (value: boolean) => void
 }) {
@@ -318,12 +325,18 @@ function Viewer({
     <div data-slot="core-logs-viewer">
       {/* The deferred rows lag behind the loaded ones. */}
       {!logs.data.length && !logs.isLoading && (
-        <EmptyState
+        <NoMatchState
           className="py-16"
           data-slot="logs-no-logs"
           message={
-            logs.more ? m.logs_search_incomplete() : m.logs_empty_message()
+            logs.more
+              ? m.logs_search_incomplete()
+              : filtered
+                ? m.logs_no_match()
+                : m.logs_empty_message()
           }
+          search={logs.more ? undefined : query}
+          onClearSearch={onClearSearch}
         />
       )}
       <div
@@ -453,6 +466,9 @@ function KernelLogs({
                 key={`${level}:${debounced}`}
                 logs={logs}
                 search={search}
+                query={debounced}
+                filtered={Boolean(level || debounced)}
+                onClearSearch={() => setSearch('')}
                 following={following}
                 setFollowing={setFollowing}
               />

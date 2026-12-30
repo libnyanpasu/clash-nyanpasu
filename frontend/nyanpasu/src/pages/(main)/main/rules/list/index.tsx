@@ -34,6 +34,7 @@ import {
   useFilterDrawer,
 } from '../../_modules/filter-drawer'
 import { useFocusHighlight } from '../../_modules/focus-highlight'
+import NoMatchState from '../../_modules/no-match-state'
 import { ruleLabel } from '../../_modules/traffic-filters'
 import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { useSearchTerm } from '../../_modules/use-search-term'
@@ -97,9 +98,11 @@ const focusKey = (entry: RuleEntry) => (entry.first ? entry.label : undefined)
 // the deferred search term, or on its own stream and prop updates.
 const Viewer = memo(function Viewer({
   search,
+  onClearSearch,
   sort,
 }: {
   search: string
+  onClearSearch: () => void
   sort: RuleSort
 }) {
   const { data } = useClashRules()
@@ -254,6 +257,21 @@ const Viewer = memo(function Viewer({
 
   const focusedLabel = useFocusHighlight(focus, items, focusKey, rowVirtualizer)
 
+  // Nothing to say until the rules arrive.
+  if (data && items.length === 0) {
+    const noMatch = rules.length > 0
+
+    return (
+      <NoMatchState
+        className="py-16"
+        data-slot="rules-empty"
+        message={noMatch ? m.rules_no_match() : m.rules_empty_message()}
+        search={noMatch ? search : undefined}
+        onClearSearch={onClearSearch}
+      />
+    )
+  }
+
   return (
     <div
       ref={container}
@@ -315,6 +333,8 @@ function RouteComponent() {
   )
 
   const [search, setSearch] = useSearchTerm(q, writeQuery)
+
+  const clearSearch = useCallback(() => setSearch(''), [setSearch])
 
   // Filtering and highlighting every rule is heavy; typing stays responsive
   // while the list catches up with the latest term.
@@ -391,7 +411,13 @@ function RouteComponent() {
               }
             />
 
-            {showRules && <Viewer search={deferredSearch} sort={sort} />}
+            {showRules && (
+              <Viewer
+                search={deferredSearch}
+                onClearSearch={clearSearch}
+                sort={sort}
+              />
+            )}
           </ScrollArea>
         ) : (
           <ScrollArea className="min-h-0 flex-1" scrollbars="horizontal">
@@ -399,7 +425,13 @@ function RouteComponent() {
               <RulesHeader sort={sort} onSortChange={handleSortChange} />
 
               <ScrollArea className="min-h-0 flex-1" type="hover">
-                {showRules && <Viewer search={deferredSearch} sort={sort} />}
+                {showRules && (
+                  <Viewer
+                    search={deferredSearch}
+                    onClearSearch={clearSearch}
+                    sort={sort}
+                  />
+                )}
               </ScrollArea>
             </div>
           </ScrollArea>

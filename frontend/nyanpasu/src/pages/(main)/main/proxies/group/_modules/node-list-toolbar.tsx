@@ -17,12 +17,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@nyanpasu/ui/dropdown-menu'
-import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
 import FilterChip from '../../../_modules/filter-chip'
+import NoMatchState from '../../../_modules/no-match-state'
 import { NODE_SORTS, type NodeSort, type NodeView } from './node-list'
 
 export const NODE_SORT_LABELS = {
@@ -49,7 +49,7 @@ export function NodeSearchField({
       className={cn('h-8 min-w-0 overflow-hidden', className)}
       autoFocus={autoFocus}
       placeholder={m.proxies_node_search_placeholder()}
-      clearLabel={m.proxies_node_search_clear()}
+      clearLabel={m.common_clear_search()}
       value={search}
       onValueChange={onSearchChange}
       onKeyDown={(event) => {
@@ -311,11 +311,19 @@ export function LocateCurrentNodeButton({
   )
 }
 
-export function NoMatchingNodes() {
+export function NoMatchingNodes({
+  search,
+  onClearSearch,
+}: {
+  search?: string
+  onClearSearch?: () => void
+}) {
   return (
-    <EmptyState
+    <NoMatchState
       data-slot="proxies-node-no-match"
       message={m.proxies_node_no_match()}
+      search={search}
+      onClearSearch={onClearSearch}
     />
   )
 }

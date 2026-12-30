@@ -2,7 +2,6 @@ import ArrowUpwardRounded from '~icons/material-symbols/arrow-upward-rounded'
 import { memo, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FilterChip } from '@nyanpasu/ui/chip'
-import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { useScrollAreaViewportElement } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
@@ -14,6 +13,7 @@ import {
   useFilterSlot,
 } from '../../../_modules/filter-drawer'
 import { useFocusHighlight } from '../../../_modules/focus-highlight'
+import NoMatchState from '../../../_modules/no-match-state'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { RowsTickContext } from './cells'
 import { useColumnSettings } from './column-settings'
@@ -64,6 +64,8 @@ function ConnectionsCardList<TRow extends RowData>({
   renderCard,
   isRowEqual = Object.is,
   emptyMessage,
+  emptySearch,
+  onClearSearch,
   onEndReached,
   focusRowId,
 }: {
@@ -75,6 +77,9 @@ function ConnectionsCardList<TRow extends RowData>({
   // Whether a row from a new sample shows the same as the one it replaces.
   isRowEqual?: (a: TRow, b: TRow) => boolean
   emptyMessage: string
+  // The search that left the list empty, offered to be cleared.
+  emptySearch?: string
+  onClearSearch?: () => void
   onEndReached?: () => void
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
@@ -141,9 +146,11 @@ function ConnectionsCardList<TRow extends RowData>({
 
   if (rows.length === 0) {
     return (
-      <EmptyState
+      <NoMatchState
         className="absolute inset-0"
         data-slot="connections-no-connections"
+        search={emptySearch}
+        onClearSearch={onClearSearch}
         message={
           <span data-slot="connections-no-connections-message">
             {emptyMessage}

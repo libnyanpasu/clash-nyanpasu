@@ -39,6 +39,7 @@ const connectionId = (row: ConnectionRow) => row.id
 // with the deferred search term, or on its own stream and prop updates.
 const ActiveViewer = memo(function ActiveViewer({
   search,
+  onClearSearch,
   proxy,
   filters,
   onLocateRule,
@@ -46,6 +47,7 @@ const ActiveViewer = memo(function ActiveViewer({
   focusRowId,
 }: {
   search: string
+  onClearSearch?: () => void
   proxy?: string | null
   filters: SearchFilter[]
   onLocateRule?: (detail: ConnectionDetail) => void
@@ -53,11 +55,12 @@ const ActiveViewer = memo(function ActiveViewer({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
-  const { connections, rows, loading, unavailable } = useActiveConnectionRows({
-    search,
-    proxy,
-    filters,
-  })
+  const { connections, rows, total, loading, unavailable } =
+    useActiveConnectionRows({
+      search,
+      proxy,
+      filters,
+    })
 
   const deleteConnections = useDeleteClashConnections()
 
@@ -280,11 +283,19 @@ const ActiveViewer = memo(function ActiveViewer({
   )
 
   // Matching ids are on their way; nothing is known to be empty yet.
+  const noMatch =
+    !unavailable &&
+    !loading &&
+    total > 0 &&
+    Boolean(search || proxy || filters.length > 0)
+
   const emptyMessage = unavailable
     ? m.connections_active_unavailable()
     : loading
       ? ''
-      : m.connections_empty_message()
+      : noMatch
+        ? m.connections_no_match()
+        : m.connections_empty_message()
 
   return (
     <>
@@ -297,6 +308,8 @@ const ActiveViewer = memo(function ActiveViewer({
           renderCard={renderCard}
           isRowEqual={sameTraffic}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           focusRowId={focusRowId}
         />
       ) : (
@@ -308,6 +321,8 @@ const ActiveViewer = memo(function ActiveViewer({
           renderRow={renderRow}
           isRowEqual={sameTraffic}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           focusRowId={focusRowId}
         />
       )}

@@ -309,3 +309,32 @@ test('the selection shows as chips that remove one condition or all', async ({
     filters: [],
   })
 })
+
+test('a search without a match offers to clear it', async ({
+  onTestFinished,
+}) => {
+  mockIPC((command, args) => {
+    if (command !== 'call_rpc') return null
+    const call = args as RpcCall
+    return call.method === 'get_storage_item'
+      ? { value: null, revision: 0 }
+      : null
+  })
+  stream.publish({ connections: twoConnections() })
+  const onClearSearch = vi.fn()
+
+  render(
+    <ActiveViewer
+      search="netfilx"
+      onClearSearch={onClearSearch}
+      filters={[]}
+    />,
+    onTestFinished,
+  )
+
+  await expect.element(page.getByText(m.connections_no_match())).toBeVisible()
+  expect(page.getByText(m.connections_empty_message()).query()).toBeNull()
+
+  await page.getByRole('button', { name: m.common_clear_search() }).click()
+  expect(onClearSearch).toHaveBeenCalled()
+})

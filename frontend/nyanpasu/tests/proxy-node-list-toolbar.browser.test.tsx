@@ -55,9 +55,7 @@ test('searching opens from an icon and the clear button empties it', async () =>
   await searchbox.fill('hk 01')
   expect(onSearchChange).toHaveBeenLastCalledWith('hk 01')
 
-  await screen
-    .getByRole('button', { name: m.proxies_node_search_clear() })
-    .click()
+  await screen.getByRole('button', { name: m.common_clear_search() }).click()
   expect(onSearchChange).toHaveBeenLastCalledWith('')
   await expect.element(searchbox).toHaveValue('')
 })

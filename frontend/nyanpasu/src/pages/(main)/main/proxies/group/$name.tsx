@@ -553,7 +553,10 @@ function RouteComponent() {
       </GroupHeader>
 
       {noMatch ? (
-        <NoMatchingNodes />
+        <NoMatchingNodes
+          search={deferredSearch}
+          onClearSearch={() => setSearch('')}
+        />
       ) : (
         <DelayHistoryTooltip>
           <div

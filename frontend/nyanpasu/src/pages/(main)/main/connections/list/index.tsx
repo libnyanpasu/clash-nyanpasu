@@ -97,6 +97,8 @@ function RouteComponent() {
 
   const [search, setSearch] = useSearchTerm(q, writeQuery)
 
+  const clearSearch = useCallback(() => setSearch(''), [setSearch])
+
   // Filtering, highlighting and re-sorting every connection is heavy; typing
   // stays responsive while the table catches up with the latest term.
   const deferredSearch = useDeferredValue(search)
@@ -226,6 +228,7 @@ function RouteComponent() {
         (scope === 'all' ? (
           <AllViewer
             search={deferredSearch}
+            onClearSearch={clearSearch}
             proxy={proxy}
             selection={selection}
             onLocateRule={handleLocateRule}
@@ -235,6 +238,7 @@ function RouteComponent() {
         ) : scope === 'closed' ? (
           <ClosedViewer
             search={deferredSearch}
+            onClearSearch={clearSearch}
             proxy={proxy}
             selection={selection}
             onLocateRule={handleLocateRule}
@@ -244,6 +248,7 @@ function RouteComponent() {
         ) : (
           <ActiveViewer
             search={deferredSearch}
+            onClearSearch={clearSearch}
             proxy={proxy}
             filters={filters}
             onLocateRule={handleLocateRule}

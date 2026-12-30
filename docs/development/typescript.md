@@ -315,9 +315,13 @@ read it, and every setting of this kind looks and behaves the same.
 </Item>
 ```
 
-- Put the explanation in `ItemDescription`, not in the menu. Disable the whole `Select`
-  while the value cannot change, and disable a `SelectItem` that is unavailable only in
-  the current state. Omit an option the platform or core can never offer.
+- Put the explanation of the current value in `ItemDescription`. When the options
+  cannot be told apart by name, each may carry a one-line summary in the menu.
+- Disable the whole `Select` while the value cannot change, and disable a `SelectItem`
+  that is unavailable only in the current state. When the state locks every other
+  option for as long as the app is installed, keep the `Select` openable and disable
+  those items, so they can still be read. Omit an option the platform or core can never
+  offer.
 - Give the trigger an `aria-label` that repeats the row title. A row that still sits
   in a `SettingsCard` places the same `Select` in its `ItemContainer`, where a
   switch would go, so it matches the rows around it.

@@ -5,6 +5,7 @@ export const DATA_SLOTS = [
   'about-package-source-item',
   'about-package-source-section',
   'about-release-channel-preference',
+  'about-release-channel-summary',
   'about-update-actions',
   'about-update-changelog-section',
   'about-update-error',

@@ -337,7 +337,9 @@ jobs:
     name: Deploy to GitHub Pages
     needs: [assemble_pages]
     if: >-
+      always() &&
       github.repository == 'libnyanpasu/clash-nyanpasu' &&
+      needs.assemble_pages.result == 'success' &&
       needs.assemble_pages.outputs.pages_enabled == 'true'
     runs-on: ubuntu-latest
     concurrency:

@@ -66,9 +66,6 @@ struct Options {
     /// Optional LAN HTTPS port seeded during OpenWrt cold boot (default 7899).
     #[arg(long)]
     http_port: Option<u16>,
-    /// Enable JS/Lua profile transform scripts on profiles that disable them by default (`openwrt`).
-    #[arg(long)]
-    scripts_enabled: bool,
     /// Optional volatile root for runtime files, sockets, and PIDs.
     #[arg(long)]
     runtime_dir: Option<String>,
@@ -234,11 +231,6 @@ fn start(policy: PanicPolicy, options: Options) -> anyhow::Result<bool> {
             host_profile,
             announced_host: options.announced_host,
             http_port: options.http_port,
-            scripts_enabled: if is_openwrt {
-                options.scripts_enabled
-            } else {
-                true
-            },
         };
         let options = RunOptions {
             data_directory: paths.app_data_dir().as_std_path().to_owned(),
@@ -514,7 +506,6 @@ mod tests {
         assert_eq!(options.host_profile, super::CliHostProfile::OpenWrt);
         assert_eq!(options.announced_host.as_deref(), Some("router.lan"));
         assert_eq!(options.http_port, Some(7899));
-        assert!(!options.scripts_enabled);
     }
 
     #[test]

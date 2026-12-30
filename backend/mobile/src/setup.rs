@@ -43,7 +43,6 @@ pub(crate) fn setup(app: &tauri::App) -> anyhow::Result<()> {
         host_profile: HostProfile::Android,
         announced_host: None,
         http_port: None,
-        scripts_enabled: true,
     };
     let ipc = tauri::async_runtime::block_on(async {
         let server = Server::try_new(args).await?;

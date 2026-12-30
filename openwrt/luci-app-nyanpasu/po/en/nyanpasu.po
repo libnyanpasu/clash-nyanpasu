@@ -183,12 +183,6 @@ msgstr "Set this to use another hostname for remote access."
 msgid "Security"
 msgstr "Security"
 
-msgid "Allow transform scripts"
-msgstr "Allow transform scripts"
-
-msgid "Run JavaScript and Lua from profiles in a sandbox."
-msgstr "Run JavaScript and Lua from profiles in a sandbox."
-
 msgid "Allow opening the app over HTTP"
 msgstr "Allow opening the app over HTTP"
 

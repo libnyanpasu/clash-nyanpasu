@@ -388,7 +388,7 @@ transparent_proxy:
 删除 `access.js`（`network.js` 已由 #7123 删除）。保留：
 
 - 概览：应用入口、运行状态、启动/停止/重启、开机启用、下载诊断包。
-- 系统：启动延时、等待 WAN、定时重启、数据目录，以及只有启动参数能决定的 `scripts_enabled`、`traffic_db`、`announced_host`、`allow_insecure_http_embed`。
+- 系统：启动延时、等待 WAN、定时重启、数据目录，以及只有启动参数能决定的 `traffic_db`、`announced_host`、`allow_insecure_http_embed`。
 
 只用 LuCI 标准组件。ACL 只保留这些页面和通用通道需要的方法，读写划分见 §4.2。停止服务即紧急恢复网络，不再单独提供清理按钮。诊断包里的 netd 部分改为 `get_transparent_proxy_diagnostics` 的结果。
 

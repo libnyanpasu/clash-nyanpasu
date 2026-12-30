@@ -211,7 +211,6 @@ The service reads `config nyanpasu 'main'` in `/etc/config/nyanpasu`.
 | `webui_dir`                            | `/usr/share/nyanpasu/webui`   | WebUI assets                                                             |
 | `http_port`                            | `7899`                        | Optional standalone LAN WebUI port (off unless enabled in settings)      |
 | `traffic_db`                           | `off`                         | Traffic statistics database; `off` avoids flash writes                   |
-| `scripts_enabled`                      | `0`                           | Allow profile scripts, run in the sandbox                                |
 | `start_delay`                          | `0`                           | Seconds to wait before starting at boot                                  |
 | `wait_for_wan`                         | `0`                           | Wait for the WAN interface to be up before starting at boot              |
 | `wait_for_wan_timeout`                 | `60`                          | Longest wait for WAN, in seconds; the service starts anyway after it     |

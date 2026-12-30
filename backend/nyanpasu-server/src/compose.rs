@@ -177,8 +177,6 @@ pub struct ServerSetupArgs {
     pub announced_host: Option<String>,
     /// Optional explicit LAN HTTPS port used when cold-boot seeding OpenWrt `application.yaml`.
     pub http_port: Option<u16>,
-    /// Whether JS/Lua profile transform script execution is enabled.
-    pub scripts_enabled: bool,
 }
 
 /// A composed application; listener activation belongs to the executable.
@@ -303,7 +301,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         host_profile,
         announced_host,
         http_port,
-        scripts_enabled,
     } = args;
     let migration_paths = paths.clone();
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
@@ -333,7 +330,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                     http_port: http_port
                         .unwrap_or(nyanpasu_openwrt::bootstrap::DEFAULT_OPENWRT_HTTP_PORT),
                     lan_networks,
-                    scripts_enabled,
                 },
             )
             .context("seed OpenWrt application config")?;
@@ -476,7 +472,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 allow_external_profiles,
                 outbound_policy,
                 host_profile,
-                scripts_enabled,
                 enable_http_server,
             );
             let logging = logging(&storage_paths, service_ipc);
@@ -668,60 +663,6 @@ impl nyanpasu_contracts::core_version::CoreBinarySource for InstalledCores {
     }
 }
 
-/// Script runner used when script execution is disabled by host policy (for example OpenWrt
-/// default without `--scripts-enabled`). Profiles without script steps still build normally.
-struct DisabledScriptRunner;
-
-impl nyanpasu_config::runtime::executor::ScriptRunner for DisabledScriptRunner {
-    fn run(
-        &self,
-        runtime: nyanpasu_config::profile::ScriptRuntime,
-        _source: &str,
-        _config: &nyanpasu_config::runtime::value::ConfigValue,
-        _context: &nyanpasu_config::runtime::executor::ScriptExecutionContext,
-        _logs: &mut Vec<nyanpasu_config::runtime::executor::StepLogEntry>,
-    ) -> Result<
-        nyanpasu_config::runtime::value::ConfigValue,
-        nyanpasu_config::runtime::executor::PortError,
-    > {
-        Err(Box::new(
-            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
-                runtime,
-                operation: nyanpasu_config::runtime::executor::ScriptOperation::Transform,
-            },
-        ))
-    }
-
-    fn eval_item_predicate(
-        &self,
-        _expr: &str,
-        _item: &nyanpasu_config::runtime::value::ConfigValue,
-    ) -> Result<bool, nyanpasu_config::runtime::executor::PortError> {
-        Err(Box::new(
-            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
-                runtime: nyanpasu_config::profile::ScriptRuntime::Lua,
-                operation: nyanpasu_config::runtime::executor::ScriptOperation::ItemPredicate,
-            },
-        ))
-    }
-
-    fn eval_item_expr(
-        &self,
-        _expr: &str,
-        _item: &nyanpasu_config::runtime::value::ConfigValue,
-    ) -> Result<
-        nyanpasu_config::runtime::value::ConfigValue,
-        nyanpasu_config::runtime::executor::PortError,
-    > {
-        Err(Box::new(
-            nyanpasu_config::runtime::executor::ScriptExecutionError::StartEngine {
-                runtime: nyanpasu_config::profile::ScriptRuntime::Lua,
-                operation: nyanpasu_config::runtime::executor::ScriptOperation::ItemExpression,
-            },
-        ))
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn host_adapters(
     paths: &PathResolver,
@@ -736,7 +677,6 @@ fn host_adapters(
     allow_external_profiles: bool,
     outbound_policy: OutboundPolicy,
     host_profile: HostProfile,
-    scripts_enabled: bool,
     enable_http_server: bool,
 ) -> ClientHostAdapters {
     let network = Arc::new(
@@ -785,30 +725,26 @@ fn host_adapters(
         nyanpasu_config::runtime::policy::FinalArtifactPolicy::default()
     };
     let script_runner_factory: Arc<nyanpasu_core::client::reconciler::ports::ScriptRunnerFactory> =
-        if scripts_enabled {
-            Arc::new(move || {
-                let source =
-                    crate::script_extensions::HttpSource::new(dirs.cache.clone(), runtime.clone())?;
-                let mut extensions = crate::script_extensions::ServerScriptExtensions::new(
-                    Arc::new(source),
-                    script_storage.clone(),
+        Arc::new(move || {
+            let source =
+                crate::script_extensions::HttpSource::new(dirs.cache.clone(), runtime.clone())?;
+            let mut extensions = crate::script_extensions::ServerScriptExtensions::new(
+                Arc::new(source),
+                script_storage.clone(),
+            );
+            if executable.file_name().and_then(|n| n.to_str()) == Some("nyanpasu-server") {
+                extensions = extensions.with_js_subprocess_helper(
+                    nyanpasu_scripts::extensions::JsSubprocessHelper {
+                        executable: executable.clone(),
+                        args: vec!["--internal-js-sandbox".into()],
+                    },
                 );
-                if executable.file_name().and_then(|n| n.to_str()) == Some("nyanpasu-server") {
-                    extensions = extensions.with_js_subprocess_helper(
-                        nyanpasu_scripts::extensions::JsSubprocessHelper {
-                            executable: executable.clone(),
-                            args: vec!["--internal-js-sandbox".into()],
-                        },
-                    );
-                }
-                Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
-                    dirs.clone(),
-                    Arc::new(extensions),
-                )?))
-            })
-        } else {
-            Arc::new(|| Ok(Box::new(DisabledScriptRunner)))
-        };
+            }
+            Ok(Box::new(nyanpasu_scripts::EnhanceScriptRunner::new(
+                dirs.clone(),
+                Arc::new(extensions),
+            )?))
+        });
     ClientHostAdapters {
         icon_fetcher: network.clone(),
         network_diagnostics: network,

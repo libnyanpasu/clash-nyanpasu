@@ -66,6 +66,11 @@ pub enum ApplicationActorMessage {
         attribution: crate::state::mutation::ports::Attribution,
         reply: RpcReplyPort<Result<ApplicationSnapshot, ConfigError>>,
     },
+    Validate {
+        state: NyanpasuAppConfig,
+        expected: Version,
+        reply: RpcReplyPort<Result<(), ConfigError>>,
+    },
     Replace {
         state: NyanpasuAppConfig,
         expected: Option<Version>,
@@ -97,7 +102,7 @@ impl ApplicationActor {
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<ApplicationSnapshot, ConfigError> {
         let before = state.manager.snapshot_handle().load().state.clone();
-        let result = Self::decide(state, next, requested).await;
+        let result = Self::decide(state, next, requested, attribution).await;
         if state.mutations.ensure_ready().is_ok() {
             let record = state.mutations.outcomes();
             match &result {
@@ -146,13 +151,12 @@ impl ApplicationActor {
         Ok(())
     }
 
-    async fn decide(
-        state: &mut ApplicationActorState,
-        mut next: NyanpasuAppConfig,
-        requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
-    ) -> Result<ApplicationSnapshot, ConfigError> {
+    async fn validate(
+        state: &ApplicationActorState,
+        next: &mut NyanpasuAppConfig,
+    ) -> Result<(bool, CheckPass), ConfigError> {
         state.mutations.ensure_ready()?;
-        Self::validate_channel(state, &mut next)?;
+        Self::validate_channel(state, next)?;
         next.core_logs
             .validate()
             .map_err(|reason| ConfigError::InvalidCoreLogs {
@@ -184,9 +188,7 @@ impl ApplicationActor {
             }
         })?;
         let current = state.manager.snapshot_handle().load();
-        let version = current.version;
-        let reaches_runtime = impact::reaches_runtime(&current.state, &next, &[]);
-        let operation_id = reaches_runtime.then(OperationId::generate);
+        let reaches_runtime = impact::reaches_runtime(&current.state, next, &[]);
         let gate = state.mutations.runtime();
         let pass = if reaches_runtime {
             gate.check(RuntimeCandidate {
@@ -201,14 +203,28 @@ impl ApplicationActor {
         } else {
             CheckPass::default()
         };
+        Ok((reaches_runtime, pass))
+    }
+
+    async fn decide(
+        state: &mut ApplicationActorState,
+        mut next: NyanpasuAppConfig,
+        requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> Result<ApplicationSnapshot, ConfigError> {
+        let version = state.manager.snapshot_handle().load().version;
+        let (reaches_runtime, pass) = Self::validate(state, &mut next).await?;
+        let operation_id = reaches_runtime.then(OperationId::generate);
+        let gate = state.mutations.runtime();
         let result = state.manager.replace_if_version(version, next).await;
         match result {
             Ok(ReplaceIfVersionResult::Replaced) => {
                 let mut snapshot = Self::snapshot(state);
-                state
-                    .mutations
-                    .effects()
-                    .application_committed((&snapshot.state).into(), requested);
+                state.mutations.effects().application_committed(
+                    attribution,
+                    (&snapshot.state).into(),
+                    requested,
+                );
                 state.settings_changes.send_replace(snapshot.state.clone());
                 snapshot.reaches_runtime = reaches_runtime;
                 snapshot.operation_id = operation_id;
@@ -262,6 +278,29 @@ impl Actor for ApplicationActor {
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
         match message {
+            ApplicationActorMessage::Validate {
+                state: mut next,
+                expected,
+                reply,
+            } => {
+                let actual = state.manager.snapshot_handle().load().version;
+                let result = if state.shutdown.is_cancelled() {
+                    ShuttingDownSnafu {
+                        domain: ConfigDomain::Application,
+                    }
+                    .fail()
+                } else if actual != expected {
+                    Err(ConfigError::VersionConflict {
+                        domain: ConfigDomain::Application,
+                        expected: *expected.as_ref(),
+                        actual: *actual.as_ref(),
+                        candidate_snapshot_id: None,
+                    })
+                } else {
+                    Self::validate(state, &mut next).await.map(|_| ())
+                };
+                let _ = reply.send(result);
+            }
             ApplicationActorMessage::Patch { reply, .. }
             | ApplicationActorMessage::Replace { reply, .. }
                 if state.shutdown.is_cancelled() =>

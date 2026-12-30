@@ -25,7 +25,7 @@ impl ActivityReporter {
             SyncPhase::Idle => return,
             SyncPhase::Scanning | SyncPhase::Planning | SyncPhase::Fetching => Step::Checking,
             SyncPhase::Downloading => Step::Downloading,
-            SyncPhase::Confirming => Step::Verifying,
+            SyncPhase::Validating | SyncPhase::Confirming => Step::Verifying,
             SyncPhase::Snapshotting
             | SyncPhase::Applying
             | SyncPhase::Uploading

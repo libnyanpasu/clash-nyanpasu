@@ -286,8 +286,85 @@ fn tun_disabled_with_existing_tun_key_forces_enable_false() {
     let config = value(json!({ "tun": { "enable": true, "stack": "system" } }));
     let result = apply_tun_and_cache(&config, &tun_off()).to_json();
     assert_eq!(result["tun"]["enable"], json!(false));
-    assert_eq!(result["tun"]["stack"], json!("system"));
+    assert_eq!(result["tun"]["stack"], json!("gvisor"));
     assert!(result.get("dns").is_none());
+}
+
+#[test]
+fn tun_disabled_normalizes_unsupported_stack_and_warns_only_when_present() {
+    let downgraded = TunParams {
+        enable: false,
+        overrides: TunOverrides::default(),
+        flavor: TunFlavor::Standard {
+            stack: TunStackWrite::Downgraded {
+                selected: TunStack::Mips,
+                written: TunStack::Gvisor,
+            },
+            congestion_controller: None,
+        },
+        windows_fake_ip_filter: false,
+    };
+    let with_tun = value(json!({
+        "tun": { "enable": false, "stack": "mips", "congestion-controller": "bbr" }
+    }));
+    let result = apply_tun_and_cache(&with_tun, &downgraded).to_json();
+    assert_eq!(result["tun"]["enable"], json!(false));
+    assert_eq!(result["tun"]["stack"], json!("gvisor"));
+    assert_eq!(result["tun"]["congestion-controller"], json!("bbr"));
+    assert!(
+        managed_settings_logs(&downgraded, &DnsParams::default(), &with_tun)
+            .iter()
+            .any(|entry| entry.message.contains("mips") && entry.message.contains("gvisor"))
+    );
+
+    let without_tun = value(json!({ "proxies": [] }));
+    assert!(
+        apply_tun_and_cache(&without_tun, &downgraded)
+            .to_json()
+            .get("tun")
+            .is_none()
+    );
+    assert!(managed_settings_logs(&downgraded, &DnsParams::default(), &without_tun).is_empty());
+
+    let mips_no_controller = TunParams {
+        enable: false,
+        overrides: TunOverrides::default(),
+        flavor: TunFlavor::Standard {
+            stack: TunStackWrite::Selected(TunStack::Mips),
+            congestion_controller: None,
+        },
+        windows_fake_ip_filter: false,
+    };
+    let stripped = apply_tun_and_cache(&with_tun, &mips_no_controller).to_json();
+    assert_eq!(stripped["tun"]["stack"], json!("mips"));
+    assert!(stripped["tun"].get("congestion-controller").is_none());
+
+    let system = TunParams {
+        enable: false,
+        overrides: TunOverrides::default(),
+        flavor: TunFlavor::Standard {
+            stack: TunStackWrite::Selected(TunStack::System),
+            congestion_controller: None,
+        },
+        windows_fake_ip_filter: false,
+    };
+    let normalized = apply_tun_and_cache(&with_tun, &system);
+    assert_eq!(normalized.to_json()["tun"]["stack"], json!("system"));
+    for core in [
+        crate::application::ClashCore::Mihomo,
+        crate::application::ClashCore::MihomoAlpha,
+        crate::application::ClashCore::Meow,
+        crate::application::ClashCore::MeowAlpha,
+        crate::application::ClashCore::ClashRs,
+        crate::application::ClashCore::ClashRsAlpha,
+    ] {
+        assert!(
+            core.config_features()
+                .unsupported_values(&normalized)
+                .is_empty(),
+            "{core:?} rejected normalized disabled tun"
+        );
+    }
 }
 
 #[test]
@@ -532,7 +609,8 @@ fn unmanaged_auto_route_does_not_supply_a_default() {
     }
 }
 
-/// With TUN off the forced `tun` keys are not written either.
+/// With TUN off, `auto-route` is not forced, while `stack` is still normalized
+/// so an existing `tun` table cannot carry a stack the core rejects.
 #[test]
 fn managed_auto_route_is_not_forced_while_tun_is_off() {
     let params = TunParams {
@@ -543,7 +621,7 @@ fn managed_auto_route_is_not_forced_while_tun_is_off() {
     let result = apply_tun_and_cache(&config, &params).to_json();
     assert_eq!(
         result["tun"],
-        json!({ "enable": false, "auto-route": "global" })
+        json!({ "enable": false, "auto-route": "global", "stack": "gvisor" })
     );
 
     let absent = apply_tun_and_cache(&value(json!({})), &params).to_json();

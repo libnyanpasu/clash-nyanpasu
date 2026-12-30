@@ -1,5 +1,5 @@
 /**
- * LuCI login, menu, views, the gzip WebUI CGI and the HTTPS embed gate.
+ * LuCI login, menu, views, the gzip WebUI CGI and the embed gate.
  */
 
 import {
@@ -7,8 +7,6 @@ import {
   expect,
   getPath,
   parseJson,
-  skipUnless,
-  uciSet,
   waitFor,
   type E2eCheck,
   type E2eContext,
@@ -218,20 +216,6 @@ export const LUCI_CHECKS: E2eCheck[] = [
   {
     name: 'luci.embed-gate',
     run: async (ctx) => {
-      const { container } = ctx
-      await uciSet(ctx, { allow_insecure_http_embed: '0' })
-      const blocked = await curl(
-        ctx,
-        `-b /tmp/e2e-root.jar http://127.0.0.1${APP_PATH}`,
-      )
-      expect(
-        blocked.status === 403,
-        `plain HTTP returned ${blocked.status}, expected 403`,
-      )
-      expect(
-        /HTTPS/.test(blocked.body),
-        `403 body does not mention HTTPS: ${blocked.body.slice(0, 120)}`,
-      )
       const readOnly = await curl(
         ctx,
         `-b /tmp/e2e-reader.jar http://127.0.0.1${APP_PATH}`,
@@ -247,62 +231,24 @@ export const LUCI_CHECKS: E2eCheck[] = [
       const anonymous = await curl(ctx, `http://127.0.0.1${APP_PATH}`)
       expect(anonymous.status === 403, `anonymous returned ${anonymous.status}`)
 
-      await uciSet(ctx, { allow_insecure_http_embed: '1' })
-      const opted = await curl(
+      const opened = await curl(
         ctx,
         `-b /tmp/e2e-root.jar http://127.0.0.1${APP_PATH}`,
       )
-      expect(opted.status === 200, `opt-in HTTP returned ${opted.status}`)
+      expect(opened.status === 200, `plain HTTP returned ${opened.status}`)
       expect(
         /frame-ancestors 'self'/.test(
-          opted.headers.get('content-security-policy') ?? '',
+          opened.headers.get('content-security-policy') ?? '',
         ),
         'no CSP',
       )
       expect(
-        opted.headers.get('x-frame-options') === 'SAMEORIGIN',
+        opened.headers.get('x-frame-options') === 'SAMEORIGIN',
         'no X-Frame-Options',
       )
       expect(
-        opted.body.includes('/cgi-bin/nyanpasu-ui/assets/'),
+        opened.body.includes('/cgi-bin/nyanpasu-ui/assets/'),
         'document assets are not rewritten to the CGI',
-      )
-      await uciSet(ctx, { allow_insecure_http_embed: '0' })
-
-      // Some images (luci-ssl) already listen on :443; add a loopback listener otherwise.
-      await container.sh(
-        'netstat -ltn | grep -q ":443 " || { uci add_list uhttpd.main.listen_https=127.0.0.1:443; uci commit uhttpd; /etc/init.d/uhttpd restart; }',
-      )
-      const listening = await waitFor(
-        'https listener',
-        async () =>
-          (await container.exec('netstat -ltn | grep -q ":443 "')).code === 0,
-        { timeoutMs: 40_000 },
-      ).then(
-        () => true,
-        () => false,
-      )
-      skipUnless(
-        listening,
-        'uhttpd did not start an HTTPS listener (no TLS support)',
-      )
-      await container.sh(
-        "curl -sk -o /dev/null -c /tmp/e2e-root-https.jar -d 'luci_username=root&luci_password=e2epw' https://127.0.0.1/cgi-bin/luci/",
-      )
-      const secure = await curl(
-        ctx,
-        `-b /tmp/e2e-root-https.jar https://127.0.0.1${APP_PATH}`,
-      )
-      expect(secure.status === 200, `HTTPS returned ${secure.status}`)
-      expect(
-        /frame-ancestors 'self'/.test(
-          secure.headers.get('content-security-policy') ?? '',
-        ),
-        'no CSP over HTTPS',
-      )
-      expect(
-        secure.body.includes('<div id="root">'),
-        'HTTPS document has no app root',
       )
     },
   },

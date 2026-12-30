@@ -145,7 +145,7 @@ uci commit nyanpasu
 /etc/init.d/nyanpasu start
 ```
 
-Open LuCI over HTTPS, go to **Services → Nyanpasu** and choose
+Open LuCI, go to **Services → Nyanpasu** and choose
 **Open Clash Nyanpasu** for the embedded app.
 
 ## Publish the feed

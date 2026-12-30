@@ -415,21 +415,14 @@ describe('the Overview page wires the dialog to the contract', () => {
     expect(overview).not.toMatch(/nyanpasu:|postMessage/)
   })
 
-  test('offers the app only to sessions with write access, over HTTPS or by opt-in', () => {
+  test('offers the app only to sessions with write access, once the service is ready', () => {
     const readOnlyReturn = overview.indexOf('if (!canWrite) {')
     const openButton = overview.indexOf("_('Open Clash Nyanpasu')")
     expect(readOnlyReturn).toBeGreaterThan(0)
     expect(openButton).toBeGreaterThan(readOnlyReturn)
-    for (const condition of [
-      '!svc.running',
-      'svc.webui_present === false',
-      '!isHttpsLuci && !allowInsecureHttpEmbed',
-    ]) {
+    for (const condition of ['!svc.running', 'svc.webui_present === false']) {
       expect(overview).toContain(condition)
     }
-    expect(overview).toContain(
-      "uci.get('nyanpasu', 'main', 'allow_insecure_http_embed') === '1'",
-    )
   })
 
   test('starting also enables the service, and rule cleanup stays available', () => {

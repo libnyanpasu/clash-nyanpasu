@@ -11,8 +11,7 @@
 // The document is the only authenticated entry to the app: its static assets
 // are served by the ACL-free `/www/cgi-bin/nyanpasu-ui`, and every RPC the app
 // makes is authorized per call by rpcd. This handler therefore refuses to hand
-// out the document unless the session may call `nyanpasu.rpc_call` and the
-// connection is HTTPS (or the operator opted into plaintext).
+// out the document unless the session may call `nyanpasu.rpc_call`.
 
 import { readfile } from 'fs';
 
@@ -54,16 +53,6 @@ function uci_option(env, option, fallback) {
 	value ??= env.uci?.get('nyanpasu', 'main', option);
 
 	return (type(value) == 'string' && length(value)) ? value : fallback;
-}
-
-function request_env(http, name) {
-	return (type(http.getenv) == 'function') ? http.getenv(name) : getenv(name);
-}
-
-function is_https(http) {
-	const value = lc(request_env(http, 'HTTPS') ?? '');
-
-	return (value == 'on' || value == '1');
 }
 
 function session_may_call_rpc(env) {
@@ -130,11 +119,6 @@ function serve_document(...args) {
 	if (!session_may_call_rpc(env))
 		return plain_response(http, 403, 'Forbidden',
 			'Forbidden: opening Clash Nyanpasu needs a LuCI session with write access to this app.');
-
-	if (!is_https(http) && uci_option(env, 'allow_insecure_http_embed', '0') != '1')
-		return plain_response(http, 403, 'Forbidden',
-			'Forbidden: Clash Nyanpasu opens only over HTTPS LuCI, because the app handles subscription URLs and configuration. ' +
-			"Switch to HTTPS, or set 'option allow_insecure_http_embed 1' in /etc/config/nyanpasu for local testing.");
 
 	const webui_dir = replace(uci_option(env, 'webui_dir', DEFAULT_WEBUI_DIR), /\/+$/, '');
 	const html = readfile(`${webui_dir}/index.html`, MAX_DOCUMENT_BYTES);

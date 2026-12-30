@@ -1,5 +1,5 @@
 import CloseRounded from '~icons/material-symbols/close-rounded'
-import { useCallback, useDeferredValue, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
@@ -17,8 +17,7 @@ import {
   useEntryFocus,
 } from '@/components/router/use-cross-navigate'
 import { m } from '@/paraglide/messages'
-import { useIsCompact, useIsMobile, useLockFn } from '@nyanpasu/hooks'
-import { useDeleteClashConnections } from '@nyanpasu/query'
+import { useIsCompact, useIsMobile } from '@nyanpasu/hooks'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { DataPage, DataPageSurface } from '../../_modules/data-page'
@@ -31,6 +30,9 @@ import type { SearchFilter } from '../../_modules/traffic-filters'
 import { useSearchTerm } from '../../_modules/use-search-term'
 import ActiveViewer from './_modules/active-viewer'
 import AllViewer from './_modules/all-viewer'
+import CloseConnections, {
+  type CloseConnectionsHandle,
+} from './_modules/close-connections'
 import ClosedViewer from './_modules/closed-viewer'
 import ConnectionsFilterDrawer from './_modules/connections-filter-drawer'
 import ConnectionsToolbar from './_modules/connections-toolbar'
@@ -140,11 +142,8 @@ function RouteComponent() {
   // Closing connections changes the core: `proxy` scope.
   const canProxy = useCapabilities().hasPermission('proxy:write')
 
-  const deleteConnections = useDeleteClashConnections()
-
-  const handleCloseAllConnections = useLockFn(async () => {
-    await deleteConnections.mutateAsync(null)
-  })
+  // The list's context menu asks through the toolbar's button.
+  const closeConnectionsRef = useRef<CloseConnectionsHandle>(null)
 
   const canCloseAll = scope !== 'closed' && canProxy
 
@@ -274,7 +273,16 @@ function RouteComponent() {
       onSelectionChange={handleSelectionChange}
       search={search}
       onSearchChange={setSearch}
-      onCloseAll={canCloseAll ? handleCloseAllConnections : undefined}
+      closeAction={
+        canCloseAll && (
+          <CloseConnections
+            ref={closeConnectionsRef}
+            search={deferredSearch}
+            proxy={proxy}
+            filters={filters}
+          />
+        )
+      }
     />
   )
 
@@ -330,10 +338,14 @@ function RouteComponent() {
 
                       <RegisterContextMenuContent>
                         <ContextMenuItem
-                          onSelect={() => handleCloseAllConnections()}
+                          onSelect={() => closeConnectionsRef.current?.ask()}
                         >
                           <CloseRounded />
-                          <span>{m.connections_close_all_connections()}</span>
+                          <span>
+                            {deferredSearch || proxy || filters.length > 0
+                              ? m.connections_close_filtered()
+                              : m.connections_close_all_connections()}
+                          </span>
                         </ContextMenuItem>
                       </RegisterContextMenuContent>
                     </RegisterContextMenu>

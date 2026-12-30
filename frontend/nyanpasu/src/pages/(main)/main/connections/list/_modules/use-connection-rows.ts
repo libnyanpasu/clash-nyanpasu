@@ -184,7 +184,13 @@ export function useActiveConnectionRows({
   // Without the history nothing is known to match: not an empty result.
   const unavailable = filtered && mockNow === null && ids.isError
 
-  return { connections, rows, loading, unavailable }
+  // Every live connection, whatever the filters narrow.
+  const total =
+    mockNow === null
+      ? (details?.connections?.length ?? 0)
+      : mockActiveConnections(mockNow).length
+
+  return { connections, rows, total, loading, unavailable }
 }
 
 /** The closed connections of the selection, a page at a time. */

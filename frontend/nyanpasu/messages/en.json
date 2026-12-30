@@ -1931,6 +1931,24 @@
   "connections_close_all_connections": "Close All Connections",
   "connections_empty_message": "No connections found",
   "connections_close_connection": "Close Connection",
+  "connections_close_all": "Close all",
+  "connections_close_count": "Close {count}",
+  "connections_close_filtered": "Close filtered connections",
+  "connections_close_confirm_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Close {count} connection?",
+        "countPlural=other": "Close {count} connections?"
+      }
+    }
+  ],
+  "connections_close_confirm_filtered": "Only connections matching the current search and filters are closed. Downloads in progress will be interrupted.",
+  "connections_close_confirm_all": "Downloads in progress will be interrupted.",
+  "connections_close_confirm_instead": "Close all {count} instead",
+  "connections_close_failed": "{failed} of {total} connections could not be closed",
+  "connections_close_all_failed": "Could not close the connections",
   "connections_view_details": "Details",
   "connections_detail_empty": "Select a connection to see its details",
   "connections_locate_rule": "Show rule",

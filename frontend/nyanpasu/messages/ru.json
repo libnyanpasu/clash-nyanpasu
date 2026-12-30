@@ -1927,6 +1927,26 @@
   "connections_close_all_connections": "Закрыть все соединения",
   "connections_empty_message": "Не найдено ни одного соединения",
   "connections_close_connection": "Закрыть соединение",
+  "connections_close_all": "Закрыть все",
+  "connections_close_count": "Закрыть {count}",
+  "connections_close_filtered": "Закрыть отфильтрованные соединения",
+  "connections_close_confirm_title": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Закрыть {count} соединение?",
+        "countPlural=few": "Закрыть {count} соединения?",
+        "countPlural=many": "Закрыть {count} соединений?",
+        "countPlural=other": "Закрыть {count} соединения?"
+      }
+    }
+  ],
+  "connections_close_confirm_filtered": "Будут закрыты только соединения, подходящие под текущий поиск и фильтры. Текущие загрузки прервутся.",
+  "connections_close_confirm_all": "Текущие загрузки прервутся.",
+  "connections_close_confirm_instead": "Закрыть все ({count})",
+  "connections_close_failed": "Не удалось закрыть соединения: {failed} из {total}",
+  "connections_close_all_failed": "Не удалось закрыть соединения",
   "connections_view_details": "Просмотреть детали",
   "connections_detail_empty": "Выберите соединение, чтобы увидеть подробности",
   "connections_locate_rule": "Показать правило",

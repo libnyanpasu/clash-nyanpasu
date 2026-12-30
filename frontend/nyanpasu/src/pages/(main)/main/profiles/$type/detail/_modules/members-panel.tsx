@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@nyanpasu/ui/select'
+import LeaveDialog from '@/components/leave-dialog'
 import { useUnsavedDraft } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { WHOLE_ITEM_DRAG_SENSORS } from '@/utils/dnd-sensors'
@@ -31,7 +32,6 @@ import { type DuplicateNamePolicy } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { useBlocker } from '@tanstack/react-router'
 import { RowAction } from '../../../_modules/compact-controls'
-import LeaveDialog from '../../../_modules/leave-dialog'
 import {
   StageLabel,
   StepGroup,

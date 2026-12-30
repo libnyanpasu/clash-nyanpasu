@@ -6,6 +6,7 @@ import {
   useExperimentalThemeContext,
   type ThemeOptions,
 } from '@/components/providers/theme-provider'
+import { UnsavedLeaveGuard } from '@/components/unsaved-leave-guard'
 import { m } from '@/paraglide/messages'
 import { reportSettingFailure } from '@/utils/setting-failure'
 import { useSystemAccentColor, useThemes } from '@nyanpasu/query'
@@ -138,6 +139,15 @@ function RouteComponent() {
           applying={applying}
           onDiscard={() => setEdits(null)}
           onApply={handleApply}
+        />
+
+        <UnsavedLeaveGuard
+          dirty={dirty}
+          saving={applying}
+          title={m.settings_user_interface_theme_leave_title()}
+          description={m.settings_user_interface_theme_leave_description()}
+          saveLabel={m.common_apply()}
+          onSave={handleApply}
         />
       </ReadOnlyScope>
     </>

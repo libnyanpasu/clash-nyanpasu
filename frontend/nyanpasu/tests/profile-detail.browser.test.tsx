@@ -838,7 +838,7 @@ test('closing or switching the panel with unapplied changes asks first', async (
       name: m.profile_transform_library_toggle({ name }),
       exact: true,
     })
-  const dialogTitle = () => page.getByText(m.profile_leave_title())
+  const dialogTitle = () => page.getByText(m.unsaved_leave_title())
   const apply = () =>
     page.getByRole('button', { name: m.common_apply(), exact: true })
 
@@ -850,7 +850,7 @@ test('closing or switching the panel with unapplied changes asks first', async (
   await page.getByRole('button', { name: m.common_close() }).click()
   await expect.element(dialogTitle()).toBeVisible()
   expect(search().panel).toBe('transforms')
-  await page.getByRole('button', { name: m.profile_leave_stay() }).click()
+  await page.getByRole('button', { name: m.unsaved_leave_stay() }).click()
   await expect.element(dialogTitle()).not.toBeInTheDocument()
   expect(search().panel).toBe('transforms')
   await expect.element(apply()).toBeVisible()
@@ -861,12 +861,12 @@ test('closing or switching the panel with unapplied changes asks first', async (
   await panelEntry(container, 'sync')!.click()
   await expect.element(dialogTitle()).toBeVisible()
   expect(search().panel).toBe('transforms')
-  await page.getByRole('button', { name: m.profile_leave_stay() }).click()
+  await page.getByRole('button', { name: m.unsaved_leave_stay() }).click()
   await expect.element(dialogTitle()).not.toBeInTheDocument()
 
   // Leaving discards the draft, and the panel opens fresh.
   await page.getByRole('button', { name: m.common_close() }).click()
-  await page.getByRole('button', { name: m.profile_leave_confirm() }).click()
+  await page.getByRole('button', { name: m.unsaved_leave_confirm() }).click()
   await expect.poll(() => search().panel).toBeUndefined()
   // The panel leaves once it has slid out.
   await expect
@@ -903,5 +903,5 @@ test('a reset draft leaves the panel without a question', async ({
   await expect
     .poll(() => (router.state.location.search as { panel?: string }).panel)
     .toBeUndefined()
-  expect(document.body.textContent).not.toContain(m.profile_leave_title())
+  expect(document.body.textContent).not.toContain(m.unsaved_leave_title())
 })

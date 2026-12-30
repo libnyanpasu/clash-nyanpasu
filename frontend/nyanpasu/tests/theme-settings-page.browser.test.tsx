@@ -4,8 +4,10 @@ import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
 import { ExperimentalThemeProvider } from '@/components/providers/theme-provider'
 import { m } from '@/paraglide/messages'
+import { RouterProvider } from '@tanstack/react-router'
 import { Route } from '../src/pages/(main)/main/settings/nyanpasu/interface/theme/index'
 import { AllPermissions } from './all-permissions'
+import { createPageRouter } from './page-router'
 import { themeCssOf } from './theme-backend'
 
 const backend = vi.hoisted(() => {
@@ -90,9 +92,10 @@ async function renderPage(
   backend.save.mockResolvedValue(undefined)
   notify.mockReset()
 
+  const router = createPageRouter('/theme', ThemePage)
   const view = await render(
     <ExperimentalThemeProvider>
-      <ThemePage />
+      <RouterProvider router={router as never} />
     </ExperimentalThemeProvider>,
     { wrapper: AllPermissions },
   )
@@ -102,6 +105,7 @@ async function renderPage(
 
   return {
     view,
+    router,
     hex: view.getByRole('textbox', {
       name: m.settings_user_interface_theme_color_hex_source(),
     }),
@@ -236,4 +240,29 @@ test('picking the system accent saves following the system', async ({
   await expect
     .poll(() => system.element().getAttribute('aria-checked'))
     .toBe('true')
+})
+
+test('asks before leaving with unapplied theme changes', async ({
+  onTestFinished,
+}) => {
+  const { view, router } = await renderPage(onTestFinished)
+  const path = () => router.state.location.pathname
+
+  await pick(
+    view,
+    m.settings_user_interface_theme_contrast_label(),
+    m.settings_user_interface_theme_contrast_high(),
+  )
+  router.history.push('/elsewhere')
+
+  const dialog = page.getByRole('alertdialog')
+  await expect
+    .element(dialog.getByText(m.settings_user_interface_theme_leave_title()))
+    .toBeInTheDocument()
+  expect(path()).toBe('/theme')
+
+  press(dialog.getByRole('button', { name: m.common_apply() }))
+
+  await expect.poll(path).toBe('/elsewhere')
+  expect(backend.save).toHaveBeenCalledOnce()
 })

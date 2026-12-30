@@ -13,7 +13,10 @@ import { createFileRoute } from '@tanstack/react-router'
 import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
 import ActivityNotificationSwitch from './_modules/activity-notification-switch'
-import SectionOpenBehaviorItems from './_modules/section-open-behavior'
+import {
+  SectionOpenDefaultRow,
+  SectionOpenPagesEntry,
+} from './_modules/section-open-behavior'
 import TrayLeftClickActionSelector from './_modules/tray-left-click-action'
 import TrayMenuModeSelector from './_modules/tray-menu-mode'
 import TrayProxiesSelector from './_modules/tray-proxies-selector'
@@ -51,9 +54,9 @@ function RouteComponent() {
                 data-slot="tray-icon-entry"
               />
 
-              <TrayMenuModeSelector />
-
               <TrayLeftClickActionSelector />
+
+              <TrayMenuModeSelector />
 
               {showsSystemMenu && <TrayProxiesSelector />}
 
@@ -64,7 +67,7 @@ function RouteComponent() {
           </div>
 
           <div data-slot="window-settings-container">
-            <SettingsLabel>{m.settings_nyanpasu_window_close()}</SettingsLabel>
+            <SettingsLabel>{m.settings_nyanpasu_window()}</SettingsLabel>
 
             <SettingsGroup>
               <WindowCloseBehaviorCards
@@ -72,24 +75,20 @@ function RouteComponent() {
                   trayMenuMode === 'webview' || trayMenuMode === 'slint'
                 }
               />
+
+              <PlatformDesktop>
+                <SectionOpenDefaultRow />
+
+                <SectionOpenPagesEntry />
+              </PlatformDesktop>
             </SettingsGroup>
           </div>
-
-          <PlatformDesktop>
-            <div data-slot="section-open-settings-container">
-              <SettingsLabel>{m.section_open_title()}</SettingsLabel>
-
-              <SettingsGroup>
-                <SectionOpenBehaviorItems />
-              </SettingsGroup>
-            </div>
-          </PlatformDesktop>
         </div>
       </ReadOnlyScope>
 
       <RequireCapability command="set_activity_notifications">
         <div className="px-4 pb-4">
-          <SettingsLabel>{m.activity_title()}</SettingsLabel>
+          <SettingsLabel>{m.settings_nyanpasu_notifications()}</SettingsLabel>
           <SettingsGroup>
             <ActivityNotificationSwitch />
           </SettingsGroup>

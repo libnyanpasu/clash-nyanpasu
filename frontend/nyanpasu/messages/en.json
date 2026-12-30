@@ -1230,7 +1230,8 @@
   "settings_nyanpasu_activity_notifications": "Send system notifications when the window is hidden",
   "settings_nyanpasu_activity_notifications_description": "Includes minimized windows. Allow notifications in system settings. Unavailable in the portable Windows version.",
   "settings_nyanpasu_activity_notifications_failed": "Couldn’t save the notification setting. Try again.",
-  "settings_nyanpasu_window_close": "Close Windows",
+  "settings_nyanpasu_window": "Windows",
+  "settings_nyanpasu_notifications": "Notifications",
   "settings_nyanpasu_window_close_global": "Close Windows By Default",
   "settings_nyanpasu_window_close_main": "Main Window",
   "settings_nyanpasu_window_close_editor": "Editor Windows",
@@ -1239,13 +1240,25 @@
   "settings_nyanpasu_window_close_hide": "Hide (Reopen Faster)",
   "settings_nyanpasu_window_close_inherit": "Follow Default ({behavior})",
   "settings_nyanpasu_window_close_description": "A hidden window or tray menu opens again faster but keeps using memory. A setting applies the next time it is closed.",
-  "section_open_title": "Navigation Pages",
+  "section_open_title": "Page Windows",
   "section_open_global": "Open Pages By Default",
   "section_open_description": "New Window opens the page in its own window when you click it. As Last Time brings back the pages that were in their own windows when you quit.",
   "section_open_main": "Main Window",
   "section_open_window": "New Window",
   "section_open_last": "As Last Time",
   "section_open_inherit": "Follow Default ({behavior})",
+  "section_open_pages": "Set pages individually",
+  "section_open_pages_differ": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} page differs from the default",
+        "countPlural=other": "{count} pages differ from the default"
+      }
+    }
+  ],
+  "section_open_pages_default": "All pages follow the default",
   "section_window_open": "Open in New Window",
   "section_window_open_in_main": "Open in Main Window",
   "section_window_default": "Open By Default",

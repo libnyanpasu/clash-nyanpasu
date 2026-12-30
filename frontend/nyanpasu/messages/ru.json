@@ -1218,7 +1218,8 @@
   "settings_nyanpasu_activity_notifications": "Отправлять системные уведомления, когда окно скрыто",
   "settings_nyanpasu_activity_notifications_description": "В том числе при свёрнутом окне. Разрешите уведомления в настройках системы. В переносной версии для Windows они недоступны.",
   "settings_nyanpasu_activity_notifications_failed": "Не удалось сохранить настройку уведомлений. Повторите попытку.",
-  "settings_nyanpasu_window_close": "Закрытие окон",
+  "settings_nyanpasu_window": "Окна",
+  "settings_nyanpasu_notifications": "Уведомления",
   "settings_nyanpasu_window_close_global": "Способ закрытия по умолчанию",
   "settings_nyanpasu_window_close_main": "Главное окно",
   "settings_nyanpasu_window_close_editor": "Окна редактора",
@@ -1227,13 +1228,27 @@
   "settings_nyanpasu_window_close_hide": "Скрыть (быстрее открывается снова)",
   "settings_nyanpasu_window_close_inherit": "Как по умолчанию ({behavior})",
   "settings_nyanpasu_window_close_description": "Скрытое окно или меню трея открывается снова быстрее, но продолжает занимать память. Настройка применяется при следующем закрытии.",
-  "section_open_title": "Открытие страниц навигации",
+  "section_open_title": "Окна страниц",
   "section_open_global": "Способ открытия по умолчанию",
   "section_open_description": "«Новое окно» открывает страницу в отдельном окне по нажатию. «Как в прошлый раз» возвращает страницы, которые были в отдельных окнах при выходе, на прежнее место и с прежним размером.",
   "section_open_main": "Главное окно",
   "section_open_window": "Новое окно",
   "section_open_last": "Как в прошлый раз",
   "section_open_inherit": "По умолчанию ({behavior})",
+  "section_open_pages": "Настроить отдельные страницы",
+  "section_open_pages_differ": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} страница отличается от общей настройки",
+        "countPlural=few": "{count} страницы отличаются от общей настройки",
+        "countPlural=many": "{count} страниц отличаются от общей настройки",
+        "countPlural=other": "{count} страницы отличаются от общей настройки"
+      }
+    }
+  ],
+  "section_open_pages_default": "Все страницы следуют общей настройке",
   "section_window_open": "Открыть в новом окне",
   "section_window_open_in_main": "Открыть в главном окне",
   "section_window_default": "Способ открытия",

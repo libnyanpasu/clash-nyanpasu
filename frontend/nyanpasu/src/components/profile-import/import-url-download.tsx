@@ -69,7 +69,8 @@ export function ImportUrlProxyRetry({ onClick }: { onClick: () => void }) {
     <Button
       type="button"
       variant="tonal"
-      className="mt-3 self-start"
+      // Long labels wrap in a narrow window.
+      className="mt-3 h-auto min-h-10 max-w-full self-start py-2 whitespace-normal"
       onClick={onClick}
     >
       {m.profile_import_url_retry_with_system_proxy()}

@@ -479,6 +479,7 @@ test('New transform opens the create dialog', async ({ onTestFinished }) => {
   await ui.view
     .getByRole('button', { name: m.profile_create_transform_title() })
     .click()
+  await page.getByRole('menuitem', { name: m.profile_source_local() }).click()
 
   await expect.element(page.getByRole('dialog')).toBeVisible()
 })

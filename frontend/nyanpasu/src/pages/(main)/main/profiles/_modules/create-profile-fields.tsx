@@ -9,13 +9,12 @@ import {
   FileDropZoneLoading,
   FileDropZonePlaceholder,
 } from '@nyanpasu/ui/file-drop-zone'
-import { Input, NumericInput } from '@nyanpasu/ui/input'
+import { Input } from '@nyanpasu/ui/input'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
-import { SwitchItem } from '@nyanpasu/ui/switch'
 import { m } from '@/paraglide/messages'
 import { pickFile } from '@/utils/file-picker'
 import { formatBytes } from '@/utils/format-bytes'
@@ -31,8 +30,6 @@ const FieldHint = ({ children }: { children: ReactNode }) => (
 
 export const MetadataFields = () => {
   const { control } = useFormContext<FormValues>()
-  const source = useWatch({ control, name: 'source' })
-  const kind = useWatch({ control, name: 'kind' })
 
   return (
     <>
@@ -40,17 +37,11 @@ export const MetadataFields = () => {
         control={control}
         name="name"
         render={({ field }) => (
-          <div className="space-y-2">
-            <Input
-              variant="outlined"
-              label={m.profile_form_name_label()}
-              {...field}
-            />
-
-            {source === 'remote' && kind !== 'composition' && (
-              <FieldHint>{m.profile_remote_name_hint()}</FieldHint>
-            )}
-          </div>
+          <Input
+            variant="outlined"
+            label={m.profile_form_name_label()}
+            {...field}
+          />
         )}
       />
 
@@ -63,90 +54,6 @@ export const MetadataFields = () => {
             label={m.profile_form_desc_label()}
             {...field}
           />
-        )}
-      />
-    </>
-  )
-}
-
-export const RemoteFields = () => {
-  const { control } = useFormContext<FormValues>()
-
-  return (
-    <>
-      <Controller
-        control={control}
-        name="url"
-        render={({ field, fieldState }) => (
-          <div className="space-y-2">
-            <Input
-              variant="outlined"
-              label={m.profile_form_url_label()}
-              {...field}
-            />
-
-            <FieldError message={fieldState.error?.message} />
-          </div>
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="option.user_agent"
-        render={({ field }) => (
-          <Input
-            variant="outlined"
-            label={m.profile_form_option_user_agent_label()}
-            {...field}
-          />
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="option.update_interval"
-        render={({ field, fieldState }) => (
-          <div className="space-y-2">
-            <NumericInput
-              variant="outlined"
-              label={m.profile_form_option_update_interval_label()}
-              min={1}
-              step={1}
-              {...field}
-            />
-
-            <FieldHint>
-              {m.profile_form_option_update_interval_placeholder()}
-            </FieldHint>
-
-            <FieldError message={fieldState.error?.message} />
-          </div>
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="option.with_proxy"
-        render={({ field }) => (
-          <SwitchItem
-            checked={field.value}
-            onCheckedChange={(checked) => field.onChange(checked)}
-          >
-            <span>{m.profile_with_proxy_label()}</span>
-          </SwitchItem>
-        )}
-      />
-
-      <Controller
-        control={control}
-        name="option.self_proxy"
-        render={({ field }) => (
-          <SwitchItem
-            checked={field.value}
-            onCheckedChange={(checked) => field.onChange(checked)}
-          >
-            <span>{m.profile_self_proxy_label()}</span>
-          </SwitchItem>
         )}
       />
     </>

@@ -15,7 +15,6 @@ import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
-import { useImportUrl } from '@/components/profile-import/import-url-provider'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -33,7 +32,6 @@ import {
   ExternalFileField,
   LocalFileField,
   MetadataFields,
-  RemoteFields,
 } from './create-profile-fields'
 import {
   CONFIG_KINDS,
@@ -49,10 +47,14 @@ import {
   type FormValues,
 } from './create-profile-schema'
 
-const SOURCE_LABELS = {
-  remote: () => m.profile_source_remote(),
-  local: () => m.profile_source_local(),
-  external: () => m.profile_source_external(),
+const CONFIG_TITLES = {
+  local: () => m.profile_create_local_title(),
+  external: () => m.profile_create_external_title(),
+} satisfies Record<CreateSource, () => string>
+
+const TRANSFORM_TITLES = {
+  local: () => m.profile_create_local_transform_title(),
+  external: () => m.profile_create_external_transform_title(),
 } satisfies Record<CreateSource, () => string>
 
 // Materialization rewrites the managed path to `{uid}.{ext}` on add.
@@ -71,8 +73,7 @@ export default function CreateProfileModal({
 }) {
   const { open, setOpen } = useDialog()
 
-  const { create, patchMetadata } = useProfileMutations()
-  const importUrl = useImportUrl()
+  const { create } = useProfileMutations()
 
   const isConfig = (CONFIG_KINDS as readonly CreateKind[]).includes(kind)
 
@@ -94,45 +95,6 @@ export default function CreateProfileModal({
     (CONFIG_KINDS as readonly CreateKind[]).includes(valueKind)
       ? (folder ?? null)
       : null
-
-  /** The import dialog decides the kind; resolves false when it is cancelled. */
-  const createRemote = async (values: FormValues) => {
-    const uid = await importUrl({
-      url: values.url,
-      // Empty keeps the name derived server-side and synced from the
-      // subscription.
-      name: values.name.trim() || null,
-      option: {
-        user_agent: values.option.user_agent || null,
-        with_proxy: values.option.with_proxy,
-        self_proxy: values.option.self_proxy,
-        update_interval_minutes: values.option.update_interval,
-      },
-      folder: folder ?? null,
-    })
-    if (uid === null) {
-      return false
-    }
-
-    // The profile exists once import returns, so a failed desc patch must not
-    // be reported as a create failure (retrying would import a duplicate).
-    if (values.desc) {
-      try {
-        await patchMetadata.mutateAsync({
-          uid,
-          patch: { name: null, desc: values.desc },
-        })
-      } catch (error) {
-        message(
-          m.profile_import_rename_failed_message({
-            error: formatError(error),
-          }),
-          { title: 'Warning', kind: 'warning', error },
-        )
-      }
-    }
-    return true
-  }
 
   const createManual = async (values: FormValues) => {
     const metadata = { name: fallbackName(values), desc: values.desc || null }
@@ -189,13 +151,7 @@ export default function CreateProfileModal({
     'create-profile',
     form.handleSubmit(async (values) => {
       try {
-        if (values.kind !== 'composition' && values.source === 'remote') {
-          if (!(await createRemote(values))) {
-            return
-          }
-        } else {
-          await createManual(values)
-        }
+        await createManual(values)
 
         setOpen(false)
       } catch (error) {
@@ -209,15 +165,13 @@ export default function CreateProfileModal({
 
   const handleSubmit = useLockFn(blockTask.execute)
 
-  const kinds = isConfig ? CONFIG_KINDS : TRANSFORM_KINDS
-
   return (
     <DialogContent dismissible={!blockTask.isPending} surfaceClassName="w-96">
       <DialogHeader>
         <DialogTitle>
-          {isConfig
-            ? m.profile_create_config_title()
-            : m.profile_create_transform_title()}
+          {currentKind === 'composition'
+            ? m.profile_create_composition_title()
+            : (isConfig ? CONFIG_TITLES : TRANSFORM_TITLES)[currentSource]()}
         </DialogTitle>
       </DialogHeader>
 
@@ -225,9 +179,8 @@ export default function CreateProfileModal({
         <ScrollArea className="max-h-[80dvh]" fade="vertical">
           <FormProvider {...form}>
             <div className="space-y-4 px-4 py-2">
-              {/* A remote kind is confirmed after the download. */}
-              {(currentSource !== 'remote' ||
-                currentKind === 'composition') && (
+              {/* A config's kind is picked by the entry that opened this. */}
+              {!isConfig && (
                 <SegmentedButton
                   size="sm"
                   value={currentKind}
@@ -241,7 +194,7 @@ export default function CreateProfileModal({
                     }
                   }}
                 >
-                  {kinds.map((item) => (
+                  {TRANSFORM_KINDS.map((item) => (
                     <SegmentedButtonItem key={item} value={item}>
                       {KIND_LABELS[item]()}
                     </SegmentedButtonItem>
@@ -249,36 +202,15 @@ export default function CreateProfileModal({
                 </SegmentedButton>
               )}
 
-              {currentKind !== 'composition' && (
-                <SegmentedButton
-                  size="sm"
-                  value={currentSource}
-                  onValueChange={(value) => {
-                    if (value) {
-                      form.setValue('source', value as CreateSource)
-                      form.clearErrors()
-                    }
-                  }}
-                >
-                  {(['remote', 'local', 'external'] as const).map((item) => (
-                    <SegmentedButtonItem key={item} value={item}>
-                      {SOURCE_LABELS[item]()}
-                    </SegmentedButtonItem>
-                  ))}
-                </SegmentedButton>
-              )}
-
-              <MetadataFields />
-
               {currentKind === 'composition' ? (
                 <CompositionMembersField />
-              ) : currentSource === 'remote' ? (
-                <RemoteFields />
               ) : currentSource === 'local' ? (
                 <LocalFileField disabled={blockTask.isPending} />
               ) : (
                 <ExternalFileField disabled={blockTask.isPending} />
               )}
+
+              <MetadataFields />
             </div>
           </FormProvider>
         </ScrollArea>

@@ -156,11 +156,18 @@ impl PortableStatePort for FakePortable {
                 }
             }
         }
+        let mut document = Vec::new();
+        if matches!(capture, ProfileCapture::RestoreCatalog) {
+            use nyanpasu_persistence::format::Format as _;
+            nyanpasu_migration::modules::profiles::ProfilesFormat::default()
+                .serialize(&mut document, &state.profiles, None)
+                .unwrap();
+        }
         Ok(CommittedProfiles {
             state: state.profiles.clone(),
             version: Version::new(state.version),
             files,
-            document: Vec::new(),
+            document,
         })
     }
 
@@ -336,7 +343,11 @@ impl SyncFilePort for FakeFiles {
 struct NoSnapshots;
 
 impl SyncSnapshotPort for NoSnapshots {
-    fn capture(&self, _items: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
+    fn capture(
+        &self,
+        _items: &BTreeMap<LogicalPath, Vec<u8>>,
+        _keep: Option<&str>,
+    ) -> Result<String, ApplyError> {
         Ok("test".to_owned())
     }
 
@@ -559,7 +570,7 @@ async fn application_restore_does_not_read_an_unrelated_managed_file() {
     let snapshot = device
         .ports
         .snapshots
-        .capture(&BTreeMap::from([(key, bytes)]))
+        .capture(&BTreeMap::from([(key, bytes)]), None)
         .unwrap();
     super::engine::restore_snapshot(&device.ports, &snapshot)
         .await
@@ -572,6 +583,153 @@ async fn application_restore_does_not_read_an_unrelated_managed_file() {
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );
+}
+
+/// A device whose snapshots are real, with one profile file and a theme on disk.
+fn restoring_device(vault: &MemoryRemoteStore) -> (Device, Arc<FakeFiles>) {
+    use nyanpasu_config::application::ThemeMode;
+
+    let mut device = Device::new(vault, "restorer");
+    let files = Arc::new(FakeFiles::default());
+    *device.portable.owned_files.lock().unwrap() = Some(files.clone());
+    device.ports.files = files.clone();
+    device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
+        &device.ports.paths,
+    ));
+    device.add_local_profile_with_content("a.yaml", b"new\n");
+    device.set_theme(ThemeMode::Light);
+    files.text.lock().unwrap().insert(
+        LogicalPath::parse(super::APPLICATION_ITEM).unwrap(),
+        application_bytes(ThemeMode::Light),
+    );
+    (device, files)
+}
+
+fn application_bytes(theme_mode: nyanpasu_config::application::ThemeMode) -> Vec<u8> {
+    use nyanpasu_persistence::format::Format as _;
+
+    let document = NyanpasuAppConfig {
+        theme_mode,
+        ..Default::default()
+    };
+    let mut bytes = Vec::new();
+    nyanpasu_migration::modules::application::ApplicationFormat::default()
+        .serialize(&mut bytes, &document, None)
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn a_restore_snapshots_what_it_replaces_so_it_can_be_undone() {
+    use nyanpasu_config::application::ThemeMode;
+
+    let vault = store();
+    let (device, _files) = restoring_device(&vault);
+    let snapshots = crate::client::sync::FsSnapshotPort::new(&device.ports.paths);
+    let application = LogicalPath::parse(super::APPLICATION_ITEM).unwrap();
+    let file = LogicalPath::parse("profiles/a.yaml").unwrap();
+    let older = device
+        .ports
+        .snapshots
+        .capture(
+            &BTreeMap::from([
+                (application.clone(), application_bytes(ThemeMode::Dark)),
+                (file.clone(), b"old\n".to_vec()),
+            ]),
+            None,
+        )
+        .unwrap();
+
+    super::engine::restore_snapshot(&device.ports, &older)
+        .await
+        .unwrap();
+
+    assert_eq!(device.theme(), ThemeMode::Dark);
+    assert_eq!(device.read_file("a.yaml").unwrap(), b"old\n");
+    let taken = snapshots
+        .list()
+        .into_iter()
+        .find(|snapshot| snapshot.id != older)
+        .expect("a snapshot of the replaced values");
+    assert_eq!(taken.items, [application, file]);
+
+    super::engine::restore_snapshot(&device.ports, &taken.id)
+        .await
+        .unwrap();
+
+    assert_eq!(device.theme(), ThemeMode::Light);
+    assert_eq!(device.read_file("a.yaml").unwrap(), b"new\n");
+}
+
+#[tokio::test]
+async fn restoring_the_catalog_snapshots_the_files_it_can_drop() {
+    let vault = store();
+    let (device, _files) = restoring_device(&vault);
+    let snapshots = crate::client::sync::FsSnapshotPort::new(&device.ports.paths);
+    let catalog = LogicalPath::parse(super::PROFILES_ITEM).unwrap();
+    let empty = device
+        .ports
+        .snapshots
+        .capture(&BTreeMap::from([(catalog.clone(), Vec::new())]), None)
+        .unwrap();
+
+    super::engine::restore_snapshot(&device.ports, &empty)
+        .await
+        .unwrap();
+
+    let taken = snapshots
+        .list()
+        .into_iter()
+        .find(|snapshot| snapshot.id != empty)
+        .expect("a snapshot of the replaced values");
+    let file = LogicalPath::parse("profiles/a.yaml").unwrap();
+    assert_eq!(taken.items, [catalog, file.clone()]);
+    assert_eq!(snapshots.load(&taken.id).unwrap()[&file], b"new\n");
+}
+
+/// Holds one snapshot and cannot take another.
+struct FullDisk(BTreeMap<LogicalPath, Vec<u8>>);
+
+impl SyncSnapshotPort for FullDisk {
+    fn capture(
+        &self,
+        _pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+        _keep: Option<&str>,
+    ) -> Result<String, ApplyError> {
+        Err(ApplyError::File {
+            path: "snapshots".to_owned(),
+            reason: "no space left".to_owned(),
+        })
+    }
+
+    fn load(&self, _snapshot_id: &str) -> Result<BTreeMap<LogicalPath, Vec<u8>>, ApplyError> {
+        Ok(self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_restored_when_the_current_values_cannot_be_snapshotted() {
+    use nyanpasu_config::application::ThemeMode;
+
+    let vault = store();
+    let (mut device, _files) = restoring_device(&vault);
+    device.ports.snapshots = Arc::new(FullDisk(BTreeMap::from([
+        (
+            LogicalPath::parse(super::APPLICATION_ITEM).unwrap(),
+            application_bytes(ThemeMode::Dark),
+        ),
+        (
+            LogicalPath::parse("profiles/a.yaml").unwrap(),
+            b"old\n".to_vec(),
+        ),
+    ])));
+
+    super::engine::restore_snapshot(&device.ports, "older")
+        .await
+        .unwrap_err();
+
+    assert_eq!(device.theme(), ThemeMode::Light);
+    assert_eq!(device.read_file("a.yaml").unwrap(), b"new\n");
 }
 
 #[tokio::test]
@@ -596,7 +754,7 @@ async fn icon_restore_skips_an_unreadable_profile_tree() {
     let snapshot = device
         .ports
         .snapshots
-        .capture(&BTreeMap::from([(key, b"snapshot icon".to_vec())]))
+        .capture(&BTreeMap::from([(key, b"snapshot icon".to_vec())]), None)
         .unwrap();
 
     super::engine::restore_snapshot(&device.ports, &snapshot)
@@ -844,7 +1002,11 @@ struct RecordingSnapshots {
 }
 
 impl SyncSnapshotPort for RecordingSnapshots {
-    fn capture(&self, pre_images: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
+    fn capture(
+        &self,
+        pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+        _keep: Option<&str>,
+    ) -> Result<String, ApplyError> {
         *self.captured.lock().unwrap() = Some(pre_images.clone());
         Ok("cycle-test".to_owned())
     }

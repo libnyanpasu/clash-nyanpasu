@@ -260,6 +260,46 @@ test('recovery stays visible while snapshots trigger a settings refetch', async 
     .toBeVisible()
 })
 
+test('restoring a snapshot asks first and says what it replaces', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_status: () => SYNCED,
+    get_sync_settings: () => RUNNING,
+    list_sync_snapshots: () => [
+      {
+        ...SNAPSHOTS[0],
+        items: ['app/profiles', 'profiles/a.yaml', 'profiles/b.yaml'],
+      },
+    ],
+    restore_sync_snapshot: () => null,
+  })
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+
+  const dialog = view.getByRole('dialog')
+  await expect
+    .element(dialog.getByText(m.settings_sync_restore_profiles()))
+    .toBeVisible()
+  await expect.element(dialog.getByText('a.yaml, b.yaml')).toBeVisible()
+  expect(dialog.getByText(m.settings_sync_restore_icons()).query()).toBeNull()
+
+  await dialog.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  expect(calls(testRpc, 'restore_sync_snapshot')).toHaveLength(0)
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_restore() })
+    .click()
+
+  await expect
+    .poll(() => calls(testRpc, 'restore_sync_snapshot')[0]?.[1])
+    .toEqual({ snapshotId: SNAPSHOTS[0].id })
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+})
+
 const calls = (
   testRpc: Awaited<ReturnType<typeof mount>>['testRpc'],
   method: string,

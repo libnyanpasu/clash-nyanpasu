@@ -656,22 +656,35 @@ async fn capture_and_store_snapshot(
     plan: &Plan,
     scan: &Scan,
 ) -> Result<(), CycleError> {
-    enum Source {
-        Captured(Option<Vec<u8>>),
-        Document,
-    }
     let mut targets = Vec::new();
     for item in &plan.items {
         if item.local_change(&scan.local).is_none() {
             continue;
         }
         let source = match item.logical.as_str() {
-            PROFILES_ITEM => Source::Captured(Some(scan.profile_document.clone())),
-            APPLICATION_ITEM | CLASH_ITEM => Source::Document,
-            _ => Source::Captured(scan.objects.get(&item.logical).cloned()),
+            PROFILES_ITEM => PreImage::Captured(Some(scan.profile_document.clone())),
+            APPLICATION_ITEM | CLASH_ITEM => PreImage::Document,
+            _ => PreImage::Captured(scan.objects.get(&item.logical).cloned()),
         };
         targets.push((item.logical.clone(), source));
     }
+    store_snapshot(ports, targets, None).await
+}
+
+/// Where the current bytes of one item come from.
+enum PreImage {
+    /// Already read under its owner's guard; `None` when it does not exist.
+    Captured(Option<Vec<u8>>),
+    /// A configuration document, read from disk.
+    Document,
+}
+
+/// Snapshots the current bytes of `targets`, keeping the snapshot `keep`.
+async fn store_snapshot(
+    ports: &SyncPorts,
+    targets: Vec<(LogicalPath, PreImage)>,
+    keep: Option<String>,
+) -> Result<(), CycleError> {
     if targets.is_empty() {
         return Ok(());
     }
@@ -682,8 +695,8 @@ async fn capture_and_store_snapshot(
             let mut pre_images = BTreeMap::new();
             for (logical, source) in targets {
                 let bytes = match source {
-                    Source::Captured(bytes) => bytes,
-                    Source::Document => Some(
+                    PreImage::Captured(bytes) => bytes,
+                    PreImage::Document => Some(
                         files
                             .read_document(&logical)
                             .context(ApplySnafu)?
@@ -695,7 +708,9 @@ async fn capture_and_store_snapshot(
                 }
             }
             if !pre_images.is_empty() {
-                snapshots.capture(&pre_images).context(ApplySnafu)?;
+                snapshots
+                    .capture(&pre_images, keep.as_deref())
+                    .context(ApplySnafu)?;
             }
             Ok::<_, CycleError>(())
         })

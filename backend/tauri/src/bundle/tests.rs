@@ -495,13 +495,25 @@ fn release_channel_never_downgrades_beta_when_returning_to_stable() {
         )
         .unwrap();
         assert_eq!(
-            is_newer_release(ReleaseChannel::Stable, &local, &remote, now),
+            is_newer_in_feed(
+                ReleaseChannel::Stable,
+                ReleaseChannel::Stable,
+                &local,
+                &remote,
+                now
+            ),
             expected,
             "{version}"
         );
     }
     let remote = serde_json::from_value(json!({ "version": "2.1.0-beta.10", "url": "https://example.com/app.zip", "signature": "sig" })).unwrap();
-    assert!(is_newer_release(ReleaseChannel::Beta, &local, &remote, now));
+    assert!(is_newer_in_feed(
+        ReleaseChannel::Beta,
+        ReleaseChannel::Beta,
+        &local,
+        &remote,
+        now
+    ));
 }
 
 #[test]
@@ -513,7 +525,8 @@ fn release_channel_only_nightly_accepts_newer_build_of_same_version() {
     ] {
         let remote = serde_json::from_value(json!({ "version": "2.1.0-alpha+new", "pub_date": date, "url": "https://example.com/app.zip", "signature": "sig" })).unwrap();
         assert_eq!(
-            is_newer_release(
+            is_newer_in_feed(
+                ReleaseChannel::Nightly,
                 ReleaseChannel::Nightly,
                 &local,
                 &remote,
@@ -521,7 +534,8 @@ fn release_channel_only_nightly_accepts_newer_build_of_same_version() {
             ),
             expected
         );
-        assert!(!is_newer_release(
+        assert!(!is_newer_in_feed(
+            ReleaseChannel::Beta,
             ReleaseChannel::Beta,
             &local,
             &remote,

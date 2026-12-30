@@ -744,10 +744,9 @@ impl NyanpasuClient {
         .await
         .context(StartUpdaterSnafu)?;
         let app_config = application.snapshot().state;
+        let update_channel = app_config.update_channel(bundle_metadata.release_channel);
         let app_update_settings = app_update::AppUpdateSettings {
-            channel: app_config
-                .release_channel
-                .unwrap_or(bundle_metadata.release_channel),
+            channel: update_channel,
             sources: app_config.update_sources.clone(),
             auto_check: app_config.enable_auto_check_update,
             auto_download: app_config.enable_auto_download_update,
@@ -773,9 +772,7 @@ impl NyanpasuClient {
                 settings: app_update_settings,
                 supported: app_update_supported,
                 endpoints: app_update::endpoints::update_endpoints(
-                    app_config
-                        .release_channel
-                        .unwrap_or(bundle_metadata.release_channel),
+                    update_channel,
                     bundle_metadata.sourceforge_project,
                 ),
                 bundle_metadata,
@@ -806,7 +803,7 @@ impl NyanpasuClient {
                         mode.service_mode(config.enable_service_mode);
                         preference.notifications(config.enable_activity_notifications);
                         settings_updater.configure(app_update::AppUpdateSettings {
-                            channel: config.release_channel.unwrap_or(installed_channel),
+                            channel: config.update_channel(installed_channel),
                             sources: config.update_sources,
                             auto_check: config.enable_auto_check_update,
                             auto_download: config.enable_auto_download_update,
@@ -1335,9 +1332,10 @@ impl NyanpasuClient {
     pub async fn release_channel(&self) -> Result<ReleaseChannel> {
         Ok(self
             .inner
-            .bundle_metadata
-            .release_channel
-            .resolve(self.inner.application.snapshot().state.release_channel))
+            .application
+            .snapshot()
+            .state
+            .update_channel(self.inner.bundle_metadata.release_channel))
     }
 
     pub fn installed_release_channel(&self) -> ReleaseChannel {
@@ -1396,7 +1394,13 @@ impl NyanpasuClient {
         channel: ReleaseChannel,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
         let mut patch = NyanpasuAppConfig::new_empty_patch();
-        patch.release_channel = Some(Some(channel));
+        if self.installed_release_channel() == ReleaseChannel::Nightly {
+            // A nightly build keeps its channel; another choice is the one it leaves for.
+            patch.nightly_exit_channel =
+                Some((channel != ReleaseChannel::Nightly).then_some(channel));
+        } else {
+            patch.release_channel = Some(Some(channel));
+        }
         self.patch_app_config(patch).await
     }
 

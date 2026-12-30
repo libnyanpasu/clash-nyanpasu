@@ -38,6 +38,36 @@ pub fn is_newer_release(
     }
 }
 
+/// The feeds a check asks, in order, stopping at the first that offers a release. A nightly
+/// build leaving Nightly still takes nightlies while the chosen channel has nothing for it.
+pub fn update_feeds(
+    installed: ReleaseChannel,
+    channel: ReleaseChannel,
+) -> impl Iterator<Item = ReleaseChannel> {
+    let leaving = installed == ReleaseChannel::Nightly && channel != ReleaseChannel::Nightly;
+    std::iter::once(channel).chain(leaving.then_some(ReleaseChannel::Nightly))
+}
+
+/// [`is_newer_release`] for one of the [`update_feeds`] of `channel`.
+///
+/// The extra nightly feed only offers builds of the installed version. Releasing that version
+/// moves the nightly version on, so those builds are older than the release the user waits
+/// for and can be upgraded to it.
+#[must_use]
+pub fn is_newer_in_feed(
+    feed: ReleaseChannel,
+    channel: ReleaseChannel,
+    local: &Version,
+    remote: &Version,
+    build_time: Timestamp,
+    published_at_nanos: Option<i128>,
+) -> bool {
+    let same_version =
+        (local.major, local.minor, local.patch) == (remote.major, remote.minor, remote.patch);
+    (feed == channel || same_version)
+        && is_newer_release(feed, local, remote, build_time, published_at_nanos)
+}
+
 #[must_use]
 pub(super) fn should_recheck_offer(
     saved: &AppUpdateCheckState,
@@ -61,13 +91,16 @@ pub(super) fn should_recheck_offer(
     ) else {
         return false;
     };
-    is_newer_release(
-        settings.channel,
-        &local,
-        &remote,
-        build_time,
-        published_at.map(|date| date.as_nanosecond()),
-    )
+    update_feeds(bundle.release_channel, settings.channel).any(|feed| {
+        is_newer_in_feed(
+            feed,
+            settings.channel,
+            &local,
+            &remote,
+            build_time,
+            published_at.map(|date| date.as_nanosecond()),
+        )
+    })
 }
 
 fn interval(channel: ReleaseChannel) -> Duration {

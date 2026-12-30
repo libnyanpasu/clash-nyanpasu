@@ -83,6 +83,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,
@@ -140,6 +141,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for SystemSettingsPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,
@@ -267,13 +269,14 @@ mod tests {
             ("update_sources", json!([])),
             ("stun_servers", json!([])),
             ("release_channel", json!(null)),
+            ("nightly_exit_channel", json!(null)),
             ("window_close", json!({"global": "hide"})),
             ("section_open", json!({"global": "last"})),
         ]);
         fields
     }
 
-    const REFUSED: [&str; 46] = [
+    const REFUSED: [&str; 47] = [
         "hotkeys",
         "enable_service_mode",
         "enable_activity_notifications",
@@ -305,6 +308,7 @@ mod tests {
         "enable_auto_check_update",
         "enable_auto_download_update",
         "release_channel",
+        "nightly_exit_channel",
         "update_sources",
         "tray_selector_mode",
         "always_on_top",
@@ -356,6 +360,7 @@ mod tests {
             if ![
                 "theme_color",
                 "release_channel",
+                "nightly_exit_channel",
                 "window_close",
                 "section_open",
             ]

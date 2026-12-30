@@ -848,6 +848,69 @@ async fn restart_rechecks_an_offer_but_respects_cooldown_after_up_to_date() {
 }
 
 #[test]
+fn only_a_nightly_build_leaving_nightly_also_asks_the_nightly_feed() {
+    use ReleaseChannel::{Beta, Nightly, Stable};
+    for (installed, channel, feeds) in [
+        (Nightly, Nightly, vec![Nightly]),
+        (Nightly, Beta, vec![Beta, Nightly]),
+        (Nightly, Stable, vec![Stable, Nightly]),
+        (Stable, Nightly, vec![Nightly]),
+        (Beta, Stable, vec![Stable]),
+    ] {
+        assert_eq!(
+            policy::update_feeds(installed, channel).collect::<Vec<_>>(),
+            feeds,
+            "{installed:?} -> {channel:?}"
+        );
+    }
+}
+
+#[test]
+fn leaving_nightly_takes_a_higher_release_or_a_nightly_of_the_installed_version() {
+    use ReleaseChannel::{Beta, Nightly, Stable};
+    let local = semver::Version::parse("2.1.0-alpha+old").unwrap();
+    for (feed, channel, version, offered) in [
+        (Beta, Beta, "2.0.1", false),
+        (Beta, Beta, "2.1.0-beta.1", true),
+        (Stable, Stable, "2.1.0-beta.1", false),
+        (Stable, Stable, "2.1.0", true),
+        (Nightly, Beta, "2.1.0-alpha+new", true),
+        // The base moved, so this build may hold code the awaited release does not.
+        (Nightly, Beta, "2.1.1-alpha+new", false),
+        // Staying on Nightly has no such limit.
+        (Nightly, Nightly, "2.1.1-alpha+new", true),
+    ] {
+        let remote = semver::Version::parse(version).unwrap();
+        assert_eq!(
+            policy::is_newer_in_feed(feed, channel, &local, &remote, Timestamp::UNIX_EPOCH, None),
+            offered,
+            "{version} from {feed:?} for {channel:?}"
+        );
+    }
+}
+
+#[test]
+fn a_saved_nightly_offer_is_rechecked_while_leaving_nightly() {
+    let settings = automatic_settings(ReleaseChannel::Beta);
+    let saved = AppUpdateCheckState {
+        checked_channel: Some(settings.channel),
+        last_successful_check_at: Some(Timestamp::UNIX_EPOCH.to_string()),
+        offer_hint: Some(AppUpdateOfferHint {
+            sources: settings.sources.clone(),
+            version: "2.1.0-alpha+new".into(),
+            published_at: None,
+        }),
+    };
+    let bundle = BundleMetadata {
+        app_version: "2.1.0-alpha+old",
+        build_date: "2026-12-19T00:00:00Z",
+        release_channel: ReleaseChannel::Nightly,
+        ..nyanpasu_contracts::bundle_metadata::TEST_BUNDLE_METADATA
+    };
+    assert!(policy::should_recheck_offer(&saved, &settings, &bundle));
+}
+
+#[test]
 fn an_offer_hint_only_matches_its_channel_and_ordered_sources() {
     let mut settings = automatic_settings(ReleaseChannel::Nightly);
     settings.sources.push(UpdateSource::Nyanpasu);

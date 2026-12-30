@@ -7,12 +7,12 @@ import { z } from 'zod'
 import { Button } from '@nyanpasu/ui/button'
 import { useToast } from '@nyanpasu/ui/toast'
 import { useImportUrl } from '@/components/profile-import/import-url-provider'
+import { subscriptionUrlSchema } from '@/components/profile-import/subscription-url-schema'
 import { m } from '@/paraglide/messages'
 import { message } from '@/utils/notification'
 import { zodResolver } from '@hookform/resolvers/zod'
 import type { FolderId } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { subscriptionUrlSchema } from './subscription-url-schema'
 
 const formSchema = z.object({
   url: subscriptionUrlSchema,

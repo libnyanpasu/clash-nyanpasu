@@ -21,7 +21,9 @@ export const inputContainerVariants = cva(
     'cursor-pointer',
     'px-4 py-4 outline-none',
     // TODO: size variants, fix this
-    'flex h-14 items-center justify-between',
+    // Each height has a matching minimum: `flex-auto` would otherwise let a
+    // short flex column, such as a scrolling dialog body, squash the field.
+    'flex h-14 min-h-14 items-center justify-between',
     'text-on-surface',
   ],
   {
@@ -33,7 +35,7 @@ export const inputContainerVariants = cva(
         ],
         // outlined renders its notched border via inputLabelFieldsetVariants
         outlined: '',
-        underlined: 'h-12 bg-transparent px-0 py-2',
+        underlined: 'h-12 min-h-12 bg-transparent px-0 py-2',
       },
       haveLabel: {
         true: '',
@@ -47,7 +49,7 @@ export const inputContainerVariants = cva(
         // Keep the notched border at top-2 and the floating label at top-0
         // inside the container box so overflow-hidden / scroll ancestors never
         // clip the label.
-        className: 'h-16 pt-2 pb-0',
+        className: 'h-16 min-h-16 pt-2 pb-0',
       },
     ],
     defaultVariants: {

@@ -23,11 +23,17 @@ import { Route as RulesRoute } from '../src/pages/(main)/main/rules/route'
 
 const backend = vi.hoisted(() => ({
   rules: [] as ClashRule[],
+  failed: false,
+  retry: vi.fn(),
 }))
 
 vi.mock('@nyanpasu/query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nyanpasu/query')>()),
-  useClashRules: () => ({ data: { rules: backend.rules } }),
+  useClashRules: () => ({
+    data: backend.failed ? undefined : { rules: backend.rules },
+    isError: backend.failed,
+    refetch: backend.retry,
+  }),
   useClashProxies: () => ({ proxies: { data: { groups: [] } } }),
   useProxyGroupIcons: () => ({}),
   useCurrentProfileUid: () => 'profile',
@@ -126,10 +132,29 @@ async function openRules(distinctGroups = false, width = 1280) {
     </TooltipProvider>,
   )
 
-  await expect.element(view.getByText('rule-0.example')).toBeVisible()
+  if (!backend.failed) {
+    await expect.element(view.getByText('rule-0.example')).toBeVisible()
+  }
 
   return { view, router }
 }
+
+test('a failed rules read offers a keyboard retry', async ({
+  onTestFinished,
+}) => {
+  backend.failed = true
+  onTestFinished(() => {
+    backend.failed = false
+  })
+  const { view } = await openRules()
+  onTestFinished(() => view.unmount())
+
+  const alert = view.getByRole('alert')
+  await expect.element(alert).toBeVisible()
+  alert.getByRole('button').element().focus()
+  await userEvent.keyboard('{Enter}')
+  expect(backend.retry).toHaveBeenCalledOnce()
+})
 
 test('rules surface sorts by connections and jumps to filtered connections', async ({
   onTestFinished,

@@ -107,10 +107,15 @@ const ConnectionDetailsBridge = ({
 }: PropsWithChildren<{
   transport?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
 }>) => {
-  const { state } = useClashWSStatus()
+  const { state, isLoading, error, retry } = useClashWSStatus()
+  let connectorState = state
+  if (isLoading) connectorState = 'connecting'
+  else if (error != null) connectorState = 'disconnected'
+
   return (
     <ClashConnectionDetailsProvider
-      connectorState={state}
+      connectorState={connectorState}
+      retryConnector={retry}
       transport={transport}
     >
       {children}

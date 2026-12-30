@@ -288,17 +288,27 @@ export interface BrowserAdapter {
 }
 
 /**
- * What the document itself can do. A mobile webview has the same abilities; its
- * shell hands links that leave the app to the system browser.
+ * What the document itself can do. Available on every non-unknown surface
+ * except the native desktop Tauri shell, which routes dialogs, links, and
+ * downloads through native desktop commands.
  */
 export function createBrowserAdapter(
-  surface: Surface = detectRuntime().platform.surface,
+  runtimeOrSurface: RuntimeInfo | Surface = detectRuntime(),
 ): BrowserAdapter | null {
+  if (typeof window === 'undefined') return null
+  const runtime: RuntimeInfo =
+    typeof runtimeOrSurface === 'string'
+      ? {
+          platform: { surface: runtimeOrSurface, clientOs: 'unknown' },
+          bridge: runtimeOrSurface === 'desktop' ? 'tauri' : 'none',
+        }
+      : runtimeOrSurface
   if (
-    (surface !== 'browser' && surface !== 'mobile') ||
-    typeof window === 'undefined'
-  )
+    runtime.platform.surface === 'unknown' ||
+    (runtime.platform.surface === 'desktop' && runtime.bridge === 'tauri')
+  ) {
     return null
+  }
   return {
     alert: (message) => window.alert(message),
     confirm: (message) => window.confirm(message),

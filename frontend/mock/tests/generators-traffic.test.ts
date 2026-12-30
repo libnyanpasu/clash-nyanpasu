@@ -7,10 +7,7 @@ import type {
   TrafficScope,
   Usage,
 } from '@nyanpasu/rpc/types'
-import {
-  mockTrafficGroups,
-  mockTrafficReport,
-} from '../src/pages/(main)/main/topology/_modules/mock-traffic'
+import { mockTrafficGroups, mockTrafficReport } from '../src/generators/traffic'
 
 const NOW = 1_700_000_000_000
 

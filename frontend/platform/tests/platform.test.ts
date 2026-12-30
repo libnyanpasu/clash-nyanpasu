@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
+  createBrowserAdapter,
   createWindowAdapter,
   getClientOs,
   matchesPlatform,
@@ -101,5 +102,49 @@ describe('runtime helpers', () => {
     await expect(adapter?.isMaximized()).resolves.toBe(true)
     await adapter?.setAlwaysOnTop(true)
     expect(nativeWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
+  })
+
+  test('provides a browser adapter unless running on desktop with the native Tauri bridge', () => {
+    vi.stubGlobal('window', {
+      alert: vi.fn(),
+      confirm: vi.fn(() => true),
+      location: { assign: vi.fn() },
+      open: vi.fn(),
+      document: { createElement: vi.fn(() => ({ click: vi.fn() })) },
+    })
+    try {
+      expect(
+        createBrowserAdapter({
+          platform: { surface: 'desktop', clientOs: 'windows' },
+          bridge: 'tauri',
+        }),
+      ).toBeNull()
+      expect(
+        createBrowserAdapter({
+          platform: { surface: 'unknown', clientOs: 'unknown' },
+          bridge: 'none',
+        }),
+      ).toBeNull()
+      expect(
+        createBrowserAdapter({
+          platform: { surface: 'desktop', clientOs: 'windows' },
+          bridge: 'none',
+        }),
+      ).not.toBeNull()
+      expect(
+        createBrowserAdapter({
+          platform: { surface: 'mobile', clientOs: 'unknown' },
+          bridge: 'tauri',
+        }),
+      ).not.toBeNull()
+      expect(
+        createBrowserAdapter({
+          platform: { surface: 'browser', clientOs: 'linux' },
+          bridge: 'luci',
+        }),
+      ).not.toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

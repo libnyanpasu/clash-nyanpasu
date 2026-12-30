@@ -1,8 +1,8 @@
 import * as monaco from 'monaco-editor'
 import { useEffect } from 'react'
 import { useExperimentalThemeContext } from '@/components/providers/theme-provider'
+import { createMonacoTheme, monacoThemeName } from '@/utils/monaco-theme'
 import { ThemeMode } from '@nyanpasu/theme'
-import { createMonacoTheme, monacoThemeName } from './monaco-theme'
 
 /**
  * Keeps Monaco drawn in the application theme, following its color and mode,

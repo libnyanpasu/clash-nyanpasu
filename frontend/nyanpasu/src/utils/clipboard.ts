@@ -1,26 +1,28 @@
 import { copyText } from '@nyanpasu/ui/copy-text'
 import { commands } from '@/services/rpc'
-import { detectRuntime, matchesPlatform } from '@nyanpasu/platform'
+import { getRuntime, hasDesktopNativeBridge } from '@/services/runtime'
 
 export const readClipboardText = async () => {
-  const runtime = detectRuntime()
-  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
+  const runtime = getRuntime()
+  if (hasDesktopNativeBridge(runtime)) {
+    return await commands.readClipboardText()
+  }
+  if (runtime.platform.surface !== 'unknown') {
     if (!navigator.clipboard) {
       throw new Error('Reading the clipboard needs a secure context')
     }
     return navigator.clipboard.readText()
   }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Clipboard is unavailable in this runtime')
-  return await commands.readClipboardText()
+  throw new Error('Clipboard is unavailable in this runtime')
 }
 
 export const writeClipboardText = async (text: string) => {
-  const runtime = detectRuntime()
-  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
+  const runtime = getRuntime()
+  if (hasDesktopNativeBridge(runtime)) {
+    return await commands.writeClipboardText(text)
+  }
+  if (runtime.platform.surface !== 'unknown') {
     return copyText(text)
   }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Clipboard is unavailable in this runtime')
-  return await commands.writeClipboardText(text)
+  throw new Error('Clipboard is unavailable in this runtime')
 }

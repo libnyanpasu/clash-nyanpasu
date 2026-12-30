@@ -1,8 +1,8 @@
 import { rpc } from '@/services/rpc'
+import { getRuntime } from '@/services/runtime'
 import {
   createBrowserAdapter,
   createShellWindowAdapter,
-  detectRuntime,
   type WindowAdapter,
 } from '@nyanpasu/platform'
 import { getInAppNavigator } from './in-app-navigation'
@@ -17,7 +17,10 @@ export function editorUrl(kind: EditorKind, uid: string | null): string {
 
 /** Whether the app has a single window, so an editor replaces the page in it. */
 function hasSingleWindow() {
-  return detectRuntime().bridge === 'luci'
+  return (
+    getRuntime().bridge === 'luci' ||
+    import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
+  )
 }
 
 /** Where leaving an editor goes when the window has no earlier page. */
@@ -41,7 +44,7 @@ export async function openEditorWindow(
     getInAppNavigator()?.push(editorUrl(kind, uid))
     return
   }
-  const browser = createBrowserAdapter()
+  const browser = createBrowserAdapter(getRuntime())
   if (browser) {
     browser.openExternal(editorUrl(kind, uid))
     return

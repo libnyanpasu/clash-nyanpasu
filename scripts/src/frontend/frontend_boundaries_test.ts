@@ -260,4 +260,74 @@ describe('frontend package boundaries', () => {
       ),
     )
   })
+
+  it('keeps @nyanpasu/mock free of React, query, platform, UI, and Tauri, and isolates generators', () => {
+    const issues = checkFrontendBoundaries(
+      [
+        sharedPackage('@nyanpasu/mock', {
+          dependencies: {
+            '@nyanpasu/rpc': 'workspace:^',
+            '@nyanpasu/theme': 'workspace:^',
+            '@nyanpasu/query': 'workspace:^',
+          },
+          sources: [
+            {
+              path: 'frontend/mock/src/index.ts',
+              imports: [
+                '@nyanpasu/rpc',
+                '@nyanpasu/theme/wasm',
+                'react',
+                '@tauri-apps/api/core',
+              ],
+            },
+            {
+              path: 'frontend/mock/src/generators/connections.ts',
+              imports: ['../backend', '@nyanpasu/theme/wasm'],
+            },
+          ],
+        }),
+        sharedPackage('@nyanpasu/rpc'),
+        sharedPackage('@nyanpasu/theme'),
+        sharedPackage('@nyanpasu/query'),
+      ],
+      root,
+    )
+
+    assert(
+      issues.some((issue) =>
+        issue.includes(
+          '@nyanpasu/mock: dependency on @nyanpasu/query crosses its package boundary',
+        ),
+      ),
+    )
+    assert(
+      issues.some((issue) =>
+        issue.includes(
+          '@nyanpasu/mock: import react crosses its package boundary',
+        ),
+      ),
+    )
+    assert(
+      issues.some((issue) =>
+        issue.includes(
+          '@nyanpasu/mock: import @tauri-apps/api/core crosses its package boundary',
+        ),
+      ),
+    )
+    assert(
+      issues.some((issue) =>
+        issue.includes(
+          '@nyanpasu/mock: generators module frontend/mock/src/generators/connections.ts cannot import ../backend',
+        ),
+      ),
+    )
+    assert(
+      issues.some((issue) =>
+        issue.includes(
+          '@nyanpasu/mock: generators module frontend/mock/src/generators/connections.ts cannot import @nyanpasu/theme/wasm',
+        ),
+      ),
+    )
+    assert(!issues.some((issue) => issue.includes('import @nyanpasu/rpc')))
+  })
 })

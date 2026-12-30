@@ -30,7 +30,12 @@ export function applyCustomCssStyles(styles: readonly ActiveStyle[]) {
   styles.forEach((style) => insertStyle(style.id, style.css))
 }
 
+const isStudioEmbed = () =>
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('embed') === 'studio'
+
 export function applyCachedCustomCss() {
+  if (isStudioEmbed()) return
   try {
     const cached: unknown = JSON.parse(
       localStorage.getItem(CUSTOM_CSS_CACHE_KEY) ?? '[]',
@@ -45,6 +50,7 @@ export function applyCachedCustomCss() {
 }
 
 export function setCachedCustomCss(styles: readonly ActiveStyle[]) {
+  if (isStudioEmbed()) return
   if (styles.length === 0) {
     clearCustomCssCache()
     return
@@ -59,6 +65,7 @@ export function setCachedCustomCss(styles: readonly ActiveStyle[]) {
 }
 
 export function clearCustomCssCache() {
+  if (isStudioEmbed()) return
   try {
     localStorage.removeItem(CUSTOM_CSS_CACHE_KEY)
   } catch {

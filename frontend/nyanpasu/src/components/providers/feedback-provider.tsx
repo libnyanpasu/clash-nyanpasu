@@ -11,6 +11,7 @@ import {
 } from '@nyanpasu/ui/alert-dialog'
 import { useToast } from '@nyanpasu/ui/toast'
 import { m } from '@/paraglide/messages'
+import { getRuntime } from '@/services/runtime'
 import { createBrowserAdapter } from '@nyanpasu/platform'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
 import { usePublish } from '../activity/activity-provider'
@@ -33,7 +34,7 @@ const PRODUCT_TITLE = 'Clash Nyanpasu'
 export function requestBrowserAsk(request: Feedback) {
   if (!document.querySelector('[data-feedback-host]'))
     return Promise.resolve(
-      createBrowserAdapter()?.confirm(request.message) ?? false,
+      createBrowserAdapter(getRuntime())?.confirm(request.message) ?? false,
     )
   return new Promise<boolean>((resolve) =>
     window.dispatchEvent(

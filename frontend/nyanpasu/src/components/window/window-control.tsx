@@ -156,6 +156,7 @@ export default function WindowControl({
         className={className}
         hiddenAlwaysOnTop={hiddenAlwaysOnTop}
         beforeClose={beforeClose}
+        onClose={onClose}
       />
     </PlatformDesktop>
   )
@@ -209,7 +210,10 @@ function DesktopWindowControl({
   className,
   hiddenAlwaysOnTop,
   beforeClose,
-}: Omit<WindowControlProps, 'onClose'>) {
+  onClose,
+}: WindowControlProps) {
+  const appWindow = useWindowAdapter()
+
   return (
     <>
       <div
@@ -226,7 +230,10 @@ function DesktopWindowControl({
 
         <MaximizeButton />
 
-        <CloseButton beforeClose={beforeClose} />
+        <CloseButton
+          beforeClose={beforeClose}
+          onClose={appWindow ? undefined : onClose}
+        />
       </FloatingControls>
     </>
   )

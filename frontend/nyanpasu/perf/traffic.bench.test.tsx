@@ -10,15 +10,12 @@ import { expect, test, vi } from 'vitest'
 import { commands, server } from 'vitest/browser'
 import '@/assets/styles/tailwind.css'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
-import {
-  mockTrafficGroups,
-  mockTrafficReport,
-} from '@/pages/(main)/main/topology/_modules/mock-traffic'
 import { Route as RankingsRoute } from '@/pages/(main)/main/topology/$dimension'
 import { Route as FlowRoute } from '@/pages/(main)/main/topology/flow'
 import { Route as OverviewRoute } from '@/pages/(main)/main/topology/index'
 import { Route as MapRoute } from '@/pages/(main)/main/topology/map'
 import { Route as TopologyRoute } from '@/pages/(main)/main/topology/route'
+import { mockTrafficGroups, mockTrafficReport } from '@nyanpasu/mock/generators'
 import type {
   Dimension,
   Metric,

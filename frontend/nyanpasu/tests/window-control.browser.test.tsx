@@ -102,3 +102,34 @@ test('window controls stay clickable above a modal without dismissing it or stea
   expect(onOpenChange).not.toHaveBeenCalled()
   await expect.element(page.getByRole('dialog')).toBeVisible()
 })
+
+test('window controls work safely on a simulated desktop surface without a native bridge', async ({
+  onTestFinished,
+}) => {
+  const onClose = vi.fn()
+  const view = await render(
+    <PlatformProvider
+      platform={{ surface: 'desktop', clientOs: 'windows' }}
+      bridge="none"
+      window={null}
+    >
+      <WindowControl onClose={onClose} />
+    </PlatformProvider>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  for (const action of ['always-on-top', 'minimize', 'maximize', 'close']) {
+    const button = document.querySelector<HTMLButtonElement>(
+      `[data-slot="window-control-${action}-button"]`,
+    )!
+    await page.elementLocator(button).click()
+  }
+
+  expect(native.upsert).toHaveBeenCalledWith(true)
+  expect(native.minimize).not.toHaveBeenCalled()
+  expect(native.close).not.toHaveBeenCalled()
+  expect(onClose).toHaveBeenCalledOnce()
+})

@@ -2,7 +2,9 @@ import { join } from 'node:path'
 import { cleanTargetCommand } from './artifacts/clean-target.ts'
 import { storagePreflightCommand } from './artifacts/storage-preflight.ts'
 import { changedPartsCommand } from './ci/changed-parts.ts'
+import { mockFreeDistCommand } from './frontend/mock-free-dist.ts'
 import { generateThemeWasmCommand } from './generate/theme-wasm/generate-theme-wasm.ts'
+import { webDemoCommand } from './release/web-demo.ts'
 import {
   CliUsageError,
   createCliRouter,
@@ -119,6 +121,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Check frontend workspace package exports and dependency boundaries',
         'frontend/main.ts',
       ),
+      {
+        kind: 'command',
+        name: 'mock-free-dist',
+        command: mockFreeDistCommand,
+      },
       script(
         'credits',
         'Check that open source credits are current and license-compliant',
@@ -274,6 +281,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Build, GPG-sign, and publish APT and RPM repositories to repo.nyanpasu.org',
         'release/linux-repo.ts',
       ),
+      {
+        kind: 'command',
+        name: 'web-demo',
+        command: webDemoCommand,
+      },
     ],
   },
   {

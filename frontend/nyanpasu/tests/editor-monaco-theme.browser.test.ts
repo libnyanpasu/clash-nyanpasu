@@ -1,9 +1,6 @@
 import { expect, test } from 'vitest'
+import { createMonacoTheme, monacoThemeName } from '@/utils/monaco-theme'
 import { getSyntaxColors, ThemeMode } from '@nyanpasu/theme'
-import {
-  createMonacoTheme,
-  monacoThemeName,
-} from '../src/pages/(editor)/editor/_modules/monaco-theme'
 import { themeOf } from './theme-backend'
 
 const palette = themeOf('#3e64a7')

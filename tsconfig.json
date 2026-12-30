@@ -21,6 +21,9 @@
       "path": "./frontend/query",
     },
     {
+      "path": "./frontend/mock",
+    },
+    {
       "path": "./frontend/theme",
     },
     {

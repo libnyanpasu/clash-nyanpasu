@@ -13,6 +13,7 @@ import {
 } from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-fields'
 import DnsSaveDock from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-save-dock'
 import DnsYamlEntry from '../src/pages/(main)/main/settings/clash/dns/_modules/dns-yaml-entry'
+import HostsSection from '../src/pages/(main)/main/settings/clash/dns/hosts/_modules/hosts-section'
 
 const backend = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
@@ -243,4 +244,83 @@ test('opens the DNS and Hosts editor window while nothing is edited', async ({
   await expect
     .poll(() => vi.mocked(openEditorWindow).mock.lastCall)
     .toEqual(['dns-hosts', null])
+})
+
+const draftView = (saved: DnsDraft) => (
+  <DnsDraftProvider saved={saved} features={MIHOMO}>
+    <DnsSwitch
+      field="respect-rules"
+      label={m.settings_clash_dns_respect_rules_label()}
+    />
+
+    <HostsSection />
+
+    <DnsSaveDock />
+  </DnsDraftProvider>
+)
+
+async function renderDraft(
+  saved: DnsDraft,
+  onTestFinished: (fn: () => Promise<void>) => void,
+) {
+  backend.settings = {}
+  backend.save.mockResolvedValue(undefined)
+
+  const view = await render(draftView(saved))
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  return view
+}
+
+const saveButton = () =>
+  page.getByRole('button', { name: m.settings_clash_dns_save() })
+
+const inputValues = () =>
+  Array.from(
+    document.querySelectorAll<HTMLInputElement>(
+      '[data-slot="mapping-field-row"] input',
+    ),
+    (input) => input.value,
+  )
+
+const WITH_HOSTS: DnsDraft = {
+  ...SAVED,
+  hosts: { 'a.lan': '10.0.0.1', 'b.lan': '10.0.0.2' },
+}
+
+test('keeps an edited draft when the settings are read again or change', async ({
+  onTestFinished,
+}) => {
+  const view = await renderDraft(SAVED, onTestFinished)
+  const respectRules = view.getByRole('switch', {
+    name: m.settings_clash_dns_respect_rules_label(),
+  })
+
+  await respectRules.click()
+
+  // Another clash setting was written: the same DNS settings, read again.
+  await view.rerender(draftView({ ...SAVED }))
+  await expect.element(respectRules).toBeChecked()
+
+  // The saved DNS settings changed underneath the edit: the edit stays.
+  await view.rerender(
+    draftView({ ...SAVED, dns: { ...SAVED.dns, ipv6: true } }),
+  )
+  await expect.element(respectRules).toBeChecked()
+  await expect.element(saveButton()).toBeEnabled()
+})
+
+test('shows newly saved settings while nothing is edited', async ({
+  onTestFinished,
+}) => {
+  const view = await renderDraft(SAVED, onTestFinished)
+
+  await view.rerender(draftView(WITH_HOSTS))
+
+  await expect
+    .poll(inputValues)
+    .toEqual(['a.lan', '10.0.0.1', 'b.lan', '10.0.0.2'])
 })

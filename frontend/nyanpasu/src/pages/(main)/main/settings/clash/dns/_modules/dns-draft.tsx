@@ -3,7 +3,6 @@ import {
   PropsWithChildren,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from 'react'
@@ -29,6 +28,9 @@ type DnsDraftContextValue = {
   reads: (key: DnsKey) => boolean
 }
 
+const isSame = (a: DnsDraft, b: DnsDraft) =>
+  JSON.stringify(a) === JSON.stringify(b)
+
 const DnsDraftContext = createContext<DnsDraftContextValue | null>(null)
 
 export const useDnsDraft = () => {
@@ -52,38 +54,42 @@ export function DnsDraftProvider({
 }: PropsWithChildren<{ saved: DnsDraft; features: DnsFeatures }>) {
   const { upsert } = useClashSystemSettings()
 
-  const [draft, setDraft] = useState(saved)
+  // `null` mirrors the saved settings until the user edits them. An edited
+  // draft stays, whatever is saved underneath it, until saved or discarded.
+  const [edits, setEdits] = useState<DnsDraft | null>(null)
 
-  // A save or another window changed the settings: show what is saved.
-  useEffect(() => {
-    setDraft(saved)
-  }, [saved])
+  const draft = edits ?? saved
 
-  const dirty = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(saved),
-    [draft, saved],
-  )
+  if (edits && isSame(edits, saved)) {
+    setEdits(null)
+  }
+
+  const dirty = useMemo(() => !isSame(draft, saved), [draft, saved])
 
   const dirtyPages = useMemo(() => dirtyDnsPages(draft, saved), [draft, saved])
 
   const updateDns = useCallback(
     (patch: Partial<DnsValues>) =>
-      setDraft((current) => ({
-        ...current,
-        dns: { ...current.dns, ...patch },
-      })),
-    [],
+      setEdits((current) => {
+        const base = current ?? saved
+
+        return { ...base, dns: { ...base.dns, ...patch } }
+      }),
+    [saved],
   )
 
   const setHosts = useCallback(
-    (hosts: Hosts) => setDraft((current) => ({ ...current, hosts })),
-    [],
+    (hosts: Hosts) => setEdits((current) => ({ ...(current ?? saved), hosts })),
+    [saved],
   )
 
-  const discard = useCallback(() => setDraft(saved), [saved])
+  const discard = useCallback(() => setEdits(null), [])
 
   const save = useCallback(async () => {
     await upsert.mutateAsync({ dns: draft.dns, hosts: draft.hosts })
+
+    // Edits made while the save was in flight are still a draft.
+    setEdits((current) => (current === draft ? null : current))
   }, [upsert, draft])
 
   const reads = useCallback(
@@ -101,7 +107,7 @@ export function DnsDraftProvider({
       saving: upsert.isPending,
       updateDns,
       setHosts,
-      replaceDraft: setDraft,
+      replaceDraft: setEdits,
       discard,
       save,
       reads,

@@ -10,7 +10,7 @@ authors.workspace = true
 default = ['webdav', 's3', 'fs']
 webdav = ['opendal/services-webdav']
 s3 = ['opendal/services-s3']
-fs = ['opendal/services-fs', 'dep:tempfile', 'dep:tokio']
+fs = ['opendal/services-fs', 'dep:tokio']
 # A loopback WebDAV server for tests of this crate and of its consumers.
 test-support = ['dep:axum', 'dep:tokio', 'dep:url']
 
@@ -26,15 +26,18 @@ axum = { version = '0.8', default-features = false, features = [
   'http1',
   'tokio',
 ], optional = true }
-tempfile = { version = '3', optional = true }
+tempfile = '3'
 tokio = { workspace = true, features = ['net', 'rt'], optional = true }
 url = { version = '2', optional = true }
+
+[target.'cfg(windows)'.dependencies]
+tracing.workspace = true
+nyanpasu-utils = { workspace = true, features = ['atomic_fs'] }
 
 [dev-dependencies]
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false, features = [
   'test-support',
 ] }
-tempfile = '3'
 tokio = { workspace = true, features = ['macros', 'net', 'rt'] }
 url = '2'
 # The loopback server is compiled for this crate's own tests too.

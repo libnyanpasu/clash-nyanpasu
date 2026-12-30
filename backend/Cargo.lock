@@ -7758,11 +7758,13 @@ dependencies = [
  "bytes",
  "futures",
  "nyanpasu-contracts",
+ "nyanpasu-utils",
  "opendal",
  "opendal-http-transport-reqwest",
  "reqwest 0.13.5",
  "tempfile",
  "tokio",
+ "tracing",
  "url",
 ]
 

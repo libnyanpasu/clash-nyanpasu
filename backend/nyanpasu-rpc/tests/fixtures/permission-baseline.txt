@@ -30,6 +30,7 @@ command | clear_core_logs | logs:write |  | mutation | desktop,http,local,ubus |
 command | clear_proxy_fixed | proxy:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | clear_script_storage | profile:write |  | mutation | desktop,http,ubus |  |
 command | clear_storage | settings:write |  | mutation | desktop,http,local,ubus |  |
+command | close_guarded_window | system:write |  | mutation | desktop | caller_webview |
 command | close_log_session | logs:read |  | mutation | desktop,http,local,ubus |  |
 command | collect_logs | system:write |  | mutation | desktop | dialog |
 command | configure_sync | settings:write |  | mutation | desktop |  |
@@ -249,6 +250,7 @@ command | set_tray_icon | system:write |  | mutation | desktop | presentation |
 command | set_tray_icon_from_bytes | system:write |  | mutation | desktop,http,ubus | presentation |
 command | set_widget_icon | system:write |  | mutation | desktop | presentation |
 command | set_widget_icon_from_bytes | system:write |  | mutation | desktop,http,ubus | presentation |
+command | set_window_close_guard | system:write |  | mutation | desktop | caller_webview |
 command | show_native_message_dialog | system:write |  | mutation | desktop | dialog |
 command | show_native_notification | system:write |  | mutation | desktop | notification |
 command | simulate_crash | system:write |  | mutation | desktop | lifecycle |

@@ -32,6 +32,7 @@ clear_core_logs | desktop,http,local | - | - | mutation | logs:write
 clear_proxy_fixed | desktop,http,local | - | presentation | mutation | proxy:write
 clear_script_storage | desktop,http | - | - | mutation | profile:write
 clear_storage | desktop,http,local | - | - | mutation | settings:write
+close_guarded_window | desktop | caller_webview | - | mutation | system:write
 close_log_session | desktop,http,local | - | - | mutation | logs:read
 collect_logs | desktop | dialog | - | mutation | system:write
 configure_sync | desktop | - | - | mutation | settings:write
@@ -251,6 +252,7 @@ set_tray_icon | desktop | presentation | - | mutation | system:write
 set_tray_icon_from_bytes | desktop,http | presentation | - | mutation | system:write
 set_widget_icon | desktop | presentation | - | mutation | system:write
 set_widget_icon_from_bytes | desktop,http | presentation | - | mutation | system:write
+set_window_close_guard | desktop | caller_webview | - | mutation | system:write
 show_native_message_dialog | desktop | dialog | - | mutation | system:write
 show_native_notification | desktop | notification | - | mutation | system:write
 simulate_crash | desktop | lifecycle | - | mutation | system:write

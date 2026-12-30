@@ -9,16 +9,16 @@ import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
-import { ask, describeError } from '@/utils/notification'
-import { closeEditorWindow } from '@/utils/open-editor'
+import { describeError } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
 import { createBrowserAdapter } from '@nyanpasu/platform'
-import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
+import { usePlatform } from '@nyanpasu/platform/react'
 import { useProfileContent } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
 import Chip from '../_modules/chip'
+import { CloseEditorDialog, useCloseEditor } from '../_modules/close-editor'
 import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
 import { useCurrentProfile, useDraft } from '../_modules/hooks'
@@ -64,7 +64,6 @@ function GuardedRouteComponent() {
 
 function RouteComponent() {
   const { clientOs } = usePlatform()
-  const currentWindow = useWindowAdapter()
   const { uid } = Route.useSearch()
 
   const monacoTheme = useMonacoTheme()
@@ -85,6 +84,7 @@ function RouteComponent() {
     content.query.data !== undefined &&
     editorValue !== content.query.data
 
+  const closing = useCloseEditor(isDirty)
   const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
 
   const saveTask = useBlockTask(
@@ -119,36 +119,12 @@ function RouteComponent() {
       setSaveFailure(null)
 
       if (close) {
-        await closeEditorWindow(currentWindow)
+        await closing.handleClose()
       }
     },
   )
 
   const handleSave = useLockFn(saveTask.execute)
-
-  const handleBeforeClose = useLockFn(async () => {
-    if (isDirty) {
-      const result = await ask(m.editor_before_close_message(), {
-        kind: 'warning',
-      })
-
-      if (!result) {
-        return false
-      }
-    }
-
-    return true
-  })
-
-  const handleCancel = useLockFn(async () => {
-    const result = await handleBeforeClose()
-
-    if (!result) {
-      return
-    }
-
-    await closeEditorWindow(currentWindow)
-  })
 
   const handleReset = useLockFn(async () => {
     const saved = content.query.data
@@ -158,10 +134,15 @@ function RouteComponent() {
     setEditorValue(saved)
   })
 
+  const handleDiscard = async () => {
+    await handleReset()
+    await closing.handleClose()
+  }
+
   useShortcuts([
     [EDITOR_SHORTCUTS.apply, () => handleSave(false)],
     [EDITOR_SHORTCUTS.save, () => handleSave(true)],
-    [EDITOR_SHORTCUTS.close, handleCancel],
+    [EDITOR_SHORTCUTS.close, closing.handleRequestClose],
     [EDITOR_SHORTCUTS.wordWrap, () => setWordWrap((wordWrap) => !wordWrap)],
   ])
 
@@ -228,8 +209,16 @@ function RouteComponent() {
           `${currentProfile.data.name}.${currentProfile.data.extension}`
         }
         dirty={isDirty}
-        beforeClose={handleBeforeClose}
-        onClose={() => closeEditorWindow(currentWindow)}
+        beforeClose={closing.beforeClose}
+        onClose={closing.handleClose}
+      />
+
+      <CloseEditorDialog
+        name={currentProfile.data?.name ?? ''}
+        open={closing.asking}
+        onOpenChange={closing.handleAskingChange}
+        onDiscard={handleDiscard}
+        onSave={() => handleSave(true)}
       />
 
       <div
@@ -318,7 +307,7 @@ function RouteComponent() {
                 </ActionButton>
 
                 <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-                  <ActionButton onClick={handleCancel}>
+                  <ActionButton onClick={closing.handleRequestClose}>
                     {m.common_cancel()}
                   </ActionButton>
                 </ShortcutTooltip>

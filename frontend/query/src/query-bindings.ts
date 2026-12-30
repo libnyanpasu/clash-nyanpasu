@@ -2127,6 +2127,18 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['reportWindowReady'],
         mutationFn: () => commands.reportWindowReady(),
       }),
+    setWindowCloseGuard: () =>
+      mutationOptions({
+        mutationKey: ['setWindowCloseGuard'],
+        mutationFn: (input: {
+          guarded: Parameters<typeof commands.setWindowCloseGuard>[0]
+        }) => commands.setWindowCloseGuard(input.guarded),
+      }),
+    closeGuardedWindow: () =>
+      mutationOptions({
+        mutationKey: ['closeGuardedWindow'],
+        mutationFn: () => commands.closeGuardedWindow(),
+      }),
     copyClashEnv: () =>
       mutationOptions({
         mutationKey: ['copyClashEnv'],
@@ -2329,6 +2341,8 @@ export function createQueryBindings(rpc: RpcClient) {
     openSectionWindow: () => ['openSectionWindow'],
     openSectionInMainWindow: () => ['openSectionInMainWindow'],
     reportWindowReady: () => ['reportWindowReady'],
+    setWindowCloseGuard: () => ['setWindowCloseGuard'],
+    closeGuardedWindow: () => ['closeGuardedWindow'],
     copyClashEnv: () => ['copyClashEnv'],
     quitApplication: () => ['quitApplication'],
     configureSync: () => ['configureSync'],

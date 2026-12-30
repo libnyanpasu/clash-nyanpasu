@@ -115,6 +115,8 @@ test('a refused editor save stays in the window and offers the kept candidate', 
         case 'open_candidate_config_window':
           opened.push(params)
           return
+        case 'set_window_close_guard':
+          return
       }
       throw new Error(`Unexpected RPC ${method}`)
     },

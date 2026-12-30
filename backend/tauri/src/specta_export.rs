@@ -321,6 +321,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             ipc::system::window::open_section_window,
             ipc::system::window::open_section_in_main_window,
             ipc::system::window::report_window_ready,
+            ipc::system::window::set_window_close_guard,
+            ipc::system::window::close_guarded_window,
             ipc::system::os::copy_clash_env,
             ipc::system::window::quit_application,
             commands::settings::sync::configure_sync,

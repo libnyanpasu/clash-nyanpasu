@@ -25,6 +25,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
+import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { TestQueryProvider } from './query-provider'
 
@@ -110,9 +111,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const renderEditor = async (onTestFinished: TestContext['onTestFinished']) => {
-  mockIPC((command) => {
-    throw new Error(`Unexpected command ${command}`)
-  })
+  const guards: boolean[] = []
+  const closed = vi.fn()
+  mockIPC(
+    (command, args) => {
+      expect(command).toBe('call_rpc')
+      const { method, params } = args as {
+        method: string
+        params: { guarded: boolean }
+      }
+      switch (method) {
+        case 'set_window_close_guard':
+          guards.push(params.guarded)
+          return
+        case 'close_guarded_window':
+          closed()
+          return
+      }
+      throw new Error(`Unexpected RPC ${method}`)
+    },
+    { shouldMockEvents: true },
+  )
   mockWindows('editor-css')
   const client = new QueryClient()
   const root = createRootRoute({
@@ -149,13 +168,71 @@ const renderEditor = async (onTestFinished: TestContext['onTestFinished']) => {
   const content = page.getByRole('textbox', { name: 'source' })
   await expect.element(content).toHaveValue('body {}')
 
-  return { content }
+  return { content, guards, closed }
 }
+
+/** What Tauri sends the page when the system asks to close its window. */
+const requestClose = () => emit('tauri://close-requested')
+
+const dialog = () => page.getByRole('alertdialog')
+
+test('a clean editor leaves a close request to the shell', async ({
+  onTestFinished,
+}) => {
+  const { guards } = await renderEditor(onTestFinished)
+
+  await requestClose()
+
+  await expect.element(dialog()).not.toBeInTheDocument()
+  expect(guards).toEqual([])
+})
+
+test('a close request on unsaved text asks, and can be cancelled or discarded', async ({
+  onTestFinished,
+}) => {
+  const { content, guards, closed } = await renderEditor(onTestFinished)
+
+  await userEvent.fill(content, 'a {}')
+  await expect.poll(() => guards).toEqual([true])
+
+  await requestClose()
+  await expect.element(dialog()).toBeVisible()
+  // The page answers the shell, which gave the guard up to hold the request.
+  await expect.poll(() => guards).toEqual([true, true])
+
+  await page.getByRole('button', { name: m.common_cancel() }).last().click()
+  await expect.element(dialog()).not.toBeInTheDocument()
+  expect(closed).not.toHaveBeenCalled()
+
+  await requestClose()
+  await page.getByRole('button', { name: m.editor_close_discard() }).click()
+
+  await expect.poll(() => closed.mock.calls.length).toBe(1)
+  await expect.element(content).toHaveValue('body {}')
+  await expect.poll(() => guards.at(-1)).toBe(false)
+  expect(mocks.saveSource).not.toHaveBeenCalled()
+})
+
+test('saving from the question saves, then closes', async ({
+  onTestFinished,
+}) => {
+  const { content, closed } = await renderEditor(onTestFinished)
+
+  await userEvent.fill(content, 'a {}')
+  await requestClose()
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: m.common_save() })
+    .click()
+
+  await expect.poll(() => closed.mock.calls.length).toBe(1)
+  expect(mocks.saveSource).toHaveBeenCalledWith('a', 'a {}')
+})
 
 test('clearing only changes the text until it is saved', async ({
   onTestFinished,
 }) => {
-  const { content } = await renderEditor(onTestFinished)
+  const { content, guards } = await renderEditor(onTestFinished)
 
   await page.getByRole('button', { name: m.common_clear() }).click()
 
@@ -163,12 +240,13 @@ test('clearing only changes the text until it is saved', async ({
   // Through the editor's history, so it can be undone.
   expect(mocks.instance.executeEdits).toHaveBeenCalledOnce()
   expect(mocks.saveSource).not.toHaveBeenCalled()
+  await expect.poll(() => guards).toEqual([true])
 })
 
 test('a failed save stays in the window until dismissed or saved', async ({
   onTestFinished,
 }) => {
-  const { content } = await renderEditor(onTestFinished)
+  const { content, closed } = await renderEditor(onTestFinished)
   mocks.saveSource.mockRejectedValue(
     Object.assign(new Error('Unrecognised input'), { line: 3 }),
   )
@@ -179,6 +257,7 @@ test('a failed save stays in the window until dismissed or saved', async ({
   await page.getByRole('button', { name: m.common_save() }).click()
 
   await expect.element(page.getByText('Unrecognised input')).toBeVisible()
+  expect(closed).not.toHaveBeenCalled()
 
   await page
     .getByRole('button', { name: m.editor_go_to_line({ line: 3 }) })

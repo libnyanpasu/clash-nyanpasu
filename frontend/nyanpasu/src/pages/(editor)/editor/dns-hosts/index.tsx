@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { useState } from 'react'
+import { YAMLParseError } from 'yaml'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { RequireCapability } from '@/components/auth/capabilities'
 import { RestrictedContent } from '@/components/auth/restricted-content'
@@ -7,7 +8,7 @@ import { useSavedDns } from '@/hooks/use-dns-settings'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { dnsDraftFromYaml, dnsDraftToYaml } from '@/utils/dns-yaml'
-import { ask, message } from '@/utils/notification'
+import { ask, describeError } from '@/utils/notification'
 import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -18,6 +19,7 @@ import ActionButton from '../_modules/action-button'
 import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
 import LoadingSkeleton from '../_modules/loading-skeleton'
+import { SaveErrorAlert, type SaveFailure } from '../_modules/save-error'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
 import { EditorStatus } from '../_modules/status'
 import {
@@ -70,6 +72,7 @@ function RouteComponent() {
   }
 
   const isDirty = editorValue !== null && editorValue !== savedValue
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
 
   const handleSave = useLockFn(async (close?: boolean) => {
     if (!saved || editorValue === null) {
@@ -80,17 +83,21 @@ function RouteComponent() {
       const next = dnsDraftFromYaml(editorValue, saved)
 
       await upsert.mutateAsync({ dns: next.dns, hosts: next.hosts })
-
-      setSavedValue(editorValue)
-
-      if (close) {
-        await closeEditorWindow(currentWindow)
-      }
     } catch (error) {
-      await message(
-        `${m.settings_clash_dns_save_failed()}\n${formatError(error)}`,
-        { title: 'Error', kind: 'error', error },
-      )
+      setSaveFailure({
+        kind: 'error',
+        ...(await describeError(formatError(error), error)),
+        line:
+          error instanceof YAMLParseError ? error.linePos?.[0].line : undefined,
+      })
+      return
+    }
+
+    setSavedValue(editorValue)
+    setSaveFailure(null)
+
+    if (close) {
+      await closeEditorWindow(currentWindow)
     }
   })
 
@@ -171,6 +178,12 @@ function RouteComponent() {
               />
             )}
           </div>
+
+          <SaveErrorAlert
+            failure={saveFailure}
+            editor={editorInstance}
+            onDismiss={() => setSaveFailure(null)}
+          />
 
           <EditorFooter
             status={<EditorStatus editor={editorInstance} markers={markers} />}

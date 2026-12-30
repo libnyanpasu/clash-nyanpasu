@@ -44,12 +44,11 @@ export const ask = async (
   throw new Error('Dialogs are unavailable in this runtime')
 }
 
-export const message = async (
-  value: string,
-  options?: string | MessageOptions | undefined,
-) => {
-  const dialog = typeof options === 'object' ? options : undefined
-  const error = dialog?.error
+/**
+ * What to show about a failed command: `value` with profiles named, the copyable
+ * details, and the candidate it kept.
+ */
+export async function describeError(value: string, error: unknown) {
   const domain = error instanceof RpcFailure ? rpcDomainError(error) : error
   const details =
     error instanceof RpcFailure
@@ -81,12 +80,28 @@ export const message = async (
     }
   }
 
-  requestFeedback({
+  return {
     message: value,
-    kind: dialog?.kind ?? (error ? 'error' : 'info'),
     details: details ?? (error instanceof Error ? error.message : undefined),
     candidate: hasDesktopNativeBridge(getRuntime())
-      ? (dialog?.candidate ?? candidateSnapshotId(error))
+      ? candidateSnapshotId(error)
+      : undefined,
+  }
+}
+
+export const message = async (
+  value: string,
+  options?: string | MessageOptions | undefined,
+) => {
+  const dialog = typeof options === 'object' ? options : undefined
+  const error = dialog?.error
+  const described = await describeError(value, error)
+
+  requestFeedback({
+    ...described,
+    kind: dialog?.kind ?? (error ? 'error' : 'info'),
+    candidate: hasDesktopNativeBridge(getRuntime())
+      ? (dialog?.candidate ?? described.candidate)
       : undefined,
   })
 }

@@ -13,7 +13,7 @@ import {
   type TestContext,
 } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { Route as EditorPage } from '@/pages/(editor)/editor/css/index'
 import { m } from '@/paraglide/messages'
@@ -163,4 +163,38 @@ test('clearing only changes the text until it is saved', async ({
   // Through the editor's history, so it can be undone.
   expect(mocks.instance.executeEdits).toHaveBeenCalledOnce()
   expect(mocks.saveSource).not.toHaveBeenCalled()
+})
+
+test('a failed save stays in the window until dismissed or saved', async ({
+  onTestFinished,
+}) => {
+  const { content } = await renderEditor(onTestFinished)
+  mocks.saveSource.mockRejectedValue(
+    Object.assign(new Error('Unrecognised input'), { line: 3 }),
+  )
+  const apply = page.getByRole('button', { name: m.common_apply() })
+  const alert = page.getByRole('alert')
+
+  await userEvent.fill(content, 'a {')
+  await page.getByRole('button', { name: m.common_save() }).click()
+
+  await expect.element(page.getByText('Unrecognised input')).toBeVisible()
+
+  await page
+    .getByRole('button', { name: m.editor_go_to_line({ line: 3 }) })
+    .click()
+  expect(mocks.instance.setPosition).toHaveBeenCalledWith({
+    lineNumber: 3,
+    column: 1,
+  })
+
+  await page.getByRole('button', { name: m.common_close() }).click()
+  await expect.element(alert).not.toBeInTheDocument()
+
+  await apply.click()
+  await expect.element(alert).toBeVisible()
+
+  mocks.saveSource.mockResolvedValue()
+  await apply.click()
+  await expect.element(alert).not.toBeInTheDocument()
 })

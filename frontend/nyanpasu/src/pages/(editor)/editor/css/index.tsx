@@ -6,8 +6,9 @@ import { RequireCapability } from '@/components/auth/capabilities'
 import { RestrictedContent } from '@/components/auth/restricted-content'
 import useCustomCss from '@/hooks/use-custom-css'
 import { m } from '@/paraglide/messages'
+import { formatError } from '@/utils'
 import { registerCssDataSlotCompletion } from '@/utils/monaco-css'
-import { ask, message } from '@/utils/notification'
+import { ask, describeError } from '@/utils/notification'
 import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -16,6 +17,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
 import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
+import { SaveErrorAlert, type SaveFailure } from '../_modules/save-error'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
 import { EditorStatus } from '../_modules/status'
 import {
@@ -79,6 +81,7 @@ function RouteComponent() {
   const [savedValue, setSavedValue] = useState('')
   const [initialized, setInitialized] = useState(false)
   const isDirty = initialized && editorValue !== savedValue
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
 
   // Sync the initial value once the KV storage has loaded
   useEffect(() => {
@@ -92,12 +95,23 @@ function RouteComponent() {
   const handleSave = useLockFn(async (close?: boolean) => {
     try {
       await customCss.saveSource(uid, editorValue)
-      setSavedValue(editorValue)
-      if (close) {
-        await closeEditorWindow(currentWindow)
-      }
     } catch (error) {
-      await message(m.custom_css_save_error(), { kind: 'error', error })
+      // A LESS error names its line.
+      const line = (error as { line?: unknown }).line
+
+      setSaveFailure({
+        kind: 'error',
+        ...(await describeError(formatError(error), error)),
+        line: typeof line === 'number' ? line : undefined,
+      })
+      return
+    }
+
+    setSavedValue(editorValue)
+    setSaveFailure(null)
+
+    if (close) {
+      await closeEditorWindow(currentWindow)
     }
   })
 
@@ -188,6 +202,12 @@ function RouteComponent() {
               }}
             />
           </div>
+
+          <SaveErrorAlert
+            failure={saveFailure}
+            editor={editorInstance}
+            onDismiss={() => setSaveFailure(null)}
+          />
 
           <EditorFooter
             status={<EditorStatus editor={editorInstance} markers={markers} />}

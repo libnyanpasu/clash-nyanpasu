@@ -9,7 +9,7 @@ import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
-import { ask, message } from '@/utils/notification'
+import { ask, describeError } from '@/utils/notification'
 import { closeEditorWindow } from '@/utils/open-editor'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
@@ -23,8 +23,9 @@ import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
 import { useCurrentProfile, useDraft } from '../_modules/hooks'
 import LoadingSkeleton from '../_modules/loading-skeleton'
+import { SaveErrorAlert, type SaveFailure } from '../_modules/save-error'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
-import { EditorStatus, hasErrors } from '../_modules/status'
+import { EditorStatus, findError } from '../_modules/status'
 import {
   EditorToolbar,
   EditorTools,
@@ -84,6 +85,8 @@ function RouteComponent() {
     content.query.data !== undefined &&
     editorValue !== content.query.data
 
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
+
   const saveTask = useBlockTask(
     `save-profile-content-${uid}`,
     async (close: boolean) => {
@@ -91,9 +94,13 @@ function RouteComponent() {
         return
       }
 
-      if (hasErrors(markers)) {
-        message(m.editor_validate_error_message(), {
+      const invalid = findError(markers)
+
+      if (invalid) {
+        setSaveFailure({
           kind: 'error',
+          message: m.editor_validate_error_message(),
+          line: invalid.startLineNumber,
         })
 
         return
@@ -102,13 +109,14 @@ function RouteComponent() {
       try {
         await content.upsert.mutateAsync(editorValue)
       } catch (error) {
-        // The one dialog for this failure; it offers a kept candidate.
-        await message(m.editor_save_failed({ error: formatError(error) }), {
+        setSaveFailure({
           kind: 'error',
-          error,
+          ...(await describeError(formatError(error), error)),
         })
         return
       }
+
+      setSaveFailure(null)
 
       if (close) {
         await closeEditorWindow(currentWindow)
@@ -293,6 +301,12 @@ function RouteComponent() {
                   }}
                 />
               </div>
+
+              <SaveErrorAlert
+                failure={saveFailure}
+                editor={editorInstance}
+                onDismiss={() => setSaveFailure(null)}
+              />
 
               <EditorFooter
                 status={

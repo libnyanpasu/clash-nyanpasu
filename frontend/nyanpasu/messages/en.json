@@ -1280,6 +1280,22 @@
   "settings_nyanpasu_tray_icon_preset_mascot": "Mascot",
   "settings_nyanpasu_tray_icon_preset_mascot_hint": "A full illustrated set",
   "settings_nyanpasu_tray_icon_preset_title": "Tray Icon Style",
+  "settings_nyanpasu_tray_icon_replace_title": "Replace custom icons?",
+  "settings_nyanpasu_tray_icon_replace_description": [
+    {
+      "declarations": [
+        "input count",
+        "input preset",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Your {count} custom icon will be deleted and replaced with “{preset}”.",
+        "countPlural=other": "Your {count} custom icons will be deleted and replaced with “{preset}”."
+      }
+    }
+  ],
+  "settings_nyanpasu_tray_icon_replace_confirm": "Replace",
   "settings_nyanpasu_tray_icon_custom": "Custom",
   "settings_nyanpasu_tray_icon_custom_description": "Mix built-in icons or upload your own images",
   "settings_nyanpasu_tray_icon_states_title": "State icons",

@@ -15,6 +15,7 @@ import { cn } from '@nyanpasu/utils'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
 import { IconPlate } from './icon-plate'
+import { IconReplaceDialog } from './icon-replace-dialog'
 import {
   ICON_SET_MODES,
   iconLibrary,
@@ -298,6 +299,17 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
   const isCustom = activeMode === 'custom'
   const busy = applyingPreset != null || pendingMode != null
 
+  // Choosing a preset deletes the stored icons. They are the user's own when
+  // no preset describes them, or while that is still being worked out.
+  const storedCount = useQueries({
+    queries: store.modes.map((mode) => store.isSetQuery(mode)),
+  }).filter(({ data }) => data).length
+  const replacesCustom =
+    storedCount > 0 && (detectedPreset ?? chosenMode ?? 'custom') === 'custom'
+  // Kept after closing, so the dialog's text does not change on the way out.
+  const [replacement, setReplacement] = useState<IconSetPreset>()
+  const [confirmingReplace, setConfirmingReplace] = useState(false)
+
   const lock = useLockFn(async (task: () => Promise<void>) => task())
 
   const refreshIcons = (modes: TrayIconStateMode[]) => {
@@ -443,49 +455,62 @@ function TrayIconConfigContent({ preview }: { preview?: ReactNode }) {
       >
         <SettingsLabel>{store.messages.presetTitle()}</SettingsLabel>
 
-        <RadioGroup
-          value={activeMode ?? null}
-          onValueChange={(value: ActivePreset) => {
-            if (value === 'custom') {
-              setChosenMode(value)
-              return
-            }
-
-            const preset = store.presets.find((item) => item.id === value)
-            if (preset) {
-              applyPreset(preset)
-            }
-          }}
-          aria-label={store.messages.label()}
-          orientation="horizontal"
-          className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4"
+        <IconReplaceDialog
+          open={confirmingReplace}
+          onOpenChange={setConfirmingReplace}
+          count={storedCount}
+          preset={replacement}
+          onConfirm={applyPreset}
         >
-          {store.presets.map((preset) => (
-            <ModeCard
-              key={preset.id}
-              value={preset.id}
-              title={preset.label()}
-              description={preset.hint?.()}
-              selected={activeMode === preset.id}
-              loading={applyingPreset === preset.id}
-              disabled={busy}
-              icon={<PresetPlates previews={preset.previews} />}
-            />
-          ))}
+          <RadioGroup
+            value={activeMode ?? null}
+            onValueChange={(value: ActivePreset) => {
+              if (value === 'custom') {
+                setChosenMode(value)
+                return
+              }
 
-          <ModeCard
-            value="custom"
-            title={m.settings_nyanpasu_tray_icon_custom()}
-            description={m.settings_nyanpasu_tray_icon_custom_description()}
-            selected={isCustom}
-            disabled={busy}
-            icon={
-              <span className="bg-secondary-container text-on-secondary-container flex size-12 items-center justify-center rounded-full">
-                <TuneRounded className="size-5" />
-              </span>
-            }
-          />
-        </RadioGroup>
+              const preset = store.presets.find((item) => item.id === value)
+              if (!preset) return
+              if (replacesCustom) {
+                setReplacement(preset)
+                setConfirmingReplace(true)
+                return
+              }
+
+              applyPreset(preset)
+            }}
+            aria-label={store.messages.label()}
+            orientation="horizontal"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] sm:gap-4"
+          >
+            {store.presets.map((preset) => (
+              <ModeCard
+                key={preset.id}
+                value={preset.id}
+                title={preset.label()}
+                description={preset.hint?.()}
+                selected={activeMode === preset.id}
+                loading={applyingPreset === preset.id}
+                disabled={busy}
+                icon={<PresetPlates previews={preset.previews} />}
+              />
+            ))}
+
+            <ModeCard
+              value="custom"
+              title={m.settings_nyanpasu_tray_icon_custom()}
+              description={m.settings_nyanpasu_tray_icon_custom_description()}
+              selected={isCustom}
+              disabled={busy}
+              icon={
+                <span className="bg-secondary-container text-on-secondary-container flex size-12 items-center justify-center rounded-full">
+                  <TuneRounded className="size-5" />
+                </span>
+              }
+            />
+          </RadioGroup>
+        </IconReplaceDialog>
       </div>
 
       {activeMode && (

@@ -1270,6 +1270,24 @@
   "settings_nyanpasu_tray_icon_preset_mascot": "Маскот",
   "settings_nyanpasu_tray_icon_preset_mascot_hint": "Полный набор иллюстраций",
   "settings_nyanpasu_tray_icon_preset_title": "Стиль иконки трея",
+  "settings_nyanpasu_tray_icon_replace_title": "Заменить свои значки?",
+  "settings_nyanpasu_tray_icon_replace_description": [
+    {
+      "declarations": [
+        "input count",
+        "input preset",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Будет удалён {count} ваш значок и установлен «{preset}».",
+        "countPlural=few": "Будут удалены {count} ваших значка и установлен «{preset}».",
+        "countPlural=many": "Будут удалены {count} ваших значков и установлен «{preset}».",
+        "countPlural=other": "Будут удалены {count} ваших значка и установлен «{preset}»."
+      }
+    }
+  ],
+  "settings_nyanpasu_tray_icon_replace_confirm": "Заменить",
   "settings_nyanpasu_tray_icon_custom": "Свой набор",
   "settings_nyanpasu_tray_icon_custom_description": "Комбинируйте встроенные значки или загрузите свои изображения",
   "settings_nyanpasu_tray_icon_states_title": "Значки состояний",

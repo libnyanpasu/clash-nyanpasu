@@ -110,8 +110,11 @@ impl SyncClient {
         .await
     }
 
-    pub async fn enable(&self) -> Result<CycleReport, SyncFailure> {
-        self.call(Message::Enable).await
+    pub async fn enable(
+        &self,
+        strategy: nyanpasu_contracts::sync::JoinStrategy,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.call(|reply| Message::Enable(strategy, reply)).await
     }
 
     pub async fn disable(&self) -> Result<(), SyncFailure> {
@@ -119,8 +122,13 @@ impl SyncClient {
     }
 
     /// An explicit sync request; retries candidates the core refused.
-    pub async fn sync_now(&self) -> Result<CycleReport, SyncFailure> {
-        self.call(Message::SyncNow).await
+    pub async fn sync_now(
+        &self,
+        confirm_revision: Option<u64>,
+        strategy: Option<nyanpasu_contracts::sync::JoinStrategy>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.call(|reply| Message::SyncNow(confirm_revision, strategy, reply))
+            .await
     }
 
     /// A scheduled or change-triggered run; does not retry refusals.

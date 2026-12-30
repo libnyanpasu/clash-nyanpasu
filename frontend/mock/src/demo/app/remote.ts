@@ -47,6 +47,7 @@ export const remoteHandlers: MockHandlers<DemoWorld> = {
       conflict_policy: 'manual',
       interval_minutes: 15,
       sync_on_change: true,
+      join_strategy: 'prefer_remote',
       network: 'direct',
     },
     credentials_present: false,

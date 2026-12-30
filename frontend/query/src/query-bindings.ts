@@ -2203,7 +2203,9 @@ export function createQueryBindings(rpc: RpcClient) {
     enableSync: () =>
       mutationOptions({
         mutationKey: ['enableSync'],
-        mutationFn: () => commands.enableSync(),
+        mutationFn: (input: {
+          strategy: Parameters<typeof commands.enableSync>[0]
+        }) => commands.enableSync(input.strategy),
       }),
     disableSync: () =>
       mutationOptions({
@@ -2213,7 +2215,10 @@ export function createQueryBindings(rpc: RpcClient) {
     syncNow: () =>
       mutationOptions({
         mutationKey: ['syncNow'],
-        mutationFn: () => commands.syncNow(),
+        mutationFn: (input: {
+          confirmRevision: Parameters<typeof commands.syncNow>[0]
+          strategy: Parameters<typeof commands.syncNow>[1]
+        }) => commands.syncNow(input.confirmRevision, input.strategy),
       }),
     resolveSyncConflicts: () =>
       mutationOptions({

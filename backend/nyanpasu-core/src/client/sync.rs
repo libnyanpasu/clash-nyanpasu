@@ -753,6 +753,8 @@ impl<T, E: std::fmt::Display> FileResult<T> for Result<T, E> {
 const QUIET_PERIOD: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub(crate) struct SyncSetup<'a> {
+    pub storage: Arc<dyn nyanpasu_migration::backup::StorageSnapshot>,
+    pub bundle_metadata: nyanpasu_contracts::bundle_metadata::BundleMetadata,
     pub paths: &'a PathResolver,
     pub jobs: nyanpasu_jobs::JobsClient,
     pub dirty: crate::sync::SyncDirty,
@@ -770,6 +772,8 @@ impl SyncSetup<'_> {
         tasks: &tokio_util::task::TaskTracker,
     ) -> Result<SyncClient, Error> {
         let SyncSetup {
+            storage,
+            bundle_metadata,
             paths,
             jobs,
             dirty,
@@ -805,8 +809,31 @@ impl SyncSetup<'_> {
                 Arc::new(MissingSecrets) as Arc<dyn nyanpasu_contracts::sync::SecretStore>,
             ),
         };
+        let backup_paths = paths.clone();
         let ports = SyncPorts {
             dirty: dirty.clone(),
+            backup: Arc::new(move || {
+                use nyanpasu_migration::backup::{
+                    self, BackupKind, BackupRequest, BackupStore, KEEP_SYNC_BACKUPS, SYNC_PREFIX,
+                    StorageSource,
+                };
+                let backups = BackupStore::new(backup_paths.backups_dir().into_std_path_buf());
+                backup::create_backup(&BackupRequest {
+                    paths: &backup_paths,
+                    bundle_metadata,
+                    storage: StorageSource::Live(storage.as_ref()),
+                    kind: BackupKind::Sync,
+                    now: jiff::Timestamp::now(),
+                })
+                .map_err(|error| ApplyError::File {
+                    path: backup_paths.backups_dir().to_string(),
+                    reason: error.to_string(),
+                })?;
+                if let Err(error) = backups.prune(SYNC_PREFIX, KEEP_SYNC_BACKUPS) {
+                    tracing::warn!(%error, "failed to prune old sync backups");
+                }
+                Ok(())
+            }),
             state: state_store,
             settings: settings_store,
             secrets,
@@ -977,16 +1004,23 @@ impl super::NyanpasuClient {
         self.sync().configure(settings, secrets).await
     }
 
-    pub async fn enable_sync(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().enable().await
+    pub async fn enable_sync(
+        &self,
+        strategy: nyanpasu_contracts::sync::JoinStrategy,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().enable(strategy).await
     }
 
     pub async fn disable_sync(&self) -> Result<(), SyncFailure> {
         self.sync().disable().await
     }
 
-    pub async fn sync_now(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().sync_now().await
+    pub async fn sync_now(
+        &self,
+        confirm_revision: Option<u64>,
+        strategy: Option<nyanpasu_contracts::sync::JoinStrategy>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().sync_now(confirm_revision, strategy).await
     }
 
     pub async fn resolve_sync_conflicts(

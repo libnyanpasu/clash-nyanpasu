@@ -78,7 +78,10 @@ async fn a_second_device_joins_the_vault_the_first_published() {
         .configure(disabled_settings(&first, server.config("/sync")), None)
         .await
         .unwrap();
-    let report = owner.enable().await.expect("the first device enables sync");
+    let report = owner
+        .enable(Default::default())
+        .await
+        .expect("the first device enables sync");
     assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
     assert!(report.pushed > 0, "{report:?}");
 
@@ -92,7 +95,10 @@ async fn a_second_device_joins_the_vault_the_first_published() {
     let second = Device::new(&throwaway, "second");
     let settings = disabled_settings(&second, server.config("/sync"));
     let joiner = client(&second, settings, server.secrets()).await;
-    let report = joiner.enable().await.expect("the second device joins");
+    let report = joiner
+        .enable(Default::default())
+        .await
+        .expect("the second device joins");
     assert_eq!(report.outcome, Some(SyncOutcome::Synced), "{report:?}");
     assert_eq!(second.theme(), ThemeMode::Dark);
     assert_eq!(second.read_file("a.yaml"), Some(b"proxies: []\n".to_vec()));
@@ -174,7 +180,7 @@ async fn an_anonymous_connection_does_not_depend_on_a_pending_secret() {
             .is_none()
     );
     assert_eq!(
-        owner.enable().await.unwrap().outcome,
+        owner.enable(Default::default()).await.unwrap().outcome,
         Some(SyncOutcome::Synced)
     );
 }
@@ -190,7 +196,10 @@ async fn enabling_with_a_rejected_password_reports_the_credentials() {
     let settings = disabled_settings(&device, server.config("/sync"));
     let owner = client(&device, settings, wrong).await;
 
-    assert_eq!(owner.enable().await.unwrap_err(), SyncFailure::Unauthorized);
+    assert_eq!(
+        owner.enable(Default::default()).await.unwrap_err(),
+        SyncFailure::Unauthorized
+    );
 }
 
 #[tokio::test]
@@ -201,5 +210,8 @@ async fn enabling_against_a_rate_limited_server_reports_it_unreachable() {
     let settings = disabled_settings(&device, server.config("/sync"));
     let owner = client(&device, settings, server.secrets()).await;
 
-    assert_eq!(owner.enable().await.unwrap_err(), SyncFailure::Unreachable);
+    assert_eq!(
+        owner.enable(Default::default()).await.unwrap_err(),
+        SyncFailure::Unreachable
+    );
 }

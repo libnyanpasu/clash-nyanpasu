@@ -1795,14 +1795,22 @@ export function createRpcClient(
         options,
       ),
     /**  Runs the first cycle and keeps syncing. */
-    enableSync: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', undefined, options),
+    enableSync: (strategy: JoinStrategy, options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', { strategy }, options),
     /**  Stops syncing; local data and the remote vault stay. */
     disableSync: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('disable_sync', undefined, options),
     /**  Runs one cycle now. */
-    syncNow: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('sync_now', undefined, options),
+    syncNow: (
+      confirmRevision: number | null,
+      strategy: JoinStrategy | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<SyncRunView_Serialize>(
+        'sync_now',
+        { confirmRevision, strategy },
+        options,
+      ),
     /**
      *  Records several conflict resolutions and runs one cycle; an unknown
      *  conflict id records none of them.
@@ -5348,6 +5356,8 @@ export type ConfigBackupOrigin =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Deserialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -5359,6 +5369,8 @@ export type ConfigBackupOrigin_Deserialize =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Serialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -8329,6 +8341,9 @@ export type IssuedHttpLaunchCode = {
   issued_at_ms: number
   expires_at_ms: number
 }
+
+/**  What a device without a baseline does on its first cycle. */
+export type JoinStrategy = 'prefer_remote' | 'prefer_local' | 'review'
 
 export type JournalDto =
   { kind: 'durable' } | { kind: 'degraded'; code: string }
@@ -16035,12 +16050,41 @@ export type SyncDevice = {
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
-export type SyncError =
+export type SyncError = SyncError_Serialize | SyncError_Deserialize
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Deserialize =
   | { kind: 'unauthorized' }
   | { kind: 'unreachable' }
   | { kind: 'quota_exceeded' }
   | { kind: 'vault_too_new'; found: number; supported: number }
-  | { kind: 'vault_mismatch' }
+  | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
+  | { kind: 'provider_lacks_conditional_create' }
+  | { kind: 'storage'; reason: string }
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Serialize =
+  | { kind: 'unauthorized' }
+  | { kind: 'unreachable' }
+  | { kind: 'quota_exceeded' }
+  | { kind: 'vault_too_new'; found: number; supported: number }
+  | { kind: 'vault_cleared'; head: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
   | { kind: 'provider_lacks_conditional_create' }
   | { kind: 'storage'; reason: string }
 
@@ -16205,6 +16249,7 @@ export type SyncSettings_Deserialize = {
   interval_minutes: number
   sync_on_change: boolean
   network: SyncNetwork
+  join_strategy?: JoinStrategy
 }
 
 /**  The sync settings of one device, stored without secrets. */
@@ -16217,6 +16262,7 @@ export type SyncSettings_Serialize = {
   interval_minutes: number
   sync_on_change: boolean
   network: SyncNetwork
+  join_strategy: JoinStrategy
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -16241,7 +16287,7 @@ export type SyncStatus_Deserialize = {
   progress?: SyncProgress | null
   last_success_at?: number | null
   last_result?: SyncOutcome | null
-  last_error?: SyncError | null
+  last_error?: SyncError_Deserialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head?: SyncHead | null
@@ -16263,7 +16309,7 @@ export type SyncStatus_Serialize = {
   progress: SyncProgress | null
   last_success_at: number | null
   last_result: SyncOutcome | null
-  last_error: SyncError | null
+  last_error: SyncError_Serialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head: SyncHead | null

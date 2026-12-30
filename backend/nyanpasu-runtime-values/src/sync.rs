@@ -57,10 +57,27 @@ pub enum SyncError {
     Unauthorized,
     Unreachable,
     QuotaExceeded,
-    VaultTooNew { found: u32, supported: u32 },
-    VaultMismatch,
+    VaultTooNew {
+        found: u32,
+        supported: u32,
+    },
+    VaultCleared {
+        head: Option<String>,
+        shared: bool,
+    },
+    PlanChanged,
+    VaultMismatch {
+        found: String,
+    },
+    MassDeletion {
+        items: Vec<String>,
+        total_files: u32,
+        plan_id: String,
+    },
     ProviderLacksConditionalCreate,
-    Storage { reason: String },
+    Storage {
+        reason: String,
+    },
 }
 
 /// Why an item is held back rather than synced or applied.

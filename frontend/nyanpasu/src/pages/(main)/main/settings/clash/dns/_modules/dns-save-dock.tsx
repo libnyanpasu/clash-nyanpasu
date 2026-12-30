@@ -10,7 +10,7 @@ import { useDnsDraft } from './dns-draft'
  * the core's complaint can be fixed in place.
  */
 export default function DnsSaveDock() {
-  const { dirty, saving, save, discard } = useDnsDraft()
+  const { dirty, invalid, saving, save, discard } = useDnsDraft()
 
   const handleSave = useLockFn(async () => {
     try {
@@ -29,6 +29,7 @@ export default function DnsSaveDock() {
       visible={dirty}
       dirty={dirty}
       saving={saving}
+      saveDisabled={invalid}
       discardLabel={m.settings_clash_dns_discard()}
       saveLabel={m.settings_clash_dns_save()}
       onDiscard={discard}

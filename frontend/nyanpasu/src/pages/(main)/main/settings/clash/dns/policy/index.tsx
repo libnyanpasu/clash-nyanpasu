@@ -20,7 +20,7 @@ export const Route = createFileRoute('/(main)/main/settings/clash/dns/policy/')(
 )
 
 function RouteComponent() {
-  const { draft, updateDns, features } = useDnsDraft()
+  const { draft, mappings, setMapping, features } = useDnsDraft()
 
   return (
     <DnsFormPage>
@@ -34,12 +34,10 @@ function RouteComponent() {
                   ? m.settings_clash_dns_nameserver_policy_description()
                   : m.settings_clash_dns_single_value_description()
               }
-              entries={draft.dns['nameserver-policy']}
+              rows={mappings['nameserver-policy']}
               keyPlaceholder="geosite:cn"
               valuePlaceholder="223.5.5.5, 119.29.29.29"
-              onChange={(entries) =>
-                updateDns({ 'nameserver-policy': entries })
-              }
+              onChange={(rows) => setMapping('nameserver-policy', rows)}
             />
           </SettingsCardContent>
         </SettingsCard>

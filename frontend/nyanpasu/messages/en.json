@@ -699,6 +699,7 @@
   "settings_clash_dns_entry_modified": "Modified",
   "settings_clash_dns_add_entry": "Add",
   "settings_clash_dns_remove_entry": "Remove",
+  "settings_clash_dns_duplicate_entry": "This name is already used above. Rename or remove one before saving.",
   "settings_clash_dns_save": "Save",
   "settings_clash_dns_discard": "Discard",
   "settings_clash_dns_save_failed": "Failed to save the DNS settings",

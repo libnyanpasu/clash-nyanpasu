@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { m } from '@/paraglide/messages'
 import { message } from '@/utils/notification'
 import { openEditorWindow } from '@/utils/open-editor'
@@ -286,6 +286,11 @@ const inputValues = () =>
     (input) => input.value,
   )
 
+const keyInput = (row: number) =>
+  document.querySelectorAll<HTMLInputElement>(
+    '[data-slot="mapping-field-row"] input',
+  )[row * 2]
+
 const WITH_HOSTS: DnsDraft = {
   ...SAVED,
   hosts: { 'a.lan': '10.0.0.1', 'b.lan': '10.0.0.2' },
@@ -323,4 +328,51 @@ test('shows newly saved settings while nothing is edited', async ({
   await expect
     .poll(inputValues)
     .toEqual(['a.lan', '10.0.0.1', 'b.lan', '10.0.0.2'])
+})
+
+test('keeps focus on the next input after a key is edited', async ({
+  onTestFinished,
+}) => {
+  await renderDraft(WITH_HOSTS, onTestFinished)
+
+  await userEvent.fill(keyInput(0), 'c.lan')
+  keyInput(0).focus()
+  await userEvent.tab()
+
+  expect((document.activeElement as HTMLInputElement).value).toBe('10.0.0.1')
+})
+
+test('keeps both rows of a repeated name, and saves only once it is fixed', async ({
+  onTestFinished,
+}) => {
+  const view = await renderDraft(WITH_HOSTS, onTestFinished)
+
+  await userEvent.fill(keyInput(1), 'a.lan')
+  await userEvent.tab()
+
+  await expect
+    .element(view.getByText(m.settings_clash_dns_duplicate_entry()))
+    .toBeVisible()
+  expect(inputValues()).toEqual(['a.lan', '10.0.0.1', 'a.lan', '10.0.0.2'])
+  await expect.element(saveButton()).toBeDisabled()
+
+  await userEvent.fill(keyInput(1), 'c.lan')
+  await saveButton().click()
+
+  await expect
+    .poll(() => backend.save.mock.lastCall?.[0].hosts)
+    .toEqual({ 'a.lan': '10.0.0.1', 'c.lan': '10.0.0.2' })
+})
+
+test('adds a row without overwriting an entry', async ({ onTestFinished }) => {
+  const view = await renderDraft(
+    { ...SAVED, hosts: { 'new-2': '10.0.0.1' } },
+    onTestFinished,
+  )
+
+  await view
+    .getByRole('button', { name: m.settings_clash_dns_add_entry() })
+    .click()
+
+  await expect.poll(inputValues).toEqual(['new-2', '10.0.0.1', 'new-3', ''])
 })

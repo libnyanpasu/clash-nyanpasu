@@ -9,7 +9,7 @@ import {
 } from '../../../../../_modules/settings-card'
 
 export default function HostsSection() {
-  const { draft, setHosts, features } = useDnsDraft()
+  const { mappings, setMapping, features } = useDnsDraft()
 
   const hostsControl = useClashSetting('hosts_control')
 
@@ -27,10 +27,10 @@ export default function HostsSection() {
                     : m.settings_clash_dns_single_value_description()
                   : m.settings_clash_dns_hosts_profile_description()
               }
-              entries={draft.hosts}
+              rows={mappings.hosts}
               keyPlaceholder="router.lan"
               valuePlaceholder="192.168.1.1"
-              onChange={setHosts}
+              onChange={(rows) => setMapping('hosts', rows)}
             />
           </SettingsCardContent>
         </SettingsCard>

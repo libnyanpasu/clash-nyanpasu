@@ -663,6 +663,7 @@
   "settings_clash_dns_entry_modified": "已修改",
   "settings_clash_dns_add_entry": "新增",
   "settings_clash_dns_remove_entry": "刪除",
+  "settings_clash_dns_duplicate_entry": "和上面的項目重名，儲存前請改名或刪除。",
   "settings_clash_dns_save": "儲存",
   "settings_clash_dns_discard": "捨棄修改",
   "settings_clash_dns_save_failed": "儲存 DNS 設定失敗",

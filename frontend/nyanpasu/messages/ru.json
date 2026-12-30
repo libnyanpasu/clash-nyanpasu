@@ -685,6 +685,7 @@
   "settings_clash_dns_entry_modified": "Изменено",
   "settings_clash_dns_add_entry": "Добавить",
   "settings_clash_dns_remove_entry": "Удалить",
+  "settings_clash_dns_duplicate_entry": "Это имя уже есть выше. Переименуйте или удалите одну из записей перед сохранением.",
   "settings_clash_dns_save": "Сохранить",
   "settings_clash_dns_discard": "Отменить изменения",
   "settings_clash_dns_save_failed": "Не удалось сохранить настройки DNS",

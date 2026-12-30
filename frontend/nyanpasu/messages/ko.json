@@ -663,6 +663,7 @@
   "settings_clash_dns_entry_modified": "변경됨",
   "settings_clash_dns_add_entry": "추가",
   "settings_clash_dns_remove_entry": "삭제",
+  "settings_clash_dns_duplicate_entry": "위에 같은 이름이 있습니다. 저장하기 전에 이름을 바꾸거나 삭제하세요.",
   "settings_clash_dns_save": "저장",
   "settings_clash_dns_discard": "변경 취소",
   "settings_clash_dns_save_failed": "DNS 설정을 저장하지 못했습니다",

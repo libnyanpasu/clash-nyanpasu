@@ -306,6 +306,13 @@ pub struct NyanpasuAppConfig {
     #[patch(attribute(specta(type = Option<Option<ReleaseChannel>>)))]
     pub release_channel: Option<ReleaseChannel>,
 
+    /// The channel a nightly build follows until a release of it is installed. `None` keeps it
+    /// on Nightly; other builds have nothing to leave.
+    #[serde(default)]
+    #[patch(attribute(serde(default, with = "::serde_with::rust::double_option")))]
+    #[patch(attribute(specta(type = Option<Option<ReleaseChannel>>)))]
+    pub nightly_exit_channel: Option<ReleaseChannel>,
+
     /// Enabled application update package download sources, in priority order.
     #[serde(default = "default_update_sources")]
     pub update_sources: Vec<UpdateSource>,
@@ -450,6 +457,17 @@ fn default_max_log_file_size() -> u64 {
     10
 }
 
+impl NyanpasuAppConfig {
+    /// The channel whose releases this install is offered. `installed` is the channel of the
+    /// build, used by configurations that never chose one.
+    #[must_use]
+    pub fn update_channel(&self, installed: ReleaseChannel) -> ReleaseChannel {
+        self.nightly_exit_channel
+            .or(self.release_channel)
+            .unwrap_or(installed)
+    }
+}
+
 impl Default for NyanpasuAppConfig {
     fn default() -> Self {
         Self {
@@ -488,6 +506,7 @@ impl Default for NyanpasuAppConfig {
             enable_auto_check_update: true,
             enable_auto_download_update: false,
             release_channel: None,
+            nightly_exit_channel: None,
             update_sources: default_update_sources(),
             tray_selector_mode: ProxiesSelectorMode::default(),
             always_on_top: false,

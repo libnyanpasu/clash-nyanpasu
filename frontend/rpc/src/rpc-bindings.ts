@@ -3615,8 +3615,8 @@ export type AppUpdateSummary_Serialize = {
  *  A patch of the ordinary preferences.
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
- *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  preference `null` is a no-op, not a clear. Only `release_channel` and `nightly_exit_channel`
+ *  treat an explicit `null` as "clear the value" (a double option), and `window_close` and `section_open` are nested
  *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
@@ -3630,8 +3630,8 @@ export type ApplicationPreferencesPatch =
  *  A patch of the ordinary preferences.
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
- *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  preference `null` is a no-op, not a clear. Only `release_channel` and `nightly_exit_channel`
+ *  treat an explicit `null` as "clear the value" (a double option), and `window_close` and `section_open` are nested
  *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
@@ -3661,6 +3661,7 @@ export type ApplicationPreferencesPatch_Deserialize = {
   enable_auto_check_update?: boolean | null
   enable_auto_download_update?: boolean | null
   release_channel?: ReleaseChannel | null
+  nightly_exit_channel?: ReleaseChannel | null
   update_sources?: UpdateSource[] | null
   tray_selector_mode?: ProxiesSelectorMode | null
   always_on_top?: boolean | null
@@ -3686,8 +3687,8 @@ export type ApplicationPreferencesPatch_Deserialize = {
  *  A patch of the ordinary preferences.
  *
  *  An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
- *  preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
- *  as "clear the value" (a double option), and `window_close` and `section_open` are nested
+ *  preference `null` is a no-op, not a clear. Only `release_channel` and `nightly_exit_channel`
+ *  treat an explicit `null` as "clear the value" (a double option), and `window_close` and `section_open` are nested
  *  patches that name only the fields they change.
  *
  *  It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
@@ -3717,6 +3718,7 @@ export type ApplicationPreferencesPatch_Serialize = {
   enable_auto_check_update?: boolean
   enable_auto_download_update?: boolean
   release_channel?: ReleaseChannel | null
+  nightly_exit_channel?: ReleaseChannel | null
   update_sources?: UpdateSource[]
   tray_selector_mode?: ProxiesSelectorMode
   always_on_top?: boolean
@@ -3791,6 +3793,7 @@ export type ApplicationSettings_Deserialize = {
   enable_auto_check_update: boolean
   enable_auto_download_update: boolean
   release_channel?: ReleaseChannel | null
+  nightly_exit_channel?: ReleaseChannel | null
   update_sources: UpdateSource[]
   tray_selector_mode: ProxiesSelectorMode
   always_on_top: boolean
@@ -3864,6 +3867,7 @@ export type ApplicationSettings_Serialize = {
   enable_auto_check_update: boolean
   enable_auto_download_update: boolean
   release_channel: ReleaseChannel | null
+  nightly_exit_channel: ReleaseChannel | null
   update_sources: UpdateSource[]
   tray_selector_mode: ProxiesSelectorMode
   always_on_top: boolean
@@ -9738,6 +9742,11 @@ export type NyanpasuAppConfig_Deserialize = {
   enable_auto_download_update?: boolean
   /**  None in older configurations means the channel of the installed build. */
   release_channel?: ReleaseChannel | null
+  /**
+   *  The channel a nightly build follows until a release of it is installed. `None` keeps it
+   *  on Nightly; other builds have nothing to leave.
+   */
+  nightly_exit_channel?: ReleaseChannel | null
   /**  Enabled application update package download sources, in priority order. */
   update_sources?: UpdateSource[]
   /**  是否启用代理托盘选择 */
@@ -9910,6 +9919,11 @@ export type NyanpasuAppConfig_Serialize = {
   enable_auto_download_update: boolean
   /**  None in older configurations means the channel of the installed build. */
   release_channel: ReleaseChannel | null
+  /**
+   *  The channel a nightly build follows until a release of it is installed. `None` keeps it
+   *  on Nightly; other builds have nothing to leave.
+   */
+  nightly_exit_channel: ReleaseChannel | null
   /**  Enabled application update package download sources, in priority order. */
   update_sources: UpdateSource[]
   /**  是否启用代理托盘选择 */
@@ -13276,7 +13290,10 @@ export type ReleaseChannel = 'stable' | 'beta' | 'nightly'
 export type ReleaseChannelInfo = {
   /**  The feed update checks follow. */
   current: ReleaseChannel
-  /**  The channel of the installed build; a nightly build cannot leave Nightly. */
+  /**
+   *  The channel of the installed build. A nightly build follows another channel only until
+   *  a release of it is installed.
+   */
   installed: ReleaseChannel
 }
 

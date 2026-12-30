@@ -203,17 +203,12 @@ test('the LuCI app registers one ACL-gated function node and the write-only RPC 
   }
 })
 
-test('the package declares the web UI dependency and a default-off plaintext switch', async () => {
+test('the package declares the web UI dependency', async () => {
   const makefile = await readFile(path.join(APP_ROOT, 'Makefile'), 'utf8')
   assert.match(
     makefile,
     /^LUCI_DEPENDS:=\+nyanpasu \+luci-base \+nyanpasu-webui$/m,
   )
-  const config = await readFile(
-    path.join(WORKSPACE_ROOT, 'openwrt/nyanpasu/files/nyanpasu.config'),
-    'utf8',
-  )
-  assert.match(config, /^\toption allow_insecure_http_embed '0'$/m)
 })
 
 test('the document endpoint source keeps the CSP, header and rewrite contract', async () => {
@@ -261,7 +256,6 @@ const scope = {
 	http: {
 		status: (code, message) => { sent.status = code; },
 		header: (name, value) => { sent.headers[lc(name)] = value; },
-		getenv: (name) => scenario.env?.[name]
 	},
 	ctx: { authsession: scenario.sid },
 	dispatched: { readonly: scenario.readonly ?? false },
@@ -278,7 +272,6 @@ type DocumentScenario = {
   sid?: string
   readonly?: boolean
   access?: { access: boolean }
-  env?: Record<string, string>
   uci?: Record<string, string>
 }
 
@@ -348,11 +341,7 @@ test(
   ucodeTest,
   async () => {
     await withTemporaryDirectory(async (directory) => {
-      const { sent, body } = await serveDocument(
-        directory,
-        { env: { HTTPS: 'on' } },
-        BUILT_DOCUMENT,
-      )
+      const { sent, body } = await serveDocument(directory, {}, BUILT_DOCUMENT)
       assert.equal(sent.status, 200)
       assert.deepEqual(sent.headers, {
         'content-type': 'text/html; charset=utf-8',
@@ -401,7 +390,7 @@ test(
       ]) {
         const { body } = await serveDocument(
           directory,
-          { env: { HTTPS: 'on' } },
+          {},
           `<head>${base}</head>`,
         )
         assert.doesNotMatch(body, /<base/i, base)
@@ -423,7 +412,7 @@ test(
       for (const [name, scenario] of denied) {
         const { sent, body } = await serveDocument(
           directory,
-          { env: { HTTPS: 'on' }, ...scenario },
+          scenario,
           BUILT_DOCUMENT,
         )
         assert.equal(sent.status, 403, name)
@@ -434,44 +423,11 @@ test(
 )
 
 test(
-  'the document endpoint refuses plain HTTP unless the UCI switch is on',
-  ucodeTest,
-  async () => {
-    await withTemporaryDirectory(async (directory) => {
-      const refused = await serveDocument(directory, {}, BUILT_DOCUMENT)
-      assert.equal(refused.sent.status, 403)
-      assert.match(refused.body, /allow_insecure_http_embed/)
-
-      const flagOff = await serveDocument(
-        directory,
-        { uci: { allow_insecure_http_embed: '0' } },
-        BUILT_DOCUMENT,
-      )
-      assert.equal(flagOff.sent.status, 403)
-
-      const allowed = await serveDocument(
-        directory,
-        { uci: { allow_insecure_http_embed: '1' } },
-        BUILT_DOCUMENT,
-      )
-      assert.equal(allowed.sent.status, 200)
-
-      const https = await serveDocument(
-        directory,
-        { env: { HTTPS: 'ON' } },
-        BUILT_DOCUMENT,
-      )
-      assert.equal(https.sent.status, 200)
-    })
-  },
-)
-
-test(
   'the document endpoint answers 503 when the web UI is not installed',
   ucodeTest,
   async () => {
     await withTemporaryDirectory(async (directory) => {
-      const { sent } = await serveDocument(directory, { env: { HTTPS: 'on' } })
+      const { sent } = await serveDocument(directory, {})
       assert.equal(sent.status, 503)
     })
   },

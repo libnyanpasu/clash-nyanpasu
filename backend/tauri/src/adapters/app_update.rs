@@ -16,7 +16,7 @@ use nyanpasu_contracts::{
 };
 use nyanpasu_core::client::app_update::{
     AppUpdateBackend, AppUpdateDownloadProgress, AppUpdateSettings, PreparedAppUpdate,
-    VerifiedAppUpdate,
+    VerifiedAppUpdate, policy,
 };
 
 struct DownloadCandidates(Vec<(UpdateSource, Update)>);
@@ -55,38 +55,47 @@ impl AppUpdateBackend for TauriAppUpdateBackend {
             let channel = settings.channel;
             let local = semver::Version::parse(self.bundle_metadata.app_version)?;
             let build_time = self.bundle_metadata.build_date.parse::<jiff::Timestamp>()?;
-            let mut builder = self
-                .app
-                .updater_builder()
-                .endpoints(
-                    crate::bundle::update_endpoints(channel)
-                        .into_iter()
-                        .map(|endpoint| endpoint.parse())
-                        .collect::<std::result::Result<Vec<_>, _>>()?,
-                )?
-                .timeout(Duration::from_secs(30))
-                .configure_client(|client| {
-                    client
-                        .connect_timeout(Duration::from_secs(15))
-                        .read_timeout(Duration::from_secs(60))
-                })
-                .version_comparator(move |_, remote| {
-                    crate::bundle::is_newer_release(channel, &local, &remote, build_time)
-                })
-                .on_before_exit({
-                    let app = self.app.clone();
-                    move || {
-                        crate::utils::exit::shutdown_before_exit_blocking(&app);
-                        app.cleanup_before_exit();
-                    }
-                });
-            if let Some(port) = self.proxy_port.mixed_port() {
-                builder = builder.proxy(nyanpasu_net::policy::get_self_proxy(port).parse()?);
+            let installed = self.bundle_metadata.release_channel;
+            let mut offered = None;
+            for feed in policy::update_feeds(installed, channel) {
+                let local = local.clone();
+                let mut builder = self
+                    .app
+                    .updater_builder()
+                    .endpoints(
+                        crate::bundle::update_endpoints(feed)
+                            .into_iter()
+                            .map(|endpoint| endpoint.parse())
+                            .collect::<std::result::Result<Vec<_>, _>>()?,
+                    )?
+                    .timeout(Duration::from_secs(30))
+                    .configure_client(|client| {
+                        client
+                            .connect_timeout(Duration::from_secs(15))
+                            .read_timeout(Duration::from_secs(60))
+                    })
+                    .version_comparator(move |_, remote| {
+                        crate::bundle::is_newer_in_feed(feed, channel, &local, &remote, build_time)
+                    })
+                    .on_before_exit({
+                        let app = self.app.clone();
+                        move || {
+                            crate::utils::exit::shutdown_before_exit_blocking(&app);
+                            app.cleanup_before_exit();
+                        }
+                    });
+                if let Some(port) = self.proxy_port.mixed_port() {
+                    builder = builder.proxy(nyanpasu_net::policy::get_self_proxy(port).parse()?);
+                }
+                if let Ok(Some(proxy)) = self.system_proxy.system_proxy() {
+                    builder = builder.proxy(proxy.parse().context("invalid system proxy")?);
+                }
+                offered = builder.build()?.check().await?;
+                if offered.is_some() {
+                    break;
+                }
             }
-            if let Ok(Some(proxy)) = self.system_proxy.system_proxy() {
-                builder = builder.proxy(proxy.parse().context("invalid system proxy")?);
-            }
-            let Some(mut update) = builder.build()?.check().await? else {
+            let Some(mut update) = offered else {
                 return Ok(None);
             };
             // The check has a total deadline; package downloads only have connection

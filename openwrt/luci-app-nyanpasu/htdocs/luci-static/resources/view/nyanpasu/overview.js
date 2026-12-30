@@ -165,9 +165,6 @@ return view.extend({
 
   renderPage: function (data) {
     const canWrite = L.hasViewPermission();
-    const isHttpsLuci = window.location.protocol === 'https:';
-    const allowInsecureHttpEmbed =
-      uci.get('nyanpasu', 'main', 'allow_insecure_http_embed') === '1';
     const svc = data[1] || {};
     const core = data[2] && data[2].ok ? data[2].result : null;
     this.renderedStatus = JSON.stringify(data.slice(1));
@@ -208,8 +205,6 @@ return view.extend({
       appBlocker = _(
         'The app files are missing. Install the nyanpasu-webui package.',
       );
-    } else if (!isHttpsLuci && !allowInsecureHttpEmbed) {
-      appBlocker = _('Open LuCI over HTTPS to use the app.');
     }
 
     status[0].push(

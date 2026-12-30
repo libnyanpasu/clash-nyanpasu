@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
 import { CopyButton } from '@nyanpasu/ui/copy-button'
+import { Modal, ModalContent, ModalTitle } from '@nyanpasu/ui/modal'
 
 test('CopyButton invokes onCopy, transitions copied state, and resets after duration', async () => {
   const onCopy = vi.fn(async () => {})
@@ -82,6 +83,41 @@ test('CopyButton writes value to clipboard and reports errors via onCopyError', 
         ?.getAttribute('data-copied'),
     ).toBe('false')
   } finally {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: originalClipboard,
+    })
+  }
+})
+
+test('CopyButton copies value where navigator.clipboard is missing', async () => {
+  const copied: string[] = []
+  const handleCopy = (event: ClipboardEvent) => {
+    copied.push(event.clipboardData?.getData('text/plain') ?? '')
+  }
+  const originalClipboard = navigator.clipboard
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: undefined,
+  })
+  window.addEventListener('copy', handleCopy)
+
+  try {
+    await render(
+      <Modal open>
+        <ModalContent>
+          <ModalTitle>Node</ModalTitle>
+          <CopyButton value="port: 7890">Copy YAML</CopyButton>
+        </ModalContent>
+      </Modal>,
+    )
+
+    await userEvent.click(page.getByRole('button', { name: 'Copy YAML' }))
+
+    await expect.element(page.getByRole('status')).toHaveTextContent('Copied')
+    expect(copied).toEqual(['port: 7890'])
+  } finally {
+    window.removeEventListener('copy', handleCopy)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: originalClipboard,

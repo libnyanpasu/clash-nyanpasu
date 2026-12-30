@@ -10,7 +10,8 @@ use tauri::State;
 pub struct ReleaseChannelInfo {
     /// The feed update checks follow.
     current: ReleaseChannel,
-    /// The channel of the installed build; a nightly build cannot leave Nightly.
+    /// The channel of the installed build. A nightly build follows another channel only until
+    /// a release of it is installed.
     installed: ReleaseChannel,
 }
 

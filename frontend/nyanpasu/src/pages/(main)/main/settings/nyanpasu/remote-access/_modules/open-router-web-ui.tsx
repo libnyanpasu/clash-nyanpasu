@@ -7,14 +7,12 @@ import { routerWebUiOrigin } from '../../_modules/web-ui-origin'
 
 /**
  * Opens the router's web interface signed in as an operator. The tab is opened before the code is
- * requested, since a browser blocks one that no click opened. The code is a credential, so it is
- * not requested over a LuCI that is served without HTTPS.
+ * requested, since a browser blocks one that no click opened.
  */
 export default function OpenRouterWebUi({ port }: { port: number }) {
   const { http, issueLaunchCode } = useRemoteAccess()
   const [error, setError] = useState<string | null>(null)
 
-  const secure = window.location.protocol === 'https:'
   const reachable = http?.listen != null && http.listen !== 'local'
   const served = http?.serve_webui ?? true
 
@@ -49,20 +47,12 @@ export default function OpenRouterWebUi({ port }: { port: number }) {
         <Button
           variant="flat"
           data-slot="remote-access-open"
-          disabled={
-            !secure || !reachable || !served || issueLaunchCode.isPending
-          }
+          disabled={!reachable || !served || issueLaunchCode.isPending}
           onClick={handleOpen}
         >
           {m.settings_remote_access_open()}
         </Button>
       </div>
-
-      {!secure && (
-        <p className="text-on-surface-variant text-sm">
-          {m.settings_remote_access_open_needs_https()}
-        </p>
-      )}
 
       {error && (
         <p role="alert" className="text-error text-sm">

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { FormDialogError } from '@nyanpasu/ui/dialog'
 import { Input } from '@nyanpasu/ui/input'
 import { Modal, ModalTrigger, useModal } from '@nyanpasu/ui/modal'
+import { subscriptionUrlSchema } from '@/components/profile-import/subscription-url-schema'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -15,7 +16,6 @@ import {
   type ProfileDefinition_Deserialize,
   type ProfileItem_Serialize,
 } from '@nyanpasu/rpc/types'
-import { subscriptionUrlSchema } from '../../../_modules/subscription-url-schema'
 import ProfileFieldDialog from './profile-field-dialog'
 
 const formSchema = z.object({

@@ -68,6 +68,7 @@ pub const APPLICATION_SCOPES: &[(&str, FieldScope)] = &[
     ("enable_auto_check_update", Device),
     ("enable_auto_download_update", Device),
     ("release_channel", Device),
+    ("nightly_exit_channel", Device),
     ("update_sources", Portable),
     ("tray_selector_mode", Portable),
     ("always_on_top", Device),

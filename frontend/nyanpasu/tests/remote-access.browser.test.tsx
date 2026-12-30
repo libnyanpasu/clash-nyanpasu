@@ -1257,29 +1257,34 @@ test('a router exports its root as a download and has no system viewer', async (
   ).toBeNull()
 })
 
-test('over a plain HTTP LuCI no sign-in code is requested', async ({
+test('a plain HTTP LuCI opens the router WebUI with a sign-in code', async ({
   onTestFinished,
 }) => {
   // The test page itself is served over HTTP.
   expect(window.location.protocol).toBe('http:')
-  const { view, testRpc } = await mount(
+  const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() }
+  const open = vi
+    .spyOn(window, 'open')
+    .mockReturnValue(tab as unknown as Window)
+  onTestFinished(() => open.mockRestore())
+  const { view } = await mount(
     onTestFinished,
     router(<ServerSettings />),
-    { get_http_server_status: () => routerStatus },
+    {
+      get_http_server_status: () => routerStatus,
+      issue_http_launch_code: () => ({ code: 'once' }),
+    },
     routerHttp,
     LuciPermissions,
   )
 
-  await expect
-    .element(view.getByText(m.settings_remote_access_open_needs_https()))
-    .toBeVisible()
-  await expect
-    .element(
-      view.getByRole('button', { name: m.settings_remote_access_open() }),
-    )
-    .toBeDisabled()
-  expect(testRpc.invoke).not.toHaveBeenCalledWith(
-    'issue_http_launch_code',
-    expect.anything(),
+  await view
+    .getByRole('button', { name: m.settings_remote_access_open() })
+    .click()
+
+  await vi.waitFor(() =>
+    expect(tab.location.replace).toHaveBeenCalledWith(
+      `https://${window.location.hostname}:12345/?code=once`,
+    ),
   )
 })

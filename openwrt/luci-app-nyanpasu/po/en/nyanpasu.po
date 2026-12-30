@@ -78,9 +78,6 @@ msgstr "Start the service to open the app."
 msgid "The app files are missing. Install the nyanpasu-webui package."
 msgstr "The app files are missing. Install the nyanpasu-webui package."
 
-msgid "Open LuCI over HTTPS to use the app."
-msgstr "Open LuCI over HTTPS to use the app."
-
 msgid "Restart"
 msgstr "Restart"
 
@@ -179,15 +176,6 @@ msgstr "Extra certificate hostname"
 
 msgid "Set this to use another hostname for remote access."
 msgstr "Set this to use another hostname for remote access."
-
-msgid "Security"
-msgstr "Security"
-
-msgid "Allow opening the app over HTTP"
-msgstr "Allow opening the app over HTTP"
-
-msgid "For testing only. Your LuCI session and subscription links are sent unencrypted."
-msgstr "For testing only. Your LuCI session and subscription links are sent unencrypted."
 
 msgid "Reset"
 msgstr "Reset"

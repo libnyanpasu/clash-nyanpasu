@@ -11,6 +11,7 @@
     "./styles.css": "./src/styles.css",
     "./dnd-grid": "./src/dnd-grid/index.ts",
     "./shiki": "./src/shiki.ts",
+    "./copy-text": "./src/copy-text.ts",
     "./*": "./src/*.tsx"
   },
   "dependencies": {

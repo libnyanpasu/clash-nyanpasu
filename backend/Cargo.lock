@@ -1822,7 +1822,7 @@ dependencies = [
  "nix 0.32.0",
  "notify 9.0.1",
  "notify-debouncer-full",
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core",
@@ -1851,7 +1851,7 @@ dependencies = [
  "nyanpasu-single-instance",
  "nyanpasu-state-engine",
  "nyanpasu-sync-opendal",
- "nyanpasu-theme",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "nyanpasu-traffic",
  "nyanpasu-tsdb",
  "nyanpasu-updater",
@@ -6806,6 +6806,17 @@ dependencies = [
 [[package]]
 name = "nyanpasu-color"
 version = "0.1.0"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a#1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a"
+dependencies = [
+ "libm",
+ "serde",
+ "specta",
+ "strum",
+]
+
+[[package]]
+name = "nyanpasu-color"
+version = "0.1.0"
 source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657#432194b727e4902b872dabf4279b4a72f2206657"
 dependencies = [
  "libm",
@@ -6829,7 +6840,7 @@ dependencies = [
  "jiff 1.1.1",
  "json-patch 6.0.0",
  "language-tags",
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "nyanpasu-helper",
  "nyanpasu-macro",
  "nyanpasu-utils",
@@ -6910,7 +6921,7 @@ dependencies = [
  "mockall",
  "nanoid",
  "notify-debouncer-full",
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core-manager",
@@ -6932,7 +6943,7 @@ dependencies = [
  "nyanpasu-runtime-values",
  "nyanpasu-state-engine",
  "nyanpasu-sync-opendal",
- "nyanpasu-theme",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "nyanpasu-traffic",
  "nyanpasu-tsdb",
  "nyanpasu-updater",
@@ -7172,9 +7183,9 @@ version = "0.1.0"
 source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657#432194b727e4902b872dabf4279b4a72f2206657"
 dependencies = [
  "i-slint-backend-winit",
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "nyanpasu-slint",
- "nyanpasu-theme",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "png",
  "serde",
  "slint",
@@ -7461,7 +7472,7 @@ dependencies = [
  "ipnet",
  "jiff 1.1.1",
  "mockall",
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-core",
@@ -7481,7 +7492,7 @@ dependencies = [
  "nyanpasu-runtime-values",
  "nyanpasu-single-instance",
  "nyanpasu-state-engine",
- "nyanpasu-theme",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "nyanpasu-traffic",
  "nyanpasu-updater",
  "parking_lot 0.13.0",
@@ -7769,19 +7780,28 @@ dependencies = [
 [[package]]
 name = "nyanpasu-theme"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657#432194b727e4902b872dabf4279b4a72f2206657"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a#1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a"
 dependencies = [
- "nyanpasu-color",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "serde",
  "specta",
+]
+
+[[package]]
+name = "nyanpasu-theme"
+version = "0.1.0"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657#432194b727e4902b872dabf4279b4a72f2206657"
+dependencies = [
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
+ "serde",
 ]
 
 [[package]]
 name = "nyanpasu-theme-wasm"
 version = "0.1.0"
 dependencies = [
- "nyanpasu-color",
- "nyanpasu-theme",
+ "nyanpasu-color 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=432194b727e4902b872dabf4279b4a72f2206657)",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -7911,7 +7931,7 @@ version = "0.1.0"
 dependencies = [
  "nyanpasu-local-channel",
  "nyanpasu-log-preview",
- "nyanpasu-theme",
+ "nyanpasu-theme 0.1.0 (git+https://github.com/libnyanpasu/nyanpasu-slint?rev=1ed4e0f942ad7d21272bb24d5310cc9f16f39c2a)",
  "postcard",
  "serde",
  "serde_json",

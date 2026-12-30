@@ -24,7 +24,7 @@ import {
   ShortcutTooltip,
 } from '../_modules/toolbar'
 import { useMonacoTheme } from '../_modules/use-monaco-theme'
-import { getMonacoFontFamily } from '../_modules/utils'
+import { getMonacoFontFamily, replaceContent } from '../_modules/utils'
 
 const EMPTY_CSS_TEMPLATE = `/* Welcome to Clash Nyanpasu CSS/LESS Editor! */
 /* You can write standard CSS or LESS syntax to customize the appearance of the app. */
@@ -101,11 +101,13 @@ function RouteComponent() {
     }
   })
 
-  const handleClear = useLockFn(async () => {
-    await customCss.saveSource(uid, '')
+  // Only the text is cleared: it can be undone, and is stored when saved.
+  const handleClear = () => {
+    if (editorInstance) {
+      replaceContent(editorInstance, '')
+    }
     setEditorValue('')
-    setSavedValue('')
-  })
+  }
 
   const handleBeforeClose = useLockFn(
     async () =>

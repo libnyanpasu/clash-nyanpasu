@@ -1048,6 +1048,35 @@
   "settings_remote_access_token_expiry_7_days": "Через 7 дней",
   "settings_remote_access_token_expiry_30_days": "Через 30 дней",
   "settings_remote_access_token_expiry_90_days": "Через 90 дней",
+  "settings_remote_access_token_permissions": "Права",
+  "settings_remote_access_token_permissions_read": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Чтение {count} вида данных без права изменения",
+        "countPlural=few": "Чтение {count} видов данных без права изменения",
+        "countPlural=many": "Чтение {count} видов данных без права изменения",
+        "countPlural=other": "Чтение {count} вида данных без права изменения"
+      }
+    }
+  ],
+  "settings_remote_access_token_permissions_write": [
+    {
+      "declarations": [
+        "input count",
+        "input writes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Чтение {count} вида данных, изменение: {writes}",
+        "countPlural=few": "Чтение {count} видов данных, изменение: {writes}",
+        "countPlural=many": "Чтение {count} видов данных, изменение: {writes}",
+        "countPlural=other": "Чтение {count} вида данных, изменение: {writes}"
+      }
+    }
+  ],
   "settings_remote_access_token_created_title": "Токен создан",
   "settings_remote_access_token_created_warning": "Скопируйте этот токен сейчас. Он показывается только один раз, и восстановить его потом нельзя.",
   "settings_remote_access_token_copy": "Копировать токен",

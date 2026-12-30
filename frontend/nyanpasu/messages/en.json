@@ -1062,6 +1062,31 @@
   "settings_remote_access_token_expiry_7_days": "In 7 days",
   "settings_remote_access_token_expiry_30_days": "In 30 days",
   "settings_remote_access_token_expiry_90_days": "In 90 days",
+  "settings_remote_access_token_permissions": "Permissions",
+  "settings_remote_access_token_permissions_read": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Can read {count} kind of data and change nothing",
+        "countPlural=other": "Can read {count} kinds of data and change nothing"
+      }
+    }
+  ],
+  "settings_remote_access_token_permissions_write": [
+    {
+      "declarations": [
+        "input count",
+        "input writes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Can read {count} kind of data and change {writes}",
+        "countPlural=other": "Can read {count} kinds of data and change {writes} of them"
+      }
+    }
+  ],
   "settings_remote_access_token_created_title": "Token created",
   "settings_remote_access_token_created_warning": "Copy this token now. It is shown only once and cannot be recovered later.",
   "settings_remote_access_token_copy": "Copy token",

@@ -1,7 +1,14 @@
+import ExpandMoreRounded from '~icons/material-symbols/expand-more-rounded'
+import ShieldOutlineRounded from '~icons/material-symbols/shield-outline-rounded'
 import { useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Checkbox } from '@nyanpasu/ui/checkbox'
 import { CodeBlock, CodeBlockContent } from '@nyanpasu/ui/code-block'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@nyanpasu/ui/collapsible'
 import { CopyButton } from '@nyanpasu/ui/copy-button'
 import {
   Dialog,
@@ -27,9 +34,14 @@ import type { HeldPermissions } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { writeClipboardText } from '@/utils/clipboard'
+import { formatDate } from '@/utils/date'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useRemoteAccessTokens } from '@nyanpasu/query'
-import { ASSIGNABLE_ROLES, ROLE_PERMISSIONS } from '@nyanpasu/rpc'
+import {
+  ASSIGNABLE_ROLES,
+  GRANTABLE_RESOURCES,
+  ROLE_PERMISSIONS,
+} from '@nyanpasu/rpc'
 import type { CreatedRemoteAccessToken, Grant } from '@nyanpasu/rpc/types'
 import GrantReach from './grant-reach'
 import PermissionGrid from './permission-grid'
@@ -45,6 +57,13 @@ const EXPIRIES = [
 ] as const
 
 type ExpiryId = (typeof EXPIRIES)[number]['id']
+
+const DEFAULT_EXPIRY: ExpiryId = '30_days'
+
+function expiresAt(id: ExpiryId, from: number) {
+  const days = EXPIRIES.find((option) => option.id === id)?.days
+  return days == null ? null : from + days * DAY_MS
+}
 
 function expiryLabel(id: ExpiryId) {
   switch (id) {
@@ -82,6 +101,17 @@ const GRANT_DESCRIPTIONS = {
   custom: m.settings_remote_access_role_custom_description,
 } satisfies Record<GrantChoice, () => string>
 
+/** How much a role reaches, in one line, for the collapsed permission row. */
+function permissionSummary(held: HeldPermissions) {
+  const levels = GRANTABLE_RESOURCES.map((resource) => held[resource])
+  const count = levels.filter(Boolean).length
+  const writes = levels.filter((level) => level === 'write').length
+
+  return writes === 0
+    ? m.settings_remote_access_token_permissions_read({ count })
+    : m.settings_remote_access_token_permissions_write({ count, writes })
+}
+
 /** The form, then the one-time token; closing is blocked until the token is confirmed saved. */
 function CreateTokenDialog() {
   const { setOpen } = useDialog()
@@ -93,7 +123,9 @@ function CreateTokenDialog() {
   const [name, setName] = useState('')
   const [choice, setChoice] = useState<GrantChoice>(DEFAULT_CHOICE)
   const [custom, setCustom] = useState<HeldPermissions>({})
-  const [expiry, setExpiry] = useState<ExpiryId>('never')
+  const [expiry, setExpiry] = useState<ExpiryId>(DEFAULT_EXPIRY)
+  // The date the expiry choice is shown against, taken when the dialog opens.
+  const [openedAt, setOpenedAt] = useState(() => Date.now())
   const [created, setCreated] = useState<CreatedRemoteAccessToken | null>(null)
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -104,6 +136,7 @@ function CreateTokenDialog() {
     choice === 'custom' ? { permissions: custom } : { role: choice }
   const held: HeldPermissions =
     choice === 'custom' ? custom : ROLE_PERMISSIONS[choice]
+  const shownExpiry = expiresAt(expiry, openedAt)
   const canCreate =
     trimmedName !== '' && Object.keys(held).length > 0 && !saving
   const mustConfirm = created != null && !confirmed
@@ -112,7 +145,8 @@ function CreateTokenDialog() {
     setName('')
     setChoice(DEFAULT_CHOICE)
     setCustom({})
-    setExpiry('never')
+    setExpiry(DEFAULT_EXPIRY)
+    setOpenedAt(Date.now())
     setCreated(null)
     setConfirmed(false)
     setError(null)
@@ -124,14 +158,13 @@ function CreateTokenDialog() {
       return
     }
 
-    const days = EXPIRIES.find((option) => option.id === expiry)?.days ?? null
     setError(null)
     try {
       setCreated(
         await create.mutateAsync({
           name: trimmedName,
           grant,
-          expires_at_ms: days == null ? null : Date.now() + days * DAY_MS,
+          expires_at_ms: expiresAt(expiry, Date.now()),
         }),
       )
     } catch (failure) {
@@ -263,35 +296,82 @@ function CreateTokenDialog() {
                 >
                   {GRANT_DESCRIPTIONS[choice]()}
                 </p>
-
-                {choice === 'custom' ? (
-                  <PermissionGrid value={custom} onChange={setCustom} />
-                ) : (
-                  <PermissionGrid value={held} />
-                )}
-
-                <GrantReach held={held} />
               </fieldset>
 
-              <Select
-                variant="outlined"
-                value={expiry}
-                onValueChange={(next) => setExpiry(next as ExpiryId)}
+              <div
+                className="flex flex-col gap-2"
+                data-slot="remote-access-token-expiry"
               >
-                <SelectTrigger>
-                  <SelectValue
-                    placeholder={m.settings_remote_access_token_expiry()}
-                  />
-                </SelectTrigger>
+                <Select
+                  variant="outlined"
+                  value={expiry}
+                  onValueChange={(next) => setExpiry(next as ExpiryId)}
+                >
+                  <SelectTrigger
+                    aria-label={m.settings_remote_access_token_expiry()}
+                  >
+                    <SelectValue
+                      placeholder={m.settings_remote_access_token_expiry()}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXPIRIES.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {expiryLabel(option.id)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
-                <SelectContent>
-                  {EXPIRIES.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      {expiryLabel(option.id)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                {shownExpiry != null && (
+                  <p className="text-on-surface-variant text-sm">
+                    {m.settings_remote_access_token_expires_at({
+                      date: formatDate(shownExpiry, 'yyyy-MM-dd'),
+                    })}
+                  </p>
+                )}
+              </div>
+
+              {choice === 'custom' ? (
+                <div
+                  className="flex flex-col gap-3"
+                  data-slot="remote-access-token-permissions"
+                >
+                  <PermissionGrid value={custom} onChange={setCustom} />
+
+                  <GrantReach held={held} />
+                </div>
+              ) : (
+                <Collapsible data-slot="remote-access-token-permissions">
+                  <CollapsibleTrigger className="group bg-surface-container-highest min-h-14 justify-start gap-3 px-4 text-start">
+                    <ShieldOutlineRounded
+                      aria-hidden
+                      className="text-on-surface-variant size-5 shrink-0"
+                    />
+
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-sm font-medium">
+                        {m.settings_remote_access_token_permissions()}
+                      </span>
+
+                      <span className="text-on-surface-variant text-xs">
+                        {permissionSummary(held)}
+                      </span>
+                    </span>
+
+                    <ExpandMoreRounded
+                      aria-hidden
+                      className="size-5 shrink-0 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+                    />
+                  </CollapsibleTrigger>
+
+                  <CollapsibleContent className="flex flex-col gap-3 pt-3">
+                    <PermissionGrid value={held} />
+
+                    <GrantReach held={held} />
+                  </CollapsibleContent>
+                </Collapsible>
+              )}
 
               {error && (
                 <p role="alert" className="text-error text-sm">

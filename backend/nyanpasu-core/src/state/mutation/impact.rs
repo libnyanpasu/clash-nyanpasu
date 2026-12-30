@@ -581,6 +581,12 @@ mod tests {
                 owners: &[],
             },
             AppCase {
+                field: "nightly_exit_channel",
+                mutate: |app| app.nightly_exit_channel = Some(ReleaseChannel::Beta),
+                impact: false,
+                owners: &[],
+            },
+            AppCase {
                 field: "app_singleton_port",
                 mutate: |app| app.app_singleton_port = 33333,
                 impact: false,

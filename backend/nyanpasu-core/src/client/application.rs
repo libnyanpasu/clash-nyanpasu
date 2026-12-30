@@ -76,15 +76,21 @@ impl ApplicationClient {
 
         let mut initial = manager.snapshot_handle().load().state.clone();
         let channel = match initial.release_channel {
-            // The preference was saved by a nightly build, so a stable or beta
-            // build installed over it follows its own channel.
+            // The preference was saved by a nightly build, so a stable or beta build
+            // installed over it follows the channel the user left Nightly for, or its own.
             Some(ReleaseChannel::Nightly) if build_channel != ReleaseChannel::Nightly => {
-                build_channel
+                initial.nightly_exit_channel.unwrap_or(build_channel)
             }
             preference => build_channel.resolve(preference),
         };
-        if initial.release_channel != Some(channel) {
+        // Only a nightly build is still waiting to leave Nightly.
+        let exit_channel = initial
+            .nightly_exit_channel
+            .filter(|_| build_channel == ReleaseChannel::Nightly);
+        if initial.release_channel != Some(channel) || initial.nightly_exit_channel != exit_channel
+        {
             initial.release_channel = Some(channel);
+            initial.nightly_exit_channel = exit_channel;
             manager.upsert(initial).await.context(PersistStateSnafu)?;
         }
 
@@ -484,6 +490,72 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(persisted.snapshot().state.release_channel, Some(build));
+        }
+    }
+
+    async fn open_client(dir: &TempDir, build: ReleaseChannel) -> ApplicationClient {
+        ApplicationClient::new(
+            crate::state::mutation::MutationCoordinator::isolated(),
+            build,
+            temp_config_path(dir),
+            tokio_util::sync::CancellationToken::new(),
+            &tokio_util::task::TaskTracker::new(),
+        )
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_nightly_build_keeps_its_exit_channel_until_it_returns_to_nightly() {
+        let dir = tempdir().unwrap();
+        let nightly = open_client(&dir, ReleaseChannel::Nightly).await;
+        let mut patch = NyanpasuAppConfig::new_empty_patch();
+        patch.nightly_exit_channel = Some(Some(ReleaseChannel::Beta));
+        nightly.patch(patch).await.unwrap();
+        drop(nightly);
+
+        let nightly = open_client(&dir, ReleaseChannel::Nightly).await;
+        let state = nightly.snapshot().state;
+        assert_eq!(state.release_channel, Some(ReleaseChannel::Nightly));
+        assert_eq!(state.nightly_exit_channel, Some(ReleaseChannel::Beta));
+
+        // Nightly is not a channel to leave for.
+        let mut patch = NyanpasuAppConfig::new_empty_patch();
+        patch.nightly_exit_channel = Some(Some(ReleaseChannel::Nightly));
+        let state = nightly.patch(patch).await.unwrap().state;
+        assert_eq!(state.nightly_exit_channel, None);
+    }
+
+    #[tokio::test]
+    async fn only_a_nightly_build_records_an_exit_channel() {
+        for build in [ReleaseChannel::Stable, ReleaseChannel::Beta] {
+            let dir = tempdir().unwrap();
+            let client = open_client(&dir, build).await;
+            let mut patch = NyanpasuAppConfig::new_empty_patch();
+            patch.nightly_exit_channel = Some(Some(ReleaseChannel::Stable));
+            let state = client.patch(patch).await.unwrap().state;
+            assert_eq!(state.nightly_exit_channel, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_release_installed_over_nightly_adopts_the_exit_channel() {
+        // A beta user's build may be the stable release the beta feed offered.
+        for (build, exit) in [
+            (ReleaseChannel::Stable, ReleaseChannel::Beta),
+            (ReleaseChannel::Beta, ReleaseChannel::Stable),
+        ] {
+            let dir = tempdir().unwrap();
+            let nightly = open_client(&dir, ReleaseChannel::Nightly).await;
+            let mut patch = NyanpasuAppConfig::new_empty_patch();
+            patch.nightly_exit_channel = Some(Some(exit));
+            nightly.patch(patch).await.unwrap();
+            drop(nightly);
+
+            drop(open_client(&dir, build).await);
+            let persisted = open_client(&dir, build).await.snapshot().state;
+            assert_eq!(persisted.release_channel, Some(exit));
+            assert_eq!(persisted.nightly_exit_channel, None);
         }
     }
 

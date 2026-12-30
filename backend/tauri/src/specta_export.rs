@@ -1119,6 +1119,7 @@ mod tests {
                 "theme_spec_version?: ThemeSpecVersion | null",
                 // The clearable preference accepts an explicit null.
                 "release_channel?: ReleaseChannel | null",
+                "nightly_exit_channel?: ReleaseChannel | null",
             ],
             &[
                 "hotkeys",
@@ -1147,6 +1148,7 @@ mod tests {
                 "remote_access",
                 "proxy_layout_column",
                 "release_channel",
+                "nightly_exit_channel",
             ],
         );
         advertised(

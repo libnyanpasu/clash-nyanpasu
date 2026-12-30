@@ -31,8 +31,8 @@ use super::{
 /// A patch of the ordinary preferences.
 ///
 /// An omitted field stays unchanged, and so does a field sent as `null`: for an ordinary
-/// preference `null` is a no-op, not a clear. Only `release_channel` treats an explicit `null`
-/// as "clear the value" (a double option), and `window_close` and `section_open` are nested
+/// preference `null` is a no-op, not a clear. Only `release_channel` and `nightly_exit_channel`
+/// treat an explicit `null` as "clear the value" (a double option), and `window_close` and `section_open` are nested
 /// patches that name only the fields they change.
 ///
 /// It is decoded only through the full patch ([`TryFrom`]), so unrelated unknown keys are ignored
@@ -71,6 +71,12 @@ pub struct ApplicationPreferencesPatch {
     #[serde(with = "::serde_with::rust::double_option")]
     #[specta(type = Option<Option<ReleaseChannel>>)]
     pub release_channel: Option<Option<ReleaseChannel>>,
+    #[serde(
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[specta(type = Option<Option<ReleaseChannel>>)]
+    pub nightly_exit_channel: Option<Option<ReleaseChannel>>,
     pub update_sources: Option<Vec<UpdateSource>>,
     pub tray_selector_mode: Option<ProxiesSelectorMode>,
     pub always_on_top: Option<bool>,
@@ -137,6 +143,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,
@@ -204,6 +211,7 @@ impl TryFrom<NyanpasuAppConfigPatch> for ApplicationPreferencesPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,
@@ -254,6 +262,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,
@@ -299,6 +308,7 @@ impl From<ApplicationPreferencesPatch> for NyanpasuAppConfigPatch {
             enable_auto_check_update,
             enable_auto_download_update,
             release_channel,
+            nightly_exit_channel,
             update_sources,
             tray_selector_mode,
             always_on_top,

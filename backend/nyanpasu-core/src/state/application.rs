@@ -138,6 +138,11 @@ impl ApplicationActor {
         if let (Channel::Nightly, Some(to)) = (state.build_channel, next.release_channel) {
             ensure!(to == Channel::Nightly, LeaveNightlyChannelSnafu { to });
         }
+        // A nightly build leaves through this field instead, keeping its own channel until
+        // a release of the chosen one is installed.
+        next.nightly_exit_channel = next
+            .nightly_exit_channel
+            .filter(|&to| state.build_channel == Channel::Nightly && to != Channel::Nightly);
         Ok(())
     }
 

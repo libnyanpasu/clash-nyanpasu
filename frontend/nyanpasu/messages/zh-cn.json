@@ -558,6 +558,8 @@
   "settings_user_interface_custom_css_move_up": "上移",
   "settings_user_interface_custom_css_move_down": "下移",
   "settings_user_interface_custom_css_delete": "删除",
+  "settings_user_interface_custom_css_delete_title": "删除“{name}”？",
+  "settings_user_interface_custom_css_delete_description": "里面有 {count} 个字符的 CSS，删除后无法恢复。",
   "settings_user_interface_custom_css_reorder": "调整 {name} 的顺序",
   "settings_user_interface_custom_css_row_actions": "{name} 的操作",
   "settings_user_interface_custom_css_presets_group": "内置预设",

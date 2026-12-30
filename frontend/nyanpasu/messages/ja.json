@@ -558,6 +558,8 @@
   "settings_user_interface_custom_css_move_up": "上へ移動",
   "settings_user_interface_custom_css_move_down": "下へ移動",
   "settings_user_interface_custom_css_delete": "削除",
+  "settings_user_interface_custom_css_delete_title": "「{name}」を削除しますか？",
+  "settings_user_interface_custom_css_delete_description": "{count} 文字の CSS が含まれています。削除すると元に戻せません。",
   "settings_user_interface_custom_css_reorder": "{name} を並べ替え",
   "settings_user_interface_custom_css_row_actions": "{name} の操作",
   "settings_user_interface_custom_css_presets_group": "内蔵プリセット",

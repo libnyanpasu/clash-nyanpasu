@@ -569,6 +569,8 @@
   "settings_user_interface_custom_css_move_up": "Переместить вверх",
   "settings_user_interface_custom_css_move_down": "Переместить вниз",
   "settings_user_interface_custom_css_delete": "Удалить",
+  "settings_user_interface_custom_css_delete_title": "Удалить «{name}»?",
+  "settings_user_interface_custom_css_delete_description": "Объём CSS в символах: {count}. Отменить удаление нельзя.",
   "settings_user_interface_custom_css_reorder": "Изменить порядок: {name}",
   "settings_user_interface_custom_css_row_actions": "Действия для {name}",
   "settings_user_interface_custom_css_presets_group": "Встроенные пресеты",

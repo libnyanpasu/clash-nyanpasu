@@ -585,6 +585,8 @@
   "settings_user_interface_custom_css_move_up": "Move up",
   "settings_user_interface_custom_css_move_down": "Move down",
   "settings_user_interface_custom_css_delete": "Delete",
+  "settings_user_interface_custom_css_delete_title": "Delete “{name}”?",
+  "settings_user_interface_custom_css_delete_description": "It holds {count} characters of CSS. This cannot be undone.",
   "settings_user_interface_custom_css_reorder": "Reorder {name}",
   "settings_user_interface_custom_css_row_actions": "Actions for {name}",
   "settings_user_interface_custom_css_presets_group": "Bundled presets",

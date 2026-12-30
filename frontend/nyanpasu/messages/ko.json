@@ -558,6 +558,8 @@
   "settings_user_interface_custom_css_move_up": "위로 이동",
   "settings_user_interface_custom_css_move_down": "아래로 이동",
   "settings_user_interface_custom_css_delete": "삭제",
+  "settings_user_interface_custom_css_delete_title": "“{name}”을(를) 삭제할까요?",
+  "settings_user_interface_custom_css_delete_description": "CSS {count}자가 들어 있습니다. 삭제하면 되돌릴 수 없습니다.",
   "settings_user_interface_custom_css_reorder": "{name} 순서 변경",
   "settings_user_interface_custom_css_row_actions": "{name} 작업",
   "settings_user_interface_custom_css_presets_group": "기본 제공 프리셋",

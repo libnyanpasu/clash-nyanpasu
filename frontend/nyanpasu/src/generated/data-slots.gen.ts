@@ -317,6 +317,7 @@ export const DATA_SLOTS = [
   'current-system-proxy-status',
   'current-system-proxy-summary',
   'custom-css-add',
+  'custom-css-delete-dialog',
   'custom-css-item',
   'custom-css-item-actions',
   'custom-css-item-edit',

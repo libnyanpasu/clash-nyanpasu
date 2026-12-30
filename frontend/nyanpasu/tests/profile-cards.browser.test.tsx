@@ -230,6 +230,19 @@ test.for(['en', 'zh-cn'] as const)(
       m.dashboard_widget_traffic_report_upload({ value: '' }),
     )
     expect(card('remote').querySelector('canvas')).not.toBeNull()
+    // In the smallest window the active card grows to hold its expiry line.
+    await page.viewport(400, 600)
+    container.style.width = '400px'
+    await expect
+      .poll(() => {
+        const content = card('remote').querySelector(
+          '[data-slot="profile-card-subscription"]',
+        )!.parentElement!
+        return content.scrollHeight - content.clientHeight
+      })
+      .toBeLessThanOrEqual(0)
+    await page.viewport(1200, 900)
+    container.style.width = '960px'
     const updateButton = Array.from(
       card('remote').querySelectorAll('button'),
     ).find(

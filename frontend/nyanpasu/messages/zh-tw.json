@@ -2330,8 +2330,6 @@
   "editor_lua_snippet_ordered_map_insert": "在 OrderedMap 的指定位置插入或移動鍵。",
   "editor_lua_snippet_for_pairs": "逐一走訪表或 OrderedMap 的鍵值對。",
   "tray_menu_open_dashboard": "顯示 Clash Nyanpasu",
-  "tray_menu_toggle_system_proxy": "系統 Proxy: {status}",
-  "tray_menu_toggle_tun_mode": "TUN 模式: {status}",
   "tray_menu_proxy_mode_rule": "規則",
   "tray_menu_proxy_mode_global": "全域",
   "tray_menu_proxy_mode_direct": "直連",

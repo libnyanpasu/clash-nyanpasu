@@ -2330,8 +2330,6 @@
   "editor_lua_snippet_ordered_map_insert": "OrderedMap의 지정한 위치에 키를 삽입하거나 이동합니다.",
   "editor_lua_snippet_for_pairs": "테이블 또는 OrderedMap의 키/값 페어를 반복합니다.",
   "tray_menu_open_dashboard": "Clash Nyanpasu 열기",
-  "tray_menu_toggle_system_proxy": "시스템 프록시: {status}",
-  "tray_menu_toggle_tun_mode": "TUN 모드: {status}",
   "tray_menu_proxy_mode_rule": "규칙",
   "tray_menu_proxy_mode_global": "글로벌",
   "tray_menu_proxy_mode_direct": "다이렉트",

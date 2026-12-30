@@ -2469,8 +2469,6 @@
   "editor_lua_snippet_ordered_map_insert": "Вставляет или перемещает ключ в позицию в OrderedMap.",
   "editor_lua_snippet_for_pairs": "Перебирает пары ключ/значение таблицы или OrderedMap.",
   "tray_menu_open_dashboard": "Открыть панель управления",
-  "tray_menu_toggle_system_proxy": "Системный прокси: {status}",
-  "tray_menu_toggle_tun_mode": "TUN режим: {status}",
   "tray_menu_proxy_mode_rule": "Правила",
   "tray_menu_proxy_mode_global": "Глобальный",
   "tray_menu_proxy_mode_direct": "Прямой",

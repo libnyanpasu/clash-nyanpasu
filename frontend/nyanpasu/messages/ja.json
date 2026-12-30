@@ -2330,8 +2330,6 @@
   "editor_lua_snippet_ordered_map_insert": "OrderedMap 内の指定位置にキーを挿入または移動します。",
   "editor_lua_snippet_for_pairs": "テーブルまたは OrderedMap のキーと値のペアを反復します。",
   "tray_menu_open_dashboard": "Clash Nyanpasu を表示",
-  "tray_menu_toggle_system_proxy": "システムプロキシ: {status}",
-  "tray_menu_toggle_tun_mode": "TUN モード: {status}",
   "tray_menu_proxy_mode_rule": "ルール",
   "tray_menu_proxy_mode_global": "グローバル",
   "tray_menu_proxy_mode_direct": "ダイレクト",

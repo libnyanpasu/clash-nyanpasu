@@ -2469,8 +2469,6 @@
   "editor_lua_snippet_ordered_map_insert": "Inserts or moves a key at a position in an OrderedMap.",
   "editor_lua_snippet_for_pairs": "Iterates over the key/value pairs of a table or OrderedMap.",
   "tray_menu_open_dashboard": "Show Clash Nyanpasu",
-  "tray_menu_toggle_system_proxy": "System Proxy: {status}",
-  "tray_menu_toggle_tun_mode": "TUN Mode: {status}",
   "tray_menu_proxy_mode_rule": "Rule",
   "tray_menu_proxy_mode_global": "Global",
   "tray_menu_proxy_mode_direct": "Direct",

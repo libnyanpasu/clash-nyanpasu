@@ -40,7 +40,7 @@ configuration and named task entrypoints. CI invokes repository tooling through
 - Separate adjacent workflow steps with one blank line, keeping each step's explanatory comments after the separator.
 - `.github/workflows/actions.lock` records the commit every action resolves to, and a workflow run is rejected when one of its `uses:` references is missing from it. After adding an action or changing its version, run `gh actions-lock` and commit the regenerated lockfile in the same change; never edit it by hand. Renovate does not regenerate the lockfile, so its action updates are not automerged: regenerate the lockfile on the update branch before merging.
 
-The repository currently keeps all 19 workflows. Reusable workflows have callers or a manual
+The repository currently keeps all 20 workflows. Reusable workflows have callers or a manual
 entry point. The central-storage publisher is called by nightly and release workflows;
 the SourceForge release backfill is a manual entry point. Release publication and
 SourceForge backfills share one concurrency group so a backfill cannot race a newly
@@ -64,6 +64,7 @@ these YAML files.
 | `publish.yml`                       | `[Release] Prepare Version and Draft Release`         | Manual version bump, tag, and draft release creation; publishing the draft starts package builds.                                           |
 | `target-dev-build.yaml`             | `[Release] Build and Publish Nightly`                 | Scheduled or manual nightly builds and publication across six OS/architecture targets; OpenWrt packages stay run artifacts.                 |
 | `target-release-build.yaml`         | `[Release] Build and Publish Release Packages`        | Build and publish packages when a stable or prerelease release is published.                                                                |
+| `deploy-web-demo.yml`               | `[Release] Deploy Web Demo`                           | Deploy multi-version Web Demo and Theme Studio to GitHub Pages; release snapshots persist in `refs/web-demo/snapshots`.                     |
 | `deps-build-linux.yaml`             | `[Reusable] Build Linux Packages`                     | Linux artifacts; called by nightly and release workflows, or dispatched manually.                                                           |
 | `deps-build-openwrt.yaml`           | `[Reusable] Build OpenWrt Packages`                   | Zero-AES musl binaries, gzipped WebUI, and OpenWrt 24.10/25.12/26 SDK packages as run artifacts; called by nightly, or dispatched manually. |
 | `deps-build-macos.yaml`             | `[Reusable] Build macOS Packages`                     | macOS artifacts; called by nightly and release workflows, or dispatched manually.                                                           |

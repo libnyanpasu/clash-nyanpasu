@@ -162,6 +162,12 @@ jobs:
         env:
           NODE_OPTIONS: '--max_old_space_size=4096'
 
+      - name: Build web demo and Theme Studio
+        if: env.RUN == 'true'
+        run: pnpm run web:build:demo
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+
       - name: Upload frontend build outputs
         if: env.RUN == 'true'
         uses: actions/upload-artifact@v7.0.2
@@ -298,6 +304,10 @@ jobs:
       - name: Lint frontend boundaries
         if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.SCRIPTS == 'true')
         run: pnpm run lint:frontend-boundaries
+
+      - name: Check production dist has no mock code or WASM
+        if: startsWith(matrix.targets.os, 'ubuntu-') && (env.FRONTEND == 'true' || env.BACKEND == 'true')
+        run: pnpm run ops check mock-free-dist
 
       - name: Lint scripts
         if: startsWith(matrix.targets.os, 'ubuntu-') && env.SCRIPTS == 'true'

@@ -1,0 +1,355 @@
+name: '[Release] Deploy Web Demo'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'rust-toolchain.toml'
+      - 'frontend/**'
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - 'backend/nyanpasu-theme/**'
+      - 'backend/nyanpasu-theme-wasm/**'
+      - 'scripts/src/release/web-demo.ts'
+      - 'scripts/src/generate/theme-wasm/**'
+      - '.github/workflows/deploy-web-demo.yml'
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      snapshot_tag:
+        description: 'Backfill or rebuild a release tag snapshot (e.g. v2.0.2)'
+        required: false
+        type: string
+      delete_tag:
+        description: 'Delete an archived release tag snapshot (e.g. v2.0.1)'
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  snapshot:
+    name: Snapshot Release Demo
+    runs-on: ubuntu-latest
+    if: >-
+      github.repository == 'libnyanpasu/clash-nyanpasu' &&
+      ((github.event_name == 'release' && github.event.release.tag_name != 'pre-release') ||
+       inputs.snapshot_tag != '' ||
+       inputs.delete_tag != '')
+    concurrency:
+      group: web-demo-snapshots
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main tooling
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Resolve snapshot action and tag
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_PUBLISHED_AT: ${{ github.event.release.published_at }}
+          INPUT_SNAPSHOT_TAG: ${{ inputs.snapshot_tag }}
+          INPUT_DELETE_TAG: ${{ inputs.delete_tag }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_SNAPSHOT_TAG" && -n "$INPUT_DELETE_TAG" ]]; then
+            echo "::error::Specify at most one of snapshot_tag or delete_tag"
+            exit 1
+          fi
+          if [[ -n "$INPUT_DELETE_TAG" ]]; then
+            MODE="delete"
+            TAG="$INPUT_DELETE_TAG"
+          elif [[ -n "$INPUT_SNAPSHOT_TAG" ]]; then
+            MODE="snapshot"
+            TAG="$INPUT_SNAPSHOT_TAG"
+          else
+            MODE="snapshot"
+            TAG="$RELEASE_TAG"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer release tag: $TAG"
+            exit 1
+          fi
+          {
+            echo "mode=$MODE"
+            echo "tag=$TAG"
+            echo "prerelease=${RELEASE_PRERELEASE:-false}"
+            echo "published_at=${RELEASE_PUBLISHED_AT:-}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release tag source
+        if: steps.target.outputs.mode == 'snapshot'
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ steps.target.outputs.tag }}
+          path: _tag
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Rust WASM toolchain for tag
+        if: steps.target.outputs.mode == 'snapshot'
+        working-directory: _tag
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache Rust WASM dependencies for tag
+        if: steps.target.outputs.mode == 'snapshot'
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: '_tag/backend'
+          cache-directories: _tag/node_modules/.cache/wasm-bindgen
+          save-if: true
+
+      - name: Fetch Rust dependencies for tag
+        if: steps.target.outputs.mode == 'snapshot'
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            cargo fetch --manifest-path _tag/backend/Cargo.toml && exit 0
+            echo "cargo fetch failed (attempt $attempt of 3)"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
+
+      - name: Install main tooling dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build app-only release demo snapshot
+        if: steps.target.outputs.mode == 'snapshot'
+        env:
+          TARGET_TAG: ${{ steps.target.outputs.tag }}
+          NODE_OPTIONS: '--max_old_space_size=4096'
+        run: |
+          pnpm --dir _tag install --frozen-lockfile
+          NYANPASU_DEMO_APP_ONLY=true NYANPASU_DEMO_VERSION_ID="$TARGET_TAG" pnpm --dir _tag run web:build:demo
+
+      - name: Configure git push credentials
+        uses: oleksiyrudenko/gha-git-credentials@v2.1.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          name: 'github-actions[bot]'
+          email: '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - name: Update refs/web-demo/snapshots orphan archive
+        env:
+          MODE: ${{ steps.target.outputs.mode }}
+          TARGET_TAG: ${{ steps.target.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.target.outputs.prerelease }}
+          PUBLISHED_AT: ${{ steps.target.outputs.published_at }}
+        run: |
+          set -euo pipefail
+          REMOTE_URL="$(git config --get remote.origin.url)"
+          TAG_COMMIT=""
+          if [[ "$MODE" == "snapshot" ]]; then
+            TAG_COMMIT="$(git -C _tag rev-parse HEAD)"
+          fi
+
+          for attempt in 1 2 3; do
+            rm -rf _archive
+            mkdir -p _archive
+            git -C _archive init --quiet
+            git -C _archive remote add origin "$REMOTE_URL"
+
+            OLD_OID="0000000000000000000000000000000000000000"
+            if REMOTE_LINE="$(git -C _archive ls-remote --exit-code origin refs/web-demo/snapshots 2>/dev/null)"; then
+              OLD_OID="$(awk '{print $1}' <<< "$REMOTE_LINE")"
+              git -C _archive fetch --quiet --depth=1 origin refs/web-demo/snapshots
+              git -C _archive checkout --quiet FETCH_HEAD
+            fi
+
+            if [[ "$MODE" == "snapshot" ]]; then
+              EXTRA_ARGS=()
+              if [[ "$IS_PRERELEASE" == "true" ]]; then
+                EXTRA_ARGS+=(--prerelease)
+              fi
+              if [[ -n "$PUBLISHED_AT" ]]; then
+                EXTRA_ARGS+=(--published-at "$PUBLISHED_AT")
+              fi
+              pnpm run ops release web-demo \
+                --mode snapshot \
+                --dist _tag/frontend/nyanpasu/dist-demo \
+                --archive _archive \
+                --tag "$TARGET_TAG" \
+                --commit "$TAG_COMMIT" \
+                "${EXTRA_ARGS[@]}"
+            else
+              pnpm run ops release web-demo \
+                --mode delete \
+                --archive _archive \
+                --tag "$TARGET_TAG"
+            fi
+
+            git -C _archive add -A
+            TREE_OID="$(git -C _archive write-tree)"
+            NEW_OID="$(git -C _archive commit-tree "$TREE_OID" -m "chore(web-demo): $MODE $TARGET_TAG")"
+            if git -C _archive push origin "$NEW_OID:refs/web-demo/snapshots" --force-with-lease="refs/web-demo/snapshots:$OLD_OID"; then
+              exit 0
+            fi
+            echo "Concurrent update on refs/web-demo/snapshots, retrying ($attempt/3)..."
+            sleep $((attempt * 3))
+          done
+          exit 1
+
+  assemble_pages:
+    name: Build & Assemble Pages Site
+    needs: [snapshot]
+    if: >-
+      always() &&
+      github.repository == 'libnyanpasu/clash-nyanpasu' &&
+      (needs.snapshot.result == 'success' || needs.snapshot.result == 'skipped')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: web-demo-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+    outputs:
+      pages_enabled: ${{ steps.pages_check.outputs.enabled }}
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install Rust WASM toolchain
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache Rust WASM dependencies
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: 'backend'
+          cache-directories: node_modules/.cache/wasm-bindgen
+          save-if: ${{ github.event_name == 'push' }}
+
+      - name: Fetch Rust dependencies
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            cargo fetch --manifest-path backend/Cargo.toml && exit 0
+            echo "cargo fetch failed (attempt $attempt of 3)"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: package.json
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build nightly Web Demo and Theme Studio
+        env:
+          NODE_OPTIONS: '--max_old_space_size=4096'
+        run: NYANPASU_DEMO_VERSION_ID=nightly pnpm run web:build:demo
+
+      - name: Fetch archived release snapshots
+        run: |
+          set -euo pipefail
+          mkdir -p _archive
+          if git ls-remote --exit-code origin refs/web-demo/snapshots >/dev/null 2>&1; then
+            git init --quiet _archive
+            git -C _archive remote add origin "$(git config --get remote.origin.url)"
+            git -C _archive fetch --quiet --depth=1 origin refs/web-demo/snapshots
+            git -C _archive checkout --quiet FETCH_HEAD
+          fi
+
+      - name: Assemble multi-version site
+        run: |
+          set -euo pipefail
+          MAIN_VERSION="$(node -p "require('./package.json').version")"
+          MAIN_COMMIT="$(git rev-parse HEAD)"
+          PUBLISHED_AT="$(git show -s --format=%cI HEAD)"
+          pnpm run ops release web-demo \
+            --mode assemble \
+            --dist frontend/nyanpasu/dist-demo \
+            --archive _archive \
+            --out _site \
+            --version "$MAIN_VERSION" \
+            --commit "$MAIN_COMMIT" \
+            --published-at "$PUBLISHED_AT"
+
+      - name: Check GitHub Pages workflow configuration
+        id: pages_check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh api "repos/$REPO/pages" 2>/dev/null | jq -e '.build_type == "workflow"' >/dev/null; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### GitHub Pages Not Yet Enabled"
+              echo ""
+              echo "Site bundle assembled cleanly in \`_site/\`, but GitHub Pages is not set to **GitHub Actions** on \`$REPO\`."
+              echo "Enable **Settings → Pages → Build and deployment → Source: GitHub Actions** and re-run this workflow to publish \`https://nyanpasu.org/clash-nyanpasu/\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Setup GitHub Pages
+        if: steps.pages_check.outputs.enabled == 'true'
+        uses: actions/configure-pages@v6.0.0
+
+      - name: Upload Pages artifact
+        if: steps.pages_check.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: _site
+
+  deploy_pages:
+    name: Deploy to GitHub Pages
+    needs: [assemble_pages]
+    if: >-
+      github.repository == 'libnyanpasu/clash-nyanpasu' &&
+      needs.assemble_pages.outputs.pages_enabled == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: web-demo-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

@@ -10,6 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/libnyanpasu/clash-nyanpasu/releases/latest">Download</a> ·
+  <a href="https://nyanpasu.org/clash-nyanpasu/">Web Demo</a> ·
+  <a href="https://nyanpasu.org/clash-nyanpasu/studio/">Theme Studio</a> ·
   <a href="https://nyanpasu.org">Documentation</a> ·
   <a href="https://github.com/libnyanpasu/clash-nyanpasu/releases/pre-release">Nightly builds</a> ·
   <a href="https://github.com/libnyanpasu/clash-nyanpasu/issues/new/choose">Report an issue</a>

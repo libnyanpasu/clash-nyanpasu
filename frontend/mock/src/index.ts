@@ -10,5 +10,15 @@ export {
   type MockOverride,
 } from './backend'
 export { createMockApi, type MockApi } from './api'
+export {
+  createDemoBackend,
+  createDemoDescribeSnapshot,
+  DEMO_SCENARIOS,
+  type DemoBackend,
+  type DemoBackendOptions,
+  type DemoScenario,
+  type DemoWorld,
+  type DemoWorldOptions,
+} from './demo'
 export type { DemandStream } from './events'
 export type { MockRandom } from './random'

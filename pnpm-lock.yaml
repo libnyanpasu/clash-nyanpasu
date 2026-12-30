@@ -441,6 +441,9 @@ importers:
       '@nyanpasu/hooks':
         specifier: workspace:^
         version: link:../hooks
+      '@nyanpasu/mock':
+        specifier: workspace:^
+        version: link:../mock
       '@nyanpasu/platform':
         specifier: workspace:^
         version: link:../platform

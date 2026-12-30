@@ -26,6 +26,7 @@
     "@juggle/resize-observer": "3.4.0",
     "@nyanpasu/constants": "workspace:^",
     "@nyanpasu/hooks": "workspace:^",
+    "@nyanpasu/mock": "workspace:^",
     "@nyanpasu/platform": "workspace:^",
     "@nyanpasu/query": "workspace:^",
     "@nyanpasu/rpc": "workspace:^",

@@ -5,6 +5,7 @@ import {
   type RpcClient,
   type RpcTransport,
 } from '@nyanpasu/rpc'
+import type { ClashConnectionDetails_Serialize } from '@nyanpasu/rpc/types'
 import { createMockEventBus, type DemandStream } from './events'
 import { createMockIconTransport } from './icons'
 import { toClientMethod } from './method-name'
@@ -56,7 +57,7 @@ export interface MockBackendOptions<W> {
   /** Optional connection-details stream for pages that subscribe to live rows. */
   connectionDetails?: (
     context: MockContext<W>,
-  ) => ConnectionDetailsTransport<unknown>
+  ) => ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
   seed?: number
   now?: () => number
 }
@@ -64,7 +65,7 @@ export interface MockBackendOptions<W> {
 export interface MockBackend<W> {
   transport: RpcTransport
   /** Optional dedicated connection-details stream, injected into query providers. */
-  connectionDetails?: ConnectionDetailsTransport<unknown>
+  connectionDetails?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
   context: MockContext<W>
   /** Invokes a command through the same path as the page. */
   call: (method: string, params?: Record<string, unknown>) => Promise<unknown>

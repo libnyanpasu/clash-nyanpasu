@@ -1,6 +1,10 @@
 import { useEffect, type PropsWithChildren } from 'react'
-import type { RpcClient } from '@nyanpasu/rpc'
-import type { Degradation, PublicDegradation } from '@nyanpasu/rpc/types'
+import type { ConnectionDetailsTransport, RpcClient } from '@nyanpasu/rpc'
+import type {
+  ClashConnectionDetails_Serialize,
+  Degradation,
+  PublicDegradation,
+} from '@nyanpasu/rpc/types'
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import {
   ClashConnectionDetailsFreezeBoundary,
@@ -50,6 +54,7 @@ export type NyanpasuQueryProviderProps = PropsWithChildren<{
   onDegraded?: (degradations: AnyDegradation[]) => void
   kvPersistence?: KvStoragePersistence
   clashWsEnabled?: boolean
+  connectionDetailsTransport?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
 }>
 
 export const NyanpasuQueryProvider = ({
@@ -58,6 +63,7 @@ export const NyanpasuQueryProvider = ({
   onDegraded,
   kvPersistence = 'backend',
   clashWsEnabled = true,
+  connectionDetailsTransport,
   children,
 }: NyanpasuQueryProviderProps) => {
   useEffect(() => {
@@ -84,7 +90,9 @@ export const NyanpasuQueryProvider = ({
         <MutationProvider>
           <KvStorageProvider persistence={kvPersistence}>
             <ClashWSProvider enabled={clashWsEnabled}>
-              <ConnectionDetailsBridge>{children}</ConnectionDetailsBridge>
+              <ConnectionDetailsBridge transport={connectionDetailsTransport}>
+                {children}
+              </ConnectionDetailsBridge>
             </ClashWSProvider>
           </KvStorageProvider>
         </MutationProvider>
@@ -93,10 +101,18 @@ export const NyanpasuQueryProvider = ({
   )
 }
 
-const ConnectionDetailsBridge = ({ children }: PropsWithChildren) => {
+const ConnectionDetailsBridge = ({
+  transport,
+  children,
+}: PropsWithChildren<{
+  transport?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
+}>) => {
   const { state } = useClashWSStatus()
   return (
-    <ClashConnectionDetailsProvider connectorState={state}>
+    <ClashConnectionDetailsProvider
+      connectorState={state}
+      transport={transport}
+    >
       {children}
     </ClashConnectionDetailsProvider>
   )

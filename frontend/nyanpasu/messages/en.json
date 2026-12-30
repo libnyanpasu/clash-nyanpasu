@@ -1043,7 +1043,6 @@
   "settings_remote_access_certificate_reset_confirm": "Replace the certificate authority? Devices, browsers and command-line tools that imported, trusted or pinned the current one must trust the new one again.",
   "settings_remote_access_certificate_none": "No certificate authority has been made yet. One is made when you turn HTTPS on.",
   "settings_remote_access_open": "Open WebUI",
-  "settings_remote_access_open_needs_https": "Open LuCI over HTTPS to open the WebUI from here.",
   "settings_remote_access_open_blocked": "The browser blocked the new tab. Allow pop-ups for this page, then try again.",
   "settings_remote_access_fault_port_in_use": "The saved port is already in use, so the server is not listening. The setting stays on; free the port or change it.",
   "settings_remote_access_fault_bind_failed": "The server could not start listening. The setting stays on; turn it off and on again to retry.",

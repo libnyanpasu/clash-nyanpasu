@@ -971,7 +971,6 @@
   "settings_remote_access_certificate_reset_confirm": "인증 기관을 교체할까요? 현재 인증 기관을 가져오거나 신뢰하거나 고정한 기기, 브라우저, 명령줄 도구는 새 인증 기관을 다시 신뢰해야 합니다.",
   "settings_remote_access_certificate_none": "아직 인증 기관이 만들어지지 않았습니다. HTTPS를 켜면 만들어집니다.",
   "settings_remote_access_open": "WebUI 열기",
-  "settings_remote_access_open_needs_https": "여기에서 WebUI를 열려면 HTTPS로 LuCI를 여세요.",
   "settings_remote_access_open_blocked": "브라우저가 새 탭을 차단했습니다. 이 페이지의 팝업을 허용한 뒤 다시 시도하세요.",
   "settings_remote_access_fault_port_in_use": "저장된 포트가 이미 사용 중이라 서버가 수신하지 않습니다. 설정은 켜진 상태로 유지됩니다. 포트를 비우거나 변경하세요.",
   "settings_remote_access_fault_bind_failed": "서버가 수신을 시작하지 못했습니다. 설정은 켜진 상태로 유지됩니다. 껐다가 다시 켜서 재시도하세요.",

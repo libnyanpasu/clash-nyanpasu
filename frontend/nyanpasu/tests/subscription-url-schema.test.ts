@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { subscriptionUrlSchema } from '../src/pages/(main)/main/profiles/_modules/subscription-url-schema'
+import { subscriptionUrlSchema } from '../src/components/profile-import/subscription-url-schema'
 
 test.each([
   'https://192.0.2.1:8100/api/v1/client/subscribe?token=xxx&clash=1',

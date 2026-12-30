@@ -1,5 +1,6 @@
 import z from 'zod'
 import { definitionOf as importDefinitionOf } from '@/components/profile-import/import-kind'
+import { subscriptionUrlSchema } from '@/components/profile-import/subscription-url-schema'
 import { m } from '@/paraglide/messages'
 import { formatDate } from '@/utils/date'
 import { ProfileTemplate } from '@nyanpasu/query'
@@ -9,7 +10,6 @@ import {
   type ProfileSource_Deserialize,
 } from '@nyanpasu/rpc/types'
 import { ProfileType } from './consts'
-import { subscriptionUrlSchema } from './subscription-url-schema'
 
 export const CONFIG_KINDS = ['file', 'composition'] as const
 

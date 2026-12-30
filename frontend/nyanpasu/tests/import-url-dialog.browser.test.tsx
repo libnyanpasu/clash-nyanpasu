@@ -1,6 +1,10 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page, userEvent } from 'vitest/browser'
+import '@/assets/styles/tailwind.css'
+import '@nyanpasu/theme/styles/theme.css'
 import type { ImportUrlRequest } from '@/components/profile-import/import-url-dialog'
 import {
   ImportUrlProvider,
@@ -16,8 +20,6 @@ import { TestQueryProvider as QueryClientProvider } from './query-provider'
 // Generated commands take the desktop IPC path that `mockIPC` serves.
 beforeEach(() => vi.stubGlobal('isTauri', true))
 afterEach(() => vi.unstubAllGlobals())
-
-vi.mock('@/utils/notification', () => ({ message: vi.fn() }))
 
 type RpcCall = { method: string; params: Record<string, unknown> }
 
@@ -51,30 +53,49 @@ const request = {
   option: null,
 } satisfies ImportUrlRequest
 
-/** Probes with `probes` in turn; a probe that is an Error fails. */
-function installRpcMock(calls: RpcCall[], probes: (ProfileUrlProbe | Error)[]) {
+const otherRequest = {
+  url: 'https://other.example.org/other.lua',
+  name: null,
+  option: null,
+} satisfies ImportUrlRequest
+
+type Reply = unknown | (() => unknown)
+
+/**
+ * Probes with `probes` and imports with `imports` in turn; an Error fails and a
+ * function supplies the reply, for one a test holds back.
+ */
+function installRpcMock(
+  calls: RpcCall[],
+  probes: Reply[],
+  imports: Reply[] = [],
+) {
+  const reply = (value: Reply) => {
+    if (value instanceof Error) throw value
+    return typeof value === 'function' ? value() : value
+  }
+
   mockIPC((command, args) => {
     expect(command).toBe('call_rpc')
     const call = args as RpcCall
     calls.push(call)
 
     switch (call.method) {
-      case 'probe_profile_url': {
-        const probe = probes.shift()
-        if (probe instanceof Error) throw probe
-        return probe
-      }
+      case 'probe_profile_url':
+        return reply(probes.shift())
       case 'import_profile':
       case 'create_profile':
-        return outcome('profile-1')
+        return reply(imports.shift() ?? outcome('profile-1'))
       default:
         throw new Error(`Unexpected RPC: ${call.method}`)
     }
   })
 }
 
+let importUrl: ReturnType<typeof useImportUrl>
+
 function Importer() {
-  const importUrl = useImportUrl()
+  importUrl = useImportUrl()
   const [result, setResult] = useState<string>('pending')
 
   return (
@@ -111,7 +132,23 @@ async function mount(onTestFinished: (fn: () => Promise<void>) => void) {
   return view
 }
 
-const confirm = () => ({ name: m.profile_import_url_confirm() })
+type View = Awaited<ReturnType<typeof mount>>
+
+const button = (view: View, name: string) =>
+  view.getByRole('button', { name, exact: true })
+
+const confirm = (view: View) => button(view, m.profile_import_url_confirm())
+
+const nameInput = (view: View) =>
+  view.getByRole('textbox', { name: m.profile_form_name_label() })
+
+const linkInput = (view: View) =>
+  view.getByRole('textbox', { name: m.profile_import_url_link_label() })
+
+const kindSelect = (view: View) =>
+  view.getByRole('combobox', { name: m.profile_import_url_kind_label() })
+
+const methods = (calls: RpcCall[]) => calls.map((call) => call.method)
 
 test('the suggested kind is preselected, with its reasons, and only accepted kinds are offered', async ({
   onTestFinished,
@@ -120,51 +157,44 @@ test('the suggested kind is preselected, with its reasons, and only accepted kin
   installRpcMock(calls, [luaProbe])
   const view = await mount(onTestFinished)
 
-  await expect
-    .element(view.getByRole('radio', { name: 'Lua' }))
-    .toHaveAttribute('aria-checked', 'true')
-  await expect
-    .element(
-      view.getByRole('radio', { name: m.profile_import_url_kind_config() }),
-    )
-    .toBeDisabled()
-  await expect
-    .element(
-      view.getByRole('radio', { name: m.profile_import_url_kind_overlay() }),
-    )
-    .toBeDisabled()
-  await expect
-    .element(view.getByText(m.profile_import_url_detected({ kind: 'Lua' })))
-    .toBeVisible()
+  await expect.element(kindSelect(view)).toHaveTextContent('Lua')
   // Only the reasons for the suggested kind are listed.
   await expect
-    .element(view.getByText(m.profile_import_url_signal_file_extension()))
+    .element(
+      view.getByText(
+        m.profile_import_url_detected_by({
+          reasons: m.profile_import_url_signal_file_extension(),
+        }),
+        { exact: true },
+      ),
+    )
     .toBeVisible()
   await expect
-    .element(view.getByText(m.profile_import_url_signal_subscription_quota()))
-    .not.toBeInTheDocument()
-  await expect
-    .element(view.getByRole('textbox').first())
-    .toHaveValue(request.url)
-  await expect
-    .element(view.getByRole('textbox').first())
-    .toHaveAttribute('readonly')
-  // Without a server title, the prefilled name comes from the link.
-  await expect.element(view.getByRole('textbox').nth(1)).toHaveValue('rename')
-  await expect
-    .element(view.getByText(m.profile_import_url_name_from_link()))
-    .toBeVisible()
+    .element(view.getByText('example.com', { exact: true }))
+    .toHaveAttribute('title', request.url)
+  await expect.element(nameInput(view)).toHaveValue('rename')
   await expect
     .element(
       view.getByText(m.profile_import_url_update_interval({ minutes: 360 })),
     )
     .toBeVisible()
 
-  await view.getByRole('button', confirm()).click()
-
+  await kindSelect(view).click()
   await expect
-    .element(view.getByRole('button', { name: 'open profile-1' }))
-    .toBeVisible()
+    .element(
+      view.getByRole('option', { name: m.profile_import_url_kind_config() }),
+    )
+    .toHaveAttribute('aria-disabled', 'true')
+  await expect
+    .element(
+      view.getByRole('option', { name: m.profile_import_url_kind_overlay() }),
+    )
+    .toHaveAttribute('aria-disabled', 'true')
+  await view.getByRole('option', { name: 'Lua' }).click()
+
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
   expect(calls).toEqual([
     {
       method: 'probe_profile_url',
@@ -190,16 +220,16 @@ test('a local import creates the downloaded content without downloading again', 
   installRpcMock(calls, [luaProbe])
   const view = await mount(onTestFinished)
 
-  await view.getByRole('radio', { name: m.profile_source_local() }).click()
-  await view.getByRole('button', confirm()).click()
-
+  await view
+    .getByRole('switch', { name: m.profile_import_url_follow_label() })
+    .click()
   await expect
-    .element(view.getByRole('button', { name: 'open profile-1' }))
+    .element(view.getByText(m.profile_import_url_mode_local_hint()))
     .toBeVisible()
-  expect(calls.map((call) => call.method)).toEqual([
-    'probe_profile_url',
-    'create_profile',
-  ])
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
+  expect(methods(calls)).toEqual(['probe_profile_url', 'create_profile'])
   expect(calls[1].params).toEqual({
     request: {
       metadata: { name: 'rename', desc: null },
@@ -227,12 +257,10 @@ test('a name the user changes is pinned on a remote import', async ({
   installRpcMock(calls, [luaProbe])
   const view = await mount(onTestFinished)
 
-  await view.getByRole('textbox').nth(1).fill('My rename')
-  await view.getByRole('button', confirm()).click()
+  await nameInput(view).fill('My rename')
+  await confirm(view).click()
 
-  await expect
-    .element(view.getByRole('button', { name: 'open profile-1' }))
-    .toBeVisible()
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
   expect(calls.at(-1)?.params.name).toBe('My rename')
 })
 
@@ -241,24 +269,23 @@ test('without a suggestion the user picks a kind before importing', async ({
 }) => {
   const calls: RpcCall[] = []
   installRpcMock(calls, [
-    {
-      ...luaProbe,
-      classification: { suggested: null, evidence: [] },
-    },
+    { ...luaProbe, classification: { suggested: null, evidence: [] } },
   ])
   const view = await mount(onTestFinished)
 
   await expect
     .element(view.getByText(m.profile_import_url_no_suggestion()))
     .toBeVisible()
-  await expect.element(view.getByRole('button', confirm())).toBeDisabled()
-
-  await view.getByRole('radio', { name: 'JavaScript' }).click()
-  await view.getByRole('button', confirm()).click()
-
+  await expect.element(confirm(view)).toBeDisabled()
   await expect
-    .element(view.getByRole('button', { name: 'open profile-1' }))
-    .toBeVisible()
+    .element(kindSelect(view))
+    .toHaveTextContent(m.profile_import_url_kind_placeholder())
+
+  await kindSelect(view).click()
+  await view.getByRole('option', { name: 'JavaScript' }).click()
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
   expect(calls.at(-1)?.params.transform).toEqual({
     type: 'script',
     runtime: 'javascript',
@@ -270,15 +297,132 @@ test('a failed download can be retried', async ({ onTestFinished }) => {
   installRpcMock(calls, [new Error('connection refused'), luaProbe])
   const view = await mount(onTestFinished)
 
-  await view.getByRole('button', { name: m.profile_import_url_retry() }).click()
+  await expect.element(view.getByText('connection refused')).toBeVisible()
+  await button(view, m.profile_import_url_retry()).click()
+
+  await expect.element(kindSelect(view)).toHaveTextContent('Lua')
+  expect(methods(calls)).toEqual(['probe_profile_url', 'probe_profile_url'])
+})
+
+test('content no kind accepts is reported, without an import', async ({
+  onTestFinished,
+}) => {
+  installRpcMock([], [{ ...luaProbe, accepted: [] }])
+  const view = await mount(onTestFinished)
 
   await expect
-    .element(view.getByRole('radio', { name: 'Lua' }))
-    .toHaveAttribute('aria-checked', 'true')
-  expect(calls.map((call) => call.method)).toEqual([
-    'probe_profile_url',
-    'probe_profile_url',
+    .element(view.getByText(m.profile_import_url_unsupported_hint()))
+    .toBeVisible()
+  await expect.element(confirm(view)).not.toBeInTheDocument()
+})
+
+test('a link edited after a failure is the one downloaded and imported', async ({
+  onTestFinished,
+}) => {
+  const calls: RpcCall[] = []
+  installRpcMock(calls, [new Error('not found'), luaProbe])
+  const view = await mount(onTestFinished)
+
+  await button(view, m.profile_import_url_edit()).click()
+  await expect.element(linkInput(view)).toHaveValue(request.url)
+
+  await linkInput(view).fill('not a link')
+  await expect
+    .element(button(view, m.profile_import_url_download()))
+    .toBeDisabled()
+  await expect.element(view.getByRole('alert')).toBeVisible()
+
+  await linkInput(view).fill(otherRequest.url)
+  await userEvent.keyboard('{Enter}')
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
+  expect(calls.map((call) => call.params.url)).toEqual([
+    request.url,
+    otherRequest.url,
+    otherRequest.url,
   ])
+})
+
+test('retrying through the system proxy downloads and imports with it', async ({
+  onTestFinished,
+}) => {
+  const calls: RpcCall[] = []
+  installRpcMock(calls, [new Error('timed out'), luaProbe])
+  const view = await mount(onTestFinished)
+
+  await button(view, m.profile_import_url_retry_with_system_proxy()).click()
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
+  const option = { with_proxy: true, self_proxy: false }
+  expect(calls.map((call) => call.params.option)).toEqual([
+    null,
+    option,
+    option,
+  ])
+})
+
+test('a failed import keeps the choices and can be tried again', async ({
+  onTestFinished,
+}) => {
+  const calls: RpcCall[] = []
+  installRpcMock(calls, [luaProbe], [new Error('disk full')])
+  const view = await mount(onTestFinished)
+
+  await nameInput(view).fill('My rename')
+  await confirm(view).click()
+
+  await expect.element(view.getByRole('alert')).toBeVisible()
+  await expect.element(nameInput(view)).toHaveValue('My rename')
+
+  await confirm(view).click()
+
+  await expect.element(button(view, 'open profile-1')).toBeVisible()
+  expect(methods(calls)).toEqual([
+    'probe_profile_url',
+    'import_profile',
+    'import_profile',
+  ])
+  expect(calls.at(-1)?.params.name).toBe('My rename')
+})
+
+test('a request arriving during an import waits for its turn', async ({
+  onTestFinished,
+}) => {
+  const calls: RpcCall[] = []
+  const held = Promise.withResolvers<unknown>()
+  installRpcMock(
+    calls,
+    [luaProbe, { ...luaProbe, suggested_name: 'other' }],
+    [() => held.promise, outcome('profile-2')],
+  )
+  const view = await mount(onTestFinished)
+
+  await confirm(view).click()
+  await expect.poll(() => methods(calls)).toContain('import_profile')
+
+  const second = vi.fn()
+  // Committed at once, so a request that took the dialog over would show here.
+  flushSync(() => {
+    importUrl(otherRequest).then(second)
+  })
+
+  expect(methods(calls)).toEqual(['probe_profile_url', 'import_profile'])
+  await expect.element(nameInput(view)).toHaveValue('rename')
+  await expect.element(button(view, m.common_cancel())).toBeDisabled()
+
+  held.resolve(outcome('profile-1'))
+
+  await expect.element(nameInput(view)).toHaveValue('other')
+  // The first button is behind the open dialog's modality.
+  await expect.element(view.getByText('open profile-1')).toBeInTheDocument()
+  expect(second).not.toHaveBeenCalled()
+
+  await confirm(view).click()
+
+  await expect.poll(() => second.mock.calls).toEqual([['profile-2']])
+  expect(calls.at(-1)?.params.url).toBe(otherRequest.url)
 })
 
 test('cancelling resolves without importing', async ({ onTestFinished }) => {
@@ -286,11 +430,30 @@ test('cancelling resolves without importing', async ({ onTestFinished }) => {
   installRpcMock(calls, [luaProbe])
   const view = await mount(onTestFinished)
 
-  await expect.element(view.getByRole('button', confirm())).toBeVisible()
-  await view.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(confirm(view)).toBeVisible()
+  await button(view, m.common_cancel()).click()
 
-  await expect
-    .element(view.getByRole('button', { name: 'open null' }))
-    .toBeVisible()
-  expect(calls.map((call) => call.method)).toEqual(['probe_profile_url'])
+  await expect.element(button(view, 'open null')).toBeVisible()
+  expect(methods(calls)).toEqual(['probe_profile_url'])
+})
+
+test('a short window does not squash the link field', async ({
+  onTestFinished,
+}) => {
+  installRpcMock([], [luaProbe])
+  await page.viewport(900, 500)
+  onTestFinished(() => page.viewport(414, 896))
+  const view = await mount(onTestFinished)
+
+  await button(view, m.profile_import_url_edit()).click()
+
+  const fieldHeight = () =>
+    linkInput(view).element().closest<HTMLElement>('[data-slot="input"]')!
+      .offsetHeight
+
+  await expect.poll(fieldHeight).toBeGreaterThanOrEqual(64)
+
+  // Short enough that the dialog body has to scroll.
+  await page.viewport(900, 180)
+  await expect.poll(fieldHeight).toBeGreaterThanOrEqual(64)
 })

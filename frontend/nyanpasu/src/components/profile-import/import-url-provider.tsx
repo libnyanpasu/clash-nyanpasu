@@ -11,38 +11,59 @@ import ImportUrlDialog, { type ImportUrlRequest } from './import-url-dialog'
 
 type ImportUrl = (request: ImportUrlRequest) => Promise<ProfileId | null>
 
+type Entry = {
+  id: number
+  request: ImportUrlRequest
+  resolve: (uid: ProfileId | null) => void
+}
+
 const ImportUrlContext = createContext<ImportUrl | null>(null)
 
 /**
  * Hosts the one import-from-URL dialog every entry shares: the quick import,
- * the create dialog and deep links. A new request replaces an open one, which
- * resolves as cancelled.
+ * the create dialog and deep links. Requests queue: the dialog shows the first,
+ * and the next one opens once it has closed.
  */
 export function ImportUrlProvider({ children }: PropsWithChildren) {
-  const [current, setCurrent] = useState<{
-    attempt: number
-    request: ImportUrlRequest
-  } | null>(null)
-  const [open, setOpen] = useState(false)
-  const resolveCurrent = useRef<((uid: ProfileId | null) => void) | null>(null)
-  const lastAttempt = useRef(0)
+  // The first entry is the one shown, also while the dialog closes.
+  const [{ queue, open }, setState] = useState<{
+    queue: Entry[]
+    open: boolean
+  }>({ queue: [], open: false })
+  const lastId = useRef(0)
+
+  const nextId = useCallback(() => ++lastId.current, [])
 
   const importUrl = useCallback<ImportUrl>(
     (request) =>
       new Promise((resolve) => {
-        resolveCurrent.current?.(null)
-        resolveCurrent.current = resolve
-        lastAttempt.current += 1
-        setCurrent({ attempt: lastAttempt.current, request })
-        setOpen(true)
+        const entry = { id: nextId(), request, resolve }
+
+        setState((state) => ({
+          queue: [...state.queue, entry],
+          open: state.open || state.queue.length === 0,
+        }))
       }),
-    [],
+    [nextId],
   )
 
-  const handleClose = (uid: ProfileId | null) => {
-    resolveCurrent.current?.(uid)
-    resolveCurrent.current = null
-    setOpen(false)
+  const handleClose = (id: number, uid: ProfileId | null) => {
+    queue.find((entry) => entry.id === id)?.resolve(uid)
+
+    setState((state) =>
+      state.queue[0]?.id === id ? { ...state, open: false } : state,
+    )
+  }
+
+  const handleExitComplete = () => {
+    setState((state) => {
+      if (state.open) {
+        return state
+      }
+
+      const queue = state.queue.slice(1)
+      return { queue, open: queue.length > 0 }
+    })
   }
 
   return (
@@ -51,9 +72,10 @@ export function ImportUrlProvider({ children }: PropsWithChildren) {
 
       <ImportUrlDialog
         open={open}
-        attempt={current?.attempt ?? 0}
-        request={current?.request ?? null}
+        entry={queue[0]}
+        nextAttempt={nextId}
         onClose={handleClose}
+        onExitComplete={handleExitComplete}
       />
     </ImportUrlContext.Provider>
   )

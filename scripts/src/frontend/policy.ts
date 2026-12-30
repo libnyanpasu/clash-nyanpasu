@@ -238,10 +238,23 @@ export function checkFrontendBoundaries(
                   '@nyanpasu/interface',
                   '@tauri-apps/api',
                 ]
-              : []
+              : pkg.name === '@nyanpasu/mock'
+                ? [
+                    'react',
+                    'react-dom',
+                    '@tanstack/react-query',
+                    '@nyanpasu/query',
+                    '@nyanpasu/platform',
+                    '@nyanpasu/hooks',
+                    '@nyanpasu/ui',
+                    '@tauri-apps/api',
+                  ]
+                : []
 
     const blockedImports =
-      pkg.name === '@nyanpasu/hooks' || pkg.name === '@nyanpasu/ui'
+      pkg.name === '@nyanpasu/hooks' ||
+      pkg.name === '@nyanpasu/ui' ||
+      pkg.name === '@nyanpasu/mock'
         ? [...blockedDependencies, '@tauri-apps/']
         : blockedDependencies
 
@@ -314,6 +327,24 @@ export function checkFrontendBoundaries(
         source.imports.some((specifier) => specifier.startsWith('@tauri-apps/'))
       ) {
         issues.add(`${pkg.name}: Tauri import in ${source.path}`)
+      }
+
+      if (
+        pkg.name === '@nyanpasu/mock' &&
+        source.path
+          .replaceAll('\\', '/')
+          .includes('frontend/mock/src/generators/')
+      ) {
+        for (const specifier of source.imports) {
+          if (
+            specifier.startsWith('@nyanpasu/theme') ||
+            specifier.startsWith('..')
+          ) {
+            issues.add(
+              `${pkg.name}: generators module ${source.path} cannot import ${specifier}`,
+            )
+          }
+        }
       }
     }
   }

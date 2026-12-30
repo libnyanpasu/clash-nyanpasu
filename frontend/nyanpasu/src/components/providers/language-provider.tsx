@@ -41,7 +41,10 @@ export const LanguageProvider = ({
   const { bridge } = useRuntime()
   const { query, upsert } = useSettings({
     enabled,
-    networkMode: bridge === 'tauri' ? 'always' : undefined,
+    networkMode:
+      bridge === 'tauri' || import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
+        ? 'always'
+        : undefined,
   })
 
   const persisted = normalizeLanguage(query.data?.language)

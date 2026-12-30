@@ -7,6 +7,7 @@ import { RestrictedContent } from '@/components/auth/restricted-content'
 import { useBlockTask } from '@/components/providers/block-task-provider'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
+import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
 import { ask, message } from '@/utils/notification'
 import { closeEditorWindow } from '@/utils/open-editor'
@@ -192,7 +193,7 @@ function RouteComponent() {
               const url = match[0].startsWith('http')
                 ? match[0]
                 : `https://${match[0]}`
-              const browser = createBrowserAdapter()
+              const browser = createBrowserAdapter(getRuntime())
               if (browser) {
                 browser.openExternal(url)
               } else {

@@ -3,7 +3,7 @@ import {
   requestFeedback,
 } from '@/components/providers/feedback-provider'
 import { commands } from '@/services/rpc'
-import { detectRuntime, matchesPlatform } from '@nyanpasu/platform'
+import { getRuntime, hasDesktopNativeBridge } from '@/services/runtime'
 import { isIpcError, rpcDomainError, RpcFailure } from '@nyanpasu/rpc'
 import type { NativeDialogKind } from '@nyanpasu/rpc/types'
 import { formatError } from './index'
@@ -26,20 +26,22 @@ export const ask = async (
   value: string,
   options?: string | Pick<MessageOptions, 'title' | 'kind'>,
 ) => {
-  const runtime = detectRuntime()
-  if (matchesPlatform(runtime.platform, ['browser', 'mobile'])) {
+  const runtime = getRuntime()
+  if (hasDesktopNativeBridge(runtime)) {
+    const title =
+      typeof options === 'string' ? options : (options?.title ?? null)
+    const kind =
+      typeof options === 'string' ? 'info' : (options?.kind ?? 'info')
+    return await commands.askNativeDialog(value, title, kind)
+  }
+  if (runtime.platform.surface !== 'unknown') {
     return await requestBrowserAsk({
       message: value,
       title: typeof options === 'string' ? options : options?.title,
       kind: typeof options === 'string' ? 'info' : (options?.kind ?? 'info'),
     })
   }
-  if (runtime.bridge !== 'tauri')
-    throw new Error('Dialogs are unavailable in this runtime')
-
-  const title = typeof options === 'string' ? options : (options?.title ?? null)
-  const kind = typeof options === 'string' ? 'info' : (options?.kind ?? 'info')
-  return await commands.askNativeDialog(value, title, kind)
+  throw new Error('Dialogs are unavailable in this runtime')
 }
 
 export const message = async (
@@ -83,9 +85,8 @@ export const message = async (
     message: value,
     kind: dialog?.kind ?? (error ? 'error' : 'info'),
     details: details ?? (error instanceof Error ? error.message : undefined),
-    candidate:
-      detectRuntime().platform.surface === 'desktop'
-        ? (dialog?.candidate ?? candidateSnapshotId(error))
-        : undefined,
+    candidate: hasDesktopNativeBridge(getRuntime())
+      ? (dialog?.candidate ?? candidateSnapshotId(error))
+      : undefined,
   })
 }

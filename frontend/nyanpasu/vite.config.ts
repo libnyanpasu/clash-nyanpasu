@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -72,20 +73,29 @@ function precompressGzipPlugin(mode: string | undefined): Plugin | null {
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
   const isDev = command === 'serve'
+  const isDemo = mode === 'demo'
+  const demoAppOnly = process.env.NYANPASU_DEMO_APP_ONLY === 'true'
+  const studioHtmlPath = path.resolve('studio/index.html')
+  const includeStudio = isDemo && !demoAppOnly && existsSync(studioHtmlPath)
 
   const config = {
-    // root: "/",
-    base: '/',
     // HTML entry links stay root-absolute (`/assets/...`) so Tauri `/editor`,
     // `/tray-menu`, and standalone deep-route refreshes work without `<base>`,
     // avoiding WebKit SVG `url(#id)` resolution issues. JS/CSS sub-resources
     // stay relative so the LuCI document endpoint only rewrites `index.html` to
     // `/cgi-bin/nyanpasu-ui/assets/...` and chunks/workers follow automatically.
-    experimental: {
-      renderBuiltUrl(filename, { hostType }) {
-        return hostType === 'html' ? `/${filename}` : { relative: true }
-      },
-    },
+    // Static demo builds use relative `./` paths without `renderBuiltUrl` so
+    // `./assets/...` resolves under `/clash-nyanpasu/` and `/v/<tag>/`.
+    ...(isDemo
+      ? { base: './' }
+      : {
+          base: '/',
+          experimental: {
+            renderBuiltUrl(filename, { hostType }) {
+              return hostType === 'html' ? `/${filename}` : { relative: true }
+            },
+          },
+        }),
     clearScreen: false,
     // Tailwind already runs through its Vite plugin.
     css: { postcss: { plugins: [splitWhereCombinators()] } },
@@ -161,7 +171,9 @@ export default defineConfig(({ command, mode }) => {
       dedupe: ['react', 'react-dom', '@tanstack/react-query'],
     },
     optimizeDeps: {
-      entries: ['./src/main.tsx'],
+      entries: includeStudio
+        ? ['./src/main.tsx', './src/studio/main.tsx']
+        : ['./src/main.tsx'],
       include: ['@tauri-apps/api', 'clsx', 'react', 'react-dom'],
     },
     // esbuild: {
@@ -199,12 +211,25 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     build: {
-      outDir: '../../backend/tauri/tmp/dist',
+      outDir: isDemo ? 'dist-demo' : '../../backend/tauri/tmp/dist',
       emptyOutDir: true,
       sourcemap: isDev || IS_NIGHTLY ? 'inline' : false,
+      ...(isDemo
+        ? {
+            rolldownOptions: {
+              input: {
+                main: path.resolve('index.html'),
+                ...(includeStudio ? { studio: studioHtmlPath } : {}),
+              },
+            },
+          }
+        : {}),
     },
     define: {
       IS_NIGHTLY: IS_NIGHTLY,
+      DEMO_VERSION_ID: JSON.stringify(
+        process.env.NYANPASU_DEMO_VERSION_ID || 'nightly',
+      ),
     },
     html: {},
   } satisfies UserConfig

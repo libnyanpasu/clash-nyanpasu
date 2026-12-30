@@ -32,8 +32,10 @@ import {
 } from '@/components/providers/theme-provider'
 import { FirstRunGate } from '@/components/usage-notice/first-run-gate'
 import { useMatchesAppWindow } from '@/components/window/app-window'
+import { getActiveDemoSession } from '@/demo/session'
 import { m } from '@/paraglide/messages'
 import { queryClient, rpc } from '@/services/rpc'
+import { getRuntime, hasDesktopNativeBridge } from '@/services/runtime'
 import { formatError } from '@/utils'
 import {
   degradationCandidateId,
@@ -42,11 +44,7 @@ import {
 } from '@/utils/ipc-error'
 import { profileDialogLabel, type ProfileLabel } from '@/utils/profile-label'
 import { windowBoot } from '@/utils/window-boot'
-import {
-  createEmbedHostAdapter,
-  detectRuntime,
-  type RuntimeInfo,
-} from '@nyanpasu/platform'
+import { createEmbedHostAdapter, type RuntimeInfo } from '@nyanpasu/platform'
 import {
   PlatformProvider,
   useMatchesPlatform,
@@ -71,7 +69,7 @@ import {
 
 // The backend shows a window once its frontend has rendered.
 const reportWindowReady = () => {
-  if (detectRuntime().platform.surface === 'desktop') {
+  if (hasDesktopNativeBridge(getRuntime())) {
     rpc
       .reportWindowReady()
 
@@ -87,7 +85,7 @@ function RootPlatformBoundary({ children }: { children: ReactNode }) {
   const contextRuntime = Route.useRouteContext({
     select: (context) => context.runtime,
   })
-  const [runtime] = useState(() => contextRuntime ?? detectRuntime())
+  const [runtime] = useState(() => contextRuntime ?? getRuntime())
   return (
     <PlatformProvider platform={runtime.platform} bridge={runtime.bridge}>
       <SystemBarsSync />
@@ -198,7 +196,7 @@ const TanStackRouterDevtools = import.meta.env.PROD
 export const Route = createRootRouteWithContext<RootContext>()({
   beforeLoad: ({ context, location }) => {
     if (
-      (context.runtime ?? detectRuntime()).platform.surface === 'browser' &&
+      (context.runtime ?? getRuntime()).bridge !== 'tauri' &&
       location.pathname === '/'
     ) {
       throw redirect({ to: '/main/dashboard' })
@@ -441,6 +439,8 @@ function AuthenticatedApp() {
     </TooltipProvider>
   )
 
+  const demoSession = getActiveDemoSession()
+
   return (
     <NyanpasuQueryProvider
       rpc={rpc}
@@ -448,6 +448,7 @@ function AuthenticatedApp() {
       onDegraded={onDegraded}
       kvPersistence={canReadSettings ? 'backend' : 'local'}
       clashWsEnabled={canReadTraffic}
+      connectionDetailsTransport={demoSession?.connectionDetails}
     >
       <BlockTaskProvider>
         <LanguageProvider enabled={canReadSettings}>
@@ -467,12 +468,19 @@ function AuthenticatedApp() {
 }
 
 export default function App() {
+  const demoSession = getActiveDemoSession()
+
   return (
     <RootPlatformBoundary>
       <AuthBootstrapGate
-        initialSnapshot={windowBoot.constants?.describe}
+        initialSnapshot={
+          demoSession
+            ? demoSession.describeSnapshot
+            : windowBoot.constants?.describe
+        }
         describe={() => rpc.rpcDescribe()}
         queryClient={queryClient}
+        reload={demoSession ? () => {} : undefined}
         renderError={(error, retry) => (
           <BootstrapErrorFallback error={error} retry={retry} />
         )}

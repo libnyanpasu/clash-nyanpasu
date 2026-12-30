@@ -1,6 +1,6 @@
 import type { StorageUsage } from '@nyanpasu/rpc/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Channel } from '@tauri-apps/api/core'
+import { Channel, isTauri } from '@tauri-apps/api/core'
 import { useQueryApi } from '../provider/rpc-provider'
 
 /** A measurement walks every file, so a visit within a minute reuses it. */
@@ -23,7 +23,9 @@ export const useAppDirs = () => {
     queryKey: usageKey,
     queryFn: async () => {
       let settled = false
-      const progress = new Channel<StorageUsage>()
+      const progress = isTauri()
+        ? new Channel<StorageUsage>()
+        : ({ onmessage: null } as unknown as Channel<StorageUsage>)
       progress.onmessage = (running) => {
         // A frame that arrives after the reply must not replace the final figures.
         if (!settled) {

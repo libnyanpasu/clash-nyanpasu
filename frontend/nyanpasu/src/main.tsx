@@ -20,13 +20,14 @@ import '@nyanpasu/theme/styles/theme.css'
 import './assets/styles/index.css'
 import './assets/styles/tailwind.css'
 import {
-  detectRuntime,
   isStandaloneLuciDirectOpen,
   LUCI_OVERVIEW_PATH,
 } from '@nyanpasu/platform'
+import { createDemoHashHistory } from './demo/history'
 import { routeTree } from './route-tree.gen'
 // installs error reporting before the app runs
 import { reactRootErrorOptions } from './services/error-reporting'
+import { getRuntime } from './services/runtime'
 import { applyWindowBoot } from './services/window-boot'
 // manually import language utils, inject paraglide custom strategy
 import '@/utils/language'
@@ -59,7 +60,7 @@ document.addEventListener(
   true,
 )
 
-const runtime = detectRuntime()
+const runtime = getRuntime()
 
 // Before any cache below is read: this fills them.
 try {
@@ -92,9 +93,15 @@ const router = createRouter({
   routeTree,
   context: { runtime },
   defaultPreload: 'intent',
-  ...(runtime.bridge === 'luci' && {
-    history: createMemoryHistory({ initialEntries: ['/main/dashboard'] }),
-  }),
+  ...(import.meta.env.VITE_NYANPASU_BACKEND === 'mock'
+    ? { history: createDemoHashHistory() }
+    : runtime.bridge === 'luci'
+      ? {
+          history: createMemoryHistory({
+            initialEntries: ['/main/dashboard'],
+          }),
+        }
+      : {}),
 })
 
 registerInAppNavigator(routerNavigator(router))
@@ -108,14 +115,27 @@ declare module '@tanstack/react-router' {
 
 const container = document.getElementById('root')!
 
-if (isStandaloneLuciDirectOpen()) {
-  // No LuCI host frames this document, so nothing can answer its session
-  // handshake: go to the page that opens the app.
-  window.location.replace(LUCI_OVERVIEW_PATH)
-} else {
+const mount = () => {
   createRoot(container, reactRootErrorOptions).render(
     <React.StrictMode>
       <RouterProvider router={router} />
     </React.StrictMode>,
   )
+}
+
+if (isStandaloneLuciDirectOpen()) {
+  // No LuCI host frames this document, so nothing can answer its session
+  // handshake: go to the page that opens the app.
+  window.location.replace(LUCI_OVERVIEW_PATH)
+} else if (import.meta.env.VITE_NYANPASU_BACKEND === 'mock') {
+  import('./demo/bootstrap')
+    .then(({ bootstrapDemo }) => {
+      bootstrapDemo()
+      mount()
+    })
+    .catch((error) => {
+      console.error('failed to bootstrap demo backend', error)
+    })
+} else {
+  mount()
 }

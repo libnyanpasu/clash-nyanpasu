@@ -32,7 +32,12 @@ export const applyThemeStyle = (theme: Theme | undefined) => {
 // What the storage refused to keep, so this page still sees it.
 const unsaved = new Map<string, string>()
 
+const isStudioEmbed = () =>
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('embed') === 'studio'
+
 const read = (key: string): string | null => {
+  if (isStudioEmbed()) return unsaved.get(key) ?? null
   try {
     return unsaved.get(key) ?? localStorage.getItem(key)
   } catch {
@@ -41,6 +46,10 @@ const read = (key: string): string | null => {
 }
 
 const write = (key: string, value: string) => {
+  if (isStudioEmbed()) {
+    unsaved.set(key, value)
+    return
+  }
   try {
     localStorage.setItem(key, value)
     unsaved.delete(key)

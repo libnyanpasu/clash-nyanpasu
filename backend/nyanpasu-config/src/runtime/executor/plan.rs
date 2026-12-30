@@ -85,12 +85,15 @@ pub(super) fn guard_ownership(guard: &GuardInputs<'_>) -> OwnershipEntries {
 }
 
 /// `tun`. While TUN is off, a `tun` the profiles wrote is turned off and none
-/// is created.
+/// is created; its `stack` and `congestion-controller` are still decided by
+/// Nyanpasu so a value the selected core does not accept cannot fail validation.
 pub(super) fn tun_ownership(tun: &TunParams) -> OwnershipEntries {
     let entries = if tun.enable {
         tun_entries(tun)
     } else {
-        vec![("enable", Ownership::Forced(ConfigValue::Bool(false)))]
+        let mut entries = vec![("enable", Ownership::Forced(ConfigValue::Bool(false)))];
+        extend_tun_stack_entries(&mut entries, tun);
+        entries
     };
     vec![(
         "tun",
@@ -168,30 +171,8 @@ fn tun_entries(tun: &TunParams) -> OwnershipEntries {
         TunFlavor::ClashRs => {
             entries.push(("device-id", Ownership::Default(string("dev://utun1989"))));
         }
-        TunFlavor::Standard {
-            stack,
-            congestion_controller,
-        } => {
-            // The stack is Nyanpasu's: providers write their configs for
-            // mihomo, so a profile's stack may not suit the selected core.
-            match stack {
-                TunStackWrite::Omitted => {}
-                TunStackWrite::Selected(stack)
-                | TunStackWrite::Downgraded { written: stack, .. } => entries.push((
-                    TunKey::Stack.as_str(),
-                    Ownership::Forced(string(stack.as_ref())),
-                )),
-            }
-            match (stack, congestion_controller) {
-                (_, Some(controller)) => entries.push((
-                    TunKey::CongestionController.as_str(),
-                    Ownership::Forced(string(controller.as_ref())),
-                )),
-                (TunStackWrite::Selected(TunStack::Mips), None) => {
-                    entries.push((TunKey::CongestionController.as_str(), Ownership::Removed));
-                }
-                _ => {}
-            }
+        TunFlavor::Standard { .. } => {
+            extend_tun_stack_entries(&mut entries, tun);
             entries.extend([
                 ("dns-hijack", Ownership::Default(strings(&["any:53"]))),
                 (
@@ -204,6 +185,37 @@ fn tun_entries(tun: &TunParams) -> OwnershipEntries {
     entries
 }
 
+fn extend_tun_stack_entries(entries: &mut OwnershipEntries, tun: &TunParams) {
+    let TunFlavor::Standard {
+        stack,
+        congestion_controller,
+    } = tun.flavor
+    else {
+        return;
+    };
+    // The stack is Nyanpasu's: providers write their configs for
+    // mihomo, so a profile's stack may not suit the selected core.
+    match stack {
+        TunStackWrite::Omitted => {}
+        TunStackWrite::Selected(stack) | TunStackWrite::Downgraded { written: stack, .. } => {
+            entries.push((
+                TunKey::Stack.as_str(),
+                Ownership::Forced(string(stack.as_ref())),
+            ))
+        }
+    }
+    match (stack, congestion_controller) {
+        (_, Some(controller)) => entries.push((
+            TunKey::CongestionController.as_str(),
+            Ownership::Forced(string(controller.as_ref())),
+        )),
+        (TunStackWrite::Selected(TunStack::Mips), None) => {
+            entries.push((TunKey::CongestionController.as_str(), Ownership::Removed));
+        }
+        _ => {}
+    }
+}
+
 /// What the managed settings step reports about the settings it applies to
 /// `config`, the profiles' result.
 pub(super) fn managed_settings_logs(
@@ -212,11 +224,17 @@ pub(super) fn managed_settings_logs(
     config: &ConfigValue,
 ) -> Vec<StepLogEntry> {
     let mut logs = Vec::new();
+    let has_tun = tun.enable
+        || config
+            .as_object_arc()
+            .and_then(|map| map.get(TunKey::TABLE))
+            .and_then(ConfigValue::as_object_arc)
+            .is_some();
     if let TunFlavor::Standard {
         stack: TunStackWrite::Downgraded { selected, written },
         ..
     } = tun.flavor
-        && tun.enable
+        && has_tun
     {
         logs.push(StepLogEntry::warn(format!(
             "the selected core does not support the TUN stack `{}`; `{}` is used instead",

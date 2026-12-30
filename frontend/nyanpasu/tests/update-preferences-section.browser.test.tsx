@@ -75,6 +75,11 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   isTauri: () => true,
 }))
 
+// An option's accessible name is its channel followed by the summary.
+function option(view: Awaited<ReturnType<typeof render>>, channel: string) {
+  return view.getByRole('option', { name: new RegExp(`^${channel}`) })
+}
+
 test('automatic downloads default off and require automatic checks', async ({
   onTestFinished,
 }) => {
@@ -175,13 +180,27 @@ test('release channel selects another channel through the mutation', async ({
 
   await channel.click()
   await expect
-    .element(view.getByText(m.release_channel_stable_notice()))
+    .element(view.getByText(m.release_channel_nightly_summary()))
     .toBeVisible()
-  await view.getByRole('option', { name: m.release_channel_beta() }).click()
+  await option(view, m.release_channel_beta()).click()
   expect(state.changeChannel).toHaveBeenCalledWith('beta')
 })
 
-test('nightly installations lock channel selection with the nightly notice', async ({
+test('the stable notice only shows while a beta build is installed', async ({
+  onTestFinished,
+}) => {
+  const view = await render(<ReleaseChannelPreference />)
+  onTestFinished(async () => view.unmount())
+
+  const notice = view.getByText(m.release_channel_stable_notice())
+  await expect.element(notice).not.toBeInTheDocument()
+
+  state.installedChannel = 'beta'
+  await view.rerender(<ReleaseChannelPreference />)
+  await expect.element(notice).toBeVisible()
+})
+
+test('nightly installations list the other channels without offering them', async ({
   onTestFinished,
 }) => {
   state.channel = 'nightly'
@@ -192,9 +211,16 @@ test('nightly installations lock channel selection with the nightly notice', asy
   await expect
     .element(view.getByText(m.release_channel_nightly_notice()))
     .toBeVisible()
+  await view.getByRole('combobox', { name: m.release_channel_label() }).click()
+
+  for (const name of [m.release_channel_stable(), m.release_channel_beta()]) {
+    await expect
+      .element(option(view, name))
+      .toHaveAttribute('aria-disabled', 'true')
+  }
   await expect
-    .element(view.getByRole('combobox', { name: m.release_channel_label() }))
-    .toBeDisabled()
+    .element(option(view, m.release_channel_nightly()))
+    .not.toHaveAttribute('aria-disabled', 'true')
   expect(state.changeChannel).not.toHaveBeenCalled()
 })
 

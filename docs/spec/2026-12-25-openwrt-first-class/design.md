@@ -405,7 +405,7 @@ UCI 删除 `core_bin`、`geodata_dir`、`network_enabled`。geodata 见 §3.3，
 
 - `nyanpasu` 依赖：`ca-bundle`、`kmod-tun`、`kmod-nft-tproxy`、`ip-full`、`ss`。`fw4` 通常带来的 `nftables-json`、`kmod-nft-fib`、`kmod-nft-nat` 也显式列出。
 - 精确版本用 `EXTRA_DEPENDS` / `LUCI_EXTRA_DEPENDS` 写成 `nyanpasu (=$(PKG_VERSION)-r$(PKG_RELEASE))`。三个 Makefile 的版本来自同一次构建。这样 `apk upgrade nyanpasu` 要么同时升级全部，要么报错，不会留下混合版本。
-- 旧的 webui 和 LuCI 包对 `nyanpasu` 的依赖没有版本，单靠上一条挡不住第一次升级时的混合。`nyanpasu` 另外声明与低于本版本的 `nyanpasu-webui`、`luci-app-nyanpasu` 冲突（`EXTRA_DEPENDS` 中的 `!包名 (<版本)`）；若 SDK 不支持，则由升级说明要求整体 `apk upgrade`，并依靠 §4.2 的版本不一致提示。
+- 不声明与旧版前端包的冲突。apk 把冲突记作依赖列表里的 `!包名`，LuCI 的软件包页面不认识它，会报告缺少依赖。精确版本依赖之前的 webui 和 LuCI 包只出现在 nightly；仍装着它们的设备要把几个包一起升级，只升级 `nyanpasu` 会留下混合版本。
 - `nyanpasu` 以 `PROVIDES:=nyanpasu-tproxy` 替代旧包。25.12 的 `FormatProvides` 会写成带版本的 provides，同名只能安装一个，因此 apk 应移除旧包并执行它的 `prerm`（停止 netd、删除规则和 `firewall.nyanpasu`）。新包的 `uci-defaults` 再检查一次该 UCI 段，防止遗留。
 - 保留 `nyanpasu-webui` 为独立包：它与架构无关，合并会让文件归属在升级中转移，没有对应收益。
 - 升级时两个 procd 实例由系统默认脚本停止并启动，不增加自定义重启逻辑。
@@ -443,12 +443,11 @@ service 的修改在 `nyanpasu-runtime` 仓库先行，合并后本仓库再更�
 Podman E2E（25.12 与 26，x86_64）：
 
 1. 从上一个 nightly 的四个包升级：tproxy 包和 `firewall.nyanpasu` 消失，服务在运行，配置保留。
-2. `apk add` 旧版 webui 与新版 `nyanpasu` 的组合被拒绝。
-3. 没有内核时可以导入并启用订阅；安装内核后断开外网，带 `GEOIP`、`GEOSITE` 规则的配置仍能通过校验；从 LuCI 通道下载内核，状态变为运行；重启后仍在；`sysupgrade -l` 不含内核。
-4. 用 veth 和网络命名空间模拟 `br-lan` 客户端：TCP/UDP 经 TPROXY；发往路由器和 `8.8.8.8` 的 DNS 都被劫持；`.lan` 由 dnsmasq 应答；TUN 模式重复同样检查。
-5. 对内核、service、server 分别 `SIGKILL`，对照 §5.3。
-6. `fw4 reload` 与 `fw4 flush` 后规则恢复，TProxy 与 TUN 各一次。
-7. 与 `mwan3`、`pbr` 同时安装时标记和规则不冲突。
+2. 没有内核时可以导入并启用订阅；安装内核后断开外网，带 `GEOIP`、`GEOSITE` 规则的配置仍能通过校验；从 LuCI 通道下载内核，状态变为运行；重启后仍在；`sysupgrade -l` 不含内核。
+3. 用 veth 和网络命名空间模拟 `br-lan` 客户端：TCP/UDP 经 TPROXY；发往路由器和 `8.8.8.8` 的 DNS 都被劫持；`.lan` 由 dnsmasq 应答；TUN 模式重复同样检查。
+4. 对内核、service、server 分别 `SIGKILL`，对照 §5.3。
+5. `fw4 reload` 与 `fw4 flush` 后规则恢复，TProxy 与 TUN 各一次。
+6. 与 `mwan3`、`pbr` 同时安装时标记和规则不冲突。
 
 真机：至少一台 aarch64 路由器，确认 `ip -j`、`ss` 输出、`kmod-nft-tproxy`、重启、`sysupgrade` 保留配置、内存与闪存占用。真机验证完成前，发行说明把 TUN/TProxy 标为实验性。
 

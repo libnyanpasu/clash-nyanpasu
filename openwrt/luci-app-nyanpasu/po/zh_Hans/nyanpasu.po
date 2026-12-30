@@ -177,15 +177,6 @@ msgstr "证书附加主机名"
 msgid "Set this to use another hostname for remote access."
 msgstr "用其他主机名远程访问时填写。"
 
-msgid "Security"
-msgstr "安全"
-
-msgid "Allow transform scripts"
-msgstr "允许转换脚本"
-
-msgid "Run JavaScript and Lua from profiles in a sandbox."
-msgstr "在沙箱中运行配置里的 JavaScript 和 Lua 脚本。"
-
 msgid "Reset"
 msgstr "重置"
 

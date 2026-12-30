@@ -114,17 +114,6 @@ return view.extend({
     o.placeholder = 'router.lan';
     o.optional = true;
 
-    s = m.section(form.NamedSection, 'main', 'nyanpasu', _('Security'));
-
-    o = s.option(
-      form.Flag,
-      'scripts_enabled',
-      _('Allow transform scripts'),
-      _('Run JavaScript and Lua from profiles in a sandbox.'),
-    );
-    o.default = '0';
-    o.rmempty = false;
-
     return m.render();
   },
 });

@@ -177,15 +177,6 @@ msgstr "Extra certificate hostname"
 msgid "Set this to use another hostname for remote access."
 msgstr "Set this to use another hostname for remote access."
 
-msgid "Security"
-msgstr "Security"
-
-msgid "Allow transform scripts"
-msgstr "Allow transform scripts"
-
-msgid "Run JavaScript and Lua from profiles in a sandbox."
-msgstr "Run JavaScript and Lua from profiles in a sandbox."
-
 msgid "Reset"
 msgstr "Reset"
 

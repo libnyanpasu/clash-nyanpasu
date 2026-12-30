@@ -38,13 +38,12 @@ read_bootstrap_config() {
 	config_get http_port main http_port '7899'
 	config_get announced_host main announced_host ''
 	config_get traffic_db main traffic_db 'off'
-	config_get_bool scripts_enabled main scripts_enabled 0
 	config_get restart_cron main restart_cron ''
 }
 
 bootstrap_signature() {
 	printf '%s\n' \
-		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$webui_dir|$http_port|$announced_host|$traffic_db|$scripts_enabled"
+		"$enabled|$config_dir|$data_dir|$runtime_dir|$logs_dir|$cache_dir|$webui_dir|$http_port|$announced_host|$traffic_db"
 }
 
 # Boot-time start gating (start_delay / wait_for_wan). Not part of the bootstrap signature: they
@@ -235,7 +234,6 @@ start_service() {
 
 	[ -n "$announced_host" ] && procd_append_param command --announced-host "$announced_host"
 	[ -d "$webui_dir" ] && procd_append_param command --assets "$webui_dir"
-	[ "$scripts_enabled" = "1" ] && procd_append_param command --scripts-enabled
 
 	procd_set_param env XDG_RUNTIME_DIR="$runtime_dir" TMPDIR="$cache_dir" HOME="/tmp/nyanpasu"
 	procd_set_param user nyanpasu

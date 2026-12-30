@@ -1841,6 +1841,8 @@
   "proxies_clear_fixed_failed_message": "Failed to restore automatic selection for {group}",
   "proxies_node_search_placeholder": "Search proxies",
   "proxies_node_search_clear": "Clear search",
+  "proxies_node_search_chip": "Search: {query}",
+  "proxies_node_search_count": "Showing {shown} of {total}",
   "proxies_node_sort_label": "Sort",
   "proxies_node_sort_default": "Default order",
   "proxies_node_sort_name": "Name",

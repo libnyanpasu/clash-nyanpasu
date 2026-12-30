@@ -1760,6 +1760,8 @@
   "proxies_clear_fixed_failed_message": "無法還原 {group} 的自動選擇",
   "proxies_node_search_placeholder": "搜尋 Proxy",
   "proxies_node_search_clear": "清除搜尋",
+  "proxies_node_search_chip": "搜尋：{query}",
+  "proxies_node_search_count": "{shown} / {total} 個節點",
   "proxies_node_sort_label": "排序",
   "proxies_node_sort_default": "預設順序",
   "proxies_node_sort_name": "名稱",

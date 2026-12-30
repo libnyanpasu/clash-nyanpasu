@@ -1,12 +1,16 @@
-import { ComponentProps } from 'react'
+import { ComponentProps, ReactNode } from 'react'
 import { BackButton } from '@/components/page-title'
 import { cn } from '@nyanpasu/utils'
 
 export default function GroupHeader({
   children,
+  below,
   className,
   ...props
-}: ComponentProps<'div'>) {
+}: ComponentProps<'div'> & {
+  /** Shown under the header row, between the same edges. */
+  below?: ReactNode
+}) {
   return (
     // The horizontal padding sits on the root so the header row and the
     // content under it share their edges, also while the scrollbar shows.
@@ -36,6 +40,8 @@ export default function GroupHeader({
 
         {children}
       </div>
+
+      {below}
     </div>
   )
 }

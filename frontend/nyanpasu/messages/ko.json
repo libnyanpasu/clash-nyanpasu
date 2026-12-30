@@ -1760,6 +1760,8 @@
   "proxies_clear_fixed_failed_message": "{group}의 자동 선택을 복원하지 못했습니다",
   "proxies_node_search_placeholder": "프록시 검색",
   "proxies_node_search_clear": "검색 지우기",
+  "proxies_node_search_chip": "검색: {query}",
+  "proxies_node_search_count": "{total}개 중 {shown}개",
   "proxies_node_sort_label": "정렬",
   "proxies_node_sort_default": "기본 순서",
   "proxies_node_sort_name": "이름",

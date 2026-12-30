@@ -1760,6 +1760,8 @@
   "proxies_clear_fixed_failed_message": "{group} の自動選択に戻せませんでした",
   "proxies_node_search_placeholder": "プロキシを検索",
   "proxies_node_search_clear": "検索をクリア",
+  "proxies_node_search_chip": "検索: {query}",
+  "proxies_node_search_count": "{total} 件中 {shown} 件",
   "proxies_node_sort_label": "並べ替え",
   "proxies_node_sort_default": "既定の順序",
   "proxies_node_sort_name": "名前",

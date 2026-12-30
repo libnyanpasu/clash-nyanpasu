@@ -1829,6 +1829,8 @@
   "proxies_clear_fixed_failed_message": "Не удалось восстановить автоматический выбор для {group}",
   "proxies_node_search_placeholder": "Поиск узлов",
   "proxies_node_search_clear": "Очистить поиск",
+  "proxies_node_search_chip": "Поиск: {query}",
+  "proxies_node_search_count": "Показано {shown} из {total}",
   "proxies_node_sort_label": "Сортировка",
   "proxies_node_sort_default": "Исходный порядок",
   "proxies_node_sort_name": "Имя",

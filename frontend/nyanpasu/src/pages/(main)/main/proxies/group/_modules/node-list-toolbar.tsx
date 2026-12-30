@@ -22,6 +22,7 @@ import { SearchField } from '@nyanpasu/ui/search-field'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
 import { cn } from '@nyanpasu/utils'
+import FilterChip from '../../../_modules/filter-chip'
 import { NODE_SORTS, type NodeSort, type NodeView } from './node-list'
 
 export const NODE_SORT_LABELS = {
@@ -153,7 +154,14 @@ export function SearchNodesButton({
             <TooltipTrigger asChild>
               <Button
                 icon
-                className="size-8 shrink-0"
+                // Marked while a search narrows the list behind the closed
+                // field.
+                className={cn(
+                  'size-8 shrink-0',
+                  search &&
+                    'bg-secondary-container text-on-secondary-container',
+                )}
+                data-active={Boolean(search)}
                 aria-label={m.proxies_node_search_placeholder()}
                 onClick={() => onOpenChange(true)}
                 data-slot="proxies-node-search-button"
@@ -169,6 +177,39 @@ export function SearchNodesButton({
         </motion.div>
       )}
     </AnimatePresence>
+  )
+}
+
+/** The search that narrows the list while its field is closed. */
+export function NodeSearchSummary({
+  search,
+  onClear,
+  shown,
+  total,
+}: {
+  search: string
+  onClear: () => void
+  shown: number
+  total: number
+}) {
+  return (
+    <div
+      className="flex min-w-0 items-center gap-2 pb-2 pl-2 sm:pl-0"
+      data-slot="proxies-node-search-summary"
+    >
+      <FilterChip
+        className="min-w-0 shrink"
+        label={m.proxies_node_search_chip({ query: search })}
+        onRemove={onClear}
+      />
+
+      <span className="text-on-surface-variant shrink-0 text-xs tabular-nums">
+        {m.proxies_node_search_count({
+          shown: String(shown),
+          total: String(total),
+        })}
+      </span>
+    </div>
   )
 }
 

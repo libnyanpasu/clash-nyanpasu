@@ -216,3 +216,39 @@ test('at 900px the header keeps its sort and hide buttons', async () => {
 
   await view.unmount()
 })
+
+test('a search stays in sight after its field is closed, until removed', async () => {
+  const { view, find, names } = await renderAt(599)
+  const summary = () => find('[data-slot="proxies-node-search-summary"]')
+  const button = () =>
+    find('[data-slot="proxies-node-search-button"]') as HTMLButtonElement
+
+  await userEvent.click(button())
+  await view.getByRole('searchbox').fill('al')
+  await expect.poll(names).toEqual(['Alpha'])
+  expect(summary()).toBeNull()
+
+  await userEvent.click(find('[data-slot="proxies-node-search-close"]')!)
+
+  await expect
+    .poll(() => summary()?.textContent)
+    .toContain(m.proxies_node_search_chip({ query: 'al' }))
+  expect(summary()!.textContent).toContain(
+    m.proxies_node_search_count({ shown: '1', total: '3' }),
+  )
+  expect(button().dataset.active).toBe('true')
+
+  await view
+    .getByRole('button', {
+      name: m.traffic_filter_remove({
+        filter: m.proxies_node_search_chip({ query: 'al' }),
+      }),
+    })
+    .click()
+
+  await expect.poll(names).toEqual(['Charlie', 'Alpha', 'Bravo'])
+  expect(summary()).toBeNull()
+  expect(button().dataset.active).toBe('false')
+
+  await view.unmount()
+})

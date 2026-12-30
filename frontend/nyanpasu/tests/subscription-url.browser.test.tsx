@@ -204,7 +204,7 @@ test('remote profile creation submits legal loopback URLs unchanged', async ({
   expect(calls).toHaveLength(2 * loopbackUrls.length)
 })
 
-test('subscription URL editor preserves the URL through replace and refresh RPCs', async ({
+test('subscription URL editor sends the typed URL in one replace RPC', async ({
   onTestFinished,
 }) => {
   const calls: RpcCall[] = []
@@ -219,9 +219,12 @@ test('subscription URL editor preserves the URL through replace and refresh RPCs
   await view.getByRole('button', { name: 'Edit subscription' }).click()
   const input = view.getByRole('textbox').first()
   await input.fill(loopbackUrls[1])
-  await view.getByRole('button', { name: m.common_save() }).click()
+  await view
+    .getByRole('button', { name: m.profile_subscription_url_save() })
+    .click()
 
-  await expect.poll(() => calls.length).toBe(2)
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+  expect(calls).toHaveLength(1)
   expect(calls[0]).toEqual({
     method: 'replace_profile_definition',
     params: {
@@ -238,10 +241,6 @@ test('subscription URL editor preserves the URL through replace and refresh RPCs
         },
       },
     },
-  })
-  expect(calls[1]).toEqual({
-    method: 'update_profile',
-    params: { uid: 'profile-1', option: null },
   })
 })
 
@@ -260,7 +259,9 @@ test('subscription URL editor blocks invalid URLs and resets unsaved input on re
   await view.getByRole('button', { name: 'Edit subscription' }).click()
   const input = view.getByRole('textbox').first()
   await input.fill('ftp://127.0.0.1:9090/profile')
-  await view.getByRole('button', { name: m.common_save() }).click()
+  await view
+    .getByRole('button', { name: m.profile_subscription_url_save() })
+    .click()
   await expect.element(view.getByText('Invalid URL')).toBeVisible()
   await expect.element(input).toHaveValue('ftp://127.0.0.1:9090/profile')
   expect(calls).toHaveLength(0)
@@ -289,7 +290,6 @@ test('a pending subscription save cannot be dismissed before it finishes', async
         await saving
         return outcome(null)
       }
-      if (call.method === 'update_profile') return outcome(null)
       throw new Error(`Unexpected RPC: ${call.method}`)
     },
     { shouldMockEvents: true },
@@ -303,7 +303,9 @@ test('a pending subscription save cannot be dismissed before it finishes', async
   )
   await view.getByRole('button', { name: 'edit subscription' }).click()
   await view.getByRole('textbox').fill(loopbackUrls[0])
-  await view.getByRole('button', { name: m.common_save() }).click()
+  await view
+    .getByRole('button', { name: m.profile_subscription_url_save() })
+    .click()
   await expect.poll(() => calls).toContain('replace_profile_definition')
   await expect
     .element(view.getByRole('button', { name: m.common_cancel() }))
@@ -312,27 +314,30 @@ test('a pending subscription save cannot be dismissed before it finishes', async
   await expect.element(view.getByRole('dialog')).toBeInTheDocument()
   finish()
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
-  expect(calls).toEqual(['replace_profile_definition', 'update_profile'])
+  expect(calls).toEqual(['replace_profile_definition'])
 })
 
-test('a failed subscription save keeps the draft and restores cancellation', async ({
+test('a link that cannot be downloaded stays in the dialog to retry', async ({
   onTestFinished,
 }) => {
-  let finish!: () => void
-  const saving = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  // The envelope a refusal from the backend arrives in.
+  const refusal = {
+    kind: 'application_error',
+    message: 'connection timed out',
+  }
+  const calls: string[] = []
   mockIPC(
-    async (command, args) => {
+    (command, args) => {
       expect(command).toBe('call_rpc')
       const call = args as RpcCall
-      expect(call.method).toBe('replace_profile_definition')
-      await saving
-      throw new Error('disk full')
+      calls.push(call.method)
+      if (calls.length === 1) {
+        return Promise.reject(refusal)
+      }
+      return outcome(null)
     },
     { shouldMockEvents: true },
   )
-  onTestFinished(() => finish())
   const view = await mount(
     <SubscriptionUrlEditor profile={profile} asChild>
       <button>edit subscription</button>
@@ -341,13 +346,25 @@ test('a failed subscription save keeps the draft and restores cancellation', asy
   )
   await view.getByRole('button', { name: 'edit subscription' }).click()
   await view.getByRole('textbox').fill(loopbackUrls[0])
-  await view.getByRole('button', { name: m.common_save() }).click()
-  const cancel = view.getByRole('button', { name: m.common_cancel() })
-  await expect.element(cancel).toBeDisabled()
-  finish()
-  await expect.poll(() => notifications.message.mock.calls.length).toBe(1)
-  await expect.element(cancel).not.toBeDisabled()
+  await view
+    .getByRole('button', { name: m.profile_subscription_url_save() })
+    .click()
+
+  const alert = view.getByRole('alert')
+  await expect.element(view.getByText('connection timed out')).toBeVisible()
+  await expect
+    .element(view.getByText(m.profile_subscription_url_unchanged()))
+    .toBeVisible()
+  await expect.element(alert).toBeVisible()
   await expect.element(view.getByRole('textbox')).toHaveValue(loopbackUrls[0])
-  await cancel.click()
+  await expect
+    .element(view.getByRole('button', { name: m.common_cancel() }))
+    .not.toBeDisabled()
+
+  await view.getByRole('button', { name: m.profile_import_url_retry() }).click()
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+  expect(calls).toEqual([
+    'replace_profile_definition',
+    'replace_profile_definition',
+  ])
 })

@@ -1358,10 +1358,9 @@ mod tests {
         if let Some(ProfileSource::Remote { url, .. }) = replacement.definition.source_mut() {
             *url = url::Url::parse("https://old.example.com/replaced").unwrap();
         }
-        client
-            .replace_definition(ProfileId("r1".into()), replacement.definition)
-            .await
-            .unwrap();
+        let mut profiles = Profiles::default();
+        profiles.append_item(replacement);
+        client.replace(profiles).await.unwrap();
         release_fetch.notify_waiters();
 
         let err = pending.await.unwrap().unwrap_err();

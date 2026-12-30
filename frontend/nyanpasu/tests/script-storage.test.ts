@@ -6,7 +6,6 @@ import {
 } from '../src/pages/(editor)/editor/_modules/script-intellisense/javascript'
 import {
   parseScriptStorageJson,
-  quotaPercent,
   resolveScriptStorageScope,
   SCRIPT_STORAGE_KEY_MAX_BYTES,
   SCRIPT_STORAGE_VALUE_MAX_BYTES,
@@ -119,8 +118,6 @@ describe('script storage key & JSON value validation', () => {
       kind: 'profile',
       target_profile_id: 'cfg_a',
     })
-    expect(quotaPercent(64, 256)).toBe(25)
-    expect(quotaPercent(300, 256)).toBe(100)
 
     const jsTransform: ProfileItem_Serialize = {
       uid: 'js_1',

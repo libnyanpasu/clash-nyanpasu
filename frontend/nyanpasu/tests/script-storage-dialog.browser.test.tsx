@@ -3,7 +3,7 @@ import '@nyanpasu/theme/styles/fonts.css'
 import '@nyanpasu/theme/styles/theme.css'
 import '@/assets/styles/tailwind.css'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { Button } from '@nyanpasu/ui/button'
 import { Dialog, DialogTrigger } from '@nyanpasu/ui/dialog'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
@@ -49,6 +49,12 @@ const configProfile: ProfileItem_Serialize = {
     },
   },
 }
+
+const keyInput = () => page.getByLabelText(m.profile_script_storage_key_label())
+const valueInput = () =>
+  page.getByLabelText(m.profile_script_storage_value_label())
+const row = (key: string) =>
+  page.getByRole('button', { name: new RegExp(`^${key}`) })
 
 function makeUsage(entries: ScriptStorageEntry[]): ScriptStorageUsage {
   const usedBytes = entries.reduce((sum, item) => sum + item.size_bytes, 0)
@@ -235,15 +241,22 @@ test('with profile:read only the dialog displays entries in read-only mode with 
   await expect.element(page.getByText(m.auth_read_only_banner())).toBeVisible()
   await expect
     .element(
-      page.getByRole('button', { name: m.profile_script_storage_add_action() }),
-    )
-    .toBeDisabled()
-  await expect
-    .element(
       page.getByRole('button', {
-        name: m.profile_script_storage_delete_entry({ key: 'region_hint' }),
+        name: m.profile_script_storage_add_entry(),
       }),
     )
+    .toBeDisabled()
+
+  // The value can still be read, but not changed.
+  await page.getByText('region_hint').click()
+  await expect
+    .element(page.getByLabelText(m.profile_script_storage_value_label()))
+    .toHaveAttribute('readonly')
+  await expect
+    .element(page.getByRole('button', { name: m.common_save() }))
+    .toBeDisabled()
+  await expect
+    .element(page.getByRole('button', { name: m.common_delete() }))
     .toBeDisabled()
 })
 
@@ -302,43 +315,41 @@ test('supports switching scopes, adding and editing JSON entries, deleting items
   await expect
     .poll(
       () =>
-        document.querySelector('[data-slot="script-storage-quota-keys-value"]')
+        document.querySelector('[data-slot="script-storage-quota"]')
           ?.textContent,
     )
-    .toBe('2 / 256')
+    .toBe(
+      m.profile_script_storage_usage({
+        count: 2,
+        max: 256,
+        used: '19 B',
+        limit: '1 MiB',
+      }),
+    )
 
   // Validate invalid JSON inline before calling RPC.
-  const keyInput = document.querySelector<HTMLInputElement>(
-    '[data-slot="script-storage-key-input"]',
-  )!
-  const valueInput = document.querySelector<HTMLTextAreaElement>(
-    '[data-slot="script-storage-value-input"]',
-  )!
-  await page.elementLocator(keyInput).fill('next_key')
-  await page.elementLocator(valueInput).fill('{broken')
   await page
-    .getByRole('button', { name: m.profile_script_storage_add_action() })
+    .getByRole('button', { name: m.profile_script_storage_add_entry() })
     .click()
+  await expect.element(keyInput()).toHaveFocus()
+  await keyInput().fill('next_key')
+  await valueInput().fill('{broken')
+  await page.getByRole('button', { name: m.common_save() }).click()
   await expect
     .element(page.getByText(m.profile_script_storage_error_value_invalid()))
     .toBeVisible()
 
-  // Fix JSON and save entry into script scope.
-  await page.elementLocator(valueInput).fill('{"mode":"fast"}')
-  await page
-    .getByRole('button', { name: m.profile_script_storage_add_action() })
-    .click()
-  await expect.element(page.getByText('next_key')).toBeVisible()
+  // Saving returns to the list, on the new entry.
+  await valueInput().fill('{"mode":"fast"}')
+  await page.getByRole('button', { name: m.common_save() }).click()
+  await expect.element(row('next_key')).toHaveFocus()
 
-  // Delete single entry.
-  await page
-    .getByRole('button', {
-      name: m.profile_script_storage_delete_entry({ key: 'script_flag' }),
-    })
-    .click()
-  await expect
-    .poll(() => document.querySelector('[data-storage-key="script_flag"]'))
-    .toBeNull()
+  // Delete single entry from its editor.
+  await row('script_flag').click()
+  await expect.element(valueInput()).toHaveFocus()
+  await page.getByRole('button', { name: m.common_delete() }).click()
+  await expect.element(row('next_key')).toBeVisible()
+  await expect.element(row('script_flag')).not.toBeInTheDocument()
 
   // Switch to profile scope and inspect profile_override for cfg_main.
   await page
@@ -348,7 +359,10 @@ test('supports switching scopes, adding and editing JSON entries, deleting items
 
   // Clear profile scope via secondary AlertDialog confirmation.
   await page
-    .getByRole('button', { name: m.profile_script_storage_clear_action() })
+    .getByRole('button', { name: m.profile_detail_more_actions() })
+    .click()
+  await page
+    .getByRole('menuitem', { name: m.profile_script_storage_clear_action() })
     .click()
   await expect
     .element(page.getByText(m.profile_script_storage_clear_confirm_title()))
@@ -362,4 +376,77 @@ test('supports switching scopes, adding and editing JSON entries, deleting items
   await expect
     .element(page.getByText(m.profile_script_storage_empty()))
     .toBeVisible()
+})
+
+test('asks before unsaved text is lost, going back or closing', async ({
+  onTestFinished,
+}) => {
+  const testRpc = createStorageRpc([
+    { scope: { kind: 'script' }, key: 'flag', value: true, size_bytes: 4 },
+  ])
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+
+  const view = await render(
+    <TestQueryProvider client={client} rpc={testRpc.rpc}>
+      <TooltipProvider>
+        <Dialog defaultOpen>
+          <DialogTrigger asChild>
+            <Button>Open</Button>
+          </DialogTrigger>
+
+          <ScriptStorageDialogContent
+            profile={scriptProfile}
+            profiles={[configProfile, scriptProfile]}
+          />
+        </Dialog>
+      </TooltipProvider>
+    </TestQueryProvider>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    testRpc.rpc.dispose()
+    client.clear()
+  })
+
+  const back = () => page.getByRole('button', { name: m.profile_back() })
+  const stay = () =>
+    page.getByRole('button', { name: m.profile_leave_stay(), exact: true })
+  const leave = () =>
+    page.getByRole('button', { name: m.profile_leave_confirm(), exact: true })
+
+  // Untouched text leaves without a question.
+  await row('flag').click()
+  await back().click()
+  await expect.element(row('flag')).toHaveFocus()
+
+  await row('flag').click()
+  await valueInput().fill('false')
+  await back().click()
+  await stay().click()
+  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
+  await expect.element(valueInput()).toHaveValue('false')
+
+  await back().click()
+  await leave().click()
+  await expect.element(row('flag')).toHaveFocus()
+
+  // Escape closes the dialog, so it asks as well.
+  await row('flag').click()
+  await expect.element(valueInput()).toHaveValue('true')
+  await valueInput().fill('false')
+  await userEvent.keyboard('{Escape}')
+  await stay().click()
+  await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
+  await expect.element(valueInput()).toHaveValue('false')
+
+  await userEvent.keyboard('{Escape}')
+  await leave().click()
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+
+  // Reopening starts at the list, with the stored value untouched.
+  await page.getByRole('button', { name: 'Open' }).click()
+  await row('flag').click()
+  await expect.element(valueInput()).toHaveValue('true')
 })

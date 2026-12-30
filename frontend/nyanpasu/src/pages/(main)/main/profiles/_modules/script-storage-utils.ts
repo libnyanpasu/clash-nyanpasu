@@ -117,8 +117,3 @@ export function selectTargetConfigProfiles(
 export function formatJsonPreview(value: Value, pretty = true): string {
   return JSON.stringify(value, null, pretty ? 2 : undefined)
 }
-
-export function quotaPercent(used: number, max: number): number {
-  if (max <= 0) return 0
-  return Math.min(100, Math.max(0, (used / max) * 100))
-}

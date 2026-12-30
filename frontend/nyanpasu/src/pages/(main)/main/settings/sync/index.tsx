@@ -1,5 +1,5 @@
 import CloudOffRounded from '~icons/material-symbols/cloud-off-rounded'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
@@ -9,6 +9,7 @@ import { formatError } from '@/utils'
 import { PlatformDesktop } from '@nyanpasu/platform/react'
 import { useSync } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
+import { useKeptSyncSetupDraft } from '../_modules/sync-setup-draft'
 import SyncDevicesSection from './_modules/sync-devices-section'
 import SyncOptionsSection from './_modules/sync-options-section'
 import SyncSetupSection from './_modules/sync-setup-section'
@@ -89,6 +90,16 @@ function SyncSettings() {
   const sync = useSync()
   const settingsError = useSettingsLoadError(sync.settings)
   const view = sync.settings.data
+
+  // A finished setup leaves nothing to come back to.
+  const keptDraft = useKeptSyncSetupDraft()
+  const enabled = view?.settings.enabled === true
+
+  useEffect(() => {
+    if (enabled && keptDraft) {
+      keptDraft.current = null
+    }
+  }, [enabled, keptDraft])
 
   if (sync.status.data?.availability === 'unsupported') {
     return (

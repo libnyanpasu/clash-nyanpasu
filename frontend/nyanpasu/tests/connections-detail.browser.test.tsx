@@ -192,7 +192,8 @@ const closedMatch: ClosedConnection = {
 
 const buttonNamed = (name: string) =>
   [...(dialog()?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent === name,
+    // A row also shows what it leads to.
+    (button) => button.textContent?.startsWith(name),
   )
 
 test('the details close and jump to the rule and its usage with the detail', async ({
@@ -244,4 +245,30 @@ test('the details offer no jumps without their callbacks', async ({
   await expect.poll(() => dialog()).not.toBeNull()
   expect(buttonNamed(m.connections_locate_rule())).toBeUndefined()
   expect(buttonNamed(m.connections_view_rule_usage())).toBeUndefined()
+})
+
+test('a narrow window keeps one action in the footer of the details', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(400, 600)
+
+  render(
+    <ConnectionDetailModal
+      detail={{
+        ...closedConnectionDetail(closedMatch, '2000:m'),
+        closed: false,
+      }}
+      onClose={() => {}}
+      onCloseConnection={async () => {}}
+      onLocateRule={() => {}}
+      onViewRuleUsage={() => {}}
+    />,
+    onTestFinished,
+  )
+
+  const footer = () =>
+    document.querySelector('[data-slot=adaptive-dialog-footer]')
+
+  await expect.poll(() => footer()?.querySelectorAll('button').length).toBe(1)
+  expect(footer()!.textContent).toBe(m.connections_close_connection())
 })

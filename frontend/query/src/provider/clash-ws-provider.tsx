@@ -30,6 +30,7 @@ type ClashWSStatus = {
   isLoading: boolean
   error: unknown
   state: ClashConnectionsConnectorState
+  retry: () => void
   clearHistory: (kind: ClashWsKind) => Promise<void>
 }
 
@@ -119,6 +120,14 @@ export const ClashWSProvider = ({
   const [snapshot, setSnapshot] = useState<ClashWsSnapshot>()
   const [isLoading, setIsLoading] = useState(enabled)
   const [error, setError] = useState<unknown>(null)
+  const [retrySequence, setRetrySequence] = useState(0)
+
+  // Renew the listener as well as the snapshot if subscription setup failed.
+  const retry = useCallback(() => {
+    setIsLoading(true)
+    setError(null)
+    setRetrySequence((sequence) => sequence + 1)
+  }, [])
 
   useEffect(() => {
     if (!enabled) {
@@ -215,7 +224,7 @@ export const ClashWSProvider = ({
       disposed = true
       unlisten?.()
     }
-  }, [api, enabled])
+  }, [api, enabled, retrySequence])
 
   const clearHistory = useCallback(
     async (kind: ClashWsKind) => {
@@ -246,8 +255,8 @@ export const ClashWSProvider = ({
 
   const state = snapshot?.state ?? 'disconnected'
   const status = useMemo(
-    () => ({ isLoading, error, state, clearHistory }),
-    [isLoading, error, state, clearHistory],
+    () => ({ isLoading, error, state, clearHistory, retry }),
+    [isLoading, error, state, clearHistory, retry],
   )
 
   const values = useMemo(

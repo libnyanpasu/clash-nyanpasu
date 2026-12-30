@@ -25,6 +25,7 @@ import {
 } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { ClashQueryResult } from '../_modules/clash-read-alert'
 import { useProxiesProviderUpdate } from './_modules/use-proxies-provider-update'
 import { useProxiesSubscription } from './_modules/use-proxies-subscription'
 import { useRulesProviderUpdate } from './_modules/use-rules-provider-update'
@@ -292,6 +293,7 @@ function RouteComponent() {
             <Button
               variant="tonal"
               size="sm"
+              disabled={!proxies?.length || proxiesProvider.isError}
               onClick={handleUpdateProxies}
               loading={proxiesBlockTask.isPending}
             >
@@ -299,18 +301,23 @@ function RouteComponent() {
             </Button>
           </GroupTitle>
 
-          {proxies && proxies.length ? (
-            <GroupContent>
-              {proxies.map(([key, data]) => (
-                <Proxies key={key} data={data} />
-              ))}
-            </GroupContent>
-          ) : (
-            <EmptyState
-              className="min-h-40"
-              message={m.providers_no_proxies_message()}
-            />
-          )}
+          <ClashQueryResult
+            query={proxiesProvider}
+            message={m.providers_proxies_load_failed()}
+          >
+            {proxies && proxies.length ? (
+              <GroupContent>
+                {proxies.map(([key, data]) => (
+                  <Proxies key={key} data={data} />
+                ))}
+              </GroupContent>
+            ) : (
+              <EmptyState
+                className="min-h-40"
+                message={m.providers_no_proxies_message()}
+              />
+            )}
+          </ClashQueryResult>
         </Group>
 
         <Group>
@@ -320,6 +327,7 @@ function RouteComponent() {
             <Button
               variant="tonal"
               size="sm"
+              disabled={!rules?.length || rulesProvider.isError}
               onClick={handleUpdateRules}
               loading={rulesBlockTask.isPending}
             >
@@ -327,18 +335,23 @@ function RouteComponent() {
             </Button>
           </GroupTitle>
 
-          {rules && rules.length ? (
-            <GroupContent>
-              {rules.map(([key, data]) => (
-                <Rules key={key} data={data} />
-              ))}
-            </GroupContent>
-          ) : (
-            <EmptyState
-              className="min-h-40"
-              message={m.providers_no_rules_message()}
-            />
-          )}
+          <ClashQueryResult
+            query={rulesProvider}
+            message={m.providers_rules_load_failed()}
+          >
+            {rules && rules.length ? (
+              <GroupContent>
+                {rules.map(([key, data]) => (
+                  <Rules key={key} data={data} />
+                ))}
+              </GroupContent>
+            ) : (
+              <EmptyState
+                className="min-h-40"
+                message={m.providers_no_rules_message()}
+              />
+            )}
+          </ClashQueryResult>
         </Group>
       </div>
     </>

@@ -5,6 +5,7 @@ import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { type ClosedConnection } from '@nyanpasu/rpc/types'
+import { ClashReadAlert } from '../../../_modules/clash-read-alert'
 import {
   ChainCell,
   RelativeTimeCell,
@@ -53,11 +54,12 @@ const ClosedViewer = memo(function ClosedViewer({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
-  const { rows, error, hasNextPage, onEndReached } = useClosedConnectionRows({
-    search,
-    proxy,
-    selection,
-  })
+  const { rows, failure, loading, hasNextPage, onEndReached } =
+    useClosedConnectionRows({
+      search,
+      proxy,
+      selection,
+    })
 
   // A closed record never changes, so the dialog keeps the row itself.
   const [detailRow, setDetailRow] = useState<ClosedConnection | null>(null)
@@ -237,14 +239,22 @@ const ClosedViewer = memo(function ClosedViewer({
     [search],
   )
 
-  const emptyMessage = error
-    ? m.connections_closed_unavailable()
-    : hasNextPage
-      ? m.connections_closed_loading()
-      : m.connections_empty_message()
+  const emptyMessage = hasNextPage
+    ? m.connections_closed_loading()
+    : m.connections_empty_message()
+
+  if (!rows.length && failure) {
+    return (
+      <div className="p-3">
+        <ClashReadAlert {...failure} />
+      </div>
+    )
+  }
+  if (!rows.length && loading) return null
 
   return (
     <>
+      {failure && <ClashReadAlert {...failure} />}
       {isCompact ? (
         <ConnectionsCardList
           settingsKey="connections-columns-closed"

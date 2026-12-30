@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useMockConnectionsNow } from '@/hooks/use-mock-connections'
+import { m } from '@/paraglide/messages'
 import { searchableText } from '@/utils/searchable-text'
 import { RANGE_HOURS } from '@/utils/traffic-retention'
 import {
@@ -134,11 +135,11 @@ export function useActiveConnectionRows({
   proxy?: string | null
   filters: SearchFilter[]
 }) {
-  const { data: latest } = useClashConnectionDetails()
+  const stream = useClashConnectionDetails()
 
   // Rebuilding the table from a sample is the bulk of every frame. A deferred
   // sample renders in the background, where input and scrolling interrupt it.
-  const details = useDeferredValue(latest)
+  const details = useDeferredValue(stream.data)
 
   const mockNow = useMockConnectionsNow()
 
@@ -179,12 +180,22 @@ export function useActiveConnectionRows({
   )
 
   const loading =
-    filtered && mockNow === null && matchedIds === undefined && !ids.isError
+    mockNow === null && (stream.isLoading || (filtered && !matchedIds))
 
-  // Without the history nothing is known to match: not an empty result.
-  const unavailable = filtered && mockNow === null && ids.isError
+  let failure
+  if (mockNow === null) {
+    if (stream.connectorState === 'disconnected' || stream.status === 'error') {
+      failure = { message: m.connections_stream_failed(), retry: stream.retry }
+    } else if (filtered && ids.isError) {
+      failure = {
+        message: m.connections_active_unavailable(),
+        retry: ids.refetch,
+        pending: ids.isFetching,
+      }
+    }
+  }
 
-  return { connections, rows, loading, unavailable }
+  return { connections, rows, loading, failure }
 }
 
 /** The closed connections of the selection, a page at a time. */
@@ -200,6 +211,9 @@ export function useClosedConnectionRows({
   const {
     data: history,
     error,
+    refetch,
+    isFetching,
+    isPending,
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
@@ -238,7 +252,22 @@ export function useClosedConnectionRows({
     }
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage])
 
-  return { rows, error, hasNextPage, onEndReached }
+  const failure =
+    mockNow === null && error
+      ? {
+          message: m.connections_closed_unavailable(),
+          retry: refetch,
+          pending: isFetching,
+        }
+      : undefined
+
+  return {
+    rows,
+    failure,
+    loading: mockNow === null && isPending,
+    hasNextPage,
+    onEndReached,
+  }
 }
 
 /**

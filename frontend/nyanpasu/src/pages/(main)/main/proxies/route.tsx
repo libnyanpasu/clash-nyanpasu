@@ -13,6 +13,7 @@ import { useLockFn } from '@nyanpasu/hooks'
 import { ProxyMode, useClashProxies, useProxyMode } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { ClashQueryResult } from '../_modules/clash-read-alert'
 import { ProfileType } from '../profiles/_modules/consts'
 import ProxiesDndProvider from './_modules/proxies-dnd-provider'
 import ProxiesLayoutProvider from './_modules/proxies-layout-provider'
@@ -111,11 +112,9 @@ const Empty = () => {
 function RouteComponent() {
   const layout = useLeafRouteLayout() ?? 'scroll'
 
-  const {
-    proxies: { data: proxies },
-  } = useClashProxies()
+  const { proxies } = useClashProxies()
 
-  const isNoProxies = !proxies?.groups?.length || proxies?.groups?.length === 0
+  const isNoProxies = !proxies.data?.groups.length
 
   const { value: proxyMode } = useProxyMode()
 
@@ -150,18 +149,24 @@ function RouteComponent() {
             data-slot="proxies-content-scroll-area"
             viewportClassName="relative z-10"
           >
-            {isNoProxies || proxyMode.direct ? (
-              <Empty />
-            ) : (
-              <div
-                className={proxiesContentVariants({ layout })}
-                data-slot="proxies-content"
-              >
-                <AnimatedOutletPreset
-                  className={proxiesOutletVariants({ layout })}
-                />
-              </div>
-            )}
+            <ClashQueryResult
+              inset
+              query={proxies}
+              message={m.proxies_load_failed()}
+            >
+              {isNoProxies || proxyMode.direct ? (
+                <Empty />
+              ) : (
+                <div
+                  className={proxiesContentVariants({ layout })}
+                  data-slot="proxies-content"
+                >
+                  <AnimatedOutletPreset
+                    className={proxiesOutletVariants({ layout })}
+                  />
+                </div>
+              )}
+            </ClashQueryResult>
           </AppContentScrollArea>
         </Sidebar>
       </ProxiesDndProvider>

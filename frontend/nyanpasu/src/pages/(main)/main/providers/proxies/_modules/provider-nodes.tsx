@@ -13,6 +13,7 @@ import {
   memberState,
   useClashProxies,
 } from '@nyanpasu/query'
+import { ClashReadAlert } from '../../../_modules/clash-read-alert'
 import ProxyNodeButton from '../../../_modules/proxy-node-button'
 
 const NODE_SOURCE = { delayKey: DEFAULT_DELAY_KEY }
@@ -44,6 +45,16 @@ export const ProviderNodes = ({ provider }: { provider: string }) => {
   )
 
   const snapshot = proxies.data
+
+  if (proxies.isError) {
+    return (
+      <ClashReadAlert
+        message={m.proxies_load_failed()}
+        retry={proxies.refetch}
+        pending={proxies.isFetching}
+      />
+    )
+  }
 
   if (!snapshot) {
     return null

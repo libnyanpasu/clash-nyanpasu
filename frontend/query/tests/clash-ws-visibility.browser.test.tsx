@@ -1,9 +1,15 @@
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
+import { render } from 'vitest-browser-react'
 import { createRpcClient } from '@nyanpasu/rpc'
 import type { ClashWsEvent, ClashWsSnapshot } from '@nyanpasu/rpc/types'
+import { QueryClient } from '@tanstack/react-query'
 import { emit } from '@tauri-apps/api/event'
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks'
+import {
+  NyanpasuQueryProvider,
+  useClashConnectionDetails,
+} from '../src/provider'
 import {
   ClashWSProvider,
   useClashWSHistory,
@@ -27,6 +33,53 @@ const snapshot: ClashWsSnapshot = {
 const sample = (sequence: number): ClashWsEvent => ({
   sequence,
   update: { kind: 'traffic_updated', data: { up: sequence, down: 0 } },
+})
+
+test('retry renews a disconnected snapshot and subscribes to details after recovery', async ({
+  onTestFinished,
+}) => {
+  let snapshots = 0
+  const first = Promise.withResolvers<ClashWsSnapshot>()
+  mockIPC(
+    (_, args) => {
+      if ((args as { method: string }).method !== 'get_clash_ws_snapshot')
+        return null
+      return ++snapshots === 1 ? first.promise : snapshot
+    },
+    { shouldMockEvents: true },
+  )
+  const rpc = createRpcClient()
+  const queryClient = new QueryClient()
+  const listen = vi.fn(() => () => {})
+  function Consumer() {
+    const { connectorState, retry } = useClashConnectionDetails()
+    return <button onClick={retry}>{connectorState}</button>
+  }
+
+  const screen = await render(
+    <NyanpasuQueryProvider
+      rpc={rpc}
+      queryClient={queryClient}
+      connectionDetailsTransport={{ listen }}
+    >
+      <Consumer />
+    </NyanpasuQueryProvider>,
+  )
+  onTestFinished(async () => {
+    await screen.unmount()
+    queryClient.clear()
+    rpc.dispose()
+    clearMocks()
+  })
+
+  await expect
+    .element(screen.getByRole('button', { name: 'connecting' }))
+    .toBeVisible()
+  expect(listen).not.toHaveBeenCalled()
+  first.resolve({ ...snapshot, state: 'disconnected' })
+  await screen.getByRole('button', { name: 'disconnected' }).click()
+  await expect.poll(() => listen.mock.calls.length).toBe(1)
+  expect(snapshots).toBe(2)
 })
 
 test('a hidden window keeps the ws history without re-rendering', async ({

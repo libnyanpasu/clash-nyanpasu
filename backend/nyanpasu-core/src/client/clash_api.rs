@@ -10,14 +10,17 @@ use nyanpasu_config::application::NyanpasuAppConfig;
 use nyanpasu_contracts::net::{OutboundPolicy, is_forbidden_public_ip, validate_outbound_url};
 use nyanpasu_core_manager::CoreKind;
 
-use crate::clash::{
-    api::{
-        ClashApiSettings, ClashConfig, ClashRule, ClashVersion, ProvidersRulesRes,
-        RuleProviderItem, RulesRes,
+use crate::{
+    actor_v2::api::ApiError,
+    clash::{
+        api::{
+            ClashApiSettings, ClashConfig, ClashRule, ClashVersion, ProvidersRulesRes,
+            RuleProviderItem, RulesRes,
+        },
+        logbook::{MeowLogbookPage, MeowLogbookQuery},
+        meow_traffic::{MeowStatistics, MeowTrafficLedger, MeowTrafficLedgerQuery},
+        proxies::{Proxies, ProxyProviderSummary},
     },
-    logbook::{MeowLogbookPage, MeowLogbookQuery},
-    meow_traffic::{MeowStatistics, MeowTrafficLedger, MeowTrafficLedgerQuery},
-    proxies::{Proxies, ProxyProviderSummary},
 };
 
 use super::{ClashReadError, NyanpasuClient};
@@ -85,6 +88,33 @@ pub(crate) async fn validate_delay_url(url: &url::Url, policy: OutboundPolicy) -
     Ok(())
 }
 
+// Never format the source chain here: it can include the controller URL, a
+// response body, or a field value rejected by the decoder.
+fn read_failure(
+    endpoint: &'static str,
+    public: ClashReadError,
+    error: anyhow::Error,
+) -> ClashReadError {
+    let (operation, status, reason) = match error.downcast_ref::<ApiError>() {
+        Some(ApiError::Protocol(clash_api::Error::HttpStatus {
+            operation, status, ..
+        })) => (Some(*operation), Some(status.as_u16()), "HTTP error"),
+        Some(ApiError::Protocol(clash_api::Error::Decode { operation, .. })) => {
+            (Some(*operation), None, "response decode failed")
+        }
+        Some(ApiError::Protocol(clash_api::Error::Request { operation, .. })) => {
+            (Some(*operation), None, "request failed")
+        }
+        Some(ApiError::Timeout) => (None, None, "request timed out"),
+        Some(ApiError::Stale) => (None, None, "retired instance"),
+        Some(ApiError::Unavailable(_)) => (None, None, "controller unavailable"),
+        Some(ApiError::Protocol(_)) => (None, None, "protocol error"),
+        None => (None, None, "snapshot unavailable"),
+    };
+    tracing::warn!(endpoint, operation, status, reason, "Clash API read failed");
+    public
+}
+
 impl NyanpasuClient {
     /// The proxies a `read` caller may see; see [`Proxies::trim_for_frontend`]. A failure carries a
     /// fixed message and none of the core's response.
@@ -95,7 +125,8 @@ impl NyanpasuClient {
         self.read_proxies(true).await
     }
     async fn read_proxies(&self, force: bool) -> Result<Proxies, ClashReadError> {
-        let unavailable = |_| ClashReadError::ProxiesUnavailable;
+        let unavailable =
+            |error| read_failure("/proxies", ClashReadError::ProxiesUnavailable, error);
         let proxies = self.inner.proxies.get(force).await.map_err(unavailable)?;
         let default_url = self.default_latency_test_url().await.map_err(unavailable)?;
         Ok(proxies.trim_for_frontend(&default_url))
@@ -127,11 +158,13 @@ impl NyanpasuClient {
     pub async fn proxy_providers(
         &self,
     ) -> Result<IndexMap<ProviderName, ProxyProviderSummary>, ClashReadError> {
-        self.inner
-            .proxies
-            .providers()
-            .await
-            .map_err(|_| ClashReadError::ProxyProvidersUnavailable)
+        self.inner.proxies.providers().await.map_err(|error| {
+            read_failure(
+                "/providers/proxies",
+                ClashReadError::ProxyProvidersUnavailable,
+                error,
+            )
+        })
     }
     pub async fn select_proxy(
         &self,
@@ -224,21 +257,28 @@ impl NyanpasuClient {
     }
 
     pub async fn clash_rule_providers(&self) -> Result<ProvidersRulesRes, ClashReadError> {
+        let unavailable = |error| {
+            read_failure(
+                "/providers/rules",
+                ClashReadError::RuleProvidersUnavailable,
+                error,
+            )
+        };
         self.inner
             .core_api
             .api_client()
             .await
-            .map_err(|_| ClashReadError::RuleProvidersUnavailable)?
+            .map_err(|error| unavailable(error.into()))?
             .rule_providers()
             .await
-            .map_err(|_| ClashReadError::RuleProvidersUnavailable)
+            .map_err(|error| unavailable(error.into()))
             .and_then(|providers| {
                 providers
                     .into_iter()
                     .map(|(name, provider)| {
                         rule_provider_item(provider)
                             .map(|item| (name.as_str().to_owned(), item))
-                            .map_err(|_| ClashReadError::RuleProvidersUnavailable)
+                            .map_err(unavailable)
                     })
                     .collect()
             })
@@ -246,15 +286,18 @@ impl NyanpasuClient {
     }
 
     pub async fn clash_rules(&self) -> Result<RulesRes, ClashReadError> {
+        let unavailable = |error: ApiError| {
+            read_failure("/rules", ClashReadError::RulesUnavailable, error.into())
+        };
         let rules = self
             .inner
             .core_api
             .api_client()
             .await
-            .map_err(|_| ClashReadError::RulesUnavailable)?
+            .map_err(unavailable)?
             .rules()
             .await
-            .map_err(|_| ClashReadError::RulesUnavailable)?;
+            .map_err(unavailable)?;
         Ok(RulesRes {
             rules: rules
                 .into_iter()
@@ -513,7 +556,54 @@ fn meow_reads_served(applied_kind: Option<CoreKind>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ClashReadError, rule_provider_item};
+    use super::{ApiError, ClashReadError, rule_provider_item};
+
+    #[test]
+    fn read_warnings_record_http_status_and_decode_failure_without_private_values() {
+        use std::io::{Read as _, Seek as _};
+
+        let mut log = tempfile::tempfile().unwrap();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .with_writer(std::sync::Mutex::new(log.try_clone().unwrap()))
+            .finish();
+        let errors = [
+            clash_api::Error::HttpStatus {
+                operation: "rules",
+                status: axum::http::StatusCode::NOT_FOUND,
+                body: None,
+            },
+            clash_api::Error::Decode {
+                operation: "rules",
+                source: serde_json::from_str::<u32>(r#""private-value""#).unwrap_err(),
+            },
+        ];
+        tracing::subscriber::with_default(subscriber, || {
+            for error in errors {
+                let failure =
+                    anyhow::Error::new(ApiError::Protocol(error)).context("private-context");
+                let mapped =
+                    super::read_failure("/rules", ClashReadError::RulesUnavailable, failure);
+                assert_eq!(mapped, ClashReadError::RulesUnavailable);
+            }
+        });
+
+        log.rewind().unwrap();
+        let mut output = String::new();
+        log.read_to_string(&mut output).unwrap();
+        assert!(!output.contains("private-"));
+        let events: Vec<serde_json::Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(events.len(), 2);
+        for event in &events {
+            assert_eq!(event["level"], "WARN");
+            assert_eq!(event["fields"]["endpoint"], "/rules");
+        }
+        assert_eq!(events[0]["fields"]["status"], 404);
+        assert_eq!(events[1]["fields"]["reason"], "response decode failed");
+    }
 
     #[test]
     fn a_failed_live_settings_read_carries_neither_the_source_nor_its_context() {

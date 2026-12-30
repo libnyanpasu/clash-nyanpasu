@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
+import { Route as ProvidersRoute } from '@/pages/(main)/main/providers/index'
 import { ProviderNodes } from '@/pages/(main)/main/providers/proxies/_modules/provider-nodes'
 import {
   ProviderRules,
@@ -14,6 +15,7 @@ import {
   type ProviderRulesProps,
 } from '@/pages/(main)/main/providers/rules/_modules/provider-rules-section'
 import { ReferencesCard } from '@/pages/(main)/main/providers/rules/_modules/references-card'
+import { Route as ProxiesRoute } from '@/pages/(main)/main/proxies/route'
 import { m } from '@/paraglide/messages'
 import {
   type RpcDescribeResponse,
@@ -247,6 +249,8 @@ async function open(
     onRpcCall?.(method, params)
 
     if (method === 'get_proxies') return proxies
+    if (method === 'clash_api_get_providers_rules') return { providers: {} }
+    if (method === 'clash_api_get_providers_proxies') return {}
     if (method === 'clash_api_get_rules') return rules
     if (method === 'clash_api_get_rule_provider_content') {
       const query = params.query as RuleProviderContentQuery
@@ -286,6 +290,67 @@ async function open(
     },
   }
 }
+
+test('retrying a failed rule provider read leaves proxy providers alone', async ({
+  onTestFinished,
+}) => {
+  const Providers = ProvidersRoute.options.component!
+  let ruleReads = 0
+  let proxyReads = 0
+  const { screen, cleanup } = await open(
+    <ScrollArea className="h-dvh">
+      <Providers />
+    </ScrollArea>,
+    (method) => {
+      if (method === 'clash_api_get_providers_proxies') proxyReads++
+      if (method === 'clash_api_get_providers_rules' && ++ruleReads === 1)
+        throw new Error('unavailable')
+    },
+  )
+  onTestFinished(cleanup)
+
+  await expect
+    .element(screen.getByText(m.providers_no_proxies_message()))
+    .toBeVisible()
+  const alert = screen.getByRole('alert')
+  await expect
+    .element(alert.getByText(m.providers_rules_load_failed()))
+    .toBeVisible()
+  await alert.getByRole('button', { name: m.common_retry() }).click()
+  await expect
+    .element(screen.getByText(m.providers_no_rules_message()))
+    .toBeVisible()
+  expect(ruleReads).toBe(2)
+  expect(proxyReads).toBe(1)
+})
+
+test('a failed proxy read only suggests switching profiles after a successful empty retry', async ({
+  onTestFinished,
+}) => {
+  const Proxies = ProxiesRoute.options.component!
+  let reads = 0
+  const { screen, cleanup } = await open(
+    <div className="flex h-dvh flex-col">
+      <Proxies />
+    </div>,
+    (method) => {
+      if (method === 'get_proxies' && ++reads === 1)
+        throw new Error('unavailable')
+    },
+  )
+  onTestFinished(cleanup)
+
+  const alert = screen.getByRole('alert')
+  await expect.element(alert.getByText(m.proxies_load_failed())).toBeVisible()
+  expect(
+    screen.container.querySelector('[data-slot="proxies-no-proxies"]'),
+  ).toBeNull()
+  await alert.getByRole('button', { name: m.common_retry() }).click()
+  await expect
+    .element(screen.getByText(m.proxies_group_empty_message()))
+    .toBeVisible()
+  expect(reads).toBe(2)
+})
 
 test('a proxy provider lists only its own nodes', async ({
   onTestFinished,

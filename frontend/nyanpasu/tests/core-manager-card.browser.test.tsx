@@ -79,6 +79,19 @@ const state = vi.hoisted(() => ({
   message: vi.fn(),
 }))
 
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({
+    to,
+    search,
+    children,
+  }: {
+    to: string
+    search: Record<string, string>
+    children: ReactNode
+  }) => <a href={`${to}?${new URLSearchParams(search)}`}>{children}</a>,
+}))
+
 vi.mock('@nyanpasu/platform/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nyanpasu/platform/react')>()),
   useRuntime: () => ({
@@ -854,5 +867,11 @@ test('a failed core switch shows an inline alert instead of a modal error notifi
         )?.textContent,
     )
     .toContain('switch boom')
+  const link = view.container.querySelector<HTMLAnchorElement>(
+    '[data-slot="core-manager-operation-error"] a',
+  )
+  expect(link?.getAttribute('href')).toMatch(
+    /^\/main\/logs\/list\?source=core&view=process&at=\d+$/,
+  )
   expect(state.message).not.toHaveBeenCalled()
 })

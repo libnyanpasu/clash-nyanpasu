@@ -160,8 +160,18 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    getCoreProcessLogInfo: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ProcessLogInfo_Serialize>(
+        'get_core_process_log_info',
+        undefined,
+        options,
+      ),
     listLogFiles: (source: LogSource, options?: InvokeOptions) =>
-      __RPC_INVOKE<LogFileInfo[]>('list_log_files', { source }, options),
+      __RPC_INVOKE<LogFileInfo_Serialize[]>(
+        'list_log_files',
+        { source },
+        options,
+      ),
     /**
      *  get the system proxy
      *  server field is the combination of host and port
@@ -1132,6 +1142,8 @@ export function createRpcClient(
       notice: StorageNoticeKind,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('dismiss_storage_notice', { notice }, options),
+    openCoreLogsDir: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('open_core_logs_dir', undefined, options),
     openLogsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_logs_dir', undefined, options),
     openWebUrl: (url: string, options?: InvokeOptions) =>
@@ -1972,6 +1984,13 @@ export const GRANTABLE_RESOURCES = [
 ] as const
 
 export const HTTP_COMMANDS = [
+  {
+    name: 'get_core_process_log_info',
+    namespace: 'logs.app',
+    permission: { resource: 'logs', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
   {
     name: 'close_log_session',
     namespace: 'logs.app',
@@ -3020,6 +3039,7 @@ export const ROLE_PERMISSIONS = {
 } as const
 
 export const UBUS_COMMANDS = [
+  { name: 'get_core_process_log_info', effect: 'query' },
   { name: 'close_log_session', effect: 'mutation' },
   { name: 'list_log_files', effect: 'query' },
   { name: 'open_log_session', effect: 'mutation' },
@@ -8531,10 +8551,20 @@ export type LogError =
   | 'limit'
   | 'invalid_request'
 
-export type LogFileInfo = {
+export type LogFileInfo = LogFileInfo_Serialize | LogFileInfo_Deserialize
+
+export type LogFileInfo_Deserialize = {
   id: string
   name: string
   bytes: string
+  modified_ms?: string | null
+}
+
+export type LogFileInfo_Serialize = {
+  id: string
+  name: string
+  bytes: string
+  modified_ms: string | null
 }
 
 /**  Public filter for app/service log summaries without text or target substring search. */
@@ -8761,7 +8791,7 @@ export type LogSession = {
   lease_ms: number
 }
 
-export type LogSource = 'app' | 'service'
+export type LogSource = 'app' | 'service' | 'core_process'
 
 export type LogSpan = 'log' | 'info' | 'warn' | 'error'
 
@@ -10518,6 +10548,26 @@ export type Principal =
     }
   /**  Unauthenticated remote caller allowed under an explicit anonymous policy. */
   | { kind: 'anonymous' }
+
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo =
+  ProcessLogInfo_Serialize | ProcessLogInfo_Deserialize
+
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo_Deserialize = {
+  service: boolean
+  directory?: string | null
+  supported: boolean
+  files: LogFileInfo_Deserialize[]
+}
+
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo_Serialize = {
+  service: boolean
+  directory: string | null
+  supported: boolean
+  files: LogFileInfo_Serialize[]
+}
 
 /**  Downloaded or read content that is not a valid profile document. */
 export type ProfileContentError =

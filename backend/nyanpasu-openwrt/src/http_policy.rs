@@ -96,6 +96,7 @@ pub const OPENWRT_HTTP_COMMANDS: &[&str] = &[
     "get_core_log",
     "get_core_log_status",
     "get_core_log_status_summary",
+    "get_core_process_log_info",
     "list_log_files",
     "open_log_session",
     "query_core_logs",

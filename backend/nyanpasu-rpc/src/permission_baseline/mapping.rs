@@ -70,13 +70,25 @@ command | set_core_variant | system:write | | mutation | desktop | |",
 }
 
 /// Every reviewed addition to the frozen model, by the namespace it belongs to.
-fn additions() -> [(&'static str, super::Table); 5] {
+fn additions() -> [(&'static str, super::Table); 7] {
     [
+        (
+            "logs.app",
+            super::parse(
+                "command | get_core_process_log_info | logs:read | sensitive | query | desktop,http | |",
+            ),
+        ),
         (
             "profile.binding",
             super::parse(
                 "command | detach_profile | profile:write | sensitive | mutation | desktop | | elevation,os_integration,presentation
 command | take_over_profile | profile:write | sensitive | mutation | desktop | | elevation,os_integration,presentation",
+            ),
+        ),
+        (
+            "system.os",
+            super::parse(
+                "command | open_core_logs_dir | system:write | | mutation | desktop | opener |",
             ),
         ),
         ("system.activity", activity_resources()),

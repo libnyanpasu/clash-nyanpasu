@@ -22,6 +22,7 @@ export const nativeHandlers: MockHandlers<DemoWorld> = {
   openAppConfigDir: nothing,
   openAppDataDir: nothing,
   openBackupsDir: nothing,
+  openCoreLogsDir: nothing,
   openLogsDir: nothing,
   openCoreDir: nothing,
   openConfigBackup: nothing,

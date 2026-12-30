@@ -205,3 +205,37 @@ test('a transport-level unsupported failure stops polling and ignores refocus', 
   expect(open).toHaveBeenCalledOnce()
   expect(testRpc.invoke.mock.calls).toHaveLength(calls)
 })
+
+test('process history keeps gaps, filters stdout and reloads only on request', async ({
+  onTestFinished,
+}) => {
+  const file = 'core-000003.jsonl'
+  const records = [
+    '{"t":"log","stream":"stdout"}',
+    '{"t":"gap","dropped":3}',
+    '{"t":"log","stream":"stderr"}',
+  ].map((raw, i) => ({ ...row(i), raw }))
+  const query = vi.fn().mockResolvedValue(page(records, 3))
+  const close = vi.fn().mockResolvedValue(null)
+  const { hook } = await mountLogsHook(
+    {
+      get_core_process_log_info: () => ({
+        service: false,
+        directory: null,
+        supported: true,
+        files: [{ id: file, name: file, bytes: '100', modified_ms: null }],
+      }),
+      open_log_session: () => ({ id: 'history', lease_ms: 45000 }),
+      query_logs: query,
+      close_log_session: close,
+    },
+    onTestFinished,
+    () => useFileLogs('core_process', file, filter, 'stderr'),
+  )
+  await expect.poll(() => hook.result.current.rows).toEqual(records.slice(1))
+  window.dispatchEvent(new Event('focus'))
+  expect(query).toHaveBeenCalledTimes(1)
+  hook.result.current.retry()
+  await expect.poll(() => query.mock.calls.length).toBe(2)
+  expect(close).toHaveBeenCalledTimes(1)
+})

@@ -134,6 +134,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getCoreLogStatusSummary', ...args],
         queryFn: () => commands.getCoreLogStatusSummary(...args),
       }),
+    getCoreProcessLogInfo: (
+      ...args: Parameters<typeof commands.getCoreProcessLogInfo>
+    ) =>
+      queryOptions({
+        queryKey: ['getCoreProcessLogInfo', ...args],
+        queryFn: () => commands.getCoreProcessLogInfo(...args),
+      }),
     listLogFiles: (...args: Parameters<typeof commands.listLogFiles>) =>
       queryOptions({
         queryKey: ['listLogFiles', ...args],
@@ -851,6 +858,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getCoreLogStatusSummary: (
       ...args: Partial<Parameters<typeof commands.getCoreLogStatusSummary>>
     ) => ['getCoreLogStatusSummary', ...args],
+    getCoreProcessLogInfo: (
+      ...args: Partial<Parameters<typeof commands.getCoreProcessLogInfo>>
+    ) => ['getCoreProcessLogInfo', ...args],
     listLogFiles: (
       ...args: Partial<Parameters<typeof commands.listLogFiles>>
     ) => ['listLogFiles', ...args],
@@ -1467,6 +1477,11 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationFn: (input: {
           notice: Parameters<typeof commands.dismissStorageNotice>[0]
         }) => commands.dismissStorageNotice(input.notice),
+      }),
+    openCoreLogsDir: () =>
+      mutationOptions({
+        mutationKey: ['openCoreLogsDir'],
+        mutationFn: () => commands.openCoreLogsDir(),
       }),
     openLogsDir: () =>
       mutationOptions({
@@ -2295,6 +2310,7 @@ export function createQueryBindings(rpc: RpcClient) {
     scheduleStorageRelocation: () => ['scheduleStorageRelocation'],
     retryStorageCleanup: () => ['retryStorageCleanup'],
     dismissStorageNotice: () => ['dismissStorageNotice'],
+    openCoreLogsDir: () => ['openCoreLogsDir'],
     openLogsDir: () => ['openLogsDir'],
     openWebUrl: () => ['openWebUrl'],
     openRemoteAccessCertificate: () => ['openRemoteAccessCertificate'],

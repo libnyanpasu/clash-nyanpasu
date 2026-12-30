@@ -204,6 +204,7 @@ mod tests {
                 "get_core_dir",
                 "get_core_log",
                 "get_core_log_status",
+                "get_core_process_log_info",
                 "get_core_status",
                 "get_meow_statistics",
                 "get_network_automation_status",

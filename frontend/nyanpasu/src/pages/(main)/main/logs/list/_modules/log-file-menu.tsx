@@ -22,15 +22,19 @@ const logFileMenuItemVariants = cva(
 export function LogFileMenu({
   file,
   files,
+  current,
   onValueChange,
 }: {
   file: string | null
+  current?: { name: string; label: string }
   files: readonly { id: string; name: string }[]
   onValueChange: (file: string | null) => void
 }) {
-  const fileName = file
-    ? (files.find((entry) => entry.id === file)?.name ?? file)
-    : m.logs_current_file()
+  let fileName = current?.name ?? m.logs_current_file()
+  if (file)
+    fileName = current
+      ? file
+      : (files.find((entry) => entry.id === file)?.name ?? file)
 
   return (
     <DropdownMenu>
@@ -45,7 +49,7 @@ export function LogFileMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
+        side={current ? 'bottom' : 'top'}
         align="end"
         sideOffset={8}
         collisionPadding={8}
@@ -64,7 +68,7 @@ export function LogFileMenu({
             value="current"
             className={logFileMenuItemVariants()}
           >
-            {m.logs_current_file()}
+            {current?.label ?? m.logs_current_file()}
           </DropdownMenuRadioItem>
           {files.map((entry) => (
             <DropdownMenuRadioItem

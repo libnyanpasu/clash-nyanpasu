@@ -200,6 +200,7 @@ export const LogRecord = memo(function LogRecord({
   time,
   timeTitle,
   level,
+  stderr,
   target,
   message,
   raw,
@@ -213,6 +214,7 @@ export const LogRecord = memo(function LogRecord({
   time: string
   timeTitle?: string
   level: string
+  stderr?: boolean
   target?: string
   message: string
   /** The raw text, or a record to show as JSON when copied or inspected. */
@@ -275,12 +277,20 @@ export const LogRecord = memo(function LogRecord({
   const rawText = () =>
     loadedRaw ?? (typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2))
   return (
-    <article className="group/log-record border-outline-variant/40 hover:bg-on-surface/4 focus-within:bg-on-surface/4 border-b px-3 py-2 text-sm transition-colors sm:px-4">
+    <article
+      data-stderr={stderr || undefined}
+      className="data-stderr:bg-error-container/20 group/log-record border-outline-variant/40 hover:bg-on-surface/4 focus-within:bg-on-surface/4 border-b px-3 py-2 text-sm transition-colors sm:px-4"
+    >
       <div className="text-on-surface-variant flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1">
         <time title={timeTitle} className="font-mono text-xs tabular-nums">
           <HighlightText searchText={search}>{time || '—'}</HighlightText>
         </time>
         <LogLevelBadge searchText={search}>{level}</LogLevelBadge>
+        {stderr && (
+          <span className="bg-error-container text-on-error-container rounded-small px-1.5 py-0.5 font-mono text-xs font-semibold">
+            STDERR
+          </span>
+        )}
         {target && (
           <span className="min-w-0 font-mono text-xs break-all">
             <HighlightText searchText={search}>{target}</HighlightText>

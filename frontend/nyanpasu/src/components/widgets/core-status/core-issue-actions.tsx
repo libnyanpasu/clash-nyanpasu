@@ -33,7 +33,7 @@ const ACTION_LABELS: Record<CoreActionId, () => string> = {
   start_core: m.dashboard_widget_core_action_start,
   restart_core: m.settings_clash_core_manager_card_restart_sidecar,
   restart_core_again: m.dashboard_widget_core_action_restart_again,
-  open_core_logs: m.dashboard_widget_core_action_logs,
+  open_core_logs: m.logs_process_view,
   open_service_logs: m.dashboard_widget_core_action_service_logs,
   open_service_settings: m.dashboard_widget_core_action_service_settings,
   open_channel_settings: m.dashboard_widget_core_action_channel_settings,
@@ -152,7 +152,10 @@ function ActionControl({
         data-slot={slot}
         asChild
       >
-        <Link to="/main/logs/list" search={{ source }}>
+        <Link
+          to="/main/logs/list"
+          search={{ source, view: source === 'core' ? 'process' : undefined }}
+        >
           {label}
         </Link>
       </Button>

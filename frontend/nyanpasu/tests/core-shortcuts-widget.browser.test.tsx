@@ -294,7 +294,7 @@ test('a user-stopped core shows not running with start action and logs link when
     m.dashboard_widget_core_action_start(),
   )
   expect(widget.secondaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
   expect(
     widget.invoke.mock.calls.some(([method]) =>
@@ -323,7 +323,7 @@ test('a crashed core shows stopped error pill, restart again button, and logs li
     m.dashboard_widget_core_action_restart_again(),
   )
   expect(widget.secondaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
 })
 
@@ -426,7 +426,7 @@ test('restarting core shows attempt count and links to core logs', async ({
     m.dashboard_widget_core_issue_restarting_detail({ attempt: 2 }),
   )
   expect(widget.primaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
 })
 

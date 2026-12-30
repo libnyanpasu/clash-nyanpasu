@@ -433,8 +433,8 @@ test('the final step opens on its output', async ({ onTestFinished }) => {
   expect(ui.query('[data-slot="inspect-step-position"]')?.textContent).toBe(
     m.inspect_step_position({
       stage: m.inspect_stage_result(),
-      n: 5,
-      total: 6,
+      n: 6,
+      total: 7,
     }),
   )
   await expect
@@ -457,6 +457,7 @@ test('the final step opens on its output', async ({ onTestFinished }) => {
     'scoped:cfg:dns:0',
     'global:self:0',
     'builtin:field_filter',
+    'builtin:managed_settings',
     'final',
     'core',
   ])
@@ -677,6 +678,7 @@ test('the field search dims the steps that did not change a matching field', asy
       'root:cfg',
       'scoped:cfg:dns:0',
       'builtin:field_filter',
+      'builtin:managed_settings',
       'final',
       'core',
     ])
@@ -859,7 +861,7 @@ test('the graph shows a node per step and selects like the list', async ({
 
   const node = (key: string) =>
     graph()!.querySelector<HTMLElement>(`[data-key="${key}"]`)
-  expect(graph()!.querySelectorAll('button[data-key]')).toHaveLength(6)
+  expect(graph()!.querySelectorAll('button[data-key]')).toHaveLength(7)
   expect(node('final')?.getAttribute('aria-current')).toBe('step')
 
   await userEvent.click(page.getByRole('button', { name: /DNS override/ }))

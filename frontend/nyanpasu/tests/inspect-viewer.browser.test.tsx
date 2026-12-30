@@ -121,6 +121,16 @@ test('the viewer loads injected node content without runtime queries', async ({
   await expect.element(page.getByText('injected-node: 1')).toBeVisible()
   expect(loadNode).toHaveBeenCalledWith('injected-build', 1)
   expect(
+    screen.container.querySelector(
+      '[data-slot="inspect-step-rail"] [data-key="builtin:managed_settings"]',
+    ),
+  ).not.toBeNull()
+  expect(
+    screen.container.querySelector(
+      '[data-slot="inspect-step-rail"] [data-key="final"]',
+    ),
+  ).not.toBeNull()
+  expect(
     screen.container.querySelector('[data-slot="inspect-status"]'),
   ).toBeNull()
   await expect

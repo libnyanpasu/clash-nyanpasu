@@ -42,6 +42,7 @@ pub fn provider_kinds(adapters: Option<&Arc<dyn RemoteStoreFactory>>) -> Vec<Pro
 }
 
 pub(super) enum Message {
+    Startup,
     Status(RpcReplyPort<SyncStatus>),
     ProviderKinds(RpcReplyPort<Vec<ProviderKind>>),
     Settings(RpcReplyPort<Result<SettingsReply, SyncFailure>>),
@@ -129,8 +130,9 @@ pub(super) struct State {
     shutdown: CancellationToken,
     status: SyncStatus,
     conflicts: Vec<SyncConflict>,
-    /// Set for one cycle after an explicit sync-now, so a refused candidate is
-    /// retried even though its content did not change.
+    /// Consume the startup signal once, even if sync is disabled.
+    startup_handled: bool,
+    /// Explicit sync-now retries an unchanged refused candidate.
     retry_blocked: bool,
 }
 
@@ -544,6 +546,7 @@ impl Actor for SyncActor {
             shutdown: args.shutdown,
             status,
             conflicts,
+            startup_handled: false,
             retry_blocked: true,
         })
     }
@@ -609,6 +612,15 @@ impl Actor for SyncActor {
                     state.fail(failure);
                 }
                 let _ = reply.send(result);
+            }
+            Message::Startup => {
+                if !std::mem::replace(&mut state.startup_handled, true)
+                    && state.adapters.is_some()
+                    && state.settings.enabled
+                    && let Err(failure) = Self::cycle(state, Origin::System).await
+                {
+                    state.fail(&failure);
+                }
             }
             Message::SyncScheduled(reply) => {
                 let result = Self::cycle(state, Origin::Schedule).await;
@@ -693,6 +705,9 @@ impl Actor for SyncActor {
                 let result = restore_snapshot(&state.ports, &snapshot_id)
                     .await
                     .map_err(|error| SyncFailure::failed(&error));
+                if result.is_ok() {
+                    state.ports.dirty.mark();
+                }
                 let _ = reply.send(result);
             }
         }

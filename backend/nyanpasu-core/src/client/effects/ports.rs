@@ -151,17 +151,26 @@ pub trait CommitNotifications: Send + Sync + 'static {
     /// the owners the request asked for even when their inputs did not move.
     fn application_committed(
         &self,
+        attribution: crate::state::mutation::ports::Attribution,
         fields: super::plan::ApplicationEffectFields,
         requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     );
 
     /// The clash config owner, once its commit has settled.
-    fn clash_committed(&self, fields: super::plan::ClashEffectFields);
+    fn clash_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        fields: super::plan::ClashEffectFields,
+    );
 
     /// The profiles owner. No effect reads the profiles, so a commit only asks
     /// the tray for a partial refresh. `files` names the profiles whose file
     /// content the commit may have changed or removed.
-    fn profiles_committed(&self, files: Vec<nyanpasu_config::profile::ProfileId>);
+    fn profiles_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        files: Vec<nyanpasu_config::profile::ProfileId>,
+    );
 
     /// The Runtime, after a mutation's Confirm or Cancel, a lifecycle command
     /// or a recovery: the ports the core is bound to now. `refresh` asks the
@@ -177,22 +186,31 @@ pub trait CommitNotifications: Send + Sync + 'static {
 impl<A: CommitNotifications, B: CommitNotifications> CommitNotifications for (A, B) {
     fn application_committed(
         &self,
+        attribution: crate::state::mutation::ports::Attribution,
         fields: super::plan::ApplicationEffectFields,
         requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
         self.0
-            .application_committed(fields.clone(), requested.clone());
-        self.1.application_committed(fields, requested);
+            .application_committed(attribution, fields.clone(), requested.clone());
+        self.1.application_committed(attribution, fields, requested);
     }
 
-    fn clash_committed(&self, fields: super::plan::ClashEffectFields) {
-        self.0.clash_committed(fields.clone());
-        self.1.clash_committed(fields);
+    fn clash_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        fields: super::plan::ClashEffectFields,
+    ) {
+        self.0.clash_committed(attribution, fields.clone());
+        self.1.clash_committed(attribution, fields);
     }
 
-    fn profiles_committed(&self, files: Vec<nyanpasu_config::profile::ProfileId>) {
-        self.0.profiles_committed(files.clone());
-        self.1.profiles_committed(files);
+    fn profiles_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        files: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
+        self.0.profiles_committed(attribution, files.clone());
+        self.1.profiles_committed(attribution, files);
     }
 
     fn runtime_bound(&self, ports: Option<ResolvedPortBindings>, refresh: bool) {
@@ -212,14 +230,25 @@ pub(crate) struct NoopCommitNotifications;
 impl CommitNotifications for NoopCommitNotifications {
     fn application_committed(
         &self,
+        _: crate::state::mutation::ports::Attribution,
         _: super::plan::ApplicationEffectFields,
         _: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
     }
 
-    fn clash_committed(&self, _: super::plan::ClashEffectFields) {}
+    fn clash_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: super::plan::ClashEffectFields,
+    ) {
+    }
 
-    fn profiles_committed(&self, _: Vec<nyanpasu_config::profile::ProfileId>) {}
+    fn profiles_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
+    }
 
     fn runtime_bound(&self, _: Option<ResolvedPortBindings>, _: bool) {}
 

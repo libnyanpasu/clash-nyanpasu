@@ -23,6 +23,9 @@ impl NyanpasuClient {
     /// whatever it reported: anything a source changes queues behind the
     /// startup command (T10 §2.2).
     pub fn start_background_sources(&self) -> Result<()> {
+        if let Err(error) = self.inner.sync.startup() {
+            tracing::warn!(%error, "could not trigger startup sync");
+        }
         self.inner.profiles.start_producers()?;
         Ok(())
     }

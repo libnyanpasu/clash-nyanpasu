@@ -78,6 +78,7 @@ pub(in crate::sync) async fn restore_snapshot(
                 continue;
             }
             Ok(ApplyOutcome::Committed { .. }) => continue,
+            Ok(ApplyOutcome::Validated) => "restore did not commit".to_owned(),
             Ok(ApplyOutcome::Refused { reason } | ApplyOutcome::Unavailable { reason }) => reason,
             Ok(ApplyOutcome::VersionConflict) => {
                 "it changed during the restore, or its profile no longer exists".to_owned()

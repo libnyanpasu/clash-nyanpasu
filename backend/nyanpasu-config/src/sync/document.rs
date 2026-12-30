@@ -395,7 +395,9 @@ pub(super) fn normalize_item(raw: &Value) -> Value {
         .unwrap_or_else(|| raw.clone())
 }
 
-fn decode_profiles(
+/// Decodes a catalog without repairing references or applying it to an owner.
+/// Use an empty base to check a remote projection independently of this device.
+pub fn decode_profiles(
     current: &Profiles,
     merged: &PortableDocument,
 ) -> Result<Profiles, DocumentError> {

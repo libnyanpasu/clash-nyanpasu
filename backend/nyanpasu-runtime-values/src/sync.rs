@@ -26,6 +26,7 @@ pub enum SyncPhase {
     Fetching,
     Planning,
     Downloading,
+    Validating,
     Snapshotting,
     Applying,
     Uploading,

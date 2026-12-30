@@ -58,7 +58,7 @@ impl ProfileCapture {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct ProfileFiles {
     pub scanned: BTreeMap<String, nyanpasu_config::sync::ObjectId>,
     pub arriving: BTreeMap<String, String>,
@@ -72,6 +72,8 @@ pub struct ProfileFiles {
 /// check is transient and is retried on a later cycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApplyOutcome {
+    /// Validation passed without committing any state.
+    Validated,
     /// The source was saved. `deferred` marks a commit the runtime has not
     /// applied yet, which is still a durable source change.
     Committed { deferred: bool },
@@ -107,6 +109,17 @@ pub trait PortableStatePort: Send + Sync + 'static {
     /// Reads the committed catalog, its version and the bytes of the files it
     /// names under one guard, so the two halves always agree.
     async fn profiles(&self, capture: ProfileCapture) -> Result<CommittedProfiles, ApplyError>;
+
+    /// The latest owner versions, ordered as application, Clash and profiles.
+    fn versions(&self) -> [Version; 3];
+
+    /// Checks the local projection through its owner without committing it.
+    async fn validate_merge(
+        &self,
+        expected: Version,
+        merged: &PortableDocument,
+        files: ProfileFiles,
+    ) -> Result<ApplyOutcome, ApplyError>;
 
     /// Replaces the portable fields if the document is still at `expected`.
     async fn apply_application(
@@ -296,6 +309,7 @@ pub trait SyncStatusSink: Send + Sync + 'static {
 
 /// Everything a sync actor is constructed with.
 pub struct SyncPorts {
+    pub dirty: super::SyncDirty,
     pub state: Arc<dyn super::state::SyncStateStore>,
     pub settings: Arc<dyn super::settings::SyncSettingsStore>,
     pub secrets: Arc<dyn nyanpasu_contracts::sync::SecretStore>,

@@ -74,6 +74,13 @@ impl SyncClient {
         })
     }
 
+    pub(crate) fn startup(&self) -> Result<(), Error> {
+        self.inner
+            .actor
+            .cast(Message::Startup)
+            .map_err(|_| Error::Stopped)
+    }
+
     pub async fn status(&self) -> Result<SyncStatus, Error> {
         self.request(Message::Status).await
     }

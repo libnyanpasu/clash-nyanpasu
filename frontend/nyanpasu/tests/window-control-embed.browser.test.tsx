@@ -160,7 +160,11 @@ test('an ordinary browser tab renders no window control', async ({
 test('the Tauri window keeps its four native controls and ignores onClose', async ({
   onTestFinished,
 }) => {
-  const native = { close: vi.fn(), setAlwaysOnTop: vi.fn() }
+  const native = {
+    close: vi.fn(),
+    isAlwaysOnTop: vi.fn().mockResolvedValue(false),
+    setAlwaysOnTop: vi.fn(),
+  }
   adapters.window = native as unknown as WindowAdapter
   const onClose = vi.fn()
   const view = await render(

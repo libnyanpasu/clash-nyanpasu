@@ -1,6 +1,14 @@
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import {
+  constants,
+  copyFile,
+  mkdir,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import * as path from 'node:path'
 import { isNotFound } from '../shared/errors.ts'
+import { nightlyAssetName } from '../updater/nightly-assets.ts'
 import {
   createIaItemIdentifier,
   preparePublicationManifest,
@@ -25,6 +33,8 @@ export interface CentralPublicationOptions {
   attempt: string
   itemPrefix: string
   publishedAt?: string
+  // Recovery must reproduce the exact filenames in pre-versioning reports.
+  legacyUpdaterNames?: boolean
 }
 
 export function classifyPublicationArtifactDirectory(
@@ -44,7 +54,7 @@ export function classifyPublicationArtifactDirectory(
   return null
 }
 
-async function filesUnder(root: string): Promise<string[]> {
+export async function filesUnder(root: string): Promise<string[]> {
   const files: string[] = []
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const fullPath = path.join(root, entry.name)
@@ -55,6 +65,15 @@ async function filesUnder(root: string): Promise<string[]> {
     else if (entry.isFile()) files.push(fullPath)
   }
   return files
+}
+
+export function publicationName(relative: string) {
+  const originalName = path.basename(relative)
+
+  return relative.split(path.sep).includes('nsis-updater') &&
+    originalName.endsWith('-setup.exe')
+    ? `${originalName.slice(0, -'-setup.exe'.length)}-updater.exe`
+    : originalName
 }
 
 export async function prepareCentralPublication(
@@ -100,13 +119,7 @@ export async function prepareCentralPublication(
     const artifactDir = path.join(inputRoot, entry.name)
     const directoryFiles: string[] = []
     for (const sourcePath of await filesUnder(artifactDir)) {
-      const relative = path.relative(artifactDir, sourcePath)
-      const segments = relative.split(path.sep)
-      const originalName = path.basename(sourcePath)
-      const fileName =
-        segments.includes('nsis-updater') && originalName.endsWith('-setup.exe')
-          ? `${originalName.slice(0, -'-setup.exe'.length)}-updater.exe`
-          : originalName
+      const fileName = publicationName(path.relative(artifactDir, sourcePath))
       validateSourceforgeFilename(fileName)
       const duplicate = names.get(fileName)
       if (duplicate) {
@@ -230,6 +243,10 @@ export async function prepareCentralPublication(
     options.channel === 'nightly'
       ? `${options.runId}-${options.attempt}-${options.commit}`
       : options.tag!
+  const updaterBuildId =
+    options.channel === 'nightly' && !options.legacyUpdaterNames
+      ? globalBuildId
+      : undefined
   const folderPath =
     options.channel === 'nightly'
       ? `nightly/${options.runId}-${options.attempt}-${options.commit}`
@@ -263,8 +280,12 @@ export async function prepareCentralPublication(
     for (const artifact of byTarget
       .get(target)!
       .sort((a, b) => a.fileName.localeCompare(b.fileName))) {
-      const destination = path.join(targetDir, artifact.fileName)
-      await copyFile(artifact.path, destination)
+      // Validate installer/archive pairs under their build names first.
+      const destination = path.join(
+        targetDir,
+        nightlyAssetName(artifact.fileName, updaterBuildId),
+      )
+      await copyFile(artifact.path, destination, constants.COPYFILE_EXCL)
       files.push(destination)
     }
     const buildId = `${options.runId}-${options.attempt}-${options.commit}-${target}`
@@ -301,6 +322,7 @@ export async function prepareCentralPublication(
   }
   const context = {
     schemaVersion: 1,
+    updaterBuildId,
     channel: options.channel,
     buildId: globalBuildId,
     folderPath,

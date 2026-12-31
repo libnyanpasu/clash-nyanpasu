@@ -76,6 +76,8 @@ pnpm run ops test release/windows-bundle
 | `ops release prepare-nightly`              | Prepare the Tauri configuration for a nightly build                                                                   |
 | `ops release prepare-preview`              | Prepare the Tauri configuration for a preview build                                                                   |
 | `ops release publish`                      | Bump monorepo versions for a release                                                                                  |
+| `ops release publish-assets <directory>`   | Stage and verify release files. Nightly requires `--reports <directory>` and moves the tag after verification.        |
+| `ops release retire-nightly`               | Remove the previous inventory's obsolete IDs from `OBSOLETE_ASSETS` after the updater succeeds.                       |
 | `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
 | `ops release bundle-windows`               | Pack [Nightly candidates](../docs/testing/windows-bundle.md) or signed test updaters                                  |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
@@ -129,8 +131,18 @@ If there are no build input changes, package builds, tag/release updates,
 uploads, updater publication, archive verification and Telegram notifications
 are skipped. The check reports its decision in the Actions summary. A missing
 `pre-release` tag allows the first build; Git failures fail the check. The tag
-is the existing nightly baseline and is moved after all package builds pass; if
-later publication steps fail, rerun those failed jobs to complete publication.
+is the existing nightly baseline. Publishing requires an existing nightly release.
+The publisher checks the six manifests, symbols, updater signatures and core
+policies before staging changed assets. It checks sizes and SHA-256 digests
+again after renaming and moves the tag only once the final inventory matches.
+Nightly updater archives, signatures and core policies use the same
+`nightly-<run>-<attempt>-<sha>-` prefix on GitHub and SourceForge. A retry
+cannot replace those names with different bytes. The updater, Homebrew and
+Linux jobs select the published IDs while older assets are still present.
+Cleanup waits for the base updater, rechecks the tag and obsolete IDs, and
+keeps the packages referenced by both previous feeds through the next
+successful publication. If the previous feeds cannot be established, keep
+older updater packages. If a later job fails, rerun that job to complete publication.
 
 ## Updater distribution
 
@@ -222,7 +234,8 @@ identities during recovery; it does not enable IA publication.
 SourceForge uploads two targets concurrently with jittered retries for
 transient SFTP connection failures, and public verification checks four files
 concurrently. Normal publication hashes the mirror once in its independent
-verification job. Nightly cleanup requires archived copies of all six targets
+verification job. Nightly cleanup keeps the newest two SourceForge directories
+and any older build advertised by the previous feeds. It requires archived copies of all six targets
 (Telegram, or legacy ready IA entries) before deleting an old SF folder. Missing
 credentials or archives retain the folder. Releases are never pruned.
 
@@ -302,7 +315,7 @@ merely to diagnose a storage quota error.
 Telegram notifications contain release/build information and the corresponding
 GitHub Release download page (`pre-release` for nightly builds). Notifications
 are available through manual dispatch; normal release/nightly jobs upload files
-through `telegram:publish`. The manual notification does not download or upload
+through `pnpm run ops storage telegram-publish`. The manual notification does not download or upload
 packages. Set the `TELEGRAM_RELEASE_CHANNEL` GitHub Actions variable to the
 public channel username, including its leading `@`. To resend a release
 notification after the updated workflow is available on GitHub, manually run

@@ -19,6 +19,9 @@ on:
         default: ''
   workflow_call:
     inputs:
+      published_ids:
+        description: 'Asset IDs verified by the nightly publisher'
+        type: string
       nightly:
         description: 'Nightly'
         required: true
@@ -58,8 +61,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.ref }}
-          # blocked by https://github.com/actions/checkout/issues/1467
+          ref: ${{ github.sha }}
 
       - name: Fetch git tags
         run: git fetch --tags
@@ -74,6 +76,9 @@ jobs:
         with:
           run_install: false
 
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
       - name: Test unified updater manifest
         run: pnpm run ops test updater
 
@@ -81,6 +86,7 @@ jobs:
         if: ${{ inputs.nightly == true }}
         run: pnpm run ops release updater-nightly
         env:
+          PUBLISHED_ASSET_IDS: ${{ inputs.published_ids }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SOURCEFORGE_MIRRORS_JSON: ${{ inputs.sourceforge_mirrors_json }}
 

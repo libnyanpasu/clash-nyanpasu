@@ -5,6 +5,10 @@ import { changedPartsCommand } from './ci/changed-parts.ts'
 import { mockFreeDistCommand } from './frontend/mock-free-dist.ts'
 import { generateThemeWasmCommand } from './generate/theme-wasm/generate-theme-wasm.ts'
 import { bundleWindowsCommand } from './release/bundle-windows.ts'
+import {
+  publishAssetsCommand,
+  retireNightlyCommand,
+} from './release/publish-assets.ts'
 import { webDemoCommand } from './release/web-demo.ts'
 import {
   CliUsageError,
@@ -222,6 +226,16 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Bump monorepo versions for a release',
         'release/publish.ts',
       ),
+      {
+        kind: 'command',
+        name: 'publish-assets',
+        command: publishAssetsCommand,
+      },
+      {
+        kind: 'command',
+        name: 'retire-nightly',
+        command: retireNightlyCommand,
+      },
       script(
         'android-mobile-core',
         'Place mihomo in the Android app as its bundled core',

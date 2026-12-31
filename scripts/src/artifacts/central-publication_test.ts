@@ -298,12 +298,12 @@ test('central preparation validates all targets, normalizes Windows names and sh
         .sort(),
       [
         'Clash.Nyanpasu_x64-updater.exe',
-        'Clash.Nyanpasu_x64.nsis.zip',
-        'Clash.Nyanpasu_x64.nsis.zip.sig',
+        `nightly-77-2-${commit}-Clash.Nyanpasu_x64.nsis.zip`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_x64.nsis.zip.sig`,
         'Clash.Nyanpasu_x64_portable.zip',
         'Clash.Nyanpasu_fixed-webview_x64-updater.exe',
-        'Clash.Nyanpasu_fixed-webview_x64.nsis.zip',
-        'Clash.Nyanpasu_fixed-webview_x64.nsis.zip.sig',
+        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview_x64.nsis.zip`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview_x64.nsis.zip.sig`,
         'Clash.Nyanpasu_fixed-webview_x64_portable.7z',
       ].sort(),
     )

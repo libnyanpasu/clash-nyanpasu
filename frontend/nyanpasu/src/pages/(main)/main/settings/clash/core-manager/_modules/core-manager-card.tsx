@@ -97,6 +97,7 @@ export default function CoreManagerCard({
         setOperationError({
           title: m.settings_clash_core_manager_card_loading_error(),
           detail: formatError(error),
+          failedAt: Date.now(),
         })
       }
     },
@@ -119,6 +120,7 @@ export default function CoreManagerCard({
         setOperationError({
           title: m.settings_clash_core_manager_card_restart_sidecar_error(),
           detail: formatError(error),
+          failedAt: Date.now(),
         })
       }
     },

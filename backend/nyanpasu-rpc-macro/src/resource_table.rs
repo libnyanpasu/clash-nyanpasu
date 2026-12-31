@@ -1391,6 +1391,7 @@ fn full_http_exposure_is_preserved_across_shared_split() {
         "get_core_log",
         "get_core_log_status",
         "get_core_log_status_summary",
+        "get_core_process_log_info",
         "get_core_status",
         "get_core_status_summary",
         "get_first_run_status",

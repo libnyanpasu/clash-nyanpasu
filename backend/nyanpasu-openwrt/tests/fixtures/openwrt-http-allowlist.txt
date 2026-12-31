@@ -32,6 +32,7 @@ command | get_core_agent_skills_summary
 command | get_core_log
 command | get_core_log_status
 command | get_core_log_status_summary
+command | get_core_process_log_info
 command | get_core_status_summary
 command | get_http_server_status
 command | get_ip_lookup_providers

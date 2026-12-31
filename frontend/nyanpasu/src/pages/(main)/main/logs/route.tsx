@@ -20,6 +20,8 @@ import { LOGS_SOURCES } from './_modules/log-sources'
 
 const logsSearchSchema = z.object({
   source: z.enum(LOGS_SOURCES).optional(),
+  view: z.literal('process').optional().catch(undefined),
+  stream: z.enum(['stderr', 'stdout']).optional().catch(undefined),
   at: z
     .number()
     .int()
@@ -56,7 +58,7 @@ export const Route = createFileRoute('/(main)/main/logs')({
 })
 
 const LogLevelButton = ({ level: inputLevel }: { level?: LogLevel }) => {
-  const { level, source } = Route.useSearch()
+  const { level, ...search } = Route.useSearch()
 
   const Icon = inputLevel ? LOG_LEVEL_ICONS[inputLevel] : ALL_LEVELS_ICON
 
@@ -68,7 +70,7 @@ const LogLevelButton = ({ level: inputLevel }: { level?: LogLevel }) => {
         <Link
           to="/main/logs/list"
           search={{
-            source,
+            ...search,
             level: inputLevel,
           }}
         >

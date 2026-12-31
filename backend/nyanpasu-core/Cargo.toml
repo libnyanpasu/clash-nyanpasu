@@ -20,6 +20,7 @@ test-support = [
 ]
 
 [dependencies]
+http = '1'
 nyanpasu-color = { workspace = true }
 nyanpasu-theme = { workspace = true }
 nyanpasu-runtime-values = { path = '../nyanpasu-runtime-values', default-features = false }

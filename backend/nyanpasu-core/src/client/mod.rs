@@ -366,6 +366,7 @@ struct NyanpasuClientInner {
     remote_auth: RemoteAccessAuthClient,
     bundle_metadata: BundleMetadata,
     core_logs: CoreLogsClient,
+    process_logs: nyanpasu_logging::LogsClient,
     app_logs: nyanpasu_logging::LogsClient,
     jobs: nyanpasu_jobs::JobsClient,
     service_logs: Arc<dyn logs::ServiceLogsPort>,
@@ -628,14 +629,29 @@ impl NyanpasuClient {
         )
         .await
         .context(StartStreamsSnafu)?;
+        let process_logs = nyanpasu_logging::LogsClient::start(
+            Arc::new(nyanpasu_logging::FsLogFiles::core_process(
+                logs::process_log_dir(&paths),
+            )),
+            logging.clock.clone(),
+        )
+        .await
+        .context(StartAppLogsSnafu)?;
         let app_logs = nyanpasu_logging::LogsClient::start(logging.files, logging.clock)
             .await
             .context(StartAppLogsSnafu)?;
         // The log client exposes no actor cell, so a tracked task stops it.
         tasks.spawn({
-            let (logs, token) = (app_logs.clone(), shutdown.child_token());
+            let (logs, process, token) = (
+                app_logs.clone(),
+                process_logs.clone(),
+                shutdown.child_token(),
+            );
             async move {
                 token.cancelled().await;
+                if let Err(error) = process.shutdown().await {
+                    tracing::warn!("process log shutdown failed: {error}");
+                }
                 if let Err(error) = logs.shutdown().await {
                     tracing::warn!("the application log did not shut down cleanly: {error}");
                 }
@@ -930,6 +946,7 @@ impl NyanpasuClient {
                 bundle_metadata,
                 core_logs,
                 app_logs,
+                process_logs,
                 jobs,
                 service_logs,
                 frontend_log,

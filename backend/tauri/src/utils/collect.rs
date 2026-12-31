@@ -153,6 +153,12 @@ pub fn diagnose(
         steps.push((
             Step::CoreLogs,
             Box::new(|archive, report, fraction| {
+                nyanpasu_rpc::commands::archive::write_process(
+                    archive,
+                    report,
+                    client.as_ref(),
+                    paths,
+                )?;
                 let export = if let Some(client) = &client {
                     runtime
                         .block_on(client.export_core_logs(home()))

@@ -7,6 +7,14 @@ already queued is kept. `silent` closes the socket without deleting history. A
 reconnect uses the current level. Changing capture level does not alter the
 viewer's exact-level or literal, case-insensitive message filters.
 
+## Process output
+
+`/main/logs/list?source=core&view=process` selects the core manager's JSONL output independently of the controller session. The default `view=live` keeps the existing WebSocket behavior. A process file may span multiple epochs. A gap is an explicit dropped-record count, and a final unterminated line remains pending.
+
+File sessions bind to the effective host at open. Local and headless hosts read canonical `core-NNNNNN.jsonl` files under `<runtime_dir>/control/logs`. Service sessions use `/v1/logs/core/{files,open,query,close}` over local IPC. The protected service path is informational only. Old services return unsupported without falling back to unrelated local files. The sensitive catalog and queries require `logs:read`. Opening a directory requires the desktop opener and `system:write`.
+
+The current file follows rotation with one-second foreground polling. Historical selections use static pages and explicit refresh. Diagnostic archives include a bounded, redacted projection of the newest file under `logs/core/` when available. A standalone crash collector without a client can collect only the local files.
+
 ## Current session
 
 The composition root opens `RedbCoreLogStore` in `<app logs directory>/core` and injects it into `CoreLogsActor`. The actor owns one lazily created active `current.redb` file and sealed shards. Records contain JSON with capture and kernel instance metadata, receipt time, level and complete message. The actor validates and serializes each admitted record once; the store uses its prepared level index without decoding it again.

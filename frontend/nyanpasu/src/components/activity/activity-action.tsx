@@ -268,12 +268,13 @@ export function ActivityAction({
             to="/main/logs/list"
             search={{
               source: service ? 'service' : 'core',
+              view: service ? undefined : 'process',
               at: notice?.updatedAt,
             }}
           >
             {service
               ? m.dashboard_widget_core_action_service_logs()
-              : m.dashboard_widget_core_action_logs()}
+              : m.logs_process_view()}
           </Link>
         </Button>
       )

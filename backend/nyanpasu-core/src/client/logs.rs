@@ -1,9 +1,16 @@
+mod process;
 use super::NyanpasuClient;
 use async_trait::async_trait;
 use nyanpasu_contracts::logs::LogSource;
-use nyanpasu_ipc::{api::log::OwnedLogRequest, client::Client as IpcClient};
+use nyanpasu_ipc::{
+    api::{contract, log::OwnedLogRequest},
+    client::Client as IpcClient,
+};
 use nyanpasu_logging::*;
 use nyanpasu_observers::logs::{CoreLogExport, CoreLogResult, CoreLogStore};
+use nyanpasu_runtime_values::execution_host::ExecutionHost;
+pub(super) use process::process_log_dir;
+pub use process::{ProcessLogInfo, ProcessSnapshot};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::{sync::Arc, time::Duration};
@@ -160,6 +167,10 @@ pub struct LoggingSetup {
 }
 #[async_trait]
 pub trait ServiceLogsPort: Send + Sync + 'static {
+    async fn process_info(&self) -> LogResult<ProcessLogInfo>;
+    async fn open_process(&self, owner: String, request: OpenLogs) -> LogResult<LogSession>;
+    async fn query_process(&self, owner: String, request: QueryLogs) -> LogResult<LogPage>;
+    async fn close_process(&self, owner: String, session: String) -> LogResult<()>;
     async fn catalog(&self) -> LogResult<Vec<LogFileInfo>>;
     async fn open(&self, owner: String, request: OpenLogs) -> LogResult<LogSession>;
     async fn query(&self, owner: String, request: QueryLogs) -> LogResult<LogPage>;
@@ -191,6 +202,43 @@ impl IpcServiceLogs {
 }
 #[async_trait]
 impl ServiceLogsPort for IpcServiceLogs {
+    async fn process_info(&self) -> LogResult<ProcessLogInfo> {
+        let status = self.bounded(self.client.status()).await?;
+        let directory = status.logs.and_then(|logs| logs.core_dir);
+        let (files, supported) = match self.process_call::<contract::CoreLogFiles, _>(None).await {
+            Ok(files) => (files, true),
+            Err(LogError::Unsupported) => (Vec::new(), false),
+            Err(error) => return Err(error),
+        };
+        Ok(ProcessLogInfo {
+            service: true,
+            directory,
+            supported,
+            files,
+        })
+    }
+    async fn open_process(&self, owner: String, request: OpenLogs) -> LogResult<LogSession> {
+        self.process_call::<contract::CoreLogOpen, _>(Some(&OwnedLogRequest {
+            owner: self.owner(owner),
+            request,
+        }))
+        .await
+    }
+    async fn query_process(&self, owner: String, request: QueryLogs) -> LogResult<LogPage> {
+        self.process_call::<contract::CoreLogQuery, _>(Some(&OwnedLogRequest {
+            owner: self.owner(owner),
+            request,
+        }))
+        .await
+    }
+    async fn close_process(&self, owner: String, session: String) -> LogResult<()> {
+        self.process_call::<contract::CoreLogClose, _>(Some(&OwnedLogRequest {
+            owner: self.owner(owner),
+            request: session,
+        }))
+        .await
+    }
+
     async fn catalog(&self) -> LogResult<Vec<LogFileInfo>> {
         let status = self.bounded(self.client.status()).await?;
         if status.log_query_version != Some(nyanpasu_ipc::api::log::LOG_QUERY_VERSION) {
@@ -227,6 +275,13 @@ impl NyanpasuClient {
 
     pub async fn list_log_files(&self, source: LogSource) -> LogResult<Vec<LogFileInfo>> {
         match source {
+            LogSource::CoreProcess => {
+                let info = self.process_log_info().await?;
+                if !info.supported {
+                    return Err(LogError::Unsupported);
+                }
+                Ok(info.files)
+            }
             LogSource::App => self.inner.app_logs.catalog().await,
             LogSource::Service => self.inner.service_logs.catalog().await,
         }
@@ -238,6 +293,12 @@ impl NyanpasuClient {
         request: OpenLogs,
     ) -> LogResult<LogSession> {
         match source {
+            LogSource::CoreProcess if self.core_status().host == ExecutionHost::Service => {
+                let mut session = self.inner.service_logs.open_process(owner, request).await?;
+                session.id.insert_str(0, "service/");
+                Ok(session)
+            }
+            LogSource::CoreProcess => self.inner.process_logs.open(owner, request).await,
             LogSource::App => self.inner.app_logs.open(owner, request).await,
             LogSource::Service => self.inner.service_logs.open(owner, request).await,
         }
@@ -249,6 +310,7 @@ impl NyanpasuClient {
         request: QueryLogs,
     ) -> LogResult<LogPage> {
         match source {
+            LogSource::CoreProcess => self.query_process(owner, request).await,
             LogSource::App => self.inner.app_logs.query(owner, request).await,
             LogSource::Service => self.inner.service_logs.query(owner, request).await,
         }
@@ -270,6 +332,16 @@ impl NyanpasuClient {
         session: String,
     ) -> LogResult<()> {
         match source {
+            LogSource::CoreProcess => {
+                if let Some(id) = session.strip_prefix("service/") {
+                    return self
+                        .inner
+                        .service_logs
+                        .close_process(owner, id.to_owned())
+                        .await;
+                }
+                self.inner.process_logs.close(owner, session).await
+            }
             LogSource::App => self.inner.app_logs.close(owner, session).await,
             LogSource::Service => self.inner.service_logs.close(owner, session).await,
         }
@@ -281,6 +353,19 @@ pub(crate) fn test_setup(directory: std::path::PathBuf) -> LoggingSetup {
     struct Unavailable;
     #[async_trait]
     impl ServiceLogsPort for Unavailable {
+        async fn process_info(&self) -> LogResult<ProcessLogInfo> {
+            Err(LogError::Unsupported)
+        }
+        async fn open_process(&self, _: String, _: OpenLogs) -> LogResult<LogSession> {
+            Err(LogError::Unsupported)
+        }
+        async fn query_process(&self, _: String, _: QueryLogs) -> LogResult<LogPage> {
+            Err(LogError::Unsupported)
+        }
+        async fn close_process(&self, _: String, _: String) -> LogResult<()> {
+            Err(LogError::Unsupported)
+        }
+
         async fn catalog(&self) -> LogResult<Vec<LogFileInfo>> {
             Err(LogError::Unsupported)
         }

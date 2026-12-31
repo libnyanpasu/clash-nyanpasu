@@ -8,6 +8,7 @@ import {
   type LogPage,
   type LogRow,
   type LogSource,
+  type ProcessLogInfo,
 } from '@nyanpasu/rpc/types'
 import { randomUuid } from '@nyanpasu/utils'
 import { useQueryApi } from '../provider/rpc-provider'
@@ -16,6 +17,7 @@ import { advanceCursor, mergeLogRows } from './log-viewer-state'
 type View = {
   rows: LogRow[]
   files: LogFileInfo[]
+  processInfo?: ProcessLogInfo
   page: LogPage | null
   error: LogError | null
   loadingOlder: boolean
@@ -45,6 +47,7 @@ export function useFileLogs(
   source: LogSource,
   file: string | null,
   filter: Filter,
+  stream?: string,
 ) {
   const api = useQueryApi()
   const [view, setView] = useState<View>(empty)
@@ -57,6 +60,9 @@ export function useFileLogs(
   const filterKey = JSON.stringify(filter)
 
   useEffect(() => {
+    const process = source === 'core_process'
+    const history = process && file !== null
+    let settled = false
     let disposed = false
     let session: string | null = null
     let tail: LogCursor | null = null
@@ -77,15 +83,31 @@ export function useFileLogs(
     setView(empty())
 
     const poll = async () => {
-      if (disposed || busy || unsupported) return
+      if (disposed || busy || unsupported || document.hidden) return
       if (timer) clearTimeout(timer)
       busy = true
       let delay = 1000
       try {
         if (!session) {
-          const files = await api.listLogFiles(source)
+          const processInfo = process
+            ? await api.getCoreProcessLogInfo()
+            : undefined
+          const files = processInfo?.files ?? (await api.listLogFiles(source))
           if (disposed) return
-          setView((value) => ({ ...value, files }))
+          setView((value) => ({ ...value, files, processInfo }))
+          unsupported = processInfo?.supported === false
+          if (
+            unsupported ||
+            (history && !files.some((entry) => entry.id === file))
+          ) {
+            delay = 0
+            setView((value) => ({
+              ...value,
+              loading: false,
+              error: unsupported ? 'unsupported' : 'file_gone',
+            }))
+            return
+          }
           if (!files.length) {
             setView((value) => ({ ...value, loading: false, error: null }))
             delay = 1000
@@ -130,7 +152,20 @@ export function useFileLogs(
           tail = advanceCursor(page.cursor, floor)
           if (page.more) delay = 25
         }
-        rows = mergeLogRows(rows, page.rows, floor, direction === 'before')
+        const incoming =
+          process && stream
+            ? page.rows.filter((row) => {
+                try {
+                  const frame = JSON.parse(row.raw)
+                  return frame?.stream === stream || frame?.t === 'gap'
+                } catch {
+                  return false
+                }
+              })
+            : page.rows
+        rows = mergeLogRows(rows, incoming, floor, direction === 'before')
+        settled = true
+        if (history) delay = 0
         setView((value) => {
           const more = floor
             ? false
@@ -170,7 +205,11 @@ export function useFileLogs(
               ? (domain as LogError)
               : 'unavailable'
         if (kind === 'session_expired' || kind === 'cursor_reset') {
-          if (kind === 'session_expired') session = null
+          if (kind === 'session_expired' || process) {
+            if (session && kind !== 'session_expired') close(session)
+            session = null
+          }
+          settled = false
           rows = []
           tail = null
           older = null
@@ -202,10 +241,12 @@ export function useFileLogs(
           )
             delay = 0
           if (kind === 'unsupported') unsupported = true
+          if (history) delay = 0
         }
       } finally {
         busy = false
-        if (!disposed && delay > 0) timer = setTimeout(() => poll(), delay)
+        if (!disposed && (delay > 0 || (requestOlder && !failures)))
+          timer = setTimeout(() => poll(), delay)
       }
     }
     controls.current = {
@@ -244,7 +285,7 @@ export function useFileLogs(
       },
     }
     const resume = () => {
-      if (!document.hidden) poll()
+      if (!document.hidden && !(history && settled)) poll()
     }
     document.addEventListener('visibilitychange', resume)
     window.addEventListener('focus', resume)
@@ -257,7 +298,7 @@ export function useFileLogs(
       if (session) close(session)
       controls.current = { older: () => {}, clear: () => {}, latest: () => {} }
     }
-  }, [api, source, file, filterKey, revision])
+  }, [api, source, file, filterKey, revision, stream])
 
   return {
     ...view,

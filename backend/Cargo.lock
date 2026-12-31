@@ -1750,7 +1750,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "clash-api"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 dependencies = [
  "backon",
  "futures-core",
@@ -6975,6 +6975,7 @@ dependencies = [
  "futures",
  "futures-util",
  "hex",
+ "http",
  "indexmap 2.15.0",
  "jiff 1.1.1",
  "md-5",
@@ -7040,7 +7041,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-core-manager"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 dependencies = [
  "backon",
  "camino",
@@ -7068,7 +7069,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-core-metadata"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 dependencies = [
  "enumset",
  "hex",
@@ -7143,7 +7144,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-ipc"
-version = "3.0.0-rc.1"
+version = "3.0.0-rc.2"
 dependencies = [
  "anyhow",
  "derive_builder",
@@ -7172,7 +7173,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-jobs"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "croner",
  "futures-util",
@@ -7218,7 +7219,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-logging"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "file-id",
  "foldhash 0.2.0",
@@ -7692,7 +7693,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-serde"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "indexmap 2.15.0",
  "nyanpasu-serde-derive",
@@ -7701,7 +7702,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-serde-derive"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -8008,7 +8009,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-windows-security"
-version = "1.0.0-rc.1"
+version = "1.0.0-rc.2"
 dependencies = [
  "anyhow",
  "windows 0.62.2",

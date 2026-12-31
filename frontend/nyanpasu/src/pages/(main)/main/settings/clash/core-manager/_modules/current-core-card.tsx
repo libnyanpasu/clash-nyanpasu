@@ -22,6 +22,7 @@ import {
 } from '@nyanpasu/ui/item-group'
 import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
 import { StatusShape, type StatusShapeState } from '@nyanpasu/ui/status-shape'
+import { RequireCapability } from '@/components/auth/capabilities'
 import {
   CORE_PRESENTATION,
   type CorePillIcon,
@@ -40,6 +41,7 @@ import type {
   ClashCore_Serialize as ClashCore,
   CoreSource,
 } from '@nyanpasu/rpc/types'
+import { Link } from '@tanstack/react-router'
 import {
   SettingsCard,
   SettingsCardContent,
@@ -59,6 +61,7 @@ import {
 export interface CoreOperationError {
   title: string
   detail: string
+  failedAt: number
 }
 
 const STATUS_SHAPE_TONE_CLASS: Record<CoreTone, string> = {
@@ -439,6 +442,20 @@ export function CurrentCoreCard({
                 <AlertDescription className="wrap-anywhere">
                   {operationError.detail}
                 </AlertDescription>
+                <RequireCapability command="open_log_session">
+                  <Button variant="tonal" className="self-start" asChild>
+                    <Link
+                      to="/main/logs/list"
+                      search={{
+                        source: 'core',
+                        view: 'process',
+                        at: operationError.failedAt,
+                      }}
+                    >
+                      {m.logs_process_view()} (stdout/stderr)
+                    </Link>
+                  </Button>
+                </RequireCapability>
               </AlertContent>
             </Alert>
           )}

@@ -84,6 +84,7 @@ get_core_dir | desktop,http | - | - | query | system:read
 get_core_log | desktop,http,local | - | - | query | logs:read
 get_core_log_status | desktop,http,local | - | - | query | logs:read
 get_core_log_status_summary | desktop,http,local | - | - | query | logs:read
+get_core_process_log_info | desktop,http | - | - | query | logs:read
 get_core_status | desktop,http,local | - | - | query | system:read
 get_core_status_summary | desktop,http,local | - | - | query | system:read
 get_detached_sections | desktop | window | - | query | system:read
@@ -172,6 +173,7 @@ open_backups_dir | desktop | opener | - | mutation | system:write
 open_candidate_config_window | desktop | window | - | mutation | system:write
 open_config_backup | desktop | opener | - | mutation | system:write
 open_core_dir | desktop | opener | - | mutation | system:write
+open_core_logs_dir | desktop | opener | - | mutation | system:write
 open_log_session | desktop,http,local | - | - | mutation | logs:read
 open_logs_dir | desktop | opener | - | mutation | system:write
 open_native_file_dialog | desktop | dialog | - | mutation | system:write

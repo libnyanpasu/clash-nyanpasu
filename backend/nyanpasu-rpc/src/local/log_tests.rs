@@ -193,6 +193,24 @@ impl ServicePeer {
     }
 }
 
+#[tokio::test]
+async fn old_service_does_not_redirect_process_requests_to_service_logs() {
+    let service = ServicePeer::new().await;
+    let result = service
+        .port
+        .open_process(
+            "window".into(),
+            OpenLogs {
+                request_id: "core".into(),
+                file: None,
+            },
+        )
+        .await;
+    assert_eq!(result.unwrap_err(), LogError::Unsupported);
+    assert!(service.state.opened.lock().is_empty());
+    service.finish().await;
+}
+
 pub(super) async fn fixture(service: Option<Arc<IpcServiceLogs>>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let mut args =

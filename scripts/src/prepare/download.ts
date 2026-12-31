@@ -26,6 +26,7 @@ export async function downloadFile(
 
   const response = await fetch(url, {
     method: 'GET',
+    signal: AbortSignal.timeout(10 * 60 * 1000),
     headers: {
       'Content-Type': 'application/octet-stream',
       'User-Agent':

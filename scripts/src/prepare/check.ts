@@ -255,6 +255,17 @@ async function main(
     if (debug) consola.debug(message)
   }
 
+  // Packaging prebuilt Windows inputs also works on hosts without rustc.
+  const installer: Task = {
+    name: 'nyanpasu-installer',
+    func: ({ onProgress }) =>
+      prepareInstaller(WORKSPACE_ROOT, arch, { force, onProgress }),
+    retry: 3,
+    explicitOnly: true,
+  }
+  if (args.only?.trim() === installer.name) {
+    return runDownloads([installer], debug)
+  }
   const rustHost = await resolveRustHost()
   const sidecarHost = args['sidecar-host'] ?? rustHost
   if (!sidecarHost || !rustHost) {
@@ -319,13 +330,7 @@ async function main(
       winOnly: true,
       explicitOnly: true,
     },
-    {
-      name: 'nyanpasu-installer',
-      func: ({ onProgress }) =>
-        prepareInstaller(WORKSPACE_ROOT, arch, { force, onProgress }),
-      retry: 3,
-      explicitOnly: true,
-    },
+    installer,
     {
       name: 'nyanpasu-service',
       func: ({ onProgress }) =>
@@ -406,6 +411,10 @@ async function main(
     if (!result.success) throw new Error('Signed resource preparation failed')
   }
   const activeTasks = selected.filter((task) => 'func' in task)
+  await runDownloads(activeTasks, debug)
+}
+
+async function runDownloads(activeTasks: Task[], debug: boolean) {
   if (!activeTasks.length) return
   const progress = new ProgressRenderer(
     activeTasks.map((task) => task.name),

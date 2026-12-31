@@ -105,14 +105,17 @@ The workflow retains the Cargo build-directory workaround required by the pinned
 Nightly sets `use-nyanpasu-installer` for both Windows jobs. To test a branch,
 dispatch the Windows workflow with both `nightly` and `use-nyanpasu-installer`
 enabled. The latter defaults to false. A failed candidate step fails that
-direct test run but allows the Nightly publisher to finish. To pause candidates,
+direct test run but allows the Nightly publisher to finish. The build and upload
+steps have separate 15 and 5 minute limits and report a warning on failure.
+To pause candidates,
 remove the two opt-ins from `target-dev-build.yaml`.
 
 Download `nyanpasu-installer-candidates-<arch>` from the Actions run. Only
 standalone EXEs go there. Release and mirror collectors select `Clash.Nyanpasu-*`,
 so NSIS remains the sole source of public updater archives, signatures and
 core policies. Stable, WinGet, symbols and portable packages keep their current
-inputs. Never install a candidate on the build host.
+inputs. These EXEs contain the **public Nightly updater**. Never treat them
+as isolated feed clients or install them on the build host.
 
 ### Reproduce a candidate
 
@@ -135,20 +138,73 @@ the pinned SHA256SUMS file, the target stub, the host bundler and the Microsoft
 WebView2 bootstrapper, including cached copies. Use `--force` on preparation
 to refresh the cache. When bumping the tool version, update the SHA256SUMS
 digest in `scripts/src/prepare/installer.ts` from the same reviewed release.
+For a bootstrapper refresh follow Microsoft's
+[WebView2 link](https://go.microsoft.com/fwlink/p/?LinkId=2124703), verify
+the Microsoft Authenticode signature and update `BOOTSTRAPPER_URL` and
+`BOOTSTRAPPER_SHA256` together. For a local proxy set `NODE_USE_ENV_PROXY=1`
+before starting Node with `HTTPS_PROXY` or `HTTP_PROXY`.
 
-| Output under `backend/tauri/tmp/`           | WebView2                  | VC++ when required |
-| ------------------------------------------- | ------------------------- | ------------------ |
-| `installer-candidates/<arch>/` standard EXE | Embedded bootstrapper     | Download           |
-| `installer-candidates/<arch>/` fixed EXE    | Bundled runtime           | Embedded           |
-| `installer-updaters/<arch>/` test ZIP       | Matches installed variant | Download           |
+| Output under `backend/tauri/tmp/`                     | WebView2                  | VC++ when required |
+| ----------------------------------------------------- | ------------------------- | ------------------ |
+| `installer-candidates/<version>/<arch>/` standard EXE | Embedded bootstrapper     | Download           |
+| `installer-candidates/<version>/<arch>/` fixed EXE    | Bundled runtime           | Embedded           |
+| `installer-updaters/<version>/<arch>/` test ZIP       | Matches installed variant | Download           |
 
-For an **isolated** feed, repeat the packaging command with `--signed-updater`
-and supply the Tauri signing key and password in the test environment. Use
-a matching test public key and isolated endpoints in the test clients.
-This produces one v1-compatible `.nsis.zip` per selected target, its `.sig`
-and `.core-compat.json`. Both signatures bind the root package version
-including the Nightly hash. Verify the policy's channel, target and archive
-SHA-256. Never merge these directories with the public assets.
+Each invocation publishes the selected variants together under the full root
+package version, including the commit suffix. Archive an existing output
+directory before repeating the same version and architecture.
+
+### Isolated updater rehearsal
+
+Use disposable worktrees for the NSIS baseline and two later Nightly commits
+with distinct seven-character hashes. Use this branch's packaging scripts
+for both candidates. Keep the fixture local to the test builds. Never push
+the patched worktrees or publish their output.
+
+1. In each worktree apply `git apply scripts/fixtures/installer-test-feed.patch`
+   from the repo root. For an older checkout use the absolute path to this
+   branch's patch. The patch routes both Tauri setup and each adapter check
+   to `https://updates.test/update-nightly.json` and limits downloads to
+   HTTPS test ZIPs on that host. Changing only Tauri JSON cannot do this.
+   Set `plugins.updater.pubkey` in `backend/tauri/overrides/nightly.conf.json`
+   to the **same disposable test public key** in all three worktrees. Leave
+   production keys out of the test environment.
+2. Prepare each worktree as above and use an independent clean target for
+   each build. Run `pnpm run ops release prepare-nightly --nsis`, then from
+   `backend/tauri` run
+   `pnpm exec tauri build --no-bundle -f nightly -c ./tauri.nightly.conf.json`.
+   Add `--target aarch64-pc-windows-msvc` throughout for ARM64. Record the
+   root package version, target, full Git HEAD and EXE digest **at build
+   time**. For the baseline use `pnpm exec tauri bundle --bundles nsis -f nightly -c ./tauri.nightly.conf.json`
+   with the matching target and, for fixed, `-c ./overrides/fixed-webview2.conf.json`.
+3. For each candidate use the matching test signing key and password via
+   the Tauri signing environment. From the repository root on x64 run
+   the following in PowerShell, using the actual compiled name if it is
+   `clash-nyanpasu.exe`. Keep the original digest if packaging is deferred.
+
+   ```powershell
+   $app = 'backend/target/release'
+   $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath "$app/Clash Nyanpasu.exe").Hash
+   pnpm run ops release bundle-windows --arch x86_64 --app-dir $app --bundle-type both --signed-updater --app-sha256 $digest
+   ```
+
+   The command checks the staged PE machine, digest and test endpoint
+   containing the compiled version, commit and target. It writes a local
+   `update-nightly.json` alongside the signed ZIPs and core policies. Check
+   each target's channel, version and package digest before serving it.
+
+4. On a private VM network resolve `updates.test` to a static HTTPS server
+   with a certificate trusted by the guests. Serve one architecture and
+   version directory as its root, ignoring query parameters for file lookup.
+   Disable caching, directory listings, redirects and upstream forwarding.
+   Block guest Internet egress, disable proxies, preinstall runtimes, select
+   Nightly and the GitHub source, and log requests and denied connections.
+   Serve candidate 1, then switch the entire root to candidate 2 after the
+   first restart. Each publication time must follow the installed build time.
+   Require one origin for all manifest and package requests, verify the
+   `app`, `commit` and `target` query values on each check against the build
+   record, and fail on any public updater attempt. Confirm the final check
+   reports no newer build. Test online runtime provisioning in a separate VM.
 
 ### Migration acceptance in disposable Windows VMs
 
@@ -163,16 +219,25 @@ CurrentUser/AllUsers. Take snapshots before each destructive test.
    `/R /ARGS` with quoting, and a final `/D=` on fresh installs. Verify one
    restart, the same scope, directory and variant, all five sidecars and three
    resource trees. Exercise same-version repair, downgrade rejection, conflicting
-   hives, WiX, alternate-admin UAC and cancelled elevation.
+   hives, WiX, alternate-admin UAC and cancelled elevation. After **each**
+   update compare the running version, commit and process architecture with
+   the intended build and the next manifest request.
 3. Update to candidate 2 while CLI MCP and HTTP sessions are active. Check
    process survival and replacement, deleted shortcuts, conflicting PATH
    switches, `CliInPath` absent/0/1 against PATH present/absent, and long
-   non-ASCII paths. Test missing runtimes, slow WebView2 downloads, offline
-   fixed setup, reboot requests, disk exhaustion and interrupted writes.
+   non-ASCII paths. Confirm that the old CLI copy is reclaimed after exit,
+   concurrent PATH writes survive and `REG_EXPAND_SZ` retains literal
+   environment references. Test a WebView2 download exceeding 60 seconds,
+   missing fixed runtime files, offline fixed setup and the VC++ 3010 reboot
+   prompt. Require a clear failure or documented system-runtime fallback
+   for an incomplete fixed installation.
 4. Uninstall with and without data deletion. Preserve relocated directories
    referenced by `storage-location.yaml` or `AppDir`, reparse targets, shared
    services, third-party protocols and proxy settings. Test stopped, running
-   and denied service removal, rollback before commit and repair after commit.
-   Check that no owned privileged service is stranded.
+   and denied service removal. Delay SCM deletion and verify service data is
+   retained until removal is confirmed. Inject disk exhaustion and registry
+   access denial. Stop the process immediately before and after each journaled
+   write and reopen it. Require rollback before commit, repeatable repair after
+   commit and no stranded owned privileged service.
 5. Reject bad signatures, versions, targets and archive digests. Rehearse
    withdrawing the test feed and shipping a higher-version repair package.

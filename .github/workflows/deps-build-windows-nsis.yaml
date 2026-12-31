@@ -401,6 +401,7 @@ jobs:
       # Direct workflow dispatch is the strict test path.
       - name: Bundle Nightly installer candidates
         id: candidates
+        timeout-minutes: 15
         if: ${{ inputs.nightly && inputs.use-nyanpasu-installer }}
         continue-on-error: ${{ contains(github.workflow_ref, '/target-dev-build.yaml@') }}
         env:
@@ -410,13 +411,25 @@ jobs:
           pnpm run prepare:check --only nyanpasu-installer --arch "$env:ARCH"
           if ($LASTEXITCODE -ne 0) { throw 'Failed to verify installer tools' }
           pnpm run ops release bundle-windows --arch "$env:ARCH" --app-dir "$env:BUILD_DIR" --bundle-type "$env:BUNDLE_TYPE"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to pack installer candidates' }
+          $version = (Get-Content -Raw -LiteralPath ./package.json | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       # Release and mirror collectors download Clash.Nyanpasu-* only.
       - name: Upload Nightly installer candidates
+        id: upload-candidates
+        timeout-minutes: 5
         if: ${{ steps.candidates.outcome == 'success' }}
         continue-on-error: ${{ contains(github.workflow_ref, '/target-dev-build.yaml@') }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: nyanpasu-installer-candidates-${{ inputs.arch }}
-          path: backend/tauri/tmp/installer-candidates/*/*.exe
+          path: backend/tauri/tmp/installer-candidates/${{ steps.candidates.outputs.version }}/${{ inputs.arch == 'aarch64' && 'arm64' || 'x64' }}/*.exe
           if-no-files-found: error
+
+      - name: Report missing Nightly candidates
+        if: ${{ !cancelled() && (steps.candidates.outcome == 'failure' || steps.upload-candidates.outcome == 'failure') }}
+        env:
+          ARCH: ${{ inputs.arch == 'aarch64' && 'arm64' || 'x64' }}
+        run: |
+          Write-Output "::warning title=Nightly installer candidates::Build or upload failed for $env:ARCH. Check the candidate steps for errors or timeouts."

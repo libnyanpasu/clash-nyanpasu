@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { test } from 'node:test'
@@ -8,6 +16,7 @@ import {
   cacheInstallerFile,
   installerAssets,
   installerChecksum,
+  prepareInstaller,
 } from './installer.ts'
 
 test('installer selects the stub by target and the bundler by host', () => {
@@ -66,4 +75,70 @@ test('cache verifies existing bytes and never replaces good files with a bad dow
   await assert.rejects(prepare(true), /stub.exe SHA-256 mismatch/)
   assert.equal(await readFile(output, 'utf8'), 'stub')
   assert.deepEqual(await readdir(dir), ['stub.exe'])
+  await assert.rejects(
+    cacheInstallerFile(dir, 'unused', digest, {}),
+    /regular installer cache file/,
+  )
+  if (process.platform !== 'win32') {
+    const link = path.join(dir, 'alias')
+    await symlink(output, link)
+    await assert.rejects(
+      cacheInstallerFile(link, 'unused', digest, {}),
+      /regular installer cache file/,
+    )
+  }
+})
+
+test('prepareInstaller verifies the pinned sums before assets and reuses a Linux cross-pack cache', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'installer-cache-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const { stub, bundler } = installerAssets('arm64', 'linux', 'x64')
+  const sha = (value: string) =>
+    createHash('sha256').update(value).digest('hex')
+  const sums = [stub, bundler].map((file) => `${sha(file)}  ${file}\n`).join('')
+  const downloads: string[] = []
+  const source = {
+    platform: 'linux' as const,
+    hostArch: 'x64' as const,
+    sumsSha256: sha(sums),
+    bootstrapperSha256: sha('MicrosoftEdgeWebview2Setup.exe'),
+    async download(url: string, output: string) {
+      const file = path.basename(output)
+      downloads.push(file)
+      assert.ok(url.endsWith('/' + file))
+      const data = file === 'SHA256SUMS' ? sums : file
+      await writeFile(output, data)
+      return { size: data.length }
+    },
+  }
+  await assert.rejects(
+    prepareInstaller(
+      root,
+      'arm64',
+      {},
+      { ...source, sumsSha256: sha('wrong') },
+    ),
+    /SHA256SUMS SHA-256 mismatch/,
+  )
+  assert.deepEqual(downloads, ['SHA256SUMS'])
+  downloads.length = 0
+  const tools = await prepareInstaller(root, 'arm64', {}, source)
+  assert.equal(tools.cached, false)
+  assert.deepEqual(downloads, [
+    'SHA256SUMS',
+    stub,
+    bundler,
+    'MicrosoftEdgeWebview2Setup.exe',
+  ])
+  if (process.platform !== 'win32')
+    assert.equal((await stat(tools.bundler)).mode & 0o777, 0o755)
+  downloads.length = 0
+  assert.equal((await prepareInstaller(root, 'arm64', {}, source)).cached, true)
+  assert.deepEqual(downloads, [])
+  await writeFile(tools.stub, 'damaged')
+  assert.equal(
+    (await prepareInstaller(root, 'arm64', {}, source)).cached,
+    false,
+  )
+  assert.deepEqual(downloads, [stub])
 })

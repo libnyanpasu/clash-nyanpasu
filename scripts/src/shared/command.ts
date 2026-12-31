@@ -8,7 +8,7 @@ export interface CommandOptions {
   args?: readonly string[]
   cwd?: string
   /** Added to the parent environment unless `clearEnv` is set. */
-  env?: Record<string, string>
+  env?: Record<string, string | undefined>
   clearEnv?: boolean
   signal?: AbortSignal
   stdin?: StdioMode

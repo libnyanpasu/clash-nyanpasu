@@ -11,6 +11,9 @@ import {
   collectUpdaterPlatforms,
   type ReleaseAsset,
 } from '../updater/updater-platforms.ts'
+import { writeTestFeed } from './bundle-windows.ts'
+import { signCoreCompat } from './sign-core-compat.ts'
+import { signFile } from './sign-nightly-updater.ts'
 
 const tauriCli = createRequire(import.meta.url).resolve(
   '@tauri-apps/cli/tauri.js',
@@ -129,6 +132,36 @@ test('nightly updater signatures bind all installer variants to the release vers
       'nightly',
     )
     assert.deepStrictEqual(Object.keys(platforms).length, 7)
+    const testDir = path.join(directory, 'isolated')
+    await mkdir(testDir)
+    const candidate =
+      'Clash Nyanpasu_2.0.0-alpha+83fbe50_candidate-standard-x64-setup.nsis.zip'
+    await writeFile(path.join(testDir, candidate), 'test feed archive')
+    const context = { cwd: directory, env }
+    const relative = path.join('isolated', candidate)
+    await signFile(relative, version, context)
+    await signCoreCompat([relative], version, ['nightly'], context)
+    await writeTestFeed(testDir, version)
+    const feed = JSON.parse(
+      await readFile(path.join(testDir, 'update-nightly.json'), 'utf8'),
+    )
+    assert.equal(feed.name, `v${version}`)
+    assert.deepEqual(Object.keys(feed.platforms), ['win64', 'windows-x86_64'])
+    const platform = feed.platforms['windows-x86_64']
+    assert.equal(
+      platform.url,
+      `https://updates.test/${encodeURIComponent(candidate)}`,
+    )
+    assert.equal(JSON.parse(platform.core_compat.payload).app, version)
+    await assert.rejects(
+      signCoreCompat([relative], version, ['nightly'], { cwd: testDir, env }),
+      /core-compat.json/,
+    )
+    await writeFile(path.join(testDir, candidate), 'wrong archive')
+    await assert.rejects(
+      writeTestFeed(testDir, version),
+      /Core policy mismatch/,
+    )
     for (const [target, { signature, core_compat: policy }] of Object.entries(
       platforms,
     )) {

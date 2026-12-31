@@ -1,6 +1,14 @@
-import { chmod, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+} from 'node:fs/promises'
 import * as path from 'node:path'
-import { pathExists } from '../shared/path-exists.ts'
+import { isNotFound } from '../shared/errors.ts'
 import { downloadFile, sha256File } from './download.ts'
 import type { ResolveOptions } from './types.ts'
 
@@ -39,15 +47,16 @@ export function installerAssets(
 }
 
 export function installerChecksum(sums: string, file: string): string {
-  const entries = sums
-    .split(/\r?\n/)
-    .filter((line) => line.endsWith(`  ${file}`))
-  if (entries.length !== 1 || !/^[a-f0-9]{64} {2}\S+$/.test(entries[0])) {
+  const entries = sums.split(/\r?\n/).flatMap((line) => {
+    const match = /^([a-f0-9]{64}) {2}(\S+)$/.exec(line)
+    return match?.[2] === file ? [match[1]] : []
+  })
+  if (entries.length !== 1) {
     throw new Error(
       `${VERSION} SHA256SUMS missing, invalid or duplicate entry for ${file}`,
     )
   }
-  return entries[0].slice(0, 64)
+  return entries[0]
 }
 
 export async function cacheInstallerFile(
@@ -57,11 +66,13 @@ export async function cacheInstallerFile(
   options: ResolveOptions,
   download = downloadFile,
 ) {
-  if (
-    !options.force &&
-    (await pathExists(output)) &&
-    (await sha256File(output)) === digest
-  ) {
+  const entry = await lstat(output).catch((error) => {
+    if (!isNotFound(error)) throw error
+  })
+  if (entry && !entry.isFile()) {
+    throw new Error(`Expected a regular installer cache file: ${output}`)
+  }
+  if (!options.force && entry && (await sha256File(output)) === digest) {
     return true
   }
   const temp = await mkdtemp(path.join(path.dirname(output), 'download-'))
@@ -86,8 +97,15 @@ export async function prepareInstaller(
   root: string,
   arch: string,
   options: ResolveOptions = {},
+  source = {
+    platform: process.platform,
+    hostArch: process.arch,
+    download: downloadFile,
+    sumsSha256: SUMS_SHA256,
+    bootstrapperSha256: BOOTSTRAPPER_SHA256,
+  },
 ) {
-  const assets = installerAssets(arch, process.platform, process.arch)
+  const assets = installerAssets(arch, source.platform, source.hostArch)
   const dir = path.join(root, 'backend/tauri/tmp/nyanpasu-installer', VERSION)
   await mkdir(dir, { recursive: true })
   let cached = true
@@ -98,21 +116,30 @@ export async function prepareInstaller(
     url = `${RELEASE}/${file}`,
   ) {
     const output = path.join(dir, file)
-    const hit = await cacheInstallerFile(output, url, digest, options)
+    const hit = await cacheInstallerFile(
+      output,
+      url,
+      digest,
+      options,
+      source.download,
+    )
     if (!hit) cached = false
     return output
   }
 
-  const sums = await readFile(await verified('SHA256SUMS', SUMS_SHA256), 'utf8')
+  const sums = await readFile(
+    await verified('SHA256SUMS', source.sumsSha256),
+    'utf8',
+  )
   const stub = await verified(assets.stub, installerChecksum(sums, assets.stub))
   const bundler = await verified(
     assets.bundler,
     installerChecksum(sums, assets.bundler),
   )
-  if (process.platform === 'linux') await chmod(bundler, 0o755)
+  if (source.platform === 'linux') await chmod(bundler, 0o755)
   const bootstrapper = await verified(
     BOOTSTRAPPER,
-    BOOTSTRAPPER_SHA256,
+    source.bootstrapperSha256,
     BOOTSTRAPPER_URL,
   )
   return {

@@ -104,6 +104,14 @@ export const CHANGE_RULES: readonly ChangeRule[] = [
     parts: ['backend', 'scripts'],
   },
   {
+    // These inputs belong to the standalone Windows packaging scripts.
+    patterns: [
+      'backend/tauri/installer.toml',
+      'backend/tauri/overrides/nyanpasu-installer.conf.json',
+    ],
+    parts: ['scripts'],
+  },
+  {
     // Backend submodule gitlinks also change as one path; CLI tests embed `skills/` and
     // `nyanpasu-openwrt` tests verify `openwrt/` LuCI ACL definitions.
     patterns: [

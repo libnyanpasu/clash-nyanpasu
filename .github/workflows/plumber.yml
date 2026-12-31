@@ -49,14 +49,14 @@ jobs:
       - name: Create Plumber API token
         id: plumber-token
         if: vars.PLUMBER_APP_CLIENT_ID != '' && github.event.pull_request.head.repo.fork != true
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.PLUMBER_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUMBER_APP_PRIVATE_KEY }}
           permission-actions: read
           permission-contents: read
 
-      - uses: getplumber/plumber@v0.7.23
+      - uses: getplumber/plumber@v0.7.40
         with:
           github-token: ${{ steps.plumber-token.outputs.token || github.token }}
           # Code scanning upload needs security-events write, which PRs

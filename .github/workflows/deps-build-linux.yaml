@@ -70,13 +70,13 @@ jobs:
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.91.15
         with:
-          tool: cargo-about@0.9.2
+          tool: cargo-about@0.9.3
 
       - name: Setup Cargo binstall
         if: ${{ inputs.arch != 'x86_64' }}
-        uses: cargo-bins/cargo-binstall@v1.28.0
+        uses: cargo-bins/cargo-binstall@v1.31.0
 
       - name: Setup Cross Toolchain
         if: ${{ inputs.arch != 'x86_64' }}

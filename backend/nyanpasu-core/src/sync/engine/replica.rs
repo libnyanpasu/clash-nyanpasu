@@ -10,24 +10,6 @@ use crate::sync::{
     state::SyncMeta,
 };
 
-/// Only follow links from the selected head. A manifest merely appearing in the
-/// listing may belong to a competing branch at the same generation.
-fn includes(history: &[CommitManifest], ancestor: &CommitId) -> bool {
-    let Some(head) = history.first() else {
-        return false;
-    };
-    let mut reachable = std::collections::BTreeSet::from([&head.id]);
-    for commit in history {
-        if reachable.remove(&commit.id) {
-            if commit.is_ancestor_of(ancestor) {
-                return true;
-            }
-            reachable.extend(&commit.ancestors);
-        }
-    }
-    false
-}
-
 async fn verify_object(store: &dyn RemoteStore, hash: &ObjectId) -> Result<(), CycleError> {
     match store.get(&super::object_key(hash.as_str())).await {
         Ok(bytes) if &ObjectId::of(&bytes) == hash => Ok(()),
@@ -46,7 +28,7 @@ pub(in crate::sync) async fn check_promotion(
     let (id, history) = super::fetch_history(target, &SyncMeta::default()).await?;
     if id == meta.vault_id
         && let Some(base) = &meta.baseline_commit
-        && !includes(&history.commits, base)
+        && !super::history_includes(&history.commits, base)
     {
         return Err(CycleError::ReplicaIncomplete);
     }
@@ -89,7 +71,7 @@ pub(in crate::sync) async fn copy_head(
     let format = super::ensure_vault(target, Some(vault)).await?;
     super::check_vault(&meta, &format)?;
     let previous = history.commits.first();
-    if previous.is_some_and(|old| !includes(&source_history.commits, &old.id)) {
+    if previous.is_some_and(|old| !super::history_includes(&source_history.commits, &old.id)) {
         return Err(CycleError::ReplicaDiverged);
     }
 

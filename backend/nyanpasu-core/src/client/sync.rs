@@ -818,10 +818,13 @@ impl SyncSetup<'_> {
         let settings_store: Arc<dyn SyncSettingsStore> = Arc::new(FileSyncSettingsStore::new(
             settings_path.into_std_path_buf(),
         ));
-        let initial = settings_store.load().unwrap_or_else(|error| {
-            tracing::warn!("sync settings are unreadable; sync stays disabled: {error}");
-            nyanpasu_contracts::sync::SyncSettings::default()
-        });
+        let initial = settings_store
+            .load()
+            .unwrap_or_else(|error| {
+                tracing::warn!("sync settings are unreadable; sync stays disabled: {error}");
+                None
+            })
+            .unwrap_or_default();
         let state_path = paths.app_data_dir().join("sync/state.redb");
         let state_store = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || open_or_unavailable(state_path.as_std_path()))

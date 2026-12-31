@@ -46,7 +46,7 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   const { setOpen } = useModal()
   const draft = useSyncProviderDraft(view)
   const problems = findProviderProblems(draft)
-  const invalid = Object.keys(problems).length > 0
+  const invalid = draft.needsCredentials || Object.keys(problems).length > 0
   const test = useSyncConnectionTest(view.settings, draft)
 
   const saving = sync.configure.isPending
@@ -186,14 +186,16 @@ export default function SyncStorageSection({
         )}
       </ItemGroup>
 
-      <Alert
-        tone="warning"
-        className="mt-3"
-        icon={<LockOpenRightOutlineRounded />}
-        data-slot="sync-unencrypted-notice"
-      >
-        {m.settings_sync_unencrypted_notice()}
-      </Alert>
+      {enabled && (
+        <Alert
+          tone="warning"
+          className="mt-3"
+          icon={<LockOpenRightOutlineRounded />}
+          data-slot="sync-unencrypted-notice"
+        >
+          {m.settings_sync_unencrypted_notice()}
+        </Alert>
+      )}
     </ItemSection>
   )
 }

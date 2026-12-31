@@ -235,7 +235,12 @@ export function SyncConnectionFields({
           </SelectContent>
         </Select>
 
-        {draft.kind !== 'fs' && (
+        {draft.requiresRepair && draft.kind !== 'fs' && (
+          <p className="text-on-surface-variant text-sm">
+            {m.settings_sync_repair_endpoint()}
+          </p>
+        )}
+        {!draft.requiresRepair && draft.kind !== 'fs' && (
           <p className="text-on-surface-variant text-sm">
             {draft.credentialsPresent
               ? m.settings_sync_credentials_present()

@@ -44,6 +44,7 @@ export const remoteHandlers: MockHandlers<DemoWorld> = {
     replica_credentials: [],
     settings: {
       primary_id: '',
+      primary_requires_repair: false,
       replicas: [],
       enabled: false,
       provider: null,

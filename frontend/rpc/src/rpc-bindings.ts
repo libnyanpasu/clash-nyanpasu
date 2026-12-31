@@ -16509,6 +16509,8 @@ export type SyncSettings_Deserialize = {
   provider?: ProviderConfig_Deserialize | null
   /**  The original single provider keeps the empty ID and its original credential file. */
   primary_id?: string
+  /**  A legacy address was redacted. Its stored credentials cannot be reused until repaired. */
+  primary_requires_repair?: boolean
   replicas?: SyncReplica_Deserialize[]
   device_name: string
   conflict_policy: ConflictPolicy
@@ -16525,6 +16527,8 @@ export type SyncSettings_Serialize = {
   provider: ProviderConfig_Serialize | null
   /**  The original single provider keeps the empty ID and its original credential file. */
   primary_id: string
+  /**  A legacy address was redacted. Its stored credentials cannot be reused until repaired. */
+  primary_requires_repair: boolean
   replicas: SyncReplica_Serialize[]
   device_name: string
   conflict_policy: ConflictPolicy

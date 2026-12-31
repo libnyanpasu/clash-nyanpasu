@@ -3101,6 +3101,7 @@
   "settings_sync_test_found": "連線成功。找到儲存庫，最近由 {device} 寫入（第 {generation} 代）。",
   "settings_sync_this_device_label": "此裝置",
   "settings_sync_field_required": "必填",
+  "settings_sync_repair_endpoint": "原主要儲存空間的位址含有不支援的內容。請核對基底位址並重新輸入憑證後再同步。",
   "settings_sync_field_address": "請輸入 HTTP 或 HTTPS 基底位址，移除帳號、密碼、查詢參數與片段。",
   "settings_sync_fix_field": "請先修正「{field}」。",
   "settings_sync_device_name": "裝置名稱",

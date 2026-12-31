@@ -1050,6 +1050,7 @@ const MIRROR_FAILED: SyncStatus = {
         created_at: '2026-12-30T05:00:00Z',
       },
       last_success_at: Math.floor(Date.now() / 1000) - 3600,
+      connection_error: { kind: 'unreachable' },
       last_error: { kind: 'unreachable' },
       copied_commit: 'previous',
     },
@@ -1208,6 +1209,14 @@ test('disabled sync can switch the initial primary and remove a saved replica', 
   })
   const root = view.getByRole('textbox', { name: m.settings_sync_root() })
   await expect.element(root).toHaveValue('/mnt/vault')
+  expect(
+    view.container.querySelectorAll('[data-slot="sync-unencrypted-notice"]'),
+  ).toHaveLength(1)
+  expect(
+    view.container.querySelector(
+      '[data-slot="sync-setup-section"] [data-slot="sync-unencrypted-notice"]',
+    ),
+  ).not.toBeNull()
   await root.fill('/stale-draft')
   await view
     .getByRole('group', { name: /backup/ })
@@ -1318,4 +1327,51 @@ test('a pending manual copy leaves failover available', async ({
   } finally {
     copy.resolve(null)
   }
+})
+
+test('a redacted primary locks options until repaired but can still be disabled', async ({
+  onTestFinished,
+}) => {
+  let enabled = true
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({
+      ...RUNNING,
+      settings: {
+        ...RUNNING.settings,
+        provider: WEBDAV,
+        enabled,
+        primary_requires_repair: true,
+      },
+    }),
+    get_sync_status: () => (enabled ? SYNCED : STATUS),
+    disable_sync: () => {
+      enabled = false
+      return null
+    },
+  })
+  await expect
+    .element(view.getByText(m.settings_sync_repair_endpoint()))
+    .toBeVisible()
+  await expect
+    .element(
+      view.getByRole('combobox', { name: m.settings_sync_interval_title() }),
+    )
+    .toBeDisabled()
+  await view
+    .getByRole('button', { name: m.settings_sync_disable(), exact: false })
+    .click()
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeDisabled()
+  expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+  const address = view.getByLabelText(m.settings_sync_endpoint())
+  await expect.element(address).toHaveValue('')
+  await address.fill('https://updated.example.org/')
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeDisabled()
+  await view.getByLabelText(m.settings_sync_password()).fill('replacement')
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeEnabled()
 })

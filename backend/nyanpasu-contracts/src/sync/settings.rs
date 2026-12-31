@@ -60,6 +60,9 @@ pub struct SyncSettings {
     /// The original single provider keeps the empty ID and its original credential file.
     #[serde(default)]
     pub primary_id: String,
+    /// A legacy address was redacted. Its stored credentials cannot be reused until repaired.
+    #[serde(default)]
+    pub primary_requires_repair: bool,
     #[serde(default)]
     pub replicas: Vec<SyncReplica>,
     pub device_name: String,
@@ -78,6 +81,7 @@ impl Default for SyncSettings {
             enabled: false,
             provider: None,
             primary_id: String::new(),
+            primary_requires_repair: false,
             replicas: Vec::new(),
             device_name: String::new(),
             conflict_policy: ConflictPolicy::Manual,

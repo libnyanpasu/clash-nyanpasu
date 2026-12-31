@@ -3338,6 +3338,7 @@
   "settings_sync_test_found": "Connected. Found a vault last written by {device} (generation {generation}).",
   "settings_sync_this_device_label": "This device",
   "settings_sync_field_required": "Required",
+  "settings_sync_repair_endpoint": "The old primary address contained unsupported URL details. Check the base URL and re-enter your credentials before syncing.",
   "settings_sync_field_address": "Enter an HTTP or HTTPS base URL without credentials, query parameters or a fragment.",
   "settings_sync_fix_field": "Fix “{field}” first.",
   "settings_sync_device_name": "Device name",

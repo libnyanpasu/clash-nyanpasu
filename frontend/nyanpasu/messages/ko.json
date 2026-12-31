@@ -3101,6 +3101,7 @@
   "settings_sync_test_found": "연결되었습니다. {device}이(가) 마지막으로 기록한 보관소를 찾았습니다(세대 {generation}).",
   "settings_sync_this_device_label": "이 기기",
   "settings_sync_field_required": "필수 항목입니다",
+  "settings_sync_repair_endpoint": "기존 기본 스토리지 주소에 지원되지 않는 정보가 있습니다. 기본 URL을 확인하고 인증 정보를 다시 입력한 후 동기화하세요.",
   "settings_sync_field_address": "인증 정보, 쿼리 매개변수, 프래그먼트가 없는 HTTP 또는 HTTPS 기본 주소를 입력하세요.",
   "settings_sync_fix_field": "먼저 “{field}” 항목을 수정하세요.",
   "settings_sync_device_name": "기기 이름",

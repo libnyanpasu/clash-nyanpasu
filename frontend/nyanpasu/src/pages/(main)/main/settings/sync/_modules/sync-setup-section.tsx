@@ -219,12 +219,15 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
         <SyncConnectionTestResult result={test.result} />
 
         <div className="flex flex-wrap justify-end gap-2">
-          <SyncConnectionTestButton test={{ ...test, run: handleTest }} />
+          <SyncConnectionTestButton
+            test={{ ...test, run: handleTest }}
+            disabled={draft.needsCredentials}
+          />
 
           <Button
             variant="flat"
             loading={starting}
-            disabled={starting}
+            disabled={starting || draft.needsCredentials}
             onClick={handleStart}
             data-slot="sync-start"
           >

@@ -3101,6 +3101,7 @@
   "settings_sync_test_found": "接続しました。{device} が最後に書き込んだ保管庫が見つかりました（世代 {generation}）。",
   "settings_sync_this_device_label": "このデバイス",
   "settings_sync_field_required": "入力してください",
+  "settings_sync_repair_endpoint": "以前のメインのアドレスには未対応の情報が含まれていました。ベース URL を確認し、認証情報を再入力してから同期してください。",
   "settings_sync_field_address": "認証情報、クエリ、フラグメントを含まない HTTP または HTTPS のベース URL を入力してください。",
   "settings_sync_fix_field": "先に「{field}」を修正してください。",
   "settings_sync_device_name": "デバイス名",

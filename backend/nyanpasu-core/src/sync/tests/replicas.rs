@@ -272,7 +272,7 @@ async fn a_failed_role_write_leaves_the_old_primary_active_and_a_retry_survives_
     client.mirror_sync_replica(id.clone()).await.unwrap();
     let local = device._directory.path().join("local");
     let settings = FileSyncSettingsStore::new(local.join("sync.yaml"));
-    let before = settings.load().unwrap();
+    let before = settings.load().unwrap().unwrap();
     let obstruction = local.join("sync.yaml.partial");
     std::fs::create_dir(&obstruction).unwrap();
     assert!(matches!(
@@ -280,7 +280,7 @@ async fn a_failed_role_write_leaves_the_old_primary_active_and_a_retry_survives_
         Err(SyncFailure::Failed { .. })
     ));
     assert_eq!(client.settings().await.unwrap().settings, before);
-    assert_eq!(settings.load().unwrap(), before);
+    assert_eq!(settings.load().unwrap(), Some(before));
     std::fs::remove_dir(obstruction).unwrap();
     client.promote_sync_replica(id.clone()).await.unwrap();
     device.edit_all_documents();
@@ -294,7 +294,7 @@ async fn a_failed_role_write_leaves_the_old_primary_active_and_a_retry_survives_
         )),
         ..device.actor_ports(&vaults.primary)
     };
-    let restarted = super::client_with(ports, settings.load().unwrap()).await;
+    let restarted = super::client_with(ports, settings.load().unwrap().unwrap()).await;
     assert_eq!(restarted.status().await.unwrap().head, head);
     assert_eq!(restarted.settings().await.unwrap().settings.primary_id, id);
     restarted.test_sync_replica(String::new()).await.unwrap();
@@ -573,4 +573,135 @@ async fn restart_invalidates_old_receipts_and_sweeps_only_unreferenced_credentia
     restarted.remove_sync_replica(String::new()).await.unwrap();
     assert!(!root.join("sync/credentials.json").exists());
     restarted.sync_now(None, None).await.unwrap();
+}
+
+async fn restart(device: &Device, vaults: &Arc<Vaults>) -> SyncClient {
+    use crate::sync::settings::{FileSyncSettingsStore, SyncSettingsStore as _};
+    let root = device._directory.path();
+    let store = Arc::new(FileSyncSettingsStore::new(root.join("local/sync.yaml")));
+    let settings = store.load().unwrap().unwrap_or_default();
+    let ports = SyncPorts {
+        remote: vaults.clone(),
+        settings: store,
+        secrets: Arc::new(FileSecretStore::new(root.join("sync/credentials.json"))),
+        ..device.actor_ports(&vaults.primary)
+    };
+    super::client_with(ports, settings).await
+}
+
+#[tokio::test]
+async fn promotion_across_seventy_generations_keeps_the_agreed_base_for_edits_and_deletions() {
+    let (device, vaults, client, _) = setup().await;
+    let mut settings = client.settings().await.unwrap().settings;
+    settings.conflict_policy = nyanpasu_config::sync::ConflictPolicy::LocalWins;
+    client.configure(settings, None).await.unwrap();
+    let id = add(&client, "standby", ReplicaRole::Standby).await;
+    for name in ["edit.yaml", "remove.yaml", "keep.yaml", "other.yaml"] {
+        device.add_local_profile_with_content(name, b"proxies: []\n");
+    }
+    client.sync_now(None, None).await.unwrap();
+    client.mirror_sync_replica(id.clone()).await.unwrap();
+    let base = super::head_commit(&vaults.standby).await;
+    let peer = Device::new(&vaults.standby, "peer");
+    peer.sync(&vaults.standby).await;
+    let updated = b"proxies: []\nmode: rule\n";
+    peer.put_file("edit.yaml", updated);
+    super::remove_managed_fixture(&peer, "remove.yaml");
+    peer.sync(&vaults.standby).await;
+    let mut remote = super::head_commit(&vaults.standby).await;
+    for _ in remote.generation..base.generation + 70 {
+        remote = super::commit_after(&vaults.standby, &remote, remote.items.clone()).await;
+    }
+    assert_eq!(remote.generation, base.generation + 70);
+    assert!(!remote.is_ancestor_of(&base.id));
+
+    client.promote_sync_replica(id).await.unwrap();
+    let report = client.sync_now(None, None).await.unwrap();
+    assert!(report.conflicts.is_empty());
+    assert!(!report.diverged);
+    assert_eq!(device.read_file("edit.yaml"), Some(updated.to_vec()));
+    assert_eq!(device.read_file("remove.yaml"), None);
+    assert_eq!(super::head_commit(&vaults.standby).await.id, remote.id);
+}
+
+#[tokio::test]
+async fn missing_settings_during_restore_preserve_promoted_and_replica_credentials() {
+    let (device, vaults, client, _) = setup().await;
+    let id = add(&client, "standby", ReplicaRole::Standby).await;
+    let mirror = add(&client, "mirror", ReplicaRole::Standby).await;
+    client.promote_sync_replica(id.clone()).await.unwrap();
+    drop(client);
+    let path = device._directory.path().join("local/sync.yaml");
+    let saved = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let empty = restart(&device, &vaults).await;
+    assert!(!empty.settings().await.unwrap().settings.enabled);
+    drop(empty);
+
+    std::fs::write(path, saved).unwrap();
+    let restored = restart(&device, &vaults).await;
+    let view = restored.settings().await.unwrap();
+    assert_eq!(view.settings.primary_id, id);
+    assert!(view.credentials_present);
+    restored.test_sync_replica(mirror).await.unwrap();
+    restored.test_sync_replica(String::new()).await.unwrap();
+}
+
+#[tokio::test]
+async fn legacy_endpoint_requires_repair_and_allows_disable_without_erasing_the_password() {
+    let (device, vaults, client, _) = setup().await;
+    let mut legacy = client.settings().await.unwrap().settings;
+    drop(client);
+    if let Some(ProviderConfig::Webdav { endpoint, .. }) = &mut legacy.provider {
+        endpoint.set_query(Some("legacy-sentinel-query"));
+        endpoint.set_fragment(Some("legacy-sentinel-fragment"));
+    }
+    let root = device._directory.path();
+    let path = root.join("local/sync.yaml");
+    let slot = root.join("sync/credentials.json");
+    let before = std::fs::read(&slot).unwrap();
+    std::fs::write(&path, yaml_serde::to_string(&legacy).unwrap()).unwrap();
+    let client = restart(&device, &vaults).await;
+    let mut displayed = client.settings().await.unwrap().settings;
+    assert_eq!(displayed.provider, Some(provider("primary")));
+    assert!(displayed.primary_requires_repair);
+    displayed.primary_requires_repair = false;
+    displayed.interval_minutes = 30;
+    assert!(client.configure(displayed, None).await.is_err());
+    assert_eq!(std::fs::read(&slot).unwrap(), before);
+
+    client.disable().await.unwrap();
+    assert!(
+        !std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("legacy-sentinel")
+    );
+    assert_eq!(std::fs::read(&slot).unwrap(), before);
+    drop(client);
+    let disabled = restart(&device, &vaults).await;
+    let settings = disabled.settings().await.unwrap().settings;
+    assert!(!settings.enabled);
+    assert!(settings.primary_requires_repair);
+    assert!(disabled.configure(settings.clone(), None).await.is_err());
+    assert!(
+        disabled
+            .test_connection(settings.clone(), None)
+            .await
+            .is_err()
+    );
+    assert!(disabled.enable(Default::default()).await.is_err());
+    assert_eq!(std::fs::read(&slot).unwrap(), before);
+    disabled
+        .configure(settings, credentials("primary"))
+        .await
+        .unwrap();
+    assert!(
+        !disabled
+            .settings()
+            .await
+            .unwrap()
+            .settings
+            .primary_requires_repair
+    );
+    disabled.enable(Default::default()).await.unwrap();
 }

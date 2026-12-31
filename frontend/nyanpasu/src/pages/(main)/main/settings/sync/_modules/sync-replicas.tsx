@@ -80,6 +80,12 @@ export function TargetDetails({
   const [now] = useState(() => Date.now())
   const head = status?.head
   const last = status?.last_success_at
+  const errors = new Set<string>()
+  if (status && !('availability' in status)) {
+    if (status.connection_error)
+      errors.add(describeSyncError(status.connection_error))
+    if (status.last_error) errors.add(describeSyncError(status.last_error))
+  }
   const behind =
     head && primaryGeneration && head.generation < primaryGeneration
   return (
@@ -116,16 +122,11 @@ export function TargetDetails({
           <span className="text-tertiary">{m.settings_sync_behind()}</span>
         )}
       </span>
-      {status && 'connection_error' in status && status.connection_error && (
-        <span className="text-error text-sm" role="status">
-          {describeSyncError(status.connection_error)}
+      {Array.from(errors, (error) => (
+        <span key={error} className="text-error text-sm" role="status">
+          {error}
         </span>
-      )}
-      {status && !('availability' in status) && status.last_error && (
-        <span className="text-error text-sm" role="status">
-          {describeSyncError(status.last_error)}
-        </span>
-      )}
+      ))}
     </span>
   )
 }
@@ -140,6 +141,7 @@ function ReplicaForm({ target, view, save }: EditorProps) {
       !!target && view.replica_credentials.includes(target.id),
     settings: {
       ...view.settings,
+      primary_requires_repair: false,
       provider: target?.provider ?? null,
       network: target?.network ?? view.settings.network,
     },

@@ -27,7 +27,7 @@ use snafu::ResultExt as _;
 
 use super::{
     commit::{
-        ChangedAt, CommitCodec, CommitDevice, CommitError, CommitItem, CommitManifest,
+        ChangedAt, CommitCodec, CommitDevice, CommitError, CommitId, CommitItem, CommitManifest,
         CommitNaming, DeviceId, LiveItem, VaultEncryption, VaultFormat, VaultId,
     },
     plan::{self, ItemAction, Plan, PortableState, SideItem, remote_state},
@@ -903,6 +903,24 @@ async fn store_snapshot(
     )
 }
 
+/// Only follow links from the selected head. A manifest merely appearing in the
+/// listing may belong to a competing branch at the same generation.
+fn history_includes(history: &[CommitManifest], ancestor: &CommitId) -> bool {
+    let Some(head) = history.first() else {
+        return false;
+    };
+    let mut reachable = std::collections::BTreeSet::from([&head.id]);
+    for commit in history {
+        if reachable.remove(&commit.id) {
+            if commit.is_ancestor_of(ancestor) {
+                return true;
+            }
+            reachable.extend(&commit.ancestors);
+        }
+    }
+    false
+}
+
 async fn resolve_base_documents(
     store: &dyn RemoteStore,
     loaded: &mut super::state::LoadedState,
@@ -914,7 +932,7 @@ async fn resolve_base_documents(
         loaded.baseline_documents.clear();
         return Ok(false);
     };
-    if head.is_ancestor_of(baseline) {
+    if history_includes(history, baseline) {
         return Ok(false);
     }
 

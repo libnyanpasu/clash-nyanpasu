@@ -3101,6 +3101,7 @@
   "settings_sync_test_found": "连接成功。找到存储库，最近由 {device} 写入（第 {generation} 代）。",
   "settings_sync_this_device_label": "此设备",
   "settings_sync_field_required": "必填",
+  "settings_sync_repair_endpoint": "旧主存储地址包含不支持的内容。请核对基础地址并重新填写凭据后再同步。",
   "settings_sync_field_address": "请输入 HTTP 或 HTTPS 基础地址，去掉账号、密码、查询参数和片段。",
   "settings_sync_fix_field": "请先修正“{field}”。",
   "settings_sync_device_name": "设备名称",

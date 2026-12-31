@@ -3289,6 +3289,7 @@
   "settings_sync_test_found": "Подключено. Найдено хранилище, последняя запись — {device} (поколение {generation}).",
   "settings_sync_this_device_label": "Это устройство",
   "settings_sync_field_required": "Обязательное поле",
+  "settings_sync_repair_endpoint": "Прежний адрес основного хранилища содержал неподдерживаемые параметры. Проверьте базовый адрес и заново введите учётные данные перед синхронизацией.",
   "settings_sync_field_address": "Введите базовый адрес HTTP или HTTPS без учётных данных, параметров запроса и фрагмента.",
   "settings_sync_fix_field": "Сначала исправьте поле «{field}».",
   "settings_sync_device_name": "Имя устройства",

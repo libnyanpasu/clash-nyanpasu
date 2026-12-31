@@ -284,6 +284,11 @@ impl SyncActor {
     }
 
     pub(super) async fn promote(state: &mut State, id: &str) -> Result<(), SyncFailure> {
+        if state.settings.primary_requires_repair {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
         let mut settings = state.settings.clone();
         state.replica(id)?;
         state.cancel(id);

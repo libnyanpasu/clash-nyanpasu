@@ -236,6 +236,11 @@ impl SyncActor {
         state: &State,
         settings: &SyncSettings,
     ) -> Result<ProviderSecrets, SyncFailure> {
+        if state.settings.primary_requires_repair {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
         if !Self::same_credential_target(
             state.settings.provider.as_ref(),
             settings.provider.as_ref(),
@@ -541,7 +546,10 @@ impl SyncActor {
             });
         }
         let settings_target_is_primary = provider == settings.provider.as_ref();
-        let same_target = Self::same_credential_target(saved_provider, provider);
+        // Even if the cleaned URL compares equal, never let a failed replacement
+        // re-enable the legacy credential against that address.
+        let repairing = state.settings.primary_requires_repair && !settings.primary_requires_repair;
+        let same_target = !repairing && Self::same_credential_target(saved_provider, provider);
         let saved_provider_uses_credentials = Self::credential_key(saved_provider).is_some();
         let secrets = match secrets {
             Some(secrets) if Self::credential_key(provider).is_some() => {
@@ -685,7 +693,10 @@ impl Actor for SyncActor {
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || {
                 // Never sweep credentials using the disabled fallback for unreadable settings.
-                if saved.load().is_ok_and(|current| current == settings) {
+                if saved
+                    .load()
+                    .is_ok_and(|current| current.as_ref() == Some(&settings))
+                {
                     let active = std::iter::once(settings.primary_id)
                         .chain(settings.replicas.into_iter().map(|r| r.id))
                         .collect::<Vec<_>>();
@@ -846,6 +857,28 @@ impl Actor for SyncActor {
                     }));
                     return Ok(());
                 }
+                // A settings round-trip is not consent to move or clear the old password.
+                // The repair flag is owned by the actor, never accepted from RPC.
+                if state.settings.primary_requires_repair {
+                    let provider = settings.provider.as_ref();
+                    let repair = match Self::credential_key(provider) {
+                        Some(key) => secrets
+                            .as_ref()
+                            .and_then(|s| s.get(key))
+                            .is_some_and(|s| !s.expose_secret().is_empty()),
+                        None => {
+                            matches!(provider, Some(ProviderConfig::Fs { .. }))
+                                || (provider.is_some() && secrets.is_some())
+                        }
+                    };
+                    if !repair {
+                        let _ = reply.send(Err(SyncFailure::InvalidTarget {
+                            error: SyncError::UnsafeEndpoint,
+                        }));
+                        return Ok(());
+                    }
+                }
+                settings.primary_requires_repair = false;
                 // Only explicit enablement selects the future rejoin strategy.
                 settings.join_strategy = state.settings.join_strategy;
                 let result = Self::save_settings(state, settings, secrets).await;
@@ -856,6 +889,12 @@ impl Actor for SyncActor {
                 let _ = reply.send(result);
             }
             Message::Enable(strategy, reply) => {
+                if state.settings.primary_requires_repair {
+                    let _ = reply.send(Err(SyncFailure::InvalidTarget {
+                        error: SyncError::UnsafeEndpoint,
+                    }));
+                    return Ok(());
+                }
                 if let Err(failure) = Self::backup(state).await {
                     let _ = reply.send(Err(failure));
                     return Ok(());

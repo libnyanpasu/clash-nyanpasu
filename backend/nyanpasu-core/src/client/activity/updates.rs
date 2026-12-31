@@ -40,6 +40,19 @@ impl UpdateRun {
             install_after,
         }
     }
+    pub(in crate::client) fn finished(&self) -> bool {
+        self.finished
+    }
+
+    pub(in crate::client) fn resolve_block(reporter: Option<&ActivityReporter>) {
+        if let Some(reporter) = reporter {
+            reporter.report(Observation::Facts(vec![Fact::Resolve {
+                key: NoticeKey::AppUpdate,
+                recovered: None,
+            }]));
+        }
+    }
+
     pub(in crate::client) fn continues_install(&self) -> bool {
         self.install_after && !self.finished
     }
@@ -100,7 +113,13 @@ impl UpdateRun {
                 (Status::Succeeded, Text::UpdateReady)
             }
             Phase::Ready | Phase::Failed => {
-                let message = if self.step == Step::Installing {
+                let message = if let Some(reason) = snapshot.core_compatibility {
+                    use nyanpasu_contracts::core_compat::BlockReason;
+                    if !matches!(reason, BlockReason::InvalidPolicy | BlockReason::Busy) {
+                        actions.push(Action::RepairCore);
+                    }
+                    Text::UpdateBlocked { reason }
+                } else if self.step == Step::Installing {
                     error = Some(DiagnosticCode::InstallFailed);
                     Text::InstallFailed
                 } else {
@@ -110,7 +129,7 @@ impl UpdateRun {
                     }
                     Text::UpdateFailed
                 };
-                if self.step != Step::Checking {
+                if self.step != Step::Checking || snapshot.core_compatibility.is_some() {
                     actions.push(Action::Update);
                     facts.push(Fact::Active(NoticeFact {
                         task_id: Some(id.clone()),
@@ -237,6 +256,19 @@ mod tests {
                 .unwrap()
                 .contains("private path")
         );
+        for (id, step) in [(8, Step::Checking), (9, Step::Downloading)] {
+            let mut blocked = UpdateRun::new(id, step, false, false);
+            let reason = nyanpasu_contracts::core_compat::BlockReason::TooOld;
+            snapshot.phase = Phase::Failed;
+            snapshot.core_compatibility = Some(reason);
+            blocked.publish(Some(&reporter), &snapshot, false);
+            let log = client.call(Message::Snapshot).await.unwrap();
+            assert_eq!(log.notices[0].message, Text::UpdateBlocked { reason });
+            assert_eq!(
+                log.notices[0].actions,
+                vec![Action::RepairCore, Action::Update]
+            );
+        }
         shutdown.cancel();
         tasks.close();
         tasks.wait().await;

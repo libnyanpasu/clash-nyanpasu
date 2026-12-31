@@ -19,12 +19,12 @@ use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ManifestVersion, ManifestVersionLatest,
+    CoreSelection, ManifestVersion, ManifestVersionLatest,
     artifact::{PreparedCoreBinary, PreparedCoreCompanion},
     geodata,
     mirrors::{self, ReqwestSpeedTestExt},
     ports::{UpdaterBackend, UpdaterProgress},
-    shared::{self, CoreTypeMeta},
+    shared,
 };
 use crate::{
     download::{DownloadProgressSummary, DownloadStatus, DownloaderState},
@@ -191,20 +191,22 @@ impl UpdaterBackend for HttpUpdaterBackend {
     async fn prepare(
         &self,
         core_type: ClashCore,
-        mirror: String,
-        _artifact: String,
-        _tag: CoreTypeMeta,
+        selection: CoreSelection,
         progress: UpdaterProgress,
         shutdown: &CancellationToken,
     ) -> anyhow::Result<PreparedCoreBinary> {
         let client = self.http_client()?;
         let cache = self.paths.cache_dir().join("manifest/catalog.json");
         let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)?;
-        let plan = tokio::select! {
+        let (catalog, plan) = tokio::select! {
             result = async {
                 let platform = crate::catalog::CoreCatalog::native_platform()?;
                 let catalog = crate::catalog::CoreCatalog::refresh(&client, cache.as_std_path(), platform).await?;
-                Ok::<_,anyhow::Error>(catalog.plan_core(&client,core_type,None,&policy,None,None).await?)
+                let plan = catalog.plan_core(
+                    &client, core_type, selection.tags.as_ref(), &policy,
+                    selection.target.as_ref(), selection.installed.as_ref(),
+                ).await?;
+                Ok::<_, anyhow::Error>((catalog, plan))
             } => result?,
             () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
         };
@@ -283,9 +285,8 @@ impl UpdaterBackend for HttpUpdaterBackend {
             tokio::select! {
                 () = geodata::fetch_missing(
                     &client,
-                    &mirror,
+                    &catalog,
                     directory.as_std_path(),
-                    core_type,
                     core_size,
                 ) => {}
                 () = shutdown.cancelled() => anyhow::bail!("updater shut down"),
@@ -294,7 +295,9 @@ impl UpdaterBackend for HttpUpdaterBackend {
         let record = InstalledCoreRecord {
             identity,
             provenance: CoreProvenance::Manifest {
-                tags: [core_type.channel_tag().to_owned()].into(),
+                tags: selection
+                    .tags
+                    .unwrap_or_else(|| [core_type.channel_tag().to_owned()].into()),
                 anchored: plan.anchored(),
             },
         };
@@ -752,9 +755,7 @@ mod tests {
                 backend
                     .prepare(
                         ClashCore::Mihomo,
-                        "http://updater.invalid".into(),
-                        "mihomo.gz".into(),
-                        CoreTypeMeta::Mihomo("v1".into()),
+                        CoreSelection::default(),
                         UpdaterProgress::new(|_, _| {}),
                         &token,
                     )

@@ -756,6 +756,7 @@
   "settings_web_ui_input_invalid": "請輸入以 http:// 或 https:// 開頭的位址",
   "settings_web_ui_replace_with_label": "取代主機、埠和金鑰為",
   "settings_web_ui_preview_title": "預覽",
+  "settings_clash_core_manager_repair": "修復核心",
   "settings_clash_core_manager_card_loading": "正在執行操作...",
   "settings_clash_core_manager_card_loading_error": "執行操作失敗，請檢查記錄",
   "settings_clash_core_manager_card_loading_success": "執行操作成功",

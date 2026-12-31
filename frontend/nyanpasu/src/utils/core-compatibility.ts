@@ -3,6 +3,8 @@ import type { BlockReason } from '@nyanpasu/rpc/types'
 
 export function coreBlockMessage(reason: BlockReason): string {
   switch (reason) {
+    case 'busy':
+      return m.error_runtime_core_reason_operation_conflict()
     case 'missing':
       return m.error_runtime_core_reason_binary_not_found()
     case 'invalid_record':

@@ -8,10 +8,10 @@ use nyanpasu_config::application::ClashCore;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ManifestVersion, UpdaterState,
+    CoreSelection, ManifestVersion, UpdaterState,
     artifact::PreparedCoreBinary,
     ports::{UpdaterBackend, UpdaterProgress},
-    shared::{CoreTypeMeta, get_arch},
+    shared::get_arch,
 };
 
 /// Prepares a local test artifact without network access.
@@ -35,9 +35,7 @@ impl UpdaterBackend for ReadyBackend {
     async fn prepare(
         &self,
         core: ClashCore,
-        _mirror: String,
-        _artifact: String,
-        _tag: CoreTypeMeta,
+        _selection: CoreSelection,
         progress: UpdaterProgress,
         _shutdown: &CancellationToken,
     ) -> Result<PreparedCoreBinary> {

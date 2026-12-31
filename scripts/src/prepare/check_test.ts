@@ -65,9 +65,16 @@ test('filterTasks handles platform, --nsis, and --only', () => {
     stubTask('mihomo'),
     stubTask('wintun', { winOnly: true }),
     stubTask('vc-redist', { winOnly: true, nsisOnly: true }),
-    stubTask('fixed-webview', { winOnly: true, fixedWebviewOnly: true }),
+    stubTask('fixed-webview', { winOnly: true, explicitOnly: true }),
+    stubTask('nyanpasu-installer', { explicitOnly: true }),
   ]
 
+  assert.deepStrictEqual(
+    filterTasks(tasks, { platform: 'linux', only: 'nyanpasu-installer' }).map(
+      (t) => t.name,
+    ),
+    ['nyanpasu-installer'],
+  )
   assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'linux' }).map((t) => t.name),
     ['mihomo'],
@@ -149,7 +156,7 @@ test('one host invocation prepares only the requested target assets', () => {
   )
   const fixed = stubTask('fixed-webview', {
     winOnly: true,
-    fixedWebviewOnly: true,
+    explicitOnly: true,
   })
   const only = filterTasks([...tasks, fixed], {
     platform: 'win32',

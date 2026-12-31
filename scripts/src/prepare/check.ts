@@ -9,6 +9,7 @@ import { getNyanpasuServiceInfo } from './binaries.ts'
 import { prepareCliSidecarAndCompletions, type CliBuildProfile } from './cli.ts'
 import { getEnableLoopbackInfo } from './enable-loopback.ts'
 import { resolveFixedWebview } from './fixed-webview.ts'
+import { prepareInstaller } from './installer.ts'
 import { mapArch, normalizeArch, normalizePlatform } from './platform.ts'
 import {
   formatProgressSize,
@@ -46,7 +47,7 @@ export interface Task {
   retry: number
   winOnly?: boolean
   nsisOnly?: boolean
-  fixedWebviewOnly?: boolean
+  explicitOnly?: boolean
 }
 
 export interface RunTaskOptions {
@@ -138,7 +139,7 @@ export function manifestCommand(
 }
 
 export function filterTasks<
-  T extends Pick<Task, 'name' | 'winOnly' | 'nsisOnly' | 'fixedWebviewOnly'>,
+  T extends Pick<Task, 'name' | 'winOnly' | 'nsisOnly' | 'explicitOnly'>,
 >(
   tasks: readonly T[],
   options: {
@@ -167,8 +168,7 @@ export function filterTasks<
     active = active.filter((task) => requested.has(task.name))
   } else {
     active = active.filter(
-      (task) =>
-        (!task.nsisOnly || Boolean(options.nsis)) && !task.fixedWebviewOnly,
+      (task) => (!task.nsisOnly || Boolean(options.nsis)) && !task.explicitOnly,
     )
   }
   return active
@@ -255,6 +255,17 @@ async function main(
     if (debug) consola.debug(message)
   }
 
+  // Packaging prebuilt Windows inputs also works on hosts without rustc.
+  const installer: Task = {
+    name: 'nyanpasu-installer',
+    func: ({ onProgress }) =>
+      prepareInstaller(WORKSPACE_ROOT, arch, { force, onProgress }),
+    retry: 3,
+    explicitOnly: true,
+  }
+  if (args.only?.trim() === installer.name) {
+    return runDownloads([installer], debug)
+  }
   const rustHost = await resolveRustHost()
   const sidecarHost = args['sidecar-host'] ?? rustHost
   if (!sidecarHost || !rustHost) {
@@ -317,8 +328,9 @@ async function main(
         ),
       retry: 5,
       winOnly: true,
-      fixedWebviewOnly: true,
+      explicitOnly: true,
     },
+    installer,
     {
       name: 'nyanpasu-service',
       func: ({ onProgress }) =>
@@ -399,6 +411,10 @@ async function main(
     if (!result.success) throw new Error('Signed resource preparation failed')
   }
   const activeTasks = selected.filter((task) => 'func' in task)
+  await runDownloads(activeTasks, debug)
+}
+
+async function runDownloads(activeTasks: Task[], debug: boolean) {
   if (!activeTasks.length) return
   const progress = new ProgressRenderer(
     activeTasks.map((task) => task.name),

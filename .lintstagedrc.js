@@ -23,7 +23,7 @@ export default {
     () => 'pnpm typecheck',
     () => 'pnpm run lint:frontend-boundaries',
   ],
-  'backend/**/*.{rs,toml}': [
+  'backend/**/{*.rs,Cargo.toml}': [
     () =>
       'cargo clippy --manifest-path=./backend/Cargo.toml --all-targets --all-features',
     () => 'cargo fmt --manifest-path ./backend/Cargo.toml --all',

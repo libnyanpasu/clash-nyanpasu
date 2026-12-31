@@ -27,13 +27,24 @@ async function main() {
   }
 }
 
-export async function signFile(archive: string, version: string) {
+export interface SigningContext {
+  cwd?: string
+  env?: Record<string, string | undefined>
+}
+
+export async function signFile(
+  archive: string,
+  version: string,
+  context: SigningContext = {},
+) {
   const tauriCli = createRequire(import.meta.url).resolve(
     '@tauri-apps/cli/tauri.js',
   )
-  const result = await runCommand('node', {
+  const result = await runCommand(process.execPath, {
     args: [tauriCli, 'signer', 'sign', '--app-version', version, archive],
-    cwd: process.cwd(),
+    cwd: context.cwd,
+    env: context.env,
+    clearEnv: context.env !== undefined,
     stdout: 'null',
     stderr: 'inherit',
   })

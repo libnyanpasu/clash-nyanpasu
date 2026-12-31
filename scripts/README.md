@@ -77,6 +77,7 @@ pnpm run ops test release/windows-bundle
 | `ops release prepare-preview`              | Prepare the Tauri configuration for a preview build                                                                   |
 | `ops release publish`                      | Bump monorepo versions for a release                                                                                  |
 | `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
+| `ops release bundle-windows`               | Pack [Nightly candidates](../docs/testing/windows-bundle.md) or signed test updaters                                  |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
 | `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
 | `ops release sign-core-compat`             | Sign the build's core policy for each updater target and package digest. Pass `--nightly` for nightly builds.         |

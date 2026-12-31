@@ -1,0 +1,44 @@
+diff --git a/backend/tauri/src/bundle.rs b/backend/tauri/src/bundle.rs
+index f18da8ccd..f7b33681e 100644
+--- a/backend/tauri/src/bundle.rs
++++ b/backend/tauri/src/bundle.rs
+@@ -89,5 +89,4 @@ pub fn setup(
+         .get_mut("updater")
+-        .context(LocateUpdaterConfigurationSnafu)?["endpoints"] = serde_json::to_value(
+-        endpoints::update_endpoints(metadata.release_channel, metadata.sourceforge_project),
+-    )?;
++        .context(LocateUpdaterConfigurationSnafu)?["endpoints"] =
++        serde_json::to_value(update_endpoints(metadata.release_channel))?;
+     // Tauri otherwise reports only the OS in Update.target, which cannot identify
+@@ -129,3 +128,16 @@ fn compiled_channel(nightly: bool, version: &str) -> std::result::Result<Release
+ pub fn update_endpoints(channel: ReleaseChannel) -> Vec<String> {
+-    endpoints::update_endpoints(channel, option_env!("NYANPASU_SOURCEFORGE_PROJECT"))
++    if !cfg!(feature = "nightly") || channel != ReleaseChannel::Nightly {
++        return Vec::new();
++    }
++    vec![
++        concat!(
++            "https://updates.test/update-nightly.json?app=",
++            env!("NYANPASU_VERSION"),
++            "&commit=",
++            env!("COMMIT_HASH"),
++            "&target=",
++            env!("BUILD_PLATFORM"),
++        )
++        .to_owned(),
++    ]
+ }
+@@ -139,2 +151,13 @@ pub fn update_download_urls(
+     nyanpasu_config::application::validate_update_sources(sources).map_err(anyhow::Error::msg)?;
++    if cfg!(feature = "nightly") {
++        if announced.scheme() != "https"
++            || announced.host_str() != Some("updates.test")
++            || announced.port().is_some()
++            || !announced.path().ends_with(".nsis.zip")
++            || !sources.contains(&UpdateSource::Github)
++        {
++            bail!("expected an isolated test package");
++        }
++        return Ok(vec![(UpdateSource::Github, announced.clone())]);
++    }
+     if announced.scheme() != "https"

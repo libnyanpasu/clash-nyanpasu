@@ -7,6 +7,11 @@ on:
         description: 'Release Tag'
         required: true
         type: string
+    outputs:
+      published_ids:
+        value: ${{ jobs.upload.outputs.published_ids }}
+      obsolete:
+        value: ${{ jobs.upload.outputs.obsolete }}
 
 jobs:
   upload:
@@ -14,6 +19,9 @@ jobs:
     permissions:
       contents: write
 
+    outputs:
+      published_ids: ${{ steps.publish.outputs.published_ids }}
+      obsolete: ${{ steps.publish.outputs.obsolete }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -27,34 +35,29 @@ jobs:
           path: ./release-assets
           merge-multiple: false
 
-      - name: Prepare release asset names
-        shell: python3 {0}
-        run: |
-          from pathlib import Path
+      - name: Download verified nightly manifests
+        if: inputs.tag == 'pre-release'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: publication-reports-central
+          path: ./reports
 
-          root = Path("release-assets")
-          for source in sorted(root.glob("**/bundle/nsis-updater/*-setup.exe")):
-              target = source.with_name(source.name.removesuffix("-setup.exe") + "-updater.exe")
-              if target.exists():
-                  raise SystemExit(f"Cannot rename {source}: {target} already exists")
-              source.rename(target)
-              print(f"Renamed {source} to {target}")
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: latest
 
-          assets = {}
-          for file in sorted(root.rglob("*")):
-              if not file.is_file():
-                  continue
-              if file.name in assets:
-                  raise SystemExit(
-                      f"Duplicate release asset {file.name}: {assets[file.name]} and {file}"
-                  )
-              assets[file.name] = file
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
 
-      - name: Upload to release
-        run: |
-          find ./release-assets -type f -print0 | while IFS= read -r -d '' file; do
-            echo "Uploading $file"
-            gh release upload "${{ inputs.tag }}" "$file" --clobber
-          done
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Verify and publish release assets
+        id: publish
+        run: pnpm run ops release publish-assets ./release-assets --reports ./reports/central-publication
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

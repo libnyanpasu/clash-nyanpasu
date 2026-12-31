@@ -44,7 +44,7 @@ export function classifyPublicationArtifactDirectory(
   return null
 }
 
-async function filesUnder(root: string): Promise<string[]> {
+export async function filesUnder(root: string): Promise<string[]> {
   const files: string[] = []
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const fullPath = path.join(root, entry.name)
@@ -55,6 +55,15 @@ async function filesUnder(root: string): Promise<string[]> {
     else if (entry.isFile()) files.push(fullPath)
   }
   return files
+}
+
+export function publicationName(relative: string) {
+  const originalName = path.basename(relative)
+
+  return relative.split(path.sep).includes('nsis-updater') &&
+    originalName.endsWith('-setup.exe')
+    ? `${originalName.slice(0, -'-setup.exe'.length)}-updater.exe`
+    : originalName
 }
 
 export async function prepareCentralPublication(
@@ -100,13 +109,7 @@ export async function prepareCentralPublication(
     const artifactDir = path.join(inputRoot, entry.name)
     const directoryFiles: string[] = []
     for (const sourcePath of await filesUnder(artifactDir)) {
-      const relative = path.relative(artifactDir, sourcePath)
-      const segments = relative.split(path.sep)
-      const originalName = path.basename(sourcePath)
-      const fileName =
-        segments.includes('nsis-updater') && originalName.endsWith('-setup.exe')
-          ? `${originalName.slice(0, -'-setup.exe'.length)}-updater.exe`
-          : originalName
+      const fileName = publicationName(path.relative(artifactDir, sourcePath))
       validateSourceforgeFilename(fileName)
       const duplicate = names.get(fileName)
       if (duplicate) {

@@ -48,8 +48,10 @@ published release. Central storage first prepares the complete six-target invent
 SourceForge and Telegram then run as independent jobs with the original
 publication timestamp. Normal publication, recovery and backfill writers use the
 backend-specific `storage-publication-sourceforge` or `storage-publication-telegram`
-lock. GitHub updater generation runs directly after release asset upload, independently
-of both storage jobs. A second updater job attaches verified SourceForge metadata
+lock. Nightly publication checks the six manifests and updater signatures, stages
+the assets and verifies their final IDs and digests before moving the tag.
+Updater generation and mirror uploads then run independently. Only a successful
+base updater permits cleanup of the previous nightly IDs. A second updater job attaches verified SourceForge metadata
 only after the base updater and mirror verification succeed. The legacy core feed
 is frozen for older clients. GitHub-generated Copilot workflows are managed by GitHub rather than
 these YAML files.
@@ -68,7 +70,7 @@ these YAML files.
 | `deps-build-macos.yaml`             | `[Reusable] Build macOS Packages`                     | macOS artifacts; called by nightly and release workflows, or dispatched manually.                                                           |
 | `deps-build-windows-nsis.yaml`      | `[Reusable] Build Windows NSIS and Portable Packages` | Windows installers and optional portable artifacts; called by nightly and release workflows, or dispatched manually.                        |
 | `deps-create-updater.yaml`          | `[Reusable] Publish Updater Manifests`                | App updater feeds on GitHub and Surge; called by nightly and release workflows, or dispatched manually.                                     |
-| `deps-delete-releases.yaml`         | `[Reusable] Clear Release Assets`                     | Clear assets on the existing nightly release; called by nightly workflow, or dispatched manually.                                           |
+| `deps-delete-releases.yaml`         | `[Reusable] Retire Obsolete Nightly Assets`           | Retire verified obsolete IDs from the nightly publication snapshot after the base updater succeeds.                                         |
 | `deps-message-telegram.yaml`        | `[Reusable] Notify Telegram of Releases`              | Release notifications; called by nightly and release workflows, or dispatched manually.                                                     |
 | `deps-publish-storage.yaml`         | `[Reusable] Publish Central Storage Mirrors`          | Publish six-target build inventories to SourceForge and Telegram; called by nightly and release workflows.                                  |
 | `deps-update-tag.yaml`              | `[Reusable] Update Nightly Tag and Release`           | Move the nightly tag and update release metadata; called by nightly workflow, or dispatched manually.                                       |

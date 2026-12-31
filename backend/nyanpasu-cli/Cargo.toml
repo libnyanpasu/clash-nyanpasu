@@ -51,7 +51,7 @@ serde_json = '1'
 sha2 = '0.11'
 snafu = { workspace = true }
 strum = { version = '0.28', features = ['derive'] }
-tokio = { version = '1.54.1', default-features = false, features = [
+tokio = { version = '1.55.1', default-features = false, features = [
   'macros',
   'rt',
   'signal',
@@ -64,7 +64,7 @@ uuid = { version = '1', features = ['v4'] }
 # The agent skill is placed as a directory junction, which needs no privilege; std has no API
 # that creates one.
 junction = '2'
-windows-sys = { version = '0.61', features = [
+windows-sys = { version = '0.101', features = [
   'Win32_Foundation',
   'Win32_Security',
   'Win32_Security_Authorization',

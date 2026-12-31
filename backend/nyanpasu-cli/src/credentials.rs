@@ -837,7 +837,7 @@ fn delete_private(path: &Path) -> io::Result<()> {
         return Ok(());
     };
     clear_read_only(&handle)?;
-    let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
     // SAFETY: the handle is valid and `disposition` remains alive for the call.
     if unsafe {
         SetFileInformationByHandle(

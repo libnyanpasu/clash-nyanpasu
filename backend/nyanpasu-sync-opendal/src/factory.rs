@@ -9,9 +9,10 @@ use nyanpasu_contracts::sync::{
     SyncNetwork,
 };
 use opendal::{
-    HttpTransporter, OperationContext, Operator,
+    Executor, HttpTransporter, OperationContext, Operator,
     layers::{RetryLayer, TimeoutLayer},
 };
+use opendal_executor_tokio::TokioExecutor;
 use opendal_http_transport_reqwest::ReqwestTransport;
 
 use crate::store::OpendalRemoteStore;
@@ -58,16 +59,16 @@ impl RemoteStoreFactory for OpendalStoreFactory {
         network: SyncNetwork,
     ) -> Result<Arc<dyn RemoteStore>, RemoteError> {
         let (operator, fs_root) = build(config, secrets)?;
-        let operator = if fs_root.is_some() {
-            operator
-        } else {
+        // Retry and timeout need a timer even for local stores.
+        let mut context =
+            OperationContext::new().with_executor(Executor::with(TokioExecutor::default()));
+        if fs_root.is_none() {
             let http = (self.http)(network)?;
-            operator.with_context(
-                OperationContext::new()
-                    .with_http_transport(HttpTransporter::new(ReqwestTransport::new(http))),
-            )
-        };
+            context =
+                context.with_http_transport(HttpTransporter::new(ReqwestTransport::new(http)));
+        }
         let operator = operator
+            .with_context(context)
             .layer(TimeoutLayer::new())
             .layer(RetryLayer::new().with_jitter());
         let store = OpendalRemoteStore::new(operator);
@@ -134,13 +135,19 @@ pub(crate) fn build(
             // resulting `//` addresses a different resource on a strict server.
             set("endpoint", endpoint.as_str().trim_end_matches('/'));
             set("root", &vault_root(root));
+            // Walk with Depth: 1 through SimulateLayer. Hosted servers can
+            // reject Depth: infinity with HTTP 403 or omit nested entries.
+            set("disable_depth_infinity", "true");
             if let Some(username) = username.as_deref().filter(|username| !username.is_empty()) {
                 set("username", username);
                 if let Some(password) = secret("password") {
                     set("password", password);
                 }
             }
-            network(Operator::from_iter::<services::Webdav>(pairs))
+            network(
+                Operator::from_iter::<services::Webdav>(pairs)
+                    .map(|operator| operator.layer(opendal::layers::SimulateLayer::default())),
+            )
         }
         #[cfg(feature = "s3")]
         ProviderConfig::S3 {

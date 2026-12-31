@@ -19,7 +19,7 @@ serde = { version = '1.0', features = ['derive'] }
 specta = { version = '^2.0.0-rc.28', optional = true }
 snafu = { workspace = true }
 strum = { version = '0.28', features = ['derive'] }
-tokio = { version = '1.54.1', default-features = false, features = ['sync'] }
+tokio = { version = '1.55.1', default-features = false, features = ['sync'] }
 yaml_serde = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]

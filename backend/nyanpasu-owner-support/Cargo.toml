@@ -8,5 +8,5 @@ authors.workspace = true
 
 [dependencies]
 ractor = '0.16'
-tokio = { version = '1.54.1', features = ['macros', 'rt'] }
+tokio = { version = '1.55.1', features = ['macros', 'rt'] }
 tokio-util = { version = '0.7', features = ['rt'] }

@@ -49,8 +49,17 @@ impl OpendalRemoteStore {
 #[async_trait::async_trait]
 impl RemoteStore for OpendalRemoteStore {
     fn capabilities(&self) -> RemoteCapabilities {
+        let info = self.operator.info();
+        // Some WebDAV servers ignore If-None-Match on PUT. Keep using
+        // unique commit names there to avoid overwriting another writer.
+        #[cfg(feature = "webdav")]
+        if info.scheme() == opendal::services::WEBDAV_SCHEME {
+            return RemoteCapabilities {
+                create_if_absent: false,
+            };
+        }
         RemoteCapabilities {
-            create_if_absent: self.operator.info().capability().write_with_if_not_exists,
+            create_if_absent: info.capability().write_with_if_not_exists(),
         }
     }
 

@@ -1,6 +1,5 @@
 import z from 'zod'
 import { definitionOf as importDefinitionOf } from '@/components/profile-import/import-kind'
-import { subscriptionUrlSchema } from '@/components/profile-import/subscription-url-schema'
 import { m } from '@/paraglide/messages'
 import { formatDate } from '@/utils/date'
 import { ProfileTemplate } from '@nyanpasu/query'
@@ -22,26 +21,15 @@ export const TRANSFORM_KINDS = [
 export type CreateKind =
   (typeof CONFIG_KINDS)[number] | (typeof TRANSFORM_KINDS)[number]
 
-export type CreateSource = 'remote' | 'local' | 'external'
+/** The sources of a created profile; a remote one goes through URL import. */
+export type CreateSource = 'local' | 'external'
 
 export const formSchema = z
   .object({
     kind: z.enum([...CONFIG_KINDS, ...TRANSFORM_KINDS]),
-    source: z.enum(['remote', 'local', 'external']),
+    source: z.enum(['local', 'external']),
     name: z.string(),
     desc: z.string(),
-    url: z.string(),
-    option: z.object({
-      user_agent: z.string(),
-      with_proxy: z.boolean(),
-      self_proxy: z.boolean(),
-      update_interval: z
-        .number()
-        .min(1, {
-          message: m.profile_form_option_update_interval_min_error(),
-        })
-        .nullable(),
-    }),
     fileName: z.string().nullable(),
     fileContent: z.string().nullable(),
     externalPath: z.string(),
@@ -58,17 +46,6 @@ export const formSchema = z
         })
       }
       return
-    }
-
-    if (data.source === 'remote') {
-      const url = subscriptionUrlSchema.safeParse(data.url)
-      if (!url.success) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['url'],
-          message: url.error.issues[0].message,
-        })
-      }
     }
 
     // A picker cannot be relied on to narrow the choice.
@@ -107,13 +84,6 @@ export const getDefaultValues = (
   source,
   name: '',
   desc: '',
-  url: '',
-  option: {
-    user_agent: '',
-    with_proxy: false,
-    self_proxy: false,
-    update_interval: null,
-  },
   fileName: null,
   fileContent: null,
   externalPath: '',

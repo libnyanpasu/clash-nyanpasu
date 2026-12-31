@@ -117,11 +117,13 @@ function ImportUrlSession({
     url: request.url,
     option: request.option,
     attempt: id,
-    isEditing: false,
+    // A request with no link yet starts by asking for one.
+    isEditing: !request.url,
   })
   const { url, option, attempt, isEditing } = session
 
-  const probe = useProfileUrlProbe({ url, option, attempt })
+  // Nothing downloads while the link is being typed.
+  const probe = useProfileUrlProbe(isEditing ? null : { url, option, attempt })
   const phase = importUrlPhase({
     isEditing,
     isFetching: probe.isFetching,
@@ -135,9 +137,7 @@ function ImportUrlSession({
   }
 
   if (phase.type === 'editing') {
-    return (
-      <ImportUrlEditor url={url} onSubmit={(url) => download(url, option)} />
-    )
+    return <ImportUrlEditor url={url} option={option} onSubmit={download} />
   }
 
   const link = (
@@ -159,6 +159,12 @@ function ImportUrlSession({
         probe={phase.probe}
         importing={phase.importing}
         onImported={(uid) => onClose(id, uid)}
+        // Whoever typed the link here goes back to it rather than cancelling.
+        onBack={
+          request.url
+            ? undefined
+            : () => setSession({ ...session, isEditing: true })
+        }
       >
         {link}
       </ImportUrlConfirm>

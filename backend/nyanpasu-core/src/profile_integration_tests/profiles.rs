@@ -1164,3 +1164,102 @@ async fn materialization_symlink_is_preserved_without_touching_target() {
     tasks.close();
     tasks.wait().await;
 }
+
+/// A subscription at `https://example.com/sub` whose file and quota a failed
+/// link change must keep.
+async fn saved_subscription(
+    fetcher: MockSubscriptionFetcher,
+) -> (ProfilesClient, Arc<ProfileFileService>, TempDir, TempDir) {
+    let config_dir = tempdir().unwrap();
+    let data_dir = tempdir().unwrap();
+    let paths = crate::utils::test_support::test_paths(config_dir.path(), data_dir.path());
+    let fs = Arc::new(ProfileFileService::new(paths));
+    let client = ProfilesClient::new(
+        crate::state::mutation::MutationCoordinator::isolated(),
+        Utf8PathBuf::from_path_buf(config_dir.path().join("profiles.yaml")).unwrap(),
+        fs.clone() as Arc<dyn ProfileFsPort>,
+        Arc::new(fetcher),
+        fs.clone() as Arc<dyn ProfileMaterializationPort>,
+        CancellationToken::new(),
+        &TaskTracker::new(),
+    )
+    .await
+    .unwrap();
+    let mut profiles = Profiles::default();
+    profiles.append_item(remote_config_item("r1"));
+    client.replace(profiles).await.unwrap();
+    fs.write_atomic(
+        &ManagedProfilePath::new("r1.yaml").unwrap(),
+        "proxies: [] # old\n",
+    )
+    .unwrap();
+    (client, fs, config_dir, data_dir)
+}
+
+fn with_link(url: &str) -> ProfileDefinition {
+    let mut definition = remote_config_item("r1").definition;
+    if let Some(ProfileSource::Remote { url: slot, .. }) = definition.source_mut() {
+        *slot = url::Url::parse(url).unwrap();
+    }
+    definition
+}
+
+fn saved_link(client: &ProfilesClient) -> String {
+    let snapshot = client.snapshot();
+    match snapshot.items[&ProfileId("r1".into())].definition.source() {
+        Some(ProfileSource::Remote { url, .. }) => url.to_string(),
+        _ => panic!("subscription must stay remote"),
+    }
+}
+
+#[tokio::test]
+async fn a_changed_link_that_cannot_be_downloaded_keeps_the_old_one_and_its_file() {
+    let (client, fs, _config_dir, _data_dir) =
+        saved_subscription(ok_fetch("not: a profile\n")).await;
+
+    let err = client
+        .replace_definition(
+            ProfileId("r1".into()),
+            with_link("https://new.example.com/sub"),
+        )
+        .await
+        .expect_err("a download without proxies is rejected");
+
+    assert!(matches!(err, ProfilesError::ProfileContentRejected { .. }));
+    assert_eq!(saved_link(&client), "https://example.com/sub");
+    assert_eq!(
+        fs.read(&ManagedProfilePath::new("r1.yaml").unwrap())
+            .unwrap(),
+        "proxies: [] # old\n"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_link_replaces_the_file_once_downloaded() {
+    let (client, fs, _config_dir, _data_dir) =
+        saved_subscription(ok_fetch("proxies: [] # new\n")).await;
+
+    client
+        .replace_definition(
+            ProfileId("r1".into()),
+            with_link("https://new.example.com/sub"),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(saved_link(&client), "https://new.example.com/sub");
+    assert_eq!(
+        fs.read(&ManagedProfilePath::new("r1.yaml").unwrap())
+            .unwrap(),
+        "proxies: [] # new\n"
+    );
+    assert!(
+        client.snapshot().items[&ProfileId("r1".into())]
+            .definition
+            .source()
+            .unwrap()
+            .materialized()
+            .updated_at
+            .is_some()
+    );
+}

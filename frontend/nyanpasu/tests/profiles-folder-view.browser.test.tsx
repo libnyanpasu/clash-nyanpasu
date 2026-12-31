@@ -322,8 +322,12 @@ test('the import button joins the folder', async () => {
   await view.getByRole('button', { name: m.profile_import_title() }).click()
   await view.getByRole('menuitem', { name: m.profile_source_remote() }).click()
 
-  await page.getByRole('textbox').nth(2).fill('https://example.com/other')
-  await page.getByRole('button', { name: m.common_submit() }).click()
+  await page
+    .getByRole('textbox', { name: m.profile_import_url_link_label() })
+    .fill('https://example.com/other')
+  await page
+    .getByRole('button', { name: m.profile_import_url_download() })
+    .click()
   await page
     .getByRole('button', { name: m.profile_import_url_confirm() })
     .click()

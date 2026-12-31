@@ -4,6 +4,7 @@ import { storagePreflightCommand } from './artifacts/storage-preflight.ts'
 import { changedPartsCommand } from './ci/changed-parts.ts'
 import { mockFreeDistCommand } from './frontend/mock-free-dist.ts'
 import { generateThemeWasmCommand } from './generate/theme-wasm/generate-theme-wasm.ts'
+import { bundleWindowsCommand } from './release/bundle-windows.ts'
 import { webDemoCommand } from './release/web-demo.ts'
 import {
   CliUsageError,
@@ -196,6 +197,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
     name: 'release',
     summary: 'Release preparation, packaging, signing, and updater feeds',
     commands: [
+      {
+        kind: 'command',
+        name: 'bundle-windows',
+        command: bundleWindowsCommand,
+      },
       script(
         'prepare',
         'Prepare Tauri configuration for a stable/beta release build',

@@ -9,6 +9,7 @@ import { getNyanpasuServiceInfo } from './binaries.ts'
 import { prepareCliSidecarAndCompletions, type CliBuildProfile } from './cli.ts'
 import { getEnableLoopbackInfo } from './enable-loopback.ts'
 import { resolveFixedWebview } from './fixed-webview.ts'
+import { prepareInstaller } from './installer.ts'
 import { mapArch, normalizeArch, normalizePlatform } from './platform.ts'
 import {
   formatProgressSize,
@@ -46,7 +47,7 @@ export interface Task {
   retry: number
   winOnly?: boolean
   nsisOnly?: boolean
-  fixedWebviewOnly?: boolean
+  explicitOnly?: boolean
 }
 
 export interface RunTaskOptions {
@@ -138,7 +139,7 @@ export function manifestCommand(
 }
 
 export function filterTasks<
-  T extends Pick<Task, 'name' | 'winOnly' | 'nsisOnly' | 'fixedWebviewOnly'>,
+  T extends Pick<Task, 'name' | 'winOnly' | 'nsisOnly' | 'explicitOnly'>,
 >(
   tasks: readonly T[],
   options: {
@@ -167,8 +168,7 @@ export function filterTasks<
     active = active.filter((task) => requested.has(task.name))
   } else {
     active = active.filter(
-      (task) =>
-        (!task.nsisOnly || Boolean(options.nsis)) && !task.fixedWebviewOnly,
+      (task) => (!task.nsisOnly || Boolean(options.nsis)) && !task.explicitOnly,
     )
   }
   return active
@@ -317,7 +317,14 @@ async function main(
         ),
       retry: 5,
       winOnly: true,
-      fixedWebviewOnly: true,
+      explicitOnly: true,
+    },
+    {
+      name: 'nyanpasu-installer',
+      func: ({ onProgress }) =>
+        prepareInstaller(WORKSPACE_ROOT, arch, { force, onProgress }),
+      retry: 3,
+      explicitOnly: true,
     },
     {
       name: 'nyanpasu-service',

@@ -16,9 +16,6 @@ import { signFile } from './sign-nightly-updater.ts'
 
 async function main() {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
-  const policy = policySchema.parse(
-    JSON.parse(await readFile('core-compat.json', 'utf8')),
-  )
   const nightly = process.argv.includes('--nightly')
   const channels: UpdateChannel[] = nightly ? ['nightly'] : ['beta']
   // The beta feed also serves final releases.
@@ -26,7 +23,18 @@ async function main() {
   const archives = await globby(
     'backend/target/**/bundle/**/*.{nsis.zip,app.tar.gz,AppImage.tar.gz}',
   )
+  await signCoreCompat(archives, version, channels)
+}
+
+export async function signCoreCompat(
+  archives: readonly string[],
+  version: string,
+  channels: readonly UpdateChannel[],
+) {
   if (!archives.length) throw new Error('No updater archives to bind')
+  const policy = policySchema.parse(
+    JSON.parse(await readFile('core-compat.json', 'utf8')),
+  )
   const dir = await mkdtemp(path.join(tmpdir(), 'nyanpasu-compat-'))
   try {
     const file = path.join(dir, 'policy.json')

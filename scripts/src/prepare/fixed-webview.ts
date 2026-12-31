@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
@@ -12,7 +10,7 @@ import * as path from 'node:path'
 import { runCommand } from '../shared/command.ts'
 import { buildGitHubApiHeaders } from '../shared/github.ts'
 import { pathExists } from '../shared/path-exists.ts'
-import { downloadFile } from './download.ts'
+import { downloadFile, sha256File } from './download.ts'
 import type { ResolveInfo, ResolveOptions } from './types.ts'
 import { isValidVersion } from './versions.ts'
 
@@ -130,14 +128,6 @@ export async function fetchLatestFixedWebview(
   }
   const payload: unknown = await response.json()
   return parseFixedWebviewRelease(payload, arch)
-}
-
-async function sha256File(filePath: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk)
-  }
-  return hash.digest('hex')
 }
 
 async function readVersionStamp(stampPath: string): Promise<string | null> {

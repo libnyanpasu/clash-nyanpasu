@@ -1,0 +1,43 @@
+[processes]
+preserve-running = ['nyanpasu-cli.exe']
+names = [
+  'Clash Nyanpasu.exe',
+  'clash-nyanpasu.exe',
+  'clash.exe',
+  'clash-rs.exe',
+  'clash-rs-alpha.exe',
+  'mihomo.exe',
+  'mihomo-alpha.exe',
+  'meow.exe',
+  'meow-alpha.exe',
+]
+graceful = ['Clash Nyanpasu.exe', 'clash-nyanpasu.exe']
+
+# A loopback endpoint alone cannot prove the proxy belongs to this app.
+[system-proxy]
+servers = []
+pac-url-prefixes = []
+
+[service]
+name = 'moe.elaina.nyanpasu-service'
+path = '{ProgramData}/nyanpasu-service/data/nyanpasu-service.exe'
+data-dir = '{ProgramData}/nyanpasu-service'
+
+# The installer reports storage-location.yaml and AppDir destinations.
+# Never include the CurrentUser install root in the data removal list.
+[app-data]
+dirs = [
+  '{AppData}/moe.elaina.clash.nyanpasu',
+  '{LocalAppData}/moe.elaina.clash.nyanpasu',
+  '{AppData}/Clash Nyanpasu',
+  '{LocalAppData}/Clash Nyanpasu/data',
+]
+dir-pointer = { key = 'Software\Clash Nyanpasu', value = 'AppDir' }
+
+# Desktop and Start menu shortcuts are built in. PATH and Run enable
+# the other two choices. The application registers its own protocols.
+[integrations]
+cli-path = true
+run-value = 'Clash Nyanpasu'
+protocols = ['clash', 'clash-nyanpasu']
+license-name = 'GNU GPL v3.0'

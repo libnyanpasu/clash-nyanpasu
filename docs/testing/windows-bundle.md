@@ -5,7 +5,7 @@ For each architecture and release channel, compile the application once with
 inputs select subsequent `tauri bundle` calls. Fixed packaging uses the static
 `overrides/fixed-webview2.conf.json` override after the release/nightly config.
 
-`prepare:release` and `prepare:nightly` remain shared across platforms. Windows
+`pnpm run ops release prepare` and `pnpm run ops release prepare-nightly` remain shared across platforms. Windows
 bundle selection adds no commands to `package.json` and no generated package
 marker or descriptor. Installed and portable fixed packages both place their
 runtime in `WebView2/` next to the application EXE.
@@ -60,6 +60,7 @@ custom target. This change does not publish new updates to those old fixed feeds
 
 ```sh
 pnpm run ops test release/windows-bundle
+pnpm run ops test prepare/installer release/bundle-windows release/sign-nightly-updater
 pnpm run ops test updater
 cargo test --manifest-path backend/Cargo.toml -p clash-nyanpasu --lib startup:: --locked
 ```
@@ -98,3 +99,80 @@ installer or WebView2 runtime acceptance.
 
 The workflow retains the Cargo build-directory workaround required by the pinned
 `tauri-build`.
+
+## Nightly installer candidates
+
+Nightly sets `use-nyanpasu-installer` for both Windows jobs. To test a branch,
+dispatch the Windows workflow with both `nightly` and `use-nyanpasu-installer`
+enabled. The latter defaults to false. A failed candidate step fails that
+direct test run but allows the Nightly publisher to finish. To pause candidates,
+remove the two opt-ins from `target-dev-build.yaml`.
+
+Download `nyanpasu-installer-candidates-<arch>` from the Actions run. Only
+standalone EXEs go there. Release and mirror collectors select `Clash.Nyanpasu-*`,
+so NSIS remains the sole source of public updater archives, signatures and
+core policies. Stable, WinGet, symbols and portable packages keep their current
+inputs. Never install a candidate on the build host.
+
+### Reproduce a candidate
+
+On a Windows x64 builder, follow the workflow through the single
+`tauri build --no-bundle` with `pnpm run ops release prepare-nightly --nsis`.
+Keep the prepared sidecars, resources, completions and generated Nightly config.
+Run from the repository root, omitting the fixed runtime step for standard only.
+
+```sh
+pnpm run prepare:check --only nyanpasu-installer --arch x86_64
+pnpm run prepare:check --only fixed-webview --arch x86_64
+pnpm run ops release bundle-windows --arch x86_64 --app-dir backend/target/release --bundle-type both
+```
+
+For ARM64 use `aarch64`, the matching sidecars and
+`backend/target/aarch64-pc-windows-msvc/release`. The installer task also
+supports an x64 Linux host with prebuilt Windows inputs. It downloads the
+public release without credentials. Both preparation and packaging verify
+the pinned SHA256SUMS file, the target stub, the host bundler and the Microsoft
+WebView2 bootstrapper, including cached copies. Use `--force` on preparation
+to refresh the cache. When bumping the tool version, update the SHA256SUMS
+digest in `scripts/src/prepare/installer.ts` from the same reviewed release.
+
+| Output under `backend/tauri/tmp/`           | WebView2                  | VC++ when required |
+| ------------------------------------------- | ------------------------- | ------------------ |
+| `installer-candidates/<arch>/` standard EXE | Embedded bootstrapper     | Download           |
+| `installer-candidates/<arch>/` fixed EXE    | Bundled runtime           | Embedded           |
+| `installer-updaters/<arch>/` test ZIP       | Matches installed variant | Download           |
+
+For an **isolated** feed, repeat the packaging command with `--signed-updater`
+and supply the Tauri signing key and password in the test environment. Use
+a matching test public key and isolated endpoints in the test clients.
+This produces one v1-compatible `.nsis.zip` per selected target, its `.sig`
+and `.core-compat.json`. Both signatures bind the root package version
+including the Nightly hash. Verify the policy's channel, target and archive
+SHA-256. Never merge these directories with the public assets.
+
+### Migration acceptance in disposable Windows VMs
+
+Run all eight combinations of x64/ARM64, standard/fixed and
+CurrentUser/AllUsers. Take snapshots before each destructive test.
+
+1. Install the previous NSIS version. Record installation path, uninstall hive,
+   shortcuts, PATH, Run entry, protocol handlers, service state and data locations.
+   Also test a clean install. Check that desktop, Start menu and CLI PATH default
+   on interactively, autostart off, and unattended fresh installs omit PATH.
+2. Deliver candidate 1 via the isolated feed. Test `/S`, `/P /UPDATE`, `/NS`,
+   `/R /ARGS` with quoting, and a final `/D=` on fresh installs. Verify one
+   restart, the same scope, directory and variant, all five sidecars and three
+   resource trees. Exercise same-version repair, downgrade rejection, conflicting
+   hives, WiX, alternate-admin UAC and cancelled elevation.
+3. Update to candidate 2 while CLI MCP and HTTP sessions are active. Check
+   process survival and replacement, deleted shortcuts, conflicting PATH
+   switches, `CliInPath` absent/0/1 against PATH present/absent, and long
+   non-ASCII paths. Test missing runtimes, slow WebView2 downloads, offline
+   fixed setup, reboot requests, disk exhaustion and interrupted writes.
+4. Uninstall with and without data deletion. Preserve relocated directories
+   referenced by `storage-location.yaml` or `AppDir`, reparse targets, shared
+   services, third-party protocols and proxy settings. Test stopped, running
+   and denied service removal, rollback before commit and repair after commit.
+   Check that no owned privileged service is stranded.
+5. Reject bad signatures, versions, targets and archive digests. Rehearse
+   withdrawing the test feed and shipping a higher-version repair package.

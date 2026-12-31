@@ -10,9 +10,24 @@ use std::{fs, path::Path};
 use nyanpasu_contracts::sync::SyncSettings;
 use snafu::{ResultExt as _, Snafu};
 
+/// Bind cached observations to the endpoint even if the settings write and
+/// the independent status write are interrupted between stores.
+pub(super) fn fingerprint(
+    provider: &nyanpasu_contracts::sync::ProviderConfig,
+    network: nyanpasu_contracts::sync::SyncNetwork,
+) -> Option<String> {
+    use sha2::{Digest as _, Sha256};
+    let bytes = serde_json::to_vec(&(provider, network)).ok()?;
+    Some(hex::encode(Sha256::digest(bytes)))
+}
+
 #[derive(Debug, Snafu)]
 #[snafu(visibility(pub))]
 pub enum SettingsError {
+    #[snafu(display(
+        "sync endpoints must be base URLs without authentication or query parameters"
+    ))]
+    UnsafeEndpoint,
     #[snafu(display("failed to read the sync settings"))]
     Read { source: std::io::Error },
     #[snafu(display("the sync settings are not valid YAML"))]
@@ -55,6 +70,9 @@ impl SyncSettingsStore for FileSyncSettingsStore {
     }
 
     fn save(&self, settings: &SyncSettings) -> Result<(), SettingsError> {
+        if !settings.has_safe_endpoints() {
+            return Err(SettingsError::UnsafeEndpoint);
+        }
         let parent = self.path.parent().ok_or_else(|| SettingsError::Write {
             source: std::io::Error::other("sync settings path has no parent"),
         })?;

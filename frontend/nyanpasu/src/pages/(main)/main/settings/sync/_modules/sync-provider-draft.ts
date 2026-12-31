@@ -7,6 +7,7 @@ import type {
   SyncSecrets,
   SyncSettingsView,
 } from '@nyanpasu/rpc/types'
+import { displayEndpoint } from './sync-location'
 
 export type SyncProviderValues = {
   kind: ProviderKind
@@ -46,7 +47,7 @@ export function useSyncProviderDraft(
         : (kinds[0] ?? 'webdav')),
   )
   const [endpoint, setEndpoint] = useState(
-    initial?.endpoint ?? webdav?.endpoint ?? s3?.endpoint ?? '',
+    initial?.endpoint ?? displayEndpoint(webdav?.endpoint ?? s3?.endpoint),
   )
   const [root, setRoot] = useState(initial?.root ?? saved?.root ?? '')
   const [username, setUsername] = useState(
@@ -137,8 +138,16 @@ export type SyncProviderProblems = Partial<
   Record<SyncProblemField, SyncFieldProblem>
 >
 
-const isHttpAddress = (value: string) =>
-  /^https?:\/\//i.test(value) && URL.canParse(value)
+const isHttpAddress = (value: string) => {
+  if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false
+  const url = new URL(value)
+  return (
+    !url.username &&
+    !url.password &&
+    !url.href.includes('?') &&
+    !url.href.includes('#')
+  )
+}
 
 /**
  * What the chosen kind still lacks to be able to connect. A blank secret is

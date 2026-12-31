@@ -135,7 +135,12 @@ function SyncSettings() {
           <SyncSnapshotsSection />
         </>
       ) : (
-        <SyncSetupSection view={view} />
+        <>
+          {!!view.settings.replicas?.length && (
+            <SyncStorageSection view={view} />
+          )}
+          <SyncSetupSection key={view.settings.primary_id} view={view} />
+        </>
       )}
     </div>
   )

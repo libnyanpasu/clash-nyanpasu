@@ -318,7 +318,9 @@ export function SyncConnectionTestResult({
 
 export function SyncConnectionTestButton({
   test,
+  disabled,
 }: {
+  disabled?: boolean
   test: ReturnType<typeof useSyncConnectionTest>
 }) {
   const handleTest = useLockFn(test.run)
@@ -326,7 +328,7 @@ export function SyncConnectionTestButton({
   return (
     <Button
       loading={test.testing}
-      disabled={test.testing}
+      disabled={disabled || test.testing}
       onClick={handleTest}
       data-slot="sync-connection-test"
     >

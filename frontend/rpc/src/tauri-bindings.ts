@@ -2290,6 +2290,10 @@ export type SyncError_Deserialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -2308,6 +2312,10 @@ export type SyncError_Serialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -2415,6 +2423,7 @@ export type SyncTargetStatus_Deserialize = {
   head?: SyncHead | null
   last_success_at?: number | null
   last_error?: SyncError_Deserialize | null
+  connection_error?: SyncError_Deserialize | null
   /**  Identity of the last verified copy, independent of a connection test. */
   copied_commit?: string | null
 }
@@ -2424,6 +2433,7 @@ export type SyncTargetStatus_Serialize = {
   head: SyncHead | null
   last_success_at: number | null
   last_error: SyncError_Serialize | null
+  connection_error?: SyncError_Serialize
   /**  Identity of the last verified copy, independent of a connection test. */
   copied_commit: string | null
 }

@@ -1250,7 +1250,14 @@ fn ipc_domains_and_envelope(present: bool) {
     use crate::error::{IpcError, IpcErrorKind, application_error};
     macro_rules! domains {
         ($($variant:ident => $fixtures:ident),* $(,)?) => {
+            use nyanpasu_runtime_values::sync::SyncError;
             let mut kinds = vec![IpcErrorKind::Unknown];
+            for error in [SyncError::UnsafeEndpoint, SyncError::DuplicateStorage, SyncError::ReplicaIncomplete, SyncError::ReplicaDiverged] {
+                kinds.push(IpcErrorKind::Sync(Box::new(error.clone())));
+                let ipc: IpcError = nyanpasu_core::sync::SyncFailure::InvalidTarget {error: error.clone()}.into();
+                let payload = receive::<received::IpcError>(&ipc);
+                assert_eq!(payload["kind"]["error"], serde_json::to_value(error).unwrap());
+            }
             $(
                 for error in $fixtures(present) {
                     kinds.push(IpcErrorKind::$variant(Box::new(error)));
@@ -1272,6 +1279,7 @@ fn ipc_domains_and_envelope(present: bool) {
                 // The same list builds fixtures and covers the application's domain enum.
                 match &kind {
                     IpcErrorKind::Unknown
+                    | IpcErrorKind::Sync(_)
                     | IpcErrorKind::Public(_)
                     $(| IpcErrorKind::$variant(_))* => {}
                 }

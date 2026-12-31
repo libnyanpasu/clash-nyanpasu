@@ -93,22 +93,28 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     if (!enabled) return
     let disposed = false
     let unlisten: (() => void) | undefined
-    const refresh = () =>
+    const refresh = (headChanged: boolean) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: SYNC_CONFLICTS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: SYNC_SNAPSHOTS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: SYNC_DEVICES_QUERY_KEY }),
+        headChanged &&
+          queryClient.invalidateQueries({ queryKey: SYNC_DEVICES_QUERY_KEY }),
       ]).catch((error: unknown) =>
         console.error('failed to refresh sync state:', error),
       )
     api.events.syncStatusChangedEvent
       .listen(({ payload }) => {
         if (disposed) return
-        queryClient.setQueryData<SyncStatus>(
+        const previous = queryClient.getQueryData<SyncStatus>(
           SYNC_STATUS_QUERY_KEY,
-          (previous) => acceptSyncStatus(previous, payload),
         )
-        refresh().catch(() => undefined)
+        if (acceptSyncStatus(previous, payload) !== payload) return
+        queryClient.setQueryData(SYNC_STATUS_QUERY_KEY, payload)
+        const headChanged =
+          previous?.head?.generation !== payload.head?.generation ||
+          previous?.head?.created_at !== payload.head?.created_at ||
+          previous?.head?.device_name !== payload.head?.device_name
+        refresh(headChanged).catch(() => undefined)
       })
       .then((stop) => {
         if (disposed) stop()
@@ -139,16 +145,27 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   const requireEnabled = () => {
     if (!enabled) throw new Error('Configuration sync requires the desktop app')
   }
-  const refreshAll = () =>
+  const refreshLocal = () =>
     Promise.all(
       [
         SYNC_STATUS_QUERY_KEY,
         SYNC_SETTINGS_QUERY_KEY,
         SYNC_CONFLICTS_QUERY_KEY,
         SYNC_SNAPSHOTS_QUERY_KEY,
-        SYNC_DEVICES_QUERY_KEY,
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     )
+
+  const refreshPrimary = () =>
+    Promise.all([
+      refreshLocal(),
+      queryClient.invalidateQueries({ queryKey: SYNC_DEVICES_QUERY_KEY }),
+    ])
+
+  const refreshTargets = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: SYNC_STATUS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: SYNC_SETTINGS_QUERY_KEY }),
+    ])
 
   const saveReplica = useMutation({
     mutationFn: async (input: {
@@ -167,7 +184,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
         input.secrets,
       )
     },
-    onSettled: refreshAll,
+    onSettled: refreshTargets,
   })
 
   const replicaAction = useMutation({
@@ -190,7 +207,8 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
           return await api.removeSyncReplica(id)
       }
     },
-    onSettled: refreshAll,
+    onSettled: (_, error, { action }) =>
+      action === 'promote' && !error ? refreshPrimary() : refreshTargets(),
   })
 
   const configure = useMutation({
@@ -201,7 +219,15 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       requireEnabled()
       return await api.configureSync(input.settings, input.secrets)
     },
-    onSettled: refreshAll,
+    onSettled: (_, error, input) => {
+      const previous = settings.data?.settings
+      const changed =
+        previous?.network !== input.settings.network ||
+        JSON.stringify(previous?.provider) !==
+          JSON.stringify(input.settings.provider) ||
+        input.secrets !== null
+      return !error && changed ? refreshPrimary() : refreshLocal()
+    },
   })
 
   const testConnection = useMutation({
@@ -219,7 +245,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       requireEnabled()
       return await api.enableSync(strategy)
     },
-    onSettled: refreshAll,
+    onSettled: refreshLocal,
   })
 
   const disable = useMutation({
@@ -227,7 +253,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       requireEnabled()
       return await api.disableSync()
     },
-    onSettled: refreshAll,
+    onSettled: refreshLocal,
   })
 
   const syncNow = useMutation({
@@ -243,7 +269,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
         approval?.strategy ?? null,
       )
     },
-    onSettled: refreshAll,
+    onSettled: refreshLocal,
   })
 
   const resolveConflicts = useMutation({
@@ -251,7 +277,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       requireEnabled()
       return await api.resolveSyncConflicts(resolutions)
     },
-    onSettled: refreshAll,
+    onSettled: refreshLocal,
   })
 
   const restoreSnapshot = useMutation({
@@ -259,7 +285,7 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       requireEnabled()
       return await api.restoreSyncSnapshot(snapshotId)
     },
-    onSettled: refreshAll,
+    onSettled: refreshLocal,
   })
 
   return {

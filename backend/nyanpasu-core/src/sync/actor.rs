@@ -124,6 +124,8 @@ pub enum SyncFailure {
     Unauthorized,
     #[snafu(display("the vault was written by a newer application"))]
     VaultTooNew { found: u32, supported: u32 },
+    #[snafu(display("the sync storage target cannot be used"))]
+    InvalidTarget { error: SyncError },
     #[snafu(display("sync requires confirmation on this device"))]
     Confirmation { review: SyncError },
     #[snafu(display("sync failed: {reason}"))]
@@ -153,7 +155,7 @@ pub(super) struct State {
     ports: SyncPorts,
     tasks: tokio_util::task::TaskTracker,
     actor: ActorRef<Message>,
-    mirrors: BTreeMap<String, (super::commit::CommitId, CancellationToken)>,
+    mirrors: BTreeMap<String, replicas::CopyTask>,
     /// Publishes committed settings so the facade can follow them.
     settings_tx: tokio::sync::watch::Sender<SyncSettings>,
     settings: SyncSettings,
@@ -375,6 +377,15 @@ impl SyncActor {
         settings: SyncSettings,
         secrets: ProviderSecrets,
     ) -> Result<Arc<dyn RemoteStore>, SyncFailure> {
+        if settings
+            .provider
+            .as_ref()
+            .is_some_and(|p| !p.has_safe_endpoint())
+        {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || open_store(&adapters, &settings, &secrets)).await,
         )
@@ -524,6 +535,11 @@ impl SyncActor {
         provider: Option<&ProviderConfig>,
         secrets: Option<ProviderSecrets>,
     ) -> Result<(), SyncFailure> {
+        if !settings.has_safe_endpoints() {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
         let settings_target_is_primary = provider == settings.provider.as_ref();
         let same_target = Self::same_credential_target(saved_provider, provider);
         let saved_provider_uses_credentials = Self::credential_key(saved_provider).is_some();
@@ -589,7 +605,10 @@ impl SyncActor {
             })
             .await,
         )?;
-        if settings.provider != state.settings.provider {
+        if settings.provider != state.settings.provider
+            || settings.network != state.settings.network
+        {
+            state.status.targets.remove(&settings.primary_id);
             state.status.head = None;
             state.status.last_success_at = None;
             state.status.last_changes = None;
@@ -633,9 +652,17 @@ impl SyncActor {
                 replica_credentials.push(target.id.clone());
             }
         }
+        let mut settings = state.settings.clone();
+        for provider in settings
+            .provider
+            .iter_mut()
+            .chain(settings.replicas.iter_mut().map(|r| &mut r.provider))
+        {
+            provider.redact_endpoint();
+        }
         Ok(SettingsReply {
             replica_credentials,
-            settings: state.settings.clone(),
+            settings,
             credentials_present,
             provider_kinds: provider_kinds(state.adapters.as_ref()),
         })
@@ -652,6 +679,23 @@ impl Actor for SyncActor {
         actor: ActorRef<Self::Msg>,
         args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
+        let settings = args.settings.clone();
+        let saved = args.ports.settings.clone();
+        let secrets = args.ports.secrets.clone();
+        nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || {
+                // Never sweep credentials using the disabled fallback for unreadable settings.
+                if saved.load().is_ok_and(|current| current == settings) {
+                    let active = std::iter::once(settings.primary_id)
+                        .chain(settings.replicas.into_iter().map(|r| r.id))
+                        .collect::<Vec<_>>();
+                    if secrets.retain_targets(&active).is_err() {
+                        tracing::warn!("could not clear all unused sync credential slots");
+                    }
+                }
+            })
+            .await,
+        );
         let state_store = Arc::clone(&args.ports.state);
         let mut loaded = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || state_store.load()).await,
@@ -682,16 +726,30 @@ impl Actor for SyncActor {
                 .filter(|conflict| conflict.resolution.is_none())
                 .count() as u32;
             status.targets = std::mem::take(&mut loaded.meta.targets);
+            let versions = replicas::fingerprints(&args.settings);
             status.targets.retain(|id, _| {
-                args.settings.replicas.iter().any(|target| &target.id == id)
-                    || id == &args.settings.primary_id
+                versions
+                    .get(id)
+                    .is_some_and(|version| loaded.meta.target_fingerprints.get(id) == Some(version))
             });
-            if loaded.meta.primary_id == args.settings.primary_id {
+            if loaded.meta.primary_id == args.settings.primary_id
+                && versions
+                    .get(&args.settings.primary_id)
+                    .is_some_and(|version| {
+                        loaded.meta.primary_fingerprint.as_ref() == Some(version)
+                    })
+            {
                 status.last_success_at = loaded.meta.last_success_at;
                 status.head = loaded.meta.last_head.take();
             } else if let Some(primary) = status.targets.get(&args.settings.primary_id) {
                 status.last_success_at = primary.last_success_at;
                 status.head.clone_from(&primary.head);
+            } else if loaded.meta.primary_fingerprint.is_none()
+                && loaded.meta.primary_id.is_empty()
+                && args.settings.primary_id.is_empty()
+            {
+                // Legacy single-provider baselines recorded only a timestamp.
+                status.last_success_at = loaded.meta.last_success_at;
             }
         }
         let conflicts = loaded.map(|loaded| loaded.conflicts).unwrap_or_default();
@@ -737,17 +795,14 @@ impl Actor for SyncActor {
                 let _ = reply.send(Self::test_replica(state, &id).await);
             }
             Message::Mirror(id, reply) => {
-                let _ = reply.send(Self::mirror_now(state, &id).await);
+                Self::mirror_now(state, &id, reply).await;
             }
             Message::Promote(id, reply) => {
                 let _ = reply.send(Self::promote(state, &id).await);
             }
             Message::Mirrored { id, cancel, result } => {
                 if !cancel.is_cancelled() {
-                    state.mirrors.remove(&id);
-                    if let Err(error) = state.record(&id, result).await {
-                        tracing::warn!(%id, %error, "sync mirror failed");
-                    }
+                    state.complete_copy(&id, result).await;
                 }
             }
             Message::Status(reply) => {
@@ -766,14 +821,21 @@ impl Actor for SyncActor {
             } => {
                 if settings.primary_id != state.settings.primary_id
                     || (!state.settings.replicas.is_empty() && settings.provider.is_none())
-                    || state
-                        .settings
-                        .replicas
-                        .iter()
-                        .any(|target| Some(&target.provider) == settings.provider.as_ref())
                 {
                     let _ = reply.send(Err(SyncFailure::Confirmation {
                         review: SyncError::PlanChanged,
+                    }));
+                    return Ok(());
+                }
+                if settings.provider.as_ref().is_some_and(|provider| {
+                    state
+                        .settings
+                        .replicas
+                        .iter()
+                        .any(|target| target.provider.same_location(provider))
+                }) {
+                    let _ = reply.send(Err(SyncFailure::InvalidTarget {
+                        error: SyncError::DuplicateStorage,
                     }));
                     return Ok(());
                 }
@@ -985,6 +1047,12 @@ impl Actor for SyncActor {
 
 fn to_failure(error: &CycleError) -> SyncFailure {
     match error {
+        CycleError::ReplicaIncomplete => SyncFailure::InvalidTarget {
+            error: SyncError::ReplicaIncomplete,
+        },
+        CycleError::ReplicaDiverged => SyncFailure::InvalidTarget {
+            error: SyncError::ReplicaDiverged,
+        },
         CycleError::PlanChanged => SyncFailure::Confirmation {
             review: SyncError::PlanChanged,
         },
@@ -1012,7 +1080,7 @@ fn to_failure(error: &CycleError) -> SyncFailure {
         },
         CycleError::Remote { source } => match source {
             RemoteError::Unauthorized { .. } => SyncFailure::Unauthorized,
-            RemoteError::Unavailable { .. } => SyncFailure::Unreachable,
+            RemoteError::Unavailable { .. } | RemoteError::Other { .. } => SyncFailure::Unreachable,
             RemoteError::Unsupported { .. } => SyncFailure::Unsupported,
             other => SyncFailure::failed(other),
         },
@@ -1034,7 +1102,9 @@ fn describe(error: &(dyn std::error::Error + 'static)) -> String {
 
 fn to_error(failure: &SyncFailure) -> SyncError {
     match failure {
-        SyncFailure::Confirmation { review } => review.clone(),
+        SyncFailure::InvalidTarget { error: review } | SyncFailure::Confirmation { review } => {
+            review.clone()
+        }
         SyncFailure::Unauthorized => SyncError::Unauthorized,
         SyncFailure::Unreachable | SyncFailure::Unsupported | SyncFailure::NotConfigured => {
             SyncError::Unreachable

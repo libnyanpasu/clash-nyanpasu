@@ -16,10 +16,10 @@ import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
+import { describeSyncError } from '@/utils/sync-error'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSync } from '@nyanpasu/query'
 import type { JoinStrategy, SyncError } from '@nyanpasu/rpc/types'
-import { describeSyncError } from './sync-labels'
 import { SyncJoinField } from './sync-policy-field'
 
 type Review = Extract<

@@ -10,6 +10,7 @@ import type { SyncProviderValues } from '../sync/_modules/sync-provider-draft'
 
 /** What the first sync setup form holds before sync is on. */
 export type SyncSetupDraft = SyncProviderValues & {
+  primaryId?: string
   deviceName: string
   policy: ConflictPolicy
 }

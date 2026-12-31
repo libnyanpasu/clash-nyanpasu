@@ -30,6 +30,7 @@ import { getLocale } from '@/paraglide/runtime'
 import { formatError } from '@/utils'
 import { formatRelativeTime } from '@/utils/date'
 import { message } from '@/utils/notification'
+import { describeSyncError } from '@/utils/sync-error'
 import { useLockFn } from '@nyanpasu/hooks'
 import type { useSync } from '@nyanpasu/query'
 import type {
@@ -46,11 +47,7 @@ import {
   SyncConnectionFields,
   SyncProviderChoice,
 } from './sync-connection'
-import {
-  describeSyncError,
-  SYNC_NETWORK_LABELS,
-  SYNC_PROVIDER_LABELS,
-} from './sync-labels'
+import { SYNC_NETWORK_LABELS, SYNC_PROVIDER_LABELS } from './sync-labels'
 import { describeLocation } from './sync-location'
 import {
   findProviderProblems,
@@ -106,7 +103,11 @@ export function TargetDetails({
         {last != null && (
           <span>
             {m.settings_sync_last_synced({
-              time: formatRelativeTime(last * 1000, now, getLocale()),
+              time: formatRelativeTime(
+                last * 1000,
+                Math.max(now, last * 1000),
+                getLocale(),
+              ),
             })}
           </span>
         )}
@@ -115,6 +116,11 @@ export function TargetDetails({
           <span className="text-tertiary">{m.settings_sync_behind()}</span>
         )}
       </span>
+      {status && 'connection_error' in status && status.connection_error && (
+        <span className="text-error text-sm" role="status">
+          {describeSyncError(status.connection_error)}
+        </span>
+      )}
       {status && !('availability' in status) && status.last_error && (
         <span className="text-error text-sm" role="status">
           {describeSyncError(status.last_error)}
@@ -159,11 +165,7 @@ function ReplicaForm({ target, view, save }: EditorProps) {
   })
 
   return (
-    <DialogContent
-      surfaceClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
-      dismissible={!save.isPending}
-      data-slot="sync-replica-editor"
-    >
+    <>
       <DialogHeader>
         <DialogTitle>
           {target
@@ -211,14 +213,13 @@ function ReplicaForm({ target, view, save }: EditorProps) {
           {m.settings_sync_save()}
         </Button>
       </DialogFooter>
-    </DialogContent>
+    </>
   )
 }
 
 export function ReplicaEditor(props: EditorProps) {
-  const [open, setOpen] = useState(false)
   return (
-    <Modal open={open} onOpenChange={setOpen}>
+    <Modal>
       <ModalTrigger asChild>
         <Button
           disabled={props.save.isPending}
@@ -230,7 +231,14 @@ export function ReplicaEditor(props: EditorProps) {
             : m.settings_sync_add_target()}
         </Button>
       </ModalTrigger>
-      {open && <ReplicaForm {...props} />}
+
+      <DialogContent
+        surfaceClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
+        dismissible={!props.save.isPending}
+        data-slot="sync-replica-editor"
+      >
+        <ReplicaForm {...props} />
+      </DialogContent>
     </Modal>
   )
 }
@@ -247,6 +255,10 @@ function Confirmation({
   operation,
 }: Pick<RowProps, 'target' | 'action'> & { operation: 'promote' | 'remove' }) {
   const { setOpen } = useModal()
+  const pending =
+    action.isPending &&
+    action.variables.id === target.id &&
+    action.variables.action === operation
   const promote = operation === 'promote'
   const title = promote
     ? m.settings_sync_promote()
@@ -260,10 +272,7 @@ function Confirmation({
     }
   })
   return (
-    <DialogContent
-      dismissible={!action.isPending}
-      data-slot="sync-replica-confirmation"
-    >
+    <DialogContent dismissible={!pending} data-slot="sync-replica-confirmation">
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
@@ -278,13 +287,11 @@ function Confirmation({
         </p>
       </DialogBody>
       <DialogFooter>
-        <DialogClose disabled={action.isPending}>
-          {m.common_cancel()}
-        </DialogClose>
+        <DialogClose disabled={pending}>{m.common_cancel()}</DialogClose>
         <Button
           variant="flat"
-          disabled={action.isPending}
-          loading={action.isPending}
+          disabled={pending}
+          loading={pending}
           onClick={handleConfirm}
           data-slot="sync-replica-confirm"
         >
@@ -311,7 +318,12 @@ export function ReplicaRow({ target, view, save, status, action }: RowProps) {
   })
   const busy = action.isPending && action.variables.id === target.id
   return (
-    <Item className="flex-col items-stretch" data-slot="sync-replica">
+    <Item
+      className="flex-col items-stretch"
+      data-slot="sync-replica"
+      role="group"
+      aria-label={`${ROLES[target.role]()} · ${describeLocation(target.provider)}`}
+    >
       <div
         className="flex min-w-0 items-center gap-3"
         data-slot="sync-replica-overview"
@@ -338,7 +350,9 @@ export function ReplicaRow({ target, view, save, status, action }: RowProps) {
         className="flex flex-wrap items-center gap-1"
         data-slot="sync-replica-actions"
       >
-        <ReplicaEditor target={target} view={view} save={save} />
+        {view.settings.enabled && (
+          <ReplicaEditor target={target} view={view} save={save} />
+        )}
         <Button
           disabled={action.isPending}
           loading={busy && action.variables.action === 'test'}
@@ -347,19 +361,23 @@ export function ReplicaRow({ target, view, save, status, action }: RowProps) {
         >
           {m.settings_sync_test_connection()}
         </Button>
-        <Button
-          variant="stroked"
-          disabled={action.isPending}
-          loading={busy && action.variables.action === 'mirror'}
-          onClick={() => handleAction('mirror')}
-          data-slot="sync-replica-copy"
-        >
-          {m.settings_sync_copy_now()}
-        </Button>
+        {view.settings.enabled && (
+          <Button
+            variant="stroked"
+            disabled={action.isPending}
+            loading={busy && action.variables.action === 'mirror'}
+            onClick={() => handleAction('mirror')}
+            data-slot="sync-replica-copy"
+          >
+            {m.settings_sync_copy_now()}
+          </Button>
+        )}
         <Modal>
           <ModalTrigger asChild>
             <Button
-              disabled={action.isPending}
+              disabled={
+                action.isPending && action.variables.action !== 'mirror'
+              }
               data-slot="sync-replica-promote"
             >
               {m.settings_sync_promote()}

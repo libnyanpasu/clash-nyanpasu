@@ -54,7 +54,11 @@ const FIELD_LABELS = {
 export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
   const sync = useSync()
   const kept = useKeptSyncSetupDraft()
-  const [initial] = useState(() => kept?.current)
+  const [initial] = useState(() =>
+    kept?.current?.primaryId === view.settings.primary_id
+      ? kept?.current
+      : null,
+  )
   const draft = useSyncProviderDraft(view, initial)
   const [deviceName, setDeviceName] = useState(
     initial?.deviceName ?? view.settings.device_name,
@@ -70,7 +74,12 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
 
   useEffect(() => {
     if (kept) {
-      kept.current = { ...draft.values, deviceName, policy }
+      kept.current = {
+        ...draft.values,
+        primaryId: view.settings.primary_id,
+        deviceName,
+        policy,
+      }
     }
   })
 

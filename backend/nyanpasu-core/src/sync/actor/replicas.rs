@@ -25,6 +25,44 @@ fn changed() -> SyncFailure {
     }
 }
 
+pub(super) fn fingerprints(settings: &SyncSettings) -> std::collections::BTreeMap<String, String> {
+    let primary = settings
+        .provider
+        .iter()
+        .map(|p| (&settings.primary_id, p, settings.network));
+    let replicas = settings
+        .replicas
+        .iter()
+        .map(|r| (&r.id, &r.provider, r.network));
+    primary
+        .chain(replicas)
+        .filter_map(|(id, provider, network)| {
+            crate::sync::settings::fingerprint(provider, network).map(|hash| (id.clone(), hash))
+        })
+        .collect()
+}
+
+type CopyReply = ractor::RpcReplyPort<Result<(), SyncFailure>>;
+
+pub(super) struct CopyTask {
+    commit: CommitId,
+    cancel: tokio_util::sync::CancellationToken,
+    replies: Vec<CopyReply>,
+}
+
+impl CopyTask {
+    fn finish(self, result: Result<(), SyncFailure>) {
+        for reply in self.replies {
+            let _ = reply.send(result.clone());
+        }
+    }
+
+    fn cancel(self) {
+        self.cancel.cancel();
+        self.finish(Err(changed()));
+    }
+}
+
 impl State {
     fn replica(&self, id: &str) -> Result<&SyncReplica, SyncFailure> {
         self.settings
@@ -35,14 +73,14 @@ impl State {
     }
 
     fn cancel(&mut self, id: &str) {
-        if let Some((_, cancel)) = self.mirrors.remove(id) {
-            cancel.cancel();
+        if let Some(task) = self.mirrors.remove(id) {
+            task.cancel();
         }
     }
 
     pub(super) fn cancel_all(&mut self) {
-        for (_, cancel) in std::mem::take(&mut self.mirrors).into_values() {
-            cancel.cancel();
+        for task in std::mem::take(&mut self.mirrors).into_values() {
+            task.cancel();
         }
     }
 
@@ -56,10 +94,12 @@ impl State {
     async fn save_targets(&self) -> Result<(), SyncFailure> {
         let store = self.ports.state.clone();
         let targets = self.status.targets.clone();
+        let versions = fingerprints(&self.settings);
         blocking::join(
             tokio::task::spawn_blocking(move || {
                 let mut state = store.load()?;
                 state.meta.targets = targets;
+                state.meta.target_fingerprints = versions;
                 store.save_baseline(&state.meta, &state.baseline, &state.baseline_documents)
             })
             .await,
@@ -67,43 +107,40 @@ impl State {
         .map_err(|error| SyncFailure::failed(&error))
     }
 
-    pub(super) async fn record(
+    pub(super) async fn complete_copy(
         &mut self,
         id: &str,
         result: Result<CommitManifest, SyncFailure>,
-    ) -> Result<(), SyncFailure> {
-        let head = result.as_ref().ok().map(status::summarize_head);
-        self.observe(id, result.map(|commit| (head, Some(commit.id.to_string()))))
-            .await
-    }
-
-    async fn observe(
-        &mut self,
-        id: &str,
-        result: Result<
-            (
-                Option<nyanpasu_runtime_values::sync::SyncHead>,
-                Option<String>,
-            ),
-            SyncFailure,
-        >,
-    ) -> Result<(), SyncFailure> {
+    ) {
+        let Some(task) = self.mirrors.remove(id) else {
+            return;
+        };
         let target = self.status.targets.entry(id.to_owned()).or_default();
-        let result = result.map(|(head, copied)| {
-            if target.head != head {
-                target.copied_commit = None;
-            }
-            target.head = head;
-            if let Some(commit) = copied {
-                target.copied_commit = Some(commit);
-                target.last_success_at = Some(clock::now_unix());
-            }
+        target.copied_commit = None;
+        let result = result.map(|commit| {
+            target.head = Some(status::summarize_head(&commit));
+            target.copied_commit = Some(commit.id.to_string());
+            target.last_success_at = Some(clock::now_unix());
+            target.connection_error = None;
         });
         target.last_error = result.as_ref().err().map(super::to_error);
+        let result = self.save_observation(id, result).await;
+        if let Err(error) = &result {
+            tracing::warn!(%id, %error, "sync mirror failed");
+        }
+        task.finish(result);
+    }
+
+    async fn save_observation(
+        &mut self,
+        id: &str,
+        result: Result<(), SyncFailure>,
+    ) -> Result<(), SyncFailure> {
         let saved = self.save_targets().await;
         if let Err(error) = &saved
             && let Some(target) = self.status.targets.get_mut(id)
         {
+            target.copied_commit = None;
             target.last_error = Some(super::to_error(error));
         }
         self.publish();
@@ -125,14 +162,14 @@ impl SyncActor {
             .provider
             .as_ref()
             .ok_or(SyncFailure::NotConfigured)?;
-        if primary == &provider
-            || state
-                .settings
-                .replicas
-                .iter()
-                .any(|target| Some(&target.id) != id.as_ref() && target.provider == provider)
+        if primary.same_location(&provider)
+            || state.settings.replicas.iter().any(|target| {
+                Some(&target.id) != id.as_ref() && target.provider.same_location(&provider)
+            })
         {
-            return Err(changed());
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::DuplicateStorage,
+            });
         }
         let mut settings = state.settings.clone();
         let previous = id
@@ -151,16 +188,31 @@ impl SyncActor {
         } else {
             settings.replicas.push(next);
         }
+        let saved = previous.as_ref().map(|t| &t.provider);
+        if !provider.has_safe_endpoint() {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
+        if saved.is_some()
+            && !Self::same_credential_target(saved, Some(&provider))
+            && let Some(key) = Self::credential_key(Some(&provider))
+            && secrets.as_ref().and_then(|s| s.get(key)).is_none()
+        {
+            return Err(SyncFailure::Unauthorized);
+        }
         let slot = Self::slot(state, &id)?;
         state.cancel(&id);
-        let saved = previous.as_ref().map(|t| &t.provider);
-        Self::persist(state, settings, slot, saved, Some(&provider), secrets).await?;
-        if saved != Some(&provider) {
+        let result = Self::persist(state, settings, slot, saved, Some(&provider), secrets).await;
+        if previous.as_ref() != state.settings.replicas.iter().find(|r| r.id == id)
+            && (saved != Some(&provider) || previous.as_ref().is_some_and(|r| r.network != network))
+        {
             state.status.targets.remove(&id);
             if let Err(error) = state.save_targets().await {
                 tracing::warn!(%error, "could not reset replica status");
             }
         }
+        result?;
         state.publish();
         Self::publish_settings(state);
         Ok(())
@@ -176,12 +228,17 @@ impl SyncActor {
         state.status.targets.remove(id);
         state.publish();
         Self::publish_settings(state);
-        blocking::join(tokio::task::spawn_blocking(move || slot.clear()).await)
-            .map_err(|error| SyncFailure::failed(&error))?;
-        state.save_targets().await
+        let cleared = blocking::join(tokio::task::spawn_blocking(move || slot.clear()).await)
+            .map_err(|error| SyncFailure::failed(&error));
+        cleared.and(state.save_targets().await)
     }
 
     async fn commit_roles(state: &mut State, settings: SyncSettings) -> Result<(), SyncFailure> {
+        if !settings.has_safe_endpoints() {
+            return Err(SyncFailure::InvalidTarget {
+                error: SyncError::UnsafeEndpoint,
+            });
+        }
         let store = state.ports.settings.clone();
         let next = settings.clone();
         blocking::join(tokio::task::spawn_blocking(move || store.save(&next)).await)
@@ -212,10 +269,18 @@ impl SyncActor {
             let target = Self::open_replica(state, id).await?;
             Self::describe_endpoint(target.as_ref())
                 .await
-                .map(|report| (report.head, None))
+                .map(|report| report.head)
         }
         .await;
-        state.observe(id, result).await
+        let target = state.status.targets.entry(id.to_owned()).or_default();
+        target.connection_error = result.as_ref().err().map(super::to_error);
+        let result = result.map(|head| {
+            if target.head != head {
+                target.copied_commit = None;
+            }
+            target.head = head;
+        });
+        state.save_observation(id, result).await
     }
 
     pub(super) async fn promote(state: &mut State, id: &str) -> Result<(), SyncFailure> {
@@ -231,7 +296,12 @@ impl SyncActor {
         .await;
         let head = match checked {
             Ok(head) => head.as_ref().map(status::summarize_head),
-            Err(error) => return state.observe(id, Err(error)).await,
+            Err(error) => {
+                let target = state.status.targets.entry(id.to_owned()).or_default();
+                target.copied_commit = None;
+                target.last_error = Some(super::to_error(&error));
+                return state.save_observation(id, Err(error)).await;
+            }
         };
         let target = settings
             .replicas
@@ -257,12 +327,14 @@ impl SyncActor {
                 head: state.status.head.take(),
                 last_success_at: state.status.last_success_at,
                 last_error: state.status.last_error.take(),
+                connection_error: None,
                 copied_commit: None,
             },
         );
         let promoted = state.status.targets.entry(id.to_owned()).or_default();
         promoted.head.clone_from(&head);
         promoted.last_error = None;
+        promoted.connection_error = None;
         state.status.head = head;
         state.status.last_success_at = promoted.last_success_at;
         state.status.last_result = None;
@@ -278,29 +350,38 @@ impl SyncActor {
         Ok(())
     }
 
-    pub(super) async fn mirror_now(state: &mut State, id: &str) -> Result<(), SyncFailure> {
-        state.replica(id)?;
-        state.cancel(id);
-        let result = async {
+    pub(super) async fn mirror_now(state: &mut State, id: &str, reply: CopyReply) {
+        let request = async {
+            let replica = state.replica(id)?.clone();
             let meta = state.meta().await?;
             let (vault, commit) = meta
                 .vault_id
                 .zip(meta.baseline_commit)
                 .ok_or(SyncFailure::NotConfigured)?;
             let secrets = Self::secrets(state, &state.settings).await?;
-            let primary = Self::open_remote(
-                state.adapters.clone().ok_or(SyncFailure::Unsupported)?,
-                state.settings.clone(),
-                secrets,
-            )
-            .await?;
-            let target = Self::open_replica(state, id).await?;
-            engine::copy_head(primary.as_ref(), target.as_ref(), &vault, &commit)
-                .await
-                .map_err(|error| super::to_failure(&error))
+            let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
+            Ok((
+                replica,
+                vault,
+                commit,
+                Self::open_remote(adapters, state.settings.clone(), secrets),
+            ))
         }
         .await;
-        state.record(id, result).await
+        match request {
+            Ok((replica, vault, commit, source)) => {
+                Self::start_copy(state, replica, source, vault, commit, Some(reply))
+            }
+            Err(error) => {
+                if state.replica(id).is_ok() {
+                    let target = state.status.targets.entry(id.to_owned()).or_default();
+                    target.copied_commit = None;
+                    target.last_error = Some(super::to_error(&error));
+                    let _ = state.save_observation(id, Ok(())).await;
+                }
+                let _ = reply.send(Err(error));
+            }
+        }
     }
 
     pub(super) fn mirror_automatically(
@@ -309,66 +390,78 @@ impl SyncActor {
         vault: &VaultId,
         commit: &CommitId,
     ) {
-        for replica in &state.settings.replicas {
-            let id = replica.id.clone();
-            if replica.role != ReplicaRole::Mirror
-                || state
+        for replica in state.settings.replicas.clone() {
+            if replica.role == ReplicaRole::Mirror
+                && !state
                     .status
                     .targets
-                    .get(&id)
+                    .get(&replica.id)
                     .is_some_and(|target| target.copied_commit.as_deref() == Some(commit.as_str()))
             {
-                continue;
+                Self::start_copy(
+                    state,
+                    replica,
+                    std::future::ready(Ok(source.clone())),
+                    vault.clone(),
+                    commit.clone(),
+                    None,
+                );
             }
-            // A slow copy must survive unrelated polls of the same head.
-            if state
-                .mirrors
-                .get(&id)
-                .is_some_and(|(running, _)| running == commit)
-            {
-                continue;
-            }
-            if let Some((_, previous)) = state.mirrors.remove(&id) {
-                previous.cancel();
-            }
-            let cancel = state.shutdown.child_token();
-            state
-                .mirrors
-                .insert(id.clone(), (commit.clone(), cancel.clone()));
-            let source = source.clone();
-            let actor = state.actor.clone();
-            let adapters = state.adapters.clone();
-            let slot = Self::slot(state, &id);
-            let provider = replica.provider.clone();
-            let network = replica.network;
-            let vault = vault.clone();
-            let commit = commit.clone();
-            state.tasks.spawn(async move {
-                let copy = async {
-                    let secrets = Self::read_credentials(slot?, &provider).await?;
-                    let settings = SyncSettings {
-                        provider: Some(provider),
-                        network,
-                        ..Default::default()
-                    };
-                    let target = Self::open_remote(
-                        adapters.ok_or(SyncFailure::Unsupported)?,
-                        settings,
-                        secrets,
-                    )
-                    .await?;
-                    engine::copy_head(source.as_ref(), target.as_ref(), &vault, &commit)
-                        .await
-                        .map_err(|error| super::to_failure(&error))
-                };
-                tokio::select! {
-                    biased;
-                    () = cancel.cancelled() => {}
-                    result = copy => {
-                        let _ = actor.cast(Message::Mirrored {id, cancel, result});
-                    }
-                }
-            });
         }
+    }
+
+    fn start_copy(
+        state: &mut State,
+        replica: SyncReplica,
+        source: impl Future<Output = Result<Arc<dyn RemoteStore>, SyncFailure>> + Send + 'static,
+        vault: VaultId,
+        commit: CommitId,
+        reply: Option<CopyReply>,
+    ) {
+        let id = replica.id;
+        // Manual retries of an in-flight head wait for the same verified result.
+        if let Some(running) = state.mirrors.get_mut(&id)
+            && running.commit == commit
+        {
+            running.replies.extend(reply);
+            return;
+        }
+        state.cancel(&id);
+        let cancel = state.shutdown.child_token();
+        state.mirrors.insert(
+            id.clone(),
+            CopyTask {
+                commit: commit.clone(),
+                cancel: cancel.clone(),
+                replies: reply.into_iter().collect(),
+            },
+        );
+        let actor = state.actor.clone();
+        let adapters = state.adapters.clone();
+        let slot = Self::slot(state, &id);
+        state.tasks.spawn(async move {
+            let copy = async {
+                let source = source.await?;
+                let secrets = Self::read_credentials(slot?, &replica.provider).await?;
+                let settings = SyncSettings {
+                    provider: Some(replica.provider),
+                    network: replica.network,
+                    ..Default::default()
+                };
+                let target =
+                    Self::open_remote(adapters.ok_or(SyncFailure::Unsupported)?, settings, secrets)
+                        .await?;
+                engine::copy_head(source.as_ref(), target.as_ref(), &vault, &commit)
+                    .await
+                    .map_err(|error| super::to_failure(&error))
+            };
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {}
+                result = copy => {
+                    let _ = actor.cast(Message::Mirrored {id, cancel, result});
+                }
+            }
+        });
     }
 }

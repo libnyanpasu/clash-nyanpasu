@@ -90,6 +90,16 @@ impl Default for SyncSettings {
 }
 
 impl SyncSettings {
+    pub fn has_safe_endpoints(&self) -> bool {
+        self.provider
+            .as_ref()
+            .is_none_or(ProviderConfig::has_safe_endpoint)
+            && self
+                .replicas
+                .iter()
+                .all(|target| target.provider.has_safe_endpoint())
+    }
+
     /// Whether a provider is configured; sync cannot run without one.
     #[must_use]
     pub fn has_provider(&self) -> bool {

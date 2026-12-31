@@ -34,7 +34,10 @@ import {
   useSyncConnectionTest,
 } from './sync-connection'
 import { SYNC_PROVIDER_LABELS } from './sync-labels'
-import { useSyncProviderDraft } from './sync-provider-draft'
+import {
+  findProviderProblems,
+  useSyncProviderDraft,
+} from './sync-provider-draft'
 import { ReplicaEditor, ReplicaRow, TargetDetails } from './sync-replicas'
 
 /** The connection form in a dialog; its draft starts over at each opening. */
@@ -42,6 +45,8 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   const sync = useSync()
   const { setOpen } = useModal()
   const draft = useSyncProviderDraft(view)
+  const problems = findProviderProblems(draft)
+  const invalid = Object.keys(problems).length > 0
   const test = useSyncConnectionTest(view.settings, draft)
 
   const saving = sync.configure.isPending
@@ -73,14 +78,14 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         <SyncProviderChoice draft={draft} kinds={view.provider_kinds} />
 
         <ItemGroup>
-          <SyncConnectionFields draft={draft} />
+          <SyncConnectionFields draft={draft} problems={problems} />
         </ItemGroup>
 
         <SyncConnectionTestResult result={test.result} />
       </DialogBody>
 
       <DialogFooter>
-        <SyncConnectionTestButton test={test} />
+        <SyncConnectionTestButton test={test} disabled={invalid} />
 
         <div className="flex-1" />
 
@@ -89,7 +94,7 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         <Button
           variant="flat"
           loading={saving}
-          disabled={saving}
+          disabled={saving || invalid}
           onClick={handleSave}
           data-slot="sync-connection-save"
         >
@@ -117,17 +122,20 @@ export default function SyncStorageSection({
   const { disable, status, replicaAction, saveReplica } = useSync()
   const handleDisable = useDisableSync(disable)
   const provider = view.settings.provider
+  const enabled = view.settings.enabled
   const ProviderIcon = provider ? SYNC_PROVIDER_ICONS[provider.kind] : null
 
   return (
     <ItemSection data-slot="sync-storage-section">
       <ItemSectionHeader>
         <ItemSectionTitle>{m.settings_sync_storage_label()}</ItemSectionTitle>
-        {provider && <ReplicaEditor view={view} save={saveReplica} />}
+        {enabled && provider && (
+          <ReplicaEditor view={view} save={saveReplica} />
+        )}
       </ItemSectionHeader>
 
       <ItemGroup>
-        {provider && ProviderIcon && (
+        {enabled && provider && ProviderIcon && (
           <Modal key={view.settings.primary_id}>
             <ModalTrigger asChild>
               <ItemAction
@@ -163,17 +171,19 @@ export default function SyncStorageSection({
           />
         ))}
 
-        <ItemAction
-          leading={<LinkOffRounded />}
-          leadingVariant="tonal"
-          title={m.settings_sync_disable()}
-          description={m.settings_sync_disable_description()}
-          destructive
-          showChevron={false}
-          disabled={disable.isPending}
-          onClick={handleDisable}
-          data-slot="sync-disable"
-        />
+        {enabled && (
+          <ItemAction
+            leading={<LinkOffRounded />}
+            leadingVariant="tonal"
+            title={m.settings_sync_disable()}
+            description={m.settings_sync_disable_description()}
+            destructive
+            showChevron={false}
+            disabled={disable.isPending}
+            onClick={handleDisable}
+            data-slot="sync-disable"
+          />
+        )}
       </ItemGroup>
 
       <Alert

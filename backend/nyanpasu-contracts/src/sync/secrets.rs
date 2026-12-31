@@ -30,6 +30,12 @@ pub trait SecretStore: Send + Sync + 'static {
         })
     }
 
+    /// Retry interrupted removals after loading the authoritative settings.
+    /// Single-slot stores have no secondary records to sweep.
+    fn retain_targets(&self, _active: &[String]) -> Result<(), SecretStoreError> {
+        Ok(())
+    }
+
     /// The stored credentials, or `None` when none were written yet.
     ///
     /// # Errors

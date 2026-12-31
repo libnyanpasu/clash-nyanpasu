@@ -66,6 +66,10 @@ pub enum SyncError {
         shared: bool,
     },
     PlanChanged,
+    UnsafeEndpoint,
+    DuplicateStorage,
+    ReplicaIncomplete,
+    ReplicaDiverged,
     VaultMismatch {
         found: String,
     },
@@ -197,6 +201,8 @@ pub struct SyncTargetStatus {
     pub head: Option<SyncHead>,
     pub last_success_at: Option<i64>,
     pub last_error: Option<SyncError>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_error: Option<SyncError>,
     /// Identity of the last verified copy, independent of a connection test.
     pub copied_commit: Option<String>,
 }

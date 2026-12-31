@@ -146,6 +146,10 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     }
     loaded.meta.machine_id = Some(machine.id.clone());
     loaded.meta.primary_id.clone_from(&settings.primary_id);
+    loaded.meta.primary_fingerprint = settings
+        .provider
+        .as_ref()
+        .and_then(|provider| super::settings::fingerprint(provider, settings.network));
     let rebuild = rejoin.is_some() && loaded.meta.vault_id.is_none();
     let diverged =
         resolve_base_documents(store.as_ref(), &mut loaded, &history.commits, &scan).await?;
@@ -759,6 +763,10 @@ async fn fetch_for_cycle(
     let previous = reset.then(|| std::mem::take(loaded));
     if let Some(previous) = &previous {
         loaded.meta.targets.clone_from(&previous.meta.targets);
+        loaded
+            .meta
+            .target_fingerprints
+            .clone_from(&previous.meta.target_fingerprints);
     }
     loaded.meta.vault_id = id;
     Ok((history, previous))

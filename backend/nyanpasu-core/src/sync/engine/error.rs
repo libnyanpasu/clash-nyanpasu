@@ -22,6 +22,10 @@ pub enum CycleError {
     VaultCleared { head: Option<String>, shared: bool },
     #[snafu(display("the approved sync plan has changed"))]
     PlanChanged,
+    #[snafu(display("the replica is behind or incomplete"))]
+    ReplicaIncomplete,
+    #[snafu(display("the destination is outside the verified history"))]
+    ReplicaDiverged,
     #[snafu(display("the local deletion plan requires confirmation"))]
     MassDeletion {
         items: Vec<String>,

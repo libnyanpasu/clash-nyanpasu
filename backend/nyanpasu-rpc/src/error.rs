@@ -58,6 +58,7 @@ pub enum IpcErrorKind {
     ClashRead(Box<ClashReadError>),
     CoreLogRead(Box<CoreLogReadError>),
     ProfileSyncRead(Box<ProfileSyncReadError>),
+    Sync(Box<nyanpasu_runtime_values::sync::SyncError>),
     FirstRun(Box<FirstRunCommandError>),
     /// Exhaustive public classification for redacted responses.
     Public(Box<PublicFailure>),
@@ -84,6 +85,21 @@ impl From<ClashReadError> for IpcErrorKind {
 impl From<CoreLogReadError> for IpcErrorKind {
     fn from(error: CoreLogReadError) -> Self {
         Self::CoreLogRead(Box::new(error))
+    }
+}
+
+impl From<nyanpasu_core::sync::SyncFailure> for IpcErrorKind {
+    fn from(failure: nyanpasu_core::sync::SyncFailure) -> Self {
+        use nyanpasu_core::sync::SyncFailure;
+        match failure {
+            SyncFailure::InvalidTarget { error } | SyncFailure::Confirmation { review: error } => {
+                Self::Sync(Box::new(error))
+            }
+            SyncFailure::Unauthorized => Self::Sync(Box::new(
+                nyanpasu_runtime_values::sync::SyncError::Unauthorized,
+            )),
+            _ => Self::Unknown,
+        }
     }
 }
 
@@ -217,7 +233,6 @@ unknown_domain!(
     yaml_serde::Error,
     serde_json::Error,
     anyhow::Error,
-    nyanpasu_core::sync::SyncFailure,
     nyanpasu_core::client::sync::Error,
     nyanpasu_migration::backup::BackupError,
     nyanpasu_core::client::storage::RelocationError,

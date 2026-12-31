@@ -442,7 +442,9 @@ fn public_application_error(error: &(dyn std::error::Error + 'static)) -> RpcErr
 
 fn project_public_ipc_error(ipc: &IpcError) -> IpcError {
     match ipc.kind_ref() {
-        IpcErrorKind::Unknown => IpcError::public_unknown(PUBLIC_INTERNAL_MESSAGE),
+        IpcErrorKind::Unknown | IpcErrorKind::Sync(_) => {
+            IpcError::public_unknown(PUBLIC_INTERNAL_MESSAGE)
+        }
         IpcErrorKind::FirstRun(error) => {
             let projected = PublicFailure::FirstRun(**error);
             let message = public_failure_message(&projected).to_owned();

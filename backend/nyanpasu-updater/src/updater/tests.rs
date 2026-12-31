@@ -58,20 +58,11 @@ impl Drop for PreparationGuard {
 
 #[async_trait]
 impl UpdaterBackend for FakeBackend {
-    async fn fetch_manifest(
-        &self,
-        _mirror: Option<(String, Instant)>,
-    ) -> Result<(ManifestVersion, (String, Instant))> {
+    async fn refresh(&self) -> Result<()> {
         self.fetches.fetch_add(1, Ordering::SeqCst);
         self.events.send(Event::FetchStarted).unwrap();
         self.fetch_gate.acquire().await.unwrap().forget();
-        let mut manifest = ManifestVersion::default();
-        manifest.latest.mihomo = "test-version".into();
-        manifest
-            .arch_template
-            .mihomo
-            .insert(shared::get_arch().unwrap().into(), "mihomo-{}.gz".into());
-        Ok((manifest, ("https://github.com".into(), Instant::now())))
+        Ok(())
     }
 
     async fn prepare(
@@ -161,7 +152,7 @@ async fn settled_report(client: &UpdaterClient, id: usize) -> UpdaterSummary {
 #[tokio::test]
 async fn concurrent_fetches_coalesce_and_queries_remain_responsive() {
     let (client, backend, mut events, shutdown) = setup().await;
-    let (first, second, ()) = tokio::join!(client.fetch_latest(), client.fetch_latest(), async {
+    let (first, second, ()) = tokio::join!(client.refresh(), client.refresh(), async {
         assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
         // The query acknowledges that both preceding requests were accepted
         // while their single backend fetch is still blocked.
@@ -169,8 +160,8 @@ async fn concurrent_fetches_coalesce_and_queries_remain_responsive() {
         assert_eq!(backend.fetches.load(Ordering::SeqCst), 1);
         backend.fetch_gate.add_permits(1);
     });
-    assert_eq!(first.unwrap().mihomo, "test-version");
-    assert_eq!(second.unwrap().mihomo, "test-version");
+    first.unwrap();
+    second.unwrap();
     assert_eq!(backend.fetches.load(Ordering::SeqCst), 1);
     shutdown.run().await;
 }
@@ -179,7 +170,7 @@ async fn concurrent_fetches_coalesce_and_queries_remain_responsive() {
 async fn duplicate_admission_reports_progress_failure_and_retention() {
     let (client, backend, mut events, shutdown) = setup().await;
     backend.fetch_gate.add_permits(1);
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
     let id = client
         .update(ClashCore::Mihomo, CoreSelection::default())
@@ -229,7 +220,7 @@ async fn duplicate_admission_reports_progress_failure_and_retention() {
 async fn the_shutdown_ends_a_download_and_refuses_new_work() {
     let (client, backend, mut events, shutdown) = setup().await;
     backend.fetch_gate.add_permits(1);
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
     let id = client
         .update(ClashCore::Mihomo, CoreSelection::default())
@@ -252,7 +243,7 @@ async fn the_shutdown_ends_a_download_and_refuses_new_work() {
 #[tokio::test]
 async fn the_shutdown_completes_a_pending_fetch_with_an_error() {
     let (client, _backend, mut events, shutdown) = setup().await;
-    let (fetch, ()) = tokio::join!(client.fetch_latest(), async {
+    let (fetch, ()) = tokio::join!(client.refresh(), async {
         assert!(matches!(next_event(&mut events).await, Event::FetchStarted));
         shutdown.run().await;
     });
@@ -294,7 +285,7 @@ async fn the_shutdown_waits_for_an_install_in_progress() {
     )
     .await
     .unwrap();
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     client
         .update(ClashCore::Mihomo, CoreSelection::default())
         .await
@@ -323,11 +314,8 @@ struct ExtractingBackend {
 
 #[async_trait]
 impl UpdaterBackend for ExtractingBackend {
-    async fn fetch_manifest(
-        &self,
-        mirror: Option<(String, Instant)>,
-    ) -> Result<(ManifestVersion, (String, Instant))> {
-        ReadyBackend.fetch_manifest(mirror).await
+    async fn refresh(&self) -> Result<()> {
+        ReadyBackend.refresh().await
     }
 
     async fn prepare(
@@ -360,7 +348,7 @@ async fn the_shutdown_waits_for_an_extraction_in_progress() {
     )
     .await
     .unwrap();
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     client
         .update(ClashCore::Mihomo, CoreSelection::default())
         .await
@@ -430,7 +418,7 @@ async fn installing_client(
 #[tokio::test]
 async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
     let (client, mut installed, _updates) = installing_client(None).await;
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     let id = client
         .update(ClashCore::Mihomo, CoreSelection::default())
         .await
@@ -449,7 +437,7 @@ async fn successful_install_finishes_and_keeps_staging_owned_by_installer() {
 #[tokio::test]
 async fn definitive_install_failure_allows_fresh_admission() {
     let (client, mut installed, mut updates) = installing_client(Some("permission denied")).await;
-    client.fetch_latest().await.unwrap();
+    client.refresh().await.unwrap();
     let id = client
         .update(ClashCore::Mihomo, CoreSelection::default())
         .await

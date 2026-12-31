@@ -871,21 +871,6 @@ fn project_runtime_error(error: &RuntimeError) -> PublicRuntimeError {
         RuntimeError::PrepareServiceInstallPrompt { .. } => {
             PublicRuntimeError::PrepareServiceInstallPrompt
         }
-        RuntimeError::ReadCoreVersion { source } => {
-            let core = match source {
-                nyanpasu_contracts::core_version::CoreVersionError::RunCoreVersion {
-                    core, ..
-                }
-                | nyanpasu_contracts::core_version::CoreVersionError::CoreVersionExit {
-                    core,
-                    ..
-                }
-                | nyanpasu_contracts::core_version::CoreVersionError::CoreVersionNotReported {
-                    core,
-                } => *core,
-            };
-            PublicRuntimeError::ReadCoreVersion { core }
-        }
         RuntimeError::CoreRejectedConfig { core_kind, .. } => {
             PublicRuntimeError::CoreRejectedConfig {
                 core_kind: *core_kind,

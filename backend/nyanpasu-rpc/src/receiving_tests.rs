@@ -11,7 +11,6 @@ use nyanpasu_config::{
 };
 use nyanpasu_contracts::{
     core_install::InstallCoreBinaryError,
-    core_version::CoreVersionError,
     elevation::ElevationConsentError,
     profiles::error::{ProfileFileError, SubscriptionFetchError},
     service::ServiceCommandError,
@@ -169,9 +168,6 @@ cases!(
     },
     PrepareServiceInstallPrompt {
         source: service_command_error_cases(present).remove(0),
-    },
-    ReadCoreVersion {
-        source: core_version_error_cases(present).remove(0),
     },
     CoreRejectedConfig {
         core_kind: if present {
@@ -735,23 +731,6 @@ cases!(
 );
 
 cases!(
-    core_version_error_cases,
-    CoreVersionError,
-    received::CoreVersionError,
-    present;
-    RunCoreVersion {
-        core: sample(json!("mihomo")),
-        source: anyhow::Error::new(io_source()),
-    },
-    CoreVersionExit {
-        core: sample(json!("mihomo")),
-    },
-    CoreVersionNotReported {
-        core: sample(json!("mihomo")),
-    },
-);
-
-cases!(
     service_command_error_cases,
     ServiceCommandError,
     received::ServiceCommandError,
@@ -1194,7 +1173,6 @@ fn receiving_types_preserve_all_error_and_mutation_variants() {
         profile_file_error_cases(present);
         subscription_fetch_error_cases(present);
         install_core_binary_error_cases(present);
-        core_version_error_cases(present);
         service_command_error_cases(present);
         elevation_consent_error_cases(present);
         system_dns_error_cases(present);

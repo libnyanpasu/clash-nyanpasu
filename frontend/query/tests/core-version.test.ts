@@ -8,7 +8,7 @@ test('stable SemVer ignores an optional v and only accepts a higher remote versi
   expect(hasNewerCoreVersion('mihomo', 'v0.22.0', '0.22.0')).toBe(false)
   expect(hasNewerCoreVersion('mihomo', 'v0.22.0', 'v0.22.1')).toBe(true)
   expect(hasNewerCoreVersion('mihomo', '0.22.1', 'v0.22.0')).toBe(false)
-  expect(hasNewerCoreVersion('mihomo', 'v0.22.0', 'N/A')).toBe(false)
+  expect(hasNewerCoreVersion('mihomo', 'v0.22.0', null)).toBe(false)
 })
 
 test('rolling cores compare build hashes even when the SemVer base is unchanged', () => {
@@ -42,7 +42,7 @@ test('rolling cores compare build hashes even when the SemVer base is unchanged'
 
 test('unknown and unreadable versions do not report an update', () => {
   expect(
-    hasNewerCoreVersion('meow-alpha', 'N/A', '0.22.0-alpha+sha.1234567'),
+    hasNewerCoreVersion('meow-alpha', null, '0.22.0-alpha+sha.1234567'),
   ).toBe(false)
   expect(hasNewerCoreVersion('meow-alpha', 'not-a-version', '0.22.0')).toBe(
     false,
@@ -51,16 +51,15 @@ test('unknown and unreadable versions do not report an update', () => {
 })
 
 test('a failed version read offers repair only when a valid remote version exists', () => {
-  expect(canUpdateCoreVersion('meow-alpha', 'N/A', 'alpha-3c27aca', true)).toBe(
+  expect(canUpdateCoreVersion('meow-alpha', null, 'alpha-3c27aca', true)).toBe(
     true,
   )
-  expect(canUpdateCoreVersion('meow-alpha', 'N/A', 'N/A', true)).toBe(false)
-  // No build for this host.
-  expect(canUpdateCoreVersion('clash-rs', 'N/A', '', true)).toBe(false)
-  expect(canUpdateCoreVersion('meow-alpha', 'N/A', 'not-a-version', true)).toBe(
+  expect(canUpdateCoreVersion('clash-rs', null, '', true)).toBe(false)
+  expect(canUpdateCoreVersion('meow-alpha', null, null, true)).toBe(false)
+  expect(canUpdateCoreVersion('meow-alpha', null, 'not-a-version', true)).toBe(
     false,
   )
-  expect(
-    canUpdateCoreVersion('meow-alpha', 'N/A', 'alpha-3c27aca', false),
-  ).toBe(false)
+  expect(canUpdateCoreVersion('meow-alpha', null, 'alpha-3c27aca', false)).toBe(
+    false,
+  )
 })

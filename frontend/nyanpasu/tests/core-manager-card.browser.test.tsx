@@ -54,15 +54,13 @@ const state = vi.hoisted(() => ({
   cores: {
     mihomo: {
       name: 'Mihomo',
-      currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
+      slot: { version: null as string | null, source: 'invalid' },
+      offer: { version: 'v1.19.32' },
     },
     'meow-alpha': {
       name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: true,
+      slot: { version: null as string | null, source: 'invalid' },
+      offer: { version: 'alpha-3c27aca' },
     },
   },
   updateCore: vi.fn(async () => 1),
@@ -155,15 +153,13 @@ test('equal versions do not add update actions to any core', async ({
   state.cores = {
     mihomo: {
       name: 'Mihomo',
-      currentVersion: 'v0.22.0',
-      latestVersion: '0.22.0',
-      versionReadError: false,
+      slot: { version: 'v0.22.0', source: 'managed' },
+      offer: { version: '0.22.0' },
     },
     'meow-alpha': {
       name: 'Meow Alpha',
-      currentVersion: '0.22.0-alpha+3c27aca',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: false,
+      slot: { version: '0.22.0-alpha+3c27aca', source: 'managed' },
+      offer: { version: 'alpha-3c27aca' },
     },
   }
   const view = await render(
@@ -196,15 +192,13 @@ test('a pending core operation disables every core action until it settles', asy
   state.cores = {
     mihomo: {
       name: 'Mihomo',
-      currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
+      slot: { version: null, source: 'invalid' },
+      offer: { version: 'v1.19.32' },
     },
     'meow-alpha': {
       name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: true,
+      slot: { version: null, source: 'invalid' },
+      offer: { version: 'alpha-3c27aca' },
     },
   }
   let releaseUpdate = () => {}
@@ -407,15 +401,16 @@ test.for([
     state.cores = {
       mihomo: {
         name: 'Mihomo',
-        currentVersion: 'N/A',
-        latestVersion: 'v1.19.32',
-        versionReadError: true,
+        slot: {
+          version: null,
+          source: bridge === 'luci' ? 'missing' : 'invalid',
+        },
+        offer: { version: 'v1.19.32' },
       },
       'meow-alpha': {
         name: 'Meow Alpha',
-        currentVersion: 'N/A',
-        latestVersion: 'alpha-3c27aca',
-        versionReadError: true,
+        slot: { version: null, source: 'invalid' },
+        offer: { version: 'alpha-3c27aca' },
       },
     }
     state.updateCore.mockClear()
@@ -525,19 +520,17 @@ test('a host without remote versions or updates still switches cores', async ({
   state.cores = {
     mihomo: {
       name: 'Mihomo',
-      currentVersion: 'N/A',
-      latestVersion: 'v1.19.32',
-      versionReadError: true,
+      slot: { version: null, source: 'invalid' },
+      offer: { version: 'v1.19.32' },
     },
     'meow-alpha': {
       name: 'Meow Alpha',
-      currentVersion: 'N/A',
-      latestVersion: 'alpha-3c27aca',
-      versionReadError: true,
+      slot: { version: null, source: 'invalid' },
+      offer: { version: 'alpha-3c27aca' },
     },
   }
   state.switchCore.mockClear()
-  const unavailable = ['fetch_latest_core_versions', 'update_core']
+  const unavailable = ['refresh_core_catalog', 'update_core']
   const luci = {
     ...DESKTOP_CAPABILITIES,
     commands: DESKTOP_CAPABILITIES.commands.map((command) => ({

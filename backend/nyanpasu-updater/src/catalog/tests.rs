@@ -36,7 +36,8 @@ fn every_slot_has_one_base_per_platform_and_never_falls_back_from_an_explicit_ch
     for &platform in SupportedPlatform::VARIANTS {
         let catalog = CoreCatalog::open(fixture(), platform, now()).unwrap();
         for &slot in ClashCore::VARIANTS {
-            let base = catalog.resolve(slot, None).unwrap();
+            let base_tags = BTreeSet::from([slot.channel_tag().to_owned()]);
+            let base = catalog.resolve(slot, Some(&base_tags)).unwrap();
             assert_eq!(base.tags.len(), 1);
             assert_eq!(base.tags[0].id, slot.channel_tag());
             let tags = BTreeSet::from([slot.channel_tag().to_owned(), "cpu:unknown".to_owned()]);
@@ -45,6 +46,42 @@ fn every_slot_has_one_base_per_platform_and_never_falls_back_from_an_explicit_ch
                 Err(SlotUnavailable::VariantUnavailable)
             );
         }
+    }
+}
+
+#[test]
+fn musl_prefers_a_native_build_without_overriding_explicit_choices() {
+    let x64 = CoreCatalog::open(fixture(), SupportedPlatform::LinuxAmd64, now()).unwrap();
+    let arm = CoreCatalog::open(fixture(), SupportedPlatform::LinuxAarch64, now()).unwrap();
+    for slot in [ClashCore::ClashRs, ClashCore::ClashRsAlpha] {
+        let base = BTreeSet::from([slot.channel_tag().to_owned()]);
+        let mut native = base.clone();
+        native.insert("libc:musl".to_owned());
+        assert_eq!(x64.platform_tags(slot, true), native);
+        assert_eq!(x64.platform_tags(slot, false), base);
+        assert_eq!(arm.platform_tags(slot, true), base);
+        assert_eq!(x64.resolve(slot, Some(&base)).unwrap().tags.len(), 1);
+        assert_eq!(x64.resolve(slot, Some(&native)).unwrap().tags.len(), 2);
+    }
+}
+
+#[test]
+fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
+    use nyanpasu_contracts::core_compat::BlockReason;
+
+    let catalog = CoreCatalog::open(fixture(), PLATFORM, now()).unwrap();
+    let slot = ClashCore::MihomoAlpha;
+    let variant = catalog.resolve(slot, None).unwrap();
+    let mut doc: serde_json::Value = serde_json::from_slice(POLICY_BYTES).unwrap();
+    let empty: CorePolicy = serde_json::from_value(doc.clone()).unwrap();
+    doc["slots"]["mihomo-alpha"]["builds"] = serde_json::json!(["alpha-1234567"]);
+    let approved = serde_json::from_value(doc).unwrap();
+    let view = catalog.describe_variant(slot, variant, &approved, None, None);
+    assert_eq!(view.version, None);
+    assert_eq!(view.blocked, None);
+    for (current, target) in [(&empty, None), (&approved, Some(&empty))] {
+        let view = catalog.describe_variant(slot, variant, current, target, None);
+        assert_eq!(view.blocked, Some(BlockReason::UnknownBuild));
     }
 }
 
@@ -88,6 +125,28 @@ async fn history_uses_the_highest_verifiable_common_release() {
             .await,
         Err(super::PlanError::NoCommonRelease)
     ));
+    let view = catalog.describe_variant(
+        ClashCore::Mihomo,
+        catalog.resolve(ClashCore::Mihomo, None).unwrap(),
+        &current,
+        Some(&target),
+        None,
+    );
+    assert_eq!(view.version.as_deref(), Some(plan.version()));
+    assert_eq!(view.blocked, None);
+    assert_eq!(view.checksum, manifest_core::ChecksumKind::Authoritative);
+    let blocked = catalog.describe_variant(
+        slot,
+        catalog.resolve(slot, None).unwrap(),
+        &current,
+        Some(&target),
+        Some(&installed),
+    );
+    assert_eq!(blocked.version, None);
+    assert_eq!(
+        blocked.blocked,
+        Some(nyanpasu_contracts::core_compat::BlockReason::NoCommonRelease)
+    );
     assert!(plan.anchored());
     assert_eq!(plan.evidence().manifest, RAW);
 }

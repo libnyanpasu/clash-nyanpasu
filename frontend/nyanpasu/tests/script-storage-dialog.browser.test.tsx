@@ -412,9 +412,9 @@ test('asks before unsaved text is lost, going back or closing', async ({
 
   const back = () => page.getByRole('button', { name: m.profile_back() })
   const stay = () =>
-    page.getByRole('button', { name: m.profile_leave_stay(), exact: true })
+    page.getByRole('button', { name: m.unsaved_leave_stay(), exact: true })
   const leave = () =>
-    page.getByRole('button', { name: m.profile_leave_confirm(), exact: true })
+    page.getByRole('button', { name: m.unsaved_leave_confirm(), exact: true })
 
   // Untouched text leaves without a question.
   await row('flag').click()

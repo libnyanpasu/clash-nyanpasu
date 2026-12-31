@@ -363,6 +363,7 @@ impl RemoteStoreFactory for FixedFactory {
         &self,
         _config: &ProviderConfig,
         _secrets: &ProviderSecrets,
+        _network: nyanpasu_contracts::sync::SyncNetwork,
     ) -> Result<Arc<dyn RemoteStore>, RemoteError> {
         Ok(self.0.clone())
     }

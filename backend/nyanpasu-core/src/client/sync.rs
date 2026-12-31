@@ -55,6 +55,10 @@ pub enum Error {
     Conflicts { source: sync::client::Error },
 }
 
+/// Supplies the active session port to the shell's sync transports.
+pub type SyncAdapterFactory =
+    Box<dyn FnOnce(Arc<dyn nyanpasu_contracts::net::SelfProxyPortSource>) -> SyncAdapters + Send>;
+
 /// The adapters a shell injects to enable sync.
 pub struct SyncAdapters {
     pub remote: Arc<dyn nyanpasu_contracts::sync::RemoteStoreFactory>,
@@ -819,6 +823,7 @@ impl nyanpasu_contracts::sync::RemoteStoreFactory for NoRemoteFactory {
         &self,
         _config: &nyanpasu_contracts::sync::ProviderConfig,
         _secrets: &nyanpasu_contracts::sync::ProviderSecrets,
+        _network: nyanpasu_contracts::sync::SyncNetwork,
     ) -> Result<Arc<dyn nyanpasu_contracts::sync::RemoteStore>, nyanpasu_contracts::sync::RemoteError>
     {
         Err(nyanpasu_contracts::sync::RemoteError::Unsupported {

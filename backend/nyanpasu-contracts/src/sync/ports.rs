@@ -100,6 +100,7 @@ pub trait RemoteStoreFactory: Send + Sync + 'static {
         &self,
         config: &ProviderConfig,
         secrets: &ProviderSecrets,
+        network: super::SyncNetwork,
     ) -> Result<Arc<dyn RemoteStore>, RemoteError>;
 }
 

@@ -639,7 +639,10 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         window: Some(Arc::new(TauriWindowControl::new(app_handle.clone()))),
         accelerators: Some(Arc::new(PlatformAcceleratorValidator)),
         traffic_store,
-        sync_adapters: Some(build_sync_adapters(&paths, bundle_metadata)),
+        sync_adapters: Some({
+            let paths = paths.clone();
+            Box::new(move |ports| build_sync_adapters(&paths, bundle_metadata, ports))
+        }),
         shutdown: shutdown.clone(),
         tasks: tasks.clone(),
     }))
@@ -942,26 +945,23 @@ enum TrafficStoreError {
     },
 }
 
-/// Recording is optional, so a store that cannot be opened disables it rather
-/// than failing the launch. The history holds browsing targets, hence the
-/// owner-only directory.
 /// Builds the OpenDAL storage factory and the owner-only credential file.
-///
-/// The HTTP client follows the same proxy policy as subscriptions, so sync
-/// does not introduce a second transport or TLS stack.
 fn build_sync_adapters(
     paths: &PathResolver,
     bundle_metadata: BundleMetadata,
+    ports: Arc<dyn nyanpasu_contracts::net::SelfProxyPortSource>,
 ) -> nyanpasu_core::client::sync::SyncAdapters {
-    let http = nyanpasu_net::policy::get_reqwest_client(
-        0,
-        &bundle_metadata,
-        &nyanpasu_os::system_proxy_source::OsSystemProxySource,
-    )
-    .unwrap_or_else(|error| {
-        tracing::warn!("sync falls back to a default HTTP client: {error}");
-        reqwest::Client::new()
-    });
+    let http = move |network| {
+        nyanpasu_net::policy::sync_client(
+            network,
+            &bundle_metadata,
+            ports.as_ref(),
+            &nyanpasu_os::system_proxy_source::OsSystemProxySource,
+        )
+        .map_err(|error| nyanpasu_contracts::sync::RemoteError::Unavailable {
+            source: error.into(),
+        })
+    };
     nyanpasu_core::client::sync::SyncAdapters {
         remote: Arc::new(nyanpasu_sync_opendal::OpendalStoreFactory::new(http)),
         secrets: Arc::new(nyanpasu_sync_opendal::FileSecretStore::new(
@@ -973,6 +973,9 @@ fn build_sync_adapters(
     }
 }
 
+/// Recording is optional, so a store that cannot be opened disables it rather
+/// than failing the launch. The history holds browsing targets, hence the
+/// owner-only directory.
 fn open_traffic_store(paths: &PathResolver) -> Option<Arc<dyn TrafficOwnerFactory>> {
     let dir = paths.traffic_dir().into_std_path_buf();
     let open = || -> Result<TrafficFileStorage, TrafficStoreError> {

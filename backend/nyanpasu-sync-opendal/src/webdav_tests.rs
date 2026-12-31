@@ -9,7 +9,7 @@ use nyanpasu_contracts::{
     auth::SecretString,
     sync::{
         ProviderConfig, ProviderSecrets, PutCondition, RemoteError, RemoteStoreFactory,
-        test_support::assert_remote_store_contract,
+        SyncNetwork, test_support::assert_remote_store_contract,
     },
 };
 use opendal::OperationContext;
@@ -58,7 +58,7 @@ fn with_trailing_slash(config: ProviderConfig, trailing: bool) -> ProviderConfig
 async fn a_plain_server_passes_the_port_contract() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
     let store = factory()
-        .open(&server.config("/"), &server.secrets())
+        .open(&server.config("/"), &server.secrets(), SyncNetwork::Direct)
         .unwrap();
     assert_remote_store_contract(store.as_ref()).await;
 }
@@ -67,7 +67,11 @@ async fn a_plain_server_passes_the_port_contract() {
 async fn a_hosted_server_passes_the_port_contract() {
     let server = FakeWebdav::start(hosted()).await;
     let store = factory()
-        .open(&server.config("/sync"), &server.secrets())
+        .open(
+            &server.config("/sync"),
+            &server.secrets(),
+            SyncNetwork::Direct,
+        )
         .unwrap();
     assert_remote_store_contract(store.as_ref()).await;
 }
@@ -83,7 +87,9 @@ async fn the_vault_lands_below_the_root_however_the_endpoint_is_spelled() {
                 })
                 .await;
                 let config = with_trailing_slash(server.config(root), trailing);
-                let store = factory().open(&config, &server.secrets()).unwrap();
+                let store = factory()
+                    .open(&config, &server.secrets(), SyncNetwork::Direct)
+                    .unwrap();
                 let case = format!("mount {mount:?}, trailing slash {trailing}, root {root:?}");
 
                 store
@@ -121,7 +127,9 @@ async fn webdav_without_a_username_sends_no_authorization() {
             root,
             username: username.map(str::to_owned),
         };
-        let store = factory().open(&config, &secret).unwrap();
+        let store = factory()
+            .open(&config, &secret, SyncNetwork::Direct)
+            .unwrap();
         store.check().await.unwrap();
 
         let requests = server.requests();
@@ -148,7 +156,9 @@ async fn wrong_credentials_are_reported_as_such() {
     };
     let wrong =
         ProviderSecrets::default().with("password", SecretString::new("the account password"));
-    let store = factory().open(&config, &wrong).unwrap();
+    let store = factory()
+        .open(&config, &wrong, SyncNetwork::Direct)
+        .unwrap();
 
     assert!(matches!(
         store.check().await,
@@ -166,7 +176,7 @@ async fn wrong_credentials_are_reported_as_such() {
 async fn a_rate_limited_server_is_unavailable_not_failed() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
     let store = factory()
-        .open(&server.config("/"), &server.secrets())
+        .open(&server.config("/"), &server.secrets(), SyncNetwork::Direct)
         .unwrap();
     server.fail("*", 429, None);
 
@@ -180,7 +190,7 @@ async fn a_rate_limited_server_is_unavailable_not_failed() {
 async fn a_transient_server_error_is_retried() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
     let store = factory()
-        .open(&server.config("/"), &server.secrets())
+        .open(&server.config("/"), &server.secrets(), SyncNetwork::Direct)
         .unwrap();
     server.fail("PUT", 503, Some(1));
 
@@ -225,7 +235,7 @@ async fn a_server_error_that_outlasted_the_retries_is_unavailable() {
 async fn an_unexpected_status_stays_a_failure() {
     let server = FakeWebdav::start(WebdavOptions::default()).await;
     let store = factory()
-        .open(&server.config("/"), &server.secrets())
+        .open(&server.config("/"), &server.secrets(), SyncNetwork::Direct)
         .unwrap();
     server.fail("PUT", 507, None);
 

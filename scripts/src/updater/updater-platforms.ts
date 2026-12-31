@@ -18,16 +18,15 @@ export const UPDATER_TARGETS = [
 ] as const
 
 export function targetsForArchive(name: string): string[] {
-  if (name.endsWith('.nsis.zip')) {
-    const fixed = name.includes('fixed-webview')
-    if (name.includes('x64')) {
+  const windows = /_(fixed-webview-)?(x64|arm64)-updater\.zip$/.exec(name)
+  if (windows) {
+    const fixed = Boolean(windows[1])
+    if (windows[2] === 'x64') {
       return fixed
         ? ['windows-x86_64-fixed-webview']
         : ['win64', 'windows-x86_64']
     }
-    if (name.includes('arm64')) {
-      return [fixed ? 'windows-aarch64-fixed-webview' : 'windows-aarch64']
-    }
+    return [fixed ? 'windows-aarch64-fixed-webview' : 'windows-aarch64']
   }
   if (name.endsWith('aarch64.app.tar.gz')) return ['darwin-aarch64']
   if (name.endsWith('.app.tar.gz') && !name.includes('aarch')) {
@@ -35,6 +34,16 @@ export function targetsForArchive(name: string): string[] {
   }
   if (name.endsWith('.AppImage.tar.gz')) return ['linux', 'linux-x86_64']
   return []
+}
+
+// Local rehearsals may contain just one architecture. Public feeds must
+// never replace a working manifest with only a subset of its platforms.
+export function requireCompletePlatforms(
+  platforms: Record<string, UpdaterPlatform>,
+) {
+  for (const target of UPDATER_TARGETS) {
+    if (!platforms[target]) throw new Error(`Missing updater target: ${target}`)
+  }
 }
 
 export async function collectUpdaterPlatforms(

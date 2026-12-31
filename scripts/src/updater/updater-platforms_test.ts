@@ -19,12 +19,13 @@ import {
 import { mapUpdaterPlatformUrls } from './sourceforge-mirrors.ts'
 import {
   collectUpdaterPlatforms,
+  requireCompletePlatforms,
   UPDATER_TARGETS,
   type ReleaseAsset,
 } from './updater-platforms.ts'
 
 test('signed policy stays bound to the build, feed, platform, and archive through URL rewrites', async () => {
-  const name = 'Clash.Nyanpasu_fixed-webview-x64.nsis.zip'
+  const name = 'Clash.Nyanpasu_fixed-webview-x64-updater.zip'
   const target = 'windows-x86_64-fixed-webview'
   const version = '2.0.0'
   const digest = 'a'.repeat(64)
@@ -105,7 +106,7 @@ function signature(version?: string, file = 'app.zip'): string {
 
 test('nightly manifest rejects installer versions and different build hashes', async () => {
   for (const version of ['2.0.0', '2.0.0+alpha.83fbe50', '2.0.0-alpha+old']) {
-    const name = 'Clash.Nyanpasu_x64.nsis.zip'
+    const name = 'Clash.Nyanpasu_x64-updater.zip'
     await assert.rejects(
       () =>
         collectUpdaterPlatforms(
@@ -120,7 +121,7 @@ test('nightly manifest rejects installer versions and different build hashes', a
 
 test('matching signed versions remain usable with or without a v prefix', async () => {
   for (const version of ['2.0.0-alpha+83fbe50', 'v2.0.0-alpha+83fbe50']) {
-    const name = 'Clash.Nyanpasu_x64.nsis.zip'
+    const name = 'Clash.Nyanpasu_x64-updater.zip'
     const signed = signature(version)
     const platforms = await collectUpdaterPlatforms(
       [asset(name), asset(`${name}.sig`)],
@@ -132,7 +133,7 @@ test('matching signed versions remain usable with or without a v prefix', async 
 })
 
 test('an installer signature must include its version', async () => {
-  const name = 'Clash.Nyanpasu_x64.nsis.zip'
+  const name = 'Clash.Nyanpasu_x64-updater.zip'
   await assert.rejects(
     collectUpdaterPlatforms(
       [asset(name), asset(name + '.sig')],
@@ -145,10 +146,10 @@ test('an installer signature must include its version', async () => {
 
 test('one manifest contains all platforms and both Windows variants with paired signatures', async () => {
   const archives = [
-    'Clash.Nyanpasu_2.0.0_x64-setup.nsis.zip',
-    'Clash.Nyanpasu_2.0.0_fixed-webview-x64-setup.nsis.zip',
-    'Clash.Nyanpasu_2.0.0_arm64-setup.nsis.zip',
-    'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-setup.nsis.zip',
+    'Clash.Nyanpasu_2.0.0_x64-updater.zip',
+    'Clash.Nyanpasu_2.0.0_fixed-webview-x64-updater.zip',
+    'Clash.Nyanpasu_2.0.0_arm64-updater.zip',
+    'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-updater.zip',
     'Clash.Nyanpasu_x86_64.app.tar.gz',
     'Clash.Nyanpasu_aarch64.app.tar.gz',
     'Clash.Nyanpasu_amd64.AppImage.tar.gz',
@@ -170,6 +171,13 @@ test('one manifest contains all platforms and both Windows variants with paired 
   assert.deepStrictEqual(
     Object.keys(platforms).sort(),
     [...UPDATER_TARGETS].sort(),
+  )
+  requireCompletePlatforms(platforms)
+  const partial = { ...platforms }
+  delete partial['windows-aarch64-fixed-webview']
+  assert.throws(
+    () => requireCompletePlatforms(partial),
+    /windows-aarch64-fixed-webview/,
   )
   const expected: Record<string, number> = {
     win64: 0,
@@ -197,10 +205,10 @@ test('one manifest contains all platforms and both Windows variants with paired 
 test('fixed-only and standard-only assets do not masquerade as the other variant', async () => {
   for (const [name, targets] of [
     [
-      'Clash.Nyanpasu_fixed-webview-x64.nsis.zip',
+      'Clash.Nyanpasu_fixed-webview-x64-updater.zip',
       ['windows-x86_64-fixed-webview'],
     ],
-    ['Clash.Nyanpasu_x64.nsis.zip', ['win64', 'windows-x86_64']],
+    ['Clash.Nyanpasu_x64-updater.zip', ['win64', 'windows-x86_64']],
   ] as const) {
     const platforms = await collectUpdaterPlatforms(
       [asset(name), asset(`${name}.sig`)],
@@ -212,7 +220,7 @@ test('fixed-only and standard-only assets do not masquerade as the other variant
 })
 
 test('incomplete or ambiguous artifacts fail manifest generation', async () => {
-  const name = 'Clash.Nyanpasu_x64.nsis.zip'
+  const name = 'Clash.Nyanpasu_x64-updater.zip'
   await assert.rejects(
     () =>
       collectUpdaterPlatforms(
@@ -240,7 +248,7 @@ test('incomplete or ambiguous artifacts fail manifest generation', async () => {
       ),
     { message: /download failed/ },
   )
-  const duplicate = 'Clash.Nyanpasu_old_x64.nsis.zip'
+  const duplicate = 'Clash.Nyanpasu_old_x64-updater.zip'
   await assert.rejects(
     () =>
       collectUpdaterPlatforms(

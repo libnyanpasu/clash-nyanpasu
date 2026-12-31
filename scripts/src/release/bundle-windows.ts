@@ -20,7 +20,7 @@ import { execInherit, execText } from '../shared/command.ts'
 import { pathExists } from '../shared/path-exists.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import { collectUpdaterPlatforms } from '../updater/updater-platforms.ts'
-import { signCoreCompat } from './sign-core-compat.ts'
+import { policyChannels, signCoreCompat } from './sign-core-compat.ts'
 import { signFile } from './sign-nightly-updater.ts'
 
 const bundleType = z.enum(['standard', 'fixed-webview', 'both'])
@@ -31,7 +31,7 @@ export async function writeTestFeed(artifacts: string, version: string) {
     (await readdir(artifacts)).map(async (name) => ({
       name,
       browser_download_url: name,
-      digest: name.endsWith('.nsis.zip')
+      digest: name.endsWith('-updater.zip')
         ? `sha256:${await sha256File(path.join(artifacts, name))}`
         : undefined,
     })),
@@ -86,12 +86,12 @@ export function verifyTestClient(
   }
 }
 
-export async function stageCandidates(
+export async function stageWindowsBundles(
   output: string,
   pack: (stage: string, artifacts: string) => Promise<void>,
 ) {
   if (await pathExists(output))
-    throw new Error(`Candidate output already exists: ${output}`)
+    throw new Error(`Windows output already exists: ${output}`)
   const parent = path.dirname(output)
   await mkdir(parent, { recursive: true })
   const stage = await mkdtemp(path.join(parent, 'pack-'))
@@ -106,22 +106,13 @@ export async function stageCandidates(
   }
 }
 
-export function candidateName(
-  product: string,
-  version: string,
-  arch: string,
-  variant: Variant,
-  updater: boolean,
-) {
-  return `${product}_${version}_candidate-${variant}-${arch}-setup.${updater ? 'nsis.zip' : 'exe'}`
-}
-
 export function packArgs(
   tools: { target: string; stub: string; bootstrapper: string },
   appDir: string,
   out: string,
   variant: Variant,
   updater: boolean,
+  nightly: boolean,
 ) {
   const fixed = variant === 'fixed-webview'
   return [
@@ -130,8 +121,7 @@ export function packArgs(
     'tauri.conf.json',
     '-c',
     'tauri.windows.conf.json',
-    '-c',
-    'tauri.nightly.conf.json',
+    ...(nightly ? ['-c', 'tauri.nightly.conf.json'] : []),
     '-c',
     'overrides/nyanpasu-installer.conf.json',
     '--installer-config',
@@ -155,7 +145,8 @@ export function packArgs(
 
 export const bundleWindowsCommand = defineCommand({
   name: 'release bundle-windows',
-  summary: 'Pack isolated Windows candidates from a prepared Nightly build',
+  summary:
+    'Pack Windows installers and signed updates from one application build',
   options: {
     arch: {
       type: 'string',
@@ -170,22 +161,27 @@ export const bundleWindowsCommand = defineCommand({
       default: 'standard',
       description: 'standard, fixed-webview or both',
     },
-    'signed-updater': {
+    nightly: {
+      type: 'boolean',
+      default: false,
+      description: 'Use the prepared Nightly configuration',
+    },
+    'test-feed': {
       type: 'boolean',
       default: false,
       description:
-        'Create signed test feed archives instead of standalone installers',
+        'Create an isolated Nightly test feed instead of public packages',
     },
     'app-sha256': {
       type: 'string',
       description:
-        'SHA-256 recorded immediately after compiling the isolated test client (required for --signed-updater)',
+        'SHA-256 recorded immediately after compiling the isolated test client (required for --test-feed)',
     },
   },
   envDocs: [
     {
       name: 'TAURI_SIGNING_PRIVATE_KEY',
-      description: 'Required for --signed-updater',
+      description: 'Required for signing Windows updates and core policies',
     },
     {
       name: 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD',
@@ -208,33 +204,39 @@ export const bundleWindowsCommand = defineCommand({
     const selected = choice.data
     const variants: Variant[] =
       selected === 'both' ? ['standard', 'fixed-webview'] : [selected]
-    const updater = options['signed-updater']
-    if (updater && !env.TAURI_SIGNING_PRIVATE_KEY) {
+    const testFeed = options['test-feed']
+    const nightly = options.nightly
+    if (!env.TAURI_SIGNING_PRIVATE_KEY) {
       throw new CliUsageError(
-        'TAURI_SIGNING_PRIVATE_KEY is required for --signed-updater',
+        'TAURI_SIGNING_PRIVATE_KEY is required for updater signing',
       )
     }
     const digest = options['app-sha256']
-    if (updater && (!digest || !/^[a-f0-9]{64}$/i.test(digest)))
-      throw new CliUsageError('--signed-updater requires --app-sha256')
+    if (testFeed && (!nightly || !digest || !/^[a-f0-9]{64}$/i.test(digest)))
+      throw new CliUsageError('--test-feed requires --nightly and --app-sha256')
+    if (!testFeed && digest)
+      throw new CliUsageError('--app-sha256 requires --test-feed')
 
     const tauri = path.join(WORKSPACE_ROOT, 'backend/tauri')
-    const nightly = JSON.parse(
-      await readFile(path.join(tauri, 'tauri.nightly.conf.json'), 'utf8'),
+    const configFile = nightly ? 'tauri.nightly.conf.json' : 'tauri.conf.json'
+    const config = JSON.parse(
+      await readFile(path.join(tauri, configFile), 'utf8'),
     )
     const { version } = JSON.parse(
       await readFile(path.join(WORKSPACE_ROOT, 'package.json'), 'utf8'),
     )
-    const commit = await execText('git', {
-      args: ['rev-parse', 'HEAD'],
-      cwd: WORKSPACE_ROOT,
-    })
-    if (
-      !/^\d+\.\d+\.\d+$/.test(nightly.version) ||
-      version !== `${nightly.version}-alpha+${commit.slice(0, 7)}`
-    ) {
+    const commit = nightly
+      ? await execText('git', {
+          args: ['rev-parse', 'HEAD'],
+          cwd: WORKSPACE_ROOT,
+        })
+      : ''
+    const expected = nightly
+      ? `${config.version}-alpha+${commit.slice(0, 7)}`
+      : config.version
+    if (version !== expected) {
       throw new Error(
-        'Run pnpm run ops release prepare-nightly --nsis before building',
+        `Expected package version ${expected} for ${configFile}, got ${version}`,
       )
     }
 
@@ -242,15 +244,15 @@ export const bundleWindowsCommand = defineCommand({
     const output = path.join(
       tauri,
       'tmp',
-      updater ? 'installer-updaters' : 'installer-candidates',
+      testFeed ? 'installer-updaters' : 'installers',
       version,
       arch,
     )
-    await stageCandidates(output, async (stage, artifacts) => {
+    await stageWindowsBundles(output, async (stage, artifacts) => {
       const temp = path.join(stage, 'tmp')
       await mkdir(temp)
       // Work on a private copy even if Tauri left the Cargo binary name in place.
-      const main = `${nightly.mainBinaryName}.exe`
+      const main = `${config.mainBinaryName}.exe`
       const source = path.join(appDir, main)
       await copyFile(
         (await pathExists(source))
@@ -258,7 +260,7 @@ export const bundleWindowsCommand = defineCommand({
           : path.join(appDir, 'clash-nyanpasu.exe'),
         path.join(stage, main),
       )
-      if (updater && digest) {
+      if (testFeed && digest) {
         verifyTestClient(
           await readFile(path.join(stage, main)),
           tools.target,
@@ -267,7 +269,7 @@ export const bundleWindowsCommand = defineCommand({
           digest,
         )
       }
-      if (variants.includes('fixed-webview') && !updater) {
+      if (variants.includes('fixed-webview') && !testFeed) {
         const outputDir = path.join(tauri, 'tmp/vc-redist')
         const { file } = await resolveVCRedist({
           outputDir,
@@ -277,33 +279,48 @@ export const bundleWindowsCommand = defineCommand({
         await copyFile(path.join(outputDir, file), path.join(stage, file))
       }
 
+      const context = { cwd: WORKSPACE_ROOT, env }
       for (const variant of variants) {
-        const out = path.join(stage, variant)
-        await execInherit(tools.bundler, {
-          cwd: tauri,
-          args: packArgs(tools, stage, out, variant, updater),
-          clearEnv: true,
-          env: { TEMP: temp, TMP: temp, TMPDIR: temp },
-        })
-        const extension = updater ? 'nsis.zip' : 'exe'
-        const name = `${nightly.productName}_${nightly.version}_${arch}-setup.${extension}`
-        const destination = candidateName(
-          nightly.productName,
-          version,
-          arch,
-          variant,
-          updater,
-        )
-        const file = path.join(artifacts, destination)
-        await rename(path.join(out, name), file)
-        if (updater) {
-          // Sign the final archive name and bytes, never the public NSIS tree.
-          const context = { cwd: WORKSPACE_ROOT, env }
-          await signFile(file, version, context)
-          await signCoreCompat([file], version, ['nightly'], context)
+        const fixed = variant === 'fixed-webview'
+        const dest = testFeed ? artifacts : path.join(artifacts, variant)
+        if (!testFeed) await mkdir(dest)
+        const prefix = `Clash.Nyanpasu_${version}_${fixed ? 'fixed-webview-' : ''}${arch}`
+        const pack = async (updater: boolean) => {
+          const out = path.join(stage, variant, updater ? 'update' : 'offline')
+          await execInherit(tools.bundler, {
+            cwd: tauri,
+            args: packArgs(tools, stage, out, variant, updater, nightly),
+            clearEnv: true,
+            env: { TEMP: temp, TMP: temp, TMPDIR: temp },
+          })
+          // rc.1 emits these private names for its v1-compatible ZIP and PE.
+          return path.join(
+            out,
+            `${config.productName}_${config.version}_${arch}-setup`,
+          )
         }
+
+        // Standard setup and updater share the same PE. Only the fixed
+        // standalone installer needs a second pack with an offline CRT.
+        const update = await pack(true)
+        if (!testFeed) {
+          const setup = fixed ? await pack(false) : update
+          await rename(
+            `${setup}.exe`,
+            path.join(dest, `${prefix}-installer.exe`),
+          )
+        }
+        const archive = path.join(dest, `${prefix}-updater.zip`)
+        await rename(`${update}.nsis.zip`, archive)
+        await signFile(archive, version, context)
+        await signCoreCompat(
+          [archive],
+          version,
+          policyChannels(version, nightly),
+          context,
+        )
       }
-      if (updater) await writeTestFeed(artifacts, version)
+      if (testFeed) await writeTestFeed(artifacts, version)
     })
     stdout(output)
   },

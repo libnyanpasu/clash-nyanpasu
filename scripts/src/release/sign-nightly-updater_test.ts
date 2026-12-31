@@ -12,7 +12,7 @@ import {
   type ReleaseAsset,
 } from '../updater/updater-platforms.ts'
 import { writeTestFeed } from './bundle-windows.ts'
-import { signCoreCompat } from './sign-core-compat.ts'
+import { policyChannels, signCoreCompat } from './sign-core-compat.ts'
 import { signFile } from './sign-nightly-updater.ts'
 
 const tauriCli = createRequire(import.meta.url).resolve(
@@ -50,10 +50,10 @@ test('nightly updater signatures bind all installer variants to the release vers
     const bundleDir = path.join(directory, 'backend/target/release/bundle')
     await mkdir(bundleDir, { recursive: true })
     const archives = [
-      'Clash.Nyanpasu_2.0.0_x64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_fixed-webview-x64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_arm64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-setup.nsis.zip',
+      'Clash.Nyanpasu_2.0.0_x64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_fixed-webview-x64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_arm64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-updater.zip',
       'Clash.Nyanpasu_2.0.0+alpha.83fbe50_amd64.AppImage.tar.gz',
     ]
     const assets: ReleaseAsset[] = []
@@ -132,12 +132,28 @@ test('nightly updater signatures bind all installer variants to the release vers
       'nightly',
     )
     assert.deepStrictEqual(Object.keys(platforms).length, 7)
+    const stable = path.join(bundleDir, archives[0])
+    const context = { cwd: directory, env }
+    for (const app of ['2.0.0', '2.0.1-rc.1']) {
+      await signFile(stable, app, context)
+      await signCoreCompat([stable], app, policyChannels(app, false), context)
+      const files = assets.filter((asset) => asset.name.startsWith(archives[0]))
+      const collect = (channel: 'stable' | 'beta') =>
+        collectUpdaterPlatforms(
+          files,
+          (file) => readFile(file, 'utf8'),
+          app,
+          channel,
+        )
+      assert.equal((await collect('beta'))['windows-x86_64'].url, stable)
+      if (app === '2.0.0') assert.ok((await collect('stable')).win64)
+      else await assert.rejects(collect('stable'))
+    }
+    assert.deepEqual(policyChannels(version, true), ['nightly'])
     const testDir = path.join(directory, 'isolated')
     await mkdir(testDir)
-    const candidate =
-      'Clash Nyanpasu_2.0.0-alpha+83fbe50_candidate-standard-x64-setup.nsis.zip'
+    const candidate = 'Clash.Nyanpasu_2.0.0-alpha+83fbe50_x64-updater.zip'
     await writeFile(path.join(testDir, candidate), 'test feed archive')
-    const context = { cwd: directory, env }
     const relative = path.join('isolated', candidate)
     await signFile(relative, version, context)
     await signCoreCompat([relative], version, ['nightly'], context)

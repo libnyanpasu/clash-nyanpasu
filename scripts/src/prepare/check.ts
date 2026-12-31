@@ -32,7 +32,6 @@ interface CheckArgs {
   arch?: string
   'sidecar-host'?: string
   'cli-profile'?: string
-  nsis?: boolean
   only?: string
 }
 
@@ -46,7 +45,6 @@ export interface Task {
   func: (context: TaskRunContext) => Promise<ResolveInfo>
   retry: number
   winOnly?: boolean
-  nsisOnly?: boolean
   explicitOnly?: boolean
 }
 
@@ -139,12 +137,11 @@ export function manifestCommand(
 }
 
 export function filterTasks<
-  T extends Pick<Task, 'name' | 'winOnly' | 'nsisOnly' | 'explicitOnly'>,
+  T extends Pick<Task, 'name' | 'winOnly' | 'explicitOnly'>,
 >(
   tasks: readonly T[],
   options: {
     platform: string
-    nsis?: boolean
     only?: string
   },
 ): T[] {
@@ -167,9 +164,7 @@ export function filterTasks<
     }
     active = active.filter((task) => requested.has(task.name))
   } else {
-    active = active.filter(
-      (task) => (!task.nsisOnly || Boolean(options.nsis)) && !task.explicitOnly,
-    )
+    active = active.filter((task) => !task.explicitOnly)
   }
   return active
 }
@@ -241,7 +236,6 @@ async function main(
       arch: { type: 'string' },
       'sidecar-host': { type: 'string' },
       'cli-profile': { type: 'string' },
-      nsis: { type: 'boolean' },
       only: { type: 'string' },
     },
     strict: false,
@@ -309,7 +303,7 @@ async function main(
         ),
       retry: 5,
       winOnly: true,
-      nsisOnly: true,
+      explicitOnly: true,
     },
     {
       name: 'fixed-webview',
@@ -390,7 +384,6 @@ async function main(
 
   const selected = filterTasks(tasks, {
     platform,
-    nsis: args.nsis,
     only: args.only,
   })
   const command = manifestCommand(selected, rustHost, platform, arch, force)

@@ -22,7 +22,7 @@ const NYANPASU_PACKAGE_JSON_PATH = path.join(
 )
 const ROOT_PACKAGE_JSON_PATH = path.join(cwd, 'package.json')
 
-const isNSIS = process.argv.slice(2).includes('--nsis')
+const isWindows = process.argv.slice(2).includes('--windows')
 const isMSI = process.argv.slice(2).includes('--msi')
 const isLinux = process.argv.slice(2).includes('--linux')
 const disableUpdater = process.argv.slice(2).includes('--disable-updater')
@@ -56,8 +56,9 @@ async function main() {
     await readFile(ROOT_PACKAGE_JSON_PATH, 'utf8'),
   )
 
-  if (isNSIS) {
-    tauriConf.bundle.targets = ['nsis']
+  if (isWindows) {
+    tauriConf.bundle.active = false
+    tauriConf.bundle.targets = []
   }
 
   if (disableUpdater) {
@@ -95,7 +96,7 @@ async function main() {
       ...tauriConf.bundle.linux.rpm,
       release: rpmRelease,
     }
-  } else if (!isNSIS && !isMSI) {
+  } else if (!isWindows && !isMSI) {
     tauriConf.version = version
   }
   await writeFile(TAURI_DEV_APP_CONF_PATH, JSON.stringify(tauriConf, null, 2))

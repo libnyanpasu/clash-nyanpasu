@@ -34,7 +34,7 @@ index f18da8ccd..f7b33681e 100644
 +        if announced.scheme() != "https"
 +            || announced.host_str() != Some("updates.test")
 +            || announced.port().is_some()
-+            || !announced.path().ends_with(".nsis.zip")
++            || !announced.path().ends_with("-updater.zip")
 +            || !sources.contains(&UpdateSource::Github)
 +        {
 +            bail!("expected an isolated test package");

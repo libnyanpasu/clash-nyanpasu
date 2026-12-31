@@ -22,7 +22,6 @@ const TAR_EXCLUDE_PATTERNS = [
   '*.rpm',
   '*.AppImage',
   '*.msi',
-  '*.nsis',
 ]
 
 // --- helpers ---

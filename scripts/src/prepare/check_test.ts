@@ -60,11 +60,11 @@ test('computeRetryDelayMs grows exponentially with jitter and caps at 30s', () =
   )
 })
 
-test('filterTasks handles platform, --nsis, and --only', () => {
+test('filterTasks handles platform and --only', () => {
   const tasks = [
     stubTask('mihomo'),
     stubTask('wintun', { winOnly: true }),
-    stubTask('vc-redist', { winOnly: true, nsisOnly: true }),
+    stubTask('vc-redist', { winOnly: true, explicitOnly: true }),
     stubTask('fixed-webview', { winOnly: true, explicitOnly: true }),
     stubTask('nyanpasu-installer', { explicitOnly: true }),
   ]
@@ -80,16 +80,8 @@ test('filterTasks handles platform, --nsis, and --only', () => {
     ['mihomo'],
   )
   assert.deepStrictEqual(
-    filterTasks(tasks, { platform: 'linux', nsis: true }).map((t) => t.name),
-    ['mihomo'],
-  )
-  assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'win32' }).map((t) => t.name),
     ['mihomo', 'wintun'],
-  )
-  assert.deepStrictEqual(
-    filterTasks(tasks, { platform: 'win32', nsis: true }).map((t) => t.name),
-    ['mihomo', 'wintun', 'vc-redist'],
   )
   assert.deepStrictEqual(
     filterTasks(tasks, { platform: 'win32', only: 'vc-redist' }).map(

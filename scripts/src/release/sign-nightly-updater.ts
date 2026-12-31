@@ -11,7 +11,7 @@ async function main() {
   )
   const archives = await globby(
     [
-      'backend/target/**/bundle/**/*.nsis.zip',
+      'backend/target/**/bundle/**/*-updater.zip',
       'backend/target/**/bundle/**/*.AppImage.tar.gz',
     ],
     { cwd: workspaceRoot, absolute: true },

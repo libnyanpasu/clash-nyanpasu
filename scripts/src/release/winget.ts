@@ -150,29 +150,25 @@ export function parseSha256Digest(digest: string | null | undefined): string {
   return match[1].toUpperCase()
 }
 
-/**
- * Selects the Windows NSIS setup installers matching `version` from a release.
- * Fails if the `x64` installer is missing; includes `arm64` when published.
- */
+function standardInstallers(version: string) {
+  return (['x64', 'arm64'] as const).map((arch) => ({
+    arch,
+    filename: `Clash.Nyanpasu_${version}_${arch}-installer.exe`,
+  }))
+}
+
 export function selectWingetInstallers(
   version: string,
   assets: readonly ReleaseAssetLike[],
   resolvedDigests?: ReadonlyMap<string, string>,
 ): WingetInstallerEntry[] {
-  const candidates: Array<{ arch: WingetArch; filename: string }> = [
-    { arch: 'x64', filename: `Clash.Nyanpasu_${version}_x64-setup.exe` },
-    { arch: 'arm64', filename: `Clash.Nyanpasu_${version}_arm64-setup.exe` },
-  ]
   const entries: WingetInstallerEntry[] = []
-  for (const candidate of candidates) {
+  for (const candidate of standardInstallers(version)) {
     const asset = assets.find((item) => item.name === candidate.filename)
     if (!asset) {
-      if (candidate.arch === 'x64') {
-        throw new Error(
-          `Missing required Windows installer asset: ${candidate.filename}`,
-        )
-      }
-      continue
+      throw new Error(
+        `Missing required Windows installer asset: ${candidate.filename}`,
+      )
     }
     const digest = resolvedDigests?.get(asset.name) ?? asset.digest
     entries.push({
@@ -353,23 +349,39 @@ export function buildWingetManifests(
     '',
     `PackageIdentifier: ${packageIdentifier}`,
     `PackageVersion: ${formatYamlScalar(version)}`,
-    'InstallerType: nullsoft',
+    'InstallerType: exe',
     'InstallModes:',
     '- interactive',
     '- silent',
+    '- silentWithProgress',
+    // rc.1 uses the product name as the uninstall key and defaults the
+    // publisher to the second component of the Tauri identifier.
+    'AppsAndFeaturesEntries:',
+    `- DisplayName: ${WINGET_DEFAULTS.packageName}`,
+    '  Publisher: elaina',
+    `  ProductCode: ${WINGET_DEFAULTS.packageName}`,
     'UpgradeBehavior: install',
     `ReleaseDate: ${releaseDate}`,
     'Installers:',
   ]
   for (const installer of installers) {
-    installerLines.push(
-      `- Architecture: ${installer.architecture}`,
-      `  InstallerUrl: ${installer.installerUrl}`,
-      `  InstallerSha256: ${installer.installerSha256}`,
-      '  Dependencies:',
-      '    PackageDependencies:',
-      `    - PackageIdentifier: ${installer.dependencyIdentifier}`,
-    )
+    for (const scope of ['user', 'machine']) {
+      installerLines.push(
+        `- Architecture: ${installer.architecture}`,
+        `  Scope: ${scope}`,
+        '  InstallerSwitches:',
+        '    Silent: /S',
+        '    SilentWithProgress: /P',
+        `    Custom: ${scope === 'user' ? '/CurrentUser' : '/AllUsers'}`,
+        '    Upgrade: /UPDATE',
+        '    InstallLocation: /D=<INSTALLPATH>',
+        `  InstallerUrl: ${installer.installerUrl}`,
+        `  InstallerSha256: ${installer.installerSha256}`,
+        '  Dependencies:',
+        '    PackageDependencies:',
+        `    - PackageIdentifier: ${installer.dependencyIdentifier}`,
+      )
+    }
   }
   installerLines.push(
     'ManifestType: installer',
@@ -414,10 +426,9 @@ async function ensureMissingDigests(
   assets: readonly ReleaseAssetLike[],
 ): Promise<Map<string, string>> {
   const digests = new Map<string, string>()
-  const names = new Set([
-    `Clash.Nyanpasu_${version}_x64-setup.exe`,
-    `Clash.Nyanpasu_${version}_arm64-setup.exe`,
-  ])
+  const names = new Set(
+    standardInstallers(version).map((item) => item.filename),
+  )
   for (const asset of assets) {
     if (!names.has(asset.name) || asset.digest) continue
     consola.info(`Computing sha256 for ${asset.name} (digest absent in API)...`)
@@ -641,7 +652,7 @@ async function submitWingetPullRequest(options: {
       '',
       `- Release: https://github.com/${sourceRepo}/releases/tag/${encodeURIComponent(tag)}`,
       `- Manifest schema: \`${WINGET_MANIFEST_VERSION}\``,
-      '- Includes available Windows NSIS installers (`x64`, `arm64`) with per-architecture VC++ Redistributable dependencies.',
+      '- Includes user and machine Windows EXE installers (`x64`, `arm64`) with per-architecture VC++ Redistributable dependencies.',
     ].join('\n'),
   })
   consola.success(`Opened WinGet PR: ${pr.html_url}`)

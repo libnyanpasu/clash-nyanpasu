@@ -67,15 +67,6 @@ export async function filesUnder(root: string): Promise<string[]> {
   return files
 }
 
-export function publicationName(relative: string) {
-  const originalName = path.basename(relative)
-
-  return relative.split(path.sep).includes('nsis-updater') &&
-    originalName.endsWith('-setup.exe')
-    ? `${originalName.slice(0, -'-setup.exe'.length)}-updater.exe`
-    : originalName
-}
-
 export async function prepareCentralPublication(
   artifactsRoot: string,
   outputRoot: string,
@@ -119,7 +110,7 @@ export async function prepareCentralPublication(
     const artifactDir = path.join(inputRoot, entry.name)
     const directoryFiles: string[] = []
     for (const sourcePath of await filesUnder(artifactDir)) {
-      const fileName = publicationName(path.relative(artifactDir, sourcePath))
+      const fileName = path.basename(sourcePath)
       validateSourceforgeFilename(fileName)
       const duplicate = names.get(fileName)
       if (duplicate) {
@@ -131,12 +122,32 @@ export async function prepareCentralPublication(
       byTarget.get(target)!.push({ path: sourcePath, fileName })
       directoryFiles.push(fileName)
     }
+    if (target.startsWith('windows-') && entry.name.endsWith('-installer')) {
+      const arch = target === 'windows-x86_64' ? 'x64' : 'arm64'
+      const variant = entry.name.includes('fixed-webview')
+        ? 'fixed-webview-'
+        : ''
+      const installer = directoryFiles.find((name) =>
+        name.endsWith(`_${variant}${arch}-installer.exe`),
+      )
+      const archive = installer?.replace(/-installer\.exe$/, '-updater.zip')
+      if (
+        !archive ||
+        directoryFiles.length !== 4 ||
+        ![archive, `${archive}.sig`, `${archive}.core-compat.json`].every(
+          (name) => directoryFiles.includes(name),
+        )
+      ) {
+        throw new Error(
+          `Missing required package artifact in ${entry.name} (expected paired installer, archive, signature and core policy)`,
+        )
+      }
+      continue
+    }
     const requiredPackageExtensions = entry.name.includes('windows')
-      ? entry.name.includes('nsis-installer')
-        ? ['-setup.exe', '-updater.exe']
-        : entry.name.includes('fixed-webview')
-          ? ['_portable.7z']
-          : ['_portable.zip']
+      ? entry.name.includes('fixed-webview')
+        ? ['_portable.7z']
+        : ['_portable.zip']
       : entry.name.endsWith('-appimage')
         ? ['.AppImage']
         : entry.name.endsWith('-deb')
@@ -168,13 +179,13 @@ export async function prepareCentralPublication(
     )
   }
   const expectedDirectories = [
-    'Clash.Nyanpasu-windows-x86_64-nsis-installer',
+    'Clash.Nyanpasu-windows-x86_64-installer',
     'Clash.Nyanpasu-windows-x86_64-portable',
-    'Clash.Nyanpasu-windows-x86_64-fixed-webview-nsis-installer',
+    'Clash.Nyanpasu-windows-x86_64-fixed-webview-installer',
     'Clash.Nyanpasu-windows-x86_64-fixed-webview-portable',
-    'Clash.Nyanpasu-windows-aarch64-nsis-installer',
+    'Clash.Nyanpasu-windows-aarch64-installer',
     'Clash.Nyanpasu-windows-aarch64-portable',
-    'Clash.Nyanpasu-windows-aarch64-fixed-webview-nsis-installer',
+    'Clash.Nyanpasu-windows-aarch64-fixed-webview-installer',
     'Clash.Nyanpasu-windows-aarch64-fixed-webview-portable',
     'Clash.Nyanpasu-linux-x86_64-appimage',
     'Clash.Nyanpasu-linux-x86_64-deb',
@@ -197,7 +208,7 @@ export async function prepareCentralPublication(
   for (const target of CENTRAL_PUBLICATION_TARGETS) {
     const files = byTarget.get(target)!
     const extension = target.startsWith('windows-')
-      ? '.nsis.zip'
+      ? '-updater.zip'
       : target.startsWith('macos-')
         ? '.app.tar.gz'
         : target === 'linux-x86_64'
@@ -221,7 +232,7 @@ export async function prepareCentralPublication(
   const publishedNames = new Set(allFiles.map((artifact) => artifact.fileName))
   const signedArchives = allFiles.filter(
     ({ fileName }) =>
-      fileName.endsWith('.nsis.zip') ||
+      fileName.endsWith('-updater.zip') ||
       fileName.endsWith('.AppImage.tar.gz') ||
       fileName.endsWith('.app.tar.gz'),
   )

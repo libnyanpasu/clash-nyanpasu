@@ -81,7 +81,7 @@ test('a failed B manifest keeps A downloadable and verifiable until C succeeds',
   const dir = await mkdtemp(join(tmpdir(), 'nightly-build-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  const archive = 'Clash Nyanpasu_2.1.0_x64-setup.nsis.zip'
+  const archive = 'Clash Nyanpasu_2.1.1_x64-updater.zip'
   const starter = await packages.api.upload(
     'Clash.Nyanpasu_2.0.0_x64-setup.nsis.zip',
     file('unfinished', 'partial'),
@@ -90,7 +90,7 @@ test('a failed B manifest keeps A downloadable and verifiable until C succeeds',
   const feedUrl = base + 'update-nightly.json'
   const build = async (run: number, letter: string) => {
     const commit = letter.repeat(40)
-    const version = '2.1.0-alpha+' + commit.slice(0, 7)
+    const version = '2.1.1-alpha+' + commit.slice(0, 7)
     const bytes = 'package ' + letter
     const signature = sign(null, Buffer.from(bytes), privateKey).toString(
       'base64',

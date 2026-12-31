@@ -14,14 +14,22 @@ import {
 import { targetsForArchive } from '../updater/updater-platforms.ts'
 import { signFile, type SigningContext } from './sign-nightly-updater.ts'
 
+export function policyChannels(
+  version: string,
+  nightly: boolean,
+): UpdateChannel[] {
+  if (nightly) return ['nightly']
+
+  // The beta feed also serves final releases.
+  return semver.prerelease(version) ? ['beta'] : ['beta', 'stable']
+}
+
 async function main() {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   const nightly = process.argv.includes('--nightly')
-  const channels: UpdateChannel[] = nightly ? ['nightly'] : ['beta']
-  // The beta feed also serves final releases.
-  if (!nightly && !semver.prerelease(version)) channels.push('stable')
+  const channels = policyChannels(version, nightly)
   const archives = await globby(
-    'backend/target/**/bundle/**/*.{nsis.zip,app.tar.gz,AppImage.tar.gz}',
+    'backend/target/**/bundle/**/*{-updater.zip,.app.tar.gz,.AppImage.tar.gz}',
   )
   await signCoreCompat(archives, version, channels)
 }

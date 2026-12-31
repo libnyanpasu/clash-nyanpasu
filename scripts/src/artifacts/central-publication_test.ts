@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { test } from 'node:test'
+import { releaseFiles } from '../release/publish-assets.ts'
 import {
   classifyPublicationArtifactDirectory,
   prepareCentralPublication,
@@ -153,18 +154,15 @@ async function writeArtifact(
   await writeFile(file, value)
 }
 
-async function fixture(
-  root: string,
-  nsisDirectory = 'bundle/nsis-updater',
-): Promise<void> {
+async function fixture(root: string): Promise<void> {
   const directories = [
-    'Clash.Nyanpasu-windows-x86_64-nsis-installer',
+    'Clash.Nyanpasu-windows-x86_64-installer',
     'Clash.Nyanpasu-windows-x86_64-portable',
-    'Clash.Nyanpasu-windows-x86_64-fixed-webview-nsis-installer',
+    'Clash.Nyanpasu-windows-x86_64-fixed-webview-installer',
     'Clash.Nyanpasu-windows-x86_64-fixed-webview-portable',
-    'Clash.Nyanpasu-windows-aarch64-nsis-installer',
+    'Clash.Nyanpasu-windows-aarch64-installer',
     'Clash.Nyanpasu-windows-aarch64-portable',
-    'Clash.Nyanpasu-windows-aarch64-fixed-webview-nsis-installer',
+    'Clash.Nyanpasu-windows-aarch64-fixed-webview-installer',
     'Clash.Nyanpasu-windows-aarch64-fixed-webview-portable',
     'Clash.Nyanpasu-linux-x86_64-appimage',
     'Clash.Nyanpasu-linux-x86_64-deb',
@@ -186,22 +184,18 @@ async function fixture(
             : directory.includes('macOS-amd64')
               ? 'x86_64'
               : 'aarch64'
-    if (directory.includes('windows') && directory.includes('nsis')) {
+    if (directory.includes('windows') && directory.endsWith('-installer')) {
       const prefix = directory.includes('fixed-webview')
-        ? `Clash.Nyanpasu_fixed-webview_${targetName}`
+        ? `Clash.Nyanpasu_fixed-webview-${targetName}`
         : `Clash.Nyanpasu_${targetName}`
-      const updaterPath = `${nsisDirectory}/${prefix}-setup.exe`
-      await writeArtifact(root, directory, updaterPath)
-      await writeArtifact(
-        root,
-        directory,
-        `${nsisDirectory}/${prefix}.nsis.zip`,
-      )
-      await writeArtifact(
-        root,
-        directory,
-        `${nsisDirectory}/${prefix}.nsis.zip.sig`,
-      )
+      for (const suffix of [
+        '-installer.exe',
+        '-updater.zip',
+        '-updater.zip.sig',
+        '-updater.zip.core-compat.json',
+      ]) {
+        await writeArtifact(root, directory, prefix + suffix)
+      }
     } else if (directory.includes('windows')) {
       await writeArtifact(
         root,
@@ -236,7 +230,7 @@ async function fixture(
 test('classify package artifact directories to exactly the updater targets', () => {
   assert.deepStrictEqual(
     classifyPublicationArtifactDirectory(
-      'Clash.Nyanpasu-windows-x86_64-nsis-installer',
+      'Clash.Nyanpasu-windows-x86_64-installer',
     ),
     'windows-x86_64',
   )
@@ -260,7 +254,7 @@ test('classify package artifact directories to exactly the updater targets', () 
   )
 })
 
-test('central preparation validates all targets, normalizes Windows names and shares one timestamp', async () => {
+test('central preparation validates all targets, prefixes only updater files and shares one timestamp', async () => {
   const temp = await mkdtemp(path.join(tmpdir(), 'nyanpasu-scripts-'))
   try {
     const downloaded = `${temp}/downloaded`
@@ -282,6 +276,14 @@ test('central preparation validates all targets, normalizes Windows names and sh
     })
     assert.deepStrictEqual(context.publishedAt, publishedAt)
     assert.deepStrictEqual(context.targets.length, 6)
+    const github = await releaseFiles(downloaded, context.updaterBuildId)
+    assert.deepStrictEqual(
+      github
+        .filter((file) => !file.directory.endsWith('-symbols'))
+        .map((file) => file.name)
+        .sort(),
+      Object.values(context.inventories).flat().sort(),
+    )
     assert.deepStrictEqual(
       context.inventories['windows-aarch64'].some((fileName) =>
         fileName.endsWith('_symbols.7z'),
@@ -297,13 +299,15 @@ test('central preparation validates all targets, normalizes Windows names and sh
         .map((artifact: { fileName: string }) => artifact.fileName)
         .sort(),
       [
-        'Clash.Nyanpasu_x64-updater.exe',
-        `nightly-77-2-${commit}-Clash.Nyanpasu_x64.nsis.zip`,
-        `nightly-77-2-${commit}-Clash.Nyanpasu_x64.nsis.zip.sig`,
+        'Clash.Nyanpasu_x64-installer.exe',
+        `nightly-77-2-${commit}-Clash.Nyanpasu_x64-updater.zip`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_x64-updater.zip.sig`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_x64-updater.zip.core-compat.json`,
         'Clash.Nyanpasu_x64_portable.zip',
-        'Clash.Nyanpasu_fixed-webview_x64-updater.exe',
-        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview_x64.nsis.zip`,
-        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview_x64.nsis.zip.sig`,
+        'Clash.Nyanpasu_fixed-webview-x64-installer.exe',
+        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview-x64-updater.zip`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview-x64-updater.zip.sig`,
+        `nightly-77-2-${commit}-Clash.Nyanpasu_fixed-webview-x64-updater.zip.core-compat.json`,
         'Clash.Nyanpasu_fixed-webview_x64_portable.7z',
       ].sort(),
     )
@@ -313,15 +317,15 @@ test('central preparation validates all targets, normalizes Windows names and sh
   }
 })
 
-test('central preparation accepts NSIS setup installers without an updater executable', async () => {
+test('central preparation publishes two installers per architecture on stable releases', async () => {
   const temp = await mkdtemp(path.join(tmpdir(), 'nyanpasu-scripts-'))
   try {
     const downloaded = `${temp}/downloaded`
     const output = `${temp}/central`
-    await fixture(downloaded, 'bundle/nsis')
+    await fixture(downloaded)
     await prepareCentralPublication(downloaded, output, {
-      channel: 'nightly',
-      tag: null,
+      channel: 'release',
+      tag: 'v2.0.1',
       commit,
       runId: '77',
       attempt: '2',
@@ -336,7 +340,7 @@ test('central preparation accepts NSIS setup installers without an updater execu
         (artifact: { fileName: string }) => artifact.fileName,
       )
       assert.deepStrictEqual(
-        names.filter((name: string) => name.endsWith('-setup.exe')).length,
+        names.filter((name: string) => name.endsWith('-installer.exe')).length,
         2,
       )
       assert.deepStrictEqual(
@@ -451,13 +455,13 @@ test('central output cannot contain or replace the input directory', async () =>
 })
 
 test('central preparation rejects missing updater archives and signature pairs', async () => {
-  for (const missingArchive of [false, true]) {
+  for (const suffix of ['', '.sig', '.core-compat.json']) {
     const temp = await mkdtemp(path.join(tmpdir(), 'nyanpasu-scripts-'))
     try {
       const downloaded = `${temp}/downloaded`
       await fixture(downloaded)
-      const archive = `${downloaded}/Clash.Nyanpasu-windows-x86_64-fixed-webview-nsis-installer/bundle/nsis-updater/Clash.Nyanpasu_fixed-webview_x64.nsis.zip`
-      await rm(missingArchive ? archive : `${archive}.sig`)
+      const archive = `${downloaded}/Clash.Nyanpasu-windows-x86_64-fixed-webview-installer/Clash.Nyanpasu_fixed-webview-x64-updater.zip`
+      await rm(archive + suffix)
       await assert.rejects(
         () =>
           prepareCentralPublication(downloaded, `${temp}/output`, {
@@ -487,8 +491,8 @@ test('central preparation rejects missing updater archives and signature pairs',
 test('central preparation requires the package file from every artifact category', async () => {
   const missingPackages = [
     [
-      'Clash.Nyanpasu-windows-x86_64-nsis-installer',
-      'bundle/nsis/Clash.Nyanpasu_x64-setup.exe',
+      'Clash.Nyanpasu-windows-x86_64-installer',
+      'Clash.Nyanpasu_x64-installer.exe',
     ],
     [
       'Clash.Nyanpasu-windows-aarch64-portable',
@@ -508,7 +512,7 @@ test('central preparation requires the package file from every artifact category
     const temp = await mkdtemp(path.join(tmpdir(), 'nyanpasu-scripts-'))
     try {
       const downloaded = `${temp}/downloaded`
-      await fixture(downloaded, 'bundle/nsis')
+      await fixture(downloaded)
       await rm(`${downloaded}/${directory}/${packageFile}`)
       await assert.rejects(
         () =>

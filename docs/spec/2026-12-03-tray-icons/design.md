@@ -215,6 +215,7 @@ pub enum TrayIcon {
    - 点击「简约小猫（自动）」：对全部支持状态调用 `set_tray_icon(mode, None)` 清除磁盘覆写（回到内置默认），并将 `tray_icon_appearance` 置为 `auto`。
    - 点击「简约白猫」或「简约黑猫」：清除磁盘覆写（或仅重置为内置），并将 `tray_icon_appearance` 置为 `light_icon`（白猫）/ `dark_icon`（黑猫）——**无需上传任何冗余 PNG 字节到 `$config_dir/icons/`**，且 `widget_logo.rs:104-106` 直接命中 `Logo::Builtin`，零磁盘浪费！
    - 点击「看板娘」或进入「自定义」拖拽/上传：仍通过 `set_tray_icon_from_bytes` / `set_tray_icon` 写入 `$config_dir/icons/{mode}.png`。
+   - 磁盘上已有不属于任何预设的自定义图标时，选择预设（点击或方向键）先弹窗确认；取消则图标、选中项与焦点保持不变。
 3. **缓存文件名隔离**：
    - `cache_dir/icons/` 中 `Normal` 态区分两个已缩放缓存文件：`tray_normal.png`（白猫/用户自定义）与 `tray_normal_dark.png`（内置黑猫，仅内置默认态使用），系统主题切换时零重新缩放开销，瞬间完成 `tray.set_icon()`。
 

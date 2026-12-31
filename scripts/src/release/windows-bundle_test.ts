@@ -112,13 +112,11 @@ test('Windows Nightly records the signed SemVer for NSIS migration and beta upgr
     for (const file of ['package.json', 'frontend/nyanpasu/package.json']) {
       await writeFile(path.join(directory, file), '{}')
     }
-    await copyFile(
-      path.join(directory, 'tauri.conf.json'),
-      path.join(tauri, 'tauri.conf.json'),
-    )
-    await writeFile(
-      path.join(tauri, 'overrides/nightly.conf.json'),
-      JSON.stringify({ version: '2.1.0' }),
+    for (const file of ['tauri.conf.json', 'overrides/nightly.conf.json']) {
+      await copyFile(path.join(directory, file), path.join(tauri, file))
+    }
+    const { version: base } = JSON.parse(
+      await readFile(path.join(tauri, 'overrides/nightly.conf.json'), 'utf8'),
     )
 
     const gitDir = await execText('git', {
@@ -139,18 +137,21 @@ test('Windows Nightly records the signed SemVer for NSIS migration and beta upgr
     const pkg = JSON.parse(
       await readFile(path.join(directory, 'package.json'), 'utf8'),
     )
-    assert.equal(config.version, `2.1.0-alpha+${head.slice(0, 7)}`)
+    assert.equal(config.version, `${base}-alpha+${head.slice(0, 7)}`)
     assert.equal(config.version, pkg.version)
     assert.equal(config.bundle.active, false)
     assert.deepEqual(config.bundle.targets, [])
 
-    // rc.1 uses SemVer precedence for both NSIS DisplayVersion and its
-    // own install record. A legacy numeric version has no channel marker.
+    // rc.1 rejects strictly lower precedence. The last NSIS Nightly
+    // recorded a numeric DisplayVersion, without a prerelease marker.
+    const nextNightly = `${base}-alpha+abcdef0`
+    const beta = `${base}-beta.1`
     assert.ok(semver.gt(config.version, '2.0.1'))
-    assert.ok(semver.gt('2.1.0-beta.1', config.version))
-    assert.ok(semver.eq(config.version, '2.1.0-alpha+abcdef0'))
-    assert.ok(semver.lt(config.version, '2.1.0'))
-    assert.ok(semver.lt(config.version, '2.1.1'))
+    assert.ok(semver.gt(config.version, '2.1.0'))
+    assert.ok(semver.eq(nextNightly, config.version))
+    assert.ok(semver.gt(beta, nextNightly))
+    assert.ok(semver.lt(config.version, base))
+    assert.ok(semver.lt(beta, base))
   })
 })
 

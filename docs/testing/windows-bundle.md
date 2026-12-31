@@ -60,16 +60,16 @@ custom target. This change does not publish new updates to those old fixed feeds
 
 ### Windows version migration
 
-The installer and the signed feed use the same full Nightly version
-(`2.1.0-alpha+<commit>`, for example). With downgrade protection enabled,
-check that an older numeric NSIS release such as `2.0.1` can upgrade to that
-Nightly, then to `2.1.0-beta.1`. A change of build hash alone has equal
-SemVer precedence. Verify that a newer stable release cannot downgrade.
+The last NSIS Nightly recorded `2.1.0` in the uninstall entry. The first
+new Nightly uses a higher base because `2.1.0-alpha+<commit>` would rank
+below that numeric version. Keep downgrade protection enabled.
 
-Legacy NSIS Nightlies may have only `2.1.0` in the uninstall entry. The
-installer cannot distinguish that value from stable `2.1.0` and must reject
-a same-base alpha or beta. Use the matching stable release or a higher base
-version for this migration.
+Start with the old NSIS Nightly and check that the installer and the
+signed feed agree on the full version at each step. Upgrade from `2.1.0`
+to `2.1.1-alpha+<sha1>`, then to a later build `2.1.1-alpha+<sha2>`, and
+finally to `2.1.1-beta.1`. The two Nightlies have equal SemVer precedence,
+so the installer accepts the later build. From stable `2.1.1`, verify that
+the installer rejects both the Nightly and the beta as downgrades.
 
 ## Automated checks
 

@@ -2,9 +2,9 @@ import '@csstools/normalize.css/normalize.css'
 import '@csstools/normalize.css/opinionated.css'
 import '@/assets/styles/tailwind.css'
 import '@nyanpasu/theme/styles/theme.css'
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type PropsWithChildren } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { render } from 'vitest-browser-react'
+import { render, renderHook } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
 import { SectionWindowsProvider } from '@/components/providers/section-windows-provider'
@@ -33,6 +33,7 @@ import {
 } from '@tanstack/react-router'
 import { DefaultNavbar } from '../src/pages/(main)/_modules/navbar'
 import { SectionHeader } from '../src/pages/(main)/_modules/section-header'
+import { useMainCloseGuard } from '../src/pages/(main)/_modules/use-draft-close-guard'
 
 type WindowMessage = {
   payload: { to: string; event: string; payload: unknown }
@@ -43,6 +44,7 @@ const backend = vi.hoisted(() => {
   const store = {
     detached: [] as string[],
     settings: {} as object,
+    windowClose: { global: 'destroy', main: 'inherit' },
   }
   return {
     store,
@@ -61,6 +63,9 @@ const backend = vi.hoisted(() => {
     ask: vi.fn<() => Promise<boolean>>(),
     message: vi.fn(async () => {}),
     onMessage: null as ((message: WindowMessage) => void) | null,
+    setWindowCloseGuard: vi.fn<(guarded: boolean) => Promise<void>>(),
+    closeGuardedWindow: vi.fn<() => Promise<void>>(),
+    requestClose: null as (() => void) | null,
   }
 })
 
@@ -68,6 +73,8 @@ vi.mock('@/services/rpc', () => ({
   commands: {
     openSectionWindow: backend.openSectionWindow,
     openSectionInMainWindow: backend.openSectionInMainWindow,
+    setWindowCloseGuard: backend.setWindowCloseGuard,
+    closeGuardedWindow: backend.closeGuardedWindow,
   },
   events: {
     windowMessageEvent: {
@@ -101,7 +108,11 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
   }),
   useSetting: (key: string) => ({
     value: useSyncExternalStore(backend.subscribe, () =>
-      key === 'section_open' ? backend.store.settings : false,
+      key === 'section_open'
+        ? backend.store.settings
+        : key === 'window_close'
+          ? backend.store.windowClose
+          : false,
     ),
     upsert: backend.upsert,
   }),
@@ -112,6 +123,10 @@ const windowNamed = (label: string) =>
   ({
     label: () => label,
     close,
+    onCloseRequested: async (listener: () => void) => {
+      backend.requestClose = listener
+      return () => {}
+    },
   }) as unknown as WindowAdapter
 
 const configure = (settings: Partial<SectionOpenSettings>) =>
@@ -180,7 +195,10 @@ beforeEach(() => {
   backend.openSectionWindow.mockResolvedValue(undefined)
   backend.openSectionInMainWindow.mockResolvedValue(undefined)
   configure({})
-  backend.update({ detached: [] })
+  backend.update({
+    detached: [],
+    windowClose: { global: 'destroy', main: 'inherit' },
+  })
 })
 
 test('the menu opens a page in a new window, and the item leaves the bar once it is there', async () => {
@@ -373,9 +391,51 @@ test('closing a page window with a draft asks first', async () => {
   await expect.poll(() => backend.ask.mock.calls.length).toBe(1)
   expect(close).not.toHaveBeenCalled()
 
+  // The system's own ways of closing are held by the shell, and ask the same.
+  await expect
+    .poll(() => backend.setWindowCloseGuard.mock.calls)
+    .toEqual([[true]])
+  backend.ask.mockResolvedValueOnce(false)
+  backend.requestClose?.()
+  await expect.poll(() => backend.ask.mock.calls.length).toBe(2)
+  expect(backend.closeGuardedWindow).not.toHaveBeenCalled()
+
   backend.ask.mockResolvedValueOnce(true)
   await userEvent.click(closeButton())
-  await expect.poll(() => close.mock.calls.length).toBe(1)
+  await expect.poll(() => backend.closeGuardedWindow.mock.calls.length).toBe(1)
+  // Not the native close, which the shell would hold to ask again.
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('the main window asks about a draft only when closing destroys it', async () => {
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <PlatformProvider
+      platform={{ surface: 'desktop', clientOs: 'macos' }}
+      bridge="tauri"
+      window={windowNamed('main')}
+    >
+      <UnsavedDraftProvider>
+        <Draft />
+        {children}
+      </UnsavedDraftProvider>
+    </PlatformProvider>
+  )
+  const hook = await renderHook(() => useMainCloseGuard(), { wrapper })
+
+  // The title bar of macOS closes natively, so this is its only way to ask.
+  await expect
+    .poll(() => backend.setWindowCloseGuard.mock.calls)
+    .toEqual([[true]])
+  backend.ask.mockResolvedValueOnce(true)
+  backend.requestClose?.()
+  await expect.poll(() => backend.closeGuardedWindow.mock.calls.length).toBe(1)
+
+  backend.update({ windowClose: { global: 'destroy', main: 'hide' } })
+  await expect
+    .poll(() => backend.setWindowCloseGuard.mock.calls.at(-1))
+    .toEqual([false])
+  await expect(hook.result.current()).resolves.toBe(true)
+  await hook.unmount()
 })
 
 test('a window that cannot be opened is reported and changes nothing', async () => {

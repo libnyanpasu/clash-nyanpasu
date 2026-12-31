@@ -9,22 +9,23 @@ import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { getRuntime } from '@/services/runtime'
 import { formatError } from '@/utils'
-import { ask, message } from '@/utils/notification'
-import { closeEditorWindow } from '@/utils/open-editor'
+import { describeError } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
 import { createBrowserAdapter } from '@nyanpasu/platform'
-import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
+import { usePlatform } from '@nyanpasu/platform/react'
 import { useProfileContent } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
 import Chip from '../_modules/chip'
+import { CloseEditorDialog, useCloseEditor } from '../_modules/close-editor'
 import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
 import { useCurrentProfile, useDraft } from '../_modules/hooks'
 import LoadingSkeleton from '../_modules/loading-skeleton'
+import { SaveErrorAlert, type SaveFailure } from '../_modules/save-error'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
-import { EditorStatus, hasErrors } from '../_modules/status'
+import { EditorStatus, findError } from '../_modules/status'
 import {
   EditorToolbar,
   EditorTools,
@@ -63,7 +64,6 @@ function GuardedRouteComponent() {
 
 function RouteComponent() {
   const { clientOs } = usePlatform()
-  const currentWindow = useWindowAdapter()
   const { uid } = Route.useSearch()
 
   const monacoTheme = useMonacoTheme()
@@ -84,6 +84,9 @@ function RouteComponent() {
     content.query.data !== undefined &&
     editorValue !== content.query.data
 
+  const closing = useCloseEditor(isDirty)
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
+
   const saveTask = useBlockTask(
     `save-profile-content-${uid}`,
     async (close: boolean) => {
@@ -91,9 +94,13 @@ function RouteComponent() {
         return
       }
 
-      if (hasErrors(markers)) {
-        message(m.editor_validate_error_message(), {
+      const invalid = findError(markers)
+
+      if (invalid) {
+        setSaveFailure({
           kind: 'error',
+          message: m.editor_validate_error_message(),
+          line: invalid.startLineNumber,
         })
 
         return
@@ -102,45 +109,22 @@ function RouteComponent() {
       try {
         await content.upsert.mutateAsync(editorValue)
       } catch (error) {
-        // The one dialog for this failure; it offers a kept candidate.
-        await message(m.editor_save_failed({ error: formatError(error) }), {
+        setSaveFailure({
           kind: 'error',
-          error,
+          ...(await describeError(formatError(error), error)),
         })
         return
       }
 
+      setSaveFailure(null)
+
       if (close) {
-        await closeEditorWindow(currentWindow)
+        await closing.handleClose()
       }
     },
   )
 
   const handleSave = useLockFn(saveTask.execute)
-
-  const handleBeforeClose = useLockFn(async () => {
-    if (isDirty) {
-      const result = await ask(m.editor_before_close_message(), {
-        kind: 'warning',
-      })
-
-      if (!result) {
-        return false
-      }
-    }
-
-    return true
-  })
-
-  const handleCancel = useLockFn(async () => {
-    const result = await handleBeforeClose()
-
-    if (!result) {
-      return
-    }
-
-    await closeEditorWindow(currentWindow)
-  })
 
   const handleReset = useLockFn(async () => {
     const saved = content.query.data
@@ -150,10 +134,15 @@ function RouteComponent() {
     setEditorValue(saved)
   })
 
+  const handleDiscard = async () => {
+    await handleReset()
+    await closing.handleClose()
+  }
+
   useShortcuts([
     [EDITOR_SHORTCUTS.apply, () => handleSave(false)],
     [EDITOR_SHORTCUTS.save, () => handleSave(true)],
-    [EDITOR_SHORTCUTS.close, handleCancel],
+    [EDITOR_SHORTCUTS.close, closing.handleRequestClose],
     [EDITOR_SHORTCUTS.wordWrap, () => setWordWrap((wordWrap) => !wordWrap)],
   ])
 
@@ -220,8 +209,16 @@ function RouteComponent() {
           `${currentProfile.data.name}.${currentProfile.data.extension}`
         }
         dirty={isDirty}
-        beforeClose={handleBeforeClose}
-        onClose={() => closeEditorWindow(currentWindow)}
+        beforeClose={closing.beforeClose}
+        onClose={closing.handleClose}
+      />
+
+      <CloseEditorDialog
+        name={currentProfile.data?.name ?? ''}
+        open={closing.asking}
+        onOpenChange={closing.handleAskingChange}
+        onDiscard={handleDiscard}
+        onSave={() => handleSave(true)}
       />
 
       <div
@@ -294,6 +291,12 @@ function RouteComponent() {
                 />
               </div>
 
+              <SaveErrorAlert
+                failure={saveFailure}
+                editor={editorInstance}
+                onDismiss={() => setSaveFailure(null)}
+              />
+
               <EditorFooter
                 status={
                   <EditorStatus editor={editorInstance} markers={markers} />
@@ -304,7 +307,7 @@ function RouteComponent() {
                 </ActionButton>
 
                 <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-                  <ActionButton onClick={handleCancel}>
+                  <ActionButton onClick={closing.handleRequestClose}>
                     {m.common_cancel()}
                   </ActionButton>
                 </ShortcutTooltip>

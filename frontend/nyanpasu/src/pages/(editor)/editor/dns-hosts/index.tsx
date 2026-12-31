@@ -1,5 +1,6 @@
 import type { editor } from 'monaco-editor'
 import { useState } from 'react'
+import { YAMLParseError } from 'yaml'
 import { FloatingBoundaryProvider } from '@nyanpasu/ui/floating-boundary'
 import { RequireCapability } from '@/components/auth/capabilities'
 import { RestrictedContent } from '@/components/auth/restricted-content'
@@ -7,17 +8,18 @@ import { useSavedDns } from '@/hooks/use-dns-settings'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { dnsDraftFromYaml, dnsDraftToYaml } from '@/utils/dns-yaml'
-import { ask, message } from '@/utils/notification'
-import { closeEditorWindow } from '@/utils/open-editor'
+import { describeError } from '@/utils/notification'
 import MonacoEditor from '@monaco-editor/react'
 import { useLockFn } from '@nyanpasu/hooks'
-import { usePlatform, useWindowAdapter } from '@nyanpasu/platform/react'
+import { usePlatform } from '@nyanpasu/platform/react'
 import { useClashSystemSettings } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
 import ActionButton from '../_modules/action-button'
+import { CloseEditorDialog, useCloseEditor } from '../_modules/close-editor'
 import { EditorFooter } from '../_modules/footer'
 import Header from '../_modules/header'
 import LoadingSkeleton from '../_modules/loading-skeleton'
+import { SaveErrorAlert, type SaveFailure } from '../_modules/save-error'
 import { EDITOR_SHORTCUTS, useShortcuts } from '../_modules/shortcuts'
 import { EditorStatus } from '../_modules/status'
 import {
@@ -45,7 +47,6 @@ function GuardedRouteComponent() {
 
 function RouteComponent() {
   const { clientOs } = usePlatform()
-  const currentWindow = useWindowAdapter()
   const monacoTheme = useMonacoTheme()
 
   const [editorInstance, setEditorInstance] =
@@ -70,6 +71,8 @@ function RouteComponent() {
   }
 
   const isDirty = editorValue !== null && editorValue !== savedValue
+  const closing = useCloseEditor(isDirty)
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null)
 
   const handleSave = useLockFn(async (close?: boolean) => {
     if (!saved || editorValue === null) {
@@ -80,36 +83,33 @@ function RouteComponent() {
       const next = dnsDraftFromYaml(editorValue, saved)
 
       await upsert.mutateAsync({ dns: next.dns, hosts: next.hosts })
-
-      setSavedValue(editorValue)
-
-      if (close) {
-        await closeEditorWindow(currentWindow)
-      }
     } catch (error) {
-      await message(
-        `${m.settings_clash_dns_save_failed()}\n${formatError(error)}`,
-        { title: 'Error', kind: 'error', error },
-      )
+      setSaveFailure({
+        kind: 'error',
+        ...(await describeError(formatError(error), error)),
+        line:
+          error instanceof YAMLParseError ? error.linePos?.[0].line : undefined,
+      })
+      return
+    }
+
+    setSavedValue(editorValue)
+    setSaveFailure(null)
+
+    if (close) {
+      await closing.handleClose()
     }
   })
 
-  const handleBeforeClose = useLockFn(
-    async () =>
-      !isDirty ||
-      (await ask(m.editor_before_close_message(), { kind: 'warning' })),
-  )
-
-  const handleCancel = useLockFn(async () => {
-    if (await handleBeforeClose()) {
-      await closeEditorWindow(currentWindow)
-    }
-  })
+  const handleDiscard = async () => {
+    setEditorValue(savedValue)
+    await closing.handleClose()
+  }
 
   useShortcuts([
     [EDITOR_SHORTCUTS.apply, () => handleSave(false)],
     [EDITOR_SHORTCUTS.save, () => handleSave(true)],
-    [EDITOR_SHORTCUTS.close, handleCancel],
+    [EDITOR_SHORTCUTS.close, closing.handleRequestClose],
     [EDITOR_SHORTCUTS.wordWrap, () => setWordWrap((wordWrap) => !wordWrap)],
   ])
 
@@ -121,8 +121,16 @@ function RouteComponent() {
       <Header
         title={m.settings_clash_dns_yaml_title()}
         dirty={isDirty}
-        beforeClose={handleBeforeClose}
-        onClose={() => closeEditorWindow(currentWindow)}
+        beforeClose={closing.beforeClose}
+        onClose={closing.handleClose}
+      />
+
+      <CloseEditorDialog
+        name={m.settings_clash_dns_yaml_title()}
+        open={closing.asking}
+        onOpenChange={closing.handleAskingChange}
+        onDiscard={handleDiscard}
+        onSave={() => handleSave(true)}
       />
 
       <div
@@ -172,11 +180,17 @@ function RouteComponent() {
             )}
           </div>
 
+          <SaveErrorAlert
+            failure={saveFailure}
+            editor={editorInstance}
+            onDismiss={() => setSaveFailure(null)}
+          />
+
           <EditorFooter
             status={<EditorStatus editor={editorInstance} markers={markers} />}
           >
             <ShortcutTooltip shortcut={EDITOR_SHORTCUTS.close}>
-              <ActionButton onClick={handleCancel}>
+              <ActionButton onClick={closing.handleRequestClose}>
                 {m.common_cancel()}
               </ActionButton>
             </ShortcutTooltip>

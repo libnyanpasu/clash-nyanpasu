@@ -45,13 +45,16 @@ fn connection_resources() -> super::Table {
     super::parse("command | get_clash_connection_details | traffic:read | | query | desktop | |")
 }
 
-/// Reviewed system.window additions: pages that move to a window of their own.
+/// Reviewed system.window additions: pages that move to a window of their own, and windows
+/// that ask before they close.
 fn section_window_resources() -> super::Table {
     super::parse(
         "command | get_detached_sections | system:read | | query | desktop | window |
 command | open_section_window | system:write | | mutation | desktop | window |
 command | open_section_in_main_window | system:write | | mutation | desktop | window |
-event | detached-sections-changed-event | system:read | | read | desktop | window |",
+event | detached-sections-changed-event | system:read | | read | desktop | window |
+command | set_window_close_guard | system:write | | mutation | desktop | caller_webview |
+command | close_guarded_window | system:write | | mutation | desktop | caller_webview |",
     )
 }
 

@@ -234,6 +234,9 @@ export default function UpdateStatusHero() {
   const snapshotError = snapshot?.error ?? null
   const isTransitioning = SPINNING_PHASES.includes(phase)
   const isDownloading = phase === 'downloading' || phase === 'cancelling'
+  // One bar serves the download and its verification: a section for each would
+  // show two bars while one collapses and the other expands.
+  const showProgress = isDownloading || phase === 'verifying'
   const showMore =
     canUpdate &&
     Boolean(release) &&
@@ -372,15 +375,15 @@ export default function UpdateStatusHero() {
       </div>
 
       <AnimatePresence initial={false}>
-        {canUpdate && isDownloading && (
+        {canUpdate && showProgress && (
           <motion.div
-            key="download"
+            key="progress"
             className="overflow-hidden"
             {...EXPANDED_SECTION}
             transition={transition}
           >
             <div
-              className="flex flex-col gap-3"
+              className="flex flex-col"
               data-slot="about-update-progress"
               aria-live="polite"
             >
@@ -388,38 +391,39 @@ export default function UpdateStatusHero() {
                 variant="wavy"
                 size="md"
                 value={progress}
-                indeterminate={progress === undefined}
+                indeterminate={phase === 'verifying' || progress === undefined}
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
-                <span>
-                  {formatBytes(snapshot?.downloaded ?? 0)}
-                  {snapshot?.total != null
-                    ? ` / ${formatBytes(snapshot.total)}`
-                    : ` · ${m.settings_about_update_total_unknown()}`}
-                  {` · ${formatBytes(snapshot?.speed ?? 0)}/s`}
-                </span>
+              <AnimatePresence initial={false}>
+                {isDownloading && (
+                  <motion.div
+                    key="transfer"
+                    className="overflow-hidden"
+                    {...EXPANDED_SECTION}
+                    transition={transition}
+                  >
+                    {/* Padding, not a parent gap, so the space collapses too. */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm tabular-nums">
+                      <span>
+                        {formatBytes(snapshot?.downloaded ?? 0)}
+                        {snapshot?.total != null
+                          ? ` / ${formatBytes(snapshot.total)}`
+                          : ` · ${m.settings_about_update_total_unknown()}`}
+                        {` · ${formatBytes(snapshot?.speed ?? 0)}/s`}
+                      </span>
 
-                {snapshotSource && (
-                  <Badge variant="neutral" size="md">
-                    {m.settings_about_update_current_source({
-                      source: snapshotSource,
-                    })}
-                  </Badge>
+                      {snapshotSource && (
+                        <Badge variant="neutral" size="md">
+                          {m.settings_about_update_current_source({
+                            source: snapshotSource,
+                          })}
+                        </Badge>
+                      )}
+                    </div>
+                  </motion.div>
                 )}
-              </div>
+              </AnimatePresence>
             </div>
-          </motion.div>
-        )}
-
-        {canUpdate && phase === 'verifying' && (
-          <motion.div
-            key="verifying"
-            className="overflow-hidden"
-            {...EXPANDED_SECTION}
-            transition={transition}
-          >
-            <LinearProgress variant="wavy" size="md" indeterminate />
           </motion.div>
         )}
 

@@ -21,8 +21,11 @@
   /* Linear Progress Animation (Indeterminate & Wavy) */
   --animate-linear-progress-primary: linear-progress-primary 2.1s
     cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite;
+
+  /* `backwards` keeps the second bar offscreen during its delay; a wavy one
+     would otherwise rest at its SVG's intrinsic width over the first bar. */
   --animate-linear-progress-secondary: linear-progress-secondary 2.1s
-    cubic-bezier(0.165, 0.84, 0.44, 1) 1.15s infinite;
+    cubic-bezier(0.165, 0.84, 0.44, 1) 1.15s infinite backwards;
   --animate-linear-wave: linear-wave 900ms linear infinite;
 }
 

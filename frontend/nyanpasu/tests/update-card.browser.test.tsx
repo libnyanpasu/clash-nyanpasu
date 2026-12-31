@@ -278,6 +278,28 @@ test('verifying never offers installation before signature verification finishes
   expect(state.install).not.toHaveBeenCalled()
 })
 
+test('verification takes over the download progress bar without adding a second', async ({
+  onTestFinished,
+}) => {
+  state.snapshot = {
+    ...state.snapshot,
+    phase: 'downloading',
+    downloaded: 4096,
+    total: 4096,
+  }
+  const view = await render(<UpdateStatusHero />)
+  onTestFinished(async () => view.unmount())
+  const bar = view.container.querySelector('[data-slot="linear-progress"]')
+
+  state.snapshot = { ...state.snapshot, phase: 'verifying' }
+  await view.rerender(<UpdateStatusHero />)
+
+  const bars = view.container.querySelectorAll('[data-slot="linear-progress"]')
+  expect(bars).toHaveLength(1)
+  expect(bars[0]).toBe(bar)
+  expect(bar?.getAttribute('data-indeterminate')).toBe('true')
+})
+
 test('unknown download size uses indeterminate wavy progress and keeps cancellation available', async ({
   onTestFinished,
 }) => {

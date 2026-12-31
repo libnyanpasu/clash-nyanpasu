@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { realpathSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { runCommand } from '../shared/command.ts'
 
 test('storage recovery forwards the backend arguments and environment to ops', async (t) => {
-  const cwd = await mkdtemp(join(tmpdir(), 'storage recovery '))
+  // Match the child's physical working directory when macOS aliases /var.
+  const cwd = realpathSync(await mkdtemp(join(tmpdir(), 'storage recovery ')))
   t.after(() => rm(cwd, { recursive: true, force: true }))
   const target = 'windows-x86_64'
   const manifest = join(cwd, 'manifests', target + '.json')

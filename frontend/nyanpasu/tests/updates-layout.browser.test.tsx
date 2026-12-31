@@ -21,6 +21,7 @@ const backend = vi.hoisted(() => ({
   snapshot: {
     revision: 1,
     phase: 'downloading',
+    core_compatibility: null,
     release: { version: '2.1.0', date: null, body: null },
     downloaded: 32 * 1024 * 1024,
     total: 128 * 1024 * 1024,

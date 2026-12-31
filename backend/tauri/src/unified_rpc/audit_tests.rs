@@ -189,6 +189,7 @@ fn tauri_sensitive_commands_summaries_and_native_outcome_projection() {
     let secret_endpoint = "https://token:pw@update.invalid/app.tar.gz";
     let secret_body = "internal release notes";
     let snapshot = AppUpdateSnapshot {
+        core_compatibility: None,
         revision: 4,
         phase: AppUpdatePhase::Failed,
         release: Some(AppUpdateRelease {

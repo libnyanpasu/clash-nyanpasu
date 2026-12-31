@@ -3549,6 +3549,8 @@ export type AppUpdateSnapshot =
 export type AppUpdateSnapshot_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateRelease_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3563,6 +3565,8 @@ export type AppUpdateSnapshot_Deserialize = {
 export type AppUpdateSnapshot_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateRelease_Serialize | null
   downloaded: number
   total: number | null
@@ -3596,6 +3600,8 @@ export type AppUpdateSummaryChanged_Serialize = AppUpdateSummary_Serialize
 export type AppUpdateSummary_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateReleaseSummary_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3610,6 +3616,8 @@ export type AppUpdateSummary_Deserialize = {
 export type AppUpdateSummary_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateReleaseSummary_Serialize | null
   downloaded: number
   total: number | null
@@ -3925,6 +3933,27 @@ export type BackgroundChangeOrigin =
   | 'action_tun_mode'
   /**  A tray item or a global shortcut changing the transparent proxy. */
   | 'action_transparent_proxy'
+
+/**  A failed comparison with a syntactically valid policy. */
+export type BlockReason =
+  /**  No installed or bundled program. */
+  | 'missing'
+  /**  Stable version falls below the inclusive minimum. */
+  | 'too_old'
+  /**  Stable version meets or exceeds the exclusive ceiling. */
+  | 'too_new'
+  /**  Alpha build has not been verified. */
+  | 'unknown_build'
+  /**  Local identity or executable cannot be confirmed. */
+  | 'invalid_record'
+  /**  The policy explicitly disables this slot. */
+  | 'unsupported_slot'
+  /**  Target declaration is unavailable or invalid. */
+  | 'invalid_policy'
+  /**  No verifiable version is currently available for both applications. */
+  | 'no_common_release'
+  /**  Service version, policy or stored binary is not ready. */
+  | 'service_not_ready'
 
 export type BlockedItem = {
   /**  The logical key, or the physical path when it has no valid key. */

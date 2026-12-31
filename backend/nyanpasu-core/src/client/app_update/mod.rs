@@ -1,6 +1,8 @@
 //! Backend-owned application update state and task lifecycle.
 
-use nyanpasu_contracts::{bundle_metadata::BundleMetadata, net::SelfProxyPortSource};
+use nyanpasu_contracts::{
+    bundle_metadata::BundleMetadata, core_compat::BlockReason, net::SelfProxyPortSource,
+};
 
 use std::{any::Any, sync::Arc};
 
@@ -38,6 +40,7 @@ pub struct AppUpdateSettings {
 #[derive(Clone)]
 pub struct PreparedAppUpdate {
     pub release: AppUpdateRelease,
+    pub declaration: UpdateDeclaration,
     /// Includes version, target, build identity, and signature for deduplication.
     pub identity: String,
     pub context: Arc<dyn Any + Send + Sync>,
@@ -87,6 +90,8 @@ pub trait AppUpdateEventSink: Send + Sync + 'static {
     fn publish(&self, snapshot: AppUpdateSnapshot);
 }
 
+mod declaration;
+pub use declaration::UpdateDeclaration;
 pub mod changelog;
 pub mod endpoints;
 pub mod policy;
@@ -737,6 +742,7 @@ impl Actor for AppUpdateActor {
         }
         let mut state = State {
             snapshot: AppUpdateSnapshot {
+                core_compatibility: None,
                 revision: 0,
                 phase: AppUpdatePhase::Idle,
                 release: None,
@@ -818,6 +824,7 @@ impl Actor for AppUpdateActor {
                     state.offer = None;
                     state.package = None;
                     Self::update_snapshot(state, |snapshot| {
+                        snapshot.core_compatibility = None;
                         snapshot.release = None;
                         snapshot.source = None;
                         snapshot.downloaded = 0;
@@ -911,6 +918,7 @@ impl Actor for AppUpdateActor {
                                         state.package.as_ref().map(|p| p.bytes.len() as u64);
                                     let package_source = state.package.as_ref().map(|p| p.source);
                                     Self::update_snapshot(state, |snapshot| {
+                                        snapshot.core_compatibility = None;
                                         snapshot.release = Some(release);
                                         snapshot.phase = if package_ready {
                                             AppUpdatePhase::Ready
@@ -953,6 +961,7 @@ impl Actor for AppUpdateActor {
                                     state.offer = None;
                                     state.package = None;
                                     Self::update_snapshot(state, |snapshot| {
+                                        snapshot.core_compatibility = None;
                                         snapshot.release = None;
                                         snapshot.phase = AppUpdatePhase::UpToDate;
                                         snapshot.downloaded = 0;
@@ -960,6 +969,27 @@ impl Actor for AppUpdateActor {
                                         snapshot.speed = 0.0;
                                         snapshot.source = None;
                                         snapshot.error = None;
+                                        snapshot.last_checked_at = Some(now.to_string());
+                                    });
+                                }
+                                Err(error)
+                                    if error.downcast_ref::<BlockReason>()
+                                        == Some(&BlockReason::InvalidPolicy) =>
+                                {
+                                    // A malformed newer offer revokes any previously cached package.
+                                    state.offer = None;
+                                    state.package = None;
+                                    state.schedule(false);
+                                    Self::update_snapshot(state, |snapshot| {
+                                        snapshot.release = None;
+                                        snapshot.phase = AppUpdatePhase::Failed;
+                                        snapshot.core_compatibility =
+                                            Some(BlockReason::InvalidPolicy);
+                                        snapshot.source = None;
+                                        snapshot.downloaded = 0;
+                                        snapshot.total = None;
+                                        snapshot.speed = 0.0;
+                                        snapshot.error = Some(error.to_string());
                                         snapshot.last_checked_at = Some(now.to_string());
                                     });
                                 }
@@ -987,6 +1017,7 @@ impl Actor for AppUpdateActor {
                                         state.offer = None;
                                         Self::update_snapshot(state, |snapshot| {
                                             snapshot.phase = AppUpdatePhase::Failed;
+                                            snapshot.core_compatibility = None;
                                             snapshot.release = None;
                                             snapshot.source = None;
                                             snapshot.downloaded = 0;
@@ -1200,6 +1231,7 @@ impl Actor for AppUpdateActor {
                     state.package = None;
                     Self::update_snapshot(state, |snapshot| {
                         snapshot.phase = AppUpdatePhase::Idle;
+                        snapshot.core_compatibility = None;
                         snapshot.release = None;
                         snapshot.source = None;
                         snapshot.downloaded = 0;

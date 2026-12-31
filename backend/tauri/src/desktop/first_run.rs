@@ -1,10 +1,16 @@
 //! Chooses which window an app entry request shows and completes the first-run handoff.
 
 use anyhow::{Context as _, Result};
-use nyanpasu_core::client::{NyanpasuClient, first_run::FirstRunStatus};
+use nyanpasu_core::client::{
+    NyanpasuClient,
+    activity::policy::{NotificationClass, OsNotificationPort as _, SystemNotice},
+    first_run::FirstRunStatus,
+};
+use std::sync::Arc;
 use tauri::{AppHandle, Manager as _};
 
 use crate::{
+    adapters::os_notification::TauriOsNotification,
     consts::{FIRST_RUN_WINDOW_LABEL, MAIN_WINDOW_LABEL},
     desktop::section_windows,
     window::{
@@ -13,12 +19,15 @@ use crate::{
     },
 };
 
+const CORE_MANAGER_PATH: &str = "/main/settings/clash/core-manager";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryTrigger {
     Startup,
     User,
     Hotkey,
     DeepLink,
+    CoreManager,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,11 +89,35 @@ fn request_entry(app: &AppHandle, trigger: EntryTrigger) -> Result<Option<Window
         {
             windows.close(MAIN_WINDOW_LABEL);
         }
+        EntryWindow::Main if trigger == EntryTrigger::CoreManager => {
+            section_windows::open_in_main(app, CORE_MANAGER_PATH)?;
+        }
         EntryWindow::Main => {
             windows.open(&MainWindow, None)?;
             section_windows::restore(app);
         }
-        EntryWindow::Nothing => {}
+        EntryWindow::Nothing => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if app
+                    .state::<NyanpasuClient>()
+                    .selected_core_block()
+                    .await
+                    .is_some()
+                {
+                    let desktop = app.state::<Arc<TauriOsNotification>>();
+                    desktop
+                        .show_if_hidden(
+                            SystemNotice {
+                                class: NotificationClass::CoreBlocked,
+                                count: 1,
+                            },
+                            desktop.shutdown.child_token(),
+                        )
+                        .await;
+                }
+            });
+        }
     }
     Ok(None)
 }
@@ -93,7 +126,16 @@ async fn complete_handoff(app: &AppHandle, presentation: WindowPresentation) -> 
     open_then_dismiss(presentation.wait(), || {
         app.state::<WindowManager>().close(FIRST_RUN_WINDOW_LABEL);
     })
-    .await
+    .await?;
+    if app
+        .state::<NyanpasuClient>()
+        .selected_core_block()
+        .await
+        .is_some()
+    {
+        section_windows::open_in_main(app, CORE_MANAGER_PATH)?;
+    }
+    Ok(())
 }
 
 async fn open_then_dismiss(
@@ -148,6 +190,7 @@ mod tests {
             (EntryTrigger::Startup, true, EntryWindow::Nothing),
             (EntryTrigger::User, false, EntryWindow::Main),
             (EntryTrigger::User, true, EntryWindow::Main),
+            (EntryTrigger::CoreManager, true, EntryWindow::Main),
             (EntryTrigger::Hotkey, false, EntryWindow::Main),
             (EntryTrigger::Hotkey, true, EntryWindow::Main),
             (EntryTrigger::DeepLink, false, EntryWindow::Main),

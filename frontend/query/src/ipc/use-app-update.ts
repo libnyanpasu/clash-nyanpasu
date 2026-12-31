@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { AppUpdateSnapshot } from '@nyanpasu/rpc/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useQueryApi } from '../provider/rpc-provider'
+import { CORE_MANAGER_QUERY_KEY } from './use-clash-cores'
 
 export const APP_UPDATE_QUERY_KEY = ['getAppUpdateState'] as const
 
@@ -74,6 +75,14 @@ export function useAppUpdate({ enabled = true }: { enabled?: boolean } = {}) {
       unlisten?.()
     }
   }, [api, enabled, queryClient])
+
+  const checkedAt = query.data?.last_checked_at
+  const blocked = query.data?.core_compatibility
+  useEffect(() => {
+    if (enabled && checkedAt !== undefined) {
+      queryClient.invalidateQueries({ queryKey: CORE_MANAGER_QUERY_KEY })
+    }
+  }, [enabled, checkedAt, blocked, queryClient])
 
   const requireEnabled = () => {
     if (!enabled) throw new Error('Application updates require the desktop app')

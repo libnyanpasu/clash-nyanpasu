@@ -1,13 +1,24 @@
+import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { FormEvent, useEffect, useId, useState } from 'react'
+import {
+  Alert,
+  AlertContent,
+  AlertDescription,
+  AlertTitle,
+} from '@nyanpasu/ui/alert'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { Checkbox } from '@nyanpasu/ui/checkbox'
 import { LoadingIndicator } from '@nyanpasu/ui/loading-indicator'
 import { useLanguage } from '@/components/providers/language-provider'
 import { UsageNoticeContent } from '@/components/usage-notice/usage-notice-content'
 import { m } from '@/paraglide/messages'
+import { coreBlockMessage } from '@/utils/core-compatibility'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
+  ClashCores,
   useAcceptUsageNotice,
+  useFirstRunCore,
   useFirstRunStatus,
   useRpc,
 } from '@nyanpasu/query'
@@ -37,6 +48,50 @@ function ErrorNote({ error }: { error: string }) {
     >
       {error}
     </p>
+  )
+}
+
+function AcceptedCoreStatus() {
+  const { data: slot } = useFirstRunCore()
+
+  if (!slot) {
+    return null
+  }
+
+  if (slot.blocked) {
+    return (
+      <Alert
+        variant="tonal"
+        tone="warning"
+        icon={<WarningRounded />}
+        data-slot="first-run-core"
+      >
+        <AlertContent>
+          <AlertTitle>{ClashCores[slot.core]}</AlertTitle>
+          <AlertDescription className="wrap-anywhere">
+            {coreBlockMessage(slot.blocked)}
+          </AlertDescription>
+        </AlertContent>
+      </Alert>
+    )
+  }
+
+  return (
+    <div
+      data-slot="first-run-core"
+      className="bg-surface-container-lowest dark:bg-surface-container rounded-large flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+    >
+      <span className="font-medium wrap-anywhere tabular-nums">
+        {ClashCores[slot.core]}
+        {slot.version ? ` · ${slot.version}` : ''}
+      </span>
+
+      {slot.source === 'bundled' && (
+        <Badge variant="neutral" size="sm">
+          {m.settings_clash_core_manager_bundled()}
+        </Badge>
+      )}
+    </div>
   )
 }
 
@@ -142,9 +197,12 @@ export function UsageNoticePage() {
         </div>
         <div className="mx-auto w-full max-w-[520px] shrink-0 px-4">
           {accepted ? (
-            <p className="text-on-surface-variant py-2 text-sm">
-              {m.first_run_notice_accepted()}
-            </p>
+            <div className="flex flex-col gap-2 py-2">
+              <p className="text-on-surface-variant text-sm">
+                {m.first_run_notice_accepted()}
+              </p>
+              <AcceptedCoreStatus />
+            </div>
           ) : (
             <label
               htmlFor={checkboxId}

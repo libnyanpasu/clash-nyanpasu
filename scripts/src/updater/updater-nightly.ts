@@ -2,10 +2,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { parseArgs } from 'node:util'
 import { Octokit } from 'octokit'
-import semver from 'semver'
-import { z } from 'zod'
-import { runCommand } from '../shared/command.ts'
+import { listReleaseAssets } from '../release/release-assets.ts'
+import { execText } from '../shared/command.ts'
 import { colorize, consola } from '../shared/logger.ts'
+import { latestBuild, publishUpdater } from './publish-updater.ts'
 import {
   attachNightlySourceforgeMirrors,
   mapUpdaterPlatformUrls,
@@ -17,7 +17,6 @@ import {
 } from './updater-platforms.ts'
 
 const GITHUB_PROXY = 'https://nyanpasu-script.majokeiko.com/'
-const UPDATE_TAG_NAME = 'updater'
 const UPDATE_JSON_FILE = 'update-nightly.json'
 const UPDATE_JSON_PROXY = 'update-nightly-proxy.json'
 
@@ -68,14 +67,6 @@ async function saveToCache(fileName: string, content: string) {
   }
 }
 
-function upperFirst(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
-function camelCase(s: string) {
-  return s.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())
-}
-
 async function resolveUpdater() {
   if (!process.env['GITHUB_TOKEN']) {
     throw new Error('GITHUB_TOKEN is required')
@@ -98,38 +89,29 @@ async function resolveUpdater() {
     tag: 'pre-release',
   })
 
-  let shortHash = ''
-  const latestContent = (
-    latestPreRelease.assets as Array<{
-      name: string
-      browser_download_url: string
-    }>
-  ).find((o) => o.name === 'latest.json')
-
-  if (latestContent) {
-    const schema = z.object({ version: z.string().min(1) })
-    const latest = schema.parse(
-      await fetch(latestContent.browser_download_url).then((res) => res.json()),
-    )
-    const version = semver.parse(latest.version)
-    if (version && version.build.length > 0) {
-      console.log(version)
-      shortHash = version.build[0]
-    }
-  }
+  const assets = await listReleaseAssets(
+    github,
+    options,
+    latestPreRelease.id,
+    process.env['PUBLISHED_ASSET_IDS'] || undefined,
+  )
+  const latestContent = assets.find((asset) => asset.name === 'latest.json')
+  let shortHash = latestContent
+    ? await latestBuild(latestContent.browser_download_url)
+    : undefined
 
   if (!shortHash) {
-    const gitResult = await runCommand('git', {
-      args: ['rev-parse', 'pre-release'],
+    const commit = await execText('git', {
+      args: ['rev-parse', '--verify', 'refs/tags/pre-release^{commit}'],
     })
     // Must match the fixed-length hash prepare-nightly.ts signs into the build.
-    shortHash = gitResult.stdout.toString('utf8').trim().slice(0, 7)
+    shortHash = commit.slice(0, 7)
   }
 
   consola.info(`latest pre-release short hash: ${shortHash}`)
 
   const collectedPlatforms = await collectUpdaterPlatforms(
-    latestPreRelease.assets,
+    assets,
     getSignature,
     `${tauriNightly.version}-alpha+${shortHash}`,
     'nightly',
@@ -141,7 +123,7 @@ async function resolveUpdater() {
   const sourceforgeMirrors = sourceforgeManifest
     ? attachNightlySourceforgeMirrors(
         collectedPlatforms,
-        latestPreRelease.assets,
+        assets,
         sourceforgeManifest,
         process.env['GITHUB_SHA'] ?? '',
         shortHash,
@@ -169,62 +151,14 @@ async function resolveUpdater() {
   }
 
   consola.debug('update updater files...')
-  let updateRelease: {
-    id: number
-    assets: Array<{ name: string; id: number }>
-  }
-  try {
-    const { data } = await github.rest.repos.getReleaseByTag({
-      ...options,
-      tag: UPDATE_TAG_NAME,
-    })
-    updateRelease = data as typeof updateRelease
-  } catch (err) {
-    consola.error(err)
-    consola.error('failed to get release by tag, create one')
-    const { data } = await github.rest.repos.createRelease({
-      ...options,
-      tag_name: UPDATE_TAG_NAME,
-      name: upperFirst(camelCase(UPDATE_TAG_NAME)),
-      body: 'files for programs to check for updates',
-      prerelease: true,
-    })
-    updateRelease = data as typeof updateRelease
-  }
-
-  for (const asset of updateRelease.assets) {
-    if (asset.name === UPDATE_JSON_FILE) {
-      await github.rest.repos.deleteReleaseAsset({
-        ...options,
-        asset_id: asset.id,
-      })
-    }
-    if (asset.name === UPDATE_JSON_PROXY) {
-      await github.rest.repos
-        .deleteReleaseAsset({ ...options, asset_id: asset.id })
-        .catch((err: unknown) => {
-          consola.error(err)
-        })
-    }
-  }
-
   const mainContent = JSON.stringify(updateData, null, 2)
   const proxyContent = JSON.stringify(updateDataNew, null, 2)
 
-  await github.rest.repos.uploadReleaseAsset({
-    ...options,
-    release_id: updateRelease.id,
-    name: UPDATE_JSON_FILE,
-    data: mainContent,
+  await publishUpdater(github, options, token, {
+    [UPDATE_JSON_FILE]: mainContent,
+    [UPDATE_JSON_PROXY]: proxyContent,
   })
   await saveToCache(UPDATE_JSON_FILE, mainContent)
-
-  await github.rest.repos.uploadReleaseAsset({
-    ...options,
-    release_id: updateRelease.id,
-    name: UPDATE_JSON_PROXY,
-    data: proxyContent,
-  })
   await saveToCache(UPDATE_JSON_PROXY, proxyContent)
 
   consola.success('updater files updated')

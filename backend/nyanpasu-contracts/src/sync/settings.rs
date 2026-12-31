@@ -29,9 +29,9 @@ pub enum SyncNetwork {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum JoinStrategy {
+    #[default]
     PreferRemote,
     PreferLocal,
-    #[default]
     Review,
 }
 
@@ -46,6 +46,8 @@ pub struct SyncSettings {
     pub interval_minutes: u64,
     pub sync_on_change: bool,
     pub network: SyncNetwork,
+    #[serde(default)]
+    pub join_strategy: JoinStrategy,
 }
 
 impl Default for SyncSettings {
@@ -58,6 +60,7 @@ impl Default for SyncSettings {
             interval_minutes: 15,
             sync_on_change: true,
             network: SyncNetwork::default(),
+            join_strategy: JoinStrategy::default(),
         }
     }
 }

@@ -50,6 +50,15 @@ export const describeSyncError = (error: SyncError) => {
         found: error.found,
         supported: error.supported,
       })
+    case 'plan_changed':
+      return m.settings_sync_plan_changed()
+    case 'vault_cleared':
+      return m.settings_sync_error_vault_cleared()
+    case 'mass_deletion':
+      return m.settings_sync_error_mass_deletion({
+        count: error.items.length,
+        total: error.total_files,
+      })
     case 'vault_mismatch':
       return m.settings_sync_error_vault_mismatch()
     case 'provider_lacks_conditional_create':

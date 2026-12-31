@@ -889,6 +889,8 @@ impl NyanpasuClient {
             activity.reporter(activity::Producer::Sync),
         ));
         let sync = crate::client::sync::SyncSetup {
+            storage: storage.clone(),
+            bundle_metadata,
             paths: &paths,
             jobs: jobs.clone(),
             dirty: sync_dirty,

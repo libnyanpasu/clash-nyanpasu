@@ -25,8 +25,10 @@ use std::{
 
 pub const MIGRATION_PREFIX: &str = "migration-";
 pub const MANUAL_PREFIX: &str = "manual-";
+pub const SYNC_PREFIX: &str = "sync-";
 pub const KEEP_MIGRATION_BACKUPS: usize = 3;
 pub const KEEP_MANUAL_BACKUPS: usize = 3;
+pub const KEEP_SYNC_BACKUPS: usize = 3;
 
 const MANIFEST_FILE: &str = "manifest.json";
 const CONFIG_DIR: &str = "config";
@@ -66,6 +68,7 @@ pub enum BackupKind<'a> {
         target: &'a Version,
     },
     Manual,
+    Sync,
 }
 
 /// Exports a consistent snapshot of an open store without copying its locked file.
@@ -106,6 +109,7 @@ pub struct BackupInfo {
 enum ManifestKind {
     Manual,
     Migration,
+    Sync,
     /// Written by a version that knows a kind this one does not.
     #[serde(other)]
     Unknown,
@@ -142,6 +146,7 @@ pub fn create_backup(req: &BackupRequest<'_>) -> Result<BackupInfo, BackupError>
     validate_config_source(req.paths)?;
     let backups_dir = req.paths.backups_dir().into_std_path_buf();
     fs::create_dir_all(&backups_dir).map_err(io_error(&backups_dir))?;
+    let _lock = lock_backups(&backups_dir)?;
     remove_partials(&backups_dir)?;
 
     let (name, partial) = reserve_partial(&backups_dir, &backup_name(req))?;
@@ -157,6 +162,21 @@ pub fn create_backup(req: &BackupRequest<'_>) -> Result<BackupInfo, BackupError>
     Ok(BackupInfo { name, path: target })
 }
 
+fn lock_backups(backups_dir: &Path) -> Result<fs::File, BackupError> {
+    // All backup kinds share this lock through publication. A crashed
+    // writer releases it, so only abandoned staging directories remain.
+    let lock_path = backups_dir.with_extension("lock");
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&lock_path)
+        .map_err(io_error(&lock_path))?;
+    lock.lock().map_err(io_error(&lock_path))?;
+    Ok(lock)
+}
+
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BackupError + '_ {
     move |source| BackupError::Io {
         path: path.to_owned(),
@@ -165,7 +185,12 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> BackupError + '_ {
 }
 
 fn is_partial(name: &str) -> bool {
-    name.starts_with('.') && name.ends_with(PARTIAL_SUFFIX)
+    name.strip_prefix('.').is_some_and(|name| {
+        [MANUAL_PREFIX, SYNC_PREFIX, MIGRATION_PREFIX]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+            && name.ends_with(PARTIAL_SUFFIX)
+    })
 }
 
 fn remove_partials(backups_dir: &Path) -> Result<(), BackupError> {
@@ -187,6 +212,7 @@ fn backup_name(req: &BackupRequest<'_>) -> String {
             format!("{MIGRATION_PREFIX}{stamp}-{from}-to-{target}")
         }
         BackupKind::Manual => format!("{MANUAL_PREFIX}{stamp}"),
+        BackupKind::Sync => format!("{SYNC_PREFIX}{stamp}"),
     }
 }
 
@@ -317,6 +343,7 @@ fn is_same_or_descendant(candidate: &Path, root: &Path) -> bool {
 fn skipped_paths(paths: &PathResolver) -> Vec<PathBuf> {
     [
         paths.backups_dir(),
+        paths.backups_dir().with_extension("lock"),
         paths.storage_path(),
         paths.script_storage_path(),
         paths.jobs_path(),
@@ -381,11 +408,11 @@ fn backup_storage(req: &BackupRequest<'_>, data_dir: &Path) -> Result<(), Backup
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
                 Err(error) => return Err(io_error(source)(error)),
             }
-            fs::create_dir_all(data_dir).map_err(io_error(data_dir))?;
+            fs::create_dir(data_dir).map_err(io_error(data_dir))?;
             fs::copy(source, &dest).map_err(io_error(source))?;
         }
         StorageSource::Live(storage) => {
-            fs::create_dir_all(data_dir).map_err(io_error(data_dir))?;
+            fs::create_dir(data_dir).map_err(io_error(data_dir))?;
             storage.export_to(&dest).map_err(BackupError::Storage)?;
         }
     }
@@ -400,6 +427,7 @@ fn manifest(req: &BackupRequest<'_>, symlinks: Vec<ManifestSymlink>) -> Manifest
             Some(target.to_string()),
         ),
         BackupKind::Manual => (ManifestKind::Manual, None, None),
+        BackupKind::Sync => (ManifestKind::Sync, None, None),
     };
     Manifest {
         kind,
@@ -456,6 +484,20 @@ mod tests {
             kind: BackupKind::Manual,
             now: now(),
         }
+    }
+
+    #[test]
+    fn a_sync_backup_has_its_own_origin_and_retention_prefix() {
+        let directory = tempfile::tempdir().unwrap();
+        let resolver = paths(directory.path());
+        write(&resolver.profiles_path(), "profiles");
+        let storage = directory.path().join("unused-storage.db");
+        let mut request = manual(&resolver, StorageSource::File(&storage));
+        request.kind = BackupKind::Sync;
+        let backup = create_backup(&request).unwrap();
+        assert_eq!(backup.name, format!("{SYNC_PREFIX}{STAMP}"));
+        let restored = Backup::try_from_path(&backup.path).unwrap();
+        assert_eq!(restored.origin, BackupOrigin::Sync);
     }
 
     fn assert_backup_excludes_remote_access_secrets(config_dir: &Path, data_dir: &Path) {
@@ -901,12 +943,80 @@ mod tests {
     }
 
     #[test]
+    fn review_manual_backup_cannot_clean_an_active_sync_export() {
+        use std::sync::Barrier;
+        struct PausedExport(Barrier);
+        impl StorageSnapshot for PausedExport {
+            fn export_to(&self, destination: &Path) -> Result<(), BoxedCause> {
+                self.0.wait();
+                self.0.wait();
+                fs::write(destination, "snapshot")?;
+                Ok(())
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        write(&paths.profiles_path(), "profiles");
+        let export = PausedExport(Barrier::new(2));
+        let mut request = manual(&paths, StorageSource::Live(&export));
+        request.kind = BackupKind::Sync;
+        let store = BackupStore::new(paths.backups_dir().into_std_path_buf());
+        let manual_ready = Barrier::new(2);
+        let prune_ready = Barrier::new(2);
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                let backup = create_backup(&manual(
+                    &paths,
+                    StorageSource::File(paths.storage_path().as_std_path()),
+                ));
+                manual_ready.wait();
+                prune_ready.wait();
+                store.prune(MANUAL_PREFIX, KEEP_MANUAL_BACKUPS).unwrap();
+                backup
+            });
+            manual_ready.wait();
+            let sync = scope.spawn(|| {
+                let backup = create_backup(&request);
+                store.prune(SYNC_PREFIX, KEEP_SYNC_BACKUPS).unwrap();
+                backup
+            });
+            export.0.wait();
+            let lock = fs::File::open(paths.backups_dir().with_extension("lock"));
+            let held =
+                lock.is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)));
+            // Manual retention starts while the sync export owns the lock.
+            prune_ready.wait();
+            export.0.wait();
+            let first = sync.join().unwrap().unwrap();
+            let second = other.join().unwrap().unwrap();
+            assert!(held);
+            for info in [first, second] {
+                assert!(info.path.join(CONFIG_DIR).join("profiles.yaml").is_file());
+            }
+        });
+    }
+
+    #[test]
+    fn storage_cannot_recreate_a_lost_staging_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = paths(dir.path());
+        let storage = paths.storage_path();
+        write(&storage, "db");
+        let request = manual(&paths, StorageSource::File(storage.as_std_path()));
+        let lost = dir.path().join(".manual-lost.partial");
+        assert!(backup_storage(&request, &lost.join(DATA_DIR)).is_err());
+        assert!(!lost.exists());
+    }
+
+    #[test]
     fn creating_a_backup_clears_a_leftover_partial() {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths(dir.path());
         write(&paths.profiles_path(), "profiles");
         let leftover = paths.backups_dir().join(".manual-old.partial");
         fs::create_dir_all(&leftover).unwrap();
+        let unrelated = paths.backups_dir().join(".other.partial");
+        fs::create_dir_all(&unrelated).unwrap();
 
         let backup = create_backup(&manual(
             &paths,
@@ -914,6 +1024,8 @@ mod tests {
         ))
         .unwrap();
 
-        assert_eq!(names(&paths.backups_dir()), [backup.name]);
+        assert!(unrelated.is_dir());
+        assert!(!leftover.exists());
+        assert!(backup.path.is_dir());
     }
 }

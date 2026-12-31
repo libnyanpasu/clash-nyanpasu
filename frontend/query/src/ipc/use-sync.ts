@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type {
+  JoinStrategy,
   SyncConflict,
   SyncDevice,
   SyncResolution,
@@ -155,9 +156,9 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   })
 
   const enable = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (strategy: JoinStrategy) => {
       requireEnabled()
-      return await api.enableSync()
+      return await api.enableSync(strategy)
     },
     onSettled: refreshAll,
   })
@@ -171,9 +172,17 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
   })
 
   const syncNow = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (
+      approval: {
+        confirmRevision: number
+        strategy: JoinStrategy | null
+      } | null,
+    ) => {
       requireEnabled()
-      return await api.syncNow()
+      return await api.syncNow(
+        approval?.confirmRevision ?? null,
+        approval?.strategy ?? null,
+      )
     },
     onSettled: refreshAll,
   })

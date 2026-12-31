@@ -313,6 +313,8 @@ pub trait SyncStatusSink: Send + Sync + 'static {
 /// Everything a sync actor is constructed with.
 pub struct SyncPorts {
     pub dirty: super::SyncDirty,
+    /// Creates a restorable local configuration backup on a blocking worker.
+    pub backup: Arc<dyn Fn() -> Result<(), ApplyError> + Send + Sync>,
     pub state: Arc<dyn super::state::SyncStateStore>,
     pub settings: Arc<dyn super::settings::SyncSettingsStore>,
     pub secrets: Arc<dyn nyanpasu_contracts::sync::SecretStore>,

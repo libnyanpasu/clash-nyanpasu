@@ -63,6 +63,7 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
     let documents = BTreeMap::from([(catalog_path.clone(), (local.clone(), remote))]);
     let base_documents = BTreeMap::from([(catalog_path.clone(), local)]);
     let pinned = BTreeSet::new();
+    let pending = BTreeSet::new();
     let input = |resolutions| PlanInput {
         baseline: &local_state,
         local: &local_state,
@@ -73,7 +74,7 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
         pinned: &pinned,
         resolutions,
         active_profile: active,
-        joining: false,
+        pending: &pending,
     };
     let no_resolutions = BTreeMap::new();
     let pending = plan(input(&no_resolutions)).unwrap();
@@ -205,7 +206,7 @@ fn plan_catalog(
         pinned: &BTreeSet::new(),
         resolutions,
         active_profile: Some("composition"),
-        joining: false,
+        pending: &BTreeSet::new(),
     })
     .unwrap()
 }

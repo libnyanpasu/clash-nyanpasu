@@ -300,7 +300,38 @@ impl RuntimeReconciler {
                 applied: confirmed.and_then(|confirmed| confirmed.receipt.target.clone()),
                 attempt: self.attempt.clone(),
             };
-            match plan::plan(&facts) {
+            let step = plan::plan(&facts);
+            // Probing ownership is read-only. Adoption and unverified stops can
+            // displace a working owner, so admit the selected program first.
+            if self.run == super::plan::RunIntent::Running
+                && matches!(step, Step::Owner(_) | Step::Stop { intent: false })
+            {
+                use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+                let core = inputs.app.core;
+                let admission = self
+                    .lifecycle
+                    .versions
+                    .resolve(core)
+                    .await
+                    .and_then(|program| {
+                        let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)
+                            .map_err(|_| BlockReason::InvalidPolicy)?;
+                        policy.check(&program.identity)
+                    });
+                if let Err(reason) = admission {
+                    round.conclusion = Conclusion::NotInEffect {
+                        cause: Arc::new(RuntimeError::ResolveCoreBinary {
+                            source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                                core,
+                                reason,
+                            },
+                            candidate_snapshot_id: None,
+                        }),
+                    };
+                    break;
+                }
+            }
+            match step {
                 Step::Idle(conclusion) => {
                     if !matches!(conclusion, Conclusion::Waiting { .. }) {
                         self.lifecycle.ownership = Ownership::Established { host: owner };
@@ -368,11 +399,6 @@ impl RuntimeReconciler {
                         }
                     };
                     let outcome = self.name_attempt(&target, outcome, candidate).await;
-                    let binary_missing = matches!(
-                        &outcome,
-                        ApplyOutcome::Refused { cause }
-                            if matches!(**cause, RuntimeError::ResolveCoreBinary { .. })
-                    );
                     let recorded = match &outcome {
                         ApplyOutcome::Applied(_) => Some(AttemptOutcome::Applied),
                         ApplyOutcome::Refused { cause } => {
@@ -396,7 +422,6 @@ impl RuntimeReconciler {
                             target: target.clone(),
                             host: owner,
                             outcome,
-                            binary_missing,
                         });
                     }
                     round.conclusion = match outcome {
@@ -406,7 +431,7 @@ impl RuntimeReconciler {
                         }
                         ApplyOutcome::Refused { cause } => {
                             if owner == ExecutionHost::Service
-                                && !binary_missing
+                                && !super::plan::blocks_fallback(&cause)
                                 && matches!(
                                     self.lifecycle
                                         .core

@@ -10,6 +10,7 @@ authors.workspace = true
 test-support = ['dep:mockall']
 
 [dependencies]
+nyanpasu-core-metadata = { path = '../nyanpasu-runtime/crates/nyanpasu-core-metadata' }
 nyanpasu-config = { path = '../nyanpasu-config', default-features = false, features = [
   'nesting'
 ] }

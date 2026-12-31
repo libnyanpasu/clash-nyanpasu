@@ -149,6 +149,7 @@ pub(super) struct RuntimeReconcilerArgs {
     /// The session port resolver: the preparation resolves candidates from it
     /// and the core lifecycle confirms or invalidates the binding.
     pub ports: Arc<super::SessionPortResolver>,
+    pub versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     pub installer: Arc<dyn BinaryInstaller>,
     /// Who owns the runtime when the workflow starts. Production starts
     /// `Unproven` and lets startup prove it.
@@ -409,6 +410,7 @@ impl Actor for RuntimeReconcilerActor {
 }
 
 struct ClientInner {
+    service: ServiceClient,
     actor: ActorRef<Message>,
     runtime: runtime::RuntimeSnapshotStore,
     status: watch::Receiver<CoreLifecycleStatus>,
@@ -455,6 +457,7 @@ impl RuntimeReconcilerClient {
         let (status_tx, status) = watch::channel(CoreLifecycleStatus::default());
         let (reconciler_tx, reconciler) = watch::channel(ReconcilerStatus::default());
         let service_status = args.service.subscribe();
+        let service = args.service.clone();
         let core = args.core.observer();
         let preparation =
             RuntimePreparation::new(args.profile_content, args.builder, args.ports.clone())
@@ -485,6 +488,7 @@ impl RuntimeReconcilerClient {
             lifecycle: CoreLifecycleWorkflow {
                 application: args.application,
                 core: CoreFacade::new(args.core, args.service),
+                versions: args.versions,
                 installer: args.installer,
                 runtime: runtime.clone(),
                 ports: args.ports,
@@ -586,6 +590,7 @@ impl RuntimeReconcilerClient {
             actor.get_cell(),
         );
         Ok(Self(Arc::new(ClientInner {
+            service,
             actor,
             runtime,
             status,

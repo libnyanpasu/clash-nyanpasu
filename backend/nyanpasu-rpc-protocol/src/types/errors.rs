@@ -346,7 +346,13 @@ pub enum CommitAborted {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CoreSpecError {
-    FindCoreBinary { core: ClashCore },
+    CoreBlock {
+        core: ClashCore,
+        reason: nyanpasu_contracts::core_compat::BlockReason,
+    },
+    FindCoreBinary {
+        core: ClashCore,
+    },
 }
 
 /// A failure of publishing the derived runtime config file.
@@ -554,6 +560,10 @@ pub enum InstallCoreBinaryError {
         core: ClashCore,
         required: u64,
         available: u64,
+    },
+    Service {
+        core: ClashCore,
+        committed: bool,
     },
     InvalidRecord {
         core: ClashCore,

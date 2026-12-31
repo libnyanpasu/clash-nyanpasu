@@ -56,6 +56,7 @@ import type {
   TransparentProxyMode,
   TransparentProxyValidationError,
 } from '@nyanpasu/rpc/types'
+import { coreBlockMessage } from './core-compatibility'
 import { stepParts, type ProfileLabel } from './profile-label'
 
 /** The candidate a failed runtime operation kept for inspection, if any. */
@@ -1113,6 +1114,8 @@ export function runtimeErrorMessage(
     case 'resolve_port':
       return portResolveMessage(error.source)
     case 'resolve_core_binary':
+      if (error.source.kind === 'core_block')
+        return coreBlockMessage(error.source.reason)
       return m.error_runtime_find_core_binary({ core: error.source.core })
     case 'install_core_binary':
       return installCoreBinaryMessage(error.source)
@@ -1169,6 +1172,18 @@ function hostName(host: ExecutionHost): string {
 
 function coreReasonMessage(kind: CoreErrorKind): string {
   switch (kind) {
+    case 'core_not_ingested':
+    case 'ingest_rejected':
+      return coreBlockMessage('service_not_ready')
+    case 'binary_hash_mismatch':
+      return coreBlockMessage('invalid_record')
+    case 'busy':
+      return m.error_runtime_core_reason_operation_conflict()
+    case 'unsupported_slot':
+    case 'unknown_build':
+    case 'too_old':
+    case 'too_new':
+      return coreBlockMessage(kind)
     case 'native_store_unavailable':
       return m.error_runtime_core_reason_native_store_unavailable()
     case 'not_started':
@@ -1383,6 +1398,10 @@ function installCoreBinaryMessage(
   error: InstallCoreBinaryError | PublicInstallCoreBinaryKind,
 ): string {
   switch (error.kind) {
+    case 'service':
+      return error.committed
+        ? m.error_runtime_core_service_pending()
+        : coreBlockMessage('service_not_ready')
     case 'invalid_record':
       return m.error_runtime_core_invalid_record()
     case 'storage':

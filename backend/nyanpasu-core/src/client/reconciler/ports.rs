@@ -58,7 +58,7 @@ pub trait RuntimeBuildPort: Send + Sync + 'static {
         &self,
         profiles: &nyanpasu_config::profile::Profiles,
     ) -> super::inputs::FrozenProfileContent;
-    fn core_spec(
+    async fn core_spec(
         &self,
         core: &nyanpasu_config::application::ClashCore,
     ) -> Result<nyanpasu_core_manager::CoreSpec, CoreSpecError>;
@@ -89,6 +89,8 @@ pub trait RuntimeBuildPort: Send + Sync + 'static {
 /// `RuntimeIntent`, never a re-serialization: the check and the reconcile have
 /// to consume the identical to-be-committed bytes.
 pub(in crate::client) struct RuntimeCheckRequest<'a> {
+    pub service: Option<crate::actor_v2::endpoint::EndpointHandle>,
+    pub bundle: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
     pub core_spec: nyanpasu_core_manager::CoreSpec,
     pub intent: &'a crate::actor_v2::intent::RuntimeIntent,
 }

@@ -89,6 +89,8 @@ impl Trigger {
 pub(super) enum AttemptOutcome {
     Applied,
     Refused(Arc<RuntimeError>),
+    /// The command reply owns the original error. Keep its host restriction.
+    Blocked(Arc<RuntimeError>),
     Unknown(Arc<RuntimeError>),
 }
 #[derive(Debug, Clone)]
@@ -96,8 +98,6 @@ pub(super) struct Attempt {
     pub target: String,
     pub host: ExecutionHost,
     pub outcome: AttemptOutcome,
-    /// The selected core is not installed, which no other host would change.
-    pub binary_missing: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -128,6 +128,29 @@ pub(super) enum Step {
     FallBackToLocal,
     Stop { intent: bool },
     Apply,
+}
+
+/// Execution policy refusals apply to the requested host. A local retry would hide them.
+pub(super) fn blocks_fallback(error: &RuntimeError) -> bool {
+    use nyanpasu_core_metadata::CoreErrorKind;
+    match error {
+        RuntimeError::ResolveCoreBinary { .. } | RuntimeError::InstallCoreBinary { .. } => true,
+        RuntimeError::ApplyRuntime { failure, .. }
+        | RuntimeError::SubmissionUnobserved { failure, .. } => matches!(
+            failure.kind,
+            Some(
+                CoreErrorKind::CoreNotIngested
+                    | CoreErrorKind::BinaryHashMismatch
+                    | CoreErrorKind::IngestRejected
+                    | CoreErrorKind::UnknownBuild
+                    | CoreErrorKind::TooOld
+                    | CoreErrorKind::TooNew
+                    | CoreErrorKind::Busy
+                    | CoreErrorKind::UnsupportedSlot
+            )
+        ),
+        _ => false,
+    }
 }
 
 fn waiting(reason: String) -> Step {
@@ -188,19 +211,25 @@ pub(super) fn plan(facts: &Facts) -> Step {
     let failed = matches!(facts.core, CoreFact::Stopped { failed: true });
     if facts.owner == ExecutionHost::Service
         && matches!(facts.core, CoreFact::Stopped { .. })
-        && previous.is_some_and(|attempt| {
-            !attempt.binary_missing
-                && (matches!(attempt.outcome, AttemptOutcome::Refused(_)) || failed)
+        && previous.is_some_and(|attempt| match &attempt.outcome {
+            AttemptOutcome::Blocked(_) => false,
+            AttemptOutcome::Refused(cause) => !blocks_fallback(cause),
+            _ => failed,
         })
     {
         return Step::FallBackToLocal;
     }
     if let Some(attempt) = previous
         && !facts.trigger.forced()
-        && (matches!(attempt.outcome, AttemptOutcome::Refused(_)) || failed)
+        && (matches!(
+            attempt.outcome,
+            AttemptOutcome::Refused(_) | AttemptOutcome::Blocked(_)
+        ) || failed)
     {
         let cause = match &attempt.outcome {
-            AttemptOutcome::Refused(cause) | AttemptOutcome::Unknown(cause) => cause.clone(),
+            AttemptOutcome::Refused(cause)
+            | AttemptOutcome::Blocked(cause)
+            | AttemptOutcome::Unknown(cause) => cause.clone(),
             AttemptOutcome::Applied => Arc::new(RuntimeError::ConfigurationNotInEffect {
                 reason: "the core stopped with a failure for this target".to_owned(),
                 candidate_snapshot_id: None,
@@ -359,11 +388,12 @@ mod tests {
     ) -> Result<ServiceHostStatus, CoreError> {
         Ok(ServiceHostStatus {
             name: Cow::Borrowed("nyanpasu-service"),
-            version: Cow::Borrowed("2.0.3"),
+            version: Cow::Borrowed("3.0.0"),
             status,
             server: detail.map(|detail| StatusResBody {
+                core_compat_sha256: Some(crate::service::compat::policy_digest()),
                 log_query_version: None,
-                version: Cow::Borrowed("2.0.3"),
+                version: Cow::Borrowed("3.0.0"),
                 core_infos: CoreInfos {
                     instance_id: Some("instance".into()),
                     r#type: None,
@@ -692,7 +722,6 @@ mod tests {
             host: ExecutionHost::Service,
         };
         fallback.attempt = Some(Attempt {
-            binary_missing: false,
             target: fallback.target.clone(),
             host: ExecutionHost::Service,
             outcome: AttemptOutcome::Refused(refusal()),
@@ -703,14 +732,19 @@ mod tests {
         missing.desired_host = fallback.desired_host;
         missing.ownership = fallback.ownership;
         missing.attempt = fallback.attempt.clone().map(|attempt| Attempt {
-            binary_missing: true,
+            outcome: AttemptOutcome::Refused(Arc::new(RuntimeError::ResolveCoreBinary {
+                source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                    core: Default::default(),
+                    reason: nyanpasu_contracts::core_compat::BlockReason::Missing,
+                },
+                candidate_snapshot_id: None,
+            })),
             ..attempt
         });
         cases.push((fallback, "Fallback"));
         cases.push((missing, "NotInEffect"));
         let mut blocked = facts();
         blocked.attempt = Some(Attempt {
-            binary_missing: false,
             target: blocked.target.clone(),
             host: ExecutionHost::Local,
             outcome: AttemptOutcome::Refused(refusal()),
@@ -720,6 +754,29 @@ mod tests {
         for (facts, expected) in cases {
             assert_eq!(step_label(plan(&facts)), expected);
         }
+    }
+
+    #[test]
+    fn a_missing_service_record_cannot_trigger_a_local_start() {
+        let mut f = facts();
+        f.owner = ExecutionHost::Service;
+        f.desired_host = f.owner;
+        f.ownership = Ownership::Established { host: f.owner };
+        let error = nyanpasu_core_manager::CoreError::new(
+            nyanpasu_core_manager::CoreErrorKind::CoreNotIngested,
+            "missing",
+            false,
+        );
+        let cause = Arc::new(RuntimeError::ApplyRuntime {
+            failure: crate::client::runtime_error::core_failure(error),
+            candidate_snapshot_id: None,
+        });
+        f.attempt = Some(Attempt {
+            target: f.target.clone(),
+            host: f.owner,
+            outcome: AttemptOutcome::Refused(cause),
+        });
+        assert_eq!(step_label(plan(&f)), "NotInEffect");
     }
 
     #[test]
@@ -753,7 +810,6 @@ mod tests {
                         };
                         facts.core = CoreFact::Stopped { failed: false };
                         facts.attempt = Some(Attempt {
-                            binary_missing: false,
                             target: facts.target.clone(),
                             host: ExecutionHost::Service,
                             outcome: AttemptOutcome::Refused(refusal()),
@@ -791,7 +847,6 @@ mod tests {
                 facts.attempt = match previous {
                     0 => None,
                     _ => Some(Attempt {
-                        binary_missing: false,
                         target: if previous == 3 {
                             "other".into()
                         } else {

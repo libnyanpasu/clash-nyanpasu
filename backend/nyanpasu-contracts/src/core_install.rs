@@ -40,6 +40,14 @@ pub enum InstallCoreBinaryError {
         required: u64,
         available: u64,
     },
+    #[snafu(display("service enrollment failed for {core} (local commit: {committed}): {source}"))]
+    Service {
+        #[specta(type=String)]
+        core: ClashCore,
+        committed: bool,
+        #[serde(skip)]
+        source: anyhow::Error,
+    },
     #[snafu(display("invalid installed record or executable for {core}"))]
     InvalidRecord {
         #[specta(type = String)]

@@ -172,8 +172,8 @@ export default function SyncStatusSection() {
     <ItemGroup data-slot="sync-status-section">
       <SettingsCard data-state={state}>
         <SettingsCardContent className="gap-4">
-          <ItemContainer>
-            <div className="flex min-w-0 items-center gap-4">
+          <ItemContainer className="flex-wrap">
+            <div className="flex min-w-0 grow basis-64 items-center gap-4">
               <div className="relative grid shrink-0 place-items-center">
                 <MaterialShape
                   spinning={state === 'running'}
@@ -237,10 +237,17 @@ export default function SyncStatusSection() {
           </ItemContainer>
 
           {enabled && status.blocked_items.length > 0 && (
-            <Alert tone="warning" data-slot="sync-blocked-items">
+            <Alert
+              tone="warning"
+              data-slot="sync-blocked-items"
+              className="flex-col gap-1 [overflow-wrap:anywhere]"
+            >
               {m.settings_sync_blocked({
                 items: status.blocked_items.map(({ item }) => item).join(', '),
               })}
+              {status.blocked_items.some(
+                ({ reason }) => reason.kind === 'schema_too_new',
+              ) && <p>{m.settings_sync_schema_too_new()}</p>}
               {status.blocked_items.some(
                 ({ item, reason }) =>
                   item === 'app/profiles' &&

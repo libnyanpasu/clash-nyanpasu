@@ -816,6 +816,40 @@ test('stopping sync keeps the vault and the configuration', async ({
   await expect.poll(() => calls(testRpc, 'disable_sync')).toHaveLength(1)
 })
 
+test('only items with a newer schema prompt an app update', async ({
+  onTestFinished,
+}) => {
+  const status: SyncStatus = {
+    ...SYNCED,
+    last_result: 'degraded',
+    blocked_items: [{ item: 'profiles/a.yaml', reason: { kind: 'not_utf8' } }],
+  }
+  const { view, client } = await mount(onTestFinished, {
+    get_sync_status: () => status,
+    get_sync_settings: () => RUNNING,
+  })
+  const hint = view.getByText(m.settings_sync_schema_too_new())
+  await expect
+    .element(
+      view.getByText(m.settings_sync_blocked({ items: 'profiles/a.yaml' })),
+    )
+    .toBeVisible()
+  expect(hint.query()).toBeNull()
+
+  client.setQueryData<SyncStatus>(['getSyncStatus'], {
+    ...status,
+    revision: 3,
+    blocked_items: [
+      ...status.blocked_items,
+      {
+        item: 'app/profiles',
+        reason: { kind: 'schema_too_new', remote_revision: 3, supported: 2 },
+      },
+    ],
+  })
+  await expect.element(hint).toBeVisible()
+})
+
 test('a failed cycle says why', async ({ onTestFinished }) => {
   const { view } = await mount(onTestFinished, {
     get_sync_status: () => ({

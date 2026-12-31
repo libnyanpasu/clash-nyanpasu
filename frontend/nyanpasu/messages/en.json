@@ -3215,11 +3215,12 @@
   "settings_sync_changes": "Sent {pushed} · received {pulled} · merged {merged}",
   "settings_sync_switch_profile": "Switch to a different profile or remove the affected global transform, then sync again.",
   "settings_sync_blocked": "Skipped: {items}",
+  "settings_sync_schema_too_new": "Some items use a newer format. Update Clash Nyanpasu to sync them.",
   "settings_sync_diverged": "The last cycle merged a divergent remote history.",
   "settings_sync_error_unauthorized": "The storage refused the credentials.",
   "settings_sync_error_unreachable": "The storage could not be reached.",
   "settings_sync_error_quota_exceeded": "The storage is full.",
-  "settings_sync_error_vault_too_new": "The vault uses format {found}; this version reads up to {supported}. Update the app.",
+  "settings_sync_error_vault_too_new": "The vault uses format {found}. This version supports up to {supported}. Update Clash Nyanpasu before syncing again.",
   "settings_sync_error_vault_cleared": "The vault marker is missing. Check the storage location before rebuilding.",
   "settings_sync_error_mass_deletion": [
     {

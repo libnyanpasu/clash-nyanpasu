@@ -6932,6 +6932,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "bytes",
+ "hex",
  "mockall",
  "nyanpasu-config",
  "nyanpasu-paths",

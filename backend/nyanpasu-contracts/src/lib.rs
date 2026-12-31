@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod bundle_metadata;
+pub mod core_compat;
 pub mod core_install;
 pub mod core_version;
 pub mod elevation;

@@ -149,13 +149,10 @@ test('shared release preparation preserves Linux and macOS config without Window
 const binaryNames = [
   'Clash Nyanpasu.exe',
   'mihomo.exe',
-  'mihomo-alpha.exe',
   'nyanpasu-service.exe',
   'nyanpasu-cli.exe',
   'clash-rs.exe',
-  'clash-rs-alpha.exe',
   'meow.exe',
-  'meow-alpha.exe',
 ]
 
 async function addBuild(directory: string) {

@@ -40,6 +40,7 @@ test('files map to the parts that check them', () => {
       'scripts/src/generate/theme-wasm/generate-theme-wasm.ts',
       ['frontend', 'scripts'],
     ],
+    ['core-compat.json', ['backend', 'scripts']],
     ['scripts/src/ci/changed-parts.ts', ['scripts']],
     ['scripts/package.json', ['scripts']],
     ['manifest/version.json', ['scripts']],

@@ -23,7 +23,7 @@ name = 'mihomo'
 kind = 'sidecar'
 homepage = 'https://github.com/MetaCubeX/mihomo'
 license = 'GPL-3.0-only'
-bundles = ['sidecar/mihomo', 'sidecar/mihomo-alpha']
+bundles = ['sidecar/mihomo']
 notes = 'License of the Meta and Alpha release branches.'
 
 [[component]]
@@ -42,7 +42,7 @@ license-files = [
   'licenses/clash-rs-LICENSE.txt',
   'licenses/clash-rs-NOTICE.txt'
 ]
-bundles = ['sidecar/clash-rs', 'sidecar/clash-rs-alpha']
+bundles = ['sidecar/clash-rs']
 notes = 'License and notice at commit 39282d29e421; the notice puts builds with the tuic feature under GPL-3.0.'
 
 [[component]]
@@ -51,7 +51,7 @@ kind = 'sidecar'
 homepage = 'https://github.com/meow-rs/meow-rs'
 license = 'MIT'
 license-files = ['licenses/meow-LICENSE.txt']
-bundles = ['sidecar/meow', 'sidecar/meow-alpha']
+bundles = ['sidecar/meow']
 notes = 'License at commit daafe055421b.'
 
 [[component]]

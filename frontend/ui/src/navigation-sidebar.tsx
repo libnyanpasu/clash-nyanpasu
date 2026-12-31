@@ -37,7 +37,7 @@ export const navigationSidebarItemVariants = cva(
 )
 
 const navigationSidebarIconVariants = cva(
-  'absolute grid shrink-0 place-items-center overflow-hidden rounded-full [&>svg]:size-6 [&>img]:size-6',
+  'absolute grid shrink-0 place-items-center rounded-full [&>svg]:size-6 [&>img]:size-6',
   {
     variants: {
       open: {
@@ -132,8 +132,14 @@ export function NavigationSidebarItem({
         <span className="relative z-10 grid place-items-center [&>img]:size-6 [&>svg]:size-6">
           {icon}
         </span>
+        {/* Clips the ripple to the pill without cutting the icon's corners. */}
         {!open && (
-          <Ripple ripples={ripple.ripples} onClear={handleRippleClear} />
+          <span
+            className="absolute inset-0 overflow-hidden rounded-[inherit]"
+            data-slot="navigation-sidebar-ripple"
+          >
+            <Ripple ripples={ripple.ripples} onClear={handleRippleClear} />
+          </span>
         )}
       </motion.span>
 

@@ -26,6 +26,7 @@ export function FloatingSaveDock({
   visible,
   dirty,
   saving,
+  saveDisabled,
   discardLabel,
   saveLabel,
   onDiscard,
@@ -36,6 +37,8 @@ export function FloatingSaveDock({
   visible: boolean
   dirty: boolean
   saving: boolean
+  /** The draft cannot be saved as it is, though it can be discarded. */
+  saveDisabled?: boolean
   discardLabel: string
   saveLabel: string
   onDiscard: () => void
@@ -91,7 +94,7 @@ export function FloatingSaveDock({
               data-slot={`${slot}-apply`}
               variant="flat"
               className="gap-1.5"
-              disabled={!dirty || saving}
+              disabled={!dirty || saving || saveDisabled}
               loading={saving}
               onClick={onSave}
             >

@@ -7,6 +7,7 @@ import { ItemAction, ItemGroup } from '@nyanpasu/ui/item-group'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { FloatingSaveDock } from '@/components/floating-save-dock'
 import { PageTitle } from '@/components/page-title'
+import { UnsavedLeaveGuard } from '@/components/unsaved-leave-guard'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
@@ -38,6 +39,10 @@ function SyncConflicts() {
   // A choice for a conflict that has since closed no longer counts.
   const chosen = conflicts.filter((conflict) => choices[conflict.id] != null)
   const applying = sync.resolveConflicts.isPending
+  const applyLabel = m.settings_sync_conflicts_apply({
+    chosen: chosen.length,
+    total: conflicts.length,
+  })
 
   const chooseAll = (side: SyncConflictSide) =>
     setChoices(Object.fromEntries(conflicts.map(({ id }) => [id, side])))
@@ -52,8 +57,12 @@ function SyncConflicts() {
       )
       setChoices({})
       message(m.settings_sync_conflicts_applied())
+
+      return true
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
+
+      return false
     }
   })
 
@@ -113,11 +122,17 @@ function SyncConflicts() {
         dirty={chosen.length > 0}
         saving={applying}
         discardLabel={m.settings_sync_conflicts_clear()}
-        saveLabel={m.settings_sync_conflicts_apply({
-          chosen: chosen.length,
-          total: conflicts.length,
-        })}
+        saveLabel={applyLabel}
         onDiscard={() => setChoices({})}
+        onSave={handleApply}
+      />
+
+      <UnsavedLeaveGuard
+        dirty={chosen.length > 0}
+        saving={applying}
+        title={m.settings_sync_conflicts_leave_title()}
+        description={m.settings_sync_conflicts_leave_description()}
+        saveLabel={applyLabel}
         onSave={handleApply}
       />
     </div>

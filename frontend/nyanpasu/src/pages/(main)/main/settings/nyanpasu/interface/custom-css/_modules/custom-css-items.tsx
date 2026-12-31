@@ -5,6 +5,16 @@ import DeleteOutlineRounded from '~icons/material-symbols/delete-outline-rounded
 import EditRounded from '~icons/material-symbols/edit-rounded'
 import MoreVertRounded from '~icons/material-symbols/more-vert-rounded'
 import { useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@nyanpasu/ui/alert-dialog'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DropdownMenu,
@@ -173,6 +183,58 @@ function CustomCssListItem({
 }
 
 /**
+ * One dialog serves every row, controlled from the list: the row that asked
+ * leaves with its item, while the dialog is still closing.
+ */
+function CustomCssDeleteDialog({
+  open,
+  item,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean
+  item: CustomCssItem | null
+  onClose: () => void
+  onConfirm: (item: CustomCssItem) => void
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <AlertDialogContent
+        size="sm"
+        tone="destructive"
+        data-slot="custom-css-delete-dialog"
+      >
+        {item && (
+          <>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="[overflow-wrap:anywhere]">
+                {m.settings_user_interface_custom_css_delete_title({
+                  name: item.name,
+                })}
+              </AlertDialogTitle>
+
+              <AlertDialogDescription>
+                {m.settings_user_interface_custom_css_delete_description({
+                  count: item.source.length,
+                })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+
+            <AlertDialogFooter>
+              <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
+
+              <AlertDialogAction onClick={() => onConfirm(item)}>
+                {m.settings_user_interface_custom_css_delete()}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </>
+        )}
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/**
  * The user's own CSS items, in cascade order: later items win. Any number can
  * be enabled; dragging an item or the row menu changes its place.
  */
@@ -193,6 +255,23 @@ function CustomCssItemsContent() {
   const [dialog, setDialog] = useState<
     { kind: 'add' } | { kind: 'rename'; item: CustomCssItem } | null
   >(null)
+
+  // The item stays after closing, so the dialog keeps its text while it leaves.
+  const [deleting, setDeleting] = useState<CustomCssItem | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  const removeItem = (item: CustomCssItem) =>
+    attempt(() => customCss.remove(item.id))
+
+  // Only written CSS is worth asking about.
+  const requestRemove = (item: CustomCssItem) => {
+    if (item.source.length === 0) {
+      removeItem(item)
+    } else {
+      setDeleting(item)
+      setConfirming(true)
+    }
+  }
 
   const openEditor = useLockFn(async (id: string) => {
     await openEditorWindow('css-editor', id)
@@ -250,7 +329,7 @@ function CustomCssItemsContent() {
                 attempt(() => customCss.setEnabled(item.id, enabled))
               }
               onMove={(offset) => moveItem(index, offset)}
-              onRemove={() => attempt(() => customCss.remove(item.id))}
+              onRemove={() => requestRemove(item)}
             />
           ))}
         </SettingsListContent>
@@ -269,6 +348,13 @@ function CustomCssItemsContent() {
           </Button>
         </ModalTrigger>
       </SettingsListActions>
+
+      <CustomCssDeleteDialog
+        open={confirming}
+        item={deleting}
+        onClose={() => setConfirming(false)}
+        onConfirm={removeItem}
+      />
 
       <CustomCssNameDialog
         title={

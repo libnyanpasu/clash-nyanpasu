@@ -23,6 +23,7 @@ import { type Bytes, type ClashRule } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { ClashReadAlert } from '../../_modules/clash-read-alert'
 import {
   DataPage,
   DataPageSurface,
@@ -105,7 +106,8 @@ const Viewer = memo(function Viewer({
   onClearSearch: () => void
   sort: RuleSort
 }) {
-  const { data } = useClashRules()
+  const query = useClashRules()
+  const { data } = query
 
   const rules = data?.rules ?? EMPTY_RULES
 
@@ -256,6 +258,18 @@ const Viewer = memo(function Viewer({
   const focus = useEntryFocus()
 
   const focusedLabel = useFocusHighlight(focus, items, focusKey, rowVirtualizer)
+
+  if (query.isError) {
+    return (
+      <div className="p-3">
+        <ClashReadAlert
+          message={m.rules_load_failed()}
+          retry={query.refetch}
+          pending={query.isFetching}
+        />
+      </div>
+    )
+  }
 
   // Nothing to say until the rules arrive.
   if (data && items.length === 0) {

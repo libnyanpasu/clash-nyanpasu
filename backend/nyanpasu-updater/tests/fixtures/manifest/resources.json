@@ -1,0 +1,3606 @@
+{
+  "manifest_version": "2.0",
+  "registries": {
+    "github-api": {
+      "name": "GitHub REST API",
+      "url_template": "https://api.github.com/repos/{owner}/{repo}/{artifact}"
+    },
+    "github-release": {
+      "name": "GitHub Releases",
+      "url_template": "https://github.com/{owner}/{repo}/releases/download/{release}/{artifact}"
+    },
+    "github-release-metadata": {
+      "name": "GitHub Release Assets Metadata",
+      "url_template": "https://github.com/{owner}/{repo}/releases/expanded_assets/{release}"
+    }
+  },
+  "mirrors": {
+    "direct": {
+      "name": "Direct",
+      "url_template": "{url}",
+      "registries": [
+        "github-api",
+        "github-release",
+        "github-release-metadata"
+      ],
+      "priority": 0
+    },
+    "nyanpasu": {
+      "name": "Nyanpasu GitHub mirror",
+      "url_template": "https://nyanpasu-script.majokeiko.com{path_and_query}",
+      "registries": [
+        "github-release",
+        "github-release-metadata"
+      ],
+      "priority": 10
+    }
+  },
+  "resources": {
+    "clash_rs": {
+      "name": "Clash Rust",
+      "category": "core",
+      "registry": "github-release",
+      "source": {
+        "owner": "oxi-proxy",
+        "repo": "clash-rs"
+      },
+      "tags": [
+        {
+          "id": "channel:alpha",
+          "name": "Alpha",
+          "group": "channel"
+        },
+        {
+          "id": "channel:stable",
+          "name": "Stable",
+          "group": "channel"
+        },
+        {
+          "id": "crt:static",
+          "name": "Static CRT",
+          "group": "crt",
+          "description": "Upstream's static-crt build. On Windows the C runtime is linked statically, so no Visual C++ runtime is needed; on macOS the system library libSystem is still linked dynamically."
+        },
+        {
+          "id": "libc:gnu",
+          "name": "glibc",
+          "group": "libc",
+          "description": "Dynamically linked against glibc 2.39 or later."
+        },
+        {
+          "id": "libc:musl",
+          "name": "musl",
+          "group": "libc",
+          "description": "Statically linked against musl."
+        }
+      ],
+      "default_variants": {
+        "windows-x86_64": "stable",
+        "windows-arm64": "stable",
+        "linux-aarch64": "stable",
+        "linux-amd64": "stable",
+        "darwin-arm64": "stable",
+        "darwin-x64": "stable"
+      },
+      "variants": [
+        {
+          "id": "stable",
+          "tag_key": "channel:stable",
+          "name": "Stable",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "clash-rs-x86_64-pc-windows-msvc.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:f0fdbbd8f77ede9d2e796c63a699be7b8e27c9ae9173aca01d10b4706b4c64fa",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:1849f13c7a5a696bcdc97a11e15f525f2d52d0ae42561e21d0dd19799bb8349c",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:90b260593c8bb21f41f672cb9279efbab5dfd39c28045ad1d1065dc2ea0d7d4c",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:230d3e4c7828bf68720cdf020de626ac3f99dfe5663e543eccfa879bb4d8bb34",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:24144df459556d309599909e7b04c22351afa36a1dad25f0ba741b02c2013e97",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:f240565b4f96e1bece427af88b4436149b9858005a2b4e87db943cf0405cb2a0",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:3c759653c4978f028de7b49eaf27144d5ac1c396f97679409eb4068d5da1aa2e",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:e5d2e23534d7a4c294818a8852cf447dcf988dd589fa25b8c56f00d5970d6012",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "windows-arm64": {
+              "artifact": "clash-rs-aarch64-pc-windows-msvc.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:48314c3565661079e3d46eb2c72536a1c0699311ecf83b0f5ad73f2e80abf673",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:8dc66f3cb02433d2e855e874d5ad5f6eecbc373ef863008d59518ef864c69d34",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:f538af687901a51f168fb59e5ed66bf88b39f63fdf21a07ffec73af9977ccf5c",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:10b2132883400b1f97778dbac40946c726b9636bc879df187d0d143cf86b4dd5",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:f1824a2270513ba0ec0dbc04f86946020c5ea3ac595912590b536db1b9c5a42e",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:c415a5d9a1e1604089d95744474db0efc44fdfc61937e1477abef0dbb3883270",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:5383f8358e4066638d6e1953d4e0b77e290f415d142fa81aa4859fb8ed935415",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:0d43864dd4fe4341a07748cb32754bc4233638906f43802898f9e69f6a930bee",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "clash-rs-aarch64-unknown-linux-musl",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:3fed43d3e291235cb51cd8c1d2a071a6ae7626099ce8726abbd9ac6ce25e543d",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:6c044885a6989c82ab73a7975f397434c5ea067483b0f477f2612e183f800db9",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:7cdee7512987692d78895e90b53ff4073bb50126df6537f8d11f1f45b907ccc7",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:7344fb9f077fd142dae36df86e5f6e1ba36c32d39e240f71bce82c8b2f0784ca",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:ba3efd4f257b5b0af47874f3e28d43016c0a65523522b0353ffed192b0736c5c",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:e94af84fb12c41873fea46a0196ae48b7d41d504f5d5e7abe0ed5643138e8828",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:98659e1d95d3ffcfef331790b7e829feae1168918a956cd62154a80fffd77952",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:8d8729d071b5d145e856245e4015447eca96689591a67c62e9181c020824d2b0",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-gnu-static-crt",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:8666a0dea5566096de58c37d3914d737543022d11f349a8c4a338c585916eff6",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:96051c601a277109d1a3cb366aec57e62b2c488eb48b72e8c3423820c16f0a97",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:05a1097ac7e794b22732f8a871bab077f165a398da5a1217b162a296259156fe",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:b85ad1e80914f5ba5d3a96fd662174fbaa45a716b1fd16583111c46000493a70",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:5fd620859125c0ad05cd9b35125dd083cec871fd99a0371a7dffcbe391fe275c",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:12246d7178636baab7c71e07e937d46ef533ca5fba1c1b55044dd6b6e689f22f",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:af22bb1ea4fac26d4abb66a11aedb76c7690931dee3a86d2dc352ea17431a11d",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:dba09cd920ffa3d190b46f4e48f89d6030cdbd3f7df64e9ab39b0d1ab2592bb9",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "clash-rs-aarch64-apple-darwin",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:ab9779b23f6452a709423990d5fae44a3cb4a8228af289fa84944ea7a11a15a2",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:0238adae2dc1a9220565237ff03f433b2a543140aaaed7c10532956852671c15",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:9f8316ba492d9ff9bd8fdf7ecf93fbbf40d221a0f8eb1630cb02b9757e9ff623",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:a1e702158f6943b5c3c24855b4acbe64f5f484cb4a48c3e5352b9129cc0ae9ca",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:ac89acdd8d326aff3a0864c0773eb27490309233a5c6da50074ccc00197be341",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:f14e486b050d6bba31cfab91f6b34e15b129620db24b62f176b8a7543dc73fca",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:1d6bcd7d8153df23458cc48c23394af8b77623e85ab1be623ebb0935cf431afa",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:e93e61838eeef994276c971dd837c6840cb9aa71a17983eb309ffd5b6f8dccef",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "darwin-x64": {
+              "artifact": "clash-rs-x86_64-apple-darwin",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:49fc5123b3f44a12c582f8b9099ff35f5528982054bee92acde665ed62dfe51f",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:9751b755d82a542700afc35101c623e14faf465cf5f4361b810703b5d16b7889",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:29ec34eafb34388e0cdad2dc5bc7b19a8f3bfcb799fa9768d36b11643cda5aae",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:6a77d3d888c05706a9e71e15e67580d5ca74b05cd9130a23dec77a0b15857697",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:7c074b608ec31255301a8ec3413053cc7b44195e0a78a37eb6096673c4eaff4a",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:fc0aac0e5e4415539ed6420cc2bf9abde04e9234bc10e0ecdaf8e1c6d67cc2e4",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:12f2709f39045287a3280afb152375122ae45f594a05ad5c5222deb1747a7ed5",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:30edec51d317cc88ef4e481e0114dc86b0233199c0d7678155443e72100d41c4",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "stable-gnu",
+          "tag_key": "channel:stable+libc:gnu",
+          "name": "Stable (glibc)",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            },
+            {
+              "id": "libc:gnu",
+              "name": "glibc",
+              "group": "libc",
+              "description": "Dynamically linked against glibc 2.39 or later."
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "linux-aarch64": {
+              "artifact": "clash-rs-aarch64-unknown-linux-gnu",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:abcb740bfeaa7154cbd41423f9b8cbf47dbf6c13e71f89e5ce1ae4aed5550b5b",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:f7f269cfd50fa5668c0f3af7c80101d638033916dcd175c2fdec7f3e2742af2b",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:bbed795bf79694766592f9e20f5d1f2782222d56e85e05bf48cb45932df3c7f6",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:2c8c8c350e1e516d21ae5ff7b9afdb6a3b8717ec93e3af5b5ab44eb74c3ca24d",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:c64ad3cc2b39a1de6d70fe9a51be26e4f047d0c93e14f773186df847d911e6a3",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:63560bdd279544b8715ef669b381ecedeb2c5694cb2ec2584d3beeb7490c8567",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:3a369b6e3cb99bc4fdceb273a2509527a0717d21221c3e8389ee8b820435eeef",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:3c67a0f6256975da3643bf4fe48283c1b04384bc193966d8298efb4f6c9bf608",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-gnu",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:706d8dabcad104aea906b6f28a6edbd801ba639830ed69823e91a288b031200f",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:9ee8b25ddd00118d77646a2a84f78013ffc1f402abe784f539c2a223c6da1644",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:856ed9a587429c7b9644309f0e9864ca40ac39bc7c193dea00067ae8450b3320",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:e47d15eebfb5b8877472a72385baa2235b986186dfa05ac321c1155419577f2f",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:38a87e3c1372753ee5889f9bda9740e07b6ea3c0934e507c0c9597274abc635e",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:1df38d5ba091b09054e8676fde5d6d155252fd15a37f67a0cf13cea36b1b8a21",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:0d9347a34906f9722787e6ef93b479e31c353c7d09e2e33235a5ecd2c6f605ca",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:3d67a0bac436d7db5270c418f6285ad547deeb37c05ab44ebe65d353b4495c32",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "stable-musl",
+          "tag_key": "channel:stable+libc:musl",
+          "name": "Stable (musl)",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            },
+            {
+              "id": "libc:musl",
+              "name": "musl",
+              "group": "libc",
+              "description": "Statically linked against musl."
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-musl",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:11c68114833efd110a91bf7e46ab9e8645075ce856cdca0cf198bd32f65b3d5b",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:8752dd82e68ae213459adeafe78bb764860155ef19019b6a34e31b400d6c76ac",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:256f75c44aa68a3a233500795cd8698b47650cceaa764a3d737c9c6069efda9e",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:c25a17197aa54034bad28c616c00b0fefa7cac12ae616b1180b36e8e972a6027",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:d62211f52a6481ae4ed3185645af4e66d272057ef94aeb4634f3a7a6a2999dc1",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:9d2d663f921232b7f0d5bb3eb9a385d3655022da38c0ab17cc37e7bfec88527c",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:17501e539148ee517c9316f9e31735c428adf23b3c0c497a9b7b0c517279669f",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:021358b6021b18c12f5211719b3320c0258836422573456a76284dced60ad3ad",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "stable-static-crt",
+          "tag_key": "channel:stable+crt:static",
+          "name": "Stable (static CRT)",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            },
+            {
+              "id": "crt:static",
+              "name": "Static CRT",
+              "group": "crt",
+              "description": "Upstream's static-crt build. On Windows the C runtime is linked statically, so no Visual C++ runtime is needed; on macOS the system library libSystem is still linked dynamically."
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "clash-rs-x86_64-pc-windows-msvc-static-crt.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:0c5bf4dd4f7ee91d25c6fd057b2510193137bdc5b6bbac2cdf1fda3bde2409ca",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:9a947f66cdb8cb59664a3c65d96d1a9bd35a584f9307786a34eb569d8641ff47",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:a620df8eac910f712ff749187bb94b5c11a2f888ac81f49bd5624b2dbcdd768e",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:7bd5d67a6a5f2465135ed86a5fe5885c523e1622fc777fa112f3f5282c76a2f5",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:55cd756fd606203cba3b33da1cb4c70a2bcb39ef34a16b54f0af53a6482c049f",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:59020b921bae6c1b7e2ac25afd3a64934e2902114da32a4ccb40d64d1905b00b",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:0472bd2aba5d8bb13dfa3dda1f041fbd16e0553a76dafaf45678f8ccee6521ba",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:f5509930cc8f40c230be4850ed8496ccd8e75f1ac1741acda18d565402ce4059",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "windows-arm64": {
+              "artifact": "clash-rs-aarch64-pc-windows-msvc-static-crt.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:7cd58e95b391c040336b5ffe4b72e50939ff6f3230c1c4f6e5690910d94fe4d2",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:8cbe83904c26de0c1a69cb7ea2f6d480d8c873aa5b7b9c118094cc42f389d650",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:22c43e235813ee7be39615667a5180534c95a4d7b12268ab5901e2c987f93625",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:716a6a38f3bc83fc7fc8d7e599368c13b9363a6262a58e097f742851ecae9ec3",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:aa7615749bc387ab1cd9f90b4aedaaed05d2b56157c43d9cb414306346ef047f",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:805603edd50ef64cb9a83ff6d3af76a29fc018a86320c450fb3abf853577fd90",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:ac1462997687dd9b78f0b37c4576733ac2b12db3fbce655b32a91be2931d077a",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:565d6a6774fd036566df5e20bb2e947502cc5e670e2c0093509dffebf49d305f",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "clash-rs-aarch64-apple-darwin-static-crt",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:2bc7d94fe609e6f2ce1a407ddd4d39defac5f5479bee51418e0af92edb5eadf7",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:8a46dccfee043f3a22aeaf48cc5b7ea41cb9eeea4e4e78bce154e357ad8e880b",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:06e39b57a9e7af65ce49830fd763193f2c5c28e210fffd35943e93e8aaf506e3",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:ec7d298845279aeab6c3c90b83727efac6c1bde26b7fb9307a23459b41da839a",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:be0bf203246c56ad78f1f8f1522d3a8a1de593a03ec9be48185295c51a84f313",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:19c22e75f690d0749ab97b57e5f6014ed547eaad0396fc7edf38770e9d1e0cad",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:354974d42b7abd6eefe5877fca590ff7b59119c5cc42fb2dcbe8b1876e1a4b77",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:84c35b9c5d0eed0741bde13fc3276e8f422a48e706910bbfa5c6100294ba7f01",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            },
+            "darwin-x64": {
+              "artifact": "clash-rs-x86_64-apple-darwin-static-crt",
+              "version": {
+                "type": "static",
+                "latest": "v0.13.0",
+                "releases": [
+                  {
+                    "version": "v0.13.0",
+                    "checksum": "sha256:8da374e2591a38c76c3b0e1dd589fd96e328ea260c2ae76b8401d529b2208fbc",
+                    "published_at": "2026-12-17T05:19:59Z"
+                  },
+                  {
+                    "version": "v0.12.2",
+                    "checksum": "sha256:df7c3d34e3f57eaa8ea535141ee98828ebad006c08ecf012c3ca751da203cd03",
+                    "published_at": "2026-12-15T09:09:50Z"
+                  },
+                  {
+                    "version": "v0.12.1",
+                    "checksum": "sha256:aaef393b2afbb19ede982927aad77677127552e488157125cf4584fc01a08bc7",
+                    "published_at": "2026-12-12T10:20:19Z"
+                  },
+                  {
+                    "version": "v0.12.0",
+                    "checksum": "sha256:bef66952455e4b6e3048035937855ef2fb4bbc80b559b19941289e09418d983d",
+                    "published_at": "2026-12-11T22:23:51Z"
+                  },
+                  {
+                    "version": "v0.11.0",
+                    "checksum": "sha256:4f72ddaf7d5b1976d9e70046b8ba2d6264b9d99301b0588323e5f6e286125cbf",
+                    "published_at": "2026-12-04T02:34:05Z"
+                  },
+                  {
+                    "version": "v0.10.12",
+                    "checksum": "sha256:ec8cebb7cbf504f2f98d42b37fe91b9402bee0b0533812ecfdae8481a7e94e1c",
+                    "published_at": "2026-11-14T17:07:24Z"
+                  },
+                  {
+                    "version": "v0.10.11",
+                    "checksum": "sha256:6104d1587de905acd9d6cf10e9aaa073a379b44a59c91ae4921934633c62f5fc",
+                    "published_at": "2026-11-05T23:55:17Z"
+                  },
+                  {
+                    "version": "v0.10.10",
+                    "checksum": "sha256:9793e18b89811c5dbf947d36973df2765687ac59e5245d39ab56ef49f11198e5",
+                    "published_at": "2026-10-05T03:51:30Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha",
+          "tag_key": "channel:alpha",
+          "name": "Alpha",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "latest"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "clash-rs-x86_64-pc-windows-msvc.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:f67e5ae111b4d3232247f699403eec44d2935c9bf03a0775bbe72210e4739534",
+                  "published_at": "2026-12-24T10:03:07Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "clash-rs-aarch64-pc-windows-msvc.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:7843483c8554e134af1dfd13b63d59a03b14e2182b818ed0585e58cf1a8d5fec",
+                  "published_at": "2026-12-24T10:02:56Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "clash-rs-aarch64-unknown-linux-musl",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:012f6218fc8e146da8a8812aabf7cd47afb49bcc2dab7ac24ce6ca7982ce3302",
+                  "published_at": "2026-12-24T10:02:47Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-gnu-static-crt",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:b4f401a7ce63db46d5c882e12eb1b320d51e6c40d7a498070b1b1cb28f1b3e34",
+                  "published_at": "2026-12-24T10:03:21Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "clash-rs-aarch64-apple-darwin",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:bc874492ee14bcc905ea45123e23725c3b3ca2262e576ae43720bc77069a8bbd",
+                  "published_at": "2026-12-24T10:02:38Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "clash-rs-x86_64-apple-darwin",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:4c5bc48705cca3604c2f5b563a9a5006f41800e3477f5d2efe35f54cbca34d2f",
+                  "published_at": "2026-12-24T10:03:19Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha-gnu",
+          "tag_key": "channel:alpha+libc:gnu",
+          "name": "Alpha (glibc)",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            },
+            {
+              "id": "libc:gnu",
+              "name": "glibc",
+              "group": "libc",
+              "description": "Dynamically linked against glibc 2.39 or later."
+            }
+          ],
+          "source": {
+            "release": "latest"
+          },
+          "artifacts": {
+            "linux-aarch64": {
+              "artifact": "clash-rs-aarch64-unknown-linux-gnu",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:3540175011dbefebf65ef9c8f21bf56eb681841a52e2735d9409eb006bb0fdcb",
+                  "published_at": "2026-12-24T10:02:52Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-gnu",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:c8445034ee2bf7eb62e670150f32ef8eda0c4f6a85999484e2efce14a37037bc",
+                  "published_at": "2026-12-24T10:03:10Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha-musl",
+          "tag_key": "channel:alpha+libc:musl",
+          "name": "Alpha (musl)",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            },
+            {
+              "id": "libc:musl",
+              "name": "musl",
+              "group": "libc",
+              "description": "Statically linked against musl."
+            }
+          ],
+          "source": {
+            "release": "latest"
+          },
+          "artifacts": {
+            "linux-amd64": {
+              "artifact": "clash-rs-x86_64-unknown-linux-musl",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:882ad6cd6cc968cca751828edae3f54c8e4fee166e348b351ef194301145ca33",
+                  "published_at": "2026-12-24T10:03:14Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha-static-crt",
+          "tag_key": "channel:alpha+crt:static",
+          "name": "Alpha (static CRT)",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            },
+            {
+              "id": "crt:static",
+              "name": "Static CRT",
+              "group": "crt",
+              "description": "Upstream's static-crt build. On Windows the C runtime is linked statically, so no Visual C++ runtime is needed; on macOS the system library libSystem is still linked dynamically."
+            }
+          ],
+          "source": {
+            "release": "latest"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "clash-rs-x86_64-pc-windows-msvc-static-crt.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:d8660128648b407659606e65231b7523e42d4e18c1ec251e16c7aa0e541235f6",
+                  "published_at": "2026-12-24T10:03:23Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "clash-rs-aarch64-pc-windows-msvc-static-crt.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "0.13.0-alpha+sha.f499a4d",
+                  "checksum": "sha256:ac5d3cc8674852660d86da2e2fd0d9ba69f337e741e92de9069a98b4b172c710",
+                  "published_at": "2026-12-24T10:02:56Z"
+                },
+                "latest": {
+                  "parts": {
+                    "commit": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "commits/{release}"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/sha",
+                        "pattern": "^([0-9a-f]{7})[0-9a-f]{33}$"
+                      }
+                    },
+                    "stable": {
+                      "resource": {
+                        "registry": "github-api",
+                        "artifact": "releases/latest"
+                      },
+                      "parser": {
+                        "type": "json",
+                        "pointer": "/tag_name",
+                        "pattern": "^v?([0-9].*)$"
+                      }
+                    }
+                  },
+                  "format": "{stable}-alpha+sha.{commit}"
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "country_mmdb": {
+      "name": "Country MMDB",
+      "category": "geodata",
+      "registry": "github-release",
+      "source": {
+        "owner": "MetaCubeX",
+        "release": "latest",
+        "repo": "meta-rules-dat"
+      },
+      "tags": [],
+      "default_variants": {
+        "windows-x86_64": "latest",
+        "windows-arm64": "latest",
+        "linux-aarch64": "latest",
+        "linux-amd64": "latest",
+        "darwin-arm64": "latest",
+        "darwin-x64": "latest"
+      },
+      "variants": [
+        {
+          "id": "latest",
+          "tag_key": "",
+          "name": "Latest",
+          "tags": [],
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "country.mmdb",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:fded1433834a974a398e7c8f2841246df152badbbb69264e4c14b24b98a63a66",
+                  "published_at": "2026-12-24T10:59:01Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "geoip": {
+      "name": "GeoIP",
+      "category": "geodata",
+      "registry": "github-release",
+      "source": {
+        "owner": "MetaCubeX",
+        "release": "latest",
+        "repo": "meta-rules-dat"
+      },
+      "tags": [],
+      "default_variants": {
+        "windows-x86_64": "latest",
+        "windows-arm64": "latest",
+        "linux-aarch64": "latest",
+        "linux-amd64": "latest",
+        "darwin-arm64": "latest",
+        "darwin-x64": "latest"
+      },
+      "variants": [
+        {
+          "id": "latest",
+          "tag_key": "",
+          "name": "Latest",
+          "tags": [],
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "geoip.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:ee2eef2e340ee28729eb2a81929e20fc4662a98151f893f1a04bf4b275606ffc",
+                  "published_at": "2026-12-24T10:59:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "geosite": {
+      "name": "GeoSite",
+      "category": "geodata",
+      "registry": "github-release",
+      "source": {
+        "owner": "MetaCubeX",
+        "release": "latest",
+        "repo": "meta-rules-dat"
+      },
+      "tags": [],
+      "default_variants": {
+        "windows-x86_64": "latest",
+        "windows-arm64": "latest",
+        "linux-aarch64": "latest",
+        "linux-amd64": "latest",
+        "darwin-arm64": "latest",
+        "darwin-x64": "latest"
+      },
+      "variants": [
+        {
+          "id": "latest",
+          "tag_key": "",
+          "name": "Latest",
+          "tags": [],
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "geosite.dat",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "2026-12-24T10",
+                  "checksum": "sha256:feead93a8402b052d125b9b7074b90c26b8fe234ff77c825b497a157abbee0e6",
+                  "published_at": "2026-12-24T10:59:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-api",
+                    "artifact": "releases/tags/{release}"
+                  },
+                  "parser": {
+                    "type": "json",
+                    "pointer": "/published_at",
+                    "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2})"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "meow": {
+      "name": "Meow",
+      "category": "core",
+      "registry": "github-release",
+      "source": {
+        "owner": "meow-rs",
+        "repo": "meow-rs"
+      },
+      "tags": [
+        {
+          "id": "channel:alpha",
+          "name": "Alpha",
+          "group": "channel"
+        },
+        {
+          "id": "channel:stable",
+          "name": "Stable",
+          "group": "channel"
+        },
+        {
+          "id": "libc:gnu",
+          "name": "glibc",
+          "group": "libc",
+          "description": "Dynamically linked against glibc 2.28 or later."
+        }
+      ],
+      "default_variants": {
+        "windows-x86_64": "stable",
+        "windows-arm64": "stable",
+        "linux-aarch64": "stable",
+        "linux-amd64": "stable",
+        "darwin-arm64": "stable",
+        "darwin-x64": "stable"
+      },
+      "variants": [
+        {
+          "id": "stable",
+          "tag_key": "channel:stable",
+          "name": "Stable",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "meow-{version}-x86_64-pc-windows-msvc.zip",
+              "binary": "meow-{version}-x86_64-pc-windows-msvc/meow.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:7d119f15676c1000fcd8bd50d9b8691461b65c3f6dc2b1d5e3f7098b47e15402",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:3416e8a3db83a1c2f6fb44f876c33c604a10daa43ea06e8fd08fb2a0cb9b3513",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:28827308592e4898d01cb41e3ef69e020b5f154ad9efd320c7165e0a63294272",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:eebf0fcf19520f4304199980ccb9cde9b5fab4b79a8a3a7a9fab65a08a9e0d14",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:a0196aef666a34b96e8334b0ccce12c71c4b531821cbd185eb80a920308ed0ac",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:7ef8f2257a5eda9f56d3a3c254506b01c7fad61be3c94a850ca3c53154f422ce",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:ea19cb0cb059b2bfb4f23f2c74ac000563ff8bfcd2cd38fb86394e13b3bc4263",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:52a16a0263b9fc611ae91f9c553cf3d7e52a4b08989eb87b87858ee152d5279a",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "windows-arm64": {
+              "artifact": "meow-{version}-aarch64-pc-windows-msvc.zip",
+              "binary": "meow-{version}-aarch64-pc-windows-msvc/meow.exe",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:75bc43e9dbd69e5718a0345b39065b16eda4d3a309f5484aeca52c60b6338160",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:6e669f9fab87d3b820bf63c9ca679a05bae9b41db7d08a2747b30ebec583838e",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:cebf1c5ee8e37280085885b7b0535dff636b827cc6348ac26f7f2ff04cc670d6",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:b0b63f45bb582b37c3148e3b1feb850b4ea7e558a0b0e5a26f092ae148b72ddf",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:9668d31499718c1953c8d1d2efcedce3bc2c33fbb3b56c459fdeda19d07201d6",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:fbd8844cf0e895160d740d0c753ee4b36ec4c548597e5fdae0f03f7a957dd407",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:c50b10df1fbf93c1e8c1c578f009a496ec487d302a4f39c5229f97f122592796",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:6955a39744a39caf0ede41ca41d24c0e1ef1ae0879e2830601e754ab4fa6501f",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "meow-{version}-aarch64-unknown-linux-musl.tar.gz",
+              "binary": "meow-{version}-aarch64-unknown-linux-musl/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:fdc68a0804c4d40528629b36087791bcb797a2d773318a1354d76f1035bf1a70",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:19cd19555b55575d15974548ba60c84ee64b80e04917c9cc7f7d929fdce7deaf",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:2cd35ffef8e79d8152ab7d3678202d6ff04f39c80fbbeb6a886f649c4e66a904",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:58a34e4389c8f5b70aea45ded0d1d3e9dbadca66c0158754d28ee9fe3b148a3f",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:09f6f2b58c2d13400cbe844882bcc213ce440314b7c818bcaad9b3c679e58994",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:7485f2d11121d6d46ebd2849e8509225a1301e769e8f32430fe1f6e3e02e1ffc",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:42646ccfba32a99a6ffb54057744c75a1941f4b456aa6395b4afced861c99b5a",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:b746005f8cc284a4e10d6d65e4272a23626af8e455469fc70dbd44f5d4789a30",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "meow-{version}-x86_64-unknown-linux-musl.tar.gz",
+              "binary": "meow-{version}-x86_64-unknown-linux-musl/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:3d1f5062520fc777c714b9373924a3272107ec839e891615cad644b6df9ea20b",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:c101f8b67716699835dd430f1b7f07404866634adf3a279a90725498cab77bf0",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:6b631a2849613ec89f0666824a40273fc37eca7b02abf384bf104713727367fa",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:1b43082236f5bdcf19a683ae2337d7d9fe2bb792e88128684575ab5d8e1c308e",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:269bc1936ff2bbe33bc803f412b32a6438f95d8864a95e33c8c9852e6599ec97",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:5d939bb0158144fadabff69729e480b75a191aed5585131947e12e09be460439",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:d7e1abc80dcccc30746c3f5a41c37bd206cbd7969f077bfa78213949db9e8103",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:4423bbf0c1efc5e65f188f5a8ee54be067c90399be37c493467bf6f001a6f177",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "meow-{version}-aarch64-apple-darwin.tar.gz",
+              "binary": "meow-{version}-aarch64-apple-darwin/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:a6cf43b45a2aa3325f63e36e621d08c82c4188df3d126a7e4f99f6b963cbe486",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:3dd7a68fe414cc7de5ff5847359605f3c71a2a56e37e0d894852df62b77d80c8",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:2bf65499423b1709e429d6bd438a01d7ada15ca370a110c262b684a779e65afe",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:2f2897ab38503f99ead962e1222b0f0ddf590797de2f16b01fb17fc17b9ac1f4",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:e81e388c96649380d84a9b65430cd91909a5445e273fc3b025e960c5e49d9840",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:f15bf65a33bb30e9ffb2fdc09a3a9a12ff54240fd401c2fa1b15796f3b00a8cb",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:bbf8271625cf1aaf1fbd1a6371e94d005850cdb3ad9246d244f81aa38240261c",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:c6e5b6dc411bd265f9f13d6597310aa988518017cdc12d11a4d0a532e862bfc0",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "darwin-x64": {
+              "artifact": "meow-{version}-x86_64-apple-darwin.tar.gz",
+              "binary": "meow-{version}-x86_64-apple-darwin/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:803d454e9c0e5a1a1c34f456725f2c7624b38f7869512813a0be97a552f85599",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:610d35991a3249c5c2da06ee2e4e7b2185d0258035c927eb4e959dbb69f8e114",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:00117f83c4646dd279f594f118e4baf7c583fbd472886c84b88cabe47a2fdf22",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:65c1401e6106da9a928da15bba47841c311bbe04f76f1e7c9d56057985d0d1da",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:255d564ce7e7baeaf114db2cdb18e212f1552210312eb740b32badba7e93014d",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:12078de2838246e718937be1bd486600b80cc760129d7105718c29ace1983088",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:d3a356d0fd187707e586c43d55c6cd73bd41a8e7424f0d5285b7e975e3422248",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:c42371fa9897513b8ae0c65d794cd3b211465b7d4919cf57359f33830a7087e2",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "stable-gnu",
+          "tag_key": "channel:stable+libc:gnu",
+          "name": "Stable (glibc)",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            },
+            {
+              "id": "libc:gnu",
+              "name": "glibc",
+              "group": "libc",
+              "description": "Dynamically linked against glibc 2.28 or later."
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "linux-aarch64": {
+              "artifact": "meow-{version}-aarch64-unknown-linux-gnu.tar.gz",
+              "binary": "meow-{version}-aarch64-unknown-linux-gnu/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:7f995d22d2c938ed85a719851d4a8b8416851bd405902fe5c6af535191edc10a",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:89c9d5284687b62a341343c51c00b8356bf0d759be8086aa81d777bfd96930aa",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:ba0a52d8d43e7b50e0d649bf3a997a59644741d07b7bbb9e10d35a83686753f4",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:512d96e01cf8770a6bc4ae2f3ade391d743bf16eda63675117f094c5bbb59c7a",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:3db1d6cd8b487c3c4f5b5b14f6f98ea629a306a836eb2540468b557e01fe86f9",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:3af980b843ce45f3650178150fbb7646bfbd9b0dc80910369a6881947ca2947c",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:1504dd9e30d7f8742476b8e5b2a4bd001e905b13a73b55c8624ed9ca5849cd07",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:5be176ef6ed4cd41324119ff2d71b1e3ab51786a798f181e433d85d260494fec",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "meow-{version}-x86_64-unknown-linux-gnu.tar.gz",
+              "binary": "meow-{version}-x86_64-unknown-linux-gnu/meow",
+              "version": {
+                "type": "static",
+                "latest": "v0.33.3",
+                "releases": [
+                  {
+                    "version": "v0.33.3",
+                    "checksum": "sha256:bbe45f351c6bef15d1c6314c45f811fbeaeb0c78864e706072dac9bbf3e65351",
+                    "published_at": "2026-12-23T12:41:26Z"
+                  },
+                  {
+                    "version": "v0.33.1",
+                    "checksum": "sha256:4546c3459dd3fdde380b63b0d86720e1a871a57263769a55f449acad58300357",
+                    "published_at": "2026-12-21T11:32:51Z"
+                  },
+                  {
+                    "version": "v0.33.0",
+                    "checksum": "sha256:53dc10d4e31eec3e1e3fe47c12c4c8e251e182d7b8d2addc809cc9506c961639",
+                    "published_at": "2026-12-21T05:31:34Z"
+                  },
+                  {
+                    "version": "v0.32.0",
+                    "checksum": "sha256:650e8e41a005f9ee71ca34505b8b046ba2898cbc686584dd2075580245b55e56",
+                    "published_at": "2026-12-17T13:20:24Z"
+                  },
+                  {
+                    "version": "v0.31.3",
+                    "checksum": "sha256:7625bb63196b380afe54bee40f38926372a573ea403f93d60e7b84a72e7936a8",
+                    "published_at": "2026-12-15T03:40:46Z"
+                  },
+                  {
+                    "version": "v0.31.2",
+                    "checksum": "sha256:fca460bc0ae955ffd755962b592d3d25042994a2d81704d3bf77c89fa044bf22",
+                    "published_at": "2026-12-13T13:44:53Z"
+                  },
+                  {
+                    "version": "v0.31.1",
+                    "checksum": "sha256:3e13a60ffc25d81039a32dbcc1081bbf9ed8d5f670c0c12acbe9e56a1633aab5",
+                    "published_at": "2026-12-11T15:36:56Z"
+                  },
+                  {
+                    "version": "v0.31.0",
+                    "checksum": "sha256:f0f82e61d9e9aa4466347ff03e401fdf85851415f12fe35246224678f53aa694",
+                    "published_at": "2026-12-10T03:03:32Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha",
+          "tag_key": "channel:alpha",
+          "name": "Alpha",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "Prerelease-Alpha"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "meow-{version}-x86_64-pc-windows-msvc.zip",
+              "binary": "meow-{version}-x86_64-pc-windows-msvc/meow.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:0fa0737bf20cdeabb6738b7863882c86042d29260d5f2c75f21d0f57be520aab",
+                  "published_at": "2026-12-24T13:15:02Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-x86_64-pc-windows-msvc\\.zip"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "meow-{version}-aarch64-pc-windows-msvc.zip",
+              "binary": "meow-{version}-aarch64-pc-windows-msvc/meow.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:add80bcf6577659e056fb26b5ee533202484d628f829bad6cb8cb5f7780ac02e",
+                  "published_at": "2026-12-24T13:15:20Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-aarch64-pc-windows-msvc\\.zip"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "meow-{version}-aarch64-unknown-linux-musl.tar.gz",
+              "binary": "meow-{version}-aarch64-unknown-linux-musl/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:80c2ec6617688ab8dbd23487f79eae5cd703705115c5055d5c6b0e0f78956343",
+                  "published_at": "2026-12-24T13:15:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-aarch64-unknown-linux-musl\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "meow-{version}-x86_64-unknown-linux-musl.tar.gz",
+              "binary": "meow-{version}-x86_64-unknown-linux-musl/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:8d62c40677075b87d0ee2c95b56a187cdd424e9f3b8f10dcb9c593a821cb28e3",
+                  "published_at": "2026-12-24T13:15:03Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-x86_64-unknown-linux-musl\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "meow-{version}-aarch64-apple-darwin.tar.gz",
+              "binary": "meow-{version}-aarch64-apple-darwin/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:b42a982f25bbf361f9dd9d697a54f4ca0a889e1ad52c2812301a71a9c4aa691d",
+                  "published_at": "2026-12-24T13:15:06Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-aarch64-apple-darwin\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "meow-{version}-x86_64-apple-darwin.tar.gz",
+              "binary": "meow-{version}-x86_64-apple-darwin/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:4415241ef8b0e20e3d8d1fd7f2814abcb4d39fee4850ee5e1dc9db7f50068e26",
+                  "published_at": "2026-12-24T13:15:05Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-x86_64-apple-darwin\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha-gnu",
+          "tag_key": "channel:alpha+libc:gnu",
+          "name": "Alpha (glibc)",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            },
+            {
+              "id": "libc:gnu",
+              "name": "glibc",
+              "group": "libc",
+              "description": "Dynamically linked against glibc 2.28 or later."
+            }
+          ],
+          "source": {
+            "release": "Prerelease-Alpha"
+          },
+          "artifacts": {
+            "linux-aarch64": {
+              "artifact": "meow-{version}-aarch64-unknown-linux-gnu.tar.gz",
+              "binary": "meow-{version}-aarch64-unknown-linux-gnu/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:18a7a9b137ed8d4cfa8ae18c99854a86cb2bc0704d6c87e64c47fc1d3b1d039b",
+                  "published_at": "2026-12-24T13:15:09Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-aarch64-unknown-linux-gnu\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "meow-{version}-x86_64-unknown-linux-gnu.tar.gz",
+              "binary": "meow-{version}-x86_64-unknown-linux-gnu/meow",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-79ae312",
+                  "checksum": "sha256:3ea51839d679187da8c6bf84f3e3467f282dbe76ecb440a2758bb20a2c0b82e8",
+                  "published_at": "2026-12-24T13:15:04Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "regex",
+                    "pattern": "meow-(alpha-[0-9a-f]{7,40})-x86_64-unknown-linux-gnu\\.tar\\.gz"
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mihomo": {
+      "name": "Mihomo",
+      "category": "core",
+      "registry": "github-release",
+      "source": {
+        "owner": "MetaCubeX",
+        "repo": "mihomo"
+      },
+      "tags": [
+        {
+          "id": "channel:alpha",
+          "name": "Alpha",
+          "group": "channel"
+        },
+        {
+          "id": "channel:stable",
+          "name": "Stable",
+          "group": "channel"
+        },
+        {
+          "id": "cpu:x86-64-v3",
+          "name": "x86-64-v3",
+          "group": "cpu",
+          "description": "Requires x86-64-v3: AVX2, BMI1, BMI2, FMA, LZCNT and MOVBE."
+        }
+      ],
+      "default_variants": {
+        "windows-x86_64": "stable",
+        "windows-arm64": "stable",
+        "linux-aarch64": "stable",
+        "linux-amd64": "stable",
+        "darwin-arm64": "stable",
+        "darwin-x64": "stable"
+      },
+      "variants": [
+        {
+          "id": "stable",
+          "tag_key": "channel:stable",
+          "name": "Stable",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "mihomo-windows-amd64-v2-{version}.zip",
+              "binary": "mihomo-windows-amd64-v2.exe",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:60d89d16f76ab9125f771578b99d3ed227188ef6221f6e4efaeee74a228b902e",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:51fbb44fc87c9a2f0f39b2734525114599120e9b2a0c604b921dc26a1c041186",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:25f0d3444631c68cf8fcec7a81a65d5e3cba77cfe3554d92f9609c6e2c1285bb",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:e997417c2d50c45c314448e4749c52b912323f493f2580e475af7f9bda3dbf64",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:1ee9e6a30c4ba3ba4eb6f0bc7027fe77016a4471eb851a03d44841e3313d4012",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:09eaeabd3573397350ae37a4db436eaa8bfc027591e1c469cf2951f0d67d41fb",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:837bcaa45aed61d698bba76da70c44818b1d345d497937b4db0fa5075e3c4a5c",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:55feeada4feed7b86edf7c853fb37e498d646400acc37b7cc5905bb5d1f77899",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "windows-arm64": {
+              "artifact": "mihomo-windows-arm64-{version}.zip",
+              "binary": "mihomo-windows-arm64.exe",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:814bfafc43d5d5ddc51b7cf9d8c97f8a083a84b8ba9aab1a002d6ca4a69a96ed",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:1c97ca17a867bad9a5052cb3a3e2773c7ae6da814acb662c6047549ed7c243d2",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:076cb04a21377675bcf009b8d1dd83006ce2464aa537e37bce1faf6d3504f554",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:a2a26869a14634c49f3fbcecc593b498ed8591fbdd7616b24475b3d60b148da3",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:7a4f6e58af9a120920935f2150cf642d945085fdb3e753314505b334234e1d1e",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:68659624a38ae1dbc4e1b92f45d4dc75da0eaedd4d732b0a6f01a308da945792",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:b37c4b0259e85b020edc4215aa4c86052e21071cf520d4800364b21b4e2fc162",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:f71736f9c2a17abb8909a726c69ac55279d0cb43d1d9f2c85afdbb70a0f326a3",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "mihomo-linux-arm64-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:8ded8c0519e8c10cecdc0e41f1317e798c47947f7337c91a562600ab3ce60925",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:c905e5b269be631c0b0335ea23e26693d168f01ffc6bedcd818f6e7fa86fcf94",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:ba408b317080ee265c46cb923a50018c1b82cbd708551cdd46a1e3e307396187",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:9dd862e28b46ff7d775f169cceebc28deccaa0a9e804237d421cd2571e0caba0",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:9e0f11afbf38426b8bd88fdc594678f8161c57eccb4e1b77acb12b493904f1d4",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:58896873736d28628f66de3677c8654fa0f180662523148e136cff4f6e890069",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:9a868b5e4e0ad91d9d71e1b41b0cfce78aaba44360c30df74a723f8e3926a86c",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "mihomo-linux-amd64-v2-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:1fd82d96b16861a096bb4c67b5d5eb9c5ed3f6aee7d778ad42da8530a634dc20",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:26a8e371e4332edf8e1800e884ed26cadd91e1851c3b992bd189781e9edafc02",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:599b36d20d4fc0ef11a9423dc3694f9f8d4e24b9c52fa2b1924de9062c717d10",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:0abc5c0d5c3ec2e638d3c220c7226a094258d2e6a1713a650399db1bc5d2283b",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:8892bc6373c3bea0ba43de8020acc70ba62aca60b632edf6dbd33835df27f81f",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:560a14ba51482e85e90b6c9b141f3b7b1543795f9ecd82eb9a6c5153a1b7960b",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:87c345ed9905f607b702c17cc78f086b1db0a62b01e87cf9e245f089a5d2b8f7",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:a3e8d9a7c1bcb746120c03818f6b76909bc545b89a4cc4ac181d3afc07cb0303",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "mihomo-darwin-arm64-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:49ef7ee8877093f645c1c3b233af7846411591fca2c02c95e9626ae558536acb",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:1a7a20eca63fbbaec90137717465bfde488d0db2a3a79b8fadebf9b2545b6e4c",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:060b64b0f2c9a310831db0fe4adb2878de67bfa606c311813c1f13966aa504b6",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:3312a6780652c622890fd4357c6a853bbf865464fd047ac7b7f52dab8de18652",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:d131f44b3deb2a8356f7ac75048ad67a10d53243323951c4f3cda7b672922963",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:2c7f3a7904fa1cee291e124123e630e7b1ebd13765dd9bf26c0a28432004d9f4",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:4dc25df9e899f14161911302a8ee5fc9e202ed9c976fc405bf82c50ff27466ca",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "darwin-x64": {
+              "artifact": "mihomo-darwin-amd64-v2-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:b62ec55040d8c71c86b5d3d02ee3d59d44e97951bbe107704a3b783e4e230f64",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:8e0daf30e9be330b5681184d48e7af0726ab610ea19eced43862bac0b1c3786a",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:b40a13fa53aeef6edf9b4da2b552b4b5a941be2444149064851889916f31c7c0",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:bd9e0ff955984aa76742a2949c6ab5e1a91293abb57b2687c1249a580ffb43e5",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:079847b23ba09dea21270e180632fadeb3234fb5189a5b43dba55ec8518ab631",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:605aa07bdaf44666550897e442a0324b6289087cf61ea75257b0a2a4cff6938c",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:dc9325a01f209411593024790bf6452dbde5dd06d78d86cbf6a3c9ec6485373f",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:7105aa88d1fd4eb5b7dc943c44c62a0e8238f5dc8bf5a0740b7d1f678fa86717",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "stable-x86-64-v3",
+          "tag_key": "channel:stable+cpu:x86-64-v3",
+          "name": "Stable (x86-64-v3)",
+          "tags": [
+            {
+              "id": "channel:stable",
+              "name": "Stable",
+              "group": "channel"
+            },
+            {
+              "id": "cpu:x86-64-v3",
+              "name": "x86-64-v3",
+              "group": "cpu",
+              "description": "Requires x86-64-v3: AVX2, BMI1, BMI2, FMA, LZCNT and MOVBE."
+            }
+          ],
+          "source": {
+            "release": "{version}"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "mihomo-windows-amd64-v3-{version}.zip",
+              "binary": "mihomo-windows-amd64-v3.exe",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:cc94fd35bf3ce82d2a1022e5176745528986863cef08610940a7c943b1aa23cc",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:a19205467081988a79f82b07f0f12f39ee646f9f56b9e3c985d5f5ba674ff961",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:ace63713ea5137d7fcc58c1434b7dee15bccf77457573c84ff2c14b8fb7f07d6",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:82f44f07d2b8a539b0885e8bc1afdac158448b75004f7605e0ec8c4086293b09",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:657b43fcc8dd2bdb373e2e5d04f7047e65412f822090199e5de595a2f7f0e28b",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:f1a81678517dee871b51858f2a62d190d014b389057c67db575d1ddba892d19b",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:ce750e308b002e398382c1c0e11eb757d2bd53d2404fbb76dcbf76850b46a4f1",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:cd590ff79dd24a43d502bd533f64867f5f2beec061092df3711f6d0de25f6486",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "linux-amd64": {
+              "artifact": "mihomo-linux-amd64-v3-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:f45ca4a506d2453049321472a72e25b02dd4ce7dfbb0b418c6573f6f4b8a129c",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:5739d1a88def969f1d693361298005750a05285b83c480d24aead4180a5b57dd",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:a97b21d7afe5939398b5be2901c30923e8a3f1b112a4733ced5a721630a09b67",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:c051c5fbaedd2c091de51aef236a1a958c453417a347102074bedc38c719f9cf",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:13239bf2a4e9f8e172ee3d3910a5543ac15b7a9e08d3bdefe1cdcfc3d95855ae",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:4e8808e79f1e452a0300ce1ee89fcaf2cccd5249a100f2238877214e5ca316b3",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:2c3d87ea31a8b420285fa4c1dedd9fb2356fe289b609edac1c671c00738a1544",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:343b2046967b236bc868b82537040cd0cecdedd20f3c6796ac96170f96b2debe",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            },
+            "darwin-x64": {
+              "artifact": "mihomo-darwin-amd64-v3-{version}.gz",
+              "version": {
+                "type": "static",
+                "latest": "v1.19.36",
+                "releases": [
+                  {
+                    "version": "v1.19.36",
+                    "checksum": "sha256:edc8df4423df8ea1f8035ce1aba5fae16e1d19eabd421d8d991b39fd679591b4",
+                    "published_at": "2026-12-24T13:46:01Z"
+                  },
+                  {
+                    "version": "v1.19.35",
+                    "checksum": "sha256:c46c4ed715873fc3a31c06179a60fd98c1e2ecf42e724f71b06914df04e1ef8d",
+                    "published_at": "2026-12-12T09:47:27Z"
+                  },
+                  {
+                    "version": "v1.19.34",
+                    "checksum": "sha256:ec90b5c742c30ba576c69dde897568590f8439c4c966f26752eb735bac32c16e",
+                    "published_at": "2026-11-11T07:01:35Z"
+                  },
+                  {
+                    "version": "v1.19.33",
+                    "checksum": "sha256:487fba9c5b246d09ae57837604a6f84491b8ffe4adee86d6050739e576b6b0ef",
+                    "published_at": "2026-10-21T16:56:13Z"
+                  },
+                  {
+                    "version": "v1.19.32",
+                    "checksum": "sha256:9347b4f3d8849880f021b7e1ed8b72c11f14f835e1de5ea5432f208d70f0eaaf",
+                    "published_at": "2026-09-30T17:09:36Z"
+                  },
+                  {
+                    "version": "v1.19.31",
+                    "checksum": "sha256:1fb306661907ccdceb1cbfe68057a240d5cb1628cd91909d1f600c9e77697824",
+                    "published_at": "2026-09-14T13:34:02Z"
+                  },
+                  {
+                    "version": "v1.19.30",
+                    "checksum": "sha256:0c930b57795181a3e0140d71327cb4a666d6e67cf304edf28385333dfc9155c7",
+                    "published_at": "2026-08-16T10:11:34Z"
+                  },
+                  {
+                    "version": "v1.19.29",
+                    "checksum": "sha256:0a6b1a22a4efee49756b461f67ad42f803c7a351097ecd15dcc4316018a319d2",
+                    "published_at": "2026-07-18T12:34:03Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha",
+          "tag_key": "channel:alpha",
+          "name": "Alpha",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            }
+          ],
+          "source": {
+            "release": "Prerelease-Alpha"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "mihomo-windows-amd64-v2-{version}.zip",
+              "binary": "mihomo-windows-amd64-v2.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:bba1f4b51cc6fee78a75e47332322801a1043da19cc87a0152b10828cc2b22a9",
+                  "published_at": "2026-12-24T12:38:30Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "windows-arm64": {
+              "artifact": "mihomo-windows-arm64-{version}.zip",
+              "binary": "mihomo-windows-arm64.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:5cfc8b8280af36cb961b482d5a34b97f0bf39d5664165de465ec483dc1f5e69e",
+                  "published_at": "2026-12-24T12:38:38Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-aarch64": {
+              "artifact": "mihomo-linux-arm64-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:88f624eb64aa3efcc8f94834857864e3e4da10cc20c4cc8f8520e49b96e25802",
+                  "published_at": "2026-12-24T12:37:52Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "mihomo-linux-amd64-v2-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:2ada0577453b1db4f90b564d53da4840c1449a293f351e5dc9ac98556a29408b",
+                  "published_at": "2026-12-24T12:37:21Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-arm64": {
+              "artifact": "mihomo-darwin-arm64-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:2e02b091cc445a30b85401be1f334265a2a6225bbcfd48cbf51347d69047ca1d",
+                  "published_at": "2026-12-24T12:36:54Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "mihomo-darwin-amd64-v2-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:d67c6d53e94adeac723ef6adfde13a64a14470f6546b2fb20ebb22ecab6043f6",
+                  "published_at": "2026-12-24T12:36:49Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "alpha-x86-64-v3",
+          "tag_key": "channel:alpha+cpu:x86-64-v3",
+          "name": "Alpha (x86-64-v3)",
+          "tags": [
+            {
+              "id": "channel:alpha",
+              "name": "Alpha",
+              "group": "channel"
+            },
+            {
+              "id": "cpu:x86-64-v3",
+              "name": "x86-64-v3",
+              "group": "cpu",
+              "description": "Requires x86-64-v3: AVX2, BMI1, BMI2, FMA, LZCNT and MOVBE."
+            }
+          ],
+          "source": {
+            "release": "Prerelease-Alpha"
+          },
+          "artifacts": {
+            "windows-x86_64": {
+              "artifact": "mihomo-windows-amd64-v3-{version}.zip",
+              "binary": "mihomo-windows-amd64-v3.exe",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:cc80d6c255888b8bb644fae32baa5e2c9058ab0992ac2a497c017d9eec89b650",
+                  "published_at": "2026-12-24T12:38:47Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "linux-amd64": {
+              "artifact": "mihomo-linux-amd64-v3-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:8f519f498f88cd5c742622361ea3c7ccb58c57cb67cebb6962ec875576a0b802",
+                  "published_at": "2026-12-24T12:37:33Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            },
+            "darwin-x64": {
+              "artifact": "mihomo-darwin-amd64-v3-{version}.gz",
+              "version": {
+                "type": "remote",
+                "fallback": {
+                  "version": "alpha-d3dadab",
+                  "checksum": "sha256:b08f6a75b8515e23630955d8b873675466d2974136c10d910360fbc6489170b6",
+                  "published_at": "2026-12-24T12:37:09Z"
+                },
+                "latest": {
+                  "resource": {
+                    "registry": "github-release",
+                    "artifact": "version.txt"
+                  },
+                  "parser": {
+                    "type": "text",
+                    "trim": true
+                  }
+                },
+                "checksum": {
+                  "resource": {
+                    "registry": "github-release-metadata"
+                  },
+                  "parser": {
+                    "type": "github-release-assets"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "updated_at": "2026-12-24T15:29:21.488Z"
+}

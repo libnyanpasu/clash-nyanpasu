@@ -1,6 +1,8 @@
 import { PageTitle } from '@/components/page-title'
+import { m } from '@/paraglide/messages'
 import { useClashProxiesProvider } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
+import { ClashReadAlert } from '../../_modules/clash-read-alert'
 import { InfoCard } from './_modules/info-card'
 import { ProviderNodes } from './_modules/provider-nodes'
 import { SubscriptionCard } from './_modules/subscription-card'
@@ -16,6 +18,21 @@ function RouteComponent() {
   const proxiesProvider = useClashProxiesProvider()
 
   const currentProxy = proxiesProvider.data?.[key]
+
+  if (proxiesProvider.isError) {
+    return (
+      <>
+        <PageTitle title={key} />
+        <div className="px-4">
+          <ClashReadAlert
+            message={m.providers_proxies_load_failed()}
+            retry={proxiesProvider.refetch}
+            pending={proxiesProvider.isFetching}
+          />
+        </div>
+      </>
+    )
+  }
 
   if (!currentProxy) {
     return null

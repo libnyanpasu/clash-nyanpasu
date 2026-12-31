@@ -266,6 +266,9 @@ test('a cat preset removes every stored icon, then sets its tone', async ({
   onTestFinished,
 }) => {
   const { view } = await setup(onTestFinished, MASCOT_ICONS, { stored: true })
+  await expect
+    .element(presetRadio(view, m.settings_nyanpasu_tray_icon_preset_mascot()))
+    .toBeChecked()
   await presetRadio(
     view,
     m.settings_nyanpasu_tray_icon_preset_cat_black(),
@@ -333,6 +336,60 @@ test('stored icons that match no preset are custom', async ({
 }) => {
   const { view } = await setup(onTestFinished, CAT_ICONS, { stored: true })
   await expect.element(customRadio(view)).toBeChecked()
+})
+
+test('a preset asks before it replaces custom icons', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, { stored: true })
+  await expect.element(customRadio(view)).toBeChecked()
+  const mascot = presetRadio(
+    view,
+    m.settings_nyanpasu_tray_icon_preset_mascot(),
+  )
+
+  await mascot.click()
+  await expect
+    .element(
+      view.getByText(
+        m.settings_nyanpasu_tray_icon_replace_description({
+          count: 3,
+          preset: m.settings_nyanpasu_tray_icon_preset_mascot(),
+        }),
+      ),
+    )
+    .toBeVisible()
+  await view.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(view.getByRole('alertdialog')).not.toBeInTheDocument()
+  expect(state.upload).not.toHaveBeenCalled()
+  await expect.element(customRadio(view)).toBeChecked()
+
+  await mascot.click()
+  await view
+    .getByRole('button', {
+      name: m.settings_nyanpasu_tray_icon_replace_confirm(),
+    })
+    .click()
+  await expect.poll(() => state.upload.mock.calls.length).toBe(3)
+})
+
+test('an arrow key asks too, and cancelling keeps the selection and focus', async ({
+  onTestFinished,
+}) => {
+  const { view } = await setup(onTestFinished, CAT_ICONS, { stored: true })
+  await expect.element(customRadio(view)).toBeChecked()
+  ;(customRadio(view).element() as HTMLElement).focus()
+
+  // Held, as the radio group only selects while the arrow key is down.
+  await userEvent.keyboard('{ArrowLeft>}')
+  await expect.element(view.getByRole('alertdialog')).toBeVisible()
+  await userEvent.keyboard('{/ArrowLeft}')
+  await userEvent.keyboard('{Escape}')
+
+  await expect.element(view.getByRole('alertdialog')).not.toBeInTheDocument()
+  expect(state.upload).not.toHaveBeenCalled()
+  await expect.element(customRadio(view)).toBeChecked()
+  await expect.element(customRadio(view)).toHaveFocus()
 })
 
 test('only the custom mode exposes the icon library and upload actions', async ({

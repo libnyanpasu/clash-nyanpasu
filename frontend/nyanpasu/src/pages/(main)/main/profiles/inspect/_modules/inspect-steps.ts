@@ -33,12 +33,8 @@ export type Step = {
 
 export const FINAL_KEY = 'final'
 
-/** The stage a node belongs to. The final node wins over its own tag. */
-export function stageOf(
-  node: RuntimeInspectionNode_Serialize,
-  finalId: number,
-): Stage {
-  if (node.id === finalId) return 'result'
+/** The stage a node belongs to. */
+export function stageOf(node: RuntimeInspectionNode_Serialize): Stage {
   const { tag } = node
   switch (tag.kind) {
     case 'bare_root':
@@ -57,11 +53,7 @@ export function stageOf(
   }
 }
 
-function baseKey(
-  node: RuntimeInspectionNode_Serialize,
-  finalId: number,
-): string {
-  if (node.id === finalId) return FINAL_KEY
+function baseKey(node: RuntimeInspectionNode_Serialize): string {
   const { tag } = node
   switch (tag.kind) {
     case 'bare_root':
@@ -116,13 +108,9 @@ function isRoot(tag: OperatorTag) {
  * Failures win over everything else, so a step that logged an error is never
  * shown as unchanged.
  */
-export function stepStatus(
-  node: RuntimeInspectionNode_Serialize,
-  finalId: number,
-): StepStatus {
+export function stepStatus(node: RuntimeInspectionNode_Serialize): StepStatus {
   if (node.max_log_level === 'error') return 'error'
   if (node.max_log_level === 'warn') return 'warn'
-  if (node.id === finalId) return 'final'
   if (
     node.tag.kind === 'builtin_step' &&
     node.tag.data.step === 'core_controller'
@@ -142,24 +130,42 @@ export function buildSteps(
 ): Step[] {
   const seen = new Map<string, number>()
   const make = (node: RuntimeInspectionNode_Serialize): Step => {
-    const base = baseKey(node, finalId)
+    const base = baseKey(node)
     const count = (seen.get(base) ?? 0) + 1
     seen.set(base, count)
     return {
       key: count === 1 ? base : `${base}~${count}`,
       node,
-      stage: stageOf(node, finalId),
+      stage: stageOf(node),
       depth: 0,
-      status: stepStatus(node, finalId),
+      status: stepStatus(node),
       changedCount: node.changed_fields?.length ?? null,
     }
   }
 
   // Keys are assigned in node order, whatever the display order is.
-  const steps = [...nodes].sort((a, b) => a.id - b.id).map(make)
+  const sorted = [...nodes].sort((a, b) => a.id - b.id)
+  const steps = sorted.map(make)
+  const finalNode = sorted.find((node) => node.id === finalId)
 
   const byStage = new Map<Stage, Step[]>(STAGES.map((stage) => [stage, []]))
   for (const step of steps) byStage.get(step.stage)!.push(step)
+  if (finalNode) {
+    // Keep the final step as a separate result entry so the last real step
+    // retains its own stage, label, status, and changed-field count.
+    const resultGroup = byStage.get('result')!
+    const finalStep: Step = {
+      key: FINAL_KEY,
+      node: { ...finalNode, changed_fields: null },
+      stage: 'result',
+      depth: 0,
+      status: 'final',
+      changedCount: null,
+    }
+    const coreIndex = resultGroup.findIndex((step) => step.status === 'core')
+    if (coreIndex === -1) resultGroup.push(finalStep)
+    else resultGroup.splice(coreIndex, 0, finalStep)
+  }
 
   return STAGES.flatMap((stage) => {
     const group = byStage.get(stage)!

@@ -189,7 +189,7 @@ pub struct ClientSetupArgs {
     /// `None` disables traffic recording: the store could not be opened.
     pub traffic_store: Option<Arc<dyn TrafficOwnerFactory>>,
     /// `None` keeps every sync command registered and answering `unsupported`.
-    pub sync_adapters: Option<crate::client::sync::SyncAdapters>,
+    pub sync_adapters: Option<crate::client::sync::SyncAdapterFactory>,
     /// The root shutdown token. The composition root owns it because some
     /// owners are spawned before the client; the client cancels it.
     pub shutdown: tokio_util::sync::CancellationToken,
@@ -574,7 +574,7 @@ impl NyanpasuClient {
         window: Option<Arc<dyn hotkey::ports::WindowControl>>,
         accelerators: Option<Arc<dyn hotkey::ports::AcceleratorValidator>>,
         traffic_store: Option<Arc<dyn TrafficOwnerFactory>>,
-        sync_adapters: Option<crate::client::sync::SyncAdapters>,
+        sync_adapters: Option<crate::client::sync::SyncAdapterFactory>,
         shutdown: tokio_util::sync::CancellationToken,
         tasks: tokio_util::task::TaskTracker,
     ) -> std::result::Result<Self, SetupError> {
@@ -884,7 +884,7 @@ impl NyanpasuClient {
             application: application.clone(),
             clash: clash_config.clone(),
             profiles: profiles.clone(),
-            adapters: sync_adapters,
+            adapters: sync_adapters.map(|build| build(ports.clone())),
             hub: sync_status.clone(),
             shutdown: shutdown.child_token(),
         }

@@ -79,4 +79,21 @@ describe('layoutLanes', () => {
       { from: 's1', to: 's2' },
     ])
   })
+
+  it('routes the last real step through a synthetic final entry sharing its id', () => {
+    const real = step(1, [2])
+    const finalStep = { ...real, key: 'final' } as unknown as Step
+    const core = step(2)
+    const all = [step(0, [1]), real, finalStep, core]
+
+    expect(stepEdges(all, all)).toEqual([
+      { from: 's0', to: 's1' },
+      { from: 's1', to: 'final' },
+      { from: 'final', to: 's2' },
+    ])
+    expect(stepEdges(all, [all[0], finalStep, core])).toEqual([
+      { from: 's0', to: 'final' },
+      { from: 'final', to: 's2' },
+    ])
+  })
 })

@@ -36,6 +36,10 @@ test('tray webview shows and toggles transparent capture', async ({
     exact: false,
   })
   await expect.element(button).toHaveAttribute('data-checked', 'false')
+  // The state has an element of its own, so a long name cannot push it out.
+  await expect
+    .element(view.getByText(m.common_disabled(), { exact: true }))
+    .toBeVisible()
   await button.click()
   expect(proxy.execute).toHaveBeenCalledOnce()
   proxy.isActive = true

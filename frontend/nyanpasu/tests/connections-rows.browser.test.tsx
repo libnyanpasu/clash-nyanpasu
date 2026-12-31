@@ -1,3 +1,5 @@
+import '@nyanpasu/theme/styles/theme.css'
+import '@/assets/styles/tailwind.css'
 import { useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -5,6 +7,7 @@ import { page } from 'vitest/browser'
 import { Modal } from '@nyanpasu/ui/modal'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import ContextMenuProvider from '@/components/providers/context-menu-provider'
+import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
 import { mockActiveConnections } from '@nyanpasu/mock/generators'
 import type { ClashConnection_Serialize } from '@nyanpasu/rpc/types'
@@ -26,7 +29,9 @@ const stream = vi.hoisted(() => {
   const listeners = new Set<() => void>()
   return {
     get: () => frame,
-    publish(next: { connections: unknown[] }) {
+    retry: vi.fn(),
+    disconnected: false,
+    publish(next: { connections: unknown[] } | null) {
       frame = next
       listeners.forEach((listener) => listener())
     },
@@ -41,7 +46,12 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@nyanpasu/query')>()),
   useClashConnectionDetails: () => {
     const data = useSyncExternalStore(stream.subscribe, stream.get)
-    return { data, isLoading: data === null }
+    return {
+      data,
+      isLoading: data === null,
+      connectorState: stream.disconnected ? 'disconnected' : 'connected',
+      retry: stream.retry,
+    }
   },
 }))
 
@@ -69,6 +79,34 @@ function renderActiveViewer(onTestFinished: (fn: () => void) => void) {
   )
   return container
 }
+
+test('a disconnect offers retry while an empty live frame has no alert', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(390, 240)
+  stream.disconnected = true
+  stream.publish(null)
+  onTestFinished(() => {
+    stream.disconnected = false
+  })
+  const container = renderActiveViewer(onTestFinished)
+  const alert = page.getByRole('alert')
+  await expect
+    .element(alert.getByText(m.connections_stream_failed()))
+    .toBeVisible()
+  expect(
+    container.querySelector('[data-slot="connections-no-connections"]'),
+  ).toBeNull()
+  await alert.getByRole('button', { name: m.common_retry() }).click()
+  expect(stream.retry).toHaveBeenCalledOnce()
+
+  stream.disconnected = false
+  stream.publish({ connections: [] })
+  await expect
+    .element(page.getByText(m.connections_empty_message()))
+    .toBeVisible()
+  expect(container.querySelector('[role="alert"]')).toBeNull()
+})
 
 // Each sample arrives as new objects, as a deserialized frame does.
 const sample = (

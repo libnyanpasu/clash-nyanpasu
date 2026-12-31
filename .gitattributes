@@ -1,2 +1,3 @@
 *.yml  text eol=lf
 *.yaml text eol=lf
+core-compat.json text eol=lf

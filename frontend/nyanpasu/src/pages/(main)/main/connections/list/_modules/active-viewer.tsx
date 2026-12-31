@@ -6,6 +6,7 @@ import { formatRelativeTime } from '@/utils/date'
 import parseTraffic from '@/utils/parse-traffic'
 import { useIsMobile } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
+import { ClashReadAlert } from '../../../_modules/clash-read-alert'
 import type { SearchFilter } from '../../../_modules/traffic-filters'
 import {
   ChainCell,
@@ -55,7 +56,7 @@ const ActiveViewer = memo(function ActiveViewer({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
-  const { connections, rows, total, loading, unavailable } =
+  const { connections, rows, total, loading, failure } =
     useActiveConnectionRows({
       search,
       proxy,
@@ -282,20 +283,24 @@ const ActiveViewer = memo(function ActiveViewer({
     [search],
   )
 
-  // Matching ids are on their way; nothing is known to be empty yet.
   const noMatch =
-    !unavailable &&
+    !failure &&
     !loading &&
     total > 0 &&
     Boolean(search || proxy || filters.length > 0)
 
-  const emptyMessage = unavailable
-    ? m.connections_active_unavailable()
-    : loading
-      ? ''
-      : noMatch
-        ? m.connections_no_match()
-        : m.connections_empty_message()
+  const emptyMessage = noMatch
+    ? m.connections_no_match()
+    : m.connections_empty_message()
+
+  if (!rows.length && failure) {
+    return (
+      <div className="p-3">
+        <ClashReadAlert {...failure} />
+      </div>
+    )
+  }
+  if (!rows.length && loading) return null
 
   return (
     <>

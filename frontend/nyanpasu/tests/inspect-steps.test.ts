@@ -90,15 +90,15 @@ const chain = () => [
 ]
 
 describe('stageOf', () => {
-  it('maps tags to stages and lets the final node win over its tag', () => {
+  it('maps every tag to its own stage', () => {
     const nodes = chain()
-    const stages = nodes.map((n) => stageOf(n, 4))
+    const stages = nodes.map((n) => stageOf(n))
     expect(stages).toEqual([
       'source',
       'profile',
       'global',
       'nyanpasu',
-      'result',
+      'nyanpasu',
       'result',
     ])
   })
@@ -108,25 +108,34 @@ describe('stageOf', () => {
       kind: 'builtin_transform',
       data: { selected_profile_id: null, name: 'x', step_index: 1 },
     })
-    expect(stageOf(transform, 99)).toBe('nyanpasu')
+    expect(stageOf(transform)).toBe('nyanpasu')
   })
 
-  it('treats the core node as a result without being the final node', () => {
-    expect(stageOf(builtin(5, 'core_controller'), 4)).toBe('result')
+  it('treats the core node as a result', () => {
+    expect(stageOf(builtin(5, 'core_controller'))).toBe('result')
   })
 })
 
 describe('buildSteps', () => {
-  it('gives final and core their own keys and orders by stage', () => {
+  it('keeps the last real step beside separate final and core entries', () => {
     const steps = buildSteps(chain(), 4)
     expect(steps.map((s) => s.key)).toEqual([
       'root:cfg',
       'scoped:cfg:rename:0',
       'global:ad-block:0',
       'builtin:managed_settings',
+      'builtin:defaults',
       'final',
       'core',
     ])
+    const defaults = steps.find((s) => s.key === 'builtin:defaults')!
+    const finalStep = steps.find((s) => s.key === 'final')!
+    expect(defaults.stage).toBe('nyanpasu')
+    expect(defaults.status).toBe('unchanged')
+    expect(finalStep.stage).toBe('result')
+    expect(finalStep.status).toBe('final')
+    expect(finalStep.node.id).toBe(4)
+    expect(finalStep.changedCount).toBeNull()
   })
 
   it('keeps keys when the node ids change', () => {
@@ -147,6 +156,7 @@ describe('buildSteps', () => {
       'source',
       'profile',
       'global',
+      'nyanpasu',
       'result',
     ])
   })
@@ -165,6 +175,7 @@ describe('buildSteps', () => {
       'global:t:0',
       'global:t:0~2',
       'global:t:0~3',
+      'builtin:defaults',
       'final',
     ])
   })
@@ -223,6 +234,7 @@ describe('buildSteps', () => {
       ['root:base', 1],
       ['root:extra', 1],
       ['extend:mix:0', 1],
+      ['builtin:defaults', 0],
       ['final', 0],
     ])
   })
@@ -255,8 +267,7 @@ describe('buildSteps', () => {
 })
 
 describe('stepStatus', () => {
-  const status = (n: RuntimeInspectionNode_Serialize, finalId = 99) =>
-    stepStatus(n, finalId)
+  const status = (n: RuntimeInspectionNode_Serialize) => stepStatus(n)
 
   it('reports errors and warnings over every other status', () => {
     for (const level of ['warn', 'error'] as StepLogLevel[]) {
@@ -268,7 +279,7 @@ describe('stepStatus', () => {
         status(withLog(global(1, 't', 0, { changed_fields: ['dns'] }))),
       ).toBe(level)
       expect(status(withLog(file(0)))).toBe(level)
-      expect(status(withLog(builtin(4, 'defaults')), 4)).toBe(level)
+      expect(status(withLog(builtin(4, 'defaults')))).toBe(level)
     }
   })
 
@@ -296,9 +307,9 @@ describe('stepStatus', () => {
     )
   })
 
-  it('marks the final and core nodes', () => {
-    expect(status(builtin(4, 'defaults'), 4)).toBe('final')
-    expect(status(builtin(5, 'core_controller'), 4)).toBe('core')
+  it('marks the core node while keeping real steps by their changes', () => {
+    expect(status(builtin(4, 'defaults'))).toBe('unchanged')
+    expect(status(builtin(5, 'core_controller'))).toBe('core')
   })
 
   it('carries the status and field count on the step', () => {

@@ -1218,7 +1218,8 @@
   "settings_nyanpasu_activity_notifications": "Отправлять системные уведомления, когда окно скрыто",
   "settings_nyanpasu_activity_notifications_description": "В том числе при свёрнутом окне. Разрешите уведомления в настройках системы. В переносной версии для Windows они недоступны.",
   "settings_nyanpasu_activity_notifications_failed": "Не удалось сохранить настройку уведомлений. Повторите попытку.",
-  "settings_nyanpasu_window_close": "Закрытие окон",
+  "settings_nyanpasu_window": "Окна",
+  "settings_nyanpasu_notifications": "Уведомления",
   "settings_nyanpasu_window_close_global": "Способ закрытия по умолчанию",
   "settings_nyanpasu_window_close_main": "Главное окно",
   "settings_nyanpasu_window_close_editor": "Окна редактора",
@@ -1227,13 +1228,27 @@
   "settings_nyanpasu_window_close_hide": "Скрыть (быстрее открывается снова)",
   "settings_nyanpasu_window_close_inherit": "Как по умолчанию ({behavior})",
   "settings_nyanpasu_window_close_description": "Скрытое окно или меню трея открывается снова быстрее, но продолжает занимать память. Настройка применяется при следующем закрытии.",
-  "section_open_title": "Открытие страниц навигации",
+  "section_open_title": "Окна страниц",
   "section_open_global": "Способ открытия по умолчанию",
   "section_open_description": "«Новое окно» открывает страницу в отдельном окне по нажатию. «Как в прошлый раз» возвращает страницы, которые были в отдельных окнах при выходе, на прежнее место и с прежним размером.",
   "section_open_main": "Главное окно",
   "section_open_window": "Новое окно",
   "section_open_last": "Как в прошлый раз",
   "section_open_inherit": "По умолчанию ({behavior})",
+  "section_open_pages": "Настроить отдельные страницы",
+  "section_open_pages_differ": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} страница отличается от общей настройки",
+        "countPlural=few": "{count} страницы отличаются от общей настройки",
+        "countPlural=many": "{count} страниц отличаются от общей настройки",
+        "countPlural=other": "{count} страницы отличаются от общей настройки"
+      }
+    }
+  ],
+  "section_open_pages_default": "Все страницы следуют общей настройке",
   "section_window_open": "Открыть в новом окне",
   "section_window_open_in_main": "Открыть в главном окне",
   "section_window_default": "Способ открытия",
@@ -1255,6 +1270,24 @@
   "settings_nyanpasu_tray_icon_preset_mascot": "Маскот",
   "settings_nyanpasu_tray_icon_preset_mascot_hint": "Полный набор иллюстраций",
   "settings_nyanpasu_tray_icon_preset_title": "Стиль иконки трея",
+  "settings_nyanpasu_tray_icon_replace_title": "Заменить свои значки?",
+  "settings_nyanpasu_tray_icon_replace_description": [
+    {
+      "declarations": [
+        "input count",
+        "input preset",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Будет удалён {count} ваш значок и установлен «{preset}».",
+        "countPlural=few": "Будут удалены {count} ваших значка и установлен «{preset}».",
+        "countPlural=many": "Будут удалены {count} ваших значков и установлен «{preset}».",
+        "countPlural=other": "Будут удалены {count} ваших значка и установлен «{preset}»."
+      }
+    }
+  ],
+  "settings_nyanpasu_tray_icon_replace_confirm": "Заменить",
   "settings_nyanpasu_tray_icon_custom": "Свой набор",
   "settings_nyanpasu_tray_icon_custom_description": "Комбинируйте встроенные значки или загрузите свои изображения",
   "settings_nyanpasu_tray_icon_states_title": "Значки состояний",
@@ -1840,6 +1873,7 @@
   "proxies_locate_current_node": "Найти текущий узел",
   "proxies_node_view_save_failed": "Не удалось сохранить вид узлов",
   "proxies_group_available": "Доступно {available}/{total}",
+  "proxies_load_failed": "Не удалось загрузить группы прокси",
   "proxies_group_empty_message": "Не найдено ни одной группы прокси, пожалуйста, попробуйте переключить профили",
   "proxies_group_direct_message": "Прямой режим, текущий трафик не проходит через прокси",
   "proxies_group_empty_button_text": "Перейти к профилям",
@@ -1885,6 +1919,8 @@
   "logs_empty_message": "Нет записей в журналах",
   "logs_no_match": "Нет подходящих записей в журнале",
   "logs_action_clear_log": "Очистить журналы",
+  "rules_empty_message": "В работающем ядре нет правил",
+  "rules_load_failed": "Не удалось загрузить правила",
   "rules_list_all_proxies": "Все группы",
   "rules_navigation": "Навигация по правилам",
   "rules_group_outbound": "Исходящие",
@@ -1903,7 +1939,6 @@
   ],
   "rules_search_placeholder": "Поиск правил (тип, полезная нагрузка или прокси)...",
   "rules_no_match": "Нет подходящих правил",
-  "rules_empty_message": "Нет правил",
   "rules_column_rule": "Правило",
   "rules_column_connections": "Соединения",
   "rules_column_speed": "Скорость",
@@ -1929,6 +1964,7 @@
   "connections_nav_hub_description": "Выберите исходящее, чтобы увидеть его соединения",
   "connections_search_placeholder": "Поиск соединений (хост, процесс, правило, цепочки)...",
   "connections_close_all_connections": "Закрыть все соединения",
+  "connections_stream_failed": "Обновления подключений в реальном времени недоступны",
   "connections_empty_message": "Не найдено ни одного соединения",
   "connections_no_match": "Нет подходящих соединений",
   "connections_close_connection": "Закрыть соединение",
@@ -2015,7 +2051,9 @@
   "connections_field_special_rules": "Специальные правила",
   "providers_proxies_title": "Группы прокси",
   "providers_rules_title": "Наборы правил",
+  "providers_proxies_load_failed": "Не удалось загрузить провайдеров прокси",
   "providers_no_proxies_message": "Текущий профиль не имеет групп прокси",
+  "providers_rules_load_failed": "Не удалось загрузить провайдеров правил",
   "providers_no_rules_message": "Текущий профиль не имеет наборов правил",
   "providers_proxies_proxy_count_label": "{count} прокси",
   "providers_rules_rule_count_label": "{count} правил",
@@ -2465,8 +2503,6 @@
   "editor_lua_snippet_ordered_map_insert": "Вставляет или перемещает ключ в позицию в OrderedMap.",
   "editor_lua_snippet_for_pairs": "Перебирает пары ключ/значение таблицы или OrderedMap.",
   "tray_menu_open_dashboard": "Открыть панель управления",
-  "tray_menu_toggle_system_proxy": "Системный прокси: {status}",
-  "tray_menu_toggle_tun_mode": "TUN режим: {status}",
   "tray_menu_proxy_mode_rule": "Правила",
   "tray_menu_proxy_mode_global": "Глобальный",
   "tray_menu_proxy_mode_direct": "Прямой",
@@ -2616,6 +2652,7 @@
   "common_off": "Выкл",
   "common_enabled": "Включено",
   "common_disabled": "Отключено",
+  "common_retry": "Повторить",
   "common_clear": "Очистить",
   "common_clear_search": "Очистить поиск",
   "common_search_no_match_description": "По запросу «{query}» ничего не найдено.",

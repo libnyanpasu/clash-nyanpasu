@@ -99,6 +99,7 @@ export const ClashConnectionDetailsFreezeBoundary = ({
 
 export const ClashConnectionDetailsProvider = ({
   connectorState,
+  retryConnector,
   transport: providedTransport,
   children,
 }: PropsWithChildren<{
@@ -108,6 +109,7 @@ export const ClashConnectionDetailsProvider = ({
    * neither depends on nor needs `ClashWSProvider` mounted to be tested.
    */
   connectorState: ClashConnectionsConnectorState
+  retryConnector?: () => void
   /** Optional override (such as the web demo's in-page mock stream). */
   transport?: ConnectionDetailsTransport<ClashConnectionDetails_Serialize>
 }>) => {
@@ -127,8 +129,12 @@ export const ClashConnectionDetailsProvider = ({
   }, [])
 
   const retry = useCallback(() => {
+    if (connectorState === 'disconnected') {
+      retryConnector?.()
+      return
+    }
     setRetrySequence((sequence) => sequence + 1)
-  }, [])
+  }, [connectorState, retryConnector])
 
   // The Rust side clears its own watch to `None` on disconnect, but the
   // forwarder only ever forwards `Some` frames, so a webview learns of a

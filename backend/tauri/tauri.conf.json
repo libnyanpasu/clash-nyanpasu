@@ -46,11 +46,8 @@
     },
     "externalBin": [
       "sidecar/mihomo",
-      "sidecar/mihomo-alpha",
       "sidecar/clash-rs",
-      "sidecar/clash-rs-alpha",
       "sidecar/meow",
-      "sidecar/meow-alpha",
       "sidecar/nyanpasu-service",
       "sidecar/nyanpasu-cli"
     ],

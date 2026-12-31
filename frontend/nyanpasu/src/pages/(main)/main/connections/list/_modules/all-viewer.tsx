@@ -8,6 +8,7 @@ import { useIsMobile } from '@nyanpasu/hooks'
 import { useDeleteClashConnections } from '@nyanpasu/query'
 import type { ClosedConnection } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
+import { ClashReadAlert } from '../../../_modules/clash-read-alert'
 import {
   ChainCell,
   RelativeTimeCell,
@@ -173,6 +174,8 @@ const AllViewer = memo(function AllViewer({
     connections,
     rows: activeRows,
     total: activeTotal,
+    failure: activeFailure,
+    loading: activeLoading,
   } = useActiveConnectionRows({
     search,
     proxy,
@@ -182,7 +185,8 @@ const AllViewer = memo(function AllViewer({
   const {
     rows: closedRows,
     total: closedTotal,
-    error,
+    failure: closedFailure,
+    loading: closedLoading,
     hasNextPage,
     onEndReached,
   } = useClosedConnectionRows({ search, proxy, selection })
@@ -490,22 +494,33 @@ const AllViewer = memo(function AllViewer({
     [search],
   )
 
+  const failure = activeFailure ?? closedFailure
+  const loading = activeLoading || closedLoading
+
   const noMatch =
-    !error &&
+    !failure &&
     !hasNextPage &&
     (isFiltered(selection) ||
       (activeTotal + closedTotal > 0 && Boolean(search || proxy)))
 
-  const emptyMessage = error
-    ? m.connections_closed_unavailable()
-    : hasNextPage
-      ? m.connections_closed_loading()
-      : noMatch
-        ? m.connections_no_match()
-        : m.connections_empty_message()
+  const emptyMessage = hasNextPage
+    ? m.connections_closed_loading()
+    : noMatch
+      ? m.connections_no_match()
+      : m.connections_empty_message()
+
+  if (!rows.length && failure) {
+    return (
+      <div className="p-3">
+        <ClashReadAlert {...failure} />
+      </div>
+    )
+  }
+  if (!rows.length && loading) return null
 
   return (
     <>
+      {failure && <ClashReadAlert {...failure} />}
       {isCompact ? (
         <ConnectionsCardList
           settingsKey="connections-columns-all"

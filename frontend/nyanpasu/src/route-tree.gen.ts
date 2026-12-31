@@ -107,6 +107,7 @@ import { Route as mainMainSettingsNyanpasuInterfaceCustomCssIndexRouteImport } f
 import { Route as mainMainSettingsNyanpasuInterfacePresetsIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/presets/index'
 import { Route as mainMainSettingsNyanpasuInterfaceThemeIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/interface/theme/index'
 import { Route as mainMainSettingsNyanpasuTrayIconIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/tray/icon/index'
+import { Route as mainMainSettingsNyanpasuTraySectionOpenIndexRouteImport } from './pages/(main)/main/settings/nyanpasu/tray/section-open/index'
 import { Route as mainMainSettingsSystemProxyGuardIndexRouteImport } from './pages/(main)/main/settings/system/proxy/guard/index'
 import { Route as mainMainSettingsSystemProxyNetworkRulesIndexRouteImport } from './pages/(main)/main/settings/system/proxy/network-rules/index'
 import { Route as mainMainSettingsAboutCreditsSourcePackageIndexRouteImport } from './pages/(main)/main/settings/about/credits/$source/$package/index'
@@ -670,6 +671,12 @@ const mainMainSettingsNyanpasuTrayIconIndexRoute =
     path: '/icon/',
     getParentRoute: () => mainMainSettingsNyanpasuTrayRouteRoute,
   } as any)
+const mainMainSettingsNyanpasuTraySectionOpenIndexRoute =
+  mainMainSettingsNyanpasuTraySectionOpenIndexRouteImport.update({
+    id: '/section-open/',
+    path: '/section-open/',
+    getParentRoute: () => mainMainSettingsNyanpasuTrayRouteRoute,
+  } as any)
 const mainMainSettingsSystemProxyGuardIndexRoute =
   mainMainSettingsSystemProxyGuardIndexRouteImport.update({
     id: '/guard/',
@@ -788,6 +795,7 @@ export interface FileRoutesByFullPath {
   '/main/settings/nyanpasu/interface/presets/': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
   '/main/settings/nyanpasu/interface/theme/': typeof mainMainSettingsNyanpasuInterfaceThemeIndexRoute
   '/main/settings/nyanpasu/tray/icon/': typeof mainMainSettingsNyanpasuTrayIconIndexRoute
+  '/main/settings/nyanpasu/tray/section-open/': typeof mainMainSettingsNyanpasuTraySectionOpenIndexRoute
   '/main/settings/system/proxy/guard/': typeof mainMainSettingsSystemProxyGuardIndexRoute
   '/main/settings/system/proxy/network-rules/': typeof mainMainSettingsSystemProxyNetworkRulesIndexRoute
   '/main/settings/about/credits/$source/$package/': typeof mainMainSettingsAboutCreditsSourcePackageIndexRoute
@@ -867,6 +875,7 @@ export interface FileRoutesByTo {
   '/main/settings/nyanpasu/interface/presets': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
   '/main/settings/nyanpasu/interface/theme': typeof mainMainSettingsNyanpasuInterfaceThemeIndexRoute
   '/main/settings/nyanpasu/tray/icon': typeof mainMainSettingsNyanpasuTrayIconIndexRoute
+  '/main/settings/nyanpasu/tray/section-open': typeof mainMainSettingsNyanpasuTraySectionOpenIndexRoute
   '/main/settings/system/proxy/guard': typeof mainMainSettingsSystemProxyGuardIndexRoute
   '/main/settings/system/proxy/network-rules': typeof mainMainSettingsSystemProxyNetworkRulesIndexRoute
   '/main/settings/about/credits/$source/$package': typeof mainMainSettingsAboutCreditsSourcePackageIndexRoute
@@ -971,6 +980,7 @@ export interface FileRoutesById {
   '/(main)/main/settings/nyanpasu/interface/presets/': typeof mainMainSettingsNyanpasuInterfacePresetsIndexRoute
   '/(main)/main/settings/nyanpasu/interface/theme/': typeof mainMainSettingsNyanpasuInterfaceThemeIndexRoute
   '/(main)/main/settings/nyanpasu/tray/icon/': typeof mainMainSettingsNyanpasuTrayIconIndexRoute
+  '/(main)/main/settings/nyanpasu/tray/section-open/': typeof mainMainSettingsNyanpasuTraySectionOpenIndexRoute
   '/(main)/main/settings/system/proxy/guard/': typeof mainMainSettingsSystemProxyGuardIndexRoute
   '/(main)/main/settings/system/proxy/network-rules/': typeof mainMainSettingsSystemProxyNetworkRulesIndexRoute
   '/(main)/main/settings/about/credits/$source/$package/': typeof mainMainSettingsAboutCreditsSourcePackageIndexRoute
@@ -1076,6 +1086,7 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/interface/presets/'
     | '/main/settings/nyanpasu/interface/theme/'
     | '/main/settings/nyanpasu/tray/icon/'
+    | '/main/settings/nyanpasu/tray/section-open/'
     | '/main/settings/system/proxy/guard/'
     | '/main/settings/system/proxy/network-rules/'
     | '/main/settings/about/credits/$source/$package/'
@@ -1155,6 +1166,7 @@ export interface FileRouteTypes {
     | '/main/settings/nyanpasu/interface/presets'
     | '/main/settings/nyanpasu/interface/theme'
     | '/main/settings/nyanpasu/tray/icon'
+    | '/main/settings/nyanpasu/tray/section-open'
     | '/main/settings/system/proxy/guard'
     | '/main/settings/system/proxy/network-rules'
     | '/main/settings/about/credits/$source/$package'
@@ -1258,6 +1270,7 @@ export interface FileRouteTypes {
     | '/(main)/main/settings/nyanpasu/interface/presets/'
     | '/(main)/main/settings/nyanpasu/interface/theme/'
     | '/(main)/main/settings/nyanpasu/tray/icon/'
+    | '/(main)/main/settings/nyanpasu/tray/section-open/'
     | '/(main)/main/settings/system/proxy/guard/'
     | '/(main)/main/settings/system/proxy/network-rules/'
     | '/(main)/main/settings/about/credits/$source/$package/'
@@ -1959,6 +1972,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainMainSettingsNyanpasuTrayIconIndexRouteImport
       parentRoute: typeof mainMainSettingsNyanpasuTrayRouteRoute
     }
+    '/(main)/main/settings/nyanpasu/tray/section-open/': {
+      id: '/(main)/main/settings/nyanpasu/tray/section-open/'
+      path: '/section-open'
+      fullPath: '/main/settings/nyanpasu/tray/section-open/'
+      preLoaderRoute: typeof mainMainSettingsNyanpasuTraySectionOpenIndexRouteImport
+      parentRoute: typeof mainMainSettingsNyanpasuTrayRouteRoute
+    }
     '/(main)/main/settings/system/proxy/guard/': {
       id: '/(main)/main/settings/system/proxy/guard/'
       path: '/guard'
@@ -2264,6 +2284,7 @@ const mainMainSettingsNyanpasuInterfaceRouteRouteWithChildren =
 interface mainMainSettingsNyanpasuTrayRouteRouteChildren {
   mainMainSettingsNyanpasuTrayIndexRoute: typeof mainMainSettingsNyanpasuTrayIndexRoute
   mainMainSettingsNyanpasuTrayIconIndexRoute: typeof mainMainSettingsNyanpasuTrayIconIndexRoute
+  mainMainSettingsNyanpasuTraySectionOpenIndexRoute: typeof mainMainSettingsNyanpasuTraySectionOpenIndexRoute
 }
 
 const mainMainSettingsNyanpasuTrayRouteRouteChildren: mainMainSettingsNyanpasuTrayRouteRouteChildren =
@@ -2272,6 +2293,8 @@ const mainMainSettingsNyanpasuTrayRouteRouteChildren: mainMainSettingsNyanpasuTr
       mainMainSettingsNyanpasuTrayIndexRoute,
     mainMainSettingsNyanpasuTrayIconIndexRoute:
       mainMainSettingsNyanpasuTrayIconIndexRoute,
+    mainMainSettingsNyanpasuTraySectionOpenIndexRoute:
+      mainMainSettingsNyanpasuTraySectionOpenIndexRoute,
   }
 
 const mainMainSettingsNyanpasuTrayRouteRouteWithChildren =

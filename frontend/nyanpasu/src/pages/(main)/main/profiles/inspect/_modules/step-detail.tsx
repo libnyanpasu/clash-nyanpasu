@@ -110,7 +110,7 @@ export default function StepDetail({
       ? subject.profileId
       : undefined
   const parentStep = steps.find(
-    (item) => item.node.id === data?.diff?.parent_id,
+    (item) => item.key !== FINAL_KEY && item.node.id === data?.diff?.parent_id,
   )
 
   const changeTab = (next: InspectTab) => {

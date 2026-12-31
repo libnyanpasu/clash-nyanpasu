@@ -13,6 +13,7 @@ import { m } from '@/paraglide/messages'
 import { useClashRules } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { linkOptions, useLinkProps } from '@tanstack/react-router'
+import { ClashQueryResult } from '../../_modules/clash-read-alert'
 import ProxyIcon from './proxy-icon'
 
 const allRulesLink = linkOptions({
@@ -62,7 +63,8 @@ function RulesHubItem({
 }
 
 export function RulesHub() {
-  const { data } = useClashRules()
+  const query = useClashRules()
+  const { data } = query
 
   const rules = useMemo(() => data?.rules ?? [], [data])
 
@@ -92,27 +94,29 @@ export function RulesHub() {
         backLabel={m.navigation_return_to({ page: m.navbar_label_more() })}
       />
 
-      <NavigationList aria-label={m.rules_navigation()}>
-        <RulesHubItem
-          label={m.rules_list_all_proxies()}
-          icon={<ListRounded />}
-          count={rules.length}
-        />
+      <ClashQueryResult inset query={query} message={m.rules_load_failed()}>
+        <NavigationList aria-label={m.rules_navigation()}>
+          <RulesHubItem
+            label={m.rules_list_all_proxies()}
+            icon={<ListRounded />}
+            count={rules.length}
+          />
 
-        {proxies.length > 0 && (
-          <NavigationListGroup label={m.rules_group_outbound()}>
-            {proxies.map(([proxy, count]) => (
-              <RulesHubItem
-                key={proxy}
-                proxy={proxy}
-                label={proxy}
-                icon={<ProxyIcon groupName={proxy} />}
-                count={count}
-              />
-            ))}
-          </NavigationListGroup>
-        )}
-      </NavigationList>
+          {proxies.length > 0 && (
+            <NavigationListGroup label={m.rules_group_outbound()}>
+              {proxies.map(([proxy, count]) => (
+                <RulesHubItem
+                  key={proxy}
+                  proxy={proxy}
+                  label={proxy}
+                  icon={<ProxyIcon groupName={proxy} />}
+                  count={count}
+                />
+              ))}
+            </NavigationListGroup>
+          )}
+        </NavigationList>
+      </ClashQueryResult>
     </AppContentScrollArea>
   )
 }

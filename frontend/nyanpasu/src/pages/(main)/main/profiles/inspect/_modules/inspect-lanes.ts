@@ -1,4 +1,4 @@
-import type { Step } from './inspect-steps'
+import { FINAL_KEY, type Step } from './inspect-steps'
 
 // Pure lane layout of the build graph. The list draws it as a gutter and the
 // graph as nodes and edges, so both read the same rows.
@@ -45,20 +45,37 @@ export function stepEdges(
   all: Step[],
   visible: Step[],
 ): { from: string; to: string }[] {
-  const byId = new Map(all.map((step) => [step.node.id, step]))
+  const realSteps = all.filter((step) => step.key !== FINAL_KEY)
+  const finalStep = all.find((step) => step.key === FINAL_KEY)
+  const alias = finalStep
+    ? realSteps.find((step) => step.node.id === finalStep.node.id)
+    : undefined
+  const byId = new Map(realSteps.map((step) => [step.node.id, step]))
   const order = new Map(visible.map((step, index) => [step.key, index]))
   const edges = new Map<string, { from: string; to: string }>()
+  const finalVisible = finalStep !== undefined && order.has(finalStep.key)
 
   const reach = (id: number, seen: Set<number>): string[] => {
     const step = byId.get(id)
     if (!step || seen.has(id)) return []
     seen.add(id)
-    return order.has(step.key)
-      ? [step.key]
-      : step.node.next.flatMap((next) => reach(next, seen))
+    if (order.has(step.key)) return [step.key]
+    if (finalVisible && alias && id === alias.node.id) return [FINAL_KEY]
+    return step.node.next.flatMap((next) => reach(next, seen))
   }
 
   for (const step of visible) {
+    // The synthetic Final entry shares its node id with the last real step,
+    // so route the last step through Final when both are visible.
+    if (finalVisible && alias && step.key === alias.key) {
+      if (order.get(FINAL_KEY)! > order.get(step.key)!) {
+        edges.set(`${step.key}\n${FINAL_KEY}`, {
+          from: step.key,
+          to: FINAL_KEY,
+        })
+      }
+      continue
+    }
     for (const next of step.node.next) {
       for (const to of reach(next, new Set())) {
         if (order.get(to)! > order.get(step.key)!)

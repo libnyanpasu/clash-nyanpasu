@@ -13,6 +13,7 @@ import {
 import { cn } from '@nyanpasu/utils'
 import { createFileRoute } from '@tanstack/react-router'
 import { useRulesProviderUpdate } from '../_modules/use-rules-provider-update'
+import { ClashReadAlert } from '../../_modules/clash-read-alert'
 import { InfoCard } from './_modules/info-card'
 import {
   ProviderRules,
@@ -156,6 +157,21 @@ function RouteComponent() {
   const rulesProvider = useClashRulesProvider()
 
   const currentRule = rulesProvider.data?.[key]
+
+  if (rulesProvider.isError) {
+    return (
+      <>
+        <PageTitle title={key} />
+        <div className="px-4">
+          <ClashReadAlert
+            message={m.providers_rules_load_failed()}
+            retry={rulesProvider.refetch}
+            pending={rulesProvider.isFetching}
+          />
+        </div>
+      </>
+    )
+  }
 
   if (!currentRule) {
     return null

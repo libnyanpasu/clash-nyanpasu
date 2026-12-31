@@ -1795,7 +1795,7 @@ pub fn open_store(
             source: RemoteError::MissingSetting { field: "provider" },
         })?;
     factory
-        .open(provider, secrets)
+        .open(provider, secrets, settings.network)
         .map_err(|source| CycleError::Remote { source })
 }
 

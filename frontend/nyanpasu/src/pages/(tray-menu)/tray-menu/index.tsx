@@ -18,7 +18,6 @@ import {
   SegmentedButton,
   SegmentedButtonItem,
 } from '@nyanpasu/ui/segmented-button'
-import TextMarquee from '@nyanpasu/ui/text-marquee'
 import { useToast } from '@nyanpasu/ui/toast'
 import { useSystemProxy, useTunMode } from '@/hooks/use-proxy-settings'
 import { m } from '@/paraglide/messages'
@@ -32,6 +31,7 @@ import { CopyEnvOption } from '@nyanpasu/rpc/types'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ActionButton } from './_modules/action-button'
 import { useTrayClickHandler } from './_modules/hooks'
+import { ToggleLabel } from './_modules/toggle-label'
 import { TransparentProxyButton } from './_modules/transparent-proxy-button'
 
 const isDev = import.meta.env.DEV
@@ -59,17 +59,16 @@ const SystemProxyButton = () => {
 
   return (
     <ActionButton
-      className="h-14 flex-col items-start gap-0.5"
+      className="h-18 flex-col items-start gap-0.5"
       checked={isActive}
       onClick={() => execute()}
     >
       <NetworkPing />
 
-      <TextMarquee className="w-full min-w-0">
-        {m.tray_menu_toggle_system_proxy({
-          status: isActive ? m.common_enabled() : m.common_disabled(),
-        })}
-      </TextMarquee>
+      <ToggleLabel
+        name={m.settings_system_proxy_system_proxy_label()}
+        active={isActive}
+      />
     </ActionButton>
   )
 }
@@ -79,7 +78,7 @@ const TunModeButton = () => {
 
   return (
     <ActionButton
-      className="h-14 flex-col items-start gap-0.5"
+      className="h-18 flex-col items-start gap-0.5"
       checked={isActive}
       disabled={disabled || isPending}
       title={reason}
@@ -87,11 +86,10 @@ const TunModeButton = () => {
     >
       <SettingsEthernet />
 
-      <TextMarquee className="w-full min-w-0">
-        {m.tray_menu_toggle_tun_mode({
-          status: isActive ? m.common_enabled() : m.common_disabled(),
-        })}
-      </TextMarquee>
+      <ToggleLabel
+        name={m.settings_system_proxy_tun_mode_label()}
+        active={isActive}
+      />
     </ActionButton>
   )
 }

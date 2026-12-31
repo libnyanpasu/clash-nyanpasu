@@ -14,10 +14,10 @@ use crate::OpendalStoreFactory;
 /// A factory whose requests ignore the proxy environment, so a loopback server
 /// is reached directly whatever the developer's shell exports.
 pub fn direct_factory() -> OpendalStoreFactory {
-    OpendalStoreFactory::new(
-        reqwest::Client::builder()
+    OpendalStoreFactory::new(|_| {
+        Ok(reqwest::Client::builder()
             .no_proxy()
             .build()
-            .expect("a client without a proxy builds"),
-    )
+            .expect("a client without a proxy builds"))
+    })
 }

@@ -6,6 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use nyanpasu_contracts::sync::{
     ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore, RemoteStoreFactory,
+    SyncNetwork,
 };
 use opendal::{
     HttpTransporter, OperationContext, Operator,
@@ -23,17 +24,18 @@ use {crate::store::map_error, opendal::services};
 #[cfg(any(feature = "fs", feature = "webdav", feature = "s3"))]
 const VAULT_DIRECTORY: &str = "nyanpasu-sync";
 
-/// Opens OpenDAL-backed stores that send their requests through one HTTP client.
-#[derive(Debug, Clone)]
+/// Builds a fresh HTTP client for each network store, using the shell's live proxy policy.
 pub struct OpendalStoreFactory {
-    http: reqwest::Client,
+    http: Box<dyn Fn(SyncNetwork) -> Result<reqwest::Client, RemoteError> + Send + Sync>,
 }
 
 impl OpendalStoreFactory {
-    /// `http` carries the shell's proxy and TLS policy; every store this
-    /// factory opens uses it and no process-wide transport.
-    pub fn new(http: reqwest::Client) -> Self {
-        Self { http }
+    pub fn new(
+        http: impl Fn(SyncNetwork) -> Result<reqwest::Client, RemoteError> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            http: Box::new(http),
+        }
     }
 }
 
@@ -53,19 +55,24 @@ impl RemoteStoreFactory for OpendalStoreFactory {
         &self,
         config: &ProviderConfig,
         secrets: &ProviderSecrets,
+        network: SyncNetwork,
     ) -> Result<Arc<dyn RemoteStore>, RemoteError> {
-        let (operator, _fs_root) = build(config, secrets)?;
-        let operator = operator
-            .with_context(
-                OperationContext::new().with_http_transport(HttpTransporter::new(
-                    ReqwestTransport::new(self.http.clone()),
-                )),
+        let (operator, fs_root) = build(config, secrets)?;
+        let operator = if fs_root.is_some() {
+            operator
+        } else {
+            let http = (self.http)(network)?;
+            operator.with_context(
+                OperationContext::new()
+                    .with_http_transport(HttpTransporter::new(ReqwestTransport::new(http))),
             )
+        };
+        let operator = operator
             .layer(TimeoutLayer::new())
             .layer(RetryLayer::new().with_jitter());
         let store = OpendalRemoteStore::new(operator);
         #[cfg(feature = "fs")]
-        let store = if let Some(path) = _fs_root {
+        let store = if let Some(path) = fs_root {
             store.with_fs_root(path)
         } else {
             store
@@ -183,7 +190,7 @@ mod tests {
     use super::*;
 
     fn factory() -> OpendalStoreFactory {
-        OpendalStoreFactory::new(reqwest::Client::new())
+        OpendalStoreFactory::new(|_| Ok(reqwest::Client::new()))
     }
 
     #[cfg(feature = "fs")]
@@ -202,7 +209,11 @@ mod tests {
 
         fn open(&self) -> Result<Arc<dyn RemoteStore>, RemoteError> {
             let root = self.0.path().to_str().unwrap().to_owned();
-            factory().open(&ProviderConfig::Fs { root }, &ProviderSecrets::default())
+            factory().open(
+                &ProviderConfig::Fs { root },
+                &ProviderSecrets::default(),
+                SyncNetwork::Direct,
+            )
         }
     }
 
@@ -233,7 +244,7 @@ mod tests {
                 root: root.to_owned(),
             };
             assert!(matches!(
-                factory().open(&config, &ProviderSecrets::default()),
+                factory().open(&config, &ProviderSecrets::default(), SyncNetwork::Direct),
                 Err(RemoteError::MissingSetting { field: "root" })
             ));
         }
@@ -315,7 +326,9 @@ mod tests {
             username: Some("user".to_owned()),
         };
         let password = ProviderSecrets::default().with("password", SecretString::new("pw"));
-        let store = factory().open(&webdav, &password).unwrap();
+        let store = factory()
+            .open(&webdav, &password, SyncNetwork::Direct)
+            .unwrap();
         assert!(
             !store.capabilities().create_if_absent,
             "WebDAV has no atomic create"
@@ -334,13 +347,13 @@ mod tests {
             virtual_host_style: false,
         };
         assert!(matches!(
-            factory().open(&s3, &ProviderSecrets::default()),
+            factory().open(&s3, &ProviderSecrets::default(), SyncNetwork::Direct),
             Err(RemoteError::MissingSetting {
                 field: "secret_access_key"
             })
         ));
         let key = ProviderSecrets::default().with("secret_access_key", SecretString::new("k"));
-        let store = factory().open(&s3, &key).unwrap();
+        let store = factory().open(&s3, &key, SyncNetwork::Direct).unwrap();
         assert!(store.capabilities().create_if_absent);
     }
 }

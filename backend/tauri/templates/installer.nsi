@@ -831,8 +831,53 @@ FunctionEnd
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_DIR", t "$INSTDIR")'
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_SCOPE", t "$0")'
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_ACTION", t "${Action}")'
-  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "$$dir=($$env:NYANPASU_PATH_DIR).TrimEnd([char]92,[char]47);if(-not $$dir){exit 0};$$act=$$env:NYANPASU_PATH_ACTION;$$m=$$env:NYANPASU_PATH_SCOPE -eq 'Machine';$$r=if($$m){[Microsoft.Win32.Registry]::LocalMachine}else{[Microsoft.Win32.Registry]::CurrentUser};$$s=if($$m){'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'}else{'Environment'};$$k=$$r.OpenSubKey($$s,$$true);if($$null -eq $$k){exit 0};try{$$kind=[Microsoft.Win32.RegistryValueKind]::ExpandString;$$raw='';if($$null -ne $$k.GetValue('Path')){$$kind=$$k.GetValueKind('Path');$$raw=[string]$$k.GetValue('Path','',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)};$$items=@($$raw -split ';'|Where-Object{$$_ -ne ''});$$has=@($$items|Where-Object{$$_.Trim().TrimEnd([char]92,[char]47) -ie $$dir}).Count -gt 0;if($$act -eq 'add'){if(-not $$has){$$items+=$$dir;$$k.SetValue('Path',($$items -join ';'),$$kind)}}elseif($$act -eq 'remove' -and $$has){$$kept=@($$items|Where-Object{$$_.Trim().TrimEnd([char]92,[char]47) -ine $$dir});$$next=($$kept -join ';');if($$next){$$k.SetValue('Path',$$next,$$kind)}else{$$k.DeleteValue('Path',$$false)}}}finally{$$k.Close()}"`
-  Pop $0
+  InitPluginsDir
+  ClearErrors
+  FileOpen $1 "$PLUGINSDIR\update-path.ps1" w
+  ${If} ${Errors}
+    StrCpy $0 "1"
+  ${Else}
+    FileWrite $1 "$$rawDir = [string]$$env:NYANPASU_PATH_DIR$\r$\n"
+    FileWrite $1 "if (-not $$rawDir) { exit 0 }$\r$\n"
+    FileWrite $1 "$$dir = $$rawDir.TrimEnd([char]92, [char]47)$\r$\n"
+    FileWrite $1 "if (-not $$dir) { exit 0 }$\r$\n"
+    FileWrite $1 "$$act = $$env:NYANPASU_PATH_ACTION$\r$\n"
+    FileWrite $1 "$$machine = $$env:NYANPASU_PATH_SCOPE -eq 'Machine'$\r$\n"
+    FileWrite $1 "$$root = if ($$machine) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }$\r$\n"
+    FileWrite $1 "$$subKey = if ($$machine) { 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } else { 'Environment' }$\r$\n"
+    FileWrite $1 "$$key = $$root.OpenSubKey($$subKey, $$true)$\r$\n"
+    FileWrite $1 "if ($$null -eq $$key) { exit 0 }$\r$\n"
+    FileWrite $1 "try {$\r$\n"
+    FileWrite $1 "  $$kind = [Microsoft.Win32.RegistryValueKind]::ExpandString$\r$\n"
+    FileWrite $1 "  $$raw = ''$\r$\n"
+    FileWrite $1 "  if ($$null -ne $$key.GetValue('Path')) {$\r$\n"
+    FileWrite $1 "    $$kind = $$key.GetValueKind('Path')$\r$\n"
+    FileWrite $1 "    $$raw = [string]$$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)$\r$\n"
+    FileWrite $1 "  }$\r$\n"
+    FileWrite $1 "  $$items = @($$raw -split ';' | Where-Object { $$_ -ne '' })$\r$\n"
+    FileWrite $1 "  $$has = @($$items | Where-Object { $$_.Trim().TrimEnd([char]92, [char]47) -ieq $$dir }).Count -gt 0$\r$\n"
+    FileWrite $1 "  if ($$act -eq 'add') {$\r$\n"
+    FileWrite $1 "    if (-not $$has) {$\r$\n"
+    FileWrite $1 "      $$items += $$dir$\r$\n"
+    FileWrite $1 "      $$key.SetValue('Path', ($$items -join ';'), $$kind)$\r$\n"
+    FileWrite $1 "    }$\r$\n"
+    FileWrite $1 "  } elseif ($$act -eq 'remove' -and $$has) {$\r$\n"
+    FileWrite $1 "    $$kept = @($$items | Where-Object { $$_.Trim().TrimEnd([char]92, [char]47) -ine $$dir })$\r$\n"
+    FileWrite $1 "    $$next = $$kept -join ';'$\r$\n"
+    FileWrite $1 "    if ($$next) {$\r$\n"
+    FileWrite $1 "      $$key.SetValue('Path', $$next, $$kind)$\r$\n"
+    FileWrite $1 "    } else {$\r$\n"
+    FileWrite $1 "      $$key.DeleteValue('Path', $$false)$\r$\n"
+    FileWrite $1 "    }$\r$\n"
+    FileWrite $1 "  }$\r$\n"
+    FileWrite $1 "} finally {$\r$\n"
+    FileWrite $1 "  $$key.Close()$\r$\n"
+    FileWrite $1 "}$\r$\n"
+    FileClose $1
+    nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\update-path.ps1"`
+    Pop $0
+    Delete "$PLUGINSDIR\update-path.ps1"
+  ${EndIf}
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_DIR", t "")'
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_SCOPE", t "")'
   System::Call 'kernel32::SetEnvironmentVariable(t "NYANPASU_PATH_ACTION", t "")'

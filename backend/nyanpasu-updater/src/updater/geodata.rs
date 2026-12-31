@@ -9,7 +9,8 @@ use anyhow::Context as _;
 use nyanpasu_config::application::ClashCore;
 use tokio::io::AsyncWriteExt as _;
 
-use super::{mirrors, space};
+use super::mirrors;
+use crate::space;
 
 /// The installed name, and the asset of the release the desktop packages bundle.
 const DATABASES: [(&str, &str); 2] = [

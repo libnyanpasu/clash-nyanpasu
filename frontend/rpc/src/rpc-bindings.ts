@@ -7366,9 +7366,7 @@ export type ElevationConsentError = {
 
 /**  The action requesting authorization, never an executable or command string. */
 export type ElevationOperation =
-  | { kind: 'service'; command: ServiceCommand }
-  | { kind: 'dns_flush' }
-  | { kind: 'core_binary_copy' }
+  { kind: 'service'; command: ServiceCommand } | { kind: 'dns_flush' }
 
 export type EndpointConnectivity =
   | { kind: 'connected' }
@@ -8061,59 +8059,16 @@ export type ImportSignal =
   /**  Lines that read as the script language. */
   | 'script_syntax'
 
-/**  A failure of installing a downloaded core binary over the installed one. */
+/**  Failures before the record commit. No local path is sent over RPC. */
 export type InstallCoreBinaryError =
-  InstallCoreBinaryError_Serialize | InstallCoreBinaryError_Deserialize
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Deserialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code?: number | null
-    }
-  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
   | {
       kind: 'insufficient_space'
       core: string
-      destination: ErrorPath
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Serialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code: number | null
-    }
-  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
-  | {
-      kind: 'insufficient_space'
-      core: string
-      destination: ErrorPath
-      required: number
-      available: number
-    }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
+  | { kind: 'invalid_record'; core: string }
+  | { kind: 'storage'; core: string }
 
 /**  The link type of the primary network interface. */
 export type InterfaceKind = 'wifi' | 'ethernet' | 'other'
@@ -12823,39 +12778,25 @@ export type PublicInstallCoreBinaryKind =
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Deserialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Deserialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Deserialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Deserialize
-      exit_code?: number | null
-    }
-  | { kind: 'write_core_binary'; core: ClashCore_Deserialize }
   | {
       kind: 'insufficient_space'
       core: ClashCore_Deserialize
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'invalid_record'; core: ClashCore_Deserialize }
+  | { kind: 'storage'; core: ClashCore_Deserialize }
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Serialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Serialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Serialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Serialize
-      exit_code: number | null
-    }
-  | { kind: 'write_core_binary'; core: ClashCore_Serialize }
   | {
       kind: 'insufficient_space'
       core: ClashCore_Serialize
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'invalid_record'; core: ClashCore_Serialize }
+  | { kind: 'storage'; core: ClashCore_Serialize }
 
 /**  Safe public local-socket control error discriminant. */
 export type PublicLocalSocketError =
@@ -14299,7 +14240,7 @@ export type RuntimeError_Deserialize =
        */
       candidate_snapshot_id?: string | null
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Deserialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Deserialize
@@ -14418,7 +14359,7 @@ export type RuntimeError_Serialize =
        */
       candidate_snapshot_id?: string
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Serialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Serialize

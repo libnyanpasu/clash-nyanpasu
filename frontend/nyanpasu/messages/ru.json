@@ -1795,6 +1795,7 @@
   "error_runtime_find_core_binary": "Ядро {core} не найдено",
   "error_runtime_path_not_utf8": "Путь содержит неподдерживаемые символы: {path}",
   "error_runtime_install_core_binary_elevation": "Не удалось запросить права для установки ядра {core}",
+  "error_runtime_core_invalid_record": "Проверка файла ядра не пройдена. Скачайте его заново.",
   "error_runtime_install_core_binary_copy": "Не удалось скопировать ядро {core} на место",
   "error_runtime_install_core_binary_space": "Недостаточно места для ядра {core}: нужно {required}, доступно {available}",
   "error_runtime_prepare_service_install_prompt": "Не удалось подготовить команду установки службы",

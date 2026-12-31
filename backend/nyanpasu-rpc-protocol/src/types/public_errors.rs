@@ -189,25 +189,17 @@ pub enum PublicPortResolveKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PublicInstallCoreBinaryKind {
-    AuthorizeCoreCopy {
-        core: ClashCore,
-    },
-    StartElevatedCopy {
-        core: ClashCore,
-    },
-    ElevatedCopyFailed {
-        core: ClashCore,
-        exit_code: Option<i32>,
-    },
-    WriteCoreBinary {
-        core: ClashCore,
-    },
     InsufficientSpace {
         core: ClashCore,
         required: u64,
         available: u64,
     },
-    PathNotUtf8,
+    InvalidRecord {
+        core: ClashCore,
+    },
+    Storage {
+        core: ClashCore,
+    },
 }
 
 /// Safe public runtime check unavailability discriminant without raw messages.

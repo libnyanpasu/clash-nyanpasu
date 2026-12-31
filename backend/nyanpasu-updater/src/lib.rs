@@ -3,6 +3,7 @@
 mod backend_factory;
 pub mod catalog;
 mod download;
+mod space;
 mod updater;
 
 pub use backend_factory::{BackendFactory, BackendFactoryError};

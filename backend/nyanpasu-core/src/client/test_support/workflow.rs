@@ -266,15 +266,17 @@ impl BinaryInstaller for Installer {
             self.release.notified().await;
         }
         if self.fail {
-            return Err(InstallCoreBinaryError::ElevatedCopyFailed {
+            return Err(InstallCoreBinaryError::Storage {
                 core: request.target,
-                destination: (&request.destination).into(),
-                exit_code: Some(1),
+                source: std::io::Error::other("simulated write failure"),
             });
         }
-        tokio::fs::copy(&request.source, &request.destination)
-            .await
-            .unwrap();
+        tokio::fs::copy(
+            &request.source,
+            request.staging.path().join("installed-core"),
+        )
+        .await
+        .unwrap();
         Ok(())
     }
 }
@@ -317,7 +319,7 @@ impl Fixture {
     }
 
     pub(crate) fn artifact(&self, target: ClashCore) -> (PreparedCoreBinary, Arc<Progress>) {
-        let staging = Arc::new(tempfile::tempdir().unwrap());
+        let staging = Arc::new(tempfile::tempdir_in(self.dir.path()).unwrap());
         let source = staging.path().join("new-core");
         std::fs::write(&source, b"new binary").unwrap();
         let progress = Arc::new(Progress::default());
@@ -325,7 +327,7 @@ impl Fixture {
             PreparedCoreBinary {
                 target,
                 source,
-                destination: self.dir.path().join("installed-core"),
+                record: nyanpasu_updater::test_support::test_record(target),
                 staging,
                 progress: progress.clone(),
                 companion: None,

@@ -18,7 +18,6 @@ mod instance;
 mod mirrors;
 pub(crate) mod ports;
 mod shared;
-mod space;
 pub use instance::{
     HttpUpdaterBackend, UpdaterProgressState, UpdaterProgressSummary, UpdaterState, UpdaterSummary,
 };

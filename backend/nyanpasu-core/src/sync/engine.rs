@@ -1,4 +1,4 @@
-//! One sync cycle: scan, fetch, plan, snapshot, download, upload, commit, confirm, apply, finalize.
+//! One sync cycle: scan, fetch, plan, download, validate, snapshot, upload, commit, confirm, apply, finalize.
 //!
 //! The engine is a value, not an actor: the actor owns the settings, the
 //! status and the one-cycle-at-a-time rule, and calls this with them. Every
@@ -204,14 +204,39 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         total: plan.items.len() as u32,
     });
 
+    enter(ports, status, SyncPhase::Downloading);
+    let downloaded = download(store.as_ref(), &plan, &remote_head, &scan.local).await?;
+
+    enter(ports, status, SyncPhase::Validating);
+    let input = ApplyInput {
+        plan: &plan,
+        scan: &scan,
+        downloaded: &downloaded,
+        loaded: &loaded,
+        retry_blocked,
+    };
+    let failure = validate_candidates(ports, &input, &remote_head, &mut report).await;
+    let paused = failure.is_some();
+    // Planning consumes matching choices, but none has taken effect yet.
+    if paused || report.replan {
+        retain_choices(&mut report, &loaded.conflicts, &resolutions, None);
+    }
+    if let Some((path, reason)) = failure {
+        record_preflight_block(ports, &input, &mut report, path, reason).await?;
+        status.blocked_items.clone_from(&report.blocked);
+    }
+    if report.replan || paused {
+        status.progress = None;
+        let outcome = graded(&report, SyncOutcome::UpToDate);
+        finish(&mut report, status, outcome, SyncChanges::default());
+        return Ok(report);
+    }
+
     enter(ports, status, SyncPhase::Snapshotting);
     // A pre-image must be a pair that actually existed: file bytes come from
     // the guarded capture, and the documents are read now. Profiles keeps the
     // catalog bytes captured under the same guard as its files.
     capture_and_store_snapshot(ports, &plan, &scan).await?;
-
-    enter(ports, status, SyncPhase::Downloading);
-    let downloaded = download(store.as_ref(), &plan, &remote_head, &scan.local).await?;
 
     let merged = merged_objects(&plan, &scan);
 
@@ -219,11 +244,27 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     upload(store.as_ref(), &plan, &scan.objects, &merged).await?;
 
     enter(ports, status, SyncPhase::Committing);
+    let vault = ensure_vault(store.as_ref()).await?;
+    check_vault(&loaded.meta, &vault)?;
+    loaded.meta.vault_id = Some(vault.vault_id);
+    // No remote waits between this version check and the manifest write.
+    if ports.portable.versions() != scan.versions() {
+        report.replan = true;
+        status.progress = None;
+        finish(
+            &mut report,
+            status,
+            SyncOutcome::Failed,
+            SyncChanges::default(),
+        );
+        return Ok(report);
+    }
     let proposed = commit(
         store.as_ref(),
-        &mut loaded.meta,
+        &loaded.meta,
         settings,
         CommitInput {
+            naming: vault.commit_naming,
             plan: &plan,
             objects: &scan.objects,
             merged: &merged,
@@ -282,7 +323,12 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     };
 
     enter(ports, status, SyncPhase::Finalizing);
-    reopen_incomplete(&mut report, &loaded.conflicts, &resolutions, &outcomes);
+    retain_choices(
+        &mut report,
+        &loaded.conflicts,
+        &resolutions,
+        Some(&outcomes),
+    );
     advance_baseline(&mut loaded, &plan, &scan, &outcomes)?;
     let blocked = if extended {
         loaded.blocked.clone()
@@ -390,16 +436,18 @@ fn incomplete(outcomes: &BTreeMap<LogicalPath, ApplyOutcome>, path: &LogicalPath
         .is_some_and(|result| !matches!(result, ApplyOutcome::Committed { .. }))
 }
 
-fn reopen_incomplete(
+fn retain_choices(
     report: &mut CycleReport,
     conflicts: &[SyncConflict],
     resolutions: &BTreeMap<String, ConflictSide>,
-    outcomes: &BTreeMap<LogicalPath, ApplyOutcome>,
+    outcomes: Option<&BTreeMap<LogicalPath, ApplyOutcome>>,
 ) {
     for old in conflicts {
         if resolutions.contains_key(&unit_key(old))
-            && (LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(outcomes, &path))
-                || (old.unit == "owner" && incomplete(outcomes, &fixed_key(PROFILES_ITEM))))
+            && outcomes.is_none_or(|outcomes| {
+                LogicalPath::parse(&old.item).is_ok_and(|path| incomplete(outcomes, &path))
+                    || (old.unit == "owner" && incomplete(outcomes, &fixed_key(PROFILES_ITEM)))
+            })
             && !report.conflicts.iter().any(|new| new.id == old.id)
         {
             report.conflicts.push(old.clone());
@@ -492,6 +540,14 @@ struct Scan {
 }
 
 impl Scan {
+    fn versions(&self) -> [Version; 3] {
+        [
+            self.application_version,
+            self.clash_version,
+            self.profiles_version,
+        ]
+    }
+
     fn file(&self, logical: &LogicalPath) -> ScannedFile<'_> {
         scanned_file(&self.objects, &self.profile_files, logical)
     }
@@ -1070,7 +1126,7 @@ async fn download(
             Err(RemoteError::TooLarge { .. }) => continue,
             Err(source) => return Err(CycleError::Remote { source }),
         };
-        if ObjectId::of(&bytes).as_str() != sha {
+        if target.sha256.as_ref() != Some(sha) || ObjectId::of(&bytes).as_str() != sha {
             continue;
         }
         downloaded.insert(item.logical.clone(), bytes.to_vec());
@@ -1101,6 +1157,157 @@ struct ApplyInput<'a> {
     retry_blocked: bool,
 }
 
+fn validate_remote(document: &PortableDocument) -> Result<(), String> {
+    use nyanpasu_config::sync::{
+        DocumentKind, apply_application, apply_clash, document::decode_profiles,
+    };
+    match document.document {
+        DocumentKind::Application => apply_application(&Default::default(), document).map(|_| ()),
+        DocumentKind::Clash => apply_clash(&Default::default(), document).map(|_| ()),
+        DocumentKind::Profiles => {
+            let profiles = decode_profiles(&Default::default(), document)
+                .map_err(|error| error.to_string())?;
+            return profiles.validate().map_err(|errors| format!("{errors:?}"));
+        }
+    }
+    .map_err(|error| error.to_string())
+}
+
+/// Conflicting units can leave different local and published projections.
+/// Only the local one depends on this device's active profile and runtime.
+async fn validate_candidates(
+    ports: &SyncPorts,
+    input: &ApplyInput<'_>,
+    head: &PortableState,
+    report: &mut CycleReport,
+) -> Option<(LogicalPath, SyncBlockedReason)> {
+    let scan = input.scan;
+    if ports.portable.versions() != scan.versions() {
+        report.replan = true;
+        return None;
+    }
+    for item in &input.plan.items {
+        let change = item.local_change(&scan.local);
+        // An unchanged catalog entry can still require a new file. The
+        // existing file is not a substitute for a failed download.
+        if item.logical.as_str().starts_with("profiles/")
+            && change.is_some_and(|target| target.is_present() && target.document.is_none())
+            && !input.downloaded.contains_key(&item.logical)
+        {
+            return Some((
+                item.logical.clone(),
+                SyncBlockedReason::RuntimeUnavailable {
+                    reason: "the managed profile could not be downloaded and verified".to_owned(),
+                },
+            ));
+        }
+        let local = change.and_then(|change| change.document.as_ref());
+        if let Some(remote) = &item.remote.document
+            && item.remote.sha256 != item.local.sha256
+            && !head
+                .get(&item.logical)
+                .is_some_and(|old| old.sha256 == item.remote.sha256)
+            && let Err(reason) = validate_remote(remote)
+        {
+            return Some((
+                item.logical.clone(),
+                SyncBlockedReason::RuntimeRefused { reason },
+            ));
+        }
+        let Some(document) = local else { continue };
+        if let Some(record) = input.refusal(item) {
+            return Some((
+                item.logical.clone(),
+                SyncBlockedReason::RuntimeRefused {
+                    reason: record.reason.clone(),
+                },
+            ));
+        }
+        let (version, files) = match item.logical.as_str() {
+            APPLICATION_ITEM => (scan.application_version, ProfileFiles::default()),
+            CLASH_ITEM => (scan.clash_version, ProfileFiles::default()),
+            PROFILES_ITEM => (scan.profiles_version, profile_files(scan, input.downloaded)),
+            _ => continue,
+        };
+        let outcome = match ports
+            .portable
+            .validate_merge(version, document, files)
+            .await
+        {
+            Ok(
+                ApplyOutcome::Validated
+                | ApplyOutcome::Committed { .. }
+                | ApplyOutcome::ProfilesCommitted { .. },
+            ) => continue,
+            Ok(ApplyOutcome::VersionConflict) | Err(ApplyError::VersionConflict { .. }) => {
+                report.replan = true;
+                return None;
+            }
+            Ok(ApplyOutcome::Refused { reason }) | Err(ApplyError::Rejected { reason, .. }) => {
+                SyncBlockedReason::RuntimeRefused { reason }
+            }
+            Ok(ApplyOutcome::Unavailable { reason }) => {
+                SyncBlockedReason::RuntimeUnavailable { reason }
+            }
+            Err(error) => SyncBlockedReason::RuntimeUnavailable {
+                reason: error.to_string(),
+            },
+        };
+        return Some((item.logical.clone(), outcome));
+    }
+    None
+}
+
+async fn record_preflight_block(
+    ports: &SyncPorts,
+    input: &ApplyInput<'_>,
+    report: &mut CycleReport,
+    path: LogicalPath,
+    reason: SyncBlockedReason,
+) -> Result<(), CycleError> {
+    let mut blocked = input.loaded.blocked.clone();
+    blocked.retain(|record| record.logical != path);
+    if let SyncBlockedReason::RuntimeRefused { reason } = &reason {
+        let outcomes = BTreeMap::from([(
+            path.clone(),
+            ApplyOutcome::Refused {
+                reason: reason.clone(),
+            },
+        )]);
+        blocked.extend(refusals(
+            input.plan,
+            input.scan,
+            input.downloaded,
+            &outcomes,
+        ));
+    }
+    report.blocked.push(BlockedItem {
+        item: path.to_string(),
+        reason,
+    });
+    let store = Arc::clone(&ports.state);
+    let conflicts = report.conflicts.clone();
+    nyanpasu_owner_support::blocking::join(
+        tokio::task::spawn_blocking(move || {
+            store.save_conflicts(&conflicts)?;
+            store.save_blocked(&blocked)
+        })
+        .await,
+    )
+    .context(StateSnafu)
+}
+
+impl ApplyInput<'_> {
+    fn refusal(&self, item: &super::plan::PlannedItem) -> Option<&super::state::BlockedRecord> {
+        self.loaded.blocked.iter().find(|record| {
+            !self.retry_blocked
+                && record.logical == item.logical
+                && record.local == scanned_id(item, self.scan)
+                && record.remote == offered(item, self.scan, self.downloaded)
+        })
+    }
+}
+
 async fn apply_local(
     ports: &SyncPorts,
     input: ApplyInput<'_>,
@@ -1110,21 +1317,8 @@ async fn apply_local(
         plan,
         downloaded,
         scan,
-        loaded,
-        retry_blocked,
+        ..
     } = input;
-    let refused: BTreeMap<LogicalPath, &super::state::BlockedRecord> = loaded
-        .blocked
-        .iter()
-        .map(|record| (record.logical.clone(), record))
-        .collect();
-    let pending_refusal = |item: &super::plan::PlannedItem| {
-        refused.get(&item.logical).filter(|record| {
-            !retry_blocked
-                && record.local == scanned_id(item, scan)
-                && record.remote == offered(item, scan, downloaded)
-        })
-    };
     let mut outcomes = BTreeMap::new();
     let mut promoted = BTreeSet::new();
     let catalog = fixed_key(PROFILES_ITEM);
@@ -1166,7 +1360,7 @@ async fn apply_local(
         }
         // A candidate the core already refused is not retried unchanged: it
         // waits until either side's content moves, or the user retries.
-        if let Some(record) = pending_refusal(item) {
+        if let Some(record) = input.refusal(item) {
             report.blocked.push(BlockedItem {
                 item: item.logical.to_string(),
                 reason: SyncBlockedReason::RuntimeRefused {
@@ -1198,7 +1392,7 @@ async fn apply_local(
                 let mut files = profile_files(scan, downloaded);
                 for item in &plan.items {
                     if let Some(name) = item.logical.as_str().strip_prefix("profiles/")
-                        && pending_refusal(item).is_some()
+                        && input.refusal(item).is_some()
                     {
                         files.arriving.remove(name);
                     }
@@ -1274,7 +1468,7 @@ async fn apply_local(
                     reason: reason.clone(),
                 },
             }),
-            ApplyOutcome::Committed { .. } => {}
+            ApplyOutcome::Validated | ApplyOutcome::Committed { .. } => {}
         }
         outcomes.insert(item.logical.clone(), outcome);
     }
@@ -1371,6 +1565,7 @@ async fn upload(
 }
 
 struct CommitInput<'a> {
+    naming: CommitNaming,
     plan: &'a Plan,
     objects: &'a BTreeMap<LogicalPath, Vec<u8>>,
     merged: &'a BTreeMap<LogicalPath, Vec<u8>>,
@@ -1380,11 +1575,12 @@ struct CommitInput<'a> {
 
 async fn commit(
     store: &dyn RemoteStore,
-    meta: &mut SyncMeta,
+    meta: &SyncMeta,
     settings: &nyanpasu_contracts::sync::SyncSettings,
     input: CommitInput<'_>,
 ) -> Result<Option<CommitManifest>, CycleError> {
     let CommitInput {
+        naming,
         plan,
         objects,
         merged,
@@ -1398,11 +1594,8 @@ async fn commit(
             .unwrap_or_else(|| DeviceId::new("local")),
         name: settings.device_name.clone(),
     };
-    let vault = ensure_vault(store).await?;
-    check_vault(meta, &vault)?;
-    meta.vault_id = Some(vault.vault_id);
     let mut generation = head.map_or(1, CommitManifest::next_generation);
-    if vault.commit_naming == CommitNaming::Exclusive {
+    if naming == CommitNaming::Exclusive {
         while torn.contains(&generation) {
             generation = generation.checked_add(1).ok_or_else(history_exhausted)?;
         }
@@ -1490,7 +1683,7 @@ async fn commit(
     // `content` names the commit after its id, so a fork is visible; `exclusive`
     // claims the generation with a conditional create, so exactly one device
     // wins and history stays linear.
-    let (key, condition) = match vault.commit_naming {
+    let (key, condition) = match naming {
         CommitNaming::Content => (
             format!("{COMMITS_PREFIX}{generation:012}-{}.json", manifest.id),
             PutCondition::Any,

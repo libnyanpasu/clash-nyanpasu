@@ -15959,6 +15959,7 @@ export type SyncPhase =
   | 'fetching'
   | 'planning'
   | 'downloading'
+  | 'validating'
   | 'snapshotting'
   | 'applying'
   | 'uploading'

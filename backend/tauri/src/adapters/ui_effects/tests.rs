@@ -617,6 +617,7 @@ async fn a_held_pac_keeps_its_group_until_the_owner_settles() {
     .expect("the effects actor should spawn");
 
     effects.application_committed(
+        Default::default(),
         (&NyanpasuAppConfig {
             enable_system_proxy: true,
             pac_url: Some(
@@ -762,6 +763,7 @@ async fn the_shutdown_ends_a_pac_download_before_the_restore_runs() {
     .await
     .expect("the effects actor should spawn");
     effects.application_committed(
+        Default::default(),
         (&NyanpasuAppConfig {
             enable_system_proxy: true,
             ..NyanpasuAppConfig::default()
@@ -780,6 +782,7 @@ async fn the_shutdown_ends_a_pac_download_before_the_restore_runs() {
         .await
         .expect("the effects actor is alive");
     effects.application_committed(
+        Default::default(),
         (&NyanpasuAppConfig {
             enable_system_proxy: true,
             pac_url: Some(
@@ -1108,6 +1111,7 @@ async fn effects_with_a_widget_starting(
     .await
     .expect("the effects actor should spawn");
     effects.application_committed(
+        Default::default(),
         (&NyanpasuAppConfig {
             network_statistic_widget: NetworkStatisticWidgetConfig::Enabled(
                 StatisticWidgetVariant::Small,

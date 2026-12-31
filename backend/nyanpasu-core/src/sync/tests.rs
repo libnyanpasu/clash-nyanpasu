@@ -171,6 +171,32 @@ impl PortableStatePort for FakePortable {
         })
     }
 
+    fn versions(&self) -> [Version; 3] {
+        [Version::new(self.documents.lock().unwrap().version); 3]
+    }
+
+    async fn validate_merge(
+        &self,
+        expected: Version,
+        merged: &PortableDocument,
+        _files: super::ports::ProfileFiles,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        if self.versions()[0] != expected {
+            return Ok(ApplyOutcome::VersionConflict);
+        }
+        if merged.document == nyanpasu_config::sync::DocumentKind::Profiles {
+            nyanpasu_config::sync::apply_profiles(&self.documents.lock().unwrap().profiles, merged)
+                .map_err(|e| ApplyError::Rejected {
+                    item: super::PROFILES_ITEM.into(),
+                    reason: e.to_string(),
+                })?;
+        }
+        let mut script = self.script.lock().unwrap();
+        Ok(script
+            .pop_front_if(|outcome| matches!(outcome, ApplyOutcome::Refused { .. }))
+            .unwrap_or(ApplyOutcome::Validated))
+    }
+
     async fn apply_application(
         &self,
         expected: Version,
@@ -443,6 +469,7 @@ impl Device {
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: paths.clone(),
+            dirty: super::SyncDirty::default(),
             shutdown: tokio_util::sync::CancellationToken::new(),
         };
         Self {
@@ -573,9 +600,15 @@ async fn application_restore_does_not_read_an_unrelated_managed_file() {
         .snapshots
         .capture(&BTreeMap::from([(key, bytes)]), None)
         .unwrap();
-    super::engine::restore_snapshot(&device.ports, &snapshot)
-        .await
-        .unwrap();
+    use futures::FutureExt as _;
+    let mut ports = device.actor_ports(&vault);
+    ports.snapshots = device.ports.snapshots.clone();
+    let dirty = ports.dirty.clone();
+    let client = client_with(ports, vault_settings(&device)).await;
+    assert!(dirty.changed().now_or_never().is_none());
+    client.restore_snapshot(snapshot).await.unwrap();
+    assert!(dirty.changed().now_or_never().is_some());
+    assert!(dirty.changed().now_or_never().is_none());
 
     assert_eq!(device.theme(), ThemeMode::Dark);
     assert_eq!(
@@ -817,8 +850,12 @@ async fn a_refused_apply_is_blocked_and_not_retried_unchanged() {
     let vault = store();
     // The device establishes its baseline first, then the remote moves, so the
     // device's next cycle plans a pull.
-    let device = Device::new(&vault, "device");
+    let mut device = Device::new(&vault, "device");
     device.sync(&vault).await;
+    let snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
+        &device.ports.paths,
+    ));
+    device.ports.snapshots = snapshots.clone();
     let publisher = Device::new(&vault, "publisher");
     publisher.sync(&vault).await;
     publisher.set_theme(nyanpasu_config::application::ThemeMode::Dark);
@@ -874,9 +911,15 @@ async fn a_refused_apply_is_blocked_and_not_retried_unchanged() {
         "the refusal is still in force"
     );
 
+    assert!(
+        snapshots.list().is_empty(),
+        "rejected and cached candidates must not evict snapshots"
+    );
+
     // An explicit retry applies it.
     let retried = sync_with(&device, &vault, true).await;
     assert!(!retried.replan);
+    assert_eq!(snapshots.list().len(), 1);
     assert_eq!(
         device.theme(),
         nyanpasu_config::application::ThemeMode::Dark,
@@ -1160,6 +1203,42 @@ async fn a_second_device_pulls_the_first_devices_changes() {
 }
 
 #[tokio::test]
+async fn an_owner_rejection_never_publishes_the_merge() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    second.set_language(nyanpasu_config::application::I18nLanguage::Japanese);
+    first.sync(&vault).await;
+    let head = head_commit(&vault).await.id;
+    let theme = second.theme();
+    second.portable.script(ApplyOutcome::Refused {
+        reason: "invalid candidate".into(),
+    });
+    let result = run_cycle(CycleInput {
+        ports: &second.ports,
+        store: Arc::new(vault.connect()),
+        settings: &second.settings,
+        status: &mut SyncStatus::default(),
+        retry_blocked: false,
+    })
+    .await;
+    assert_eq!(head_commit(&vault).await.id, head);
+    assert_eq!(second.theme(), theme);
+    assert_eq!(result.unwrap().outcome, Some(SyncOutcome::Degraded));
+    assert_eq!(second.state.load().unwrap().blocked.len(), 1);
+    assert_eq!(
+        second.sync(&vault).await.outcome,
+        Some(SyncOutcome::Degraded)
+    );
+    assert_eq!(head_commit(&vault).await.id, head);
+    assert!(sync_with(&second, &vault, true).await.blocked.is_empty());
+    assert_ne!(head_commit(&vault).await.id, head);
+}
+
+#[tokio::test]
 async fn non_overlapping_edits_merge_without_a_conflict() {
     let vault = store();
     let first = Device::new(&vault, "first");
@@ -1273,6 +1352,7 @@ async fn a_broken_state_store_stops_the_cycle() {
             directory.path().join("config").try_into().unwrap(),
             directory.path().join("data").try_into().unwrap(),
         ),
+        dirty: super::SyncDirty::default(),
         shutdown: tokio_util::sync::CancellationToken::new(),
     };
     let mut status = SyncStatus {
@@ -1352,6 +1432,7 @@ impl Device {
             snapshots: Arc::new(NoSnapshots),
             status: Arc::new(NoStatus),
             paths: self.ports.paths.clone(),
+            dirty: super::SyncDirty::default(),
             shutdown: tokio_util::sync::CancellationToken::new(),
         }
     }
@@ -1464,6 +1545,28 @@ fn vault_settings(device: &Device) -> SyncSettings {
         }),
         ..device.settings.clone()
     }
+}
+
+#[tokio::test]
+async fn startup_runs_once_and_only_when_enabled() {
+    let vault = store();
+    let device = Device::new(&vault, "startup");
+    let disabled = client_with(
+        device.actor_ports(&vault),
+        SyncSettings {
+            enabled: false,
+            ..vault_settings(&device)
+        },
+    )
+    .await;
+    disabled.startup().unwrap();
+    assert!(disabled.status().await.unwrap().last_result.is_none());
+    let enabled = device.client(&vault).await;
+    enabled.startup().unwrap();
+    let status = enabled.status().await.unwrap();
+    assert_eq!(status.last_result, Some(SyncOutcome::Synced));
+    enabled.startup().unwrap();
+    assert_eq!(enabled.status().await.unwrap().revision, status.revision);
 }
 
 #[tokio::test]
@@ -2202,6 +2305,7 @@ async fn remote_deletion_of_an_active_composition_member_raises_delete_active() 
     first.ports.files.remove_text(&base_path).unwrap();
     first.sync(&vault).await;
 
+    second.add_local_profile_with_content("unrelated.yaml", b"proxies: []\n");
     // Device 2 pins both the active composition and its base member instead of failing.
     let report = second.sync(&vault).await;
     assert!(
@@ -2236,45 +2340,53 @@ async fn remote_deletion_of_an_active_composition_member_raises_delete_active() 
     );
 }
 
+struct CountingStore {
+    inner: MemoryRemoteStore,
+    edit_on_commit: Option<Arc<FakePortable>>,
+    gets: Mutex<std::collections::HashMap<String, usize>>,
+}
+#[async_trait::async_trait]
+impl RemoteStore for CountingStore {
+    fn capabilities(&self) -> nyanpasu_contracts::sync::RemoteCapabilities {
+        self.inner.capabilities()
+    }
+    async fn check(&self) -> Result<(), RemoteError> {
+        self.inner.check().await
+    }
+    async fn list(
+        &self,
+        prefix: &str,
+    ) -> Result<Vec<nyanpasu_contracts::sync::RemoteEntry>, RemoteError> {
+        self.inner.list(prefix).await
+    }
+    async fn get(&self, key: &str) -> Result<bytes::Bytes, RemoteError> {
+        *self.gets.lock().unwrap().entry(key.to_owned()).or_default() += 1;
+        let bytes = self.inner.get(key).await?;
+        if key == "format.json"
+            && self.gets.lock().unwrap()[key] == 2
+            && let Some(portable) = &self.edit_on_commit
+        {
+            portable.edit_documents(|state| {
+                state.application.theme_mode = nyanpasu_config::application::ThemeMode::Light;
+            });
+        }
+        Ok(bytes)
+    }
+    async fn put(
+        &self,
+        key: &str,
+        body: bytes::Bytes,
+        condition: nyanpasu_contracts::sync::PutCondition,
+    ) -> Result<(), RemoteError> {
+        self.inner.put(key, body, condition).await
+    }
+    async fn delete(&self, key: &str) -> Result<(), RemoteError> {
+        self.inner.delete(key).await
+    }
+}
+
 #[tokio::test]
 async fn pulling_documents_does_not_fetch_their_objects_twice() {
-    use std::collections::HashMap;
-
-    struct CountingStore {
-        inner: MemoryRemoteStore,
-        gets: Mutex<HashMap<String, usize>>,
-    }
-    #[async_trait::async_trait]
-    impl RemoteStore for CountingStore {
-        fn capabilities(&self) -> nyanpasu_contracts::sync::RemoteCapabilities {
-            self.inner.capabilities()
-        }
-        async fn check(&self) -> Result<(), RemoteError> {
-            self.inner.check().await
-        }
-        async fn list(
-            &self,
-            prefix: &str,
-        ) -> Result<Vec<nyanpasu_contracts::sync::RemoteEntry>, RemoteError> {
-            self.inner.list(prefix).await
-        }
-        async fn get(&self, key: &str) -> Result<bytes::Bytes, RemoteError> {
-            *self.gets.lock().unwrap().entry(key.to_owned()).or_default() += 1;
-            self.inner.get(key).await
-        }
-        async fn put(
-            &self,
-            key: &str,
-            body: bytes::Bytes,
-            condition: nyanpasu_contracts::sync::PutCondition,
-        ) -> Result<(), RemoteError> {
-            self.inner.put(key, body, condition).await
-        }
-        async fn delete(&self, key: &str) -> Result<(), RemoteError> {
-            self.inner.delete(key).await
-        }
-    }
-
     let vault = store();
     let first = Device::new(&vault, "first");
     let second = Device::new(&vault, "second");
@@ -2285,7 +2397,8 @@ async fn pulling_documents_does_not_fetch_their_objects_twice() {
 
     let counting = Arc::new(CountingStore {
         inner: vault.connect(),
-        gets: Mutex::new(HashMap::new()),
+        edit_on_commit: None,
+        gets: Mutex::default(),
     });
     let mut status = SyncStatus::default();
     run_cycle(CycleInput {
@@ -2303,4 +2416,226 @@ async fn pulling_documents_does_not_fetch_their_objects_twice() {
             assert_eq!(*count, 1, "object {key} fetched more than once");
         }
     }
+}
+
+#[tokio::test]
+async fn preflight_real_owner_rejects_an_incomplete_inactive_profile_before_publication() {
+    use nyanpasu_contracts::sync::PutCondition;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = resolver_device(&vault, "second");
+    second.ports.portable = Arc::new(crate::client::sync::test_owners(&second._directory).await);
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.add_local_profile_with_content("broken.yaml", b"proxies: []\n");
+    first.sync(&vault).await;
+    let head = head_commit(&vault).await;
+    let path = LogicalPath::parse("profiles/broken.yaml").unwrap();
+    let hash = head.items[&path].sha256().unwrap();
+    let key = format!("objects/{}/{hash}", &hash.as_str()[..2]);
+    vault
+        .put(&key, b"bad hash".to_vec().into(), PutCondition::Any)
+        .await
+        .unwrap();
+    let icons = second.ports.paths.app_config_dir().join("icons");
+    std::fs::create_dir_all(&icons).unwrap();
+    std::fs::write(icons.join("tun.png"), b"new icon").unwrap();
+    let report = second.sync(&vault).await;
+    assert_eq!(head_commit(&vault).await.id, head.id);
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|blocked| blocked.item == super::PROFILES_ITEM),
+        "{report:?}"
+    );
+}
+
+#[tokio::test]
+async fn preflight_replans_if_the_owner_moves_before_validation_or_publication() {
+    struct EditAt(SyncPhase, Arc<FakePortable>);
+    impl SyncStatusSink for EditAt {
+        fn publish(&self, _: &SyncStatus) {}
+        fn progress(&self, status: &SyncStatus) {
+            if status.phase == self.0 {
+                self.1.edit_documents(|state| {
+                    state.application.theme_mode = nyanpasu_config::application::ThemeMode::Light
+                });
+            }
+        }
+    }
+    for phase in [SyncPhase::Validating, SyncPhase::Uploading] {
+        let vault = store();
+        let first = Device::new(&vault, "first");
+        let mut second = Device::new(&vault, "second");
+        first.sync(&vault).await;
+        second.sync(&vault).await;
+        first.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+        second.set_language(nyanpasu_config::application::I18nLanguage::Japanese);
+        first.sync(&vault).await;
+        let head = head_commit(&vault).await.id;
+        second.ports.status = Arc::new(EditAt(phase, second.portable.clone()));
+        assert!(second.sync(&vault).await.replan);
+        assert_eq!(head_commit(&vault).await.id, head);
+    }
+}
+
+#[tokio::test]
+async fn preflight_keeps_conflicts_when_only_the_local_projection_is_refused() {
+    use nyanpasu_config::application::{I18nLanguage, ThemeMode};
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(ThemeMode::Dark);
+    first.set_language(I18nLanguage::Japanese);
+    second.set_theme(ThemeMode::Light);
+    second.add_local_profile_with_content("unsent.yaml", b"proxies: []\n");
+    first.sync(&vault).await;
+    let head = head_commit(&vault).await.id;
+    second.portable.script(ApplyOutcome::Refused {
+        reason: "refused".to_owned(),
+    });
+    let client = second.client(&vault).await;
+    let report = client.sync_now().await.unwrap();
+    assert_eq!(report.outcome, Some(SyncOutcome::Degraded));
+    assert_eq!(client.status().await.unwrap().open_conflicts, 1);
+    assert_eq!(
+        client.conflicts().await.unwrap(),
+        second.state.load().unwrap().conflicts
+    );
+    assert_eq!(head_commit(&vault).await.id, head);
+}
+
+#[tokio::test]
+async fn preflight_keeps_unapplied_choices_across_restart_and_scheduled_retry() {
+    use nyanpasu_runtime_values::sync::ConflictChoice;
+    let vault = store();
+    let (first, mut second) = two_open_conflicts(&vault).await;
+    second.settings.conflict_policy = nyanpasu_config::sync::ConflictPolicy::LocalWins;
+    let head = head_commit(&vault).await.id;
+    let client = second.client(&vault).await;
+    let mut chosen = client.conflicts().await.unwrap();
+    let resolutions = chosen
+        .iter()
+        .map(|conflict| resolution(conflict, ConflictChoice::Remote))
+        .collect();
+    for conflict in &mut chosen {
+        conflict.resolution = Some(ConflictChoice::Remote);
+    }
+    second.portable.script(ApplyOutcome::Refused {
+        reason: "refused".to_owned(),
+    });
+    let report = client.resolve_conflicts(resolutions).await.unwrap();
+    assert!(!report.blocked.is_empty());
+    drop(client);
+    let restarted = second.client(&vault).await;
+    assert_eq!(restarted.conflicts().await.unwrap(), chosen);
+    assert!(!restarted.sync_scheduled().await.unwrap().blocked.is_empty());
+    assert_eq!(second.state.load().unwrap().conflicts, chosen);
+    assert_eq!(head_commit(&vault).await.id, head);
+    restarted.sync_now().await.unwrap();
+    assert_eq!(second.theme(), first.theme());
+    assert_eq!(second.language(), first.language());
+    assert!(second.state.load().unwrap().conflicts.is_empty());
+}
+
+#[tokio::test]
+async fn preflight_holds_an_existing_inactive_profile_with_a_corrupt_update() {
+    use nyanpasu_contracts::sync::PutCondition;
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let mut second = resolver_device(&vault, "second");
+    first.add_local_profile_with_content("b.yaml", b"proxies: []\n");
+    second.add_local_profile_with_content("b.yaml", b"proxies: []\n");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+
+    // Start the real owner with the existing B and a new local A.
+    second.add_local_profile("a.yaml");
+    let root = second._directory.path();
+    let profiles = second.portable.documents.lock().unwrap().profiles.clone();
+    use nyanpasu_persistence::format::Format as _;
+    let mut catalog = Vec::new();
+    nyanpasu_migration::modules::profiles::ProfilesFormat::default()
+        .serialize(&mut catalog, &profiles, None)
+        .unwrap();
+    std::fs::write(root.join("profiles.yaml"), catalog).unwrap();
+    std::fs::create_dir_all(root.join("profiles")).unwrap();
+    std::fs::write(root.join("profiles/a.yaml"), b"proxies: []\nmode: global\n").unwrap();
+    std::fs::write(root.join("profiles/b.yaml"), b"proxies: []\n").unwrap();
+    second.ports.portable = Arc::new(crate::client::sync::test_owners(&second._directory).await);
+    let before = second
+        .ports
+        .portable
+        .profiles(ProfileCapture::Sync)
+        .await
+        .unwrap();
+    assert_eq!(before.files["b.yaml"].as_ref().unwrap(), b"proxies: []\n");
+    first.portable.edit_documents(|state| {
+        state
+            .profiles
+            .items
+            .values_mut()
+            .next()
+            .unwrap()
+            .metadata
+            .name = "updated".to_owned();
+    });
+    first.put_file("b.yaml", b"proxies: []\nmode: rule\n");
+    first.sync(&vault).await;
+    let head = head_commit(&vault).await;
+    let path = LogicalPath::parse("profiles/b.yaml").unwrap();
+    let hash = head.items[&path].sha256().unwrap();
+    let key = format!("objects/{}/{hash}", &hash.as_str()[..2]);
+    vault
+        .put(&key, b"bad hash".to_vec().into(), PutCondition::Any)
+        .await
+        .unwrap();
+    let report = second.sync(&vault).await;
+    assert_eq!(head_commit(&vault).await.id, head.id);
+    assert!(
+        report
+            .blocked
+            .iter()
+            .any(|blocked| blocked.item == path.as_str()),
+        "{report:?}"
+    );
+    let after = second
+        .ports
+        .portable
+        .profiles(ProfileCapture::Sync)
+        .await
+        .unwrap();
+    assert_eq!(before.version, after.version);
+    assert_eq!(after.files["b.yaml"].as_ref().unwrap(), b"proxies: []\n");
+}
+
+#[tokio::test]
+async fn preflight_rechecks_versions_after_reading_the_marker_at_commit() {
+    let vault = store();
+    let first = Device::new(&vault, "first");
+    let second = Device::new(&vault, "second");
+    first.sync(&vault).await;
+    second.sync(&vault).await;
+    first.set_theme(nyanpasu_config::application::ThemeMode::Dark);
+    second.set_language(nyanpasu_config::application::I18nLanguage::Japanese);
+    first.sync(&vault).await;
+    let head = head_commit(&vault).await.id;
+    let report = run_cycle(CycleInput {
+        ports: &second.ports,
+        store: Arc::new(CountingStore {
+            inner: vault.connect(),
+            edit_on_commit: Some(second.portable.clone()),
+            gets: Mutex::default(),
+        }),
+        settings: &second.settings,
+        status: &mut SyncStatus::default(),
+        retry_blocked: false,
+    })
+    .await
+    .unwrap();
+    assert!(report.replan);
+    assert_eq!(head_commit(&vault).await.id, head);
 }

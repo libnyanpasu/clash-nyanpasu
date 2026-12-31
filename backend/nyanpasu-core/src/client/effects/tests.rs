@@ -204,12 +204,12 @@ async fn queued_visual_targets_coalesce_and_full_subsumes_part() {
     let (client, shutdown) = graph(port.clone()).await;
     let mut desired = inputs();
     desired.app.language = I18nLanguage::Korean;
-    client.application_committed(desired.app.clone(), Vec::new());
+    client.application_committed(Default::default(), desired.app.clone(), Vec::new());
     port.entered.notified().await;
     desired.app.language = I18nLanguage::English;
-    client.application_committed(desired.app.clone(), Vec::new());
+    client.application_committed(Default::default(), desired.app.clone(), Vec::new());
     desired.app.enable_tray_text = !desired.app.enable_tray_text;
-    client.application_committed(desired.app.clone(), Vec::new());
+    client.application_committed(Default::default(), desired.app.clone(), Vec::new());
     client.barrier().await;
     assert_eq!(port.calls.lock().unwrap().len(), 1);
     port.release.notify_one();
@@ -273,10 +273,10 @@ async fn interleaved_slices_from_two_owners_each_keep_their_newest_value() {
     let mut app = inputs().app;
     app.enable_system_proxy = true;
     app.system_proxy_bypass = "first".into();
-    client.application_committed(app.clone(), Vec::new());
+    client.application_committed(Default::default(), app.clone(), Vec::new());
     client.runtime_bound(bound(7890), false);
     app.system_proxy_bypass = "second".into();
-    client.application_committed(app.clone(), Vec::new());
+    client.application_committed(Default::default(), app.clone(), Vec::new());
     assert_eq!(
         last_applied(&client, &port, EffectKind::SystemProxy).await,
         ApplicationEffect::SystemProxy(SystemProxyDesired {
@@ -311,10 +311,10 @@ async fn stale_completion_does_not_publish_success_for_new_desired() {
     let (client, shutdown) = graph(port.clone()).await;
     let mut desired = inputs();
     desired.app.system_proxy_bypass = "old".into();
-    client.application_committed(desired.app.clone(), Vec::new());
+    client.application_committed(Default::default(), desired.app.clone(), Vec::new());
     port.entered.notified().await;
     desired.app.system_proxy_bypass = "new".into();
-    client.application_committed(desired.app, Vec::new());
+    client.application_committed(Default::default(), desired.app, Vec::new());
     client.barrier().await;
     let revision = client.snapshot().revision;
     port.fail.store(true, Ordering::SeqCst);
@@ -636,7 +636,7 @@ async fn automatic_retries_are_bounded_and_manual_probe_does_not_refill_budget()
     let (client, shutdown) = graph(port.clone()).await;
     let mut desired = inputs();
     desired.app.language = I18nLanguage::Korean;
-    client.application_committed(desired.app.clone(), Vec::new());
+    client.application_committed(Default::default(), desired.app.clone(), Vec::new());
     wait(&client, |s| {
         s.effects.iter().any(|p| {
             p.status.kind == EffectKind::Locale && p.health == ConvergenceHealth::RetryScheduled
@@ -668,7 +668,7 @@ async fn automatic_retries_are_bounded_and_manual_probe_does_not_refill_budget()
     assert_eq!(port.calls.lock().unwrap().len(), count);
     // An unrelated save neither probes Locale nor creates a fresh budget.
     desired.app.system_proxy_bypass = "unrelated".into();
-    client.application_committed(desired.app, Vec::new());
+    client.application_committed(Default::default(), desired.app, Vec::new());
     client.barrier().await;
     assert_eq!(
         client
@@ -714,7 +714,7 @@ async fn stale_retry_callback_keeps_the_replacement_timer_and_shutdown_cancels_i
     let (client, shutdown) = graph(port.clone()).await;
     let mut desired = inputs();
     desired.app.language = I18nLanguage::Korean;
-    client.application_committed(desired.app, Vec::new());
+    client.application_committed(Default::default(), desired.app, Vec::new());
     wait(&client, |s| {
         s.effects.iter().any(|effect| {
             effect.status.kind == EffectKind::Locale
@@ -764,7 +764,7 @@ async fn missing_binding_waits_without_spending_apply_budget() {
     let mut desired = inputs();
     desired.app.enable_system_proxy = true;
     desired.app.enable_proxy_guard = true;
-    client.application_committed(desired.app, Vec::new());
+    client.application_committed(Default::default(), desired.app, Vec::new());
     let state = wait(&client, |s| {
         s.effects.iter().any(|p| {
             p.status.kind == EffectKind::SystemProxy
@@ -858,7 +858,11 @@ async fn same_named_failed_target_gets_one_probe_without_budget_reset() {
     let (client, shutdown) = graph(port.clone()).await;
     let mut desired = inputs();
     desired.app.language = I18nLanguage::Korean;
-    client.application_committed(desired.app.clone(), vec![EffectKind::Locale]);
+    client.application_committed(
+        Default::default(),
+        desired.app.clone(),
+        vec![EffectKind::Locale],
+    );
     wait(&client, |s| {
         s.effects
             .iter()
@@ -875,7 +879,7 @@ async fn same_named_failed_target_gets_one_probe_without_budget_reset() {
             .attempts,
         1
     );
-    client.application_committed(desired.app, vec![EffectKind::Locale]);
+    client.application_committed(Default::default(), desired.app, vec![EffectKind::Locale]);
     wait(&client, |s| {
         s.effects.iter().any(|p| {
             p.status.kind == EffectKind::Locale
@@ -966,7 +970,7 @@ async fn the_shutdown_awaits_running_groups_and_starts_no_new_one() {
     // keeps them from starting a group.
     let mut desired = inputs();
     desired.app.language = I18nLanguage::Korean;
-    client.application_committed(desired.app, Vec::new());
+    client.application_committed(Default::default(), desired.app, Vec::new());
     client.retry_now(EffectKind::Locale).unwrap();
     assert!(
         tokio::time::timeout(Duration::from_millis(50), shutdown.tasks.wait())

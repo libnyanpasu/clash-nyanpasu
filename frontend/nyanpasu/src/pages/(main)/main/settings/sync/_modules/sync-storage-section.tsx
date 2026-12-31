@@ -1,6 +1,7 @@
 import LinkOffRounded from '~icons/material-symbols/link-off-rounded'
 import LockOpenRightOutlineRounded from '~icons/material-symbols/lock-open-right-outline-rounded'
 import { Alert } from '@nyanpasu/ui/alert'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DialogBody,
@@ -23,7 +24,7 @@ import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSync } from '@nyanpasu/query'
-import type { ProviderConfig, SyncSettingsView } from '@nyanpasu/rpc/types'
+import type { SyncSettingsView } from '@nyanpasu/rpc/types'
 import {
   SYNC_PROVIDER_ICONS,
   SyncConnectionFields,
@@ -32,19 +33,9 @@ import {
   SyncProviderChoice,
   useSyncConnectionTest,
 } from './sync-connection'
-import { SYNC_NETWORK_LABELS, SYNC_PROVIDER_LABELS } from './sync-labels'
+import { SYNC_PROVIDER_LABELS } from './sync-labels'
 import { useSyncProviderDraft } from './sync-provider-draft'
-
-const describeLocation = (provider: ProviderConfig) => {
-  switch (provider.kind) {
-    case 'webdav':
-      return [provider.endpoint, provider.root].filter(Boolean).join(' · ')
-    case 's3':
-      return [provider.bucket, provider.root].filter(Boolean).join(' · ')
-    case 'fs':
-      return provider.root
-  }
-}
+import { ReplicaEditor, ReplicaRow, TargetDetails } from './sync-replicas'
 
 /** The connection form in a dialog; its draft starts over at each opening. */
 function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
@@ -123,7 +114,7 @@ export default function SyncStorageSection({
 }: {
   view: SyncSettingsView
 }) {
-  const { disable } = useSync()
+  const { disable, status, replicaAction, saveReplica } = useSync()
   const handleDisable = useDisableSync(disable)
   const provider = view.settings.provider
   const ProviderIcon = provider ? SYNC_PROVIDER_ICONS[provider.kind] : null
@@ -132,22 +123,27 @@ export default function SyncStorageSection({
     <ItemSection data-slot="sync-storage-section">
       <ItemSectionHeader>
         <ItemSectionTitle>{m.settings_sync_storage_label()}</ItemSectionTitle>
+        {provider && <ReplicaEditor view={view} save={saveReplica} />}
       </ItemSectionHeader>
 
       <ItemGroup>
         {provider && ProviderIcon && (
-          <Modal>
+          <Modal key={view.settings.primary_id}>
             <ModalTrigger asChild>
               <ItemAction
                 leading={<ProviderIcon />}
                 leadingVariant="tonal"
                 title={SYNC_PROVIDER_LABELS[provider.kind]()}
                 description={
-                  <span className="block truncate font-mono text-xs">
-                    {describeLocation(provider)}
-                  </span>
+                  <TargetDetails
+                    provider={provider}
+                    network={view.settings.network}
+                    status={status.data}
+                  />
                 }
-                value={SYNC_NETWORK_LABELS[view.settings.network]()}
+                value={
+                  <Badge variant="primary">{m.settings_sync_primary()}</Badge>
+                }
                 data-slot="sync-storage-provider"
               />
             </ModalTrigger>
@@ -155,6 +151,17 @@ export default function SyncStorageSection({
             <SyncConnectionDialog view={view} />
           </Modal>
         )}
+
+        {view.settings.replicas?.map((target) => (
+          <ReplicaRow
+            key={target.id}
+            target={target}
+            view={view}
+            status={status.data}
+            action={replicaAction}
+            save={saveReplica}
+          />
+        ))}
 
         <ItemAction
           leading={<LinkOffRounded />}

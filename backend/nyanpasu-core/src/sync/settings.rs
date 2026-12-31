@@ -83,6 +83,19 @@ mod tests {
     }
 
     #[test]
+    fn legacy_settings_keep_the_original_credential_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sync.yaml");
+        fs::write(&path, "enabled: true\nprovider: {kind: fs, root: /sync}\ndevice_name: laptop\nconflict_policy: manual\ninterval_minutes: 0\nsync_on_change: false\nnetwork: system\n").unwrap();
+        let settings = FileSyncSettingsStore::new(path).load().unwrap();
+        assert!(settings.primary_id.is_empty());
+        assert!(settings.replicas.is_empty());
+        assert!(settings.enabled);
+        assert_eq!(settings.interval_minutes, 0);
+        assert!(settings.has_provider());
+    }
+
+    #[test]
     fn settings_round_trip_without_a_secret() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("local/sync.yaml");

@@ -28,7 +28,7 @@ sha1 = '0.11'
 sha2 = '0.11'
 hmac = '0.13'
 snafu = { workspace = true }
-strum = '0.28'
+strum = { version = '0.28', features = ['derive'] }
 specta = { version = '2.0.0' }
 url = { version = '2', features = ['serde'] }
 tempfile = '3'

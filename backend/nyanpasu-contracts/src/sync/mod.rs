@@ -20,4 +20,4 @@ pub use ports::{
 };
 pub use provider::{ProviderConfig, ProviderKind, ProviderSecrets};
 pub use secrets::{SecretStore, SecretStoreError};
-pub use settings::{JoinStrategy, SyncNetwork, SyncSettings};
+pub use settings::{JoinStrategy, ReplicaRole, SyncNetwork, SyncReplica, SyncSettings};

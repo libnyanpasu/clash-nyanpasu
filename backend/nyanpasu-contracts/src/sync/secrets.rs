@@ -23,6 +23,13 @@ pub enum SecretStoreError {
 /// adapter can replace it behind this same port. A missing record is `None`,
 /// not an error.
 pub trait SecretStore: Send + Sync + 'static {
+    /// Returns an isolated credential slot. Single-record adapters must fail closed.
+    fn for_target(&self, _id: &str) -> Result<std::sync::Arc<dyn SecretStore>, SecretStoreError> {
+        Err(SecretStoreError::Io {
+            reason: "target credentials unavailable".to_owned(),
+        })
+    }
+
     /// The stored credentials, or `None` when none were written yet.
     ///
     /// # Errors

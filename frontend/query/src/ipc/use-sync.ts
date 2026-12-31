@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
 import type {
   JoinStrategy,
+  ProviderConfig,
+  ReplicaRole,
   SyncConflict,
   SyncDevice,
+  SyncNetwork,
   SyncResolution,
   SyncSecrets,
   SyncSettings,
@@ -147,6 +150,49 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     )
 
+  const saveReplica = useMutation({
+    mutationFn: async (input: {
+      id: string | null
+      provider: ProviderConfig
+      role: ReplicaRole
+      network: SyncNetwork
+      secrets: SyncSecrets | null
+    }) => {
+      requireEnabled()
+      return await api.saveSyncReplica(
+        input.id,
+        input.provider,
+        input.role,
+        input.network,
+        input.secrets,
+      )
+    },
+    onSettled: refreshAll,
+  })
+
+  const replicaAction = useMutation({
+    mutationFn: async ({
+      action,
+      id,
+    }: {
+      action: 'test' | 'mirror' | 'promote' | 'remove'
+      id: string
+    }) => {
+      requireEnabled()
+      switch (action) {
+        case 'test':
+          return await api.testSyncReplica(id)
+        case 'mirror':
+          return await api.mirrorSyncReplica(id)
+        case 'promote':
+          return await api.promoteSyncReplica(id)
+        case 'remove':
+          return await api.removeSyncReplica(id)
+      }
+    },
+    onSettled: refreshAll,
+  })
+
   const configure = useMutation({
     mutationFn: async (input: {
       settings: SyncSettings
@@ -222,6 +268,8 @@ export function useSync({ enabled = true }: { enabled?: boolean } = {}) {
     conflicts,
     snapshots,
     devices,
+    saveReplica,
+    replicaAction,
     configure,
     testConnection,
     enable,

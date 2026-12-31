@@ -23,6 +23,7 @@ use nyanpasu_runtime_values::sync::{
 };
 use nyanpasu_state_engine::Version;
 
+mod replicas;
 mod webdav;
 
 use super::{

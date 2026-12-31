@@ -5,7 +5,10 @@
 
 use std::sync::Arc;
 
-use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, RemoteStoreFactory, SyncSettings};
+use nyanpasu_contracts::sync::{
+    ProviderConfig, ProviderKind, ProviderSecrets, RemoteStoreFactory, ReplicaRole, SyncNetwork,
+    SyncSettings,
+};
 use nyanpasu_runtime_values::sync::{
     SyncConflict, SyncConnectionReport, SyncDevice, SyncResolution, SyncStatus,
 };
@@ -65,6 +68,7 @@ impl SyncClient {
                 settings_tx,
                 adapters,
                 shutdown,
+                tasks: tasks.clone(),
             },
         )
         .await
@@ -95,6 +99,46 @@ impl SyncClient {
 
     pub async fn conflicts(&self) -> Result<Vec<SyncConflict>, Error> {
         self.request(Message::Conflicts).await
+    }
+
+    /// Add a replica or update its role, endpoint and write-only credential.
+    pub async fn save_sync_replica(
+        &self,
+        id: Option<String>,
+        provider: ProviderConfig,
+        role: ReplicaRole,
+        network: SyncNetwork,
+        secrets: Option<ProviderSecrets>,
+    ) -> Result<(), SyncFailure> {
+        self.call(|reply| Message::SaveReplica {
+            id,
+            provider,
+            role,
+            network,
+            secrets,
+            reply,
+        })
+        .await
+    }
+
+    /// Forget a replica on this device, leaving its remote files intact.
+    pub async fn remove_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.call(|reply| Message::RemoveReplica(id, reply)).await
+    }
+
+    /// Check a saved replica with its own credentials.
+    pub async fn test_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.call(|reply| Message::TestReplica(id, reply)).await
+    }
+
+    /// Copy the confirmed primary head to a mirror or standby.
+    pub async fn mirror_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.call(|reply| Message::Mirror(id, reply)).await
+    }
+
+    /// Promote a verified target and retain the previous primary as a standby.
+    pub async fn promote_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.call(|reply| Message::Promote(id, reply)).await
     }
 
     pub async fn configure(

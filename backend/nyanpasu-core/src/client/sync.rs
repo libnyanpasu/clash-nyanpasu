@@ -4,6 +4,7 @@
 //! adapters that read and write through the existing configuration owners and
 //! the files the resolver names, and the facade methods RPC calls.
 
+use nyanpasu_contracts::sync::{ProviderConfig, ProviderSecrets, ReplicaRole, SyncNetwork};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -1024,6 +1025,40 @@ impl super::NyanpasuClient {
         secrets: Option<nyanpasu_contracts::sync::ProviderSecrets>,
     ) -> Result<SyncConnectionReport, SyncFailure> {
         self.sync().test_connection(settings, secrets).await
+    }
+
+    /// Add a replica or update its role, endpoint and write-only credential.
+    pub async fn save_sync_replica(
+        &self,
+        id: Option<String>,
+        provider: ProviderConfig,
+        role: ReplicaRole,
+        network: SyncNetwork,
+        secrets: Option<ProviderSecrets>,
+    ) -> Result<(), SyncFailure> {
+        self.sync()
+            .save_sync_replica(id, provider, role, network, secrets)
+            .await
+    }
+
+    /// Forget a replica on this device, leaving its remote files intact.
+    pub async fn remove_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.sync().remove_sync_replica(id).await
+    }
+
+    /// Check a saved replica with its own credentials.
+    pub async fn test_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.sync().test_sync_replica(id).await
+    }
+
+    /// Copy the confirmed primary head to a mirror or standby.
+    pub async fn mirror_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.sync().mirror_sync_replica(id).await
+    }
+
+    /// Promote a verified target and retain the previous primary as a standby.
+    pub async fn promote_sync_replica(&self, id: String) -> Result<(), SyncFailure> {
+        self.sync().promote_sync_replica(id).await
     }
 
     pub async fn configure_sync(

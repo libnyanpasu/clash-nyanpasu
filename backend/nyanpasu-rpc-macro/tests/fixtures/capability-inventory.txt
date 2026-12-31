@@ -166,6 +166,7 @@ list_sync_devices | desktop | - | - | query | settings:read
 list_sync_snapshots | desktop | - | - | query | settings:read
 mark_activity_read | desktop | - | - | mutation | system:write
 measure_storage_usage | desktop | caller_webview | - | query | system:read
+mirror_sync_replica | desktop | - | - | mutation | settings:write
 mutate_proxies | desktop,http,local | - | presentation | mutation | proxy:write
 open_app_config_dir | desktop | opener | - | mutation | system:write
 open_app_data_dir | desktop | opener | - | mutation | system:write
@@ -194,6 +195,7 @@ patch_runtime_overrides | desktop,http,local | - | elevation,os_integration,pres
 patch_system_settings | desktop,http,local | - | os_integration,presentation,elevation | mutation | system:write
 probe_direct_egress | desktop,http,local | - | - | mutation | settings:write
 probe_profile_url | desktop | - | - | query | profile:read
+promote_sync_replica | desktop | - | - | mutation | settings:write
 query_core_logs | desktop,http,local | - | - | query | logs:read
 query_core_logs_summary | desktop,http,local | - | - | query | logs:read
 query_logs | desktop,http,local | - | - | mutation | logs:read
@@ -210,6 +212,7 @@ read_clipboard_text | desktop | clipboard | - | query | system:read
 read_profile_file | desktop,http,local | - | - | query | profile:read
 refresh_core_catalog | desktop | - | - | mutation | system:write
 remove_storage_item | desktop,http,local | - | - | mutation | settings:write
+remove_sync_replica | desktop | - | - | mutation | settings:write
 reorder_profile | desktop,http,local | - | presentation | mutation | profile:write
 reorder_profiles_by_list | desktop,http,local | - | presentation | mutation | profile:write
 replace_profile_definition | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
@@ -234,6 +237,7 @@ revoke_remote_browser_session | desktop,local | - | - | mutation | remote:write
 rpc_describe | desktop,http,local | - | - | query | meta:read
 run_proxy_node_probe | desktop,http | - | - | mutation | proxy:write
 save_profile_file | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
+save_sync_replica | desktop | - | - | mutation | settings:write
 save_window_size_state | desktop | window | - | mutation | system:write
 schedule_storage_relocation | desktop | lifecycle | - | mutation | system:write
 select_proxy | desktop,http,local | - | presentation | mutation | proxy:write
@@ -273,6 +277,7 @@ take_over_profile | desktop | - | elevation,os_integration,presentation | mutati
 take_pending_deep_links | desktop | deep_link | - | mutation | system:write
 test_stun_server | desktop | - | - | mutation | settings:write
 test_sync_connection | desktop | - | - | mutation | settings:write
+test_sync_replica | desktop | - | - | mutation | settings:write
 uninstall_service | desktop | elevation | presentation | mutation | system:write
 unsubscribe_clash_connection_details | desktop | caller_webview | - | mutation | traffic:read
 update_core | desktop | - | presentation | mutation | system:write

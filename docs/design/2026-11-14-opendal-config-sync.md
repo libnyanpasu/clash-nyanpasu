@@ -1018,6 +1018,34 @@ Text goes through the existing i18n workflow for all shipped locales.
 
 ---
 
+### 8.4 Multiple storage targets (implemented in phase 2)
+
+Each device has one bidirectional primary and a list of one-way replicas. The
+existing provider and network fields remain the primary. A missing `primary_id`
+selects the original credential record and a missing `replicas` list is empty.
+The device keeps its original redb baseline. New credential slots live under
+`sync/credentials/` in the data root and follow their target across promotions.
+Neither the local connection settings nor those credentials enter a vault.
+
+After a confirmed cycle, the sync owner starts tracked copies for mirrors that
+have not copied that commit. A standby is copied on demand only. Copies verify
+the source against the agreed vault and commit, check the destination lineage,
+transfer missing or corrupt live objects by digest and publish the manifest
+last using the destination's own naming mode. They preserve the vault and
+commit IDs. Replication copies the latest state, not every historical commit
+or local recovery snapshot. Target receipts, timestamps and failures are
+independent. They cannot turn primary success into failure.
+
+The desktop settings mutations `save_sync_replica`, `remove_sync_replica`,
+`test_sync_replica`, `mirror_sync_replica` and `promote_sync_replica` use the
+same settings permission as primary configuration. Promotion checks only the
+candidate, verifies its live objects and refuses same-vault rollback or
+divergence outside the verified ancestry window. One atomic settings replacement
+swaps the providers, networks and credential IDs, demoting the former primary
+to standby. The next sync retains the existing vault-change and deletion
+reviews. This is an explicit per-device choice. Other devices must be switched
+separately. Automatic election and remote fencing are outside this phase.
+
 ## 9. Implementation roadmap
 
 Each step is one reviewable change that builds, with its check. Guide rules it touches are named so review can hold the change to them.

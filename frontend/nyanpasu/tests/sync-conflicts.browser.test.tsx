@@ -58,6 +58,7 @@ const SETTINGS: SyncSettingsView = {
     network: 'direct',
   },
   credentials_present: false,
+  replica_credentials: [],
   provider_kinds: ['fs'],
 }
 

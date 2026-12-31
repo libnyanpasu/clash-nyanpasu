@@ -38,6 +38,21 @@ impl FileSecretStore {
 }
 
 impl SecretStore for FileSecretStore {
+    fn for_target(&self, id: &str) -> Result<std::sync::Arc<dyn SecretStore>, SecretStoreError> {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(io_error(io::Error::other("invalid sync target ID")));
+        }
+        Ok(std::sync::Arc::new(Self::new(
+            self.directory()?
+                .join("credentials")
+                .join(format!("target-{id}.json")),
+        )))
+    }
+
     fn load(&self) -> Result<Option<ProviderSecrets>, SecretStoreError> {
         let metadata = match fs::symlink_metadata(&self.path) {
             Ok(metadata) => metadata,

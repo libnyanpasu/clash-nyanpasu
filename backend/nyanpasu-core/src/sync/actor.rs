@@ -5,13 +5,15 @@
 //! mailbox is what keeps two triggers from starting two cycles; planning and
 //! merging stay in the pure engine.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
+
+mod replicas;
 
 use nyanpasu_contracts::{
     auth::SecretString,
     sync::{
         JoinStrategy, ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore,
-        RemoteStoreFactory, SyncSettings,
+        RemoteStoreFactory, ReplicaRole, SecretStore, SyncNetwork, SyncSettings,
     },
 };
 use nyanpasu_runtime_values::{
@@ -44,6 +46,23 @@ pub fn provider_kinds(adapters: Option<&Arc<dyn RemoteStoreFactory>>) -> Vec<Pro
 
 pub(super) enum Message {
     Startup,
+    SaveReplica {
+        id: Option<String>,
+        provider: ProviderConfig,
+        role: ReplicaRole,
+        network: SyncNetwork,
+        secrets: Option<ProviderSecrets>,
+        reply: RpcReplyPort<Result<(), SyncFailure>>,
+    },
+    RemoveReplica(String, RpcReplyPort<Result<(), SyncFailure>>),
+    TestReplica(String, RpcReplyPort<Result<(), SyncFailure>>),
+    Mirror(String, RpcReplyPort<Result<(), SyncFailure>>),
+    Promote(String, RpcReplyPort<Result<(), SyncFailure>>),
+    Mirrored {
+        id: String,
+        cancel: CancellationToken,
+        result: Result<super::commit::CommitManifest, SyncFailure>,
+    },
     Status(RpcReplyPort<SyncStatus>),
     ProviderKinds(RpcReplyPort<Vec<ProviderKind>>),
     Settings(RpcReplyPort<Result<SettingsReply, SyncFailure>>),
@@ -87,6 +106,7 @@ pub(super) enum Message {
 pub struct SettingsReply {
     pub settings: SyncSettings,
     pub credentials_present: bool,
+    pub replica_credentials: Vec<String>,
     pub provider_kinds: Vec<ProviderKind>,
 }
 
@@ -126,10 +146,14 @@ pub struct Args {
     /// `None` when the shell supplied no sync adapters.
     pub(crate) adapters: Option<Arc<dyn RemoteStoreFactory>>,
     pub(crate) shutdown: CancellationToken,
+    pub(crate) tasks: tokio_util::task::TaskTracker,
 }
 
 pub(super) struct State {
     ports: SyncPorts,
+    tasks: tokio_util::task::TaskTracker,
+    actor: ActorRef<Message>,
+    mirrors: BTreeMap<String, (super::commit::CommitId, CancellationToken)>,
     /// Publishes committed settings so the facade can follow them.
     settings_tx: tokio::sync::watch::Sender<SyncSettings>,
     settings: SyncSettings,
@@ -178,14 +202,25 @@ impl SyncActor {
         }
     }
 
+    fn slot(state: &State, id: &str) -> Result<Arc<dyn SecretStore>, SyncFailure> {
+        if id.is_empty() {
+            Ok(state.ports.secrets.clone())
+        } else {
+            state
+                .ports
+                .secrets
+                .for_target(id)
+                .map_err(|error| SyncFailure::failed(&error))
+        }
+    }
+
     async fn credential_record(
-        state: &State,
-        settings: &SyncSettings,
+        secrets: Arc<dyn SecretStore>,
+        provider: &ProviderConfig,
     ) -> Result<ProviderSecrets, SyncFailure> {
-        if Self::credential_key(settings.provider.as_ref()).is_none() {
+        if Self::credential_key(Some(provider)).is_none() {
             return Ok(ProviderSecrets::default());
         }
-        let secrets = Arc::clone(&state.ports.secrets);
         nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || secrets.load()).await,
         )
@@ -205,16 +240,23 @@ impl SyncActor {
         ) {
             return Ok(ProviderSecrets::default());
         }
-        let secrets = Self::credential_record(state, settings).await?;
+        let Some(provider) = &settings.provider else {
+            return Ok(ProviderSecrets::default());
+        };
+        Self::read_credentials(Self::slot(state, &state.settings.primary_id)?, provider).await
+    }
+
+    async fn read_credentials(
+        slot: Arc<dyn SecretStore>,
+        provider: &ProviderConfig,
+    ) -> Result<ProviderSecrets, SyncFailure> {
+        let secrets = Self::credential_record(slot, provider).await?;
         if secrets.get(PENDING_CREDENTIALS).is_some() {
             return Err(SyncFailure::Failed {
                 reason: "sync setup was interrupted; save the sync credentials again".to_owned(),
             });
         }
-        Ok(Self::provider_credentials(
-            settings.provider.as_ref(),
-            &secrets,
-        ))
+        Ok(Self::provider_credentials(Some(provider), &secrets))
     }
 
     fn credential_key(provider: Option<&ProviderConfig>) -> Option<&'static str> {
@@ -358,7 +400,7 @@ impl SyncActor {
         status.availability = SyncAvailability::Enabled;
         let report = run_cycle(super::engine::CycleInput {
             ports: &state.ports,
-            store,
+            store: store.clone(),
             settings: &state.settings,
             status: &mut status,
             retry_blocked: state.retry_blocked,
@@ -375,6 +417,11 @@ impl SyncActor {
             .filter(|conflict| conflict.resolution.is_none())
             .count() as u32;
         state.publish();
+        if !report.replan
+            && let Some((vault, commit)) = &report.confirmed
+        {
+            Self::mirror_automatically(state, store, vault, commit);
+        }
         Ok(report)
     }
 
@@ -455,8 +502,29 @@ impl SyncActor {
         settings: SyncSettings,
         secrets: Option<ProviderSecrets>,
     ) -> Result<(), SyncFailure> {
-        let provider = settings.provider.as_ref();
-        let saved_provider = state.settings.provider.as_ref();
+        let provider = settings.provider.clone();
+        let saved = state.settings.provider.clone();
+        let slot = Self::slot(state, &state.settings.primary_id)?;
+        Self::persist(
+            state,
+            settings,
+            slot,
+            saved.as_ref(),
+            provider.as_ref(),
+            secrets,
+        )
+        .await
+    }
+
+    async fn persist(
+        state: &mut State,
+        settings: SyncSettings,
+        secret_store: Arc<dyn SecretStore>,
+        saved_provider: Option<&ProviderConfig>,
+        provider: Option<&ProviderConfig>,
+        secrets: Option<ProviderSecrets>,
+    ) -> Result<(), SyncFailure> {
+        let settings_target_is_primary = provider == settings.provider.as_ref();
         let same_target = Self::same_credential_target(saved_provider, provider);
         let saved_provider_uses_credentials = Self::credential_key(saved_provider).is_some();
         let secrets = match secrets {
@@ -466,7 +534,6 @@ impl SyncActor {
             _ if !same_target => Some(ProviderSecrets::default()),
             _ => None,
         };
-        let secret_store = Arc::clone(&state.ports.secrets);
         let settings_store = Arc::clone(&state.ports.settings);
         let saved_settings = settings.clone();
         let outcome = nyanpasu_owner_support::blocking::join(
@@ -522,7 +589,13 @@ impl SyncActor {
             })
             .await,
         )?;
+        if settings.provider != state.settings.provider {
+            state.status.head = None;
+            state.status.last_success_at = None;
+            state.status.last_changes = None;
+        }
         if settings.provider != state.settings.provider || !settings.enabled {
+            state.cancel_all();
             state.status.last_error = None;
             state.status.last_result = None;
             state.pending_rejoin = None;
@@ -530,7 +603,11 @@ impl SyncActor {
         state.settings = settings;
         state.status.availability = Self::availability(state);
         if let Err(failure) = outcome {
-            state.fail(&failure);
+            if settings_target_is_primary {
+                state.fail(&failure);
+            } else {
+                state.publish();
+            }
             Self::publish_settings(state);
             return Err(failure);
         }
@@ -546,7 +623,18 @@ impl SyncActor {
         let credentials_present = Self::secrets(state, &state.settings)
             .await
             .is_ok_and(|secrets| !secrets.is_empty());
+        let mut replica_credentials = Vec::new();
+        for target in &state.settings.replicas {
+            if let Ok(slot) = Self::slot(state, &target.id)
+                && Self::read_credentials(slot, &target.provider)
+                    .await
+                    .is_ok_and(|record| !record.is_empty())
+            {
+                replica_credentials.push(target.id.clone());
+            }
+        }
         Ok(SettingsReply {
+            replica_credentials,
             settings: state.settings.clone(),
             credentials_present,
             provider_kinds: provider_kinds(state.adapters.as_ref()),
@@ -561,7 +649,7 @@ impl Actor for SyncActor {
 
     async fn pre_start(
         &self,
-        _myself: ActorRef<Self::Msg>,
+        actor: ActorRef<Self::Msg>,
         args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
         let state_store = Arc::clone(&args.ports.state);
@@ -593,11 +681,25 @@ impl Actor for SyncActor {
                 .iter()
                 .filter(|conflict| conflict.resolution.is_none())
                 .count() as u32;
-            status.last_success_at = loaded.meta.last_success_at;
+            status.targets = std::mem::take(&mut loaded.meta.targets);
+            status.targets.retain(|id, _| {
+                args.settings.replicas.iter().any(|target| &target.id == id)
+                    || id == &args.settings.primary_id
+            });
+            if loaded.meta.primary_id == args.settings.primary_id {
+                status.last_success_at = loaded.meta.last_success_at;
+                status.head = loaded.meta.last_head.take();
+            } else if let Some(primary) = status.targets.get(&args.settings.primary_id) {
+                status.last_success_at = primary.last_success_at;
+                status.head.clone_from(&primary.head);
+            }
         }
         let conflicts = loaded.map(|loaded| loaded.conflicts).unwrap_or_default();
         Ok(State {
             ports: args.ports,
+            mirrors: BTreeMap::new(),
+            tasks: args.tasks,
+            actor,
             settings_tx: args.settings_tx,
             settings: args.settings,
             adapters: args.adapters,
@@ -617,6 +719,37 @@ impl Actor for SyncActor {
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
         match message {
+            Message::SaveReplica {
+                id,
+                provider,
+                role,
+                network,
+                secrets,
+                reply,
+            } => {
+                let _ = reply
+                    .send(Self::save_replica(state, id, provider, role, network, secrets).await);
+            }
+            Message::RemoveReplica(id, reply) => {
+                let _ = reply.send(Self::remove_replica(state, &id).await);
+            }
+            Message::TestReplica(id, reply) => {
+                let _ = reply.send(Self::test_replica(state, &id).await);
+            }
+            Message::Mirror(id, reply) => {
+                let _ = reply.send(Self::mirror_now(state, &id).await);
+            }
+            Message::Promote(id, reply) => {
+                let _ = reply.send(Self::promote(state, &id).await);
+            }
+            Message::Mirrored { id, cancel, result } => {
+                if !cancel.is_cancelled() {
+                    state.mirrors.remove(&id);
+                    if let Err(error) = state.record(&id, result).await {
+                        tracing::warn!(%id, %error, "sync mirror failed");
+                    }
+                }
+            }
             Message::Status(reply) => {
                 let _ = reply.send(state.status.clone());
             }
@@ -631,6 +764,20 @@ impl Actor for SyncActor {
                 secrets,
                 reply,
             } => {
+                if settings.primary_id != state.settings.primary_id
+                    || (!state.settings.replicas.is_empty() && settings.provider.is_none())
+                    || state
+                        .settings
+                        .replicas
+                        .iter()
+                        .any(|target| Some(&target.provider) == settings.provider.as_ref())
+                {
+                    let _ = reply.send(Err(SyncFailure::Confirmation {
+                        review: SyncError::PlanChanged,
+                    }));
+                    return Ok(());
+                }
+                settings.replicas.clone_from(&state.settings.replicas);
                 if settings.enabled != state.settings.enabled {
                     let _ = reply.send(Err(SyncFailure::Failed {
                         reason: "use enable or disable to change sync availability".to_owned(),

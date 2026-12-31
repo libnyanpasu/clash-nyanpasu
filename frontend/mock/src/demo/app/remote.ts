@@ -26,6 +26,7 @@ export const remoteHandlers: MockHandlers<DemoWorld> = {
   exportRemoteAccessAuthority: () => false,
 
   getSyncStatus: () => ({
+    targets: {},
     revision: 0,
     availability: 'disabled',
     phase: 'idle',
@@ -40,7 +41,10 @@ export const remoteHandlers: MockHandlers<DemoWorld> = {
     last_changes: null,
   }),
   getSyncSettings: () => ({
+    replica_credentials: [],
     settings: {
+      primary_id: '',
+      replicas: [],
       enabled: false,
       provider: null,
       device_name: 'Demo device',

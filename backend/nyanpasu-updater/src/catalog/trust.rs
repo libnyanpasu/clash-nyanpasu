@@ -13,7 +13,20 @@ const TRUSTED_KEYS: [&str; 2] = [
 /// Failure at one stage of opening a signed catalog. Keep the underlying
 /// diagnostics (code, path and fields) for local callers across Snafu versions.
 #[derive(Debug, Snafu)]
+#[snafu(visibility(pub(super)))]
 pub enum CatalogError {
+    /// No usable manifest origin.
+    NoSource,
+    /// The blocking validation worker was interrupted.
+    Worker { source: tokio::task::JoinError },
+    /// Missing, future or regressing publication timestamp.
+    Stale,
+    /// Could not obtain a complete signature pair.
+    #[snafu(display("Manifest transfer failed: {source}"))]
+    Fetch { source: super::TransferError },
+    /// Failed to read or commit the local catalog.
+    #[snafu(display("Manifest cache unavailable: {source}"))]
+    Cache { source: std::io::Error },
     /// Refuse oversized inputs before decoding a signature or allocating JSON.
     #[snafu(display("Resource manifest or signature exceeds the input limit"))]
     TooLarge,

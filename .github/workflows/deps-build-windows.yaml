@@ -212,10 +212,10 @@ jobs:
           $condition = '${{ inputs.arch }}'
           switch ($condition) {
             'x86_64' {
-              pnpm run prepare:check --only fixed-webview
+              pnpm run prepare:check --only fixed-webview,vc-redist
             }
             'aarch64' {
-              pnpm run prepare:check --only fixed-webview --arch arm64 --sidecar-host aarch64-pc-windows-msvc
+              pnpm run prepare:check --only fixed-webview,vc-redist --arch arm64 --sidecar-host aarch64-pc-windows-msvc
             }
           }
 

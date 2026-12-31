@@ -13,8 +13,21 @@ import {
   bundleWindowsCommand,
   packArgs,
   stageWindowsBundles,
-  verifyTestClient,
+  verifyWindowsClient,
 } from './bundle-windows.ts'
+
+test('public builds reject a main executable for the other architecture', () => {
+  const exe = Buffer.alloc(128)
+  exe.write('MZ')
+  exe.writeUInt32LE(64, 0x3c)
+  exe.write('PE', 64)
+  exe.writeUInt16LE(0x8664, 68)
+  verifyWindowsClient(exe, 'x86_64-pc-windows-msvc', '2.1.0', '')
+  assert.throws(
+    () => verifyWindowsClient(exe, 'aarch64-pc-windows-msvc', '2.1.0', ''),
+    /Windows PE/,
+  )
+})
 
 test('signing binds the compiled test client to this checkout, PE target and recorded digest', () => {
   const commit = 'a'.repeat(40)
@@ -32,26 +45,32 @@ test('signing binds the compiled test client to this checkout, PE target and rec
     ),
   ])
   const hash = createHash('sha256').update(exe).digest('hex')
-  verifyTestClient(exe, target, version, commit, hash)
+  verifyWindowsClient(exe, target, version, commit, hash)
   assert.throws(
-    () => verifyTestClient(header, target, version, commit, hash),
+    () => verifyWindowsClient(header, target, version, commit, hash),
     /isolated/,
   )
   assert.throws(
-    () => verifyTestClient(exe, target, '2.1.0-alpha+abcdef0', commit, hash),
+    () => verifyWindowsClient(exe, target, '2.1.0-alpha+abcdef0', commit, hash),
     /isolated/,
   )
   assert.throws(
-    () => verifyTestClient(exe, target, version, 'b'.repeat(40), hash),
+    () => verifyWindowsClient(exe, target, version, 'b'.repeat(40), hash),
     /isolated/,
   )
   assert.throws(
     () =>
-      verifyTestClient(exe, 'aarch64-pc-windows-msvc', version, commit, hash),
+      verifyWindowsClient(
+        exe,
+        'aarch64-pc-windows-msvc',
+        version,
+        commit,
+        hash,
+      ),
     /PE/,
   )
   assert.throws(
-    () => verifyTestClient(exe, target, version, commit, '0'.repeat(64)),
+    () => verifyWindowsClient(exe, target, version, commit, '0'.repeat(64)),
     /SHA-256/,
   )
   const armTarget = 'aarch64-pc-windows-msvc'
@@ -63,10 +82,10 @@ test('signing binds the compiled test client to this checkout, PE target and rec
     ),
   ])
   const armHash = createHash('sha256').update(armExe).digest('hex')
-  verifyTestClient(armExe, armTarget, version, commit, armHash)
+  verifyWindowsClient(armExe, armTarget, version, commit, armHash)
   armExe.writeUInt16LE(0, 64)
   assert.throws(
-    () => verifyTestClient(armExe, armTarget, version, commit, armHash),
+    () => verifyWindowsClient(armExe, armTarget, version, commit, armHash),
     /PE/,
   )
 })
@@ -200,6 +219,7 @@ test('both channels publish signed Windows bundles without a fallback installer'
   assert.equal(windows.match(/tauri build --no-bundle/g)?.length, 1)
   assert.doesNotMatch(windows, /nsis|tauri bundle|--test-feed|candidate/i)
   assert.match(windows, /prepare-nightly --windows/)
+  assert.equal(windows.match(/--only fixed-webview,vc-redist/g)?.length, 2)
   type Step = {
     id?: string
     uses?: string
@@ -256,7 +276,7 @@ test('Tauri no longer runs a Windows bundler or loads NSIS templates', async () 
     JSON.parse(await readFile(new URL(name, tauri), 'utf8'))
   const base = await config('tauri.conf.json')
   assert.equal(base.bundle.windows.nsis, undefined)
-  assert.equal(base.identifier.split('.')[1], 'elaina')
+  assert.equal(base.bundle.publisher ?? base.identifier.split('.')[1], 'elaina')
   assert.deepEqual((await config('tauri.windows.conf.json')).bundle, {
     active: false,
     targets: [],

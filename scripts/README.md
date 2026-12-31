@@ -82,8 +82,8 @@ pnpm run ops test release/windows-bundle
 | `ops release bundle-windows`               | Pack [Windows installers and signed updates](../docs/testing/windows-bundle.md) for release and Nightly               |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
 | `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
-| `ops release sign-core-compat`             | Sign the build's core policy for each updater target and package digest. Pass `--nightly` for nightly builds.         |
-| `ops release sign-nightly-updater`         | Sign updater artifacts for a nightly build                                                                            |
+| `ops release sign-core-compat`             | Sign Linux and macOS Tauri archive policies. Pass `--nightly` for nightly builds.                                     |
+| `ops release sign-nightly-updater`         | Sign nightly Linux AppImage updates. Windows signing runs in `bundle-windows`.                                        |
 | `ops release updater`                      | Generate and upload stable or beta updater metadata                                                                   |
 | `ops release updater-nightly`              | Generate and upload nightly updater metadata                                                                          |
 | `ops release upload-macos-updater`         | Upload the macOS updater to GitHub Releases                                                                           |

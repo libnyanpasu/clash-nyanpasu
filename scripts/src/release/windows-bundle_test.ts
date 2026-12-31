@@ -13,7 +13,8 @@ import * as path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import AdmZip from 'adm-zip'
-import { runCommand } from '../shared/command.ts'
+import semver from 'semver'
+import { execText, runCommand } from '../shared/command.ts'
 import {
   collectPortableContents,
   createPortable7z,
@@ -100,6 +101,56 @@ test('fixed packaging changes only WebView2 mode and keeps shared update URLs', 
         }),
       )
     }
+  })
+})
+
+test('Windows Nightly records the signed SemVer for NSIS migration and beta upgrades', async () => {
+  await withFixture(async (directory) => {
+    const tauri = path.join(directory, 'backend/tauri')
+    await mkdir(path.join(tauri, 'overrides'), { recursive: true })
+    await mkdir(path.join(directory, 'frontend/nyanpasu'), { recursive: true })
+    for (const file of ['package.json', 'frontend/nyanpasu/package.json']) {
+      await writeFile(path.join(directory, file), '{}')
+    }
+    await copyFile(
+      path.join(directory, 'tauri.conf.json'),
+      path.join(tauri, 'tauri.conf.json'),
+    )
+    await writeFile(
+      path.join(tauri, 'overrides/nightly.conf.json'),
+      JSON.stringify({ version: '2.1.0' }),
+    )
+
+    const gitDir = await execText('git', {
+      args: ['rev-parse', '--absolute-git-dir'],
+    })
+    const head = await execText('git', { args: ['rev-parse', 'HEAD'] })
+    await execText(process.execPath, {
+      args: [
+        fileURLToPath(new URL('prepare-nightly.ts', import.meta.url)),
+        '--windows',
+      ],
+      cwd: directory,
+      env: { GIT_DIR: gitDir },
+    })
+    const config = JSON.parse(
+      await readFile(path.join(tauri, 'tauri.nightly.conf.json'), 'utf8'),
+    )
+    const pkg = JSON.parse(
+      await readFile(path.join(directory, 'package.json'), 'utf8'),
+    )
+    assert.equal(config.version, `2.1.0-alpha+${head.slice(0, 7)}`)
+    assert.equal(config.version, pkg.version)
+    assert.equal(config.bundle.active, false)
+    assert.deepEqual(config.bundle.targets, [])
+
+    // rc.1 uses SemVer precedence for both NSIS DisplayVersion and its
+    // own install record. A legacy numeric version has no channel marker.
+    assert.ok(semver.gt(config.version, '2.0.1'))
+    assert.ok(semver.gt('2.1.0-beta.1', config.version))
+    assert.ok(semver.eq(config.version, '2.1.0-alpha+abcdef0'))
+    assert.ok(semver.lt(config.version, '2.1.0'))
+    assert.ok(semver.lt(config.version, '2.1.1'))
   })
 })
 

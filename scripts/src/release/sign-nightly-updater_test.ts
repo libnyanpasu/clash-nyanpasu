@@ -89,6 +89,8 @@ test('nightly updater signatures bind all installer variants to the release vers
         ),
       { message: /Signed version mismatch/ },
     )
+    const windowsArchive = path.join(bundleDir, archives[0])
+    const original = await readFile(`${windowsArchive}.sig`, 'utf8')
     const result = await runCommand(process.execPath, {
       args: [
         fileURLToPath(new URL('sign-nightly-updater.ts', import.meta.url)),
@@ -118,7 +120,23 @@ test('nightly updater signatures bind all installer variants to the release vers
       true,
       policyResult.stderr.toString('utf8'),
     )
+    // The Tauri scanners must leave stray Windows archives untouched.
+    assert.equal(await readFile(`${windowsArchive}.sig`, 'utf8'), original)
+    await assert.rejects(readFile(`${windowsArchive}.core-compat.json`), {
+      code: 'ENOENT',
+    })
+    const context = { cwd: directory, env }
     for (const name of archives) {
+      if (name.endsWith('-updater.zip')) {
+        const archive = path.join(bundleDir, name)
+        await signFile(archive, version, context)
+        await signCoreCompat(
+          [archive],
+          version,
+          policyChannels(version, true),
+          context,
+        )
+      }
       const file = `${name}.core-compat.json`
       assets.push({
         name: file,
@@ -132,8 +150,7 @@ test('nightly updater signatures bind all installer variants to the release vers
       'nightly',
     )
     assert.deepStrictEqual(Object.keys(platforms).length, 7)
-    const stable = path.join(bundleDir, archives[0])
-    const context = { cwd: directory, env }
+    const stable = windowsArchive
     for (const app of ['2.0.0', '2.0.1-rc.1']) {
       await signFile(stable, app, context)
       await signCoreCompat([stable], app, policyChannels(app, false), context)

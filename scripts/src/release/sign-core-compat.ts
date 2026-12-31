@@ -29,7 +29,7 @@ async function main() {
   const nightly = process.argv.includes('--nightly')
   const channels = policyChannels(version, nightly)
   const archives = await globby(
-    'backend/target/**/bundle/**/*{-updater.zip,.app.tar.gz,.AppImage.tar.gz}',
+    'backend/target/**/bundle/**/*.{app.tar.gz,AppImage.tar.gz}',
   )
   await signCoreCompat(archives, version, channels)
 }

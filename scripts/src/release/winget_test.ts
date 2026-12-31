@@ -246,11 +246,16 @@ describe('buildWingetManifests', () => {
           Scope: scope,
           InstallerUrl: installer.installerUrl,
           InstallerSha256: installer.installerSha256,
-          Dependencies: {
-            PackageDependencies: [
-              { PackageIdentifier: installer.dependencyIdentifier },
-            ],
-          },
+          ...(scope === 'machine'
+            ? {
+                ElevationRequirement: 'elevatesSelf',
+                Dependencies: {
+                  PackageDependencies: [
+                    { PackageIdentifier: installer.dependencyIdentifier },
+                  ],
+                },
+              }
+            : {}),
           InstallerSwitches: {
             Silent: '/S',
             SilentWithProgress: '/P',

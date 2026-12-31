@@ -58,6 +58,19 @@ Older fixed clients have their separate feed URLs embedded in the executable.
 They must install/extract this version manually before using the shared feed and
 custom target. This change does not publish new updates to those old fixed feeds.
 
+### Windows version migration
+
+The installer and the signed feed use the same full Nightly version
+(`2.1.0-alpha+<commit>`, for example). With downgrade protection enabled,
+check that an older numeric NSIS release such as `2.0.1` can upgrade to that
+Nightly, then to `2.1.0-beta.1`. A change of build hash alone has equal
+SemVer precedence. Verify that a newer stable release cannot downgrade.
+
+Legacy NSIS Nightlies may have only `2.1.0` in the uninstall entry. The
+installer cannot distinguish that value from stable `2.1.0` and must reject
+a same-base alpha or beta. Use the matching stable release or a higher base
+version for this migration.
+
 ## Automated checks
 
 ```sh
@@ -114,9 +127,13 @@ and password via the signing environment. Use disposable keys for testing.
 
 ```sh
 pnpm run prepare:check --only nyanpasu-installer --arch x86_64
-pnpm run prepare:check --only fixed-webview --arch x86_64
+pnpm run prepare:check --only fixed-webview,vc-redist --arch x86_64
 pnpm run ops release bundle-windows --arch x86_64 --app-dir backend/target/release --bundle-type both
 ```
+
+The fixed workflow prepares WebView2 and the offline VC++ redistributable
+together. Each download gets up to five attempts with backoff. Packaging
+verifies the cached VC++ digest before embedding it.
 
 For ARM64 use `aarch64`, the matching sidecars and
 `backend/target/aarch64-pc-windows-msvc/release`. The installer task also
@@ -152,6 +169,9 @@ on the generated manifests. Test both architectures and both scopes using the
 standard EXE. Verify `/S`, `/P`, `/UPDATE`, `/CurrentUser`, `/AllUsers` and a
 final `/D=<INSTALLPATH>` with spaces. Check the uninstall key `Clash Nyanpasu`
 under HKCU or HKLM and its publisher `elaina` (from the application identifier).
+On clean VMs, check that `--scope user` reaches the installer's runtime
+check without a WinGet dependency on the machine-only VC++ package.
+For `--scope machine`, verify the dependency and self-elevation prompt.
 
 ### Isolated updater rehearsal
 

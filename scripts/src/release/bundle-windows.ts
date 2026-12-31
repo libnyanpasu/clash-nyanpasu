@@ -57,12 +57,12 @@ export async function writeTestFeed(artifacts: string, version: string) {
 
 // The isolated client embeds this endpoint using its compile-time Rust values.
 // A public Nightly client must never become an isolated test update.
-export function verifyTestClient(
+export function verifyWindowsClient(
   exe: Buffer,
   target: string,
   version: string,
   commit: string,
-  sha256: string,
+  testSha256?: string,
 ) {
   const pe = exe.length >= 64 ? exe.readUInt32LE(0x3c) : 0
   if (
@@ -75,13 +75,17 @@ export function verifyTestClient(
   ) {
     throw new Error(`Expected a Windows PE executable for ${target}`)
   }
+  if (!testSha256) return
+
   const endpoint = `https://updates.test/update-nightly.json?app=${version}&commit=${commit}&target=${target}`
   if (!exe.includes(endpoint)) {
     throw new Error(
       `Expected isolated test client ${version} (${target}, ${commit})`,
     )
   }
-  if (createHash('sha256').update(exe).digest('hex') !== sha256.toLowerCase()) {
+  if (
+    createHash('sha256').update(exe).digest('hex') !== testSha256.toLowerCase()
+  ) {
     throw new Error('Application SHA-256 differs from the compiled test client')
   }
 }
@@ -231,12 +235,14 @@ export const bundleWindowsCommand = defineCommand({
           cwd: WORKSPACE_ROOT,
         })
       : ''
-    const expected = nightly
-      ? `${config.version}-alpha+${commit.slice(0, 7)}`
-      : config.version
-    if (version !== expected) {
+    if (version !== config.version) {
       throw new Error(
-        `Expected package version ${expected} for ${configFile}, got ${version}`,
+        `Expected package version ${config.version} for ${configFile}, got ${version}`,
+      )
+    }
+    if (nightly && !version.endsWith(`-alpha+${commit.slice(0, 7)}`)) {
+      throw new Error(
+        `Nightly version ${version} does not match commit ${commit}`,
       )
     }
 
@@ -260,15 +266,13 @@ export const bundleWindowsCommand = defineCommand({
           : path.join(appDir, 'clash-nyanpasu.exe'),
         path.join(stage, main),
       )
-      if (testFeed && digest) {
-        verifyTestClient(
-          await readFile(path.join(stage, main)),
-          tools.target,
-          version,
-          commit,
-          digest,
-        )
-      }
+      verifyWindowsClient(
+        await readFile(path.join(stage, main)),
+        tools.target,
+        version,
+        commit,
+        digest,
+      )
       if (variants.includes('fixed-webview') && !testFeed) {
         const outputDir = path.join(tauri, 'tmp/vc-redist')
         const { file } = await resolveVCRedist({
@@ -296,7 +300,7 @@ export const bundleWindowsCommand = defineCommand({
           // rc.1 emits these private names for its v1-compatible ZIP and PE.
           return path.join(
             out,
-            `${config.productName}_${config.version}_${arch}-setup`,
+            `${config.productName}_${version}_${arch}-setup`,
           )
         }
 

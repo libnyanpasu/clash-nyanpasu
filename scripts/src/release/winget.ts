@@ -377,10 +377,17 @@ export function buildWingetManifests(
         '    InstallLocation: /D=<INSTALLPATH>',
         `  InstallerUrl: ${installer.installerUrl}`,
         `  InstallerSha256: ${installer.installerSha256}`,
-        '  Dependencies:',
-        '    PackageDependencies:',
-        `    - PackageIdentifier: ${installer.dependencyIdentifier}`,
       )
+      // WinGet applies --scope to dependencies too. VCRedist only ships
+      // machine packages, so user installs rely on the installer's CRT check.
+      if (scope === 'machine') {
+        installerLines.push(
+          '  ElevationRequirement: elevatesSelf',
+          '  Dependencies:',
+          '    PackageDependencies:',
+          `    - PackageIdentifier: ${installer.dependencyIdentifier}`,
+        )
+      }
     }
   }
   installerLines.push(
@@ -652,7 +659,7 @@ async function submitWingetPullRequest(options: {
       '',
       `- Release: https://github.com/${sourceRepo}/releases/tag/${encodeURIComponent(tag)}`,
       `- Manifest schema: \`${WINGET_MANIFEST_VERSION}\``,
-      '- Includes user and machine Windows EXE installers (`x64`, `arm64`) with per-architecture VC++ Redistributable dependencies.',
+      '- Includes user and machine Windows EXE installers (`x64`, `arm64`) with VC++ Redistributable dependencies for machine installs.',
     ].join('\n'),
   })
   consola.success(`Opened WinGet PR: ${pr.html_url}`)

@@ -96,7 +96,9 @@ async function main() {
       ...tauriConf.bundle.linux.rpm,
       release: rpmRelease,
     }
-  } else if (!isWindows && !isMSI) {
+  } else if (!isMSI) {
+    // The Windows installer records this SemVer for downgrade checks.
+    // A numeric Nightly would outrank beta releases of the same version.
     tauriConf.version = version
   }
   await writeFile(TAURI_DEV_APP_CONF_PATH, JSON.stringify(tauriConf, null, 2))

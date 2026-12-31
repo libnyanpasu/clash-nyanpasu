@@ -7,7 +7,7 @@ const rollingCoreNames = new Set([
 ])
 
 const parseVersion = (raw?: string) => {
-  if (!raw || raw === 'N/A') return undefined
+  if (!raw) return undefined
   const normalized = raw.startsWith('v') ? raw.slice(1) : raw
   return valid(normalized) ? (parse(normalized) ?? undefined) : undefined
 }
@@ -22,10 +22,10 @@ const rollingHash = (raw: string, build: readonly string[] = []) => {
 
 export function hasNewerCoreVersion(
   core: string | undefined,
-  currentVersion?: string,
-  latestVersion?: string,
+  currentVersion?: string | null,
+  latestVersion?: string | null,
 ): boolean {
-  if (!core || !currentVersion || !latestVersion || currentVersion === 'N/A') {
+  if (!core || !currentVersion || !latestVersion) {
     return false
   }
 
@@ -54,12 +54,12 @@ export function hasNewerCoreVersion(
 
 export function canUpdateCoreVersion(
   core: string | undefined,
-  currentVersion?: string,
-  latestVersion?: string,
-  versionReadError = false,
+  currentVersion?: string | null,
+  latestVersion?: string | null,
+  invalid = false,
 ): boolean {
   if (hasNewerCoreVersion(core, currentVersion, latestVersion)) return true
-  if (!versionReadError || !core || !latestVersion || latestVersion === 'N/A') {
+  if (!invalid || !core || !latestVersion) {
     return false
   }
   if (rollingCoreNames.has(core)) {

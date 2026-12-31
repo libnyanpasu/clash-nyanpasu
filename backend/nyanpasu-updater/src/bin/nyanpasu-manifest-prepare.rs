@@ -78,7 +78,7 @@ async fn prepare(
         platform: args.platform.clone(),
         resource: id.to_owned(),
         tags: slot
-            .map(|core| vec![core.channel_tag().to_owned()])
+            .map(|core| catalog.default_tags(core).into_iter().collect())
             .unwrap_or_default(),
         version: plan.version().to_owned(),
         checksum: plan.checksum().to_owned(),

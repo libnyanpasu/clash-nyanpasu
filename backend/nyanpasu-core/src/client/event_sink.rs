@@ -35,15 +35,24 @@ pub trait UiEventSink: Send + Sync + 'static {
 pub(crate) struct UiCommitNotifications(pub Arc<dyn UiEventSink>);
 
 impl CommitNotifications for UiCommitNotifications {
-    fn application_committed(&self, _: ApplicationEffectFields, _: Vec<EffectKind>) {
+    fn application_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: ApplicationEffectFields,
+        _: Vec<EffectKind>,
+    ) {
         self.0.state_changed(StateChanged::NyanpasuConfig);
     }
 
-    fn clash_committed(&self, _: ClashEffectFields) {
+    fn clash_committed(&self, _: crate::state::mutation::ports::Attribution, _: ClashEffectFields) {
         self.0.state_changed(StateChanged::ClashConfig);
     }
 
-    fn profiles_committed(&self, files: Vec<ProfileId>) {
+    fn profiles_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        files: Vec<ProfileId>,
+    ) {
         self.0.state_changed(StateChanged::Profiles { files });
     }
 
@@ -87,7 +96,10 @@ mod tests {
             UiCommitNotifications(first.clone()),
             UiCommitNotifications(second.clone()),
         );
-        notifications.profiles_committed(vec![nyanpasu_config::profile::ProfileId("a".into())]);
+        notifications.profiles_committed(
+            Default::default(),
+            vec![nyanpasu_config::profile::ProfileId("a".into())],
+        );
         notifications.runtime_bound(None, false);
         for ui in [first, second] {
             let events = std::mem::take(&mut *ui.0.lock().unwrap());

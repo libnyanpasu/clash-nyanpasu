@@ -463,17 +463,26 @@ impl RecordingNotifications {
 impl crate::client::effects::ports::CommitNotifications for RecordingNotifications {
     fn application_committed(
         &self,
+        _: crate::state::mutation::ports::Attribution,
         _: crate::client::effects::plan::ApplicationEffectFields,
         _: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
         unreachable!("only the application owner sends its slice")
     }
 
-    fn clash_committed(&self, _: crate::client::effects::plan::ClashEffectFields) {
+    fn clash_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: crate::client::effects::plan::ClashEffectFields,
+    ) {
         unreachable!("only the clash config owner sends its slice")
     }
 
-    fn profiles_committed(&self, _: Vec<nyanpasu_config::profile::ProfileId>) {
+    fn profiles_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
         unreachable!("only the profiles owner sends its slice")
     }
 
@@ -1109,7 +1118,7 @@ async fn an_installation_the_workflow_never_received_is_refused_as_not_run() {
         )
         .await
         .unwrap();
-        updater.fetch_latest().await.unwrap();
+        updater.refresh().await.unwrap();
         let id = updater
             .update(ClashCore::Mihomo, Default::default())
             .await

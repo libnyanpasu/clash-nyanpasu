@@ -4,10 +4,7 @@
 //! recognise it. Failures of the core itself keep their machine-readable kind
 //! in [`CoreFailure`]; the frontend localizes both.
 
-use nyanpasu_contracts::{
-    core_install::InstallCoreBinaryError, core_version::CoreVersionError,
-    service::ServiceCommandError,
-};
+use nyanpasu_contracts::{core_install::InstallCoreBinaryError, service::ServiceCommandError};
 use nyanpasu_core_metadata::CoreErrorKind;
 use nyanpasu_profile_transform::RuntimeBuildError;
 use serde::Serialize;
@@ -165,8 +162,6 @@ pub enum RuntimeError {
     InstallCoreBinary { source: InstallCoreBinaryError },
     #[snafu(display("could not prepare the service install command: {source}"))]
     PrepareServiceInstallPrompt { source: ServiceCommandError },
-    #[snafu(display("could not read the version of the core: {source}"))]
-    ReadCoreVersion { source: CoreVersionError },
 
     #[snafu(display("the core rejected the configuration: {message}"))]
     CoreRejectedConfig {
@@ -283,7 +278,6 @@ impl RuntimeError {
             | Self::ResolvePort { .. }
             | Self::InstallCoreBinary { .. }
             | Self::PrepareServiceInstallPrompt { .. }
-            | Self::ReadCoreVersion { .. }
             | Self::NoRuntimeConfig
             | Self::SerializeRuntimeConfig { .. }
             | Self::ConvertRuntimeConfig { .. }
@@ -391,7 +385,6 @@ impl RuntimeError {
             | Self::ResolveCoreBinary { .. }
             | Self::InstallCoreBinary { .. }
             | Self::PrepareServiceInstallPrompt { .. }
-            | Self::ReadCoreVersion { .. }
             | Self::NoRuntimeConfig
             | Self::SerializeRuntimeConfig { .. }
             | Self::ConvertRuntimeConfig { .. }

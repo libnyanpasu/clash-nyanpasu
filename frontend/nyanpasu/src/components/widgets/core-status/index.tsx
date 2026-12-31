@@ -10,7 +10,7 @@ import { m } from '@/paraglide/messages'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   ClashCores,
-  useClashCoreVersion,
+  useClashCores,
   useCoreView,
   useRestartCore,
   useSetting,
@@ -82,15 +82,17 @@ function CoreShortcutsLive() {
     : true
 
   const { value: currentCoreKey } = useSetting('core')
-  const version = useClashCoreVersion(currentCoreKey)
-  const currentVersion = version.data
-  // A router starts without a core, while the desktop app ships with one.
-  const isOpenwrt = useMatchesPlatform('openwrt')
+  const { query } = useClashCores({
+    details: false,
+    enabled:
+      Boolean(currentCoreKey) &&
+      (!capabilities ||
+        canCallCommand(capabilities, 'list_core_slots_summary')),
+  })
+  const slot = currentCoreKey ? query.data?.[currentCoreKey]?.slot : undefined
+  const currentVersion = slot?.version ?? undefined
   const notInstalled =
-    isOpenwrt &&
-    version.isError &&
-    capabilities != null &&
-    canCallCommand(capabilities, 'get_core_version')
+    useMatchesPlatform('openwrt') && slot?.source === 'missing'
   const currentCoreName = currentCoreKey
     ? ClashCores[currentCoreKey]
     : undefined

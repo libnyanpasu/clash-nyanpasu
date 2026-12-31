@@ -104,8 +104,12 @@ function mountWidget(
           enable_tun_mode: false,
           ...(summaries.clashSettings ?? {}),
         }
-      case 'get_core_version':
-        return 'alpha-8800161'
+      case 'list_core_slots_summary':
+        return [
+          { core: 'mihomo-alpha', version: 'alpha-8800161', source: 'managed' },
+        ]
+      case 'inspect_core_catalog_summary':
+        return []
       case 'restart_sidecar':
         await summaries.restartGate
         if (summaries.restartError) {
@@ -262,6 +266,7 @@ test('the dashboard core widget bootstraps from the safe summaries only', async 
   ).not.toBeNull()
   const methods = widget.invoke.mock.calls.map(([method]) => method)
   expect(methods).toContain('get_core_status_summary')
+  expect(methods).toContain('list_core_slots_summary')
   expect(methods).toContain('get_service_status_summary')
   for (const protectedRead of PROTECTED_READS) {
     expect(methods).not.toContain(protectedRead)

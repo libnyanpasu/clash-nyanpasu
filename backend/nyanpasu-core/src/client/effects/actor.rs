@@ -667,7 +667,12 @@ impl EffectsClient {
 }
 
 impl CommitNotifications for EffectsClient {
-    fn application_committed(&self, fields: ApplicationEffectFields, requested: Vec<EffectKind>) {
+    fn application_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        fields: ApplicationEffectFields,
+        requested: Vec<EffectKind>,
+    ) {
         self.publish(
             Slice::Application(Box::new(fields)),
             false,
@@ -676,11 +681,19 @@ impl CommitNotifications for EffectsClient {
         );
     }
 
-    fn clash_committed(&self, fields: ClashEffectFields) {
+    fn clash_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        fields: ClashEffectFields,
+    ) {
         self.publish(Slice::Clash(fields), false, false, Vec::new());
     }
 
-    fn profiles_committed(&self, _: Vec<nyanpasu_config::profile::ProfileId>) {
+    fn profiles_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
         self.publish(Slice::Profiles, true, false, Vec::new());
     }
 

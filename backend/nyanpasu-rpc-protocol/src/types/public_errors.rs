@@ -275,9 +275,6 @@ pub enum PublicRuntimeError {
         source: PublicInstallCoreBinaryKind,
     },
     PrepareServiceInstallPrompt,
-    ReadCoreVersion {
-        core: ClashCore,
-    },
     CoreRejectedConfig {
         core_kind: Option<CoreErrorKind>,
     },

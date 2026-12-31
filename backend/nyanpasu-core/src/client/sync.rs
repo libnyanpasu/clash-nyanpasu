@@ -189,6 +189,60 @@ impl PortableStatePort for OwnerStatePort {
         )
     }
 
+    fn versions(&self) -> [Version; 3] {
+        [
+            self.application.snapshot().version,
+            self.clash.snapshot().version,
+            self.profiles.version(),
+        ]
+    }
+
+    async fn validate_merge(
+        &self,
+        expected: Version,
+        merged: &PortableDocument,
+        files: sync::ports::ProfileFiles,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        use nyanpasu_config::sync::DocumentKind;
+        let validated = |result: Result<(), crate::state::config_error::ConfigError>| {
+            result.map_or_else(
+                |error| outcome_from_config(&error),
+                |()| ApplyOutcome::Validated,
+            )
+        };
+        let rejected = |item: &str, reason: String| ApplyError::Rejected {
+            item: item.to_owned(),
+            reason,
+        };
+        match merged.document {
+            DocumentKind::Application => {
+                let next = nyanpasu_config::sync::apply_application(
+                    &self.application.snapshot().state,
+                    merged,
+                )
+                .map_err(|error| rejected(sync::ports::APPLICATION_ITEM, error.to_string()))?;
+                Ok(validated(
+                    self.application.validate_sync(next, expected).await,
+                ))
+            }
+            DocumentKind::Clash => {
+                let next = nyanpasu_config::sync::apply_clash(&self.clash.snapshot().state, merged)
+                    .map_err(|error| rejected(sync::ports::CLASH_ITEM, error.to_string()))?;
+                Ok(validated(self.clash.validate_sync(next, expected).await))
+            }
+            DocumentKind::Profiles => {
+                let next = nyanpasu_config::sync::apply_profiles(&self.profiles.snapshot(), merged)
+                    .map_err(|error| rejected(sync::ports::PROFILES_ITEM, error.to_string()))?;
+                Ok(
+                    match self.profiles.validate_sync(next, expected, files).await {
+                        Ok(()) => ApplyOutcome::Validated,
+                        Err(error) => outcome_from_profiles(error),
+                    },
+                )
+            }
+        }
+    }
+
     async fn apply_application(
         &self,
         expected: Version,
@@ -246,8 +300,6 @@ impl PortableStatePort for OwnerStatePort {
         merged: &PortableDocument,
         files: sync::ports::ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError> {
-        use nyanpasu_runtime_values::profiles::ProfilesError;
-
         if self.profiles.version() != expected {
             return Ok(ApplyOutcome::VersionConflict);
         }
@@ -278,14 +330,7 @@ impl PortableStatePort for OwnerStatePort {
                     files: report.synced_files,
                 }
             }
-            Err(ProfilesError::VersionConflict { .. }) => ApplyOutcome::VersionConflict,
-            Err(ProfilesError::Commit { source, .. }) => outcome_from_aborted(&source),
-            Err(error @ ProfilesError::ValidationFailed { .. }) => ApplyOutcome::Refused {
-                reason: error.to_string(),
-            },
-            Err(error) => ApplyOutcome::Unavailable {
-                reason: error.to_string(),
-            },
+            Err(error) => outcome_from_profiles(error),
         })
     }
 
@@ -419,7 +464,21 @@ impl SyncFilePort for ResolverFilePort {
     }
 }
 
-/// A committed-versus-aborted outcome from an application or Clash owner.
+fn outcome_from_profiles(error: nyanpasu_runtime_values::profiles::ProfilesError) -> ApplyOutcome {
+    use nyanpasu_runtime_values::profiles::ProfilesError;
+    match error {
+        ProfilesError::VersionConflict { .. } => ApplyOutcome::VersionConflict,
+        ProfilesError::Commit { source, .. } => outcome_from_aborted(&source),
+        ProfilesError::ValidationFailed { .. } => ApplyOutcome::Refused {
+            reason: error.to_string(),
+        },
+        _ => ApplyOutcome::Unavailable {
+            reason: error.to_string(),
+        },
+    }
+}
+
+/// The owner result is interpreted the same way before and during apply.
 fn outcome_from_config(error: &crate::state::config_error::ConfigError) -> ApplyOutcome {
     use crate::state::config_error::ConfigError;
     match error {
@@ -694,6 +753,8 @@ impl<T, E: std::fmt::Display> FileResult<T> for Result<T, E> {
 const QUIET_PERIOD: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub(crate) struct SyncSetup<'a> {
+    pub storage: Arc<dyn nyanpasu_migration::backup::StorageSnapshot>,
+    pub bundle_metadata: nyanpasu_contracts::bundle_metadata::BundleMetadata,
     pub paths: &'a PathResolver,
     pub jobs: nyanpasu_jobs::JobsClient,
     pub dirty: crate::sync::SyncDirty,
@@ -711,6 +772,8 @@ impl SyncSetup<'_> {
         tasks: &tokio_util::task::TaskTracker,
     ) -> Result<SyncClient, Error> {
         let SyncSetup {
+            storage,
+            bundle_metadata,
             paths,
             jobs,
             dirty,
@@ -746,7 +809,31 @@ impl SyncSetup<'_> {
                 Arc::new(MissingSecrets) as Arc<dyn nyanpasu_contracts::sync::SecretStore>,
             ),
         };
+        let backup_paths = paths.clone();
         let ports = SyncPorts {
+            dirty: dirty.clone(),
+            backup: Arc::new(move || {
+                use nyanpasu_migration::backup::{
+                    self, BackupKind, BackupRequest, BackupStore, KEEP_SYNC_BACKUPS, SYNC_PREFIX,
+                    StorageSource,
+                };
+                let backups = BackupStore::new(backup_paths.backups_dir().into_std_path_buf());
+                backup::create_backup(&BackupRequest {
+                    paths: &backup_paths,
+                    bundle_metadata,
+                    storage: StorageSource::Live(storage.as_ref()),
+                    kind: BackupKind::Sync,
+                    now: jiff::Timestamp::now(),
+                })
+                .map_err(|error| ApplyError::File {
+                    path: backup_paths.backups_dir().to_string(),
+                    reason: error.to_string(),
+                })?;
+                if let Err(error) = backups.prune(SYNC_PREFIX, KEEP_SYNC_BACKUPS) {
+                    tracing::warn!(%error, "failed to prune old sync backups");
+                }
+                Ok(())
+            }),
             state: state_store,
             settings: settings_store,
             secrets,
@@ -837,6 +924,17 @@ impl nyanpasu_contracts::sync::RemoteStoreFactory for NoRemoteFactory {
     }
 }
 
+#[cfg(test)]
+pub(crate) async fn test_owners(dir: &tempfile::TempDir) -> OwnerStatePort {
+    let client = super::test_support::facade::test_client(dir).await;
+    OwnerStatePort {
+        application: client.inner.application.clone(),
+        clash: client.inner.clash_config.clone(),
+        profiles: client.inner.profiles.clone(),
+        paths: client.inner.paths.clone(),
+    }
+}
+
 /// Facade operations; each is a thin call to the typed client.
 impl super::NyanpasuClient {
     fn sync(&self) -> &SyncClient {
@@ -906,16 +1004,23 @@ impl super::NyanpasuClient {
         self.sync().configure(settings, secrets).await
     }
 
-    pub async fn enable_sync(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().enable().await
+    pub async fn enable_sync(
+        &self,
+        strategy: nyanpasu_contracts::sync::JoinStrategy,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().enable(strategy).await
     }
 
     pub async fn disable_sync(&self) -> Result<(), SyncFailure> {
         self.sync().disable().await
     }
 
-    pub async fn sync_now(&self) -> Result<CycleReport, SyncFailure> {
-        self.sync().sync_now().await
+    pub async fn sync_now(
+        &self,
+        confirm_revision: Option<u64>,
+        strategy: Option<nyanpasu_contracts::sync::JoinStrategy>,
+    ) -> Result<CycleReport, SyncFailure> {
+        self.sync().sync_now(confirm_revision, strategy).await
     }
 
     pub async fn resolve_sync_conflicts(

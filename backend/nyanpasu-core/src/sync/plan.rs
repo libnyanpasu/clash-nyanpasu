@@ -175,7 +175,7 @@ pub struct PlanInput<'a> {
     pub pinned: &'a BTreeSet<LogicalPath>,
     pub resolutions: &'a BTreeMap<String, ConflictSide>,
     pub active_profile: Option<&'a str>,
-    pub joining: bool,
+    pub pending: &'a BTreeSet<String>,
 }
 
 pub fn plan(input: PlanInput<'_>) -> Result<Plan, PlanError> {
@@ -664,11 +664,13 @@ impl PlanInput<'_> {
         let recorded = self.resolutions.get(key).copied();
         match rule {
             ResolutionRule::RestoreActive => recorded.filter(|side| *side == ConflictSide::Local),
-            ResolutionRule::File => self.policy.resolve(recorded),
-            ResolutionRule::Document => self
-                .policy
-                .resolve(recorded)
-                .or(self.joining.then_some(ConflictSide::Remote)),
+            ResolutionRule::File | ResolutionRule::Document => {
+                if self.pending.contains(key) {
+                    recorded
+                } else {
+                    self.policy.resolve(recorded)
+                }
+            }
         }
     }
 }
@@ -1039,7 +1041,7 @@ mod tests {
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
             active_profile: None,
-            joining: false,
+            pending: &BTreeSet::new(),
         })
         .unwrap()
     }
@@ -1160,7 +1162,7 @@ mod tests {
             pinned: &pinned,
             resolutions: &BTreeMap::new(),
             active_profile: None,
-            joining: false,
+            pending: &BTreeSet::new(),
         })
         .unwrap();
         assert_eq!(plan.items[0].action, ItemAction::Push);
@@ -1201,7 +1203,7 @@ mod tests {
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
             active_profile: None,
-            joining: false,
+            pending: &BTreeSet::new(),
         })
         .unwrap();
         assert!(plan.conflicts.is_empty());

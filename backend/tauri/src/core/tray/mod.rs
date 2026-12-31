@@ -450,6 +450,7 @@ impl Tray {
         let version = env!("NYANPASU_VERSION");
         let (menu, section) = MenuBuilder::new(app_handle)
             .text("open_window", t!("tray.dashboard"))
+            .text("core_manager", t!("tray.core_manager"))
             .setup_proxies(app_handle, view)?; // Setup the proxies menu
         let mut menu = menu
             .separator()
@@ -721,12 +722,17 @@ impl Tray {
             "global_mode" => dispatch_action(app_handle, HotkeyAction::ClashModeGlobal),
             "direct_mode" => dispatch_action(app_handle, HotkeyAction::ClashModeDirect),
 
-            "open_window" => {
+            "open_window" | "core_manager" => {
+                let trigger = if id == "core_manager" {
+                    EntryTrigger::CoreManager
+                } else {
+                    EntryTrigger::User
+                };
                 // Not on the main thread: building a window from a main-thread
                 // handler can deadlock on Windows.
                 let app_handle = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    log_err!(first_run::open_app_entry(&app_handle, EntryTrigger::User));
+                    log_err!(first_run::open_app_entry(&app_handle, trigger));
                 });
             }
             "system_proxy" => dispatch_action(app_handle, HotkeyAction::ToggleSystemProxy),
@@ -745,7 +751,9 @@ impl Tray {
             "open_app_data_dir" => {
                 crate::log_err!(ipc::system::os::open_app_data_dir(app_handle.state()))
             }
-            "open_core_dir" => crate::log_err!(ipc::system::core::open_core_dir()),
+            "open_core_dir" => {
+                crate::log_err!(ipc::system::core::open_core_dir(app_handle.state()))
+            }
             "open_logs_dir" => crate::log_err!(ipc::system::os::open_logs_dir(app_handle.state())),
             "restart_core" => restart_core(app_handle),
             "restart_app" => help::restart_application(app_handle),

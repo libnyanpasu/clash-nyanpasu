@@ -1,7 +1,8 @@
 import type {
   ApplicationSettings_Serialize,
-  ClashCore_Deserialize,
+  ClashCore_Serialize,
   ClashSettings_Serialize,
+  CoreSlotSummary_Serialize,
   NyanpasuAppConfig_Serialize,
 } from '@nyanpasu/rpc/types'
 import type { MockHandlers } from '../../backend'
@@ -42,14 +43,38 @@ const HOTKEY_FUNCTIONS = [
   'disable_tun_mode',
 ]
 
-export const CORE_VERSIONS: Record<ClashCore_Deserialize, string> = {
+const CORE_VERSIONS: Record<ClashCore_Serialize, string> = {
   mihomo: 'v1.19.15',
-  'clash-meta': 'v1.19.15',
   'mihomo-alpha': 'alpha-g1a2b3c4',
   'clash-rs': 'v0.9.1',
   'clash-rs-alpha': 'v0.9.2-alpha',
   meow: 'v0.1.0',
   'meow-alpha': 'v0.1.1-alpha',
+}
+
+const CORES = Object.keys(CORE_VERSIONS) as ClashCore_Serialize[]
+
+function coreSlots(world: DemoWorld): CoreSlotSummary_Serialize[] {
+  return CORES.map((core) => ({
+    core,
+    selected: world.app.config.core === core,
+    source: core.endsWith('-alpha') ? 'managed' : 'bundled',
+    version: CORE_VERSIONS[core],
+    blocked: null,
+    unanchored: core.endsWith('-alpha'),
+  }))
+}
+
+function channel(core: ClashCore_Serialize) {
+  return core.endsWith('-alpha') ? 'channel:alpha' : 'channel:stable'
+}
+
+function catalogSummaries() {
+  return CORES.map((core) => ({
+    core,
+    version: CORE_VERSIONS[core],
+    blocked: null,
+  }))
 }
 
 /** Reads and patches of the application and the persistent Clash settings. */
@@ -85,15 +110,34 @@ export const settingsHandlers: MockHandlers<DemoWorld> = {
       fallback_filter_geosite: true,
     },
   }),
-  getCoreVersion: (_context, core) => CORE_VERSIONS[core],
-  fetchLatestCoreVersions: () => ({
-    mihomo: 'v1.19.15',
-    mihomo_alpha: 'alpha-g1a2b3c4',
-    clash_rs: 'v0.9.1',
-    clash_rs_alpha: 'v0.9.2-alpha',
-    meow: 'v0.1.0',
-    meow_alpha: 'v0.1.1-alpha',
-  }),
+  listCoreSlotsSummary: ({ world }) => coreSlots(world),
+  listCoreSlots: ({ world }) =>
+    coreSlots(world).map((summary) => ({
+      summary,
+      installed_tags:
+        summary.source === 'managed' ? [channel(summary.core)] : [],
+    })),
+  inspectCoreCatalogSummary: catalogSummaries,
+  inspectCoreCatalog: ({ now }) =>
+    catalogSummaries().map((summary) => {
+      const id = channel(summary.core)
+      return {
+        summary,
+        updated_at: new Date(now()).toISOString(),
+        selected_tags: [id],
+        variants: [
+          {
+            tags: [{ id, name: id.split(':')[1], group: 'channel' }],
+            version: summary.version,
+            blocked: null,
+            checksum: summary.core.endsWith('-alpha')
+              ? 'parsed'
+              : 'authoritative',
+          },
+        ],
+      }
+    }),
+  refreshCoreCatalog: () => null,
   changeClashCore: (context, core) => {
     context.world.app.config.core = core === 'clash-meta' ? 'mihomo' : core
     commitConfig(context, 'application')

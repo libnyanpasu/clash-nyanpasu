@@ -436,6 +436,24 @@ impl ProfilesClient {
             .await
     }
 
+    pub(crate) async fn validate_sync(
+        &self,
+        profiles: Profiles,
+        expected: nyanpasu_state_engine::Version,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<(), ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::ValidateSync {
+                profiles,
+                expected,
+                files,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,

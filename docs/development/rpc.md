@@ -493,8 +493,11 @@ application-update operations, and host accent/HTTP-server facilities. Caller
 ownership is `rpc(owner)`, not a native-webview requirement. Icon/file queries,
 release-channel configuration, changelog HTTP reads and service-install prompt
 formatting do not require presentation, installation or elevation facilities.
-Direct DNS/service elevation operations require `elevation`; runtime service
-switches, compensation and `update_core`'s copy fallback record optional elevation.
+Direct DNS/service elevation operations require `elevation`. Runtime service
+switches and compensation record optional elevation. Desktop and LuCI can
+refresh the signed core catalog and run `update_core` without an elevated copy.
+HTTP and local sockets cannot invoke either mutation. Only desktop can set
+a core variant or open the managed core directory.
 Config patch/hotkey/effect retries record their reachable optional effects, so
 missing presentation or elevation does not reject unrelated edits. Existing domain
 validation and injected execution policy still decide whether a particular effect

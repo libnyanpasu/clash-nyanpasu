@@ -202,15 +202,29 @@ impl ClashConfigClient {
         .await
     }
 
-    async fn call<F>(
+    pub(crate) async fn validate_sync(
+        &self,
+        state: ClashConfig,
+        expected: nyanpasu_state_engine::Version,
+    ) -> Result<(), ConfigError> {
+        self.call(
+            |reply| ClashConfigActorMessage::Validate {
+                state,
+                expected,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
+    async fn call<F, T: Send + 'static>(
         &self,
         make: F,
         timeout: Option<std::time::Duration>,
-    ) -> Result<ClashConfigSnapshot, ConfigError>
+    ) -> Result<T, ConfigError>
     where
-        F: FnOnce(
-            RpcReplyPort<Result<ClashConfigSnapshot, ConfigError>>,
-        ) -> ClashConfigActorMessage,
+        F: FnOnce(RpcReplyPort<Result<T, ConfigError>>) -> ClashConfigActorMessage,
     {
         match self.inner.actor_ref.call(make, timeout).await {
             Ok(CallResult::Success(result)) => result,

@@ -45,6 +45,11 @@ pub struct CoreCatalog {
 }
 
 impl CoreCatalog {
+    /// Read only the last signed pair on this host. Never refresh from a query.
+    pub fn inspect_current(cache: &Path) -> anyhow::Result<Option<Self>> {
+        Ok(Self::inspect(cache, Self::native_platform()?, Utc::now())?)
+    }
+
     /// Verify the pair and apply the official catalog time policy.
     pub fn open(
         pair: SignedCatalog,

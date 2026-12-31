@@ -31,7 +31,7 @@ import {
   SyncProviderChoice,
   useSyncConnectionTest,
 } from './sync-connection'
-import SyncPolicyField from './sync-policy-field'
+import SyncPolicyField, { SyncJoinField } from './sync-policy-field'
 import {
   findProviderProblems,
   useSyncProviderDraft,
@@ -58,6 +58,9 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
   const draft = useSyncProviderDraft(view, initial)
   const [deviceName, setDeviceName] = useState(
     initial?.deviceName ?? view.settings.device_name,
+  )
+  const [strategy, setStrategy] = useState(
+    view.settings.join_strategy ?? 'prefer_remote',
   )
   const [policy, setPolicy] = useState(
     initial?.policy ?? view.settings.conflict_policy,
@@ -106,7 +109,7 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
         },
         secrets: draft.secrets,
       })
-      await sync.enable.mutateAsync()
+      await sync.enable.mutateAsync(strategy)
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
     }
@@ -148,6 +151,7 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
                 label={m.settings_sync_device_name()}
                 aria-label={m.settings_sync_device_name()}
                 aria-invalid={deviceNameProblem !== undefined}
+                disabled={starting}
                 value={deviceName}
                 onChange={(event) => setDeviceName(event.target.value)}
               />
@@ -155,7 +159,17 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
           </SettingsCardContent>
         </SettingsCard>
 
-        <SyncPolicyField value={policy} onChange={setPolicy} />
+        <SyncJoinField
+          value={strategy}
+          onChange={setStrategy}
+          disabled={starting}
+        />
+
+        <SyncPolicyField
+          value={policy}
+          onChange={setPolicy}
+          disabled={starting}
+        />
       </ItemGroup>
 
       <Alert
@@ -185,6 +199,13 @@ export default function SyncSetupSection({ view }: { view: SyncSettingsView }) {
             })}
           </Alert>
         )}
+
+        <p
+          className="text-on-surface-variant text-sm"
+          data-slot="sync-backup-notice"
+        >
+          {m.settings_sync_backup_notice()}
+        </p>
 
         <SyncConnectionTestResult result={test.result} />
 

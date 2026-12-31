@@ -10,6 +10,7 @@ import type {
   ProviderConfig,
   SnapshotSummary,
   SyncDevice,
+  SyncError,
   SyncRunView,
   SyncSettingsView,
   SyncStatus,
@@ -50,6 +51,7 @@ const SETUP: SyncSettingsView = {
     conflict_policy: 'manual',
     interval_minutes: 30,
     sync_on_change: true,
+    join_strategy: 'prefer_remote',
     network: 'direct',
   },
   credentials_present: false,
@@ -716,9 +718,22 @@ test('starting sync saves the choices, then runs the first cycle', async ({
   await view
     .getByRole('option', { name: m.settings_sync_policy_local_wins() })
     .click()
+  await expect
+    .element(view.getByText(m.settings_sync_backup_notice()))
+    .toBeVisible()
+  await view
+    .getByRole('combobox', { name: m.settings_sync_join_title() })
+    .click()
+  await view
+    .getByRole('option', { name: m.settings_sync_join_review() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_join_review_description()))
+    .toBeVisible()
   await view.getByRole('button', { name: m.settings_sync_enable() }).click()
 
   await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+  expect(calls(testRpc, 'enable_sync')[0][1]).toEqual({ strategy: 'review' })
   expect(calls(testRpc, 'configure_sync')[0][1]).toMatchObject({
     settings: {
       enabled: false,
@@ -813,4 +828,154 @@ test('a failed cycle says why', async ({ onTestFinished }) => {
   await expect
     .element(view.getByText(m.settings_sync_error_unauthorized()))
     .toBeVisible()
+})
+
+const REVIEWS: [SyncError, () => string][] = [
+  [
+    { kind: 'vault_cleared', head: null, shared: false },
+    m.settings_sync_rebuild,
+  ],
+  [{ kind: 'vault_mismatch', found: 'vault_2' }, m.settings_sync_rejoin],
+  [
+    {
+      kind: 'mass_deletion',
+      total_files: 3,
+      items: ['profiles/home.yaml', 'profiles/office.yaml'],
+      plan_id: 'plan_1',
+    },
+    m.settings_sync_delete_files,
+  ],
+]
+
+test.for(REVIEWS)(
+  'requires explicit approval for %j',
+  async ([error, action], { onTestFinished }) => {
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: () => RUNNING,
+      get_sync_status: () => ({
+        ...SYNCED,
+        last_result: 'failed',
+        last_error: error,
+      }),
+      sync_now: () => FIRST_CYCLE,
+    })
+    const review = view.getByRole('button', { name: m.settings_sync_review() })
+    await review.click()
+    const dialog = view.getByRole('alertdialog')
+    const cancel = dialog.getByRole('button', { name: m.common_cancel() })
+    await expect.element(cancel).toHaveFocus()
+    if (error.kind === 'mass_deletion') {
+      for (const item of error.items)
+        await expect.element(dialog.getByText(item)).toBeVisible()
+    } else {
+      await expect
+        .element(dialog.getByText(m.settings_sync_rejoin_notice()))
+        .toBeVisible()
+    }
+    await cancel.click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(calls(testRpc, 'sync_now')).toHaveLength(0)
+    await review.click()
+    if (error.kind !== 'mass_deletion') {
+      await dialog
+        .getByRole('combobox', { name: m.settings_sync_rejoin_strategy() })
+        .click()
+      await view
+        .getByRole('option', { name: m.settings_sync_join_local() })
+        .click()
+      await expect
+        .element(dialog.getByText(m.settings_sync_join_local_description()))
+        .toBeVisible()
+    }
+    await dialog.getByRole('button', { name: action() }).click()
+    await expect.poll(() => calls(testRpc, 'sync_now')).toHaveLength(1)
+    expect(calls(testRpc, 'sync_now')[0][1]).toEqual({
+      confirmRevision: SYNCED.revision,
+      strategy: error.kind === 'mass_deletion' ? null : 'prefer_local',
+    })
+  },
+)
+
+test('background refresh keeps cancel focused and prevents approving a replaced deletion plan', async ({
+  onTestFinished,
+}) => {
+  const error: SyncError = {
+    kind: 'mass_deletion',
+    total_files: 1,
+    items: ['profiles/a.yaml'],
+    plan_id: 'first',
+  }
+  const status: SyncStatus = {
+    ...SYNCED,
+    last_result: 'failed',
+    last_error: error,
+  }
+  const { view, client, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => RUNNING,
+    get_sync_status: () => status,
+  })
+  await view.getByRole('button', { name: m.settings_sync_review() }).click()
+  const dialog = view.getByRole('alertdialog')
+  const cancel = dialog.getByRole('button', { name: m.common_cancel() })
+  const confirm = dialog.getByRole('button', {
+    name: m.settings_sync_delete_files(),
+  })
+  await expect.element(cancel).toHaveFocus()
+  const focus = document.activeElement
+  client.setQueryData(['getSyncStatus'], {
+    ...status,
+    phase: 'fetching',
+    revision: 3,
+  })
+  await expect
+    .element(view.getByText(m.settings_sync_status_running()))
+    .toBeVisible()
+  expect(document.activeElement).toBe(focus)
+  await expect.element(confirm).toBeEnabled()
+  client.setQueryData(['getSyncStatus'], {
+    ...status,
+    revision: 4,
+    last_error: { ...error, plan_id: 'second', items: ['profiles/b.yaml'] },
+  })
+  await expect
+    .element(dialog.getByText(m.settings_sync_stale_review()))
+    .toBeVisible()
+  await expect.element(confirm).toBeDisabled()
+  await expect.element(dialog.getByText('profiles/a.yaml')).toBeVisible()
+  expect(document.activeElement).toBe(focus)
+  await cancel.click()
+  await view.getByRole('button', { name: m.settings_sync_review() }).click()
+  await expect.element(dialog.getByText('profiles/b.yaml')).toBeVisible()
+  await expect.element(confirm).toBeEnabled()
+  expect(calls(testRpc, 'sync_now')).toHaveLength(0)
+})
+
+test('setup locks the device name and conflict policy while saving', async ({
+  onTestFinished,
+}) => {
+  const saving = Promise.withResolvers<null>()
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({
+      ...RUNNING,
+      settings: { ...RUNNING.settings, enabled: false },
+    }),
+    configure_sync: () => saving.promise,
+    enable_sync: () => FIRST_CYCLE,
+  })
+  await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+  try {
+    await expect
+      .element(
+        view.getByRole('textbox', { name: m.settings_sync_device_name() }),
+      )
+      .toBeDisabled()
+    await expect
+      .element(
+        view.getByRole('combobox', { name: m.settings_sync_policy_title() }),
+      )
+      .toBeDisabled()
+  } finally {
+    saving.resolve(null)
+  }
+  await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
 })

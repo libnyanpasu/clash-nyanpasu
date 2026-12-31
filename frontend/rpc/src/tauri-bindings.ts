@@ -2235,12 +2235,41 @@ export type SyncChanges = {
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
-export type SyncError =
+export type SyncError = SyncError_Serialize | SyncError_Deserialize
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Deserialize =
   | { kind: 'unauthorized' }
   | { kind: 'unreachable' }
   | { kind: 'quota_exceeded' }
   | { kind: 'vault_too_new'; found: number; supported: number }
-  | { kind: 'vault_mismatch' }
+  | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
+  | { kind: 'provider_lacks_conditional_create' }
+  | { kind: 'storage'; reason: string }
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Serialize =
+  | { kind: 'unauthorized' }
+  | { kind: 'unreachable' }
+  | { kind: 'quota_exceeded' }
+  | { kind: 'vault_too_new'; found: number; supported: number }
+  | { kind: 'vault_cleared'; head: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
   | { kind: 'provider_lacks_conditional_create' }
   | { kind: 'storage'; reason: string }
 
@@ -2260,6 +2289,7 @@ export type SyncPhase =
   | 'fetching'
   | 'planning'
   | 'downloading'
+  | 'validating'
   | 'snapshotting'
   | 'applying'
   | 'uploading'
@@ -2294,7 +2324,7 @@ export type SyncStatus_Deserialize = {
   progress?: SyncProgress | null
   last_success_at?: number | null
   last_result?: SyncOutcome | null
-  last_error?: SyncError | null
+  last_error?: SyncError_Deserialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head?: SyncHead | null
@@ -2316,7 +2346,7 @@ export type SyncStatus_Serialize = {
   progress: SyncProgress | null
   last_success_at: number | null
   last_result: SyncOutcome | null
-  last_error: SyncError | null
+  last_error: SyncError_Serialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head: SyncHead | null

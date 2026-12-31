@@ -135,10 +135,7 @@ export function ActivityAction({
         </Button>
       ) : null
     case 'repair_core':
-      if (
-        !canCall('change_clash_core') &&
-        !canCall('fetch_latest_core_versions')
-      )
+      if (!canCall('change_clash_core') && !canCall('list_core_slots_summary'))
         return null
       return (
         <Button {...props} asChild>

@@ -29,9 +29,9 @@ pub enum SyncNetwork {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum JoinStrategy {
+    #[default]
     PreferRemote,
     PreferLocal,
-    #[default]
     Review,
 }
 
@@ -46,6 +46,8 @@ pub struct SyncSettings {
     pub interval_minutes: u64,
     pub sync_on_change: bool,
     pub network: SyncNetwork,
+    #[serde(default)]
+    pub join_strategy: JoinStrategy,
 }
 
 impl Default for SyncSettings {
@@ -55,9 +57,10 @@ impl Default for SyncSettings {
             provider: None,
             device_name: String::new(),
             conflict_policy: ConflictPolicy::Manual,
-            interval_minutes: 0,
+            interval_minutes: 15,
             sync_on_change: true,
             network: SyncNetwork::default(),
+            join_strategy: JoinStrategy::default(),
         }
     }
 }
@@ -75,12 +78,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_disabled_and_manual() {
+    fn new_settings_poll_but_existing_manual_settings_stay_manual() {
         let settings = SyncSettings::default();
         assert!(!settings.enabled);
         assert!(!settings.has_provider());
         assert_eq!(settings.conflict_policy, ConflictPolicy::Manual);
-        assert_eq!(settings.interval_minutes, 0);
+        assert_eq!(settings.interval_minutes, 15);
+        let mut persisted = serde_json::to_value(settings).unwrap();
+        persisted["interval_minutes"] = 0.into();
+        assert_eq!(
+            serde_json::from_value::<SyncSettings>(persisted)
+                .unwrap()
+                .interval_minutes,
+            0
+        );
     }
 
     #[test]

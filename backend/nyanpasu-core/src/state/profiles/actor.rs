@@ -271,6 +271,12 @@ pub enum ProfilesActorMessage {
         fields: Vec<String>,
         reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
+    ValidateSync {
+        profiles: Profiles,
+        expected: Version,
+        files: crate::sync::ports::ProfileFiles,
+        reply: RpcReplyPort<Result<(), ProfilesError>>,
+    },
     Replace {
         profiles: Profiles,
         expected: Option<Version>,
@@ -424,6 +430,9 @@ impl ProfilesActorMessage {
             Self::CreateFolder { reply, .. } | Self::CreateProxyGroupFolder { reply, .. } => {
                 let _ = reply.send(Err(error));
             }
+            Self::ValidateSync { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
             Self::SyncRemote { reply, .. } => {
                 let _ = reply.send(Err(error));
             }
@@ -461,6 +470,7 @@ pub(super) enum AffectsRule {
 enum FileResource {
     Single(ManagedProfilePath, MaterializationResource),
     SyncedFile {
+        attribution: Attribution,
         path: ManagedProfilePath,
         expected: Option<Option<Vec<u8>>>,
         content: String,
@@ -468,6 +478,7 @@ enum FileResource {
     Synced {
         staged: BTreeMap<String, String>,
         scanned: BTreeMap<String, ObjectId>,
+        attribution: Attribution,
     },
 }
 
@@ -698,10 +709,10 @@ impl ProfilesActor {
         drop(guard);
         match result {
             Ok(ReplaceIfVersionResult::Replaced) => {
-                state
-                    .mutations
-                    .effects()
-                    .profiles_committed(Self::changed_files(&subject, before, &next));
+                state.mutations.effects().profiles_committed(
+                    Attribution::default(),
+                    Self::changed_files(&subject, before, &next),
+                );
                 Ok(Self::committed_report(
                     state, next, reaches, operation, None,
                 ))
@@ -1332,6 +1343,65 @@ impl ProfilesActor {
         Ok(report)
     }
 
+    fn stage_managed_files(
+        candidate: &Profiles,
+        staged: &mut BTreeMap<String, String>,
+        hints: &mut ProfileCandidateContent,
+    ) -> Vec<ProfileId> {
+        let mut synced_profiles = Vec::new();
+        for (uid, item) in &candidate.items {
+            let Some(ProfileSource::Local {
+                binding: LocalBinding::Managed { materialized },
+            }) = item.definition.source()
+            else {
+                continue;
+            };
+            let path = &materialized.file;
+            if let Some(content) = staged.remove(path.as_str()) {
+                hints.staged_content.insert(path.to_string(), content);
+                hints.touched.push(path.clone());
+                synced_profiles.push(uid.clone());
+            }
+        }
+
+        synced_profiles
+    }
+
+    async fn validate_sync(
+        state: &ProfilesActorState,
+        next: Profiles,
+        expected: Version,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<(), ProfilesError> {
+        let before = state.manager.snapshot_handle().load();
+        if expected != before.version {
+            return Err(Self::version_conflict(expected, before.version, Vec::new()));
+        }
+        state
+            .content_lock
+            .ensure_available()
+            .await
+            .map_err(Self::recovery_required)?;
+        let candidate =
+            Self::prepare_candidate(&before.state, next, state.allow_external_profiles)?;
+        let mut hints = ProfileCandidateContent::default();
+        let mut staged = files.arriving;
+        Self::stage_managed_files(&candidate, &mut staged, &mut hints);
+        // Use the same read-only file plan as commit, including inactive entries.
+        Self::synced_resources(
+            state,
+            &before.state,
+            &candidate,
+            files.scanned,
+            hints.staged_content.clone(),
+        )
+        .await?;
+        let subject = Self::commit_subject(&AffectsRule::Always, None, &candidate);
+        let _ =
+            Self::check_candidate(state, &before.state, &candidate, &hints, &subject, None).await?;
+        Ok(())
+    }
+
     async fn replace(
         myself: &ActorRef<ProfilesActorMessage>,
         state: &mut ProfilesActorState,
@@ -1339,6 +1409,7 @@ impl ProfilesActor {
         expected: Option<Version>,
         staged: BTreeMap<String, String>,
         scanned: BTreeMap<String, ObjectId>,
+        attribution: Attribution,
     ) -> Result<CommitReport, ProfilesError> {
         let replace = move |profiles: &mut Profiles| {
             profiles.current = next.current;
@@ -1365,7 +1436,11 @@ impl ProfilesActor {
             &before.state,
             candidate,
             affects,
-            Some(FileResource::Synced { staged, scanned }),
+            Some(FileResource::Synced {
+                staged,
+                scanned,
+                attribution,
+            }),
             None,
             None,
             None,
@@ -1674,6 +1749,12 @@ impl ProfilesActor {
         Self::blocking(tokio::task::spawn_blocking(move || {
             let mut resources = FileChanges::default();
             for (uid, path, change) in changes {
+                if matches!(change, Change::Arrive) && !staged.contains_key(path.as_str()) {
+                    return Err(ProfilesError::ProfileFileMissing {
+                        uid,
+                        path: (&path).into(),
+                    });
+                }
                 if matches!(change, Change::Retain) {
                     Self::ensure_no_symlink_chain(fs.as_ref(), &path).map_err(|source| {
                         ProfilesError::Materialization {
@@ -1953,23 +2034,17 @@ impl ProfilesActor {
         let expected_revision = candidate.revision();
         state.mutations.ensure_ready()?;
         let mut hints = Self::candidate_content(&affects, &candidate);
+        let attribution = match &resource {
+            Some(
+                FileResource::Synced { attribution, .. }
+                | FileResource::SyncedFile { attribution, .. },
+            ) => *attribution,
+            _ => Attribution::default(),
+        };
         let mut resource = resource;
         let mut synced_profiles = Vec::new();
         if let Some(FileResource::Synced { staged, .. }) = &mut resource {
-            for (uid, item) in &candidate.items {
-                let Some(ProfileSource::Local {
-                    binding: LocalBinding::Managed { materialized },
-                }) = item.definition.source()
-                else {
-                    continue;
-                };
-                let path = &materialized.file;
-                if let Some(content) = staged.remove(path.as_str()) {
-                    hints.staged_content.insert(path.to_string(), content);
-                    hints.touched.push(path.clone());
-                    synced_profiles.push(uid.clone());
-                }
-            }
+            synced_profiles = Self::stage_managed_files(&candidate, staged, &mut hints);
         }
         if let Some(FileResource::SyncedFile { path, content, .. }) = &resource {
             hints.touched.push(path.clone());
@@ -2010,6 +2085,7 @@ impl ProfilesActor {
                 path,
                 expected,
                 content,
+                ..
             }) => {
                 let checked = Self::verify_synced_file_target(
                     &state.fs,
@@ -2073,7 +2149,10 @@ impl ProfilesActor {
         };
         let mut changed_files = Self::changed_files(&subject, before, &candidate);
         changed_files.extend(synced_profiles);
-        state.mutations.effects().profiles_committed(changed_files);
+        state
+            .mutations
+            .effects()
+            .profiles_committed(attribution, changed_files);
         let mut report = Self::committed_report(state, candidate, reaches, operation, created);
         report.synced_files = synced_files;
         let snapshot = &report.snapshot;
@@ -2303,6 +2382,7 @@ impl ProfilesActor {
             before.clone(),
             AffectsRule::Touched(uid),
             Some(FileResource::SyncedFile {
+                attribution,
                 path,
                 expected,
                 content,
@@ -2756,6 +2836,14 @@ impl Actor for ProfilesActor {
                 .await;
                 let _ = reply.send(result);
             }
+            ProfilesActorMessage::ValidateSync {
+                profiles,
+                expected,
+                files,
+                reply,
+            } => {
+                let _ = reply.send(Self::validate_sync(state, profiles, expected, files).await);
+            }
             ProfilesActorMessage::Replace {
                 profiles: next,
                 expected,
@@ -2764,7 +2852,9 @@ impl Actor for ProfilesActor {
                 attribution,
                 reply,
             } => {
-                let result = Self::replace(&myself, state, next, expected, staged, scanned).await;
+                let result =
+                    Self::replace(&myself, state, next, expected, staged, scanned, attribution)
+                        .await;
                 // Reported before anyone hears of it, in this owner's order.
                 if state.mutations.ensure_ready().is_ok() {
                     let record = state.mutations.outcomes();

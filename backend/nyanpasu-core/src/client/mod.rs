@@ -33,6 +33,7 @@ mod clash_api;
 pub(crate) mod clash_config;
 mod clash_streams;
 pub mod configuration_status;
+pub mod core_catalog;
 pub mod core_lifecycle;
 mod core_run_intent;
 pub mod effects;
@@ -393,6 +394,7 @@ struct NyanpasuClientInner {
     streams: crate::clash::ws::StreamsClient,
     traffic: Option<TrafficClient>,
     updater: nyanpasu_updater::UpdaterClient,
+    variant_write: tokio::sync::Mutex<()>,
     core_versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     app_updater: app_update::AppUpdateClient,
     changelog_http: Arc<dyn ChangelogHttp>,
@@ -887,6 +889,8 @@ impl NyanpasuClient {
             activity.reporter(activity::Producer::Sync),
         ));
         let sync = crate::client::sync::SyncSetup {
+            storage: storage.clone(),
+            bundle_metadata,
             paths: &paths,
             jobs: jobs.clone(),
             dirty: sync_dirty,
@@ -950,6 +954,7 @@ impl NyanpasuClient {
                 streams,
                 traffic,
                 updater,
+                variant_write: Default::default(),
                 core_versions,
                 app_updater,
                 changelog_http,
@@ -1558,22 +1563,6 @@ impl NyanpasuClient {
 
     pub async fn uninstall_service(&self) -> std::result::Result<(), RuntimeError> {
         self.inner.reconciler.uninstall_service().await
-    }
-
-    pub async fn get_core_version(
-        &self,
-        core: nyanpasu_config::application::ClashCore,
-    ) -> std::result::Result<String, RuntimeError> {
-        snafu::ResultExt::context(
-            self.inner.core_versions.read(core).await,
-            nyanpasu_runtime_values::runtime_error::ReadCoreVersionSnafu,
-        )
-    }
-
-    pub async fn fetch_latest_core_versions(
-        &self,
-    ) -> Result<nyanpasu_updater::ManifestVersionLatest> {
-        Ok(self.inner.updater.fetch_latest().await?)
     }
 
     pub async fn download_core_update(
@@ -2963,7 +2952,6 @@ pub(crate) mod tests {
         state::window::WindowState,
     };
     use nyanpasu_contracts::{
-        core_version::CoreVersionError,
         net::MockDirectEgressProbe,
         profiles::{
             error::SubscriptionFetchError,
@@ -3645,48 +3633,6 @@ pub(crate) mod tests {
         probe.release.notify_one();
         assert_eq!(request.await.unwrap().unwrap(), DirectEgress::TunEnabled);
         assert_eq!(client.inner.local_source.addresses().ipv4, None);
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn core_version_reads_use_the_injected_port_and_keep_domain_errors() {
-        let dir = tempdir().unwrap();
-        let mut reader = nyanpasu_contracts::core_version::MockCoreVersionReader::new();
-        reader
-            .expect_read()
-            .withf(|core| *core == nyanpasu_config::application::ClashCore::Meow)
-            .times(1)
-            .returning(|_| Ok("0.22.0".to_owned()));
-        reader
-            .expect_read()
-            .withf(|core| *core == nyanpasu_config::application::ClashCore::ClashRs)
-            .times(1)
-            .returning(|core| Err(CoreVersionError::CoreVersionNotReported { core }));
-        let mut args = test_client_args_with_endpoint(
-            &dir,
-            test_idle_endpoint(),
-            crate::client::test_support::profile_test_adapters(&dir),
-        )
-        .await;
-        args.core_versions = Arc::new(reader);
-        let client = NyanpasuClient::try_new(args).await.unwrap();
-        (async {
-            assert_eq!(
-                client
-                    .get_core_version(nyanpasu_config::application::ClashCore::Meow)
-                    .await
-                    .unwrap(),
-                "0.22.0"
-            );
-            assert!(matches!(
-                client
-                    .get_core_version(nyanpasu_config::application::ClashCore::ClashRs)
-                    .await,
-                Err(RuntimeError::ReadCoreVersion {
-                    source: CoreVersionError::CoreVersionNotReported { .. }
-                })
-            ));
-        })
-        .await;
     }
 
     async fn host_transition_client(

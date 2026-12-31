@@ -54,6 +54,7 @@ const SETTINGS: SyncSettingsView = {
     conflict_policy: 'manual',
     interval_minutes: 30,
     sync_on_change: true,
+    join_strategy: 'prefer_remote',
     network: 'direct',
   },
   credentials_present: false,

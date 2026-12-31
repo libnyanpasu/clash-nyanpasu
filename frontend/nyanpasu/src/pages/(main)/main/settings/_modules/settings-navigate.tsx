@@ -107,7 +107,7 @@ export default function SettingsNavigate() {
   const canOpenService = canCall('status_service')
   // Switching cores needs no remote version list, which a LuCI dialog lacks.
   const canOpenCoreManager =
-    canCall('change_clash_core') || canCall('fetch_latest_core_versions')
+    canCall('change_clash_core') || canCall('list_core_slots_summary')
   // A router lists only the backups there; its directories are fixed.
   const isDesktop = useMatchesPlatform('desktop')
   const canManageStorage = isDesktop || canCall('list_config_backups')
